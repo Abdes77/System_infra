@@ -92,6 +92,17 @@ cannot: wrong behaviour that happens to pass, and work that will hurt later step
 
 ## Environment
 
-<<< The planner fills this in for the project: the runtime and package manager, the verify
-command, how to start local services such as a database, which network hosts are reachable,
-and which credentials exist in the environment. Keep it under fifteen lines. >>>
+- Runtime: Node 22, pnpm 10. Verify command: `pnpm verify`; it needs no secret.
+- PostgreSQL 16 is installed but stopped when the machine starts. Before any command that
+  needs the database run `pg_ctlcluster 16 main start` (the shell is root; safe to repeat).
+- Browser: Chromium is at `/opt/pw-browsers/chromium`. Never run `playwright install`.
+  Playwright launches it with `executablePath: '/opt/pw-browsers/chromium'` and every run
+  passes `--trace off`; `pnpm test:e2e` does both.
+- Network: the npm registry is reachable; assume no other host is. Where a brief allows
+  adapting code from GitHub and it is unreachable, take the fallback the brief names.
+- No hosting, database, payment, email or AI account exists; create none and deploy nothing.
+  Build against mocks; a live check whose variable is unset goes into `docs/HUMAN_TODO.md`.
+- If writing under `.github/workflows/` is refused, keep the workflow under `docs/ci/` and
+  add the move to `docs/HUMAN_TODO.md`.
+- Run long commands (`pnpm kpi`, `pnpm kpi:k3`, `pnpm kpi:k4`) in the background, and stop
+  any server you start (`pnpm dev:stack`) before you finish.

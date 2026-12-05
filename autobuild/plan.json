@@ -1,0 +1,3083 @@
+{
+  "version": 1,
+  "project": "erp-platform-mvp",
+  "branch": "claude/intelligent-turing-4gggt3",
+  "verify": "pnpm verify",
+  "verify_from": "S002",
+  "verify_timeout_s": 900,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "max_attempts": 4,
+  "fable_policy": {
+    "design": [
+      "S006",
+      "S014",
+      "S020",
+      "S028"
+    ],
+    "threat_model": [
+      "S088"
+    ],
+    "reviews": [
+      "S008",
+      "S010",
+      "S022",
+      "S023",
+      "S069",
+      "S070"
+    ]
+  },
+  "requirements": {
+    "R1": "A visitor signs up, pays through Stripe Checkout (per seat, no trial) and lands in a workspace created from the CRM template with no staff action; live check with STRIPE_SECRET_KEY",
+    "R2": "A user signs in with a six-digit emailed code and stays signed in for 30 days per device",
+    "R3": "A member invites a colleague by email; invitations respect the plan seat limit",
+    "R4": "A user who belongs to several tenants sees a tenant picker at app.<domain>",
+    "R5": "A tenant subdomain resolves the tenant from the hostname before login and shows its logo and colours; sessions are per hostname; the API is under /api on the same hostname",
+    "R6": "The CRM template (companies, contacts, deals with six stages, tasks, notes; lists, forms, board, dashboard) is configuration data only",
+    "R7": "Record types and fields are data; a tenant admin adds a field or a record type at run time; fourteen field types",
+    "R8": "Lists support server-side filtering, sorting, keyset paging and totals (count, sum, average, grouped by field or period) over any field",
+    "R9": "Roles and permission rules are data per tenant: per role and record type read, create, update, delete, an optional condition, and per field hidden or read-only",
+    "R10": "A hidden field is absent from responses, cannot be filtered, sorted or totalled on, is not revealed through relation labels or conflict replies, and is left unchanged on save",
+    "R11": "A role change applies to a signed-in user within 60 seconds without logging in again",
+    "R12": "Navigation is data and nests (groups, tabs, subpages, drawer pages); navigation items and pages can be limited to roles",
+    "R13": "Pages are trees of blocks: list, record form, record detail, board, key figure, chart, text, container with tabs, button",
+    "R14": "A user with the customize permission on a plan that includes it edits pages, navigation, record types and fields, and roles and rules, with settings forms generated from schemas",
+    "R15": "Configuration changes are drafted, previewed for the editor only, published as an immutable version, and can be rolled back to any earlier version",
+    "R16": "Staff edit templates and publish immutable template versions; a tenant pins one version; publishing changes no tenant",
+    "R17": "Staff upgrade one or several tenants to a newer template version after a change list; tenant-added fields and tenant-edited pages survive; rollback per tenant",
+    "R18": "Plans, features and limits are data; a feature a plan lacks is invisible and absent from responses; staff can override per tenant",
+    "R19": "Non-payment: alert for the billing contact only, lock after a grace period (default 14 days) except the payment page, paying restores access, staff can extend",
+    "R20": "Staff admin app at admin.<domain>: tenants, template library and versions, upgrades, one tenant's configuration, plan and feature overrides, non-payment overrides, export, deletion",
+    "R21": "Admin sign-in requires an authenticator second factor, its own signing secret, 12-hour sessions; the admin API refuses client sessions; two staff roles as data",
+    "R22": "Support sign-in through a one-time hand-off link, at most one hour, with a banner, every change audited with both identities",
+    "R23": "When two people edit the same record the second save is rejected with a conflict message; nothing is silently overwritten",
+    "R24": "Visible lists and records refresh by polling (30 s and on focus); creates and updates appear at once and are corrected if refused",
+    "R25": "Installable web app: manifest, service worker, the shell opens offline; an automated installability check passes",
+    "R26": "English ships; every built-in text comes from run-time catalogs; labels are language maps; layout uses start and end (lint rule); a right-to-left test language replaces every text",
+    "R27": "The main screens pass an automated accessibility scan with no serious or critical findings",
+    "R28": "Every tenant table has tenant_id first in its primary key with row-level security enabled and forced; a test fails otherwise",
+    "R29": "A user of tenant A cannot read or change tenant B's data through the app, the API with guessed ids, or SQL as the client database role",
+    "R30": "Platform and tenant data live in separate schemas with no joins; tenant queries only through getTenantDb; narrow functions for the client role; SET LOCAL; the suite passes with three databases",
+    "R31": "One function turns a hostname into a tenant through tenant_domains; reserved names; a preview tenant parameter ignored in production",
+    "R32": "Ids are UUID version 7, generated by the application and creatable in the browser",
+    "R33": "One write path: permission check, pre-commit checks, validation, audit entry and outbox event in one transaction; audit is append-only and readable by staff only",
+    "R34": "The sign-in library is contained: endpoint allow-list with a route-listing test, no organization creation by users, audit and outbox through hooks, its roles unused",
+    "R35": "Records: system values are columns, custom values are JSON keyed by permanent field ids, every type and field has an unchangeable short key, deletion is soft",
+    "R36": "Every record type has storage json or table; one field-to-SQL resolver; the same filter, total and permission tests pass on both",
+    "R37": "Filters and conditions are versioned JSON; one module compiles them to parameterized SQL, one evaluates them in the browser, both pass the same cases",
+    "R38": "Configuration objects have permanent ids; tenants run pinned layers plus their own; overrides record the template object and version; resolveConfig is one pure function",
+    "R39": "Every configuration document carries a schema version with migrations on read; every published format is kept as a fixture; pages are in the platform's own format",
+    "R40": "Block contract: type, version, settings schema, migrate, data needs, feature key, events, print renderer, lazy component; five fixed actions; placeholder on failure; a block type is added without changing the runtime",
+    "R41": "Blocks get data only through runtime hooks; an automated rule forbids importing the API client; the cache is in memory only and cleared on sign-out, tenant switch and permission change",
+    "R42": "Every block type and API procedure names a feature key; a test fails when one is missing; new keys start off",
+    "R43": "Money is whole minor units with a currency code; times are UTC; dates without a time are dates",
+    "R44": "Adapters sendEmail (with a fake inbox), enqueueJob and storeFile; an outbox processor triggered by a scheduled HTTP call, in batches, safe to repeat",
+    "R45": "API compatibility: stored contract exports checked in verify; build id and refresh required; the service worker keeps its build's files and never caches /api; failed file load shows a refresh prompt",
+    "R46": "Admin boundary: the client cannot import the staff packages (import check) and its build contains none of their marker strings (build check)",
+    "R47": "Usage counters per tenant and day (API calls, seats, record counts), written in batches",
+    "R48": "No code supplied by users or staff is executed: no eval, no dynamic import from data; enforced by a lint rule",
+    "R49": "The licence rule is enforced by a check in verify; copied code is recorded in THIRD_PARTY.md",
+    "R50": "Migrations are additive first; a checker rejects rewrites and locks; one migration command with advisory lock, lock timeout and retries; resumable online steps",
+    "R51": "Upgrade rehearsal: a build under load, a migration, a switch to the next build, failed requests counted; an old browser session keeps working",
+    "R52": "Restore rehearsal: dump, restore, compare row counts, export and delete one tenant; docs/RUNBOOK.md for the hosted database",
+    "R53": "One command, pnpm verify, runs typecheck, lint, the checks and the fast tests, needs no secret and uses the local PostgreSQL",
+    "R54": "Deployment is prepared, not performed: two hosting projects in Frankfurt, CI workflow, scheduled outbox call, error reporting behind a variable, a complete .env.example",
+    "R55": "Owner documents: CLAUDE.md, docs/RUNBOOK.md, docs/HUMAN_TODO.md as one ordered launch checklist",
+    "R56": "Signup funnel events (signup started, payment completed, workspace first opened) are recorded per tenant",
+    "R57": "Extra: drag-and-drop page editor using Puck behind a two-way converter to the platform page format",
+    "R58": "Extra: admin screens for the audit trail and per-tenant usage",
+    "R59": "Extra: CSV import and export for any record type through the record store with the user's permissions",
+    "R60": "Extra: AI chat block answering read-only questions through the record store, behind an askModel adapter with a mock; live check with ANTHROPIC_API_KEY",
+    "R61": "Extra: custom domain with DNS verification behind a hosting adapter with a mock",
+    "R62": "Extra: PDF of one record through the block print renderer",
+    "R63": "Extra: full-text search across record types, with results passing through the record store"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0 over at least 40 attack cases covering every tenant table and every API procedure",
+      "how": "pnpm kpi:k1 runs the isolation suite and writes autobuild/kpi.json",
+      "step": "S087"
+    },
+    {
+      "id": "K2",
+      "name": "Permission correctness",
+      "target": "100% of a generated matrix of at least 500 cases",
+      "how": "pnpm kpi:k2 runs the frozen permission matrix and writes autobuild/kpi.json",
+      "step": "S023"
+    },
+    {
+      "id": "K3",
+      "name": "Speed at volume",
+      "target": "filtered, sorted list page p95 <= 300 ms and grouped total <= 1000 ms with 2,000,000 records in one tenant among 1,000 tenants",
+      "how": "pnpm kpi:k3 times the record store on database erp_perf; S026 optimizes and adds the shared index table only if needed",
+      "step": "S025"
+    },
+    {
+      "id": "K4",
+      "name": "Failed requests during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm kpi:k4 runs the upgrade rehearsal",
+      "step": "S083"
+    },
+    {
+      "id": "K5",
+      "name": "Signup to usable workspace",
+      "target": "<= 60 s end to end with mocked payment; provisioning <= 5 s",
+      "how": "pnpm kpi:k5 times the signup browser test",
+      "step": "S066"
+    },
+    {
+      "id": "K6",
+      "name": "Feel after first load",
+      "target": "navigation p95 <= 150 ms; client shell <= 350 kB gzipped",
+      "how": "pnpm kpi:k6 runs the navigation browser test and the bundle report",
+      "step": "S081"
+    },
+    {
+      "id": "K7",
+      "name": "Saved configuration still opens",
+      "target": "100% of stored fixtures",
+      "how": "pnpm kpi:k7 runs the fixture suite",
+      "step": "S029"
+    },
+    {
+      "id": "K8",
+      "name": "Signup completion",
+      "target": ">= 60% of started signups reach a first opened workspace",
+      "how": "funnel events in platform.funnel_events after launch; S065 and S092 prove the events are written",
+      "live_only": true
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M0",
+      "title": "Foundation"
+    },
+    {
+      "id": "M1",
+      "title": "Tenancy, isolation and the write path"
+    },
+    {
+      "id": "M2",
+      "title": "Records, expressions and permissions"
+    },
+    {
+      "id": "M3",
+      "title": "Configuration"
+    },
+    {
+      "id": "M4",
+      "title": "API, sign-in and the walking skeleton"
+    },
+    {
+      "id": "M5",
+      "title": "Blocks, runtime and the CRM"
+    },
+    {
+      "id": "M6",
+      "title": "Builder"
+    },
+    {
+      "id": "M7",
+      "title": "Signup and billing"
+    },
+    {
+      "id": "M8",
+      "title": "Admin app"
+    },
+    {
+      "id": "M9",
+      "title": "Operability"
+    },
+    {
+      "id": "M10",
+      "title": "Core hardening and acceptance"
+    },
+    {
+      "id": "M11",
+      "title": "Extras and final acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S001",
+      "title": "Scaffold the workspace: stack check, fixed layout, pinned versions",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Reshaping a generated skeleton into a fixed layout is mechanical once the layout is given, and three commands (install, typecheck, build) plus two check scripts prove it, so sonnet without a review.",
+      "depends_on": [],
+      "covers": [],
+      "checks": [
+        "pnpm install --frozen-lockfile",
+        "node tools/checks/layout.mjs",
+        "node tools/checks/pins.mjs",
+        "pnpm typecheck",
+        "pnpm build"
+      ],
+      "review": null
+    },
+    {
+      "id": "S002",
+      "title": "Verify command, test runner and local database bootstrap",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Fully specified wiring of standard tools, so sonnet; reviewed by opus because every later step is judged by this command and a self-test alone cannot show that it covers everything.",
+      "depends_on": [
+        "S001"
+      ],
+      "covers": [
+        "R53"
+      ],
+      "checks": [
+        "pnpm db:setup",
+        "node tools/checks/verify-selftest.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S003",
+      "title": "Static checks: licences, imports, staff markers, no code from data, logical layout",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Each check is a small script or tool configuration with a planted violation that proves it fails, so the self-test replaces a review and sonnet at medium is enough.",
+      "depends_on": [
+        "S002"
+      ],
+      "covers": [
+        "R26",
+        "R41",
+        "R46",
+        "R48",
+        "R49"
+      ],
+      "checks": [
+        "pnpm check",
+        "pnpm check:selftest"
+      ],
+      "review": null
+    },
+    {
+      "id": "S004",
+      "title": "KPI measurement skeleton",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "haiku",
+      "effort": "medium",
+      "why": "Small scripts fully described by the brief and proven by running them, so the cheapest model.",
+      "depends_on": [
+        "S002"
+      ],
+      "covers": [],
+      "checks": [
+        "pnpm kpi",
+        "node tools/kpi/validate.mjs"
+      ],
+      "review": null
+    },
+    {
+      "id": "S005",
+      "title": "CLAUDE.md, CI workflow and the environment-variable check",
+      "milestone": "M0",
+      "kind": "docs",
+      "model": "haiku",
+      "effort": "medium",
+      "why": "Short files whose content is listed in the brief, with two scripts that check them, so the cheapest model.",
+      "depends_on": [
+        "S003"
+      ],
+      "covers": [
+        "R54",
+        "R55"
+      ],
+      "checks": [
+        "node tools/checks/ci-workflow.mjs",
+        "pnpm check"
+      ],
+      "review": null
+    },
+    {
+      "id": "S006",
+      "title": "Contract: tenancy, isolation, write path and sign-in containment",
+      "milestone": "M1",
+      "kind": "design",
+      "model": "fable",
+      "effort": "high",
+      "why": "Decides the isolation rules every table and request depends on and writes the tests that judge seven cheaper build steps; no command can check these decisions, and high is enough because the architecture already fixes the schemas and roles.",
+      "depends_on": [
+        "S002"
+      ],
+      "covers": [
+        "R28",
+        "R29",
+        "R30",
+        "R31",
+        "R33",
+        "R34"
+      ],
+      "checks": [
+        "pnpm test:collect packages/db/test/contract packages/server/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S007",
+      "title": "Migration runner, migration checker, online steps and ids",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Standard tooling with exact rules; the id test is frozen, the runner and checker carry their own tests and planted violations, so sonnet needs no review.",
+      "depends_on": [
+        "S006"
+      ],
+      "covers": [
+        "R32",
+        "R50"
+      ],
+      "checks": [
+        "pnpm test:contract packages/db/test/contract/id.test.ts",
+        "pnpm test packages/db/test/migrate",
+        "pnpm check:selftest"
+      ],
+      "protect": [
+        "packages/db/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S008",
+      "title": "Roles, schemas, row-level security and the tenant base tables",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The tests are frozen, so sonnet can build it; the strongest review is spent here because a grant or policy mistake that the tests miss would leak between tenants in everything built later.",
+      "depends_on": [
+        "S007"
+      ],
+      "covers": [
+        "R28",
+        "R29",
+        "R30"
+      ],
+      "checks": [
+        "pnpm test:contract packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S009",
+      "title": "Platform tables and the narrow functions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Tables and SQL functions written against frozen tests of each function and of the client role's privileges, so sonnet needs no review.",
+      "depends_on": [
+        "S008"
+      ],
+      "covers": [
+        "R18",
+        "R30",
+        "R31"
+      ],
+      "checks": [
+        "pnpm test:contract packages/db/test/contract/platform-api.test.ts packages/db/test/contract/client-role.test.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S010",
+      "title": "Tenant context: getTenantDb, database routing, resolveTenant, three-database run",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Built against frozen tests by sonnet; reviewed on the strongest tier because a tenant setting that outlives its transaction or a wrong routing decision is an isolation leak no later test looks for.",
+      "depends_on": [
+        "S009"
+      ],
+      "covers": [
+        "R30",
+        "R31"
+      ],
+      "checks": [
+        "pnpm test:contract packages/db/test/contract/tenant-context.test.ts packages/db/test/contract/resolve-tenant.test.ts",
+        "pnpm test:split"
+      ],
+      "protect": [
+        "packages/db/test/contract"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S011",
+      "title": "Write path: commitChange, audit log and outbox rows",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "One function with a fixed order of stages, fully pinned by frozen tests, so sonnet needs no review.",
+      "depends_on": [
+        "S010"
+      ],
+      "covers": [
+        "R33"
+      ],
+      "checks": [
+        "pnpm test:contract packages/db/test/contract/write-path.test.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S012",
+      "title": "Adapters and the outbox processor",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Three thin adapters and a batch loop whose repeat-safety is pinned by a frozen test, so sonnet at medium.",
+      "depends_on": [
+        "S011"
+      ],
+      "covers": [
+        "R44"
+      ],
+      "checks": [
+        "pnpm test:contract packages/db/test/contract/outbox.test.ts",
+        "pnpm test packages/server/test/adapters",
+        {
+          "cmd": "pnpm test:live email",
+          "needs_env": [
+            "RESEND_API_KEY",
+            "LIVE_EMAIL_TO"
+          ],
+          "timeout_s": 300
+        }
+      ],
+      "protect": [
+        "packages/db/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S013",
+      "title": "Integrate the tenancy milestone",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads four unreviewed steps together and reconciles the documents with the code, which needs judgment across the package; opus, with the full contract suite as its check.",
+      "depends_on": [
+        "S012"
+      ],
+      "covers": [
+        "R28",
+        "R30",
+        "R33"
+      ],
+      "checks": [
+        "pnpm test:contract packages/db/test/contract",
+        "pnpm test:split",
+        "node tools/checks/pending.mjs --none-under packages/db"
+      ],
+      "protect": [
+        "packages/db/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S014",
+      "title": "Contract: record storage and the expression format",
+      "milestone": "M2",
+      "kind": "design",
+      "model": "fable",
+      "effort": "high",
+      "why": "The stored record layout and the expression format are permanent tenant data and the base of filters, permissions and display rules; the step also writes the frozen tests that let five build steps run on cheaper models. High is enough: the shape is fixed by the architecture and the cases are enumerable.",
+      "depends_on": [
+        "S011"
+      ],
+      "covers": [
+        "R35",
+        "R36",
+        "R37"
+      ],
+      "checks": [
+        "pnpm test:collect packages/records/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S015",
+      "title": "Record tables and field types",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "DDL and per-type validation copied from the contract's tables and pinned by frozen tests, so sonnet at medium.",
+      "depends_on": [
+        "S014",
+        "S008"
+      ],
+      "covers": [
+        "R7",
+        "R35",
+        "R43"
+      ],
+      "checks": [
+        "pnpm test:contract packages/records/test/contract/field-types.test.ts packages/records/test/contract/storage-layout.test.ts",
+        "pnpm test:contract packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/sql-isolation.test.ts"
+      ],
+      "protect": [
+        "packages/records/test/contract",
+        "packages/db/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S016",
+      "title": "Expressions and the field-to-SQL resolver",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A small interpreter and a small compiler judged case by case by one frozen case file that both must pass, so sonnet at high needs no review.",
+      "depends_on": [
+        "S015"
+      ],
+      "covers": [
+        "R36",
+        "R37"
+      ],
+      "checks": [
+        "pnpm test:contract packages/records/test/contract/expr-browser.test.ts packages/records/test/contract/expr-sql.test.ts"
+      ],
+      "protect": [
+        "packages/records/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S017",
+      "title": "Record store, read side: list, get and keyset paging",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Keyset paging over any sort field with nulls and ties, for two storage layouts, is intricate enough that a cheaper model would burn retries; the frozen tests prove the result, so no review.",
+      "depends_on": [
+        "S016"
+      ],
+      "covers": [
+        "R8",
+        "R36"
+      ],
+      "checks": [
+        "pnpm test:contract packages/records/test/contract/store-read.test.ts"
+      ],
+      "protect": [
+        "packages/records/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S018",
+      "title": "Record store totals",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Aggregation queries built from the existing resolver and compiler, with exact expected numbers in frozen tests, so sonnet needs no review.",
+      "depends_on": [
+        "S017"
+      ],
+      "covers": [
+        "R8",
+        "R36"
+      ],
+      "checks": [
+        "pnpm test:contract packages/records/test/contract/store-totals.test.ts"
+      ],
+      "protect": [
+        "packages/records/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S019",
+      "title": "Record store, write side: create, update, soft delete, conflicts",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Three operations through the existing write path with the conflict and validation cases pinned by frozen tests, so sonnet needs no review.",
+      "depends_on": [
+        "S017",
+        "S011"
+      ],
+      "covers": [
+        "R23",
+        "R33",
+        "R35"
+      ],
+      "checks": [
+        "pnpm test:contract packages/records/test/contract/store-write.test.ts"
+      ],
+      "protect": [
+        "packages/records/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S020",
+      "title": "Contract: permissions",
+      "milestone": "M2",
+      "kind": "design",
+      "model": "fable",
+      "effort": "high",
+      "why": "Decides what a role may see and change and every channel through which a hidden field could leak, and writes the generated matrix that is the only judge of K2; no command can check those decisions. High is enough because enforcement has one place and the channels are listed in the spec.",
+      "depends_on": [
+        "S014"
+      ],
+      "covers": [
+        "R9",
+        "R10",
+        "R11",
+        "R33"
+      ],
+      "checks": [
+        "pnpm test:collect packages/permissions/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S021",
+      "title": "Access policy from roles and rules",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A pure function with its combination rules pinned by frozen tests, so sonnet needs no review.",
+      "depends_on": [
+        "S020",
+        "S016"
+      ],
+      "covers": [
+        "R9"
+      ],
+      "checks": [
+        "pnpm test:contract packages/permissions/test/contract/policy.test.ts"
+      ],
+      "protect": [
+        "packages/permissions/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S022",
+      "title": "Read enforcement inside the record store",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Closing every read channel of a hidden field touches list, get, totals, labels and cursors at once, which needs judgment; it is built on opus against frozen tests and reviewed on the strongest tier because a leak here is silent and is copied to every reader of data.",
+      "depends_on": [
+        "S021",
+        "S018"
+      ],
+      "covers": [
+        "R9",
+        "R10"
+      ],
+      "checks": [
+        "pnpm test:contract packages/permissions/test/contract/enforce-read.test.ts",
+        "pnpm test:contract packages/records/test/contract/store-read.test.ts packages/records/test/contract/store-totals.test.ts"
+      ],
+      "protect": [
+        "packages/permissions/test/contract",
+        "packages/records/test/contract"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S023",
+      "title": "Write enforcement inside the record store and the permission matrix",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Create, update and delete rules with conditions on the old and the new row, plus hidden and read-only fields on save, must pass a generated matrix of 500 cases; built on opus against frozen tests and reviewed on the strongest tier because this is the single enforcement point for every change to records.",
+      "depends_on": [
+        "S022",
+        "S019"
+      ],
+      "covers": [
+        "R9",
+        "R10",
+        "R23",
+        "R33"
+      ],
+      "checks": [
+        "pnpm test:contract packages/permissions/test/contract/enforce-write.test.ts packages/permissions/test/contract/matrix.test.ts packages/permissions/test/contract/system-importers.test.ts",
+        "pnpm test:contract packages/records/test/contract/store-write.test.ts",
+        "pnpm kpi:k2"
+      ],
+      "protect": [
+        "packages/permissions/test/contract",
+        "packages/records/test/contract"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S024",
+      "title": "Role assignments and their cache",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One table, three functions and a time-based cache pinned by a frozen test with an injected clock, so sonnet at medium.",
+      "depends_on": [
+        "S020",
+        "S011"
+      ],
+      "covers": [
+        "R11"
+      ],
+      "checks": [
+        "pnpm test:contract packages/permissions/test/contract/role-cache.test.ts",
+        "pnpm test:contract packages/db/test/contract/rls-catalog.test.ts"
+      ],
+      "protect": [
+        "packages/permissions/test/contract",
+        "packages/db/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S025",
+      "title": "Volume data set and the timing harness for K3",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A seeding script and a timing loop with fixed queries; the check is that the measurement runs and writes its reading, so sonnet needs no review.",
+      "depends_on": [
+        "S023"
+      ],
+      "covers": [
+        "R8"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm kpi:k3",
+          "timeout_s": 3600
+        },
+        "node tools/kpi/validate.mjs --has K3",
+        "node tools/checks/kpi-log.mjs K3"
+      ],
+      "review": null
+    },
+    {
+      "id": "S026",
+      "title": "Optimize K3; add the shared index table only if the JSON table misses the target",
+      "milestone": "M2",
+      "kind": "optimize",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reading query plans and deciding between an index, a query change and a new index table is diagnosis; opus, with the frozen record and permission suites proving nothing else moved.",
+      "depends_on": [
+        "S025"
+      ],
+      "covers": [
+        "R8",
+        "R36"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm kpi:k3",
+          "timeout_s": 3600
+        },
+        "pnpm test:contract packages/records/test/contract packages/permissions/test/contract",
+        "node tools/checks/kpi-log.mjs K3"
+      ],
+      "protect": [
+        "packages/records/test/contract",
+        "packages/permissions/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S027",
+      "title": "Integrate records and permissions",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads six unreviewed steps together and reconciles two contract documents with the code; opus, with both frozen suites and the three-database run as checks.",
+      "depends_on": [
+        "S026",
+        "S024"
+      ],
+      "covers": [
+        "R36",
+        "R37"
+      ],
+      "checks": [
+        "pnpm test:contract packages/records/test/contract packages/permissions/test/contract",
+        "pnpm test:split",
+        "node tools/checks/pending.mjs --none-under packages/records",
+        "node tools/checks/pending.mjs --none-under packages/permissions"
+      ],
+      "protect": [
+        "packages/records/test/contract",
+        "packages/permissions/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S028",
+      "title": "Contract: configuration layers, versions, templates and upgrades",
+      "milestone": "M3",
+      "kind": "design",
+      "model": "fable",
+      "effort": "xhigh",
+      "why": "Decides the stored configuration format and the layer, override and upgrade rules that every tenant keeps for good, and writes the frozen tests that judge seven build steps.",
+      "depends_on": [
+        "S020"
+      ],
+      "covers": [
+        "R15",
+        "R16",
+        "R17",
+        "R38",
+        "R39"
+      ],
+      "checks": [
+        "pnpm test:collect packages/config/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "xhigh_reason": "The layer, override and upgrade rules have no well-known shape, are stored permanently in every tenant's configuration and are copied into about thirty later steps (stores, runtime, builder, admin upgrades); the frozen tests written here are their only judge, so a wrong rule cannot be recovered by a cheaper build step, and at high the merge cases (tenant change against template change of the same object) are the part most likely to be left under-explored."
+    },
+    {
+      "id": "S029",
+      "title": "Configuration formats, migrations and the fixture suite",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Zod schemas and a migration chain copied from the contract and judged by frozen format and fixture tests, so sonnet needs no review.",
+      "depends_on": [
+        "S028"
+      ],
+      "covers": [
+        "R38",
+        "R39"
+      ],
+      "checks": [
+        "pnpm test:contract packages/config/test/contract/format.test.ts packages/config/test/contract/fixtures.test.ts",
+        "pnpm kpi:k7"
+      ],
+      "protect": [
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1"
+      ],
+      "review": null
+    },
+    {
+      "id": "S030",
+      "title": "resolveConfig: layers, overrides, roles and features",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A pure function whose every rule is a frozen test case, so sonnet needs no review.",
+      "depends_on": [
+        "S029"
+      ],
+      "covers": [
+        "R12",
+        "R18",
+        "R38"
+      ],
+      "checks": [
+        "pnpm test:contract packages/config/test/contract/resolve.test.ts"
+      ],
+      "protect": [
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1"
+      ],
+      "review": null
+    },
+    {
+      "id": "S031",
+      "title": "Tenant configuration store: draft, preview, publish, rollback",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Two tables and five operations through the write path with the lifecycle pinned by frozen tests, so sonnet needs no review.",
+      "depends_on": [
+        "S029",
+        "S011"
+      ],
+      "covers": [
+        "R15",
+        "R33"
+      ],
+      "checks": [
+        "pnpm test:contract packages/config/test/contract/lifecycle.test.ts",
+        "pnpm test:contract packages/db/test/contract/rls-catalog.test.ts"
+      ],
+      "protect": [
+        "packages/config/test/contract",
+        "packages/db/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S032",
+      "title": "Template library store",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Four operations on two platform tables, with immutability pinned by a frozen test, so sonnet at medium.",
+      "depends_on": [
+        "S029",
+        "S009"
+      ],
+      "covers": [
+        "R16"
+      ],
+      "checks": [
+        "pnpm test:contract packages/config/test/contract/templates.test.ts"
+      ],
+      "protect": [
+        "packages/config/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S033",
+      "title": "Template upgrade: change list, apply, rollback",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Comparing two template versions against a tenant's overrides has many interacting cases and a cheaper model would spend its saving on retries; the frozen upgrade tests prove the result, so no review.",
+      "depends_on": [
+        "S030",
+        "S031",
+        "S032"
+      ],
+      "covers": [
+        "R17"
+      ],
+      "checks": [
+        "pnpm test:contract packages/config/test/contract/upgrade.test.ts"
+      ],
+      "protect": [
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1"
+      ],
+      "review": null
+    },
+    {
+      "id": "S034",
+      "title": "Configuration loader and its bridge to the record store",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Glue between three finished packages with caches; its own tests prove that a field added at run time is usable, and the milestone's integrate step reviews the diff.",
+      "depends_on": [
+        "S030",
+        "S031",
+        "S032",
+        "S023",
+        "S024"
+      ],
+      "covers": [
+        "R7",
+        "R9",
+        "R11"
+      ],
+      "checks": [
+        "pnpm test packages/config/test/loader"
+      ],
+      "review": null
+    },
+    {
+      "id": "S035",
+      "title": "CRM template as data: record types, fields and roles",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writing JSON documents from a list given in the brief, validated by the format schemas and a reference test, so sonnet at medium.",
+      "depends_on": [
+        "S032"
+      ],
+      "covers": [
+        "R6"
+      ],
+      "checks": [
+        "pnpm test packages/config/test/templates"
+      ],
+      "review": null
+    },
+    {
+      "id": "S036",
+      "title": "Integrate the configuration milestone",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads six unreviewed steps together and reconciles the configuration contract with the code; opus, with the frozen suite, the fixture reading and the three-database run as checks.",
+      "depends_on": [
+        "S033",
+        "S034",
+        "S035"
+      ],
+      "covers": [
+        "R38",
+        "R39"
+      ],
+      "checks": [
+        "pnpm test:contract packages/config/test/contract",
+        "pnpm kpi:k7",
+        "pnpm test:split",
+        "node tools/checks/pending.mjs --none-under packages/config"
+      ],
+      "protect": [
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1"
+      ],
+      "review": null
+    },
+    {
+      "id": "S037",
+      "title": "Tenant API contract and feature keys",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The input and output shapes of about thirty procedures are what the client, the builder and the compatibility check all depend on, so writing them needs judgment; its own tests pin the procedure list and the feature keys.",
+      "depends_on": [
+        "S036"
+      ],
+      "covers": [
+        "R18",
+        "R42"
+      ],
+      "checks": [
+        "pnpm test packages/api-contract",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S038",
+      "title": "Sign-in library, contained",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first integration of the sign-in library decides which of its endpoints exist at all and how sessions and members are created; opus builds it against the frozen route and hook tests, and a second opus reads it because sign-in mistakes pass ordinary tests.",
+      "depends_on": [
+        "S037",
+        "S012"
+      ],
+      "covers": [
+        "R2",
+        "R34"
+      ],
+      "checks": [
+        "pnpm test:contract packages/server/test/contract",
+        "pnpm test packages/server/test/auth",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts"
+      ],
+      "protect": [
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S039",
+      "title": "Request path: host, session, membership, features, lock, build check, usage",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The order of these middleware steps is what keeps a user of one tenant out of another at the API, and a wrong order passes happy-path tests; opus builds it and a second opus reviews it.",
+      "depends_on": [
+        "S038"
+      ],
+      "covers": [
+        "R5",
+        "R18",
+        "R31",
+        "R45",
+        "R47"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/request-path"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S040",
+      "title": "Record and configuration procedures",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Thin handlers that pass requests to an enforcing store and map its errors, with their own API tests; the integrate step reviews the diff, so sonnet without a review.",
+      "depends_on": [
+        "S039",
+        "S034"
+      ],
+      "covers": [
+        "R8",
+        "R10",
+        "R11",
+        "R23"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/procedures/records.test.ts packages/server/test/procedures/config.test.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S041",
+      "title": "Members, invitations, role assignment, tenant picker and host hand-off",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Handlers over the sign-in library and two platform functions with precise rules and their own tests; the integrate step reviews the diff, so sonnet without a review.",
+      "depends_on": [
+        "S039"
+      ],
+      "covers": [
+        "R3",
+        "R4"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/procedures/members.test.ts packages/server/test/handoff.test.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S042",
+      "title": "Design system: shadcn/ui, theme, right-to-left, app shell",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Installing and arranging an existing component set by its own CLI, with a render test in both directions, so sonnet at medium.",
+      "depends_on": [
+        "S003"
+      ],
+      "covers": [
+        "R26"
+      ],
+      "checks": [
+        "pnpm test packages/ui",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S043",
+      "title": "Text catalogs, run-time loading and the test language",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Standard i18next wiring plus a small generator, proven by unit tests, so sonnet at medium.",
+      "depends_on": [
+        "S003"
+      ],
+      "covers": [
+        "R26"
+      ],
+      "checks": [
+        "pnpm test packages/i18n"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S044",
+      "title": "End-to-end harness: seed, dev stack, Playwright",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Scripts and configuration with exact settings given in the brief, proven by one smoke test, so sonnet at medium.",
+      "depends_on": [
+        "S040",
+        "S041",
+        "S035"
+      ],
+      "covers": [],
+      "checks": [
+        "pnpm seed",
+        "pnpm test:e2e e2e/smoke.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S045",
+      "title": "Client app: sign-in, branding, session, tenant picker, shell",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Screens built from the existing component set against a typed API, each proven by a browser test; the integrate step reviews the diff, so sonnet without a review.",
+      "depends_on": [
+        "S044",
+        "S042",
+        "S043"
+      ],
+      "covers": [
+        "R2",
+        "R4",
+        "R5"
+      ],
+      "checks": [
+        "pnpm test:e2e e2e/signin.spec.ts e2e/picker.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S046",
+      "title": "Integrate the walking skeleton: host to sign-in to configuration to records",
+      "milestone": "M4",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first moment the whole path runs together; finding a wrong seam here is cheapest, and it takes judgment across server, database and client.",
+      "depends_on": [
+        "S045"
+      ],
+      "covers": [
+        "R2",
+        "R5",
+        "R29"
+      ],
+      "checks": [
+        "pnpm test:e2e e2e/skeleton.spec.ts e2e/signin.spec.ts e2e/smoke.spec.ts",
+        "pnpm test:split",
+        "node tools/checks/pending.mjs --none"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/config/fixtures/v1"
+      ],
+      "review": null
+    },
+    {
+      "id": "S047",
+      "title": "Block contract and registry",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "This is the exemplar every block type and the builder copy, and its types decide what a block may do; opus builds it from the architecture's contract, with its own tests on migration, placeholders and feature keys.",
+      "depends_on": [
+        "S046"
+      ],
+      "covers": [
+        "R13",
+        "R40",
+        "R42"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/contract",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S048",
+      "title": "Runtime data layer: hooks, in-memory cache, polling, optimistic changes",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A well-known TanStack Query pattern with exact rules for refetching and clearing, proven by unit tests with a fake API and fake timers, so sonnet needs no review.",
+      "depends_on": [
+        "S047"
+      ],
+      "covers": [
+        "R24",
+        "R41"
+      ],
+      "checks": [
+        "pnpm test packages/runtime/test/data"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S049",
+      "title": "Runtime renderer: navigation, pages, parameters, variables, drawer, actions",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Routing, a variable scope, a drawer and five actions interacting in one renderer is a complex UI flow; opus builds it, and component tests plus the add-a-block test prove it.",
+      "depends_on": [
+        "S048"
+      ],
+      "covers": [
+        "R12",
+        "R13",
+        "R40"
+      ],
+      "checks": [
+        "pnpm test packages/runtime/test/render",
+        "pnpm test packages/runtime/test/add-block.test.tsx",
+        "pnpm test:e2e e2e/skeleton.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S050",
+      "title": "Field widgets for every field type",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Fourteen small input and display components over the existing design system, each with a render test, so sonnet at medium.",
+      "depends_on": [
+        "S047"
+      ],
+      "covers": [
+        "R7",
+        "R43"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/fields"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S051",
+      "title": "List block, the exemplar, and docs/BLOCKS.md",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first block sets the pattern that seven cheaper steps copy, and server-side filter, sort, paging and totals in one table need judgment; opus builds it with component and browser tests.",
+      "depends_on": [
+        "S049",
+        "S050"
+      ],
+      "covers": [
+        "R8",
+        "R13"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/list",
+        "pnpm test:e2e e2e/blocks-list.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S052",
+      "title": "Record form and record detail blocks",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Follows the written pattern of the list block with the field widgets already built; component and browser tests cover conflicts and field modes, so sonnet needs no review.",
+      "depends_on": [
+        "S051"
+      ],
+      "covers": [
+        "R10",
+        "R13",
+        "R23"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/form",
+        "pnpm test:e2e e2e/blocks-form.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S053",
+      "title": "Board block",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Follows the written block pattern; drag and drop with an optimistic update is the only delicate part and a browser test proves it, so sonnet needs no review.",
+      "depends_on": [
+        "S051"
+      ],
+      "covers": [
+        "R13"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/board",
+        "pnpm test:e2e e2e/blocks-board.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S054",
+      "title": "Key figure and chart blocks",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two small blocks over the existing totals hook following the written pattern, with component tests, so sonnet at medium.",
+      "depends_on": [
+        "S051"
+      ],
+      "covers": [
+        "R13"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/figures"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S055",
+      "title": "Text, tabs container and button blocks",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Three small blocks following the written pattern, proven by component tests and one browser test of actions, so sonnet at medium.",
+      "depends_on": [
+        "S051"
+      ],
+      "covers": [
+        "R12",
+        "R13"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/layout",
+        "pnpm test:e2e e2e/blocks-actions.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S056",
+      "title": "CRM template pages and navigation; the CRM end to end",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Writing page documents for existing blocks from a screen list in the brief, validated against the block schemas and proven by a browser test of the whole CRM, so sonnet needs no review.",
+      "depends_on": [
+        "S052",
+        "S053",
+        "S054",
+        "S055",
+        "S035"
+      ],
+      "covers": [
+        "R6",
+        "R12"
+      ],
+      "checks": [
+        "pnpm test packages/config/test/templates",
+        "pnpm test:e2e e2e/crm.spec.ts",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S057",
+      "title": "Integrate blocks, runtime and the CRM",
+      "milestone": "M5",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads seven unreviewed block steps together and checks the runtime rules across them; opus, with the whole browser suite as its check.",
+      "depends_on": [
+        "S056"
+      ],
+      "covers": [
+        "R13",
+        "R24",
+        "R41"
+      ],
+      "checks": [
+        "pnpm test:e2e",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S058",
+      "title": "Settings forms generated from schemas",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A generic form renderer over JSON Schema with a fixed set of widgets, proven by tests that render every standard block's settings, so sonnet needs no review.",
+      "depends_on": [
+        "S057"
+      ],
+      "covers": [
+        "R14"
+      ],
+      "checks": [
+        "pnpm test packages/builder/test/forms"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S059",
+      "title": "Builder procedures: draft, preview, publish, versions, rollback",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Handlers over the finished configuration store with two gates (plan feature and grant) and their own API tests; the integrate step reviews the diff, so sonnet without a review.",
+      "depends_on": [
+        "S040",
+        "S031"
+      ],
+      "covers": [
+        "R14",
+        "R15"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/procedures/builder.test.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S060",
+      "title": "Page editor and draft preview",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A tree editor over an existing document format using the generated forms, proven by component tests and a browser test of edit, preview and publish, so sonnet needs no review.",
+      "depends_on": [
+        "S058",
+        "S059"
+      ],
+      "covers": [
+        "R14",
+        "R15"
+      ],
+      "checks": [
+        "pnpm test packages/builder/test/page-editor",
+        "pnpm test:e2e e2e/builder-page.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S061",
+      "title": "Editors for navigation, record types and fields",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Forms over the same draft operations as the page editor, proven by component tests and a browser test that adds a field at run time, so sonnet needs no review.",
+      "depends_on": [
+        "S060"
+      ],
+      "covers": [
+        "R7",
+        "R12",
+        "R14"
+      ],
+      "checks": [
+        "pnpm test packages/builder/test/schema-editor",
+        "pnpm test:e2e e2e/builder-schema.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S062",
+      "title": "Editors for roles and rules, members screen and version history",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Forms over existing procedures with the rule format fixed by the permissions contract, proven by a browser test in which a role change takes effect, so sonnet needs no review.",
+      "depends_on": [
+        "S060",
+        "S041"
+      ],
+      "covers": [
+        "R3",
+        "R9",
+        "R11",
+        "R14",
+        "R15"
+      ],
+      "checks": [
+        "pnpm test packages/builder/test/roles-editor",
+        "pnpm test:e2e e2e/builder-roles.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S063",
+      "title": "Integrate the builder",
+      "milestone": "M6",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads five unreviewed steps together and proves the whole customize cycle and its two gates in a browser; opus, with the browser suite as its check.",
+      "depends_on": [
+        "S061",
+        "S062"
+      ],
+      "covers": [
+        "R14",
+        "R15"
+      ],
+      "checks": [
+        "pnpm test:e2e",
+        "pnpm test packages/builder"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S064",
+      "title": "Billing: Stripe plugin, mock Stripe, webhooks",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first integration with the payment provider sets how subscriptions, seats and webhooks are handled and verified; opus builds it against a mock and recorded events, and a second opus reads it because billing mistakes pass happy-path tests.",
+      "depends_on": [
+        "S046"
+      ],
+      "covers": [
+        "R1",
+        "R18"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/billing",
+        {
+          "cmd": "pnpm test:live stripe",
+          "needs_env": [
+            "STRIPE_SECRET_KEY"
+          ],
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S065",
+      "title": "Signup, provisioning and funnel events",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "An idempotent sequence over existing functions and stores with its timing and repeat-safety proven by its own tests; the integrate step reviews the diff, so sonnet without a review.",
+      "depends_on": [
+        "S064",
+        "S056"
+      ],
+      "covers": [
+        "R1",
+        "R56"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/signup"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S066",
+      "title": "Signup screens and the signup timing for K5",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Three screens over existing procedures and one timed browser test, so sonnet needs no review.",
+      "depends_on": [
+        "S065"
+      ],
+      "covers": [
+        "R1"
+      ],
+      "checks": [
+        "pnpm test:e2e e2e/signup.spec.ts",
+        "pnpm kpi:k5"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S067",
+      "title": "Non-payment: alert, grace period, lock, restore",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A small state rule computed from two dates with exact cases in its own tests and one browser test; the integrate step reviews the diff, so sonnet without a review.",
+      "depends_on": [
+        "S064",
+        "S045"
+      ],
+      "covers": [
+        "R19"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/billing/nonpayment.test.ts",
+        "pnpm test:e2e e2e/nonpayment.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S068",
+      "title": "Integrate signup and billing",
+      "milestone": "M7",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads three unreviewed steps together across webhook, provisioning and client, where money and access meet; opus, with the signup and non-payment browser tests as checks.",
+      "depends_on": [
+        "S066",
+        "S067"
+      ],
+      "covers": [
+        "R1",
+        "R19"
+      ],
+      "checks": [
+        "pnpm test:e2e e2e/signup.spec.ts e2e/nonpayment.spec.ts e2e/crm.spec.ts",
+        "pnpm kpi:k5",
+        "pnpm test:split"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S069",
+      "title": "Staff API foundation: contract, staff sign-in with a second factor, staff roles",
+      "milestone": "M8",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "This is the boundary between staff power and tenants; opus builds the separate sign-in instance and the permission gate, and the strongest review is spent here because a session accepted from the wrong side or a second factor that can be skipped passes ordinary tests.",
+      "depends_on": [
+        "S046"
+      ],
+      "covers": [
+        "R21",
+        "R42",
+        "R46"
+      ],
+      "checks": [
+        "pnpm test packages/server-admin/test/auth packages/server-admin/test/boundary",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S070",
+      "title": "Support sign-in through a one-time hand-off",
+      "milestone": "M8",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Staff acting as a tenant's user is the most powerful path in the product; opus builds it, and the strongest review checks what tests miss: a link usable twice, a session that outlives the hour, an audit row with one identity.",
+      "depends_on": [
+        "S069",
+        "S041"
+      ],
+      "covers": [
+        "R22"
+      ],
+      "checks": [
+        "pnpm test packages/server-admin/test/support packages/server/test/support",
+        "pnpm test:e2e e2e/support.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S071",
+      "title": "Admin app: shell, staff sign-in screens, tenants list and create",
+      "milestone": "M8",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Screens from the existing component set over a typed staff API whose gate is already built and reviewed; API and browser tests prove them, so sonnet needs no review.",
+      "depends_on": [
+        "S070",
+        "S065"
+      ],
+      "covers": [
+        "R20",
+        "R21"
+      ],
+      "checks": [
+        "pnpm test packages/server-admin/test/tenants",
+        "pnpm test:e2e e2e/admin/signin.spec.ts e2e/admin/tenants.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S072",
+      "title": "Template library and versions in the admin app",
+      "milestone": "M8",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Handlers over the finished template store and a reuse of the builder with another draft source, proven by API and browser tests, so sonnet needs no review.",
+      "depends_on": [
+        "S071",
+        "S063"
+      ],
+      "covers": [
+        "R16",
+        "R20"
+      ],
+      "checks": [
+        "pnpm test packages/server-admin/test/templates",
+        "pnpm test:e2e e2e/admin/templates.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S073",
+      "title": "Upgrades with the change list",
+      "milestone": "M8",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Handlers and two screens over the finished upgrade engine, proven by an API test of the R17 scenario and a browser test, so sonnet needs no review.",
+      "depends_on": [
+        "S072",
+        "S033"
+      ],
+      "covers": [
+        "R17",
+        "R20"
+      ],
+      "checks": [
+        "pnpm test packages/server-admin/test/upgrades",
+        "pnpm test:e2e e2e/admin/upgrades.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S074",
+      "title": "Tenant configuration, plan, feature and non-payment overrides in the admin app",
+      "milestone": "M8",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Handlers over existing stores and platform tables with exact rules and API tests for each override, so sonnet needs no review.",
+      "depends_on": [
+        "S071",
+        "S063",
+        "S067"
+      ],
+      "covers": [
+        "R18",
+        "R19",
+        "R20"
+      ],
+      "checks": [
+        "pnpm test packages/server-admin/test/overrides",
+        "pnpm test:e2e e2e/admin/overrides.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S075",
+      "title": "Tenant export and deletion",
+      "milestone": "M8",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Built by sonnet from exact rules, but deletion cannot be undone and an export that silently skips a table looks fine, so an opus review reads it.",
+      "depends_on": [
+        "S071"
+      ],
+      "covers": [
+        "R20"
+      ],
+      "checks": [
+        "pnpm test packages/server-admin/test/export-delete"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S076",
+      "title": "Integrate the admin app",
+      "milestone": "M8",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads four unreviewed steps together and re-proves the admin boundary on the finished code; opus, with the admin browser suite, the checks and the three-database run.",
+      "depends_on": [
+        "S073",
+        "S074",
+        "S075"
+      ],
+      "covers": [
+        "R20",
+        "R46"
+      ],
+      "checks": [
+        "pnpm test:e2e e2e/admin",
+        "pnpm check",
+        "pnpm test:split"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S077",
+      "title": "Installable app, service worker and the refresh prompt",
+      "milestone": "M9",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Plugin configuration with four exact caching rules, each proven by a browser test with the network switched off, so sonnet needs no review.",
+      "depends_on": [
+        "S057"
+      ],
+      "covers": [
+        "R25",
+        "R45"
+      ],
+      "checks": [
+        "pnpm test:pwa"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S078",
+      "title": "API contract export and the compatibility check",
+      "milestone": "M9",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A structural diff of two JSON descriptions with planted breaking changes that prove it fails, so sonnet needs no review.",
+      "depends_on": [
+        "S037"
+      ],
+      "covers": [
+        "R45"
+      ],
+      "checks": [
+        "pnpm check",
+        "pnpm check:selftest"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S079",
+      "title": "Built-in text coverage and the right-to-left test language",
+      "milestone": "M9",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A scanning check with a planted violation and one browser test over the main screens, so sonnet at medium.",
+      "depends_on": [
+        "S063",
+        "S071"
+      ],
+      "covers": [
+        "R26"
+      ],
+      "checks": [
+        "pnpm check",
+        "pnpm check:selftest",
+        "pnpm test:e2e e2e/rtl.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S080",
+      "title": "Accessibility scan and fixes",
+      "milestone": "M9",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "An automated scan defines the findings and passing it is the proof; fixing labels, contrast and focus is routine work, so sonnet needs no review.",
+      "depends_on": [
+        "S063",
+        "S066",
+        "S067",
+        "S073"
+      ],
+      "covers": [
+        "R27"
+      ],
+      "checks": [
+        "pnpm test:a11y"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S081",
+      "title": "Navigation speed and bundle size measurement for K6",
+      "milestone": "M9",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A timing loop in the browser and a size sum over the build manifest; the check is that both run and write their reading, so sonnet needs no review.",
+      "depends_on": [
+        "S077"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "pnpm kpi:k6",
+          "timeout_s": 1800
+        },
+        "node tools/kpi/validate.mjs --has K6",
+        "node tools/checks/kpi-log.mjs K6"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S082",
+      "title": "Optimize K6: prefetching and code splitting",
+      "milestone": "M9",
+      "kind": "optimize",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The means are standard (split points, prefetch on hover, cached configuration) and every round is judged by the measurement, so sonnet at high.",
+      "depends_on": [
+        "S081"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "pnpm kpi:k6",
+          "timeout_s": 1800
+        },
+        "node tools/checks/kpi-log.mjs K6",
+        "pnpm test:e2e e2e/crm.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S083",
+      "title": "Upgrade rehearsal for K4",
+      "milestone": "M9",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Orchestrating two builds, a migration, a switch under load and a browser session that spans it has many timing traps; opus builds it, and the rehearsal itself is the check.",
+      "depends_on": [
+        "S077"
+      ],
+      "covers": [
+        "R51"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm kpi:k4",
+          "timeout_s": 2400
+        },
+        "node tools/kpi/validate.mjs --has K4"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S084",
+      "title": "Restore rehearsal and the runbook",
+      "milestone": "M9",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A script over standard database tools and two existing functions, plus a plain-language document; the script's own comparison is the check, so sonnet at medium.",
+      "depends_on": [
+        "S075"
+      ],
+      "covers": [
+        "R52"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm rehearse:restore",
+          "timeout_s": 1200
+        },
+        "node tools/checks/runbook.mjs"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S085",
+      "title": "Deployment preparation",
+      "milestone": "M9",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Configuration files with exact content given in the brief and a script that checks them, so sonnet at medium.",
+      "depends_on": [
+        "S069",
+        "S005"
+      ],
+      "covers": [
+        "R54"
+      ],
+      "checks": [
+        "node tools/checks/deploy-config.mjs",
+        "node tools/checks/ci-workflow.mjs",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S086",
+      "title": "Integrate the operability milestone",
+      "milestone": "M9",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads eight unreviewed steps together and runs every slow suite on one tree; opus, with all suites as checks.",
+      "depends_on": [
+        "S078",
+        "S079",
+        "S080",
+        "S082",
+        "S083",
+        "S084",
+        "S085"
+      ],
+      "covers": [
+        "R45",
+        "R50",
+        "R53"
+      ],
+      "checks": [
+        "pnpm test:e2e",
+        "pnpm test:pwa",
+        "pnpm test:a11y",
+        {
+          "cmd": "pnpm kpi:k6",
+          "timeout_s": 1800
+        },
+        "pnpm test:split"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S087",
+      "title": "Isolation attack suite for K1",
+      "milestone": "M10",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Thinking of ways across the tenant boundary for every table and every procedure is adversarial work that a cheaper model does shallowly; opus writes the suite, and the suite itself is the check.",
+      "depends_on": [
+        "S076",
+        "S068",
+        "S063"
+      ],
+      "covers": [
+        "R29",
+        "R30"
+      ],
+      "checks": [
+        "pnpm kpi:k1",
+        "pnpm test packages/server/test/isolation",
+        "pnpm test:split"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1"
+      ],
+      "review": null
+    },
+    {
+      "id": "S088",
+      "title": "Threat model",
+      "milestone": "M10",
+      "kind": "harden",
+      "model": "fable",
+      "effort": "high",
+      "why": "Finding what is missing across the whole system is judgment that no command can check and that every fix after it depends on; it produces a document and a findings file, and cheaper steps do the fixes.",
+      "depends_on": [
+        "S087",
+        "S086"
+      ],
+      "covers": [
+        "R29",
+        "R21",
+        "R22",
+        "R34"
+      ],
+      "checks": [
+        "node tools/checks/findings.mjs --schema"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S089",
+      "title": "Fix findings: tenancy, sign-in, sessions, permissions, staff boundary",
+      "milestone": "M10",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Each fix is specified by the threat model, but these touch the security core where a careless fix opens something else; opus fixes with a test per finding, and a second opus reads the diff.",
+      "depends_on": [
+        "S088"
+      ],
+      "covers": [
+        "R10",
+        "R21",
+        "R22",
+        "R29"
+      ],
+      "checks": [
+        "node tools/checks/findings.mjs --closed S089",
+        "pnpm kpi:k1",
+        "pnpm kpi:k2",
+        "pnpm test:e2e e2e/signin.spec.ts e2e/support.spec.ts e2e/crm.spec.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/config/fixtures/v1"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S090",
+      "title": "Fix findings: API limits, headers, client, files, emails, logging, operations",
+      "milestone": "M10",
+      "kind": "harden",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Routine hardening with the exact change and test given per finding, so sonnet; an opus review checks that each fix does what the finding asked.",
+      "depends_on": [
+        "S088"
+      ],
+      "covers": [
+        "R34",
+        "R45",
+        "R48"
+      ],
+      "checks": [
+        "node tools/checks/findings.mjs --closed S090",
+        "pnpm test:e2e"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/config/fixtures/v1"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S091",
+      "title": "Owner documents: CLAUDE.md, runbook, third-party record",
+      "milestone": "M10",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Documents written from the finished code and checked by a script for their required parts, so sonnet at medium.",
+      "depends_on": [
+        "S086"
+      ],
+      "covers": [
+        "R49",
+        "R52",
+        "R55"
+      ],
+      "checks": [
+        "node tools/checks/owner-docs.mjs",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S092",
+      "title": "Core acceptance: KPI readings, build report, launch checklist",
+      "milestone": "M10",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "high",
+      "why": "Running everything is mechanical, but an honest report and a launch checklist a non-developer can follow need judgment about what the readings mean; opus, with the suites and a report check.",
+      "depends_on": [
+        "S087",
+        "S086"
+      ],
+      "covers": [
+        "R53",
+        "R55",
+        "R56"
+      ],
+      "checks": [
+        "pnpm test:e2e",
+        "pnpm test:split",
+        {
+          "cmd": "pnpm kpi",
+          "timeout_s": 7200
+        },
+        "node tools/kpi/validate.mjs --complete",
+        "node tools/checks/pending.mjs --none",
+        "node tools/checks/report.mjs"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S093",
+      "title": "Extra: drag-and-drop page editor with Puck behind a two-way converter",
+      "milestone": "M11",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The converter is a pure mapping proven by round-trip tests over every stored page, and the editor reuses the generated forms, so sonnet builds it; an opus review reads it because the library is below version 1.0 and nothing of its format may leak into stored pages.",
+      "depends_on": [
+        "S092"
+      ],
+      "covers": [
+        "R57"
+      ],
+      "checks": [
+        "pnpm test packages/builder/test/puck",
+        "pnpm test:e2e e2e/extras/puck.spec.ts",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S094",
+      "title": "Extra: admin screens for the audit trail and per-tenant usage",
+      "milestone": "M11",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two read-only screens over existing tables behind the existing staff gate, with API tests, so sonnet at medium.",
+      "depends_on": [
+        "S092"
+      ],
+      "covers": [
+        "R58"
+      ],
+      "checks": [
+        "pnpm test packages/server-admin/test/audit-usage",
+        "pnpm test:e2e e2e/extras/admin-audit-usage.spec.ts",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S095",
+      "title": "Extra: CSV import and export for any record type",
+      "milestone": "M11",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Parsing and writing rows through the existing record store, which already enforces permissions; API tests with each role prove it, so sonnet needs no review.",
+      "depends_on": [
+        "S092"
+      ],
+      "covers": [
+        "R59"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/csv",
+        "pnpm test:e2e e2e/extras/csv.spec.ts",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S096",
+      "title": "Extra: AI chat block answering read-only questions about the tenant's records",
+      "milestone": "M11",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Tool calls that only wrap existing read methods of the record store, tested against a scripted mock model, so sonnet builds it; an opus review checks that no path lets model output reach data outside the user's permissions or write anything.",
+      "depends_on": [
+        "S092"
+      ],
+      "covers": [
+        "R60"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/ai",
+        "pnpm test packages/blocks/test/chat",
+        "pnpm check",
+        {
+          "cmd": "pnpm test:live ai",
+          "needs_env": [
+            "ANTHROPIC_API_KEY"
+          ],
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S097",
+      "title": "Extra: custom domain with DNS verification",
+      "milestone": "M11",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A small state machine over the domains table behind a mocked hosting adapter, so sonnet builds it; an opus review reads it because a hostname that resolves to the wrong tenant is an isolation fault.",
+      "depends_on": [
+        "S092"
+      ],
+      "covers": [
+        "R61"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/domains",
+        "pnpm kpi:k1",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S098",
+      "title": "Extra: PDF of one record through the block print renderer",
+      "milestone": "M11",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A print renderer for one block and a small generic walker, with a test that reads the produced file, so sonnet at medium.",
+      "depends_on": [
+        "S092"
+      ],
+      "covers": [
+        "R62"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/print",
+        "pnpm test:e2e e2e/extras/pdf.spec.ts",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "S099",
+      "title": "Extra: search across record types",
+      "milestone": "M11",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "An index table and a query whose results are re-checked by the record store, so sonnet builds it; an opus review reads it because a search index is a copy of record data and the copy rule must hold.",
+      "depends_on": [
+        "S092"
+      ],
+      "covers": [
+        "R63"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/search",
+        "pnpm kpi:k1",
+        "pnpm kpi:k2",
+        "pnpm check"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "S100",
+      "title": "Final acceptance: refresh the report after the extras",
+      "milestone": "M11",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Reruns existing commands and updates two documents by a fixed outline, with a script that checks the report, so sonnet at medium.",
+      "depends_on": [
+        "S092"
+      ],
+      "covers": [
+        "R55"
+      ],
+      "checks": [
+        "pnpm test:e2e",
+        {
+          "cmd": "pnpm kpi",
+          "timeout_s": 7200
+        },
+        "node tools/kpi/validate.mjs --complete",
+        "node tools/checks/report.mjs --extras"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server/test/contract"
+      ],
+      "review": null
+    }
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+}

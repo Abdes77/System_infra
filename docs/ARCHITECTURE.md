@@ -1,0 +1,527 @@
+# Architecture: ERP platform MVP
+
+Written by the planning agent on 5 December 2026 from `docs/SPEC.md`. The stack (SPEC §4) and
+the package layout (SPEC §5) are fixed and not repeated here. Section numbers below are what
+step briefs cite ("ARCHITECTURE §6"). Four contract documents under `docs/contracts/` pin the
+details of §3–§8 and win over this file where they are more precise.
+
+## 1. Components
+
+| Path | Owns | Runs in |
+| --- | --- | --- |
+| `packages/db` | ids, env, migrations and their runner, schemas, roles, tenant context, platform functions, write path, audit, outbox | server (`@erp/db/id` also in the browser) |
+| `packages/records` | expression format, field types, record store (list, get, totals, write), field-to-SQL resolver | server; `@erp/records/expr` and `@erp/records/model` also in the browser |
+| `packages/permissions` | access policy computed from roles and rules; role assignments and their cache | pure; `@erp/permissions/server` on the server |
+| `packages/config` | configuration formats, migrations, `resolveConfig`, change lists; stores for tenant versions, templates, upgrades | pure; `@erp/config/server` on the server |
+| `packages/api-contract` | oRPC contract of the tenant API, feature keys, error codes | both |
+| `packages/server` | Hono app of the tenant API: sign-in, request path, procedures, adapters, billing, provisioning, scheduled jobs | server |
+| `packages/api-contract-admin`, `packages/server-admin` | staff API contract and handlers, staff sign-in, support sign-in, export, deletion | server (admin only) |
+| `packages/ui`, `packages/i18n` | design system with logical (start/end) layout; text catalogs and the test language | browser |
+| `packages/blocks` | block contract, registry, field widgets, the nine standard blocks | browser |
+| `packages/blocks-staff` | empty registry of staff-only blocks, with its marker | browser (admin only) |
+| `packages/runtime` | data hooks and cache, navigation, page renderer, actions | browser |
+| `packages/builder` | editors for pages, navigation, record types, fields, roles; version history | browser, lazy |
+| `apps/client` | tenant single-page app, its API entry (`server/index.ts`), service worker | static files + one Node function |
+| `apps/admin` | staff single-page app and its API entry | static files + one Node function |
+| `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
+
+## 2. Dependency rules
+
+Workspace packages are named `@erp/<folder>`. Allowed imports, lowest first; anything not
+listed is forbidden and `pnpm check:imports` (dependency-cruiser) fails on it.
+
+```
+db            -> (none)
+i18n          -> (none)            ui -> i18n
+records       -> db
+permissions   -> records (only /expr and /model)
+config        -> records (/expr, /model), permissions, db (only from config/server)
+api-contract  -> records (/expr, /model), permissions, config
+blocks        -> ui, i18n, records (/expr, /model), config, db (/id only)
+runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only)
+builder       -> runtime, blocks, ui, i18n, config, api-contract
+server        -> db, records, permissions, config, api-contract
+api-contract-admin -> api-contract, config
+server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
+blocks-staff  -> blocks
+apps/client   -> everything except blocks-staff, api-contract-admin, server-admin, apps/admin
+apps/admin    -> everything
+```
+
+Further rules, each enforced by a check in `pnpm verify`:
+
+- `packages/blocks` and `packages/blocks-staff` never import `@erp/api-contract`, an oRPC or
+  fetch client, or `@erp/runtime`. Blocks reach data through the hook context in §9.
+- Browser code imports from server packages only the isomorphic subpaths named above.
+- Every staff-only package (`blocks-staff`, `api-contract-admin`, `server-admin`, `apps/admin`)
+  has `src/marker.ts` exporting a unique string `STAFF_ONLY::<package>::7f3a` that its entry
+  file re-exports. `pnpm check:markers` builds the client and fails if any marker is in
+  `apps/client/dist`.
+- No `eval`, `new Function`, or `import()` whose argument is not a string literal.
+- No physical direction in styles (`ml-`, `mr-`, `pl-`, `pr-`, `left-`, `right-`, `text-left`,
+  `text-right`, `rounded-l`, `border-l` and their `r` twins, and CSS `left`/`right` properties):
+  use `ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-`, `text-start`, `text-end`.
+- Record data is read only through the record store (§6). A copy of record data outside
+  `tenant.records` and typed tables is keyed by tenant, type and record id and returned only
+  after the store has re-checked the ids and removed hidden fields.
+
+## 3. Databases, schemas and roles
+
+Three logical targets, each reached by its own connection URL, so they can be one database
+(default, local and at launch) or three (`pnpm test:split`):
+
+- **platform**: schemas `auth`, `staff`, `platform`, `platform_api`.
+- **tenant default** (`database_id = 'main'`) and **further tenant databases**: schemas
+  `tenant`, `tenant_fn`. `platform.tenants.database_id` selects the database for a tenant.
+
+No SQL statement names tables of both a platform schema and `tenant`. Code never joins them.
+
+### Roles
+
+| Role | Purpose | Rights |
+| --- | --- | --- |
+| `erp_migrator` | owns every schema, table and function; runs migrations | owner; no `BYPASSRLS`, not superuser |
+| `erp_client` | the client app | `auth`: the table privileges the sign-in library needs, listed in `docs/contracts/tenancy.md`. `platform`, `staff`: none. `platform_api`: `EXECUTE` on the functions below. `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `INSERT` only on `audit_log`; no `DELETE` on `config_versions`. |
+| `erp_admin` | the admin app | `staff`, `platform`, `auth`: table privileges. `tenant`: as `erp_client`, plus `SELECT` on `audit_log`. `tenant_fn.purge_tenant`: `EXECUTE`. No `UPDATE` or `DELETE` on `audit_log`, `platform.staff_audit`. |
+
+Neither app role can create objects, and neither bypasses row-level security: the admin app
+reaches tenant data by setting one tenant at a time, exactly like the client.
+
+### Platform tables
+
+`auth.*` belongs to the client sign-in instance (§11): `user`, `session` (extra columns
+`support_staff_id`, `handoff_id`), `account`, `verification`, `organization` (its id is the
+tenant id), `member`, `invitation`, `subscription`. `staff.*` belongs to the staff sign-in
+instance: `user` (extra column `role_key`), `session`, `account`, `verification`,
+`two_factor`, and `staff.roles(key, permissions text[])`.
+
+`platform`:
+
+| Table | Columns (key first) |
+| --- | --- |
+| `databases` | `id text`, `region`, `note` |
+| `tenants` | `id uuid`, `name`, `subdomain` unique, `status` (`active`, `closed`), `region`, `database_id`, `plan_key`, `branding jsonb` (`logoFileId`, `colors`), `created_at`, `closed_at` |
+| `tenant_domains` | `hostname text`, `tenant_id`, `kind` (`subdomain`, `custom`), `status` (`active`, `pending`), `verified_at` |
+| `features` | `key text`, `description`, `created_at` |
+| `plans`, `plan_features` | `key`, `name`, `stripe_price_id`, `limits jsonb`; (`plan_key`, `feature_key`) |
+| `tenant_overrides` | `tenant_id`, `features jsonb` (key to boolean), `limits jsonb`, `grace_days`, `grace_until` |
+| `tenant_billing` | `tenant_id`, `billing_user_id`, `past_due_since`, `updated_at` |
+| `signups` | `id`, `email`, `user_id`, `company_name`, `subdomain`, `plan_key`, `seats`, `status` (`started`, `paid`, `provisioned`), `tenant_id`, `created_at` |
+| `funnel_events` | `id`, `signup_id`, `tenant_id`, `event`, `at`; unique (`signup_id`, `event`) |
+| `handoffs` | `id`, `token_hash` unique, `kind` (`self`, `support`), `user_id`, `tenant_id`, `staff_id`, `expires_at`, `used_at` |
+| `usage_daily` | (`tenant_id`, `day`, `metric`), `value bigint` |
+| `templates`, `template_versions` | `id`, `key` unique, `name`; (`template_id`, `version`), `status` (`draft`, `published`), `doc jsonb`, `published_at`, `published_by`. A trigger refuses any change to a published row. |
+| `staff_audit` | `id`, `at`, `staff_id`, `action`, `target`, `detail jsonb`; append-only |
+| `job_cursors` | `name`, `cursor`, `updated_at` |
+
+### Narrow functions (`platform_api`, `SECURITY DEFINER`, fixed `search_path`)
+
+The whole list the client role may execute. A test compares the role's real privileges with
+`packages/db/test/contract/client-role.allow.json` plus `packages/db/test/client-role.extras.json`
+(empty; extended only by a step whose brief says so).
+
+| Function | Returns / does |
+| --- | --- |
+| `resolve_host(host)` | tenant id, status, database id, region, name, branding for an active `tenant_domains` row |
+| `tenant_runtime(tenant_id)` | status, database id, plan key, effective features and limits (plan plus overrides), billing state (`past_due_since`, `grace_until`, `billing_user_id`), `locked` |
+| `template_version(template_id, version)`, `latest_template(key)` | a published template document; the newest published version of a template |
+| `signup_create(...)`, `signup_get(id)`, `signup_mark_paid(id)` | signup rows |
+| `provision_tenant(signup_id, tenant_id, owner_user_id)` | creates `tenants`, `tenant_domains`, `tenant_billing`; idempotent per signup |
+| `billing_set_past_due(tenant_id, since)` | sets or clears (`NULL`) the non-payment clock |
+| `handoff_create(user_id, tenant_id)`, `handoff_redeem(token_hash)` | a `self` hand-off; one-time redeem of either kind |
+| `branding_set(tenant_id, branding)` | logo and colours |
+| `usage_add(batch jsonb)` | adds to `usage_daily` |
+| `funnel_track(signup_id, tenant_id, event)` | idempotent funnel event |
+| `sweep_tenants(after, limit)` | ids of active tenants, for scheduled jobs |
+| `job_cursor_get(name)`, `job_cursor_set(name, cursor)` | where a scheduled job continues |
+
+### Tenant tables (`tenant`)
+
+Every table has `tenant_id uuid` as the first primary-key column, row-level security enabled
+and forced, and one policy from the helper `tenant_fn.protect(table)`:
+`USING (tenant_id = current_setting('app.tenant_id', true)::uuid)` with the same `WITH CHECK`.
+An unset tenant yields no rows. `packages/db/test/contract/rls-catalog.test.ts` reads the
+catalog and fails on any table in `tenant` that differs.
+
+| Table | Columns after `tenant_id` |
+| --- | --- |
+| `records` | `id`, `type_id`, `owner_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version int`, `deleted_at`, `data jsonb` |
+| `rt_sample` | the one typed table (§6): the same system columns, plus one real column per supported column kind and `extra jsonb` |
+| `config_versions` | `version int`, `doc jsonb`, `pins jsonb`, `source` (`provision`, `publish`, `rollback`, `upgrade`), `note`, `created_by`, `created_at`; never updated or deleted by app roles |
+| `config_state` | `published_version`, `draft jsonb`, `draft_pins jsonb`, `draft_base_version`, `draft_rev int`, `draft_updated_by`, `draft_updated_at` |
+| `user_roles` | `user_id`, `role_id` |
+| `audit_log` | `id`, `at`, `actor_user_id`, `actor_staff_id`, `action`, `object_kind`, `object_id`, `detail jsonb`, `request_id` |
+| `outbox` | `id`, `topic`, `payload jsonb`, `created_at`, `available_at`, `attempts`, `processed_at` |
+| `files` | `id`, `kind`, `content_type`, `size`, `bytes bytea` (at most 512 kB), `created_at` |
+
+`tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it.
+
+### IDs, money, time
+
+`newId()` from `@erp/db/id` returns a UUID version 7 and uses only Web Crypto, so the browser
+creates record ids. Money is `{ amount: <integer minor units>, currency: 'EUR' }`. Date-times
+are `timestamptz` in UTC, serialized as ISO strings ending in `Z`. Dates are `YYYY-MM-DD`.
+
+## 4. Tenant context and request path
+
+```ts
+// @erp/db
+getTenantDb(tenantId: string): TenantDb          // routes by tenants.database_id, cached
+interface TenantDb {
+  tenantId: string
+  read<T>(fn: (tx: TenantReadTx) => Promise<T>): Promise<T>   // BEGIN READ ONLY + SET LOCAL
+}
+resolveTenant(hostname: string, opts?: { previewTenant?: string }): Promise<TenantRef | null>
+platformApi(): PlatformApi                        // typed wrappers of the functions in §3
+```
+
+`read` opens a transaction, runs `select set_config('app.tenant_id', $1, true)` (the
+`SET LOCAL` form, safe with pooled connections) and marks it read-only. Writes exist only
+inside `commitChange` (§5). No other export of `@erp/db` hands out a tenant connection.
+
+`resolveTenant` lower-cases the host, strips the port, and calls `resolve_host`. The labels
+`admin`, `app`, `api`, `www`, `staging` under `APP_DOMAIN` never resolve to a tenant and cannot
+be registered. `previewTenant` (query `__tenant` or header `x-tenant`) is used only when
+`APP_ENV` is not `production`.
+
+Client API, one Hono app made by `createApp(deps)` in `packages/server/src/app.ts`, mounted at
+`/api` on every hostname. Order of middleware:
+
+1. request id, error mapping, Sentry (only when `SENTRY_DSN` is set);
+2. build check: header `x-build-id` older than `MIN_CLIENT_BUILD` gets `409 REFRESH_REQUIRED`;
+3. host: `resolveTenant`. `app.<domain>` has no tenant (scope `app`); an unknown host is `404`;
+4. `/api/auth/*`: only paths on the allow-list reach the sign-in library (§11);
+5. session from the host-only cookie; then membership of the resolved tenant (`auth.member`);
+6. tenant state from `tenant_runtime` (cached 30 s): a closed tenant is `404`; a locked one
+   answers `402 TENANT_LOCKED` to every procedure not marked `lockExempt`;
+7. the oRPC router. Each procedure's `meta` is `{ feature, scope: 'tenant' | 'app' | 'public',
+   lockExempt?, grant? }`. A procedure whose feature the tenant lacks answers `404`, exactly
+   like an unknown path;
+8. per request the handler gets `ctx = { tenant, user, actor, features, limits, db, config,
+   policy, store }`: `config` is the resolved configuration (§8), `policy` the access policy
+   (§7), `store` the record store bound to both. Role assignments are cached 30 s per tenant
+   and user, the published configuration per tenant and version;
+9. usage: API calls are counted in memory and flushed through `usage_add` every 10 s or 200
+   increments, and on shutdown.
+
+Other routes of the client API: `GET /api/health`, `GET /api/files/:id` (logos, also before
+login), `GET /api/handoff/redeem`, `POST /api/internal/cron` (needs `CRON_SECRET`; runs the
+outbox processor and the daily usage sweep over `sweep_tenants`). Static files and the start
+page are served by the host; `index.html` is never cached.
+
+## 5. Write path, audit, outbox
+
+```ts
+// @erp/db
+interface Change<T> {
+  actor: { userId: string | null; staffId: string | null; requestId: string }
+  action: string                                   // 'record.update', 'config.publish', ...
+  object: { kind: string; id: string }
+  authorize(tx: TenantWriteTx): Promise<void>      // throws ForbiddenError
+  validate(tx: TenantWriteTx): Promise<void>       // throws ValidationError
+  apply(tx: TenantWriteTx): Promise<T>
+  audit(result: T): Json                           // stored in audit_log.detail
+  events(result: T): { topic: string; payload: Json }[]   // at least one
+}
+commitChange<T>(db: TenantDb, change: Change<T>): Promise<T>
+registerPreCommitCheck(check: (change, tx) => Promise<void>): void   // list is empty today
+```
+
+`commitChange` is the only code that opens a writable tenant transaction. Inside one
+transaction it runs: authorize, the pre-commit checks, validate, apply, one `audit_log` row,
+the `outbox` rows. Any throw rolls everything back. Records, configuration, role assignments,
+files and the sign-in library's hooks (member, invitation and organization changes) all write
+through it. Staff actions on platform data write `platform.staff_audit` in the same
+transaction as the change.
+
+`processOutbox({ handlers, batchSize })` in `@erp/db` claims rows with `FOR UPDATE SKIP LOCKED`,
+calls the handler for the topic, and sets `processed_at`; a failed row gets `attempts + 1` and
+a later `available_at`. Handlers must be repeatable: each receives the outbox row id as its
+idempotency key. Adapters live in `packages/server/src/adapters`: `sendEmail` (Resend when
+`RESEND_API_KEY` is set, otherwise the fake inbox, JSON files under `FAKE_INBOX_DIR`),
+`enqueueJob` (an outbox row with topic `job.<name>`), `storeFile` (`tenant.files`).
+
+## 6. Records and expressions
+
+Pinned by `docs/contracts/records.md`.
+
+- A record type has `storage: 'json' | 'table'`. `json` rows live in `tenant.records` with
+  custom values in `data`, keyed by field id. `table` rows live in a typed table created by a
+  migration (today only `tenant.rt_sample`); each field names its `column`.
+- `fieldSql(type, field)` in `packages/records/src/sql/field-sql.ts` is the only place that
+  turns a field into SQL for filters, sorting, totals and permission conditions.
+- Expressions are JSON, `{ v: 1, root: Node }`. `@erp/records/expr` holds the schema and
+  `evaluate(expr, record, scope)` for the browser; `compileExpr(expr, resolve, scope)` in
+  `packages/records/src/sql/compile.ts` returns parameterized SQL. Both run the cases in
+  `packages/records/test/contract/expr-cases.json`.
+- `@erp/records/model` holds field types, `SchemaView` (the record types and fields a store
+  works with), value validation, and the `AccessPolicy` types of §7.
+
+```ts
+// @erp/records
+createRecordStore(deps: { db: TenantDb; schema: SchemaView; policy: AccessPolicy; actor: Actor }): RecordStore
+interface RecordStore {
+  list(q: { typeId; filter?: Expr; sort?: Sort[]; cursor?: string; limit?: number }): Promise<{ rows: RecordRow[]; nextCursor: string | null }>
+  get(typeId, id): Promise<RecordRow | null>
+  totals(q: { typeId; filter?: Expr; groupBy?: GroupBy; measures: Measure[] }): Promise<TotalsResult>
+  labels(typeId, ids: string[]): Promise<Record<string, string>>
+  create(typeId, input: { id?: string; values }): Promise<RecordRow>
+  update(typeId, id, input: { expectedVersion: number; values }): Promise<RecordRow>
+  remove(typeId, id, input: { expectedVersion: number }): Promise<void>     // soft delete
+}
+```
+
+Errors are `ForbiddenError`, `NotFoundError`, `ValidationError`, `ConflictError` (carries the
+current row as the caller may see it). Paging is keyset on the sort keys plus `id`.
+
+## 7. Permissions
+
+Pinned by `docs/contracts/permissions.md`.
+
+- A role (a configuration object, §8) holds `grants` (`customize`, `manageMembers`) and
+  `rules`: per record type, `read`, `create`, `update`, `delete` as `{ allow, when?: Expr }`,
+  and per field `hidden` or `readonly`.
+- `buildAccessPolicy(roles, user)` in `@erp/permissions` is pure and returns the
+  `AccessPolicy` the store requires. Several roles combine by union: an action is allowed if
+  any role allows it, conditions are OR-ed, a field is hidden only if every role that grants
+  read hides it.
+- Enforcement is inside the record store and nowhere else. The store adds the read condition
+  to every query, removes hidden fields from rows, refuses a filter, sort, group or measure on
+  a hidden field with the same error as an unknown field, resolves relation labels through
+  the target type's policy, leaves hidden and read-only fields untouched on save, and builds
+  conflict replies from the filtered row.
+- `store.getMany(typeId, ids)` returns only the visible rows without hidden fields. It is the
+  re-check that any copy of record data (search index, totals, a sync feed) must pass.
+- `systemPolicy()` (import `@erp/records/system`) allows everything. Only provisioning,
+  template upgrade, export and the performance harness may import it; a check lists them.
+- Role assignments: `tenant.user_roles`, read through `@erp/permissions/server` with a 30 s
+  cache. A role change therefore reaches a signed-in user within 60 s. `me.get` returns a
+  `permissionsVersion` hash; when it changes the client clears its data cache.
+
+## 8. Configuration
+
+Pinned by `docs/contracts/configuration.md`.
+
+```ts
+type ConfigDoc = { schemaVersion: number; objects: ConfigObject[] }
+type ConfigObject = {
+  id: string                       // permanent
+  kind: 'record_type' | 'field' | 'nav_item' | 'page' | 'role'
+  key: string                      // short key, never changes
+  rev: number                      // raised by the owning layer on every change
+  base?: { layer: string; rev: number }   // on an override: the template object it replaces
+  removed?: true                   // hides a lower layer's object
+  body: RecordTypeBody | FieldBody | NavItemBody | PageBody | RoleBody
+}
+type PageBody = { title: LocalizedText; params: Param[]; vars: Variable[]; root: BlockNode; roles?: string[]; feature?: string }
+type BlockNode = { id: string; type: string; v: number; settings: Json; on?: Record<string, Action>;
+                   visibleWhen?: Expr; children?: BlockNode[]; slots?: Record<string, BlockNode[]> }
+type LocalizedText = Record<string, string>      // language to text; 'en' always present
+```
+
+- **Layers.** A tenant runs `pins` (an ordered list of `{ templateId, version }`, one entry
+  today) plus its own document. A field added by a tenant is its own `field` object pointing
+  at the record type's id. An override is an object with the template object's id and `base`.
+- **`resolveConfig(input, roles, user)`** in `@erp/config` is pure: it migrates each document
+  to the current schema version, overlays the layers, drops objects whose `feature` the
+  tenant lacks, then drops navigation items and pages limited to other roles and the fields
+  hidden from this user. The server sends only its result to the browser.
+- **Versions.** `tenant.config_state.draft` is the one working draft per tenant. Publishing
+  writes a new immutable `config_versions` row and moves `published_version`. Rollback writes
+  a new version that copies an earlier one. Preview: a user with the `customize` grant sends
+  `x-config-preview: 1` and gets `ctx.config` resolved from the draft.
+- **Templates.** Staff edit a `draft` row of `platform.template_versions` and publish it; a
+  published row never changes. A tenant changes only when its pins change.
+- **Upgrade.** `planUpgrade(current, target)` returns the change list: objects that will
+  change, and objects kept because the tenant overrode them (`base.rev` older than the new
+  template `rev`). `applyUpgrade` writes a new tenant version with the new pins (`source:
+  'upgrade'`); rolling it back is an ordinary rollback.
+- **Formats.** `migrateConfigDoc` runs on every read. Every published `schemaVersion` keeps
+  fixtures under `packages/config/fixtures/v<n>/`, and the fixture suite opens all of them.
+- The CRM is `templates/crm/*.json` and nothing else.
+
+## 9. Blocks and runtime
+
+```ts
+// @erp/blocks
+interface BlockDefinition<S> {
+  type: string; version: number; feature: FeatureKey
+  settings: z.ZodType<S>                              // forms are generated from it
+  migrate(settings: unknown, fromVersion: number): S
+  data?(settings: S, scope: Scope): DataNeed[]        // each need names source: 'records'
+  events?: readonly string[]
+  slots?: 'children' | readonly string[]
+  print?(props: BlockProps<S>): PrintNode
+  component: () => Promise<{ default: ComponentType<BlockProps<S>> }>   // lazy
+}
+type Action =
+  | { do: 'openPage'; pageId: string; params?: Record<string, Operand> }
+  | { do: 'openDrawer'; pageId: string; params?: Record<string, Operand> }
+  | { do: 'createRecord'; typeId: string; values: Record<string, Operand> }
+  | { do: 'updateRecord'; typeId: string; id: Operand; values: Record<string, Operand> }
+  | { do: 'setVariable'; name: string; value: Operand }
+createRegistry(): BlockRegistry        // register(def), get(type), list()
+```
+
+- `@erp/blocks` exports the hooks `useRecords`, `useRecord`, `useTotals`, `useAction`,
+  `usePageScope`. They read a React context that `@erp/runtime` provides; blocks import
+  nothing else to get data.
+- The runtime keeps record data in an in-memory TanStack Query cache only. It refetches
+  visible queries every 30 s and on window focus, applies creates and updates at once and
+  rolls them back when the server refuses, and clears the cache on sign-out, tenant switch
+  and a changed `permissionsVersion`.
+- Pages are routes `/p/<pageId>` with page parameters in the query string; a drawer is the
+  query parameter `drawer=<pageId>`; tabs are a container block whose active tab is a page
+  variable. Navigation items nest (`parentId`) into sidebar groups and subpages.
+- An unknown block type, a failed `migrate`, a failed lazy load or a render error shows a
+  placeholder block; the rest of the page keeps working.
+- Each app composes its registry: the client registers the standard blocks, the admin app
+  the standard blocks plus `blocks-staff`.
+
+## 10. API contracts
+
+`packages/config/src/features.ts` lists every feature key (`FEATURES`, re-exported by
+`@erp/api-contract`; blocks import it from `@erp/config`). The seed copies them into
+`platform.features`; a key is on for a tenant only through its plan or an override. Keys
+today: `core`, `builder`; extras add their own, all off by default. Admin procedures use
+`admin.core` and also name a staff permission.
+
+Tenant procedures (oRPC, all under `/api/rpc`):
+
+| Group | Procedures |
+| --- | --- |
+| `me` | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `support`) |
+| `tenants` (scope `app`) | `mine`, `handoff` |
+| `signup` (scope `app`) | `start`, `status` |
+| `branding` (scope `public`) | `get` |
+| `config` | `resolved` |
+| `records` | `list`, `get`, `totals`, `labels`, `create`, `update`, `remove` |
+| `members` | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
+| `builder` (feature `builder`, grant `customize`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
+| `billing` (lock-exempt) | `status`, `portal` |
+
+Compatibility: `pnpm contract:export` writes `contracts/<date>-<buildId>.json`;
+`pnpm check:contract` fails when the current contract removes or renames a procedure or
+field, or adds a required input, relative to any export of the last 30 days.
+
+## 11. Sign-in, sessions, hand-off
+
+- Client instance (`packages/server/src/auth`): Better Auth with the email-code,
+  organization and Stripe plugins on schema `auth`. Sessions last 30 days, cookies are
+  host-only, ids come from `newId()`. Users cannot create organizations; an organization is
+  created only by provisioning. The member limit is the tenant's seat limit. Better Auth's own
+  roles are ignored: access comes from `tenant.user_roles`.
+- Containment: `packages/server/src/auth/allow-list.ts` names the reachable endpoints;
+  everything else under `/api/auth` is `404`. A test lists every route the library registers
+  and fails on one that is neither allowed nor explicitly blocked.
+- Hand-off between hostnames (signup to workspace, tenant picker to workspace): the app host
+  calls `handoff_create`, the browser opens `https://<tenant host>/api/handoff/redeem?token=`,
+  the tenant host redeems it once (valid 60 s) and sets its own session cookie.
+- Staff instance (`packages/server-admin/src/auth`): separate tables (`staff`), secret
+  `ADMIN_AUTH_SECRET`, cookie `erp_admin`, 12-hour sessions, email code followed by a
+  mandatory authenticator-app code. The admin API accepts a session only if it comes from
+  this instance and has passed the second factor.
+- Support sign-in: the admin API creates a `support` hand-off for a tenant user; the tenant
+  host redeems it into a session with `support_staff_id` set and an expiry of at most one
+  hour that is never extended. `me.get` reports it, the client shows a banner, and
+  `actor.staffId` goes into every audit row.
+
+## 12. Billing, plans, usage, funnel
+
+- `packages/server/src/billing`: Stripe through `@better-auth/stripe`, subscriptions owned by
+  the organization, quantity equal to seats. With `STRIPE_SECRET_KEY` unset the Stripe client
+  points at `tools/stripe-mock` (a local HTTP stand-in with a fake checkout page and signed
+  webhooks from recorded fixtures).
+- Signup: `signup.start` (funnel `signup_started`) creates the signup and a Checkout session;
+  the paid webhook runs `provision(signupId)`: organization, member, tenant, domain, first
+  configuration version pinned to the newest CRM template, the owner's role, funnel
+  `payment_completed`. It is idempotent. The first `me.get` on the tenant host records
+  `workspace_first_opened`.
+- Non-payment: a failed-payment webhook sets `past_due_since`; `locked` is computed as
+  `now > coalesce(grace_until, past_due_since + grace_days)` (default 14). Only
+  `billing_user_id` gets `billingAlert`. A paid invoice clears the clock.
+- Features and limits: effective set = plan features, then per-tenant overrides. Seat limit =
+  subscription quantity, capped by the plan's `limits.seats` when present.
+- Usage metrics in `usage_daily`: `api_calls` (batched, §4), `seats` and `records` (daily sweep).
+
+## 13. Admin boundary
+
+`apps/admin` serves `admin.<domain>` with its own Node entry, database role `erp_admin` and
+the staff sign-in instance. `packages/server-admin` exposes the staff contract: tenants
+(list, create, close, export, delete), templates and versions, upgrades (plan, apply,
+rollback), tenant configuration (the tenant `builder` procedures re-mounted for a chosen
+tenant with a staff actor), plan and feature overrides, non-payment overrides, support
+sign-in. Every staff procedure names a staff permission; `staff.roles` holds `owner` (all)
+and `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`,
+`usage.read`, `billing.override`). The builder works on exactly one configuration document
+at a time: a tenant's draft, or in the admin app a template draft.
+
+## 14. Client platform
+
+- **Installable app.** `vite-plugin-pwa` precaches every file of its own build, including
+  lazy chunks; `/api` and the start page are never cached. A chunk that fails to load, and a
+  `REFRESH_REQUIRED` answer, show a refresh prompt.
+- **Languages.** Built-in text comes from `packages/i18n/locales/<lang>.json`, loaded at run
+  time. `ar-XB` is the generated test language: right-to-left, every text replaced.
+- **Theme.** Tenant colours are CSS variables set from `branding`.
+
+## 15. Migrations and rehearsals
+
+- SQL migrations live in `packages/db/migrations/{platform,tenant}/NNNN_name.sql`.
+  `pnpm db:migrate` takes an advisory lock, sets `lock_timeout`, retries, and records applied
+  files in `meta.schema_migrations` of each database. `pnpm check:migrations` runs squawk and
+  rejects table rewrites and blocking index builds.
+- Online steps live in `packages/db/online/NNNN_name.ts` and are resumable; `pnpm db:online`
+  runs them and tracks them in `meta.online_steps` of the platform database.
+- `pnpm rehearse:upgrade` and `pnpm rehearse:restore` are described in their briefs.
+
+## 16. Commands
+
+| Command | Does |
+| --- | --- |
+| `pnpm verify` | database check, typecheck, lint, `pnpm check` (licence, imports, markers, migrations, contract, feature keys, pending contracts), fast tests |
+| `pnpm test`, `pnpm test:contract <paths>`, `pnpm test:collect <paths>` | fast tests; frozen contract tests including pending ones; collection only |
+| `pnpm test:split` | the database tests with platform, tenant and one tenant in three databases |
+| `pnpm test:e2e`, `pnpm test:a11y`, `pnpm test:pwa` | Playwright suites |
+| `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
+| `pnpm dev:stack` | client and admin apps with their APIs on `*.localhost` |
+| `pnpm kpi:k1` … `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them |
+| `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals |
+| `pnpm contract:export`, `pnpm bundle:report` | API export; client bundle sizes |
+
+Frozen contract tests are written by the design steps before the code exists. Their paths
+are listed in `tools/contract-pending.json` and skipped by `pnpm test` until the implementing
+step removes its entry; `pnpm test:contract` always runs them. They live in
+`packages/{db,records,permissions,config,server}/test/contract/` and are never edited by a
+build step.
+
+Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
+`admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field
+type and one page per file in `e2e/fixtures/gallery/`), and staff users `owner@staff.test`
+and `support@staff.test`.
+
+## 17. KPI measurement
+
+Each command merges its reading into `autobuild/kpi.json` as
+`{ "K1": { "value": 0, "target": "0", "pass": true } }` and exits 0 whenever it measured.
+
+| KPI | Command | Reading |
+| --- | --- | --- |
+| K1 | `pnpm kpi:k1` | leaks found by the isolation suite (`packages/server/test/isolation`), with the case count |
+| K2 | `pnpm kpi:k2` | share of passing cases of the generated permission matrix |
+| K3 | `pnpm kpi:k3` | p95 of a filtered, sorted list page and time of a grouped total on database `erp_perf` |
+| K4 | `pnpm kpi:k4` | failed requests during `pnpm rehearse:upgrade` |
+| K5 | `pnpm kpi:k5` | seconds from signup start to a usable workspace; provisioning seconds |
+| K6 | `pnpm kpi:k6` | p95 navigation time in the browser; gzipped size of the client shell |
+| K7 | `pnpm kpi:k7` | share of configuration fixtures that open |
+| K8 | none in the build | funnel events in `platform.funnel_events`; a test proves they are written |
+
+## 18. Environment variables
+
+`.env.example` is complete and `pnpm check` fails on a variable read in code but missing
+there. Each process reads `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and
+`TENANT_DATABASE_URL_<ID>`; locally the role-prefixed forms (`CLIENT_…`, `ADMIN_…`,
+`MIGRATOR_…`) win. Others: `APP_DOMAIN`, `APP_ENV`, `BUILD_ID`, `MIN_CLIENT_BUILD`,
+`AUTH_SECRET`, `ADMIN_AUTH_SECRET`, `CRON_SECRET`, `FAKE_INBOX_DIR`, `RESEND_API_KEY`,
+`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SENTRY_DSN`. Secrets exist only in the
+environment; none is needed by `pnpm verify`.
