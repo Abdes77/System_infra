@@ -314,7 +314,17 @@ function validate() {
     const lists = ['design', 'threat_model', 'reviews'];
     for (const k of lists) if (!fp || !Array.isArray(fp[k]) || !fp[k].every(str)) E(`plan.fable_policy.${k} must be an array of step ids`);
     if (fp && lists.every((k) => Array.isArray(fp[k]) && fp[k].every(str))) {
-      const allowed = (list, id) => list.some((a) => id === a || (id.startsWith(a) && /^[a-z]+$/.test(id.slice(a.length))));
+      // Each listed id is one slot: it and its rescue replacements together hold at most one fable use.
+      const slotOf = (list, id) => list.find((a) => id === a || (id.startsWith(a) && /^[a-z]+$/.test(id.slice(a.length))));
+      const used = new Map();
+      const allowed = (list, id, k) => {
+        const a = slotOf(list, id);
+        if (!a) return false;
+        const key = `${k}:${a}`;
+        if (used.has(key)) { E(`step ${id}: fable slot "${a}" in fable_policy.${k} is already used by ${used.get(key)}; a rescue replacement shares its parent's single slot, so run this one on opus`); return true; }
+        used.set(key, id);
+        return true;
+      };
       if (fp.design.length > 4) E(`plan.fable_policy.design lists ${fp.design.length} steps; section 6 permits four design steps`);
       if (fp.threat_model.length > 1) E(`plan.fable_policy.threat_model lists ${fp.threat_model.length} steps; section 6 permits one`);
       if (fp.reviews.length > 6) E(`plan.fable_policy.reviews lists ${fp.reviews.length} steps; section 6 permits at most six fable reviews`);
@@ -323,16 +333,16 @@ function validate() {
       for (const s of steps) {
         if (!s || !str(s.id)) continue;
         if (s.model === 'fable') {
-          if (allowed(fp.design, s.id)) {
+          if (allowed(fp.design, s.id, 'design')) {
             if (s.kind !== 'design') E(`step ${s.id}: listed in fable_policy.design but its kind is "${s.kind}"`);
             if (s.effort === 'xhigh') xh.push(s.id);
             else if (s.effort !== 'high') E(`step ${s.id}: a fable design step runs at high (or xhigh with a reason), not ${s.effort}`);
-          } else if (allowed(fp.threat_model, s.id)) {
+          } else if (allowed(fp.threat_model, s.id, 'threat_model')) {
             if (s.kind !== 'harden') E(`step ${s.id}: listed in fable_policy.threat_model but its kind is "${s.kind}"`);
           } else E(`step ${s.id}: runs on fable, which docs/SPEC.md section 6 does not permit for this step; use opus or lower`);
         }
         if (s.review && s.review.model === 'fable') {
-          if (!allowed(fp.reviews, s.id)) E(`step ${s.id}: its review runs on fable, which docs/SPEC.md section 6 does not permit; use opus`);
+          if (!allowed(fp.reviews, s.id, 'reviews')) E(`step ${s.id}: its review runs on fable, which docs/SPEC.md section 6 does not permit; use opus`);
           else if (s.review.effort !== 'high') E(`step ${s.id}: a fable review runs at high`);
         }
       }
@@ -371,7 +381,9 @@ function validate() {
   return { plan, errors, warnings };
 }
 
-// Retry ladder: 2 = same model with the failure explained; 3 = one tier up; 4+ = strongest tier.
+// Retry ladder: 2 = same model with the failure explained; 3 = one tier up, but never onto the
+// strongest tier unless the plan chose it (docs/SPEC.md section 6 allows that tier only on the
+// last rung); 4+ = strongest tier.
 // Effort above "high" is the most expensive setting there is, so a retry never adds it: effort
 // is raised to "high" at most, and a model the plan did not choose never runs above "high".
 // xhigh therefore runs only on the model the plan named, where the plan gave a written reason.
@@ -382,7 +394,7 @@ function ladder(plan, step, attempt, forceTop = false) {
   let mi = planned;
   let ei = EFFORTS.indexOf(step.effort);
   if (attempt >= 2 && ei < HIGH) ei += 1;
-  if (attempt === 3) mi = Math.min(mi + 1, top);
+  if (attempt === 3) mi = Math.min(mi + 1, Math.max(planned, top - 1));
   if (attempt >= 4 || forceTop) mi = top;
   if (attempt >= 3 || forceTop) ei = Math.max(ei, HIGH);
   if (mi !== planned) ei = Math.min(ei, HIGH);
