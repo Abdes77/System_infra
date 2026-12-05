@@ -35,8 +35,12 @@ for (const dir of staff) {
     errors.push(`${dir}/src/marker.ts does not contain the string ${marker}`);
   }
   const entry = join(root, dir, 'src', 'index.ts');
-  const text = existsSync(entry) ? readFileSync(entry, 'utf8') : '';
-  if (!/\bexport\b[^;]*\bfrom\s*['"]\.\/marker(\.ts)?['"]/.test(text)) {
+  // Comments do not count, and a type-only re-export is erased, so the marker would never
+  // reach a bundle and a leak could not be seen.
+  const text = (existsSync(entry) ? readFileSync(entry, 'utf8') : '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1');
+  if (!/\bexport\s+(?!type\b)[^;]*\bfrom\s*['"]\.\/marker(\.ts)?['"]/.test(text)) {
     errors.push(`${dir}/src/index.ts does not re-export ./marker`);
   }
 }

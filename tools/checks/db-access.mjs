@@ -4,9 +4,20 @@
 import { codeExtensions, finish, lineOf, read, rootFromArgs, sourceFiles } from './lib.mjs';
 
 const root = rootFromArgs();
-const driverNames = ['pg', 'postgres', '@neondatabase/serverless', 'pg-native', 'pg-pool'];
-// drizzle-orm entries that open a connection; pg-core, sql, etc. only describe schemas.
+const driverNames = [
+  'pg',
+  'postgres',
+  '@neondatabase/serverless',
+  'pg-native',
+  'pg-pool',
+  '@electric-sql/pglite',
+  '@vercel/postgres',
+];
+// drizzle-orm entries that open a connection (every dialect, and the generic `connect`);
+// pg-core, sql, etc. only describe schemas.
 const drizzleDrivers = [
+  'connect',
+  'prisma',
   'node-postgres',
   'postgres-js',
   'neon-http',
@@ -19,6 +30,21 @@ const drizzleDrivers = [
   'pg-proxy',
   'bun-sql',
   'postgres-proxy',
+  'gel',
+  'mysql2',
+  'mysql-proxy',
+  'planetscale-serverless',
+  'tidb-serverless',
+  'singlestore',
+  'libsql',
+  'better-sqlite3',
+  'bun-sqlite',
+  'd1',
+  'durable-sqlite',
+  'expo-sqlite',
+  'op-sqlite',
+  'sql-js',
+  'sqlite-proxy',
 ];
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const driver = new RegExp(

@@ -15,7 +15,8 @@ const rules = [
 ];
 
 const errors = [];
-const files = sourceFiles(root, { extensions: codeExtensions });
+// .html too: an inline <script> in an index.html is code as well.
+const files = sourceFiles(root, { extensions: [...codeExtensions, '.html'] });
 for (const rel of files) {
   const text = read(root, rel);
   for (const r of rules) {

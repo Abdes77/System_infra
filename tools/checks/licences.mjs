@@ -19,13 +19,11 @@ const allowed = new Set([
   'BSD-2-Clause',
   'BSD-3-Clause',
   '0BSD',
-  // Permissive licences that only arrive as transitive development dependencies of the
-  // checking tools (see docs/DECISIONS.md, S003).
-  'BlueOak-1.0.0',
-  'CC0-1.0',
-  'CC-BY-3.0',
 ]);
-const devOnly = new Set(['MPL-2.0']);
+// MPL-2.0 for development-only tools (SPEC section 4), plus permissive licences that only
+// arrive as transitive development dependencies of the checking tools (docs/DECISIONS.md,
+// S003). A production dependency under any of them fails.
+const devOnly = new Set(['MPL-2.0', 'BlueOak-1.0.0', 'CC0-1.0', 'CC-BY-3.0']);
 
 // "(MIT OR Apache-2.0)", "MIT AND CC-BY-3.0": OR needs one allowed side, AND needs all.
 function ok(expr, dev) {
