@@ -1,0 +1,44 @@
+# Project rules
+
+Short rules for every builder. The spec is docs/SPEC.md; the design is docs/ARCHITECTURE.md.
+
+## Commands
+
+- Run `pnpm verify` before you report a step; it must exit 0.
+- Start the local database with `pg_ctlcluster 16 main start` before any database command.
+- Create local roles and databases with `pnpm db:setup`; it is safe to run again.
+- Run browser suites with `pnpm test:e2e`; never run `playwright install`.
+- Stop every server you start (`pnpm dev:stack`) before you finish.
+
+## Data
+
+- Tenant data only through `tenant handle(tenantId)`; never open a raw connection for tenant rows.
+- Writes only through `commitChange`, which writes the audit row and outbox entry in one transaction.
+- Record data only through the record store. Any copy of record data elsewhere is keyed by tenant, type and record id, and is returned only after the record store re-checked the ids and removed hidden fields.
+- No SQL joining platform and tenant schemas.
+- Every tenant table starts its primary key with `tenant_id` and is protected with `tenant_fn.protect`.
+- Ids come from `newId()`; never build ids by hand.
+- Money is stored in minor units with a currency code.
+- Times are stored in UTC.
+- Filters and conditions are JSON, never code.
+- Migrations are additive and run with `pnpm db:migrate`.
+
+## Code
+
+- No `eval`, `new Function` or dynamic import from data.
+- Blocks get data only through the hooks of `@erp/blocks`.
+- Every block and API procedure names a feature key; new feature keys start off.
+- Keep staff-only code in the four staff packages only: blocks-staff, api-contract-admin, server-admin and apps/admin.
+- No CRM-specific code outside `templates/crm`.
+- Fix the code, never weaken a test or a check to get a pass.
+
+## Text and layout
+
+- Built-in text comes from a catalog; labels are language maps.
+- Use logical directions: `start/end` never `left/right`.
+
+## Licences
+
+- Copy nothing from Twenty, NocoBase, ERPNext, Odoo, Budibase, ToolJet, Plane, Midday, IDURAR, Directus, HyperFormula, Teable, Baserow, Dub or Medusa (SPEC section 4 is the rule and the full list).
+- Use only MIT, Apache-2.0, BSD, ISC, Unlicense and PostgreSQL code; MPL-2.0 is for development tools only.
+- Record every copied file in `THIRD_PARTY.md`.
