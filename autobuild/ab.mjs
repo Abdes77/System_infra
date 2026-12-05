@@ -667,7 +667,8 @@ function nextAction() {
     c.issued_at = now();
   }
   saveState(s);
-  if (fresh) setGuard(c.phase === 'build' ? step.protect : null);
+  // Frozen files bind the reviewer as much as the builder.
+  if (fresh) setGuard(step.protect);
 
   const failure = s.last_failure && s.last_failure.id === step.id ? s.last_failure : null;
   // Lean agent types carry far fewer tool definitions, which every one of their turns re-reads.
