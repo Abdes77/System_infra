@@ -14,6 +14,7 @@ catalog:
   "@puckeditor/core": 0.24.2
   "@react-pdf/renderer": 4.9.2
   "@sentry/node": 11.23.0
+  "@swc/core": 1.16.30
   "@tanstack/react-query": 5.108.5
   "@tanstack/react-router": 1.171.0
   "@tanstack/react-table": 9.3.1

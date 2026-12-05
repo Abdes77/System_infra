@@ -15,12 +15,22 @@
     "test:contract": "ERP_CONTRACT=1 vitest run",
     "test:collect": "node tools/test/collect.mjs",
     "db:setup": "node tools/db/setup.mjs",
-    "build": "turbo run build"
+    "build": "turbo run build",
+    "check:licences": "node tools/checks/licences.mjs",
+    "check:imports": "node tools/checks/imports.mjs",
+    "check:db-access": "node tools/checks/db-access.mjs",
+    "check:markers": "node tools/checks/markers.mjs",
+    "check:no-eval": "node tools/checks/no-eval.mjs",
+    "check:logical-css": "node tools/checks/logical-css.mjs",
+    "check:selftest": "node tools/checks/selftest.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
+    "@swc/core": "catalog:",
     "@types/node": "catalog:",
+    "dependency-cruiser": "catalog:",
     "happy-dom": "catalog:",
+    "license-checker-rseidelsohn": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

@@ -1,0 +1,1 @@
+import '@erp/server-admin';

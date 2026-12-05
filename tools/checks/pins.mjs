@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const root = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 // Major version (or 0.minor for 0.x packages) named by SPEC section 4.
 const allowedMajor = {
@@ -42,6 +42,8 @@ const allowedMajor = {
   'dependency-cruiser': '18',
   'license-checker-rseidelsohn': '5',
   '@sentry/node': '11',
+  // Parser of dependency-cruiser: it cannot read TypeScript 7 itself (S003, docs/DECISIONS.md).
+  '@swc/core': '1',
   '@puckeditor/core': '0.24',
   ai: '7',
   '@react-pdf/renderer': '4',

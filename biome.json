@@ -9,6 +9,7 @@
       "!docs",
       "!.claude",
       "!**/*.md",
+      "!tools/checks/fixtures",
       "!pnpm-lock.yaml"
     ]
   },
