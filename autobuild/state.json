@@ -5,7 +5,452 @@
   "runner": "016VpDmmxTxm2USHDNPpHrWp",
   "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "S001": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-05T22:54:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "S002": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S003": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S004": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S005": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S101": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S006": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S102": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S007": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S008": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S009": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S010": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S011": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S012": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S013": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S014": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S015": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S016": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S103": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S017": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S018": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S019": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S020": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S021": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S025": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S026": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S022": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S023": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S024": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S027": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S028": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S104": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S029": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S030": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S031": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S032": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S033": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S034": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S035": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S036": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S037": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S038": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S039": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S107": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S040": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S041": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S108": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S042": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S043": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S044": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S045": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S046": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S047": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S048": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S049": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S050": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S051": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S052": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S053": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S054": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S055": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S056": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S057": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S058": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S059": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S060": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S061": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S109": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S062": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S063": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S064": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S065": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S066": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S067": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S068": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S106": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S069": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S070": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S071": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S072": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S073": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S074": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S075": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S076": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S077": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S078": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S079": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S080": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S081": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S082": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S083": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S084": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S085": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S086": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S087": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S088": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S089": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S090": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S091": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S105": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S092": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S093": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S094": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S095": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S096": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S097": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S098": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S099": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S110": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "S100": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "S001",
     "S002",
@@ -118,7 +563,7 @@
     "S110",
     "S100"
   ],
-  "watchdog": null,
+  "watchdog": "trig_018USncAtT94WHbzxDvPEc9Q",
   "report_to": "016VpDmk4GAmscAdiy8FRyJ1",
   "handed_off_at": "2026-12-05T22:49:57Z",
   "runner_started_at": "2026-12-05T22:50:03Z"

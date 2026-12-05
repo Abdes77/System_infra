@@ -83,3 +83,61 @@ Decisions made without the owner, one line each, newest last. The owner's own de
 - PLAN: After the machine is replaced, `pnpm verify` and `pnpm accept:run` reinstall packages when `node_modules` is absent, and `tools/db/ensure.mjs` runs `pnpm db:setup` when the roles or databases are missing.
 - PLAN: S027 depends on S023 and S024 only, records K3 as not built when S025 is not done, and may spend at most two logged rounds on query shape or indexes when the reading misses. Why: a blocked K3 step must not skip the only review of S015 to S024.
 - PLAN: S091 depends on S084, S051 and S005; each extra depends on S089, S090, S092 and only the core steps it uses (S093: S063; S094: S076; S095, S096, S098, S099: S057; S096 and S097: S107; S097: S045); S110 and S100 depend on S089, S090 and S092, and S100 marks the extras' suites "not run" if S110 did not finish. Supersedes the earlier line on the extras' dependencies.
+
+## S001: pinned versions (registry check, 5 December 2026)
+
+Newest release inside the major version named in SPEC 4 (for 0.x packages, inside the minor). Pins live once in the `catalog:` of `pnpm-workspace.yaml`.
+
+| Package | Pinned | Licence | Last release |
+| --- | --- | --- | --- |
+| @better-auth/stripe | 1.7.29 | MIT | 2026-11-28 |
+| @biomejs/biome | 2.6.10 | MIT OR Apache-2.0 | 2026-12-03 |
+| @hono/node-server | 2.1.11 | MIT | 2026-11-20 |
+| @orpc/client | 1.17.3 | MIT | 2026-12-01 |
+| @orpc/contract | 1.17.3 | MIT | 2026-12-01 |
+| @orpc/server | 1.17.3 | MIT | 2026-12-01 |
+| @playwright/test | 1.65.2 | Apache-2.0 | 2026-12-01 |
+| @puckeditor/core | 0.24.2 | MIT | 2026-11-23 |
+| @react-pdf/renderer | 4.9.2 | MIT | 2026-11-26 |
+| @sentry/node | 11.23.0 | MIT | 2026-12-02 |
+| @tanstack/react-query | 5.108.5 | MIT | 2026-12-05 |
+| @tanstack/react-router | 1.171.0 | MIT | 2026-12-05 |
+| @tanstack/react-table | 9.3.1 | MIT | 2026-10-12 |
+| @types/node | 22.20.7 | MIT | 2026-11-25 |
+| @types/react | 19.3.3 | MIT | 2026-11-25 |
+| @types/react-dom | 19.3.0 | MIT | 2026-09-09 |
+| @vitejs/plugin-react | 6.3.1 | MIT | 2026-12-02 |
+| ai | 7.1.1 | Apache-2.0 | 2026-12-04 |
+| better-auth | 1.7.29 | MIT | 2026-11-28 |
+| create-better-t-stack | 3.49.3 | MIT | 2026-11-30 |
+| dependency-cruiser | 18.9.0 | MIT | 2026-11-22 |
+| drizzle-kit | 0.31.11 | MIT | 2026-09-21 |
+| drizzle-orm | 0.45.4 | Apache-2.0 | 2026-10-08 |
+| hono | 4.13.23 | MIT | 2026-11-26 |
+| i18next | 27.2.11 | MIT | 2026-12-04 |
+| license-checker-rseidelsohn | 5.0.1 | BSD-3-Clause | 2026-05-27 |
+| react | 19.3.1 | MIT | 2026-10-14 |
+| react-dom | 19.3.1 | MIT | 2026-10-14 |
+| react-email | 6.11.19 | MIT | 2026-12-04 |
+| react-i18next | 18.0.3 | MIT | 2026-11-19 |
+| react-querybuilder | 8.29.0 | MIT | 2026-11-26 |
+| recharts | 3.11.3 | MIT | 2026-11-29 |
+| shadcn | 4.24.1 | MIT | 2026-12-04 |
+| squawk-cli | 2.74.0 | (Apache-2.0 OR MIT) | 2026-11-23 |
+| stripe | 23.2.0 | MIT | 2026-11-19 |
+| tailwindcss | 4.3.5 | MIT | 2026-11-06 |
+| tsx | 4.23.15 | MIT | 2026-09-20 |
+| turbo | 2.11.13 | MIT | 2026-11-18 |
+| typescript | 7.0.2 | Apache-2.0 | 2026-07-08 |
+| vite | 8.4.1 | MIT | 2026-12-02 |
+| vite-plugin-pwa | 2.0.0 | MIT | 2026-10-03 |
+| vitest | 5.1.2 | MIT | 2026-11-25 |
+| zod | 4.6.7 | MIT | 2026-10-12 |
+
+- S001: Licence outside the plain list: `@biomejs/biome` (MIT OR Apache-2.0) and `squawk-cli` (Apache-2.0 OR MIT) are dual licences whose both options are allowed, so they stay.
+- S001: Name differs from the spec: "React Email 6.11" is the package `react-email` (6.11.19); `@react-email/components` has no 6.x line (latest 1.0.12) and is not used. "Sentry SDK" is `@sentry/node`, "Puck" is `@puckeditor/core`, "Playwright" is `@playwright/test`, "Biome" is `@biomejs/biome`.
+- S001: Companions not named in SPEC 4 but needed by the skeleton, pinned on the major their host needs: `@vitejs/plugin-react` 6, `@hono/node-server` 2, `tsx` 4, `@types/node` 22 (Node 22 runtime), `@types/react` and `@types/react-dom` 19. `@orpc/server`, `@orpc/contract`, `@orpc/client` are the oRPC packages for "oRPC 1.17"; `shadcn` is the shadcn CLI 4.24.
+- S001: The SPEC 4 minor numbers (for example Turborepo 2.11, TanStack Router 1.170) are treated as the version seen on 5 December; the pin is the newest release in the same major (for example router 1.171.0, turbo 2.11.13), as the step brief says. The pins check enforces the major (0.minor for 0.x packages).
+- S001: `create-better-t-stack@3.49` ran (3.49.3) and the flags of SPEC 4 were confirmed (it also needs `--runtime node --db-setup none --payments none --examples none --web-deploy none --server-deploy none` to run without prompts, and refuses `--yes` together with stack flags). Its output pulls in Tailwind, varlock, sample sign-in, database and API code and caret ranges, so the layout of SPEC 5 was built by hand with the same core stack (Vite, TanStack Router and Query, Hono, Biome, Turborepo, pnpm catalog). The PWA add-on (`vite-plugin-pwa`, in the catalog) is installed by a later step. Placeholder route uses code-based TanStack Router routes, so no router plugin is needed.
+- S001: Packages have no build step; `exports` point at `src/index.ts`. Typecheck is `tsc --noEmit` per package (TypeScript 7), run through Turborepo. App `build` is `vite build`; the Hono server runs from source with `tsx` (`pnpm --filter @erp/client dev:server`).
+- S001: Dev ports: client app 3000, its API 3001; admin app 3100, its API 3101 (`PORT` overrides the API port).

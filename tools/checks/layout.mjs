@@ -1,0 +1,45 @@
+// Fails when one of the sixteen fixed folders is missing or an extra app or package exists.
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const expected = {
+  apps: ['client', 'admin'],
+  packages: [
+    'ui',
+    'i18n',
+    'db',
+    'records',
+    'permissions',
+    'config',
+    'blocks',
+    'blocks-staff',
+    'runtime',
+    'builder',
+    'api-contract',
+    'api-contract-admin',
+    'server',
+    'server-admin',
+  ],
+};
+
+const errors = [];
+for (const [dir, names] of Object.entries(expected)) {
+  const base = join(root, dir);
+  const found = existsSync(base)
+    ? readdirSync(base).filter((n) => statSync(join(base, n)).isDirectory() && n !== 'node_modules')
+    : [];
+  for (const n of names) if (!found.includes(n)) errors.push(`missing ${dir}/${n}`);
+  for (const n of found) if (!names.includes(n)) errors.push(`unexpected ${dir}/${n}`);
+  for (const n of names) {
+    if (found.includes(n) && !existsSync(join(base, n, 'package.json'))) {
+      errors.push(`missing ${dir}/${n}/package.json`);
+    }
+  }
+}
+if (errors.length) {
+  console.error(`layout check failed:\n${errors.map((e) => `  ${e}`).join('\n')}`);
+  process.exit(1);
+}
+console.log('layout ok: 2 apps, 14 packages');

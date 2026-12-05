@@ -1,0 +1,52 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Every version in the build lives here, once, exact. Packages say "catalog:".
+catalog:
+  "@better-auth/stripe": 1.7.29
+  "@biomejs/biome": 2.6.10
+  "@hono/node-server": 2.1.11
+  "@orpc/client": 1.17.3
+  "@orpc/contract": 1.17.3
+  "@orpc/server": 1.17.3
+  "@playwright/test": 1.65.2
+  "@puckeditor/core": 0.24.2
+  "@react-pdf/renderer": 4.9.2
+  "@sentry/node": 11.23.0
+  "@tanstack/react-query": 5.108.5
+  "@tanstack/react-router": 1.171.0
+  "@tanstack/react-table": 9.3.1
+  "@types/node": 22.20.7
+  "@types/react": 19.3.3
+  "@types/react-dom": 19.3.0
+  "@vitejs/plugin-react": 6.3.1
+  "ai": 7.1.1
+  "better-auth": 1.7.29
+  "create-better-t-stack": 3.49.3
+  "dependency-cruiser": 18.9.0
+  "drizzle-kit": 0.31.11
+  "drizzle-orm": 0.45.4
+  "hono": 4.13.23
+  "i18next": 27.2.11
+  "license-checker-rseidelsohn": 5.0.1
+  "react": 19.3.1
+  "react-dom": 19.3.1
+  "react-email": 6.11.19
+  "react-i18next": 18.0.3
+  "react-querybuilder": 8.29.0
+  "recharts": 3.11.3
+  "shadcn": 4.24.1
+  "squawk-cli": 2.74.0
+  "stripe": 23.2.0
+  "tailwindcss": 4.3.5
+  "tsx": 4.23.15
+  "turbo": 2.11.13
+  "typescript": 7.0.2
+  "vite": 8.4.1
+  "vite-plugin-pwa": 2.0.0
+  "vitest": 5.1.2
+  "zod": 4.6.7
+
+onlyBuiltDependencies:
+  - esbuild
