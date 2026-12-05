@@ -33,12 +33,15 @@
     "kpi:k7": "node tools/kpi/k7.mjs"
   },
   "devDependencies": {
+    "@better-auth/stripe": "catalog:",
     "@biomejs/biome": "catalog:",
     "@swc/core": "catalog:",
     "@types/node": "catalog:",
+    "better-auth": "catalog:",
     "dependency-cruiser": "catalog:",
     "happy-dom": "catalog:",
     "license-checker-rseidelsohn": "catalog:",
+    "stripe": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
