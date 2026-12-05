@@ -270,6 +270,10 @@ importers:
         version: 7.0.2
 
   packages/server:
+    dependencies:
+      '@erp/db':
+        specifier: workspace:*
+        version: link:../db
     devDependencies:
       typescript:
         specifier: 'catalog:'

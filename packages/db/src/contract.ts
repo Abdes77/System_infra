@@ -1,0 +1,328 @@
+// Types and error classes of docs/contracts/tenancy.md. The document is the specification; this
+// file is its TypeScript form. Implementing steps may add members, never rename or remove one.
+
+export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+export type JsonObject = { [key: string]: Json };
+export type Row = Record<string, unknown>;
+
+/** The three database roles: `erp_client`, `erp_admin`, `erp_migrator` (tenancy.md §1). */
+export type DbRole = 'client' | 'admin' | 'migrator';
+
+/** Runs one SQL statement. A failed statement rejects with an Error whose `code` is the SQLSTATE. */
+export interface SqlRunner {
+  query<R extends Row = Row>(text: string, params?: readonly unknown[]): Promise<R[]>;
+}
+
+// ---------- tenant context (tenancy.md §4) ----------
+
+export interface TenantReadTx extends SqlRunner {
+  readonly tenantId: string;
+}
+export interface TenantWriteTx extends SqlRunner {
+  readonly tenantId: string;
+}
+export interface TenantDb {
+  readonly tenantId: string;
+  /** One read-only transaction with `app.tenant_id` set for its duration. */
+  read<T>(fn: (tx: TenantReadTx) => Promise<T>): Promise<T>;
+}
+
+export interface Branding {
+  logoFileId?: string;
+  colors?: Record<string, string>;
+}
+export type TenantStatus = 'active' | 'closed';
+export interface TenantRef {
+  tenantId: string;
+  status: TenantStatus;
+  databaseId: string;
+  region: string;
+  name: string;
+  branding: Branding;
+}
+export interface ResolveTenantOptions {
+  /** A tenant subdomain from query `__tenant` or header `x-tenant`; ignored in production. */
+  previewTenant?: string;
+}
+export const RESERVED_SUBDOMAINS = ['admin', 'app', 'api', 'www', 'staging'] as const;
+
+// ---------- platform functions (tenancy.md §3) ----------
+
+export interface TenantRuntime {
+  status: TenantStatus;
+  databaseId: string;
+  planKey: string;
+  /** Keys that are on, sorted. */
+  features: string[];
+  limits: Record<string, number>;
+  pastDueSince: Date | null;
+  graceUntil: Date | null;
+  billingUserId: string | null;
+  locked: boolean;
+}
+export interface TemplateVersion {
+  templateId: string;
+  key: string;
+  version: number;
+  doc: Json;
+  publishedAt: Date;
+}
+export type SignupStatus = 'started' | 'paid' | 'provisioned';
+export interface SignupInput {
+  id: string;
+  email: string;
+  /** Null only for `signup_create_staff`. */
+  userId: string | null;
+  companyName: string;
+  subdomain: string;
+  planKey: string;
+  seats: number;
+}
+export interface Signup extends SignupInput {
+  status: SignupStatus;
+  tenantId: string | null;
+  createdAt: Date;
+}
+export interface HandoffTicket {
+  id: string;
+  /** Shown once; only its SHA-256 is stored. */
+  token: string;
+  expiresAt: Date;
+}
+export interface Handoff {
+  id: string;
+  kind: 'self' | 'support';
+  userId: string;
+  tenantId: string;
+  staffId: string | null;
+}
+export interface UsageItem {
+  tenantId: string;
+  /** `YYYY-MM-DD` (UTC). */
+  day: string;
+  metric: string;
+  value: number;
+  /** True replaces the counter (daily gauges); otherwise the value is added. */
+  set?: boolean;
+}
+export type FunnelEvent = 'signup_started' | 'payment_completed' | 'workspace_first_opened';
+
+/** One method per function of schema `platform_api`, under the SQL name. */
+export interface PlatformApi {
+  resolve_host(host: string): Promise<TenantRef | null>;
+  tenant_runtime(tenantId: string): Promise<TenantRuntime | null>;
+  template_version(templateId: string, version: number): Promise<TemplateVersion | null>;
+  latest_template(key: string): Promise<TemplateVersion | null>;
+  signup_create(input: SignupInput): Promise<Signup>;
+  /** `erp_admin` only. */
+  signup_create_staff(input: SignupInput): Promise<Signup>;
+  signup_get(id: string): Promise<Signup | null>;
+  signup_mark_paid(id: string): Promise<Signup>;
+  provision_tenant(
+    signupId: string,
+    tenantId: string,
+    ownerUserId: string,
+    hostname: string,
+  ): Promise<string>;
+  billing_set_past_due(tenantId: string, since: Date | null): Promise<void>;
+  handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
+  handoff_redeem(tokenHash: string): Promise<Handoff | null>;
+  branding_set(tenantId: string, branding: Branding): Promise<void>;
+  usage_add(batch: UsageItem[]): Promise<void>;
+  funnel_track(
+    signupId: string | null,
+    tenantId: string | null,
+    event: FunnelEvent,
+  ): Promise<boolean>;
+  sweep_tenants(after: string | null, limit: number): Promise<string[]>;
+  job_cursor_get(name: string): Promise<string | null>;
+  job_cursor_set(name: string, cursor: string): Promise<void>;
+}
+
+export type PlatformErrorCode =
+  | 'INVALID_SUBDOMAIN'
+  | 'RESERVED_SUBDOMAIN'
+  | 'SUBDOMAIN_TAKEN'
+  | 'UNKNOWN_PLAN'
+  | 'INVALID_SEATS'
+  | 'SIGNUP_NOT_FOUND'
+  | 'SIGNUP_NOT_PAID'
+  | 'INVALID_HOSTNAME'
+  | 'TENANT_NOT_FOUND'
+  | 'INVALID_BRANDING'
+  | 'INVALID_BATCH'
+  | 'UNKNOWN_EVENT'
+  | 'INVALID_LIMIT';
+
+// ---------- write path (tenancy.md §5) ----------
+
+export interface Actor {
+  userId: string | null;
+  staffId: string | null;
+  requestId: string;
+}
+export interface OutboxEvent {
+  topic: string;
+  payload: Json;
+}
+export interface Change<T> {
+  actor: Actor;
+  /** For example 'record.update', 'config.publish'. */
+  action: string;
+  object: { kind: string; id: string };
+  /** Throws ForbiddenError. */
+  authorize(tx: TenantWriteTx): Promise<void>;
+  /** Throws ValidationError. */
+  validate(tx: TenantWriteTx): Promise<void>;
+  apply(tx: TenantWriteTx): Promise<T>;
+  /** Stored in `audit_log.detail`. */
+  audit(result: T): Json;
+  /** At least one. */
+  events(result: T): OutboxEvent[];
+}
+export type PreCommitCheck = (change: Change<unknown>, tx: TenantWriteTx) => Promise<void>;
+
+/** A row of `tenant.audit_log`, in column order. */
+export interface AuditRow {
+  tenant_id: string;
+  id: string;
+  at: Date;
+  actor_user_id: string | null;
+  actor_staff_id: string | null;
+  action: string;
+  object_kind: string;
+  object_id: string;
+  detail: Json;
+  request_id: string;
+}
+/** A row of `tenant.outbox`, in column order. */
+export interface OutboxRow {
+  tenant_id: string;
+  id: string;
+  topic: string;
+  payload: Json;
+  created_at: Date;
+  available_at: Date;
+  attempts: number;
+  processed_at: Date | null;
+}
+
+export interface OutboxDelivery {
+  /** The outbox row id: the handler's idempotency key. */
+  id: string;
+  tenantId: string;
+  topic: string;
+  payload: Json;
+  attempts: number;
+}
+export type OutboxHandler = (event: OutboxDelivery) => Promise<void>;
+export interface ProcessOutboxOptions {
+  /** Keyed by topic; a key ending in `.*` takes every topic with that prefix. */
+  handlers: Record<string, OutboxHandler>;
+  /** Rows claimed per tenant and call; default 50. */
+  batchSize?: number;
+  /** Only this tenant; otherwise every active tenant from `sweep_tenants`. */
+  tenantId?: string;
+}
+export interface ProcessOutboxResult {
+  processed: number;
+  failed: number;
+}
+
+// ---------- online steps (tenancy.md §8) ----------
+
+export interface OnlineStepContext {
+  /** What the step saved last, or null on its first run. */
+  state: Json | null;
+  saveState(state: Json): Promise<void>;
+  /** Runs `fn` once per active tenant, in id order, resuming after the last finished one. */
+  forEachTenant(fn: (db: TenantDb, tenantId: string) => Promise<void>): Promise<void>;
+}
+export interface OnlineStep {
+  id: string;
+  run(ctx: OnlineStepContext): Promise<void>;
+}
+
+// ---------- errors ----------
+
+export class ForbiddenError extends Error {
+  readonly code = 'FORBIDDEN';
+  constructor(message = 'forbidden') {
+    super(message);
+    this.name = 'ForbiddenError';
+  }
+}
+export interface ValidationIssue {
+  path: string;
+  code: string;
+  message?: string;
+}
+export class ValidationError extends Error {
+  readonly code = 'VALIDATION';
+  readonly issues: ValidationIssue[];
+  constructor(issues: ValidationIssue[] = [], message = 'validation failed') {
+    super(message);
+    this.name = 'ValidationError';
+    this.issues = issues;
+  }
+}
+/** A `Change` that breaks its own contract, for example one that returns no event. */
+export class InvalidChangeError extends Error {
+  readonly code = 'INVALID_CHANGE';
+  constructor(message = 'invalid change') {
+    super(message);
+    this.name = 'InvalidChangeError';
+  }
+}
+export class TenantNotFoundError extends Error {
+  readonly code = 'TENANT_NOT_FOUND';
+  constructor(readonly tenantId: string) {
+    super(`tenant ${tenantId} not found`);
+    this.name = 'TenantNotFoundError';
+  }
+}
+export class PlatformApiError extends Error {
+  constructor(readonly code: PlatformErrorCode) {
+    super(code);
+    this.name = 'PlatformApiError';
+  }
+}
+export type UnsafeDbRoleReason =
+  | 'superuser'
+  | 'bypassrls'
+  | 'owns-tenant-table'
+  | 'platform-privilege';
+export class UnsafeDbRoleError extends Error {
+  readonly code = 'UNSAFE_DB_ROLE';
+  constructor(readonly reason: UnsafeDbRoleReason) {
+    super(`unsafe database role: ${reason}`);
+    this.name = 'UnsafeDbRoleError';
+  }
+}
+
+// ---------- test helpers of @erp/db/testing (tenancy.md §9) ----------
+
+/** `platform`, the default tenant database (`tenant`), or a further one (`tenant:<id>`). */
+export type DbTarget = 'platform' | 'tenant' | `tenant:${string}`;
+export interface TenantDatabase {
+  /** `platform.databases.id`, `main` for the default. */
+  id: string;
+  target: DbTarget;
+  /** What `current_database()` answers there. */
+  name: string;
+}
+export interface TestTenantOptions {
+  /** A `TenantDatabase.id`; default `main`. */
+  database?: string;
+  subdomain?: string;
+  planKey?: string;
+  status?: TenantStatus;
+}
+export interface TestTenant {
+  tenantId: string;
+  subdomain: string;
+  /** `<subdomain>.<APP_DOMAIN>`, registered as an active `tenant_domains` row. */
+  host: string;
+  databaseId: string;
+  target: DbTarget;
+}
