@@ -2,16 +2,9 @@ import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { configDefaults, defineConfig } from 'vitest/config';
 
-const nodePackages = [
-  'db',
-  'records',
-  'permissions',
-  'config',
-  'api-contract',
-  'api-contract-admin',
-  'server',
-  'server-admin',
-];
+// The `node` project takes these packages; the `browser` project takes every other package
+// (including ones added later) and the apps.
+const nodePackages = ['db', 'records', 'permissions', 'config', 'api-contract*', 'server*'];
 const testFile = '**/*.test.{ts,tsx}';
 
 // Frozen contract tests that are not implemented yet are skipped by `pnpm test`;
@@ -41,13 +34,8 @@ export default defineConfig({
         test: {
           name: 'browser',
           environment: 'happy-dom',
-          include: [
-            ...['ui', 'i18n', 'blocks', 'blocks-staff', 'runtime', 'builder'].map(
-              (n) => `packages/${n}/${testFile}`,
-            ),
-            `apps/**/${testFile}`,
-          ],
-          exclude,
+          include: [`packages/*/${testFile}`, `apps/**/${testFile}`],
+          exclude: [...exclude, ...nodePackages.map((n) => `packages/${n}/**`)],
           env,
         },
       },
