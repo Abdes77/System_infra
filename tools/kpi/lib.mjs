@@ -1,0 +1,69 @@
+// Shared helpers of the KPI commands. Every function that touches a file takes the repository
+// root as an optional last argument (the tests of `tools/kpi/test` pass a temporary folder).
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+export const targets = {
+  K1: '0 leaks over >= 40 cases',
+  K2: '100% of >= 500 cases',
+  K3: 'list p95 <= 300 ms, grouped total <= 1000 ms',
+  K4: '0 failed of >= 5000',
+  K5: 'signup <= 60 s, provisioning <= 5 s',
+  K6: 'navigation p95 <= 150 ms, shell <= 350 kB gzip',
+  K7: '100% of fixtures',
+};
+
+export const kpiIds = Object.keys(targets);
+
+const kpiPath = (root) => join(root, 'autobuild', 'kpi.json');
+
+// The file as an object keyed by KPI id; a missing file reads as no readings.
+export function readKpi(root = repoRoot) {
+  const file = kpiPath(root);
+  if (!existsSync(file)) return {};
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+// Merges one reading into autobuild/kpi.json and keeps the other entries.
+export function writeReading(id, { value, target, pass, detail, notBuilt }, root = repoRoot) {
+  const entry = { value, target: target ?? targets[id], pass };
+  if (detail !== undefined) entry.detail = detail;
+  if (notBuilt !== undefined) entry.notBuilt = notBuilt;
+  const all = readKpi(root);
+  all[id] = entry;
+  const file = kpiPath(root);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(all, null, 2)}\n`);
+  return entry;
+}
+
+// The reading of a KPI whose measurement is not written yet.
+export function notMeasured(id, root = repoRoot) {
+  return writeReading(id, { value: null, pass: false, detail: 'not measured yet' }, root);
+}
+
+// True when the step, or a rescue replacement (the id followed by lowercase letters, such as
+// S025a for S025), is done in autobuild/state.json. A missing or unreadable file is not built.
+export function isBuilt(stepId, root = repoRoot) {
+  const file = join(root, 'autobuild', 'state.json');
+  if (!existsSync(file)) return false;
+  let state;
+  try {
+    state = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return false;
+  }
+  return Object.entries(state?.steps ?? {}).some(
+    ([id, step]) =>
+      step?.status === 'done' &&
+      (id === stepId || (id.startsWith(stepId) && /^[a-z]+$/.test(id.slice(stepId.length)))),
+  );
+}
+
+// True when this file is the entry point of the process (not an import).
+export function isMain(metaUrl) {
+  return process.argv[1] !== undefined && metaUrl === pathToFileURL(process.argv[1]).href;
+}

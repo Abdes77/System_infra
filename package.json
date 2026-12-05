@@ -22,7 +22,15 @@
     "check:markers": "node tools/checks/markers.mjs",
     "check:no-eval": "node tools/checks/no-eval.mjs",
     "check:logical-css": "node tools/checks/logical-css.mjs",
-    "check:selftest": "node tools/checks/selftest.mjs"
+    "check:selftest": "node tools/checks/selftest.mjs",
+    "kpi": "pnpm kpi:k1 && pnpm kpi:k2 && pnpm kpi:k3 && pnpm kpi:k4 && pnpm kpi:k5 && pnpm kpi:k6 && pnpm kpi:k7",
+    "kpi:k1": "node tools/kpi/k1.mjs",
+    "kpi:k2": "node tools/kpi/k2.mjs",
+    "kpi:k3": "node tools/kpi/k3.mjs",
+    "kpi:k4": "node tools/kpi/k4.mjs",
+    "kpi:k5": "node tools/kpi/k5.mjs",
+    "kpi:k6": "node tools/kpi/k6.mjs",
+    "kpi:k7": "node tools/kpi/k7.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

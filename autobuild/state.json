@@ -28,8 +28,12 @@
       "review": "applied"
     },
     "S004": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-05T23:19:26Z",
+      "model": "haiku",
+      "effort": "medium",
+      "review": "none"
     },
     "S005": {
       "status": "todo",

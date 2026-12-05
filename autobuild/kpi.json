@@ -1,0 +1,44 @@
+{
+  "K1": {
+    "value": null,
+    "target": "0 leaks over >= 40 cases",
+    "pass": false,
+    "detail": "not measured yet"
+  },
+  "K2": {
+    "value": null,
+    "target": "100% of >= 500 cases",
+    "pass": false,
+    "detail": "not measured yet"
+  },
+  "K3": {
+    "value": null,
+    "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
+    "pass": false,
+    "detail": "not measured yet"
+  },
+  "K4": {
+    "value": null,
+    "target": "0 failed of >= 5000",
+    "pass": false,
+    "detail": "not measured yet"
+  },
+  "K5": {
+    "value": null,
+    "target": "signup <= 60 s, provisioning <= 5 s",
+    "pass": false,
+    "detail": "not measured yet"
+  },
+  "K6": {
+    "value": null,
+    "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
+    "pass": false,
+    "detail": "not measured yet"
+  },
+  "K7": {
+    "value": null,
+    "target": "100% of fixtures",
+    "pass": false,
+    "detail": "not measured yet"
+  }
+}
