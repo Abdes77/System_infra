@@ -204,3 +204,16 @@ Everything else, including every implementation, test, integration, optimize, do
 ## 8. Out of scope
 
 Workflows, approvals and automations. Formulas and computed fields. Numbering schemes. Staff scripts. Data sources other than records. Reports beyond dashboard blocks. Tax, currencies conversion, legal entities, warehouses, period locking, invoices. File attachments beyond logos. Passkeys, SSO, SCIM, a second factor for tenant users. A public API and webhooks. Email from tenant domains. Dedicated databases and a second region (only the routing in R30). Offline use and any sync engine. Push notifications. Portals and public links. A translation editor and any language beyond English and the test language. Staff-only blocks (only the empty package and its checks). Any deployment.
+
+## 9. Preflight findings (appended 5 December 2026)
+
+Recorded by the planning session after the confirmed recap; nothing above was changed.
+
+- **Session.** Permission mode is Auto. The build branch is `claude/intelligent-turing-4gggt3`; this spec arrived by merging `claude/awesome-thompson-nuqsb7` into it.
+- **Model tiers.** `haiku`, `sonnet`, `opus` and `fable` all answered. In section 6, "the strongest model tier" is `fable`.
+- **Model policy is checked by the script.** `node autobuild/ab.mjs validate` reads `plan.fable_policy` (`design`: at most four step ids, `threat_model`: at most one, `reviews`: at most six) and refuses any step or review on `fable` outside it, a `fable` design step below `high`, more than two `fable` design steps at `xhigh`, and a `fable` review above `high`. Its output lists every `fable` step and review under `fable_use`. The retry ladder's top rung, a third review attempt and a rescue are the script's own behaviour (section 6, item 6).
+- **PostgreSQL 16.15 is installed but stopped when a container starts.** `pg_ctlcluster 16 main start` (the shell runs as root) starts it; it is safe to repeat. Every step that needs the database starts it first, and `pnpm verify` and the test commands must either start it or fail with that instruction.
+- **Browser.** Chromium (Chrome for Testing 158) is at `/opt/pw-browsers/chromium`, with a globally installed Playwright 1.63.0. Do not run `playwright install`. The project's own Playwright (1.65, section 4) launches Chromium with `executablePath: '/opt/pw-browsers/chromium'`, and test runs pass `--trace off`.
+- **Other tools.** Node 22.23.5, pnpm 10.28.0, Docker 29.9 and Redis 7.0.15 are installed; Redis is not running and nothing in this spec needs it. The npm registry is reachable.
+- **Machine.** 4 CPUs, 15 GB memory, about 60 GB free disk. The K3 data set (2,000,000 records plus 1,000 small tenants) fits; seeding it should use `COPY` or batched inserts, not the API.
+- **Check-in.** An hourly scheduled check-in restarts planning after a limit or an interruption, and is handed to the build session at handoff.

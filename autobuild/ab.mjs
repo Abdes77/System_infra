@@ -304,6 +304,42 @@ function validate() {
     if (str(s.id)) seen.set(s.id, s);
   });
 
+  // Owner's model policy (docs/SPEC.md section 6): fable only on the steps and reviews listed in
+  // plan.fable_policy. A rescue replacement (the listed id plus lowercase letters, e.g. D2a)
+  // inherits its parent's permission. The ladder's own top rung is not a plan setting.
+  const usesFable = steps.some((s) => s && (s.model === 'fable' || (s.review && s.review.model === 'fable')));
+  const fp = plan.fable_policy;
+  if (usesFable && fp === undefined) E('plan.fable_policy is missing: list the step ids allowed on fable (design, threat_model) and the step ids whose review may run on fable (reviews), as docs/SPEC.md section 6 permits');
+  if (fp !== undefined) {
+    const lists = ['design', 'threat_model', 'reviews'];
+    for (const k of lists) if (!fp || !Array.isArray(fp[k]) || !fp[k].every(str)) E(`plan.fable_policy.${k} must be an array of step ids`);
+    if (fp && lists.every((k) => Array.isArray(fp[k]) && fp[k].every(str))) {
+      const allowed = (list, id) => list.some((a) => id === a || (id.startsWith(a) && /^[a-z]+$/.test(id.slice(a.length))));
+      if (fp.design.length > 4) E(`plan.fable_policy.design lists ${fp.design.length} steps; section 6 permits four design steps`);
+      if (fp.threat_model.length > 1) E(`plan.fable_policy.threat_model lists ${fp.threat_model.length} steps; section 6 permits one`);
+      if (fp.reviews.length > 6) E(`plan.fable_policy.reviews lists ${fp.reviews.length} steps; section 6 permits at most six fable reviews`);
+      for (const k of lists) for (const id of fp[k]) if (!seen.has(id)) E(`plan.fable_policy.${k}: "${id}" is not a step id`);
+      const xh = [];
+      for (const s of steps) {
+        if (!s || !str(s.id)) continue;
+        if (s.model === 'fable') {
+          if (allowed(fp.design, s.id)) {
+            if (s.kind !== 'design') E(`step ${s.id}: listed in fable_policy.design but its kind is "${s.kind}"`);
+            if (s.effort === 'xhigh') xh.push(s.id);
+            else if (s.effort !== 'high') E(`step ${s.id}: a fable design step runs at high (or xhigh with a reason), not ${s.effort}`);
+          } else if (allowed(fp.threat_model, s.id)) {
+            if (s.kind !== 'harden') E(`step ${s.id}: listed in fable_policy.threat_model but its kind is "${s.kind}"`);
+          } else E(`step ${s.id}: runs on fable, which docs/SPEC.md section 6 does not permit for this step; use opus or lower`);
+        }
+        if (s.review && s.review.model === 'fable') {
+          if (!allowed(fp.reviews, s.id)) E(`step ${s.id}: its review runs on fable, which docs/SPEC.md section 6 does not permit; use opus`);
+          else if (s.review.effort !== 'high') E(`step ${s.id}: a fable review runs at high`);
+        }
+      }
+      if (xh.length > 2) E(`${xh.length} design steps run fable at xhigh (${xh.join(', ')}); section 6 permits at most two`);
+    }
+  }
+
   if (reqs) for (const r of Object.keys(reqs)) if (!covered.has(r)) E(`requirement ${r} ("${String(reqs[r]).slice(0, 60)}") is not covered by any step`);
 
   const kpis = Array.isArray(plan.kpis) ? plan.kpis : [];
@@ -491,7 +527,11 @@ function cmdValidate() {
   const byModel = {};
   for (const s of steps) byModel[`${s.model}/${s.effort}`] = (byModel[`${s.model}/${s.effort}`] || 0) + 1;
   const fableXhigh = steps.filter((s) => s.model === 'fable' && ['xhigh', 'max'].includes(s.effort)).map((s) => ({ id: s.id, title: s.title, reason: s.xhigh_reason || null }));
-  out({ result: errors.length ? 'invalid' : 'valid', steps: steps.length, by_model: byModel, fable_at_xhigh: fableXhigh, errors, warnings });
+  const fableUse = {
+    steps: steps.filter((s) => s.model === 'fable').map((s) => ({ id: s.id, kind: s.kind, effort: s.effort, title: s.title })),
+    reviews: steps.filter((s) => s.review && s.review.model === 'fable').map((s) => ({ id: s.id, effort: s.review.effort, title: s.title })),
+  };
+  out({ result: errors.length ? 'invalid' : 'valid', steps: steps.length, by_model: byModel, fable_at_xhigh: fableXhigh, fable_use: fableUse, errors, warnings });
   process.exit(errors.length ? 1 : 0);
 }
 
