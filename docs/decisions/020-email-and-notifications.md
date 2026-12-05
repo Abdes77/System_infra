@@ -1,6 +1,6 @@
 # 020. Email from the platform and from tenants' own domains; notifications
 
-- **Status:** accepted, 5 December 2026
+- **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** easy for platform email; medium for tenant-domain email, because every tenant has created DNS records. The design below reduces that cost.
 - **Covers:** Part 4 point 10 of the brief; email from the platform and from tenant domains; in-app and push notifications.
 
@@ -11,6 +11,8 @@ Two kinds of email leave the platform. **Platform email** (sign-in codes, billin
 For the second kind, the tenant must prove to the world's mail systems that the platform is allowed to send in its name. That is done with three DNS records, known by their abbreviations: **DKIM** (a signature on every message), **SPF** (a list of permitted senders) and **DMARC** (the domain owner's policy on what to do with mail that fails the first two). The platform generates the records, shows them to the tenant admin, checks them automatically and switches the tenant over when they are correct. Until then, and for tenants who never do it, mail goes out through a **fallback sender** on a platform-owned domain with the tenant's name and reply address.
 
 The sending itself is bought from Amazon SES.
+
+Three safeguards were added after the independent review. **A tenant on a free trial cannot email anyone outside its own team,** so a throwaway signup cannot be used to send spam or fake invoices in the platform's name. **The sender name on the fallback address always has the same form,** "Acme Ltd via Platform", so a tenant cannot pass itself off as someone else. And **the DNS arrangement described below is tested for real in roadmap phase 0,** before anything is built on it.
 
 ## Options considered (facts checked 5 December 2026)
 
@@ -26,9 +28,22 @@ SES wins on the limit that matters (thousands of domains), on regions, on price,
 
 ### Sending pipeline
 
-Every email is created as a row in the outbox in the same database transaction as the event that caused it, then sent by a background job through an `EmailProvider` adapter. Nothing in the product calls the email vendor directly. This gives retries, an audit trail per message (queued, sent, delivered, bounced, complained) and a single place to change vendor.
+Nothing in the product calls the email vendor directly, and no email is ever sent from inside a database transaction. The path has four steps:
+
+1. **The event is recorded with the change that caused it.** The business transaction writes its own rows and one `outbox` row ("deal D was won", "approval A was requested"). If the change is rolled back, the event disappears with it, so no email is sent for something that did not happen.
+2. **The dispatcher turns the event into a job.** The dispatcher runs under the database role `app_dispatch`, which can see that an event exists but not what it is about. The job carries identifiers only: tenant, event, and later the message identifier. It never contains an address, a subject or a body, so the job queue holds nothing worth stealing and is not a place where one tenant's content could surface in another's (decision 006).
+3. **The worker prepares the message inside the tenant's context** (`withTenant`, database role `app_client`, like any request from that tenant). It works out who should receive it (workflow settings, each user's notification preferences), and writes one `email_message` row per recipient holding the **template and its version, the recipient, and references to the records the template needs**, with status "queued". The row does not hold the rendered text.
+4. **The body is rendered just before sending, then sent.** The worker loads the referenced records through the record engine, renders the template, closes the database transaction, and only then hands the message to the `EmailProvider` adapter. The outcome (sent, delivered, bounced, complained) is written back in a second short transaction.
+
+**Whose permissions apply when rendering.** A message to a member of the tenant is rendered under *that recipient's* permissions, so a field the recipient may not see on screen is blank in their email too. A message to an outside recipient (a tenant's customer) is rendered under the role declared on the workflow or action that sends it, and that role cannot exceed what its author holds (decision 012).
+
+**Retries and duplicates.** A failed send is retried with increasing delays. Before each attempt the worker checks the row's status, and every message carries its `email_message` identifier in a header, so the rare duplicate caused by a crash between "sent" and "recorded" can be recognised.
+
+This gives retries, an audit trail per message and a single place to change vendor. The trail shows who was sent which template about which record and what became of it; it does not keep a copy of the text. A message opened again later for inspection is re-rendered from current data and is labelled as such.
 
 Email templates are configuration objects like print templates: translatable, previewable, versioned.
+
+**What leaves the cell besides the email itself.** Logs, error reports and monitoring data about email contain identifiers only (tenant, message, template), never an address, a subject, a body or a field value. Delivery events coming back from the provider are matched by message identifier. Recipient addresses in `email_message` are personal data: they are covered by the tenant's export and deletion, and when a person is erased (decisions 007 and 025) their address is removed from past message rows, leaving the fact that a message was sent. The list of addresses that must not be mailed again after a bounce or complaint is kept per tenant as a one-way fingerprint of the address, so it still works after the address itself has been erased.
 
 ### Tenant sending domains
 
@@ -42,14 +57,27 @@ Email templates are configuration objects like print templates: translatable, pr
 3. A background job re-checks until all records are correct, registers the domain with SES, sends a test message, and only then switches the tenant's outgoing mail to its own domain. The admin sees a status page and gets an email at each step.
 4. Records are re-checked daily. If they break, the tenant silently falls back to the fallback sender and the admin is warned.
 
-**Design choice that keeps the exit open:** the tenant's records point at names the *platform* owns, and the platform holds the signing keys (SES supports this as "bring your own DKIM"). The platform can then change email vendor, or rotate keys, without any tenant touching DNS again. This arrangement must be proven in a short test before the feature is built; if it does not pass SES's checks, the fallback is SES's standard records, at the cost of a harder exit.
+**Design choice that keeps the exit open:** the tenant's records point at names the *platform* owns, and the platform holds the signing keys (SES supports this as "bring your own DKIM"). The platform can then change email vendor, or rotate keys, without any tenant touching DNS again.
 
-**Fallback sender:** `"Acme Ltd" <acme@mail.platform-mail.example>` on a domain bought only for this, with replies directed to the tenant's own address. A separate domain is used so that tenants' sending behaviour cannot damage the reputation of the platform's main domain.
+**To be confirmed in phase 0, before anything depends on it.** This arrangement is a design, not yet a tested fact. In roadmap phase 0, with a real test domain, the following must be shown to work:
+
+1. SES accepts a domain whose DKIM record is an alias to a platform-owned name, with the signing key held by the platform.
+2. The bounce subdomain set up as an alias passes SES's own checks and makes SPF line up with the tenant's domain.
+3. Test messages pass DKIM, SPF and DMARC at the large mailbox providers (Gmail, Microsoft, Yahoo).
+4. A signing key can be replaced without the test domain's owner changing anything in DNS.
+5. One SES tenant can be paused without affecting another.
+
+If points 1, 2 or 4 fail, the fallback is SES's standard records, which the tenant creates in the same self-service flow. Everything else in this decision stays the same; the cost is a harder exit from SES, because every tenant would have to change DNS records if the vendor changed.
+
+**Fallback sender:** `"Acme Ltd via Platform" <acme@mail.platform-mail.example>` on a domain bought only for this, with replies directed to the tenant's own address. A separate domain is used so that tenants' sending behaviour cannot damage the reputation of the platform's main domain.
+
+**Sender names have a fixed form.** On the fallback sender the name is always the tenant's registered name followed by "via" and the platform's name. A tenant cannot type a free sender name there, and a user's own name is never used as the sender. On the tenant's own verified domain the tenant chooses the sender names, because the domain and its reputation are then its own, but mail can only be sent from the sender addresses the admin registered in step 1.
 
 ### Protecting deliverability for everyone
 
+- **Trial tenants cannot email outside recipients.** While a tenant is in the `trialing` state (decision 019), mail goes only to its own members whose email address has been confirmed. Messages a workflow would send to anyone else are held, shown to the admin as "will be sent once your subscription starts", and dropped after the trial if it never does. A trial tenant also cannot set up its own sending domain. This removes the cheapest route to abuse: a card-less signup used to send spam or fake invoices.
 - Each tenant is a separate SES *tenant* with its own reputation figures. A tenant whose bounce or complaint rate crosses the threshold is paused automatically; other tenants are unaffected.
-- Daily sending limits by plan, with a low starting limit for new tenants that rises with good behaviour.
+- Daily sending limits by plan, with a low starting limit for newly paying tenants that rises with good behaviour.
 - Bounces and complaints flow back into the platform: the message is marked, the contact is flagged, and the address is not mailed again.
 - **Transactional email only in v1.** Bulk marketing email needs consent management and unsubscribe handling and is a later module with its own sending pool.
 - Reading incoming email (turning replies into records) is not in v1.
@@ -60,7 +88,7 @@ Email templates are configuration objects like print templates: translatable, pr
 | --- | --- |
 | 10,000 identities per region (adjustable) | Tenants are split between the EU and NA regions; request an increase before 5,000 verified domains in one region |
 | Setup calls 1 per second, not adjustable | Domain onboarding and re-checks go through the job queue; a daily re-check of 5,000 domains takes well under two hours |
-| Sandbox until approved | Request production access in the first phase; approval takes days and needs a working unsubscribe/bounce process described |
+| Sandbox until approved | Request production access in phase 0; approval takes days and needs a working unsubscribe/bounce process described |
 | 50 dedicated address pools | Not needed; shared addresses with per-tenant reputation isolation are used |
 
 ### In-app and push notifications
@@ -75,9 +103,19 @@ Email templates are configuration objects like print templates: translatable, pr
 - Push messages carry no business data, only a short neutral text ("You have a new approval request"). The details load after the app opens, through the normal permission checks, because push messages pass through Apple's, Google's or Mozilla's servers.
 - A managed notification service (such as Knock or OneSignal) was considered and not chosen: the outbox and job queue already provide delivery, retries and preferences, and another vendor would hold user data. Their prices were not checked in this session, since the decision does not rest on price.
 
+### When each part is built
+
+| Roadmap phase | What |
+| --- | --- |
+| 0 | Request SES production access; run the DNS proof above |
+| 2 | The sending pipeline and platform email (system notices, invitations) |
+| 4 | Tenant sending domains, the fallback sender, in-app, email and push notifications |
+
 ## Consequences
 
-- Tenant-domain email works for thousands of tenants at a cost of a few hundred dollars a month.
+- Tenant-domain email works for thousands of tenants at low cost (see `COSTS.md`).
+- The platform keeps no copy of the text of sent emails, only what was sent to whom about which record. A tenant that needs a word-for-word archive of outgoing mail does not get one in v1. Legal documents are unaffected: the PDF attached to an invoice email is the stored, unalterable render (decision 021).
+- A trial user cannot try "send this quote to my customer" for real; they can send it to themselves or a colleague. This is a deliberate cost to the trial experience.
 - Tenants must create DNS records. Some will find it hard: the setup page needs per-provider instructions, and staff need a view showing exactly which record is wrong.
 - AWS account hygiene matters: the SES account's standing with Amazon is shared by all tenants in a region. Per-tenant pausing is the main safeguard.
 
@@ -85,3 +123,5 @@ Email templates are configuration objects like print templates: translatable, pr
 
 - SES refuses or delays production access or a quota increase: switch the adapter to Resend.
 - Tenants ask for marketing email or inbound email: scope as a module.
+- Tenants ask for an archive of the exact text of sent mail: store rendered messages as files in the tenant's own storage, under the tenant's retention rules.
+- The phase-0 proof fails: adopt SES's standard records and record the harder exit in `RISKS.md`.

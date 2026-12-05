@@ -1,6 +1,6 @@
 # 002. Front end: rendering model, routing, design system, PWA
 
-- **Status:** accepted, 5 December 2026
+- **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** medium. Blocks are ordinary React components and would survive a change of shell; the shell and routing would be rewritten.
 - **Covers:** rendering model and routing for nested navigation, sub-pages, modals and drawers; loading block code on demand; design system with theming and right-to-left; PWA installability and notifications.
 
@@ -24,7 +24,8 @@ Both web apps are **single-page applications**: the browser downloads the app on
 - **TanStack Router** for type-safe URLs and URL-held state. The app's routes are not written by hand: one catch-all route hands the path to the **runtime**, which resolves it against the tenant's navigation and page configuration and renders the nested layouts.
 - **Nested navigation of any depth:** a page can contain a *navigation container* block (tabs, side menu, steps) that hosts sub-pages; a sub-page can contain another. The URL path mirrors the nesting (`/sales/deals/1234/activities`), so every state has a link, and the back button works.
 - **Pages opened from a button:** any page can declare that it may be presented as a full page, a modal (a window over the current page) or a drawer (a panel sliding in from the side). The open modal or drawer is recorded in the URL's parameters, so it can be linked to and survives a reload.
-- **The login page on a subdomain or custom domain is branded before sign-in:** the edge router recognises the hostname and injects the tenant's name, logo and colours into the first response, so there is no flash of generic branding.
+- **The welcome page on a subdomain or custom domain is branded before sign-in:** the edge router recognises the hostname and injects the tenant's name, logo and colours into the first response, so there is no flash of generic branding. Only this public branding is known to the edge. The screens where credentials are typed are on the central sign-in page and carry the platform's name (decision 014).
+- **What the edge may keep:** the app's own files and this public branding. Nothing a signed-in user receives is ever stored by the edge or any shared cache (decisions 003 and 015).
 
 ### Loading block code on demand
 
@@ -38,11 +39,11 @@ Each block type is built as a separate file. The app starts with a small index o
 - **Accessibility (WCAG 2.2 AA):** components built on accessible primitives; automated axe checks in the browser tests; a manual audit before enterprise sales.
 - **Tables and lists:** TanStack Table 9 with virtual scrolling (MIT licence). AG Grid Enterprise was rejected: its pivoting and grouping features need a commercial licence negotiated per customer-facing deployment (https://www.ag-grid.com/license-pricing/).
 - **Charts:** the shadcn/ui chart components (Recharts), which also render cleanly to PDF.
-- **Builder canvas:** v1 is an outline (tree) editor with drag-to-reorder and a live preview beside it, using the stable `@dnd-kit/core`. A free-form drag-and-drop canvas is deferred. Puck (MIT, version 0.24, still pre-1.0) was considered and not adopted because its own page format would have to be translated to and from the layered configuration model. The workflow builder uses `@xyflow/react` 13 (MIT).
+- **Builder canvas** (roadmap phase 5; until then configuration is written as files, decision 009): v1 is an outline (tree) editor with drag-to-reorder and a live preview beside it, using the stable `@dnd-kit/core`. A free-form drag-and-drop canvas is deferred. Puck (MIT, version 0.24, still pre-1.0) was considered and not adopted because its own page format would have to be translated to and from the layered configuration model. The workflow builder uses `@xyflow/react` 13 (MIT).
 
 ### Translations
 
-- **i18next 27** for built-in texts, with catalogues loaded at run time. English ships in the build; other languages, and all configured labels, are loaded per locale from the configuration release, which is how "any language can be added from the admin app" is met.
+- **i18next 27** with its ICU message plug-in for built-in texts, with catalogues loaded at run time. English ships in the build; other languages, and all configured labels, are loaded per locale from the configuration release, which is how "any language can be added from the admin app" is met. The comparison with other libraries and the full translation design are in decision 028.
 - Plural rules, dates, numbers and currencies use the browser's built-in internationalisation functions, which cover Arabic's six plural forms.
 
 ### Installable app and notifications

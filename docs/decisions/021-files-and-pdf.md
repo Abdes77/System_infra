@@ -1,6 +1,6 @@
 # 021. File storage, and PDF and print output
 
-- **Status:** accepted, 5 December 2026
+- **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** easy to medium. Both sit behind adapters. Moving stored files to another provider is a copy job; print templates do not change if the PDF renderer is swapped.
 - **Covers:** file storage; PDF generation and print templates; document rendering for reports and legal documents.
 
@@ -9,6 +9,8 @@
 **Files** (attachments, images, imports, exports, generated PDFs) are kept in Amazon S3, a storage service, in the same region as the tenant's database. Every file is checked for viruses before anyone can download it, belongs to exactly one tenant, and can only be fetched through a short-lived link that the platform issues after checking the user's permissions.
 
 **PDFs** (invoices, quotes, reports) are produced by laying the document out as a web page and letting a real browser engine "print" it to PDF on the server. This gives the same output as the screen preview and handles every language, including Arabic, correctly, because browsers are the best text-layout engines available.
+
+Three points were tightened after the independent review. **The PDF engine is cut off from the network:** it is handed a complete document with every image already inside it and is set to refuse any attempt to fetch anything, so a cleverly crafted document cannot make it reach into the platform or out to the internet. **No file, preview or thumbnail is ever kept in a shared cache** between the platform and the user; each is fetched through its own one-minute link. And **file storage is organised per region, not per database,** so moving a tenant to a different database in the same region does not move its files.
 
 ## Part 1: file storage
 
@@ -24,12 +26,15 @@ Write-once retention is what makes "the PDF of a posted invoice can never be alt
 
 ### Decision
 
-- **One bucket per cell**, in the cell's region. Dedicated-database tenants can have their own bucket. Object names start with the tenant identifier.
+- **One bucket per region** (a *bucket* is a storage container), not one per database. Every object's name starts with the tenant's identifier (a per-tenant *prefix*), and the credentials the API uses for a request are narrowed to that prefix. A tenant with a dedicated database uses the same regional bucket; a bucket of its own is an enterprise option.
+- **Files stay put when a tenant moves within a region.** Moving a tenant to a dedicated database or to another shared database in the same region (decision 006) copies its `file` rows and leaves the stored objects where they are. Only a move to another region copies the objects: prefix by prefix, verified against the content hash in each `file` row, with the old copies deleted after the move has been confirmed.
 - **A `file` row in the tenant's database** for every object: size, content hash, detected type, scan status, and the record and field it is attached to. The storage bucket is never listed or read without going through this table, so row-level security covers files too.
 - **Upload:** the API issues a one-time upload permission with a size limit and allowed types, into a quarantine area. The scan runs. Clean files become available; infected files are blocked and the uploader is told.
-- **Download:** the API checks the user's right to the record or field the file belongs to, then issues a link valid for one minute. Files are served from a separate domain with headers that force download for risky types, so uploaded content can never run inside the app.
+- **Download:** the API checks the user's right to the record or field the file belongs to, then issues a link valid for one minute. **Uploaded files are only ever served from the separate download domain,** never from the app's own address, with headers that force download for risky types, so uploaded content can never run inside the app.
+- **Previews and thumbnails are files like any other.** A small preview image is produced once, after the scan, and stored under the same tenant prefix. It is fetched through the same permission check and one-minute link as the original. Nothing is cached at the edge.
+- **No shared caching, anywhere.** Every API response that carries file details or a link is sent with `Cache-Control: private, no-store` (an instruction that no cache between the server and the user may keep it), as is every other authenticated response. The download domain is not placed behind a shared cache. The canary test of decision 006 checks these headers on every run.
 - **No public buckets.** Public links in v2 will be signed, expiring links issued by the API.
-- **Encryption** with a managed key per cell; a key per tenant is available as an enterprise option.
+- **Encryption** with a managed key per region; a key per tenant is available as an enterprise option.
 - **Protection and recovery:** versioning on; deleted versions kept 30 days; copies replicated to a second region in the same jurisdiction.
 - **Metering:** stored bytes per tenant feed the usage dashboard and plan limits (decision 019).
 - **Deletion:** removing a tenant removes everything under its prefix; write-once legal documents are kept until their retention period ends, as the law requires, and the tenant is told so.
@@ -40,7 +45,7 @@ Write-once retention is what makes "the PDF of a posted invoice can never be alt
 
 | Option | Finding | Verdict |
 | --- | --- | --- |
-| **A browser engine (Chromium) printing HTML to PDF, run as Gotenberg in each cell** | Gotenberg 9 is an open-source (MIT) packaged service around Chromium. It also produces the archival format PDF/A-3 with an embedded data file, which is what the Franco-German e-invoice format (Factur-X / ZUGFeRD) requires. It runs as one small container next to the API, so documents never leave the tenant's region, and the identical container runs on the developer machine and in automated tests. https://gotenberg.dev/docs/cookbook/e-invoice | **Chosen** |
+| **A browser engine (Chromium) printing HTML to PDF, run as Gotenberg in each region** | Gotenberg 9 is an open-source (MIT) packaged service around Chromium. It also produces the archival format PDF/A-3 with an embedded data file, which is what the Franco-German e-invoice format (Factur-X / ZUGFeRD) requires. It runs as one small container per region next to the API and worker, so documents never leave the tenant's region, and the identical container runs on the developer machine and in automated tests. https://gotenberg.dev/docs/cookbook/e-invoice | **Chosen** |
 | The same engine as a hosted service (Cloudflare Browser Run) | Nothing to deploy; $0.09 per browser-hour after 10 free hours; 60-second limit per document. Documents are processed outside the tenant's region, no archival PDF format, and tests would depend on a network service. https://developers.cloudflare.com/browser-rendering/pricing/ , https://developers.cloudflare.com/browser-rendering/limits/ | Runner-up; usable as overflow |
 | A PDF library with its own layout engine (`@react-pdf/renderer`) | Fast, no browser. Long-standing open problems with Arabic and right-to-left text; layout differs from the screen. https://github.com/diegomura/react-pdf/issues | Rejected |
 | Typst (a modern typesetting system) | Fast, good right-to-left support, archival output. Templates would be written in its own language, not shared with screen blocks. https://typst.app/docs/changelog/ | Rejected for v1; an option for very high-volume batch runs |
@@ -51,20 +56,51 @@ Gotenberg is a container the platform deploys, which is a small exception to "ma
 ### Decision
 
 - **Print templates are configuration objects**: page size and margins, header and footer, and a body built from print blocks (text with formulas, fields, a line-item table, totals, images, barcode or QR code, page break). They are versioned, translatable and layered like all configuration (decision 009).
-- **Rendering path:** the worker loads the data through the record engine *as the requesting user*, builds a self-contained HTML document from the template (the same components used for the on-screen preview), and sends it to the renderer. The renderer has no access to the app, the database or the network.
+- **Rendering path:**
+  1. The render job carries identifiers only (tenant, template, document, who asked), like every background job (decision 016).
+  2. The worker enters the tenant's context and loads the data through the record engine **with the permission set of the user who asked**. For a render nobody asked for by hand (a document being posted, a scheduled report), it is the user who posted it or the role declared on the workflow or schedule. A field that permission set may not see is blank in the PDF. The exception is a legal document: posting is refused, with a plain message, if the person posting may not see every field on its template, because an issued invoice must never have a gap in it.
+  3. The worker builds one **self-contained HTML document** from the template, using the same components as the on-screen preview. Every image the template uses (the tenant's logo, a product picture, a signature) is read from file storage by the worker, after the same permission check and only if its virus scan is clean, and placed inside the document itself. Barcodes and QR codes are drawn by the worker. Templates cannot refer to images or fonts by web address.
+  4. The worker closes its database transaction, then sends the document to the renderer and stores the PDF that comes back.
+- **The renderer is locked down.** A browser engine that is fed documents built from customers' data is a classic way into a system: a crafted document can try to make it fetch internal addresses. So:
+  - the renderer is set to **refuse every outbound network request**; a document that tries to load anything from anywhere gets nothing;
+  - scripts inside documents are switched off, since templates do not need them;
+  - the renderer **holds no credentials of any kind** and is not connected to the private link that leads to the database, so even a request that did get out could reach nothing as anything but an anonymous stranger;
+  - it accepts requests only from the worker, over the private network;
+  - text that comes from records is escaped (shown as text, never interpreted as page code) and rich text is cleaned by the same sanitiser the app uses.
+
+  An automated test renders a hostile document containing links to an outside address, to the hosting provider's internal addresses and to the platform's own internal service names, and passes only if no request leaves the renderer. The exact renderer and network settings that achieve this are to be confirmed when the renderer is first deployed (phase 2), and the test is what decides.
 - **Fonts** for Latin, Arabic and other scripts are built into the renderer, so output is identical everywhere.
 - **Right-to-left** documents use the same direction-neutral layout rules as the app.
 - **Reports to PDF:** each report block has a print form (decision 010); a report page is rendered through the same path. Large reports run as background jobs and arrive as a notification with the file.
 - **Legal documents:** when a document is posted, its PDF is rendered once, stored write-once with its content hash, and never regenerated. A later template change cannot alter an issued invoice.
+- **Who may download a stored PDF:**
+
+  | Kind of PDF | Who may download it |
+  | --- | --- |
+  | The stored render of a posted document (invoice, credit note) | Anyone who may read that document **under their permissions at the moment of download**. Losing access to the document means losing access to its PDF. |
+  | A PDF or report export made on request | Only the user who asked for it. It is deleted after 7 days unless that user attaches it to a record, at which point it is an ordinary attachment and follows the record's rules; the user is told so before attaching. |
+
+  A stored legal PDF is the same file for everyone who can open the document, so it must not contain anything that some of those readers are not allowed to see. Two checks at publish enforce this. A template for a legal document **may not include a field classified `secret`**; the publish is refused. And if the template includes a field that any role able to read that record type is denied, the builder lists those roles and the author must confirm that everyone who can open the document may see it as issued.
 - **E-invoices:** when the invoicing module needs them, the structured invoice data is embedded in the same PDF as PDF/A-3. No change to templates.
 - **Volume:** a typical document takes one to three seconds. Bulk runs (a month-end batch of thousands of invoices) are queued with per-tenant fairness so one tenant's batch cannot delay others.
 - **Testing:** sample documents for every template in every supported language are rendered in the automated checks and compared with approved reference images, so a change that breaks a layout is caught before release. The owner approves a new reference by looking at it.
 
 ## Consequences
 
-- One more small service per cell (about $25–85 a month).
+- One more small service per region (cost in `COSTS.md`).
 - Browser-based rendering is slower than a pure PDF library. Acceptable for documents; very large batch runs are background jobs by design.
-- Download charges from S3 are the cost to watch; previews and thumbnails are cached at the edge to limit them.
+- Download charges from S3 are the cost to watch, and nothing is cached at the edge to soften them: that was given up deliberately, because a shared cache holding one tenant's files is a way for them to reach another. The levers are small preview images, made once, and Cloudflare R2 for files that do not need write-once retention (below).
+- Print templates cannot pull images from the web. Everything a document shows must first be uploaded, and therefore scanned and owned by the tenant.
+- A legal document's PDF shows the same content to every reader of that document. Tenants that want some figures hidden from some staff must keep those figures off the legal template, or restrict who can read the document.
+
+## When each part is built
+
+| Roadmap phase | What |
+| --- | --- |
+| 2 | File storage, upload scanning, download links; the renderer and its lock-down test; a first print template |
+| 4 | Print templates and PDF for quotes; reports to PDF |
+| 7 | Stored, unalterable PDFs of posted documents (with the financial foundations) |
+| 9 onward | E-invoice files embedded in the PDF, with the invoicing module |
 
 ## When to revisit
 
