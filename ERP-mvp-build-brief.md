@@ -6,6 +6,8 @@ Version 1 of this brief (`ERP-architecture-brief.md`) describes the whole platfo
 
 The summary is for the owner. Parts 1 to 9 are instructions for Claude in the build sessions. Part 10 lists the sources that were checked.
 
+**If the build is run unattended with the autobuild skill**, its only input is `docs/SPEC.md`, which restates this brief as numbered requirements and measurable targets. In that mode the per-package sessions, usage ceilings and cut order of Part 7 do not apply: the spec orders the work so that the core is finished and reported before the optional extras start, and nothing is deployed by the run.
+
 ---
 
 ## Summary for the owner
