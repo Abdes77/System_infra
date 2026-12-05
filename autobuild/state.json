@@ -120,5 +120,6 @@
   ],
   "watchdog": null,
   "report_to": "016VpDmk4GAmscAdiy8FRyJ1",
-  "handed_off_at": "2026-12-05T22:49:57Z"
+  "handed_off_at": "2026-12-05T22:49:57Z",
+  "runner_started_at": "2026-12-05T22:50:03Z"
 }
