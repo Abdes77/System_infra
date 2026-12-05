@@ -147,3 +147,6 @@ Newest release inside the major version named in SPEC 4 (for 0.x packages, insid
 - S002: `db:setup` reaches the superuser as the `postgres` system user over the socket when run as root, else as role `postgres` over TCP, or through `DB_SUPERUSER_URL` when set. Local passwords are fixed: `erp_<role>_local`.
 
 - S002 replanned as S002a (rescue): the `browser` Vitest project needs a DOM library, which SPEC section 4 does not name, and `tools/checks/pins.mjs` rejected any catalog entry outside its list. The check's companion table was incomplete, not too strict: S002a may add `'happy-dom': '21'` to it. No other pin rule changes.
+- S002a: `pnpm test:collect` is `tools/test/collect.mjs` (not in the brief's Owns list): `vitest list` only parses files and misses unresolved imports, so it runs `vitest run -t <name nothing matches>` with `ERP_CONTRACT=1`, which imports and collects every file and fails on load errors or empty files.
+- S002a: env names follow ARCHITECTURE §18 as `<ROLE>_PLATFORM_DATABASE_URL` / `<ROLE>_TENANT_DATABASE_URL` for ROLE in MIGRATOR, CLIENT, ADMIN; local passwords are `erp_<role>_local`. `tools/db/ensure.mjs` runs `pnpm db:setup` when any of the three roles or five databases is missing (superset of the brief's check).
+- S002a: `happy-dom` 21.0.4 added to the catalog and root devDependencies, with `vitest`; the lockfile was regenerated.

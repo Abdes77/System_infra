@@ -52,6 +52,7 @@ const allowedMajor = {
   '@types/react': '19',
   '@types/react-dom': '19',
   tsx: '4',
+  'happy-dom': '21',
 };
 
 const errors = [];

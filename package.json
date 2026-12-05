@@ -7,14 +7,22 @@
     "node": ">=22"
   },
   "scripts": {
+    "verify": "node tools/verify.mjs",
     "typecheck": "turbo run typecheck",
     "lint": "biome check .",
+    "check": "node tools/checks/run.mjs",
+    "test": "vitest run",
+    "test:contract": "ERP_CONTRACT=1 vitest run",
+    "test:collect": "node tools/test/collect.mjs",
+    "db:setup": "node tools/db/setup.mjs",
     "build": "turbo run build"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
     "@types/node": "catalog:",
+    "happy-dom": "catalog:",
     "turbo": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

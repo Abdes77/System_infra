@@ -27,6 +27,7 @@ catalog:
   "dependency-cruiser": 18.9.0
   "drizzle-kit": 0.31.11
   "drizzle-orm": 0.45.4
+  "happy-dom": 21.0.4
   "hono": 4.13.23
   "i18next": 27.2.11
   "license-checker-rseidelsohn": 5.0.1
