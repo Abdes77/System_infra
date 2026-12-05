@@ -1050,9 +1050,8 @@
       "effort": "high",
       "why": "Reads the unreviewed steps of the milestone together, checks the documents against the code and measures K3 again with enforcement in place; opus, with both frozen suites (plain and with every field indexed) and the three-database run as checks.",
       "depends_on": [
-        "S026",
-        "S024",
-        "S023"
+        "S023",
+        "S024"
       ],
       "covers": [
         "R36",
@@ -1063,10 +1062,10 @@
         "pnpm test:contract:indexed packages/records/test/contract packages/permissions/test/contract",
         "pnpm test:split",
         {
-          "cmd": "pnpm kpi:k3",
+          "cmd": "node tools/kpi/if-built.mjs K3 S025",
           "timeout_s": 3600
         },
-        "node tools/kpi/validate.mjs --has K3",
+        "node tools/kpi/validate.mjs --reported K3",
         "node tools/checks/pending.mjs --none-under packages/records",
         "node tools/checks/pending.mjs --none-under packages/permissions"
       ],
@@ -1762,7 +1761,8 @@
       "depends_on": [
         "S044",
         "S042",
-        "S043"
+        "S043",
+        "S107"
       ],
       "covers": [
         "R2",
@@ -3203,7 +3203,8 @@
       "depends_on": [
         "S069",
         "S084",
-        "S005"
+        "S005",
+        "S107"
       ],
       "covers": [
         "R54"
@@ -3379,7 +3380,7 @@
         "pnpm kpi:k1:selftest",
         "pnpm kpi:k2",
         "node tools/kpi/validate.mjs --pass K2",
-        "pnpm test:e2e e2e/signin.spec.ts e2e/support.spec.ts e2e/crm.spec.ts"
+        "node tools/e2e/run-existing.mjs e2e/signin.spec.ts e2e/support.spec.ts e2e/crm.spec.ts"
       ],
       "protect": [
         "packages/db/test/contract",
@@ -3450,7 +3451,9 @@
       "effort": "medium",
       "why": "Documents written from the finished code and checked by a script for their required parts, so sonnet at medium.",
       "depends_on": [
-        "S086"
+        "S084",
+        "S051",
+        "S005"
       ],
       "covers": [
         "R49",
@@ -3494,7 +3497,7 @@
         "pnpm test tools/accept",
         {
           "cmd": "pnpm accept:run",
-          "timeout_s": 10800
+          "timeout_s": 14400
         },
         "node tools/accept/run.mjs --check",
         "node tools/kpi/validate.mjs --reported"
@@ -3566,8 +3569,8 @@
       "depends_on": [
         "S089",
         "S090",
-        "S091",
-        "S092"
+        "S092",
+        "S063"
       ],
       "covers": [
         "R57"
@@ -3603,8 +3606,8 @@
       "depends_on": [
         "S089",
         "S090",
-        "S091",
-        "S092"
+        "S092",
+        "S076"
       ],
       "covers": [
         "R58"
@@ -3640,8 +3643,8 @@
       "depends_on": [
         "S089",
         "S090",
-        "S091",
-        "S092"
+        "S092",
+        "S057"
       ],
       "covers": [
         "R59"
@@ -3677,8 +3680,9 @@
       "depends_on": [
         "S089",
         "S090",
-        "S091",
-        "S092"
+        "S092",
+        "S057",
+        "S107"
       ],
       "covers": [
         "R60"
@@ -3725,8 +3729,9 @@
       "depends_on": [
         "S089",
         "S090",
-        "S091",
-        "S092"
+        "S092",
+        "S107",
+        "S045"
       ],
       "covers": [
         "R61"
@@ -3766,8 +3771,8 @@
       "depends_on": [
         "S089",
         "S090",
-        "S091",
-        "S092"
+        "S092",
+        "S057"
       ],
       "covers": [
         "R62"
@@ -3803,8 +3808,8 @@
       "depends_on": [
         "S089",
         "S090",
-        "S091",
-        "S092"
+        "S092",
+        "S057"
       ],
       "covers": [
         "R63"
@@ -3846,7 +3851,6 @@
       "depends_on": [
         "S089",
         "S090",
-        "S091",
         "S092"
       ],
       "covers": [
@@ -3856,7 +3860,7 @@
         "pnpm test tools/accept",
         {
           "cmd": "pnpm accept:run --extras",
-          "timeout_s": 10800
+          "timeout_s": 18000
         },
         "node tools/accept/run.mjs --check --extras",
         "node tools/kpi/validate.mjs --reported"
@@ -3889,9 +3893,7 @@
       "depends_on": [
         "S089",
         "S090",
-        "S091",
-        "S092",
-        "S110"
+        "S092"
       ],
       "covers": [
         "R55"

@@ -69,3 +69,17 @@ Decisions made without the owner, one line each, newest last. The owner's own de
 - PLAN: `CLAUDE.md` stays within 60 lines (check `claude-md.mjs`); S091 puts the how-to items into `docs/HOWTO.md`.
 - PLAN: Email texts live in `packages/server/src/emails/locales/en.json`; the text-coverage check of S079 scans them.
 - PLAN: The admin builder preview gets no tenant records, and a sentinel test proves no staff procedure except export returns record data.
+
+## Plan review changes, round 2
+
+- PLAN: Whether a step is built is read from `autobuild/state.json` (`status` `done`, a done rescue replacement included), never from a report's first line; a KPI reading still null after its command gets `notBuilt`; the acceptance wrapper's per-suite limits add up to less than its check's timeout (S105: 12,600 s of 14,400 s; S110: 16,200 s of 18,000 s).
+- PLAN: `pnpm kpi:k3` always migrates and runs the online steps on `erp_perf` first (new `perf` target) and refuses to record a reading unless every timed page is full and the count is 2,000,000.
+- PLAN: S089 runs its browser tests through `tools/e2e/run-existing.mjs`, which runs only the specs that exist; its K1 and K2 checks stay.
+- PLAN: Per-table row factories and per-procedure inputs live in unprotected registries (`packages/db/test/tenant-rows.ts`, `packages/server/test/isolation-inputs/`); the frozen and protected suites fail on a table, procedure or platform function without an entry, and every step that adds one owns its entry.
+- PLAN: Each frozen server test uses only what exists when its implementer runs (auth tests: `createAuth`, `authRouter()`, `@erp/db/testing`; session-tenant: `me.get`; session-handoff: `tenants.handoff` and the redeem route); S038 owns `signInAs` and `seedTenant`, S039 adds `testApp`; the system-importer scan covers source, apps and tools, not tests.
+- PLAN: S045, S085, S096 and S097 depend on S107 (files and cron routes); the seed gives `acme` a logo and colours.
+- PLAN: Start-up tests take an unsafe connection from `unsafeDbEnv(kind)` in `@erp/db/testing`, so no `*_DATABASE_URL` name appears outside `packages/db`; the client/staff import fixture is "a file under apps/client (tests included) reaching a staff package".
+- PLAN: A finding whose fix needs a frozen path is recorded as `accepted` at any severity with the reason "needs owner-approved contract change" and an entry in `docs/HUMAN_TODO.md`; both fix steps make the closest possible change when a fix proves impossible.
+- PLAN: After the machine is replaced, `pnpm verify` and `pnpm accept:run` reinstall packages when `node_modules` is absent, and `tools/db/ensure.mjs` runs `pnpm db:setup` when the roles or databases are missing.
+- PLAN: S027 depends on S023 and S024 only, records K3 as not built when S025 is not done, and may spend at most two logged rounds on query shape or indexes when the reading misses. Why: a blocked K3 step must not skip the only review of S015 to S024.
+- PLAN: S091 depends on S084, S051 and S005; each extra depends on S089, S090, S092 and only the core steps it uses (S093: S063; S094: S076; S095, S096, S098, S099: S057; S096 and S097: S107; S097: S045); S110 and S100 depend on S089, S090 and S092, and S100 marks the extras' suites "not run" if S110 did not finish. Supersedes the earlier line on the extras' dependencies.

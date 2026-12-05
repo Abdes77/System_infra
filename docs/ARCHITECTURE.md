@@ -97,7 +97,8 @@ No SQL statement names tables of both a platform schema and `tenant`. Code never
 
 Neither app role can create objects, and neither bypasses row-level security: the admin app
 reaches tenant data by setting one tenant at a time, exactly like the client. Both API
-entries call `assertSafeDbRole(kind)` from `@erp/db` at start and in `/api/health`: they
+entries call `assertSafeDbRole(kind)` from `@erp/db` at start and in `/api/health` (tests get an
+unsafe connection from `unsafeDbEnv(kind)` of `@erp/db/testing`): they
 refuse to serve when `current_user` is a superuser, has `BYPASSRLS`, owns a tenant table,
 or (client only) holds any privilege on schema `platform`.
 
@@ -500,7 +501,8 @@ no tenant records, and no staff procedure except export returns record data.
 - SQL migrations live in `packages/db/migrations/{platform,tenant}/NNNN_name.sql`.
   `pnpm db:migrate` takes an advisory lock, sets `lock_timeout`, retries, and records applied
   files in `meta.schema_migrations` of each database. It uses the direct database URL and
-  refuses a pooler host. `pnpm check:migrations` runs squawk and
+  refuses a pooler host. Targets: `dev`, `test`, `split`, `e2e`, `perf` (`pnpm kpi:k3` migrates
+  and runs the online steps on `erp_perf` before every timing). `pnpm check:migrations` runs squawk and
   rejects table rewrites and blocking index builds.
 - Online steps live in `packages/db/online/NNNN_name.ts` and are resumable; their context
   offers `forEachTenant(fn)`, which runs `fn` inside each tenant's context; `pnpm db:online`
@@ -511,7 +513,7 @@ no tenant records, and no staff procedure except export returns record data.
 
 | Command | Does |
 | --- | --- |
-| `pnpm verify` | database check, typecheck, lint, `pnpm check` (licence, imports, markers, migrations, contract, feature keys, pending contracts), fast tests |
+| `pnpm verify` | installs packages if `node_modules` is absent, database check (starts PostgreSQL, runs `pnpm db:setup` if the roles or databases are missing), typecheck, lint, `pnpm check` (licence, imports, markers, migrations, contract, feature keys, pending contracts), fast tests |
 | `pnpm test`, `pnpm test:contract <paths>`, `pnpm test:collect <paths>` | fast tests; frozen contract tests including pending ones; collection only |
 | `pnpm test:contract:indexed <paths>` | the same with every sample field marked `indexed` (`SAMPLE_FORCE_INDEXED=1`) |
 | `pnpm test:split` | the database tests with platform, tenant and one tenant in three databases |
@@ -528,7 +530,11 @@ Frozen contract tests are written by the design steps before the code exists. Th
 are listed in `tools/contract-pending.json` and skipped by `pnpm test` until the implementing
 step removes its entry; `pnpm test:contract` always runs them. They live in
 `packages/{db,records,permissions,config,server,server-admin}/test/contract/` and are never
-edited by a build step or its reviewer.
+edited by a build step or its reviewer. What such a suite needs per table or procedure
+lives in registries outside the frozen folders: `packages/db/test/tenant-rows.ts` (one row
+factory per tenant table) and `packages/server/test/isolation-inputs/*.ts` (one valid call
+per procedure and platform function). A step that adds a tenant table, a procedure or a
+platform function adds its entry; the suites fail on a missing one.
 
 Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
 `admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field
@@ -540,8 +546,11 @@ and `support@staff.test`.
 Each command merges its reading into `autobuild/kpi.json` as
 `{ "K1": { "value": 0, "target": "0", "pass": true } }` and exits 0 whenever it measured.
 `node tools/kpi/validate.mjs` has `--has <id>`, `--pass <id>` (the reading exists and
-passes), `--complete`, and `--reported` (a null reading is allowed only when it carries
-`notBuilt: "<step id>"`).
+passes), `--complete`, and `--reported [id]` (a null reading is allowed only when it carries
+`notBuilt: "<step id>"`). Whether a step is built is read from `autobuild/state.json`
+(`steps[id].status === "done"`, or a done rescue replacement `<id>` plus lowercase letters),
+never from a report; `node tools/kpi/if-built.mjs <KPI> <step>` measures or records "not
+built", and `pnpm accept:run` uses the same rule.
 
 | KPI | Command | Reading |
 | --- | --- | --- |

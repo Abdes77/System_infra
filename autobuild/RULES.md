@@ -106,3 +106,5 @@ cannot: wrong behaviour that happens to pass, and work that will hurt later step
   add the move to `docs/HUMAN_TODO.md`.
 - Run long commands (`pnpm kpi`, `pnpm kpi:k3`, `pnpm kpi:k4`) in the background, and stop
   any server you start (`pnpm dev:stack`) before you finish.
+- After the machine is replaced, `pnpm verify` and `pnpm accept:run` reinstall packages when
+  `node_modules` is absent and recreate the local roles and databases when they are missing.
