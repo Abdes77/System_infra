@@ -192,7 +192,9 @@ function pathsHash(paths) {
   const idx = path.resolve(P.logs, 'protect.index');
   fs.rmSync(idx, { force: true });
   const env = { ...process.env, GIT_INDEX_FILE: idx };
-  spawnSync('git', ['add', '-A', '--', ...paths.map((x) => `:(top)${x}`)], { env });
+  // One path at a time: a protected path that does not exist yet must not make git refuse the
+  // whole list (that would hash every list to the empty tree and switch protection off).
+  for (const x of paths) spawnSync('git', ['add', '-A', '--', `:(top)${x}`], { env });
   const r = spawnSync('git', ['write-tree'], { env, encoding: 'utf8' });
   fs.rmSync(idx, { force: true });
   return r.status === 0 ? r.stdout.trim() : null;
@@ -523,9 +525,7 @@ function checkGuard() {
   }
   // Paths the step was told to leave alone, typically tests written by an earlier, stronger step.
   if (g.protect && g.protect.hash && pathsHash(g.protect.paths) !== g.protect.hash) {
-    const specs = g.protect.paths.map((x) => `:(top)${x}`);
-    git('checkout', 'HEAD', '--', ...specs);
-    git('clean', '-fdq', '--', ...specs);
+    for (const x of g.protect.paths) { git('checkout', 'HEAD', '--', `:(top)${x}`); git('clean', '-fdq', '--', `:(top)${x}`); }
     changed.push(...g.protect.paths.map((x) => `${x} (protected for this step: make the code satisfy these files instead of changing them)`));
   }
   return changed;

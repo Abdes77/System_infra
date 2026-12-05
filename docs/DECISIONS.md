@@ -34,3 +34,38 @@ Decisions made without the owner, one line each, newest last. The owner's own de
 - PLAN: Every extra depends only on S092 and the extras milestone has no integrate step. Why: the extras are independent and the allowance may end between them.
 - PLAN: M0 has no integrate step. Why: its five steps are tooling, each proven by its own self-test, and S002 is reviewed.
 - PLAN: `plan.json` sets no `commit_trailer`; the build session adds its own attribution lines.
+
+## Plan review changes (planning agent, 5 December 2026)
+
+- PLAN: New steps keep the reviewed ids stable: S101 to S110 are placed by plan order, not by number; letter suffixes stay reserved for rescue replacements.
+- PLAN: S101 (sonnet) writes `docs/research/sign-in-library.md` from the installed library before the tenancy design S006. Why: grants and the endpoint allow-list are pinned from facts, not memory.
+- PLAN: The four fable design steps keep only the contract and the smallest frozen core; the remaining frozen tests are written by opus test steps S102 (platform functions), S103 (record store read, totals, write) and S104 (configuration format, fixtures, lifecycle, templates, apply-upgrade). Supersedes the 900 and 1,100 line test budgets of the design steps.
+- PLAN: Id tests and outbox tests are ordinary tests of S007 and S012, not frozen tests of S006.
+- PLAN: The row-level-security policy is `tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid`. Why: a pooled connection that just served a tenant has an empty setting, which must give no rows and no error.
+- PLAN: The session row carries the tenant it was issued for (set at sign-in and at hand-off redeem); a session on another tenant's host is rejected before membership is checked.
+- PLAN: R30 is met with one exception: the sign-in library uses its tables in schema `auth` directly as the client role. Controls: exact verbs per table in a frozen test, a registered check that only `packages/server/src/auth/**`, `src/billing/**` and `packages/server-admin/src/auth/**` name those tables, isolation cases for member, invitation and subscription ids. The owner confirms this in `docs/HUMAN_TODO.md`.
+- PLAN: Database drivers and `*_DATABASE_URL` names appear only in `packages/db` and `tools/` (check `check:db-access`); test files are exempt from the import table but not from the client/staff rule.
+- PLAN: Both API entries refuse to start, and `/api/health` answers 503, when the database role is a superuser, has BYPASSRLS, owns a tenant table or (client) holds platform privileges; `pnpm db:migrate` uses the direct URL and refuses a pooler host.
+- PLAN: The template store and `applyUpgrade(tenantIds, …)` live in `packages/server-admin/src/config/`; the pure `planUpgrade` stays in `@erp/config`. Why: code that takes tenant ids of other tenants is staff-only. Supersedes "template store in config".
+- PLAN: Draft rules: upgrade and rollback rebase an open draft's pins and base version; publish never changes pins; publish from a stale base is refused with CONFLICT.
+- PLAN: The K3 steps S025 and S026 run before the enforcement steps S022 and S023, which do not depend on them. Why: any index table exists when the two fable-reviewed steps are built. S027 measures K3 again with enforcement in place.
+- PLAN: Both frozen permission suites run a second time with every sample field marked `indexed` (`pnpm test:contract:indexed`) in S023 and S027; S022 runs the read suite that way (write enforcement does not exist yet), and S026 runs the record suites and the policy test that way (the enforcement suites are still pending at its position).
+- PLAN: The K3 volume seed uses INSERT … SELECT per tenant. Why: COPY FROM is refused under forced row-level security.
+- PLAN: From S007 on every step protects every frozen test folder that exists at that point; `client-role.extras.json` is writable only by S026, S064, S097 and S099, each for the exact privileges its brief names; the sign-in allow-list only by S006 and S064. Supersedes "From S037 on".
+- PLAN: Integrate steps S013, S027 and S036 may only append a "Deviations" section to a contract; a clause change goes to "Plan changes needed".
+- PLAN: S039 is split: the request path (sonnet, opus review, every negative case a required test) and S107 (cron route, usage counting, files route). Usage is written once at the end of each request, never on a timer or at shutdown; S108 adds the daily sweep of seats and record counts.
+- PLAN: S069 is split: S106 (staff tables and seed, staff contract, admin app skeleton, permission gate; sonnet with opus review) and S069 (staff sign-in with second factor, staff audit, boundary and route-listing tests; opus with the fable review). The six fable reviews stay six.
+- PLAN: S062 is split: S109 is the members screen; S062 keeps roles, rules and version history.
+- PLAN: Browser tests run on their own database `erp_e2e`, dropped, migrated and seeded at the start of every run, with servers never reused; Node-side requests go to 127.0.0.1 with a Host header; tests that change data use run-unique names; role changes are made on `sales2@acme.test`.
+- PLAN: A build id is `<UTC timestamp>-<short hash>` and ids are compared as strings; a request without the header passes.
+- PLAN: A payment event is processed once through `platform_api.billing_event_once`; the live Stripe check creates its own test-mode product and price, so no `STRIPE_PRICE_ID` is needed.
+- PLAN: The K1 self-test plants its three leaks only in the test harness (a scratch database, module mocks); no product file has a switch that disables a check.
+- PLAN: The threat model S088 reads only the inventory S087 writes, the Safeguards of the spec and two contracts, and writes three files; `findings.lock.json` fixes ids, steps, severities and fixes, and the fix steps may only add `closedBy`.
+- PLAN: "Core acceptance passed" means hardening (S089, S090) passed and the build report was written. A missed KPI or a red suite is reported, not a gate. Supersedes the two lines on S092 and the extras above.
+- PLAN: Acceptance is split into a run step (S105, S110: every suite through a wrapper that records pass, fail or "not built" and exits 0) and a report step (S092, S100: documents written from those readings, checked by `report.mjs` and `validate.mjs --reported`). S087, S088, S105 and S092 depend only on S046 (S088 also on S087, S092 also on S105) so the report is always written.
+- PLAN: S088, S105, S092, S110 and S100 set `skip_verify`. Why: they record or document the state of the tree; a red `pnpm verify` is then one recorded reading instead of a reason not to report.
+- PLAN: Every extra and the final acceptance depend on S089, S090, S091 and S092.
+- PLAN: S093's review is replaced by a test that validates every page the visual editor stores against the strict page schema and rejects the library's keys.
+- PLAN: `CLAUDE.md` stays within 60 lines (check `claude-md.mjs`); S091 puts the how-to items into `docs/HOWTO.md`.
+- PLAN: Email texts live in `packages/server/src/emails/locales/en.json`; the text-coverage check of S079 scans them.
+- PLAN: The admin builder preview gets no tenant records, and a sentinel test proves no staff procedure except export returns record data.
