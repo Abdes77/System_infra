@@ -3,7 +3,7 @@
   "project": "erp-platform-mvp",
   "branch": "claude/intelligent-turing-4gggt3",
   "verify": "pnpm verify",
-  "verify_from": "S002",
+  "verify_from": "S002a",
   "verify_timeout_s": 900,
   "models": [
     "haiku",
@@ -225,13 +225,13 @@
       "review": null
     },
     {
-      "id": "S002",
+      "id": "S002a",
       "title": "Verify command, test runner and local database bootstrap",
       "milestone": "M0",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Fully specified wiring of standard tools, so sonnet; reviewed by opus because every later step is judged by this command and a self-test alone cannot show that it covers everything.",
+      "why": "Fully specified wiring of standard tools, so sonnet; reviewed by opus because every later step is judged by this command and a self-test alone cannot show that it covers everything. Replanned after attempt 1: the brief now allows adding the DOM library (happy-dom) to the companion table of tools/checks/pins.mjs.",
       "depends_on": [
         "S001"
       ],
@@ -256,7 +256,7 @@
       "effort": "medium",
       "why": "Each check is a small script or tool configuration with a planted violation, so sonnet at medium; an opus review confirms that every check scans every package and also fails on violations it did not plant itself, because a self-test only proves the planted case.",
       "depends_on": [
-        "S002"
+        "S002a"
       ],
       "covers": [
         "R26",
@@ -284,7 +284,7 @@
       "effort": "medium",
       "why": "Small scripts fully described by the brief and proven by running them, so the cheapest model.",
       "depends_on": [
-        "S002"
+        "S002a"
       ],
       "covers": [],
       "checks": [
@@ -324,7 +324,7 @@
       "effort": "medium",
       "why": "Running the installed library and writing down its tables and routes is mechanical and checked by a script that regenerates the file, so sonnet at medium; it saves the tenancy design step from guessing.",
       "depends_on": [
-        "S002"
+        "S002a"
       ],
       "covers": [
         "R34"
@@ -343,7 +343,7 @@
       "effort": "high",
       "why": "Decides the isolation rules every table and request depends on and writes the tests that judge the cheaper build steps after it; no command can check these decisions, and high is enough because the architecture already fixes the schemas and roles.",
       "depends_on": [
-        "S002",
+        "S002a",
         "S003",
         "S004",
         "S101"

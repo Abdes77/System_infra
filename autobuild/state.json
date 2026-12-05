@@ -16,7 +16,8 @@
     },
     "S002": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "S003": {
       "status": "todo",
@@ -449,11 +450,16 @@
     "S100": {
       "status": "todo",
       "attempts": 0
+    },
+    "S002a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "S001",
-    "S002",
+    "S002a",
     "S003",
     "S004",
     "S005",
@@ -566,5 +572,13 @@
   "watchdog": "trig_018USncAtT94WHbzxDvPEc9Q",
   "report_to": "016VpDmk4GAmscAdiy8FRyJ1",
   "handed_off_at": "2026-12-05T22:49:57Z",
-  "runner_started_at": "2026-12-05T22:50:03Z"
+  "runner_started_at": "2026-12-05T22:50:03Z",
+  "last_failure": {
+    "id": "S002",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/S002.md) says:\nEverything in S002 is built and was proven, but `pnpm verify` cannot exit 0 on the tree as left, because of one frozen file that is wrong for this step.\n\nThe problem: `tools/checks/pins.mjs` (S001, frozen) fails with `catalog happy-dom: not in the SPEC section 4 list`. The brief requires a `browser` Vitest project with a DOM environment. SPEC 4 names no DOM library and the catalog is the only place a version may live, so `happy-dom` 21.0.4 had to be added to the catalog (`pnpm-workspace.yaml`) and to the root devDependencies. `pins.mjs` only accepts catalog entries listed in its `allowedMajor` table. The fix is one line in the section \"Not named in SPEC section 4\": `'happy-dom': '21',`. With that line `pnpm verify` passes (shown below). I did not keep the edit because the file is frozen; I made it temporarily to prove everything else, then restored the file byte for byte (`git status` shows it unmodified).\n\nProof, run with the one-line pins entry in place:\n- `pnpm verify` -> exit 0 (`verify ok`; 2 test files, 3 tests pass: one node sample in `tools/db/db.test.ts`, one browser sample in `packages/ui/test/dom.test.ts`).\n- `pnpm db:setup` twice in a row -> exit 0 both times (`db:setup",
+    "log": null,
+    "at": "2026-12-05T22:58:29Z"
+  }
 }
