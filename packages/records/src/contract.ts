@@ -299,6 +299,7 @@ export const SORT_KEYS_MAX = 3;
 export const MEASURES_MAX = 10;
 export const TOTALS_GROUPS_MAX = 1000;
 export const LABEL_IDS_MAX = 200;
+export const GET_MANY_IDS_MAX = 200;
 
 export interface Sort {
   field: FieldRef;
@@ -367,6 +368,11 @@ export interface RecordStore {
   get(typeId: string, id: string): Promise<RecordRow | null>;
   totals(q: TotalsQuery): Promise<TotalsResult>;
   labels(typeId: string, ids: string[]): Promise<Record<string, string>>;
+  /**
+   * permissions.md §5: the records among `ids` the caller may read, without hidden fields, in
+   * the order of `ids`. The re-check for any copy of record data kept outside record storage.
+   */
+  getMany(typeId: string, ids: string[]): Promise<RecordRow[]>;
   create(typeId: string, input: CreateInput): Promise<RecordRow>;
   update(typeId: string, id: string, input: UpdateInput): Promise<RecordRow>;
   /** Soft delete. */

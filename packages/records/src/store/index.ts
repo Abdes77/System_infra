@@ -19,6 +19,10 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
     list: (q) => list(ctx, q),
     get: (typeId, id) => get(ctx, typeId, id),
     labels: (typeId, ids) => labels(ctx, typeId, ids),
+    // Stub of docs/contracts/permissions.md §5; built by step S022.
+    getMany: async () => {
+      throw new Error('@erp/records: getMany is not built yet (step S022)');
+    },
     totals: (q) => totals(ctx, q),
     create: (typeId, input) => create(ctx, typeId, input),
     update: (typeId, id, input) => update(ctx, typeId, id, input),

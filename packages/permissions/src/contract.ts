@@ -1,0 +1,57 @@
+// Types and constants of docs/contracts/permissions.md. The document is the specification; this
+// file is its TypeScript form. Implementing steps may add members, never rename or remove one.
+// Safe for the browser: it imports types only, and nothing of `@erp/db` (the server-side types
+// are in `server/contract.ts`).
+import type { Expr } from '@erp/records/expr';
+import type { AccessRule } from '@erp/records/model';
+
+// ---------- roles and rules (permissions.md §1) ----------
+
+export const GRANT_KEYS = ['customize', 'manageMembers'] as const;
+export type GrantKey = (typeof GRANT_KEYS)[number];
+/** Only `true` grants; an absent key is `false`. */
+export type RoleGrants = Partial<Record<GrantKey, boolean>>;
+/** The grants of a user: what `grantsOf` returns. */
+export type Grants = Record<GrantKey, boolean>;
+
+export const RULE_ACTIONS = ['read', 'create', 'update', 'delete'] as const;
+export type RuleAction = (typeof RULE_ACTIONS)[number];
+/** `hidden`: neither seen nor written. `readonly`: seen, not written. */
+export type FieldAccess = 'hidden' | 'readonly';
+
+/** The rule of one role for one record type. An absent action is `{ allow: false }`. */
+export interface TypeRule {
+  read?: AccessRule;
+  create?: AccessRule;
+  update?: AccessRule;
+  delete?: AccessRule;
+  /** Keyed by the id of a custom field; a field without an entry is visible and editable. */
+  fields?: Record<string, FieldAccess>;
+}
+/** Keyed by record type id. A type without an entry allows nothing. */
+export type RoleRules = Record<string, TypeRule>;
+/** A role as `buildAccessPolicy` takes it; the body of a `role` object embeds exactly this. */
+export interface RoleDef {
+  /** A lower-case UUID. */
+  id: string;
+  grants: RoleGrants;
+  rules: RoleRules;
+}
+/** The user a policy is built for; `id: null` (nobody signed in) allows nothing. */
+export interface PolicyUser {
+  id: string | null;
+}
+
+/** "Own records only" (§1.5). */
+export const OWN_RECORDS: Expr = {
+  v: 1,
+  root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } },
+};
+
+// ---------- role assignments (permissions.md §7) ----------
+
+/** The longest a cached list of role ids is used (R11). */
+export const ROLE_CACHE_TTL_MS = 30_000;
+export const ROLE_CACHE_MAX_ENTRIES = 10_000;
+/** The most roles one user holds in one tenant. */
+export const USER_ROLES_MAX = 20;

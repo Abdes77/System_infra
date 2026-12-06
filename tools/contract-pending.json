@@ -2,5 +2,11 @@
   "packages/server/test/contract/auth-routes.test.ts",
   "packages/server/test/contract/auth-hooks.test.ts",
   "packages/server/test/contract/session-tenant.test.ts",
-  "packages/server/test/contract/session-handoff.test.ts"
+  "packages/server/test/contract/session-handoff.test.ts",
+  "packages/permissions/test/contract/policy.test.ts",
+  "packages/permissions/test/contract/enforce-read.test.ts",
+  "packages/permissions/test/contract/enforce-write.test.ts",
+  "packages/permissions/test/contract/matrix.test.ts",
+  "packages/permissions/test/contract/system-importers.test.ts",
+  "packages/permissions/test/contract/role-cache.test.ts"
 ]
