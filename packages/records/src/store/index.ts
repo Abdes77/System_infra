@@ -1,12 +1,12 @@
-// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `labels`, `totals`.
+// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `labels`, `totals`; write side: `create`, `update`, `remove`.
 import type { RecordStore, RecordStoreDeps } from '../contract.ts';
-import { notBuilt } from '../pending.ts';
 import { get } from './get.ts';
 import { labels } from './labels.ts';
 import { list } from './list.ts';
 import { totals } from './totals.ts';
+import { create, remove, update } from './write.ts';
 
-/** records.md §6.1. Writes are built by S019. */
+/** records.md §6.1. */
 export function createRecordStore(deps: RecordStoreDeps): RecordStore {
   const ctx = {
     db: deps.db,
@@ -20,14 +20,8 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
     get: (typeId, id) => get(ctx, typeId, id),
     labels: (typeId, ids) => labels(ctx, typeId, ids),
     totals: (q) => totals(ctx, q),
-    create: async () => {
-      throw notBuilt('store.create', 'S019');
-    },
-    update: async () => {
-      throw notBuilt('store.update', 'S019');
-    },
-    remove: async () => {
-      throw notBuilt('store.remove', 'S019');
-    },
+    create: (typeId, input) => create(ctx, typeId, input),
+    update: (typeId, id, input) => update(ctx, typeId, id, input),
+    remove: (typeId, id, input) => remove(ctx, typeId, id, input),
   };
 }

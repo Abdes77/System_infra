@@ -2,6 +2,5 @@
   "packages/server/test/contract/auth-routes.test.ts",
   "packages/server/test/contract/auth-hooks.test.ts",
   "packages/server/test/contract/session-tenant.test.ts",
-  "packages/server/test/contract/session-handoff.test.ts",
-  "packages/records/test/contract/store-write.test.ts"
+  "packages/server/test/contract/session-handoff.test.ts"
 ]
