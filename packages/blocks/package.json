@@ -18,6 +18,7 @@
     "@tanstack/react-table": "catalog:",
     "react": "catalog:",
     "react-querybuilder": "catalog:",
+    "recharts": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

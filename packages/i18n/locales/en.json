@@ -179,6 +179,37 @@
         "fields": "Fields",
         "field": "Field"
       }
+    },
+    "figure": {
+      "unavailable": "This figure is not available.",
+      "loadFailed": "The figure could not be loaded.",
+      "count": "Records",
+      "settings": {
+        "typeId": "Record type",
+        "filter": "Filter",
+        "measure": "Measure",
+        "measureFn": "Measure",
+        "measureField": "Field",
+        "label": "Label",
+        "format": "Number format"
+      }
+    },
+    "chart": {
+      "unavailable": "This chart is not available.",
+      "loadFailed": "The chart could not be loaded.",
+      "noData": "No data to show.",
+      "settings": {
+        "typeId": "Record type",
+        "filter": "Filter",
+        "measure": "Measure",
+        "measureFn": "Measure",
+        "measureField": "Field",
+        "label": "Label",
+        "groupBy": "Group by",
+        "groupField": "Group by",
+        "period": "Period",
+        "kind": "Chart kind"
+      }
     }
   },
   "builder": {
