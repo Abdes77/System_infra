@@ -29,10 +29,30 @@ Needs a Stripe account in test mode. Take the test secret key (Dashboard, Develo
 it starts with `sk_test_`), set `STRIPE_SECRET_KEY`, then run `pnpm test:live stripe`. The check
 creates its own product and per-seat price, a Checkout session for that price, reads it back and
 archives the product and price; it refuses any key that is not a test key. Skipped here because no
-key exists. For real payments (later, with S068): create the product and its monthly per-seat price
-with the lookup key `standard` (the server finds the price by that key, because the client database
-role cannot read `platform.plans`), store the same price id in `platform.plans.stripe_price_id` of
-plan `standard`, register the webhook `https://app.<domain>/api/auth/stripe/webhook` for
-`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `invoice.payment_failed`,
-`customer.subscription.updated` and `customer.subscription.deleted`, and set its signing secret as
-`STRIPE_WEBHOOK_SECRET`.
+key exists. Taking real payments is the next entry.
+
+## S068 Stripe for signup and billing
+
+Signup, payment, provisioning, seat limits and non-payment run end to end against the local
+stand-in (`tools/stripe-mock`). To take real payments:
+
+1. Account: a Stripe account (stripe.com). Do steps 2 to 5 in test mode first, then again in live
+   mode.
+2. Key: Dashboard, Developers, API keys: set the secret key as `STRIPE_SECRET_KEY` (`sk_test_...`
+   in test mode, `sk_live_...` in production). With it set, the server never uses the stand-in.
+3. Product and price: create the product "ERP workspace" with one recurring monthly price
+   per unit (one unit = one seat, quantity is the seat count), and give that price the lookup key
+   `standard` (Prices, the price, "Lookup key"). The server finds the price by that key, because the
+   client database role cannot read `platform.plans`. Store the same price id in
+   `platform.plans.stripe_price_id` of plan `standard` (staff database role) for the records.
+4. Webhook: Developers, Webhooks, add the endpoint `https://app.<domain>/api/auth/stripe/webhook`
+   with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated` and
+   `customer.subscription.deleted`. Set its signing secret (`whsec_...`) as
+   `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
+5. Billing portal: Settings, Billing, Customer portal: allow changing the quantity of the
+   subscription and updating the payment method (the button "Open the payment page" on `/billing` opens it).
+6. Live check: `STRIPE_SECRET_KEY=sk_test_... pnpm test:live stripe` (test key only; it makes and
+   archives its own product and price). Then one manual signup in test mode with the card
+   `4242 4242 4242 4242`: the workspace opens, `/settings/members` shows the seats bought, and
+   `pnpm test:e2e e2e/seats.spec.ts` covers the same path against the stand-in.

@@ -5,6 +5,10 @@
 //   `provisioned` and keeps the tenant id), the organization with its owner, the first
 //   configuration version pinned to the newest CRM template, the owner's `admin` role, and the
 //   funnel event `payment_completed`.
+// Runs for the same signup in one process share one run. A run cut short after the signup was
+// paid (for example a database error while the webhook was answered) is finished by
+// `resumeProvision`, which `signup.status` calls while the owner waits: Stripe's retry of the
+// webhook would not run it again, because each event id is processed once.
 // The tenant row comes before the organization because creating an organization writes its
 // audit row into the tenant's database. The owner is not marked verified here: a user whose
 // address is not proven yet signs in by code on the first sign-in.
@@ -59,11 +63,61 @@ function roleIdOf(doc: unknown, key: string): string | null {
   return typeof found?.id === 'string' ? found.id : null;
 }
 
-/** Turns a paid signup into a workspace; safe to run again for the same signup. */
-export async function provision(
-  signupId: string,
+const running = new Map<string, Promise<Provisioned>>();
+
+/**
+ * Turns a paid signup into a workspace; safe to run again for the same signup. A call while a
+ * run for the same signup is under way in this process returns that run.
+ */
+export function provision(signupId: string, options: ProvisionOptions = {}): Promise<Provisioned> {
+  const current = running.get(signupId);
+  if (current) return current;
+  const run = provisionRun(signupId, options).finally(() => running.delete(signupId));
+  running.set(signupId, run);
+  return run;
+}
+
+/** How long a paid signup may wait for its workspace before `resumeProvision` finishes it. */
+export const RESUME_AFTER_MS = 15_000;
+const RESUME_TRACKED_MAX = 10_000;
+const waitingSince = new Map<string, number>();
+
+/**
+ * Finishes the provisioning of a paid signup whose run stopped part-way. The first call for a
+ * signup only notes the time; once it has waited `RESUME_AFTER_MS` (so the webhook's own run had
+ * its chance) the next call runs `provision` again. A signup that is not paid yet is never
+ * touched: only a verified payment webhook marks a signup paid. Returns true when a run
+ * completed; a failed run is logged and tried again after another wait.
+ */
+export async function resumeProvision(
+  signup: Pick<Signup, 'id' | 'status'>,
   options: ProvisionOptions = {},
-): Promise<Provisioned> {
+  now: number = Date.now(),
+): Promise<boolean> {
+  if (signup.status === 'started') return false;
+  const since = waitingSince.get(signup.id);
+  if (since === undefined) {
+    if (waitingSince.size >= RESUME_TRACKED_MAX) waitingSince.clear();
+    waitingSince.set(signup.id, now);
+    return false;
+  }
+  if (now - since < RESUME_AFTER_MS) return false;
+  waitingSince.delete(signup.id);
+  try {
+    await provision(signup.id, options);
+    return true;
+  } catch (error) {
+    console.error(`provision: resuming signup ${signup.id} failed`, error);
+    return false;
+  }
+}
+
+/** Forgets the wait of a signup whose workspace is ready. */
+export function provisionDone(signupId: string): void {
+  waitingSince.delete(signupId);
+}
+
+async function provisionRun(signupId: string, options: ProvisionOptions): Promise<Provisioned> {
   const started = performance.now();
   const platform = platformApi();
   const signup: Signup | null = await platform.signup_get(signupId);
@@ -90,7 +144,12 @@ export async function provision(
     }
   }
   if (!(await isMember(tenantId, ownerId, options.auth))) {
-    await addOrganizationMember(tenantId, ownerId, options.auth);
+    try {
+      await addOrganizationMember(tenantId, ownerId, options.auth);
+    } catch (error) {
+      // A run in another process may have added the owner at the same moment.
+      if (!(await isMember(tenantId, ownerId, options.auth))) throw error;
+    }
   }
 
   const db = getTenantDb(tenantId);

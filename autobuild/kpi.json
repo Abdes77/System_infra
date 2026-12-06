@@ -24,10 +24,10 @@
     "detail": "not measured yet"
   },
   "K5": {
-    "value": 3.96,
+    "value": 3.08,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 3.96 s end to end, provisioning 0.79 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 3.08 s end to end, provisioning 0.66 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": null,

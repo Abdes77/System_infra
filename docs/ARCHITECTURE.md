@@ -677,24 +677,53 @@ field, or adds a required input, relative to any export of the last 30 days.
 
 ## 12. Billing, plans, usage, funnel
 
-- `packages/server/src/billing`: Stripe through `@better-auth/stripe`, subscriptions owned by
-  the organization, quantity equal to seats. With `STRIPE_SECRET_KEY` unset the Stripe client
-  points at `tools/stripe-mock` (a local HTTP stand-in with a fake checkout page and signed
-  webhooks from recorded fixtures).
-- Signup: `signup.start` (funnel `signup_started`) creates the signup and a Checkout session;
-  the paid webhook runs `provision(signupId)`: organization, member, tenant, domain, first
-  configuration version pinned to the newest CRM template, the owner's role, funnel
-  `payment_completed`. It is idempotent. The first `me.get` on the tenant host records
+- `packages/server/src/billing`: Stripe through `@better-auth/stripe` on the client sign-in
+  instance; subscriptions owned by the organization (`auth.subscription.reference_id` = tenant
+  id), quantity equal to seats, one plan `standard` whose Stripe price is found by the lookup key
+  `standard` (the client role cannot read `platform.plans`). With `STRIPE_SECRET_KEY` unset in a
+  local environment (`APP_ENV` `development` or `test`) the Stripe client points at
+  `tools/stripe-mock` (`STRIPE_MOCK_URL`, default `http://127.0.0.1:12111`: a fake Checkout page
+  with "Pay" and "Fail", a fake billing portal, and webhooks built from recorded fixtures and
+  signed with the public secret `whsec_erp_local_stripe_mock`). A hosted environment without a key
+  fails every Stripe call and refuses every webhook.
+- Webhook: `POST /api/auth/stripe/webhook`, the one plugin route on the allow-list, answered by a
+  `before` hook of the client instance (`receiveWebhook`): the `stripe-signature` header is
+  always verified (`STRIPE_WEBHOOK_SECRET`; no secret, no webhook), then `onBillingEvent`
+  applies the event. The plugin's own handlers never run. Events: `checkout.session.completed`
+  and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
+  `invoice.payment_failed`, `invoice.paid`, `customer.subscription.updated` and
+  `customer.subscription.deleted`.
+- A payment event is processed once: `platform_api.billing_event_once(event_id)` (table
+  `platform.billing_events`) returns false for an event id seen before, and is called before the
+  event is applied; the handlers are each safe to repeat.
+- Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
+  `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
+  of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.
+  The paid webhook runs `signup_mark_paid` and then `provision(signupId)`: tenant, domain and
+  billing user (`provision_tenant`), organization, owner as member, first configuration version
+  pinned to the newest CRM template, the owner's `admin` role, funnel `payment_completed`; then
+  the subscription row is written. Every part is skipped when done, so a repeated run completes
+  the same tenant; runs for one signup in one process share one run. `signup.status` answers
+  `started`, `paid` or `provisioned` (with a hand-off URL once the owner is a member); for a paid
+  signup that is still not ready after `RESUME_AFTER_MS` (15 s) it runs `provision` again
+  (`resumeProvision`), because the webhook's retry would be skipped as already processed. A
+  signup that is not paid is never provisioned. The first `me.get` on the tenant host records
   `workspace_first_opened`.
-- Non-payment: a failed-payment webhook sets `past_due_since`; `locked` is computed as
-  `now > coalesce(grace_until, past_due_since + grace_days)` (default 14). Only
-  `billing_user_id` gets `billingAlert`. A paid invoice clears the clock.
+- Non-payment: a failed-payment webhook sets `past_due_since` (`billing_set_past_due`);
+  `locked` is computed as `now > coalesce(grace_until, past_due_since + grace_days)` (default
+  14). Only `billing_user_id` gets `me.get.billingAlert` (with `daysLeft` and `lockAt`); other
+  members see the payer in `billing.status`. A paid invoice clears the clock. Each payment or
+  subscription change bumps a process-local counter (`noteBillingChange`) that makes the request
+  path drop its 30 s tenant-state cache, so unlocking and new seat counts apply at once in that
+  process (other instances within 30 s).
 - Features and limits: effective set = plan features, then per-tenant overrides. Seat limit =
-  subscription quantity, capped by the plan's `limits.seats` when present.
+  the quantity of the newest `active`, `trialing` or `past_due` subscription, capped by the
+  plan's and overrides' `limits.seats` when present; a tenant without a subscription (staff or
+  seed made) keeps its plan limits. Seats in use = members plus open invitations;
+  `members.invite` refuses with `SEAT_LIMIT` (402, `{ used, limit }`) and the organization
+  plugin's `membershipLimit` uses the same limit.
 - Usage metrics in `usage_daily`: `api_calls` (one batch per request, §4), `seats` and
   `records` (daily sweep).
-- A payment event is processed once: `platform_api.billing_event_once(event_id)` (added with
-  its table by the billing step) returns false for an event id seen before.
 
 ## 13. Admin boundary
 

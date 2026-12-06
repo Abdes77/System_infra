@@ -32,9 +32,10 @@ export function noteBillingChange(): void {
 }
 
 /**
- * A number that grows whenever a payment event changed a tenant's non-payment clock in this
- * process. The request path drops its cached tenant state when it grows, so paying restores
- * access at once instead of after the cache's 30 s.
+ * A number that grows whenever a payment event changed a tenant's non-payment clock or its
+ * subscription (the seat limit) in this process. The request path drops its cached tenant state
+ * when it grows, so paying restores access, and bought seats count, at once instead of after the
+ * cache's 30 s.
  */
 export function billingChanges(): number {
   return changes;

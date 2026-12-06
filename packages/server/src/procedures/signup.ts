@@ -9,6 +9,7 @@ import { isMember } from '../auth/index.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
 import { appDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
+import { provisionDone, resumeProvision } from '../provision.ts';
 import { impl } from './base.ts';
 
 const SUBDOMAIN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -55,6 +56,25 @@ function origin(context: RequestContext, hostname: string): string {
   const local = isLocal(context.host);
   return `${local ? 'http' : 'https'}://${hostname}${port ? `:${port}` : ''}`;
 }
+
+/**
+ * Whether a signup's workspace is ready for its owner: provisioned (the tenant exists) and the
+ * owner a member of the organization.
+ */
+async function ready(
+  found: { status: string; tenantId: string | null; userId: string | null },
+  context: RequestContext,
+): Promise<boolean> {
+  if (found.status !== 'provisioned' || !found.tenantId || !found.userId) return false;
+  return isMember(found.tenantId, found.userId, context.auth);
+}
+
+/** The answer while the workspace is not ready; a provisioned tenant without its owner is `paid`. */
+const waiting = (status: 'started' | 'paid' | 'provisioned') => ({
+  status: status === 'started' ? ('started' as const) : ('paid' as const),
+  host: null,
+  handoffUrl: null,
+});
 
 export const signup = {
   start: impl.signup.start.handler(async ({ input, context, errors }) => {
@@ -105,17 +125,20 @@ export const signup = {
     const user = context.user;
     if (!user) throw errors.UNAUTHENTICATED();
     const platform = platformApi();
-    const found = /^[0-9a-f-]{36}$/.test(input.signupId)
-      ? await platform.signup_get(input.signupId)
-      : null;
+    const read = () =>
+      /^[0-9a-f-]{36}$/.test(input.signupId) ? platform.signup_get(input.signupId) : null;
+    let found = await read();
     if (!found || found.userId !== user.id) throw errors.NOT_FOUND();
-    if (found.status !== 'provisioned' || !found.tenantId) {
-      return { status: found.status, host: null, handoffUrl: null };
+    // Paid but not ready: once it has waited long enough, finish an interrupted provisioning.
+    if (!(await ready(found, context))) {
+      if (!(await resumeProvision(found, { auth: context.auth }))) {
+        return waiting(found.status);
+      }
+      found = await read();
+      if (!found || !(await ready(found, context))) return waiting(found?.status ?? 'paid');
     }
-    // Provisioned means the tenant exists; the hand-off waits until the owner is a member too.
-    if (!(await isMember(found.tenantId, user.id, context.auth))) {
-      return { status: 'paid' as const, host: null, handoffUrl: null };
-    }
+    if (!found.tenantId) return waiting(found.status);
+    provisionDone(found.id);
     const host = `${found.subdomain}.${appDomain(context.host.replace(/^app\./, ''))}`;
     const ticket = await platform.handoff_create(user.id, found.tenantId);
     return {

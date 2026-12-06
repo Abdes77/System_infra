@@ -106,7 +106,10 @@ async function keepSubscription(
   if (!(await organizationExists(tenantId, deps.db))) return;
   const signup = signupOf(sub.metadata);
   const planKey = (signup && (await api.signup_get(signup))?.planKey) || DEFAULT_PLAN;
-  await saveSubscription(tenantId, planKey, subscriptionFields(sub), deps.db);
+  // The seat limit comes from the subscription: the request path reads it afresh.
+  if (await saveSubscription(tenantId, planKey, subscriptionFields(sub), deps.db)) {
+    noteBillingChange();
+  }
 }
 
 async function checkoutCompleted(

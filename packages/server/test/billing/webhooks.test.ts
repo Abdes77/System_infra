@@ -3,7 +3,7 @@
 import { platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createCheckout } from '../../src/billing/index.ts';
+import { billingChanges, createCheckout } from '../../src/billing/index.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import {
   type BillingRig,
@@ -355,6 +355,13 @@ describe('the seat limit', () => {
     expect(await seatsOf(tenantId)).toBe(5);
     await rig.mock.setQuantity(sub, 2);
     expect(await seatsOf(tenantId)).toBe(2);
+  });
+
+  it('a seat change resets the cached tenant state of a running app at once', async () => {
+    const { sub } = await paidSignup(2);
+    const before = billingChanges();
+    await rig.mock.setQuantity(sub, 4);
+    expect(billingChanges()).toBeGreaterThan(before);
   });
 
   it('a renewal that fails and is then paid moves the clock through the stand-in', async () => {
