@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder` and `/settings/members`. On `app.<domain>`: `/login` and `/`, the tenant picker.
+// `/builder` and `/settings/members`. On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView } from '@erp/runtime';
 import {
   createRootRoute,
@@ -20,6 +20,8 @@ import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
 import { MembersPage } from './views/settings/members';
 import { TenantShell, Welcome } from './views/shell';
+import { SignupDonePage } from './views/signup/done';
+import { SignupPage } from './views/signup/signup';
 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
@@ -97,10 +99,38 @@ const acceptInvitationRoute = createRoute({
   },
 });
 
+// Signup (`app.<domain>` only): the visitor may not be signed in yet; the page signs them in.
+const signupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/signup',
+  validateSearch: (search: Record<string, unknown>): { cancelled: boolean } => ({
+    cancelled: search.cancelled === 1 || search.cancelled === '1' || search.cancelled === true,
+  }),
+  component: function Signup() {
+    const { cancelled } = signupRoute.useSearch();
+    return isAppHost() ? <SignupPage cancelled={cancelled} /> : <NotFound />;
+  },
+});
+
+// Where Checkout returns; it follows the signup until the workspace exists.
+const signupDoneRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/signup/done',
+  validateSearch: (search: Record<string, unknown>): { signupId: string } => ({
+    signupId: typeof search.signupId === 'string' ? search.signupId : '',
+  }),
+  component: function SignupDone() {
+    const { signupId } = signupDoneRoute.useSearch();
+    return isAppHost() ? <SignupDonePage signupId={signupId} /> : <NotFound />;
+  },
+});
+
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     loginRoute,
     acceptInvitationRoute,
+    signupRoute,
+    signupDoneRoute,
     authRoute.addChildren([indexRoute, pageRoute, builderRoute, membersRoute]),
   ]),
   defaultNotFoundComponent: NotFound,

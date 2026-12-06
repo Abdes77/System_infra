@@ -620,7 +620,31 @@
   },
   "billing": {
     "plan": "Plan",
-    "upgrade": "Upgrade"
+    "upgrade": "Upgrade",
+    "signup": {
+      "title": "Create your workspace",
+      "verify": "Continue",
+      "workspaceName": "Workspace name",
+      "subdomain": "Subdomain",
+      "subdomainHint": "The address of your workspace, for example acme.",
+      "subdomainInvalid": "Use 3 to 40 letters, digits or hyphens; start and end with a letter or digit.",
+      "subdomainReserved": "That subdomain is reserved. Choose another.",
+      "subdomainOk": "Your workspace will open at {{subdomain}}.",
+      "subdomainTaken": "That subdomain is already taken. Choose another.",
+      "nameRequired": "Enter a company name of up to 100 characters.",
+      "seatsInvalid": "Enter a number of seats of 1 or more.",
+      "seats": "Seats",
+      "sendFailed": "The code could not be sent. Try again.",
+      "codeRefused": "That code was not accepted. Check it or ask for a new one.",
+      "generic": "Something went wrong. Try again.",
+      "continueToPayment": "Continue to payment",
+      "paymentFailed": "The payment did not go through. No workspace was created; you can try again.",
+      "doneTitle": "Setting up your workspace",
+      "waitingForPayment": "Waiting for the payment to be confirmed…",
+      "settingUp": "Your workspace is being set up. This takes a few seconds…",
+      "statusFailed": "We could not check your signup. Go back and try again.",
+      "backToSignup": "Back to signup"
+    }
   },
   "admin": {
     "tenants": "Tenants"
