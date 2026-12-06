@@ -281,3 +281,15 @@ In `packages/config/test/contract/` unless a path says otherwise. The tests are 
 | `packages/server-admin/test/contract/apply-upgrade.test.ts` | §10.7 with §7.7 and §7.15 (R17) | S033 |
 
 Who builds what in `@erp/config`: S029 `migrateConfigDoc`, `parseConfigDoc`, `effectiveConfig`, `toSchemaView`, `rolesOf`, `referencedIds`, `stackIssues` and `changeIssues`; S030 `resolveConfig`; S031 `applyOps`, `rebaseDraft` and the tenant store of §7; S033 `planUpgrade`.
+
+## Deviations
+
+Appended by S036 (integration of S029 to S035). No clause above changed; these are the readings the code took where a clause leaves a choice open, and the additions it makes around them.
+
+- §3.6, §4.3: `referencedIds` leaves out `field.targetTypeId` and `record_type.labelFieldId` (the schema rule of §4.2 checks them). It includes the field operands of a rule's `when` that are no system field; those are reported as `invalid_condition`, never as `missing_ref`.
+- §2.5, §2.7, §2.8: the keys of an action's `params` follow the page parameter name pattern, and the keys of `values` and of a rule's `fields` must be lower-case UUIDs. A `visibleWhen` or `when` that is not an object is `invalid_shape`; an object `parseExpr` refuses is `invalid_condition`.
+- §7.7, §7.15: a rollback or upgrade that rebases an open draft raises `draft_rev` and leaves `draft_updated_by` and `draft_updated_at` as they were.
+- §7.16: two concurrent provisions of one tenant: the second fails on the primary key of the state row and is refused as `ConfigConflictError` `stale_base`.
+- §7.10, §10.7: the template-layer cache is kept per package. `@erp/config/server` and `packages/server-admin/src/config/upgrade.ts` each keep their own process-lifetime cache of published template versions, both read through `platformApi().template_version`.
+- §10.7: tenants are upgraded one after another. A tenant id that is no UUID gives that tenant an `ERROR` outcome. An open draft whose base is not the published version read just before gives `CONFLICT` `stale_base`.
+- §5, §8.3: `@erp/config/server` also exports a loader that the contract does not name. `loadConfigInput(tenantId, { preview })` returns the stack with `version`, `pins` and `draft`. `loadAccess({ tenantId, user, features, preview?, roles? })` returns `{ config, schema, policy }`. The caller of `loadAccess` checks the three conditions of §8.2 before it passes `preview: true`.

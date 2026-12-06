@@ -432,11 +432,11 @@ type ConfigDoc = { schemaVersion: number; objects: ConfigObject[] }
 type ConfigObject = {
   id: string                       // permanent
   kind: 'record_type' | 'field' | 'nav_item' | 'page' | 'role'
-  key: string                      // short key, never changes
+  key: string                      // short key, never changes; a tenant's own keys start with x_
   rev: number                      // raised by the owning layer on every change
-  base?: { layer: string; rev: number }   // on an override: the template object it replaces
-  removed?: true                   // hides a lower layer's object
-  body: RecordTypeBody | FieldBody | NavItemBody | PageBody | RoleBody
+  base?: { layer: string; rev: number }   // on an override or tombstone: the template object it replaces
+  removed?: true                   // a tombstone: hides a lower layer's object, has no body
+  body?: RecordTypeBody | FieldBody | NavItemBody | PageBody | RoleBody   // absent only on a tombstone
 }
 type PageBody = { title: LocalizedText; params: Param[]; vars: Variable[]; root: BlockNode; roles?: string[]; feature?: string }
 type BlockNode = { id: string; type: string; v: number; settings: Json; on?: Record<string, Action>;
@@ -444,30 +444,63 @@ type BlockNode = { id: string; type: string; v: number; settings: Json; on?: Rec
 type LocalizedText = Record<string, string>      // language to text; 'en' always present
 ```
 
+- **Code.** `@erp/config` (browser-safe, pure): `src/contract.ts` (types, limits, errors),
+  `src/format/` (`migrateConfigDoc`, `parseConfigDoc`, `effectiveConfig`, `toSchemaView`,
+  `rolesOf`, `referencedIds`, `stackIssues`, `changeIssues`), `src/resolve.ts`
+  (`resolveConfig`), `src/ops.ts` (`applyOps`, `rebaseDraft`), `src/diff.ts` (`planUpgrade`).
+  `@erp/config/server`: `src/server/tenant-store.ts` (the tenant version store) and
+  `src/server/loader.ts` (`loadConfigInput`, `loadAccess`).
 - **Layers.** A tenant runs `pins` (an ordered list of `{ templateId, version }`, one entry
   today) plus its own document. A field added by a tenant is its own `field` object pointing
-  at the record type's id. An override is an object with the template object's id and `base`.
-- **`resolveConfig(input, roles, user)`** in `@erp/config` is pure: it migrates each document
-  to the current schema version, overlays the layers, drops objects whose `feature` the
-  tenant lacks, then drops navigation items and pages limited to other roles and the fields
-  hidden from this user. The server sends only its result to the browser.
-- **Versions.** `tenant.config_state.draft` is the one working draft per tenant. Publishing
-  writes a new immutable `config_versions` row and moves `published_version`; it never
-  changes pins, and a publish from a draft whose base version is no longer the published one
-  is refused with `CONFLICT`. Rollback writes a new version that copies an earlier one.
-  Upgrade and rollback rebase an open draft's pins and base version. Preview: a user with the `customize` grant sends
-  `x-config-preview: 1` and gets `ctx.config` resolved from the draft.
+  at the record type's id. An override is an object with the template object's id and `base`;
+  bodies are replaced whole, never merged. `effectiveConfig` overlays the layers;
+  `toSchemaView` turns the result into the record store's `SchemaView` (hidden fields included)
+  and `rolesOf` into the `RoleDef`s of `buildAccessPolicy`.
+- **`resolveConfig(input, roles, user)`** in `@erp/config` is pure and reads nothing but its
+  arguments: it migrates and checks each document (`parseConfigDoc`), overlays the layers,
+  drops pages whose `feature` is not in `input.features`, drops pages and navigation items
+  limited to roles the user does not hold (and groups left empty), drops record types on which
+  the user may do nothing, and drops the fields hidden from this user; a rule condition that
+  names a hidden field becomes `{ allow: true, opaque: true }`. The server sends only its result
+  to the browser.
+- **Versions.** `tenant.config_state.draft` is the one working draft per tenant, with
+  `draft_base_version`, `draft_pins` and a `draft_rev` that every draft write must name.
+  Every write (`applyDraftOps`, `discardDraft`, `publish`, `rollback`, `commitVersion`) is one
+  `commitChange` with `object: { kind: 'config', id: <tenant id> }` that locks the state row
+  first. Publishing writes a new immutable `config_versions` row and moves `published_version`;
+  it never changes pins, and a publish from a draft whose base version is no longer the
+  published one is refused with `CONFLICT`. Rollback writes a new version that copies an
+  earlier one. `commitVersion` writes version 1 (`provision`) or a version with new pins
+  (`upgrade`). Upgrade and rollback rebase an open draft in the same transaction: its document
+  with `rebaseDraft`, its pins and its base version.
+- **Loader.** `loadAccess({ tenantId, user, features, preview?, roles? })` in
+  `@erp/config/server` returns `{ config, schema, policy }` for one user; it is the one call
+  the request context makes. `loadConfigInput(tenantId, { preview })` gives the stack with its
+  `version`, `pins` and `draft` flag. The published stack is kept per tenant and version;
+  template documents are read with `platformApi().template_version` and kept for the life of
+  the process (a published template version never changes); role assignments come from the
+  30-second role cache of `@erp/permissions/server`. Preview: a request is answered from the
+  draft (`preview: true`) only when it carries `x-config-preview: 1`, the tenant has the
+  feature `builder` and the user's roles give `customize` in the published configuration; the
+  caller checks these, otherwise the header is ignored.
 - **Templates.** Staff edit a `draft` row of `platform.template_versions` and publish it; a
   published row never changes. A tenant changes only when its pins change. The template
-  store is staff-only code: `packages/server-admin/src/config/template-store.ts`.
+  store is staff-only code: `packages/server-admin/src/config/template-store.ts`, on one
+  `erp_admin` connection to the platform database, writing a `platform.staff_audit` row in
+  the transaction of every write. Tenant code reads template documents only through
+  `platformApi().template_version`; nothing joins platform and tenant tables.
 - **Upgrade.** `planUpgrade(current, target)` in `@erp/config` is pure and returns the change
   list: objects that will change, and objects kept because the tenant overrode them
-  (`base.rev` older than the new template `rev`). `applyUpgrade(tenantIds, target, actor)` in
-  `packages/server-admin/src/config/upgrade.ts` writes a new tenant version with the new
-  pins (`source: 'upgrade'`); rolling it back is an ordinary rollback.
+  (`base.rev` older than the new template `rev`), plus the adopted objects the tenant still
+  needs. `applyUpgrade(tenantIds, target, actor)` in
+  `packages/server-admin/src/config/upgrade.ts` plans each tenant through `getTenantDb` and
+  writes a new tenant version with the new pins through `commitVersion` (`source: 'upgrade'`);
+  one tenant's failure does not stop the others; rolling it back is an ordinary rollback.
 - **Formats.** `migrateConfigDoc` runs on every read. Every published `schemaVersion` keeps
   fixtures under `packages/config/fixtures/v<n>/`, and the fixture suite opens all of them.
-- The CRM is `templates/crm/*.json` and nothing else.
+- The CRM is `templates/crm/` (`template.json` and `objects/*.json`) and nothing else.
+  `pnpm seed:templates` (`tools/seed/templates.mjs`) creates each template under `templates/`
+  through the template store and publishes a new version only when its content changed.
 
 ## 9. Blocks and runtime
 
