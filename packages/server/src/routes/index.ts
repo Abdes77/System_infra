@@ -2,8 +2,9 @@
 // one line here; `createApp` mounts the list.
 import { cronRoute } from './cron.ts';
 import { filesRoute } from './files.ts';
+import { handoffRoute } from './handoff.ts';
 import { healthRoute } from './health.ts';
 import type { RouteModule } from './types.ts';
 
 export type { RouteModule } from './types.ts';
-export const routes: readonly RouteModule[] = [healthRoute, cronRoute(), filesRoute];
+export const routes: readonly RouteModule[] = [healthRoute, cronRoute(), filesRoute, handoffRoute];

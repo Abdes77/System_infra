@@ -52,6 +52,8 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     if (!meta) return fail(c, 'NOT_FOUND');
     if ((meta.scope === 'app') !== (host.scope === 'app')) return fail(c, 'NOT_FOUND');
 
+    const headers = new Headers(c.req.raw.headers);
+    headers.set('host', new URL(c.req.raw.url).host);
     let ctx: RequestContext = {
       requestId,
       scope: meta.scope,
@@ -59,6 +61,8 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       tenant: host.tenant,
       user: null,
       actor: { userId: null, staffId: null, requestId },
+      headers,
+      auth: deps.auth,
       features: [],
       limits: {},
       db: null,

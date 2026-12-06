@@ -3,11 +3,13 @@
 // schema `auth`. Six-digit codes stored hashed, 30-day sessions, host-only cookies, ids from
 // newId(). Users cannot create organizations; the library's roles are never read by the product.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { resolveTenant } from '@erp/db';
+import { getTenantDb, platformApi, resolveTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { setUserRoles } from '@erp/permissions/server';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { emailOTP, organization } from 'better-auth/plugins';
+import { adminAc, ownerAc } from 'better-auth/plugins/organization/access';
 import { sendEmail } from '../adapters/email.ts';
 import { invitationMessage, signInCodeMessage } from '../emails/index.ts';
 import { authAdapter } from './adapter.ts';
@@ -23,6 +25,23 @@ const INVITATION_SECONDS = 7 * DAY;
 
 /** The tenant `provisionOrganization` is creating an organization for, while it runs. */
 export const provisioning = new AsyncLocalStorage<{ tenantId: string }>();
+
+/**
+ * The tenant roles an invitation carries, while `inviteMember` creates it. The library only
+ * accepts its own role names, so the invitation is created as `member` and the hook below
+ * stores the tenant role ids (comma separated) in the invitation's `role` column instead.
+ */
+export const invitationRoles = new AsyncLocalStorage<{ roleIds: readonly string[] }>();
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The tenant role ids named in an invitation's `role` column; other values name none. */
+export function roleIdsOf(role: string | null | undefined): string[] {
+  return (role ?? '')
+    .split(',')
+    .map((r) => r.trim())
+    .filter((r) => UUID.test(r));
+}
 
 /** The headers of the request (or server call) the library is answering, for the actor. */
 const requestScope = new AsyncLocalStorage<{ headers: Headers }>();
@@ -73,7 +92,20 @@ function originOf(request: Request | undefined): string {
 }
 
 function build(deps: AuthDeps) {
-  const self: { instance?: { api: { getSession: (input: never) => Promise<unknown> } } } = {};
+  const self: {
+    instance?: {
+      api: { getSession: (input: never) => Promise<unknown> };
+      $context: Promise<{
+        adapter: {
+          update(input: {
+            model: string;
+            where: { field: string; value: string }[];
+            update: Record<string, unknown>;
+          }): Promise<unknown>;
+        };
+      }>;
+    };
+  } = {};
 
   /**
    * The actor of a change: the signed-in user of the current request, else `fallbackUserId`
@@ -98,7 +130,11 @@ function build(deps: AuthDeps) {
     deps.sendCode ??
     (async ({ email, code }: { email: string; code: string }) =>
       sendEmail(await signInCodeMessage(email, { code, minutes: CODE_SECONDS / 60 })));
-  const seatLimit = deps.seatLimit ?? (async () => Number.POSITIVE_INFINITY);
+  // The member limit is the tenant's seat limit (`limits.seats` of its plan and overrides).
+  const seatLimit =
+    deps.seatLimit ??
+    (async (tenantId: string) =>
+      (await platformApi().tenant_runtime(tenantId))?.limits.seats ?? Number.POSITIVE_INFINITY);
 
   const instance = betterAuth({
     appName: 'ERP',
@@ -178,6 +214,10 @@ function build(deps: AuthDeps) {
         disableOrganizationDeletion: true,
         invitationExpiresIn: INVITATION_SECONDS,
         membershipLimit: async (_user, org) => seatLimit(org.id),
+        // The library's own roles gate nothing: only allow-listed endpoints are reachable, and
+        // the product's access comes from tenant.user_roles. Every member may therefore call the
+        // server-side member and invitation functions; `members.*` checks `manageMembers`.
+        roles: { owner: ownerAc, admin: adminAc, member: adminAc },
         async sendInvitationEmail(data, request) {
           if (deps.sendInvitation) {
             await deps.sendInvitation({
@@ -247,6 +287,11 @@ function build(deps: AuthDeps) {
               { userId: member.userId },
             );
           },
+          async beforeCreateInvitation() {
+            const carried = invitationRoles.getStore();
+            if (!carried || carried.roleIds.length === 0) return;
+            return { data: { role: carried.roleIds.join(',') } };
+          },
           async afterCreateInvitation({ invitation, inviter }) {
             await recordChange(
               invitation.organizationId,
@@ -286,6 +331,17 @@ function build(deps: AuthDeps) {
             await recordChange(member.organizationId, actor, 'member.add', member.id, {
               userId: member.userId,
             });
+            // The invitation named tenant roles: the new member gets them, and the library's
+            // own role of the member goes back to a name it knows.
+            const roleIds = roleIdsOf(invitation.role);
+            if (roleIds.length > 0) {
+              await setUserRoles(getTenantDb(member.organizationId), actor, user.id, roleIds);
+              await (await self.instance?.$context)?.adapter.update({
+                model: 'member',
+                where: [{ field: 'id', value: member.id }],
+                update: { role: 'member' },
+              });
+            }
           },
         },
       }),

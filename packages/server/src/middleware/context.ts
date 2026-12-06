@@ -5,7 +5,7 @@ import type { ProcedureScope } from '@erp/api-contract';
 import type { ResolvedConfig } from '@erp/config';
 import type { Actor, Branding, TenantDb, TenantRuntime } from '@erp/db';
 import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
-import type { AuthSession } from '../auth/index.ts';
+import type { AuthSession, ClientAuth } from '../auth/index.ts';
 
 export interface TenantInfo {
   id: string;
@@ -41,6 +41,10 @@ export interface RequestContext {
   tenant: TenantInfo | null;
   user: UserInfo | null;
   actor: Actor;
+  /** The request's headers (cookie, host): the sign-in library's server API acts as this session. */
+  headers: Headers;
+  /** The sign-in instance of this app; undefined means the shared one. */
+  auth: ClientAuth | undefined;
   /** The feature keys that are on for the tenant; empty without a tenant. */
   features: readonly string[];
   limits: Readonly<Record<string, number>>;

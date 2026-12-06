@@ -103,7 +103,13 @@ export async function seedTenant(input: SeedTenantInput): Promise<SeededTenant> 
     users[email] = await findOrCreateUser(email);
     await markEmailVerified(users[email] as string);
   }
-  await provisionOrganization(tenant.tenantId, `Tenant ${input.subdomain}`, users[owner] as string);
+  await provisionOrganization(
+    tenant.tenantId,
+    `Tenant ${input.subdomain}`,
+    users[owner] as string,
+    undefined,
+    tenant.host,
+  );
   for (const email of others) {
     await addOrganizationMember(tenant.tenantId, users[email] as string);
   }

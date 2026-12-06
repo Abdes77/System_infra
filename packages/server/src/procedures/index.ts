@@ -2,7 +2,9 @@
 import { branding } from './branding.ts';
 import { config } from './config.ts';
 import { me } from './me.ts';
+import { members } from './members.ts';
 import { records } from './records.ts';
+import { tenants } from './tenants.ts';
 
 export { impl } from './base.ts';
-export const procedures = { me, branding, config, records };
+export const procedures = { me, branding, config, records, members, tenants };

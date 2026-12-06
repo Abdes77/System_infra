@@ -7,7 +7,24 @@ import { routerOver } from './router.ts';
 import type { AuthDeps, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
 export { AUTH_ALLOWED, AUTH_BASE_PATH, AUTH_BLOCKED, type AuthRoute } from './allow-list.ts';
+export { createHandoffSession, type HandoffSession } from './handoff.ts';
 export { CODE_SECONDS, SESSION_SECONDS } from './instance.ts';
+export {
+  countSeats,
+  findMember,
+  type InvitationRow,
+  inviteMember,
+  isMember,
+  listInvitations,
+  listMembers,
+  MemberError,
+  type MemberRefusal,
+  type MemberRow,
+  removeMember,
+  revokeInvitation,
+  type UserTenant,
+  userTenants,
+} from './members.ts';
 export type { AuthDeps, AuthEndpoint, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
 let shared: ClientAuth | undefined;
@@ -48,12 +65,16 @@ export async function getSession(request: Request, auth?: ClientAuth): Promise<A
   };
 }
 
-/** The only way an organization is created: id = tenant id, with its first member. */
+/**
+ * The only way an organization is created: id = tenant id, with its first member. `host` is the
+ * tenant's hostname; it is kept with the organization so the tenant picker can name it.
+ */
 export async function provisionOrganization(
   tenantId: string,
   name: string,
   ownerUserId: string,
   auth?: ClientAuth,
+  host?: string,
 ): Promise<void> {
   const instance = instanceOf(auth ?? sharedAuth());
   const context = await instance.$context;
@@ -63,7 +84,14 @@ export async function provisionOrganization(
   });
   if (existing) return;
   await provisioning.run({ tenantId }, () =>
-    instance.api.createOrganization({ body: { name, slug: tenantId, userId: ownerUserId } }),
+    instance.api.createOrganization({
+      body: {
+        name,
+        slug: tenantId,
+        userId: ownerUserId,
+        ...(host ? { metadata: { host: host.toLowerCase() } } : {}),
+      },
+    }),
   );
 }
 
