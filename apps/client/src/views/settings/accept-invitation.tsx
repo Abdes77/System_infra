@@ -48,7 +48,6 @@ export function AcceptInvitationPage({ invitationId }: { invitationId: string })
     if (started.current || !invitationId) return;
     started.current = true;
     void run().catch(() => setPhase('failed'));
-    // biome-ignore lint/correctness/useExhaustiveDependencies: runs once on arrival
   }, []);
 
   async function submit(event: FormEvent) {

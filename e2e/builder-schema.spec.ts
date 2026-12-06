@@ -19,9 +19,18 @@ type Resolved = {
 
 let admin: ApiSession | undefined;
 let publishedBefore: number | undefined;
+/** Records the test made on acme's seeded types: removed again, so the ten per type hold. */
+let made: { typeId: string; id: string }[] = [];
 
 test.afterEach(async () => {
   if (!admin) return;
+  for (const { typeId, id } of made) {
+    const found = await admin.call('records.get', { typeId, id });
+    if (found.status === 200 && found.data) {
+      await admin.call('records.remove', { typeId, id, expectedVersion: found.data.version });
+    }
+  }
+  made = [];
   // Back to what acme had: no open draft, and the version before the test's publishes.
   const draft = (await admin.call('builder.draftGet')).data as Draft;
   if (draft.draft.open) await admin.call('builder.draftDiscard', { expectedRev: draft.draft.rev });
@@ -95,11 +104,12 @@ test('admin adds a field to a template record type and a column for it, and filt
     ?.fields.find((f) => f.key === 'x_employees')?.id as string;
   expect(employees).toBeTruthy();
   const name = unique('Acme Works');
-  const made = await call(page, ACME, 'records.create', {
+  const created = await call(page, ACME, 'records.create', {
     typeId: company?.id,
     values: { [companyName]: name, [employees]: 4321 },
   });
-  expect(made.status).toBe(200);
+  expect(created.status).toBe(200);
+  made.push({ typeId: company?.id as string, id: created.data.id });
 
   await page.goto(`http://${ACME}/p/${companiesPage}`);
   const list = page.getByRole('main').locator('[data-slot="list-block"]');

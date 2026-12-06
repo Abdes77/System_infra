@@ -2,6 +2,8 @@
 // become `DraftOp`s. Edits show at once; a flush sends the changed pages in one `draftApply`
 // (typing is debounced, a structural change goes at once), one flush at a time, each with the
 // `rev` the one before returned. A refused write reloads the draft and drops the unsent edits.
+// A page with an invalid edit (settings its block's schema refuses, a half-typed name) is held
+// back whole until every such edit on it is valid again or gone: the draft never receives it.
 import {
   type ConfigDoc,
   type DraftOp,
@@ -39,6 +41,8 @@ export interface DraftStore {
   dirty: boolean;
   /** Causes of edits that cannot be sent yet. */
   invalid: ReadonlySet<string>;
+  /** The pages held back because an edit of theirs is invalid. */
+  held: ReadonlySet<string>;
   saving: boolean;
   editPage(id: string, change: (body: PageBody) => PageBody | undefined, o?: EditOptions): void;
   /**
@@ -47,8 +51,11 @@ export interface DraftStore {
    * the draft is shown as it is then.
    */
   applyOps(ops: DraftOp[]): Promise<boolean>;
-  /** Marks a cause of invalid input (or clears it) without an edit. */
-  setInvalid(source: string, invalid: boolean): void;
+  /**
+   * Marks a cause of invalid input (or clears it) without an edit. With `pageId`, that page is
+   * held back while the cause is invalid.
+   */
+  setInvalid(source: string, invalid: boolean, pageId?: string): void;
   flush(): Promise<void>;
   publish(note?: string): Promise<boolean>;
   discard(): Promise<boolean>;
@@ -86,12 +93,15 @@ export function useDraftStore(source: DraftSource): DraftStore {
   const [saving, setSaving] = useState(false);
   const [working, setWorking] = useState<ReadonlyMap<string, PageBody>>(new Map());
   const [invalid, setInvalidSet] = useState<ReadonlySet<string>>(new Set());
+  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
 
   const stateRef = useRef<DraftState | null>(null);
   const baseRef = useRef<Map<string, PageBody>>(new Map());
   const workingRef = useRef(new Map<string, PageBody>());
   const pendingRef = useRef(new Set<string>());
   const invalidRef = useRef(new Set<string>());
+  /** Cause of an invalid edit -> the page it holds back. */
+  const heldRef = useRef(new Map<string, string>());
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const sourceRef = useRef(source);
@@ -116,8 +126,10 @@ export function useDraftStore(source: DraftSource): DraftStore {
     workingRef.current.clear();
     pendingRef.current.clear();
     invalidRef.current.clear();
+    heldRef.current.clear();
     setWorking(new Map());
     setInvalidSet(new Set());
+    setHeld(new Set());
   }, []);
 
   const reload = useCallback(async () => {
@@ -140,11 +152,15 @@ export function useDraftStore(source: DraftSource): DraftStore {
     clearTimeout(timer.current);
     const run = chain.current.then(async () => {
       while (pendingRef.current.size > 0 && stateRef.current) {
-        const sent = [...pendingRef.current].flatMap((id) => {
+        // A held page stays pending; it goes with the flush after its edits are valid again.
+        const holding = new Set(heldRef.current.values());
+        const ready = [...pendingRef.current].filter((id) => !holding.has(id));
+        if (ready.length === 0) break;
+        const sent = ready.flatMap((id) => {
           const body = workingRef.current.get(id);
           return body ? [[id, body] as const] : [];
         });
-        pendingRef.current.clear();
+        for (const id of ready) pendingRef.current.delete(id);
         const ops: DraftOp[] = sent.map(([id, body]) => ({ op: 'update', id, body }));
         if (ops.length === 0) break;
         setSaving(true);
@@ -205,13 +221,26 @@ export function useDraftStore(source: DraftSource): DraftStore {
     [adopt, flush],
   );
 
-  const setInvalid = useCallback((cause: string, flag: boolean) => {
-    const set = invalidRef.current;
-    if (flag === set.has(cause)) return;
-    if (flag) set.add(cause);
-    else set.delete(cause);
-    setInvalidSet(new Set(set));
-  }, []);
+  const setInvalid = useCallback(
+    (cause: string, flag: boolean, pageId?: string) => {
+      const holds = heldRef.current;
+      const wasHeld = holds.size;
+      if (flag && pageId) holds.set(cause, pageId);
+      if (!flag) holds.delete(cause);
+      if (holds.size !== wasHeld || (flag && pageId)) setHeld(new Set(holds.values()));
+      // A page that is no longer held goes out with the next flush.
+      if (holds.size < wasHeld && pendingRef.current.size > 0) {
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => void flush(), 0);
+      }
+      const set = invalidRef.current;
+      if (flag === set.has(cause)) return;
+      if (flag) set.add(cause);
+      else set.delete(cause);
+      setInvalidSet(new Set(set));
+    },
+    [flush],
+  );
 
   const editPage = useCallback<DraftStore['editPage']>(
     (id, change, options = {}) => {
@@ -223,7 +252,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
       setWorking(new Map(workingRef.current));
       const cause = options.source ?? id;
       const valid = options.valid ?? true;
-      setInvalid(cause, !valid);
+      setInvalid(cause, !valid, id);
       if (!valid) return;
       pendingRef.current.add(id);
       const delay = options.delayMs ?? 0;
@@ -291,6 +320,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
     pages,
     dirty: working.size > 0,
     invalid,
+    held,
     saving,
     editPage,
     applyOps,

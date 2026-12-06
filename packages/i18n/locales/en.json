@@ -37,7 +37,7 @@
     "blockMigrate": "This block cannot be shown: its settings could not be upgraded.",
     "blockLoad": "This block could not be loaded. Check the connection and reload the page.",
     "blockRender": "This block failed to display. The rest of the page still works.",
-    "builder": "Builder",
+    "builder": "Customize",
     "members": {
       "menu": "Members",
       "title": "Members",

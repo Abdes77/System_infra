@@ -310,6 +310,41 @@ describe('editing becomes draft operations', () => {
     expect(pageNow(source).root.settings).toEqual({ text: { en: 'Hello world' } });
   });
 
+  it('never sends settings the block schema refuses, and holds the page back until they are valid', async () => {
+    const { host, source } = await open();
+    await selectPage(host, 'Dashboard');
+    await click(host.querySelectorAll('[data-slot="block-select"]')[0]);
+    const area = () =>
+      host.querySelector('[data-slot="block-panel"] textarea') as HTMLTextAreaElement;
+    // The text block allows at most 20000 characters per language.
+    await setValue(area(), 'x'.repeat(20001));
+    await settle(400);
+    expect(source.calls).toHaveLength(0);
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('not valid');
+    expect((buttonNamed(host, 'Publish') as HTMLButtonElement).disabled).toBe(true);
+
+    // A structural edit of the same page shows at once but waits: the page body would carry the
+    // refused settings.
+    await click(host.querySelectorAll('[data-slot="block-select"]')[1]);
+    await click(buttonNamed(host, 'Move down', selectedActions(host)));
+    await settle(400);
+    expect(source.calls).toHaveLength(0);
+    expect(
+      [...host.querySelectorAll('[data-slot="block-row"]')].map((r) =>
+        r.getAttribute('data-block-id'),
+      ),
+    ).toEqual([id(100), id(102), id(101), id(103)]);
+
+    // Valid again: the page goes out once, with both edits.
+    await click(host.querySelectorAll('[data-slot="block-select"]')[0]);
+    await setValue(area(), 'Fixed');
+    await settle(400);
+    expect(source.calls).toHaveLength(1);
+    expect(pageNow(source).root.settings).toEqual({ text: { en: 'Fixed' } });
+    expect(pageNow(source).root.children?.map((c) => c.id)).toEqual([id(102), id(101), id(103)]);
+    expect(host.querySelector('[role="status"]')).toBeNull();
+  });
+
   it('changes the page title and does not send a name that is not valid', async () => {
     const { host, source } = await open();
     await selectPage(host, 'Dashboard');

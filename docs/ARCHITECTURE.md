@@ -508,6 +508,27 @@ type LocalizedText = Record<string, string>      // language to text; 'en' alway
   draft (`preview: true`) only when it carries `x-config-preview: 1`, the tenant has the
   feature `builder` and the user's roles give `customize` in the published configuration; the
   caller checks these, otherwise the header is ignored.
+- **Builder.** `packages/builder` is browser code that the client app loads lazily for
+  `/builder`; the route and the user menu entry "Customize" (`shell:builder`) exist only when
+  `me.get` lists the feature `builder` and the grant `customize`, else `/builder` is "Page not
+  found". The server checks the same on every `builder` procedure from its `meta` (no feature:
+  `NOT_FOUND`; no grant: `FORBIDDEN`); `packages/server/src/procedures/builder.ts` only calls
+  the tenant store and maps its errors (`ConfigConflictError` to `CONFLICT`, format and
+  validation errors to `VALIDATION`). `builder.draftGet` returns the draft view with the
+  documents of its pinned layers (`{ draft, layers }`). `Builder({ api, registry, source?,
+  previewApi?, sections? })` edits one document through a `DraftSource` (`load`, `apply`,
+  `discard`, `publish`, optional `versions` and `rollback`); `tenantSource(api)` is the
+  tenant's draft through the `builder` procedures. The sections (`defaultSections`) are pages,
+  navigation, data (record types and fields), roles and versions; each reads `useBuilder()` and
+  changes the document only through `useDraftStore`: `applyOps(DraftOp[])` for navigation,
+  record types, fields, roles and new pages, `editPage` for a page's body, sent as `update`
+  operations (typing debounced) with the `rev` of the write before. An edit that is not valid
+  yet (block settings the block's Zod schema refuses, a half-typed page name) stays on screen,
+  holds its page back from the draft and blocks publishing until it is valid or removed. A
+  refused write reloads the draft. Block settings forms are generated from each block's
+  settings schema. The preview draws the open page through `previewApi`, a client whose
+  requests carry `x-config-preview: 1`. Publish and rollback go through the source; the
+  version history lists versions newest first, and a rollback writes a new version.
 - **Templates.** Staff edit a `draft` row of `platform.template_versions` and publish it; a
   published row never changes. A tenant changes only when its pins change. The template
   store is staff-only code: `packages/server-admin/src/config/template-store.ts`, on one
@@ -605,8 +626,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 The contract is `packages/api-contract` (`contract`, `contractToJson`); every other procedure
 uses feature `core`. Handlers live in `packages/server/src/procedures/<group>.ts` and are
-listed in `procedures/index.ts`; today `me`, `tenants`, `branding`, `config`, `records` and
-`members` have them. `signup` (S065), `builder` (S059) and `billing` (S064) answer `404` until
+listed in `procedures/index.ts`; today `me`, `tenants`, `branding`, `config`, `records`,
+`members` and `builder` have them. `signup` (S065) and `billing` (S064) answer `404` until
 their steps add a handler. Each `records` handler is one call of `ctx.store`; the store's
 errors map to the contract's `CONFLICT`, `NOT_FOUND`, `FORBIDDEN` and `VALIDATION`.
 
@@ -685,8 +706,10 @@ tenant with a staff actor), plan and feature overrides, non-payment overrides, s
 sign-in. Every staff procedure names a staff permission; `staff.roles` holds `owner` (all)
 and `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`,
 `usage.read`, `billing.override`). The builder works on exactly one configuration document
-at a time: a tenant's draft, or in the admin app a template draft. The admin preview shows
-no tenant records, and no staff procedure except export returns record data.
+at a time, given to `Builder` of `@erp/builder` as a `DraftSource`: a tenant's draft
+(`tenantSource(api)`, the default), or in the admin app a template draft through a source of
+its own (without `versions` and `rollback` the version history says it has none; without
+`previewApi` there is no preview). The admin preview shows no tenant records, and no staff procedure except export returns record data.
 
 ## 14. Client platform
 

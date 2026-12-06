@@ -72,7 +72,7 @@ export function PageEditor() {
   /** Changes the page's block tree; refuses what would leave the page's limits. */
   function change(
     fn: (root: BlockNode) => BlockNode | undefined,
-    options: { select?: string; delayMs?: number; source?: string } = {},
+    options: { select?: string; delayMs?: number; source?: string; valid?: boolean } = {},
   ) {
     if (!page) return;
     let refused = false;
@@ -87,7 +87,11 @@ export function PageEditor() {
         }
         return { ...b, root: next };
       },
-      { delayMs: options.delayMs ?? 0, ...(options.source ? { source: options.source } : {}) },
+      {
+        delayMs: options.delayMs ?? 0,
+        ...(options.source ? { source: options.source } : {}),
+        ...(options.valid === undefined ? {} : { valid: options.valid }),
+      },
     );
     setNotice(refused ? t('pages.limit', { nodes: PAGE_NODES_MAX, depth: PAGE_DEPTH_MAX }) : null);
     if (options.select && !refused) setSelectedId(options.select);
@@ -129,12 +133,13 @@ export function PageEditor() {
     change((r) => removeBlock(r, id), { select: at.parent.id });
   }
 
+  /** Settings the block's schema refuses stay on screen and hold the page back (store.ts). */
   function setSettings(node: BlockNode, value: Record<string, unknown>, valid: boolean) {
     change((r) => updateBlock(r, node.id, (n) => ({ ...n, settings: value as JsonObject })), {
       delayMs: 300,
       source: `settings:${node.id}`,
+      valid,
     });
-    store.setInvalid(`settings:${node.id}`, !valid);
   }
 
   function setAction(node: BlockNode, event: string, action: Action | undefined) {
