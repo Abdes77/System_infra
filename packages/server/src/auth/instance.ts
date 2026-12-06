@@ -35,11 +35,18 @@ interface HookContext {
 
 const appDomain = (): string => process.env.APP_DOMAIN || 'localhost';
 
-function authSecret(): string {
+/** The environments that run only on a developer's machine or in CI, never hosted. */
+const LOCAL_ENVS = new Set(['development', 'test']);
+
+/**
+ * AUTH_SECRET; a fixed, public secret only in a local environment. Hosted ones (production,
+ * preview, staging, ...) must set it: a known secret would let anyone sign session cookies.
+ */
+export function authSecret(): string {
   const secret = process.env.AUTH_SECRET;
   if (secret) return secret;
   const env = (process.env.APP_ENV ?? '').trim().toLowerCase();
-  if (env && env !== 'production') return `local-only-auth-secret-for-${env}-0123456789abcdef`;
+  if (LOCAL_ENVS.has(env)) return `local-only-auth-secret-for-${env}-0123456789abcdef`;
   throw new Error('AUTH_SECRET is not set');
 }
 
