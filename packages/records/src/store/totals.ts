@@ -16,7 +16,14 @@ import {
 } from '../contract.ts';
 import { parseExpr } from '../expr/schema.ts';
 import { compileExpr } from '../sql/compile.ts';
-import { type ReadAccess, readAccess, type StoreContext, tableOf, typeOf } from './get.ts';
+import {
+  type ReadAccess,
+  readAccess,
+  readSettings,
+  type StoreContext,
+  tableOf,
+  typeOf,
+} from './get.ts';
 import { scopeOf } from './list.ts';
 
 const PERIODS: readonly string[] = ['day', 'week', 'month', 'quarter', 'year'] satisfies Period[];
@@ -56,11 +63,16 @@ function checkMeasures(access: ReadAccess, measures: unknown): Checked[] {
   });
 }
 
-/** The group key over the row alias `r`, and the order of the groups over `k` and `ord`. */
+/**
+ * The group key: `sql` over the row alias `r`; `ord` and `order` over the column `k` of the
+ * aggregated rows. The position of a choice option is a function of the key, so it is computed
+ * once per group rather than once per row.
+ */
 interface Key {
   sql: string;
-  /** Extra column: the position of a choice option; null otherwise. */
+  /** The position of a choice option over `k`; `null::int` otherwise. */
   ord: string;
+  /** The order of the groups over `k` and `ord`. */
   order: string;
 }
 
@@ -98,7 +110,7 @@ function checkGroupBy(access: ReadAccess, groupBy: unknown, params: unknown[]): 
       params.push(JSON.stringify(position));
       return {
         sql: f.sql,
-        ord: `($${params.length}::jsonb ->> ${f.sql})::int`,
+        ord: `($${params.length}::jsonb ->> k)::int`,
         order: 'ord nulls last, k nulls last',
       };
     }
@@ -110,11 +122,64 @@ function checkGroupBy(access: ReadAccess, groupBy: unknown, params: unknown[]): 
 const num = (v: unknown): number => (typeof v === 'number' ? v : Number(v));
 
 type KeyValue = string | number | boolean | null;
-type MoneyRow = {
-  key: KeyValue;
-  currency: string;
-  total: unknown;
-};
+
+/**
+ * The one statement of a totals query. The rows are read once: `p` aggregates them by key and
+ * by the currency of every money measure (a row count `n`, and per measured field its sum
+ * `s<i>` and the count of rows with a value `n<i>`). `g` is the groups in order, at most one
+ * more than `TOTALS_GROUPS_MAX`; money is totalled per currency from `p` and joined to `g` on
+ * the key as jsonb (`null` included), which a hash join can use.
+ */
+function totalsSql(base: string, key: Key | null, measures: Checked[]): string {
+  const currencies: string[] = [];
+  const partial = ['count(*) as n'];
+  const sums = ['coalesce(sum(n), 0) as n'];
+  for (const [i, m] of measures.entries()) {
+    if (!m.f) continue;
+    partial.push(`sum(b.v${i}) as s${i}`, `count(b.v${i}) as n${i}`);
+    sums.push(`sum(s${i}) as s${i}`, `sum(n${i}) as n${i}`);
+    if (m.f.currencySql) currencies.push(`c${i}`);
+  }
+  const p =
+    `select ${['k', ...currencies, ...partial].join(', ')} from (${base}) b ` +
+    `group by ${['k', ...currencies].join(', ')}`;
+  const limit = TOTALS_GROUPS_MAX + 1;
+  const g = key
+    ? `select x.*, row_number() over (order by ${key.order}) as rn from ` +
+      `(select k, ${key.ord} as ord, ${sums.join(', ')} from p group by k) x ` +
+      `order by ${key.order} limit ${limit}`
+    : `select null::text as k, ${sums.join(', ')}, 1 as rn from p`;
+
+  const keyJson = (k: string) => `coalesce(to_jsonb(${k}), 'null'::jsonb)`;
+  const out = ['to_jsonb(g.k) as key'];
+  const joins: string[] = [];
+  for (const [i, m] of measures.entries()) {
+    if (!m.f) {
+      out.push(`to_jsonb(g.n) as a${i}`);
+    } else if (!m.f.currencySql) {
+      // Rows without a value are skipped: a sum is 0 then and an average null (§6.7).
+      out.push(
+        m.fn === 'sum'
+          ? `to_jsonb(coalesce(g.s${i}, 0)) as a${i}`
+          : `to_jsonb(g.s${i} / nullif(g.n${i}, 0)) as a${i}`,
+      );
+    } else {
+      // Per currency in code order; an average is rounded half away from zero.
+      const total = m.fn === 'sum' ? `sum(s${i})` : `round(sum(s${i}) / sum(n${i}))`;
+      out.push(`coalesce(m${i}.list, '[]'::jsonb) as a${i}`);
+      joins.push(
+        `left join (select kj, jsonb_agg(jsonb_build_object('currency', c, 'amount', t) ` +
+          `order by c collate "C") as list from (select ${keyJson('k')} as kj, c${i} as c, ` +
+          `${total} as t from p where c${i} is not null group by k, c${i} ` +
+          `having sum(n${i}) > 0) y group by kj) m${i} on m${i}.kj = ${keyJson('g.k')}`,
+      );
+    }
+  }
+  return (
+    `with p as (${p}), g as (${g}) select ${out.join(', ')} from g ${joins.join(' ')} ` +
+    'order by g.rn'
+  );
+}
 
 /** records.md §6.7. */
 export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsResult> {
@@ -142,60 +207,30 @@ export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsR
   }
 
   // The base query: one row per record with the key and the measured values as columns.
-  const columns = [`${key ? key.sql : 'null::text'} as k`, `${key ? key.ord : 'null::int'} as ord`];
+  const columns = [`${key ? key.sql : 'null::text'} as k`];
   for (const [i, m] of measures.entries()) {
     if (!m.f) continue;
     columns.push(`${m.f.sql} as v${i}`);
     if (m.f.currencySql) columns.push(`${m.f.currencySql} as c${i}`);
   }
   const base = `select ${columns.join(', ')} from ${tableOf(type)} r where ${where.join(' and ')}`;
-  const order = key?.order ?? 'k';
+  const text = totalsSql(base, key, measures);
 
-  // Money is aggregated per currency by a query of its own below; here it is only a placeholder.
-  const aggs = measures.map((m, i) => {
-    if (m.fn === 'count') return 'to_jsonb(count(*))';
-    if (m.f?.currencySql) return 'to_jsonb(count(*))';
-    return m.fn === 'sum' ? `to_jsonb(coalesce(sum(v${i}), 0))` : `to_jsonb(avg(v${i}))`;
+  const raw = await ctx.db.read(async (tx) => {
+    await readSettings(tx, { hashGroups: true });
+    return tx.query<Record<string, unknown>>(text, params);
   });
-  const select = aggs.map((a, i) => `${a} as a${i}`).join(', ');
-  const limit = TOTALS_GROUPS_MAX + 1;
-  const groupsText = key
-    ? `select to_jsonb(k) as key, ${select} from (${base}) b group by k, ord order by ${order} limit ${limit}`
-    : `select null::jsonb as key, ${select} from (${base}) b`;
-
-  return ctx.db.read(async (tx) => {
-    const raw = await tx.query<Record<string, unknown>>(groupsText, params);
-    const truncated = raw.length > TOTALS_GROUPS_MAX;
-    const groups: TotalsGroup[] = raw.slice(0, TOTALS_GROUPS_MAX).map((r) => ({
-      key: (r.key ?? null) as KeyValue,
-      values: measures.map((m, i): MeasureValue => {
-        const v = r[`a${i}`];
-        if (m.fn === 'count') return num(v);
-        if (m.f?.currencySql) return [];
-        return v === null || v === undefined ? null : num(v);
-      }),
-    }));
-
-    for (const [i, m] of measures.entries()) {
-      if (!m.f?.currencySql) continue;
-      const total = m.fn === 'sum' ? `sum(b.v${i})` : `round(avg(b.v${i}))`;
-      const present = `b.v${i} is not null and b.c${i} is not null`;
-      const text = key
-        ? `with b as (${base}), g as (select k, ord from b group by k, ord order by ${order} limit ${limit}) ` +
-          `select to_jsonb(b.k) as key, b.c${i} as currency, to_jsonb(${total}) as total ` +
-          `from b join g on b.k is not distinct from g.k where ${present} ` +
-          `group by b.k, b.c${i} order by b.c${i} collate "C"`
-        : `with b as (${base}) select null::jsonb as key, b.c${i} as currency, to_jsonb(${total}) as total ` +
-          `from b where ${present} group by b.c${i} order by b.c${i} collate "C"`;
-      const byKey = new Map<string, MoneyTotal[]>();
-      for (const row of await tx.query<MoneyRow>(text, params)) {
-        const id = JSON.stringify(row.key ?? null);
-        const list = byKey.get(id) ?? [];
-        list.push({ currency: row.currency, amount: num(row.total) });
-        byKey.set(id, list);
+  const groups: TotalsGroup[] = raw.slice(0, TOTALS_GROUPS_MAX).map((r) => ({
+    key: (r.key ?? null) as KeyValue,
+    values: measures.map((m, i): MeasureValue => {
+      const v = r[`a${i}`];
+      if (m.fn === 'count') return num(v);
+      if (m.f?.currencySql) {
+        const list = (v ?? []) as { currency: string; amount: unknown }[];
+        return list.map((e): MoneyTotal => ({ currency: e.currency, amount: num(e.amount) }));
       }
-      for (const g of groups) g.values[i] = byKey.get(JSON.stringify(g.key)) ?? [];
-    }
-    return { groups, truncated };
-  });
+      return v === null || v === undefined ? null : num(v);
+    }),
+  }));
+  return { groups, truncated: raw.length > TOTALS_GROUPS_MAX };
 }

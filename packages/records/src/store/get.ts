@@ -1,6 +1,6 @@
 // The read side shared by every query of the store, and `get` (docs/contracts/records.md §6.1,
 // §6.6, §6.10). Field SQL comes from `fieldSql` only; every read runs inside `db.read`.
-import type { Actor, TenantDb } from '@erp/db';
+import type { Actor, TenantDb, TenantReadTx } from '@erp/db';
 import {
   type AccessPolicy,
   FIELD_TYPES,
@@ -116,9 +116,33 @@ export function toRow(type: RecordTypeDef, raw: RawRow, access: ReadAccess): Rec
   };
 }
 
+/**
+ * Planner settings of a read of the store, local to its read-only transaction. JIT compilation
+ * is off: the statements of the store are of a known shape and short-lived, and compiling them
+ * cost more than it saved (about 0.8 s of a 2.7 s grouped total over 2,000,000 records, K3 in
+ * docs/KPI_LOG.md).
+ *
+ * `hashGroups` is for a grouped aggregate over all rows of a type (`totals`). The planner has no
+ * statistics on a value inside `data` and guesses hundreds of thousands of groups, so it sorts
+ * every row, `data` included, and spills the sort to disk; with sorting discouraged it groups
+ * with a hash table per parallel worker, which still spills to disk when there really are that
+ * many groups. Sorts it cannot avoid (the order of the groups) still run.
+ */
+export async function readSettings(
+  tx: TenantReadTx,
+  opts: { hashGroups?: boolean } = {},
+): Promise<void> {
+  const settings = [`set_config('jit', 'off', true)`];
+  if (opts.hashGroups) settings.push(`set_config('enable_sort', 'off', true)`);
+  await tx.query(`select ${settings.join(', ')}`);
+}
+
 /** Runs one select of rows inside `db.read`. */
 export async function selectRows(ctx: StoreContext, text: string, params: unknown[]) {
-  return ctx.db.read((tx) => tx.query<RawRow & Record<string, unknown>>(text, params));
+  return ctx.db.read(async (tx) => {
+    await readSettings(tx);
+    return tx.query<RawRow & Record<string, unknown>>(text, params);
+  });
 }
 
 /**

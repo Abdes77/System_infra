@@ -1,7 +1,7 @@
 // `labels` (docs/contracts/records.md §6.6): the label of each existing record among the ids.
 import { ValidationError } from '@erp/db';
 import { ExprError, LABEL_IDS_MAX } from '../contract.ts';
-import { readAccess, type StoreContext, tableOf, typeOf, UUID } from './get.ts';
+import { readAccess, readSettings, type StoreContext, tableOf, typeOf, UUID } from './get.ts';
 
 export async function labels(
   ctx: StoreContext,
@@ -33,6 +33,9 @@ export async function labels(
     ...access.conditions(params),
   ];
   const text = `select r.id::text as id, ${label} as label from ${tableOf(type)} r where ${where.join(' and ')}`;
-  const rows = await ctx.db.read((tx) => tx.query<{ id: string; label: string }>(text, params));
+  const rows = await ctx.db.read(async (tx) => {
+    await readSettings(tx);
+    return tx.query<{ id: string; label: string }>(text, params);
+  });
   return Object.fromEntries(rows.map((r) => [r.id, r.label]));
 }
