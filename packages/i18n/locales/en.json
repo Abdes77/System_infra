@@ -32,7 +32,11 @@
     "noWorkspaces": "You do not belong to a workspace yet.",
     "workspaceOpenFailed": "The workspace could not be opened. Try again.",
     "welcome": "Welcome to {{name}}",
-    "error": "Something went wrong"
+    "error": "Something went wrong",
+    "blockUnknown": "This block cannot be shown: the block type \"{{type}}\" is unknown.",
+    "blockMigrate": "This block cannot be shown: its settings could not be upgraded.",
+    "blockLoad": "This block could not be loaded. Check the connection and reload the page.",
+    "blockRender": "This block failed to display. The rest of the page still works."
   },
   "records": {
     "empty": "No records yet",
