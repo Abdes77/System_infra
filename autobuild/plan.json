@@ -2188,6 +2188,37 @@
       "review": null
     },
     {
+      "id": "S057b",
+      "title": "Test runs close the stale tenants of earlier runs",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One update statement in the test global setup through an existing helper, fully specified by the brief and proven by its own test in both database layouts, so sonnet at medium without a review. Added in the milestone refresh after S057: test tenants left active by earlier runs made packages/db/test/tenant/for-each-tenant.test.ts time out in S023, S038, S048 and S108.",
+      "depends_on": [
+        "S057"
+      ],
+      "covers": [],
+      "checks": [
+        "pnpm test tools/db/prune-test-tenants.test.ts",
+        "pnpm test packages/db/test/tenant",
+        "pnpm test:split tools/db/prune-test-tenants.test.ts"
+      ],
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/client-role.extras.json",
+        "packages/server/src/auth/allow-list.ts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/config/test/contract",
+        "packages/config/fixtures/v1",
+        "packages/server-admin/test/contract",
+        "packages/blocks/test/contract"
+      ],
+      "review": null
+    },
+    {
       "id": "S058",
       "title": "Settings forms generated from schemas",
       "milestone": "M6",
