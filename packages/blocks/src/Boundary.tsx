@@ -53,14 +53,18 @@ export class BlockChunkError extends Error {
   }
 }
 
-type LazyBlock = LazyExoticComponent<ComponentType<BlockProps<unknown>>>;
+type BlockComponent = ComponentType<BlockProps<unknown>>;
+type LazyBlock = LazyExoticComponent<BlockComponent>;
 const lazyComponents = new WeakMap<AnyBlockDefinition, LazyBlock>();
+/** The components that have been loaded: a block of one of these renders without suspending. */
+const loadedComponents = new WeakMap<AnyBlockDefinition, BlockComponent>();
+const pending = new WeakMap<AnyBlockDefinition, Promise<BlockComponent>>();
 
-/** One lazy component per definition; a failed load is forgotten so a later mount retries. */
-function lazyComponent(def: AnyBlockDefinition): LazyBlock {
-  let found = lazyComponents.get(def);
+/** Loads the component of a definition once; a failed load is forgotten so a later call retries. */
+function load(def: AnyBlockDefinition): Promise<BlockComponent> {
+  let found = pending.get(def);
   if (!found) {
-    found = lazy(async () => {
+    found = (async () => {
       try {
         const loaded = await def.component();
         if (
@@ -69,12 +73,34 @@ function lazyComponent(def: AnyBlockDefinition): LazyBlock {
         ) {
           throw new Error('the chunk has no default export');
         }
-        return loaded as { default: ComponentType<BlockProps<unknown>> };
+        loadedComponents.set(def, loaded.default as BlockComponent);
+        return loaded.default as BlockComponent;
       } catch (e) {
+        pending.delete(def);
         lazyComponents.delete(def);
         throw new BlockChunkError(def.type, e);
       }
-    });
+    })();
+    pending.set(def, found);
+  }
+  return found;
+}
+
+/**
+ * Starts loading the component of a block type ahead of its first render, for a page that is
+ * about to open. Once it has loaded, the block renders at once: React holds back content that
+ * follows a fallback for up to 300 ms, which a block that is already loaded never has to wait.
+ * Never rejects; a failed load shows its placeholder when the block is rendered.
+ */
+export function preloadBlock(def: AnyBlockDefinition): void {
+  load(def).catch(() => {});
+}
+
+/** One lazy component per definition; a failed load is forgotten so a later mount retries. */
+function lazyComponent(def: AnyBlockDefinition): LazyBlock {
+  let found = lazyComponents.get(def);
+  if (!found) {
+    found = lazy(async () => ({ default: await load(def) }));
     lazyComponents.set(def, found);
   }
   return found;
@@ -166,15 +192,15 @@ function KnownBlock({
     console.warn(migrated.error);
     return <BlockPlaceholder reason="migrate" type={def.type} />;
   }
-  const Lazy = lazyComponent(def);
+  const Block = loadedComponents.get(def) ?? lazyComponent(def);
   return (
     <BlockErrorBoundary type={def.type} node={node}>
       <Suspense
         fallback={loading ?? <div data-slot="block-loading" aria-busy="true" className="min-h-8" />}
       >
-        <Lazy id={node.id} settings={migrated.node.settings} emit={emit} slots={slots}>
+        <Block id={node.id} settings={migrated.node.settings} emit={emit} slots={slots}>
           {children}
-        </Lazy>
+        </Block>
       </Suspense>
     </BlockErrorBoundary>
   );

@@ -6,6 +6,7 @@ export {
   BlockChunkError,
   BlockPlaceholder,
   type PlaceholderReason,
+  preloadBlock,
 } from './Boundary.tsx';
 export * from './contract.ts';
 export * from './fields/index.ts';

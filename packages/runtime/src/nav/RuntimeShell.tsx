@@ -3,9 +3,11 @@
 // document again.
 import { useTranslation } from '@erp/i18n';
 import { AppShell, type AppShellProps } from '@erp/ui';
-import type { MouseEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import type { MouseEvent, SyntheticEvent } from 'react';
 import { useRuntime } from '../render/context.tsx';
 import { pageIdOf } from '../render/location.ts';
+import { prefetchPage } from './prefetch.ts';
 import { toNavItems } from './toNav.ts';
 
 export type RuntimeShellProps = Omit<AppShellProps, 'nav'> & {
@@ -23,8 +25,15 @@ function followInApp(event: MouseEvent<HTMLElement>, navigate: (href: string) =>
   navigate(href);
 }
 
+/** The `/p/…` address of the link an event is on, if it is on one. */
+function pageLinkOf(event: SyntheticEvent<HTMLElement>): string | null {
+  const href = (event.target as Element | null)?.closest?.('a[href]')?.getAttribute('href');
+  return href?.startsWith('/p/') ? href : null;
+}
+
 export function RuntimeShell({ navLabel, lang, ...props }: RuntimeShellProps) {
   const rt = useRuntime('RuntimeShell');
+  const queryClient = useQueryClient();
   const { i18n } = useTranslation();
   const language = lang ?? i18n.language;
   const nav = [
@@ -35,9 +44,21 @@ export function RuntimeShell({ navLabel, lang, ...props }: RuntimeShellProps) {
     },
   ];
   return (
+    // A pointer resting on a page link, or focus reaching it, warms the page it leads to.
     // biome-ignore lint/a11y/noStaticElementInteractions: only catches clicks on the links inside
     // biome-ignore lint/a11y/useKeyWithClickEvents: links keep their own keyboard behaviour
-    <div className="contents" onClick={(event) => followInApp(event, rt.navigate)}>
+    <div
+      className="contents"
+      onClick={(event) => followInApp(event, rt.navigate)}
+      onPointerOver={(event) => {
+        const href = pageLinkOf(event);
+        if (href) prefetchPage(rt, queryClient, href);
+      }}
+      onFocus={(event) => {
+        const href = pageLinkOf(event);
+        if (href) prefetchPage(rt, queryClient, href);
+      }}
+    >
       <AppShell {...props} lang={language} nav={nav} />
     </div>
   );

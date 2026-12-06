@@ -38,19 +38,19 @@ import {
 } from 'react';
 import { clearClient, createRuntimeQueryClient, POLL_MS, registerRuntimeClient } from './cache.ts';
 import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
-import { labelsKey, listKey, ME_KEY, recordKey, totalsKey, typeKey } from './keys.ts';
+import { labelsKey, ME_KEY, typeKey } from './keys.ts';
 import {
   applyPatch,
   changeRow,
   dropRow,
   insertRow,
   type ListData,
-  type ListPage,
   replaceRow,
   restore,
   type Snapshot,
   snapshotType,
 } from './optimistic.ts';
+import { listOptions, recordOptions, totalsOptions } from './queries.ts';
 
 /** The part of the tenant API the data layer calls. */
 export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'records'>;
@@ -103,19 +103,7 @@ const mapStatus = (s: 'pending' | 'success' | 'error') => s;
 
 function useRecordsImpl(query: RecordsQuery): RecordsState {
   const { api, tenantId } = useData();
-  const q = useInfiniteQuery({
-    queryKey: listKey(tenantId, query),
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }): Promise<ListPage> =>
-      api.records.list({
-        typeId: query.typeId,
-        ...(query.filter ? { filter: query.filter } : {}),
-        ...(query.sort ? { sort: query.sort } : {}),
-        ...(query.limit !== undefined ? { limit: query.limit } : {}),
-        ...(pageParam ? { cursor: pageParam } : {}),
-      }) as Promise<ListPage>,
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
-  });
+  const q = useInfiniteQuery(listOptions(api, tenantId, query));
   const data = q.data as ListData | undefined;
   const rows = useMemo(() => data?.pages.flatMap((p) => p.rows) ?? [], [data]);
   const { fetchNextPage, refetch, hasNextPage, isFetchingNextPage } = q;
@@ -134,9 +122,7 @@ function useRecordsImpl(query: RecordsQuery): RecordsState {
 function useRecordImpl(typeId: string, id: string | null): RecordState {
   const { api, tenantId } = useData();
   const q = useQuery({
-    queryKey: recordKey(tenantId, typeId, id ?? ''),
-    queryFn: async (): Promise<RecordRow | null> =>
-      (await api.records.get({ typeId, id: id ?? '' })) as RecordRow | null,
+    ...recordOptions(api, tenantId, typeId, id ?? ''),
     enabled: id !== null,
   });
   return {
@@ -149,16 +135,7 @@ function useRecordImpl(typeId: string, id: string | null): RecordState {
 
 function useTotalsImpl(query: TotalsQuery): TotalsState {
   const { api, tenantId } = useData();
-  const q = useQuery({
-    queryKey: totalsKey(tenantId, query),
-    queryFn: () =>
-      api.records.totals({
-        typeId: query.typeId,
-        ...(query.filter ? { filter: query.filter } : {}),
-        ...(query.groupBy ? { groupBy: query.groupBy } : {}),
-        measures: query.measures,
-      }),
-  });
+  const q = useQuery(totalsOptions(api, tenantId, query));
   return {
     status: mapStatus(q.status),
     groups: q.data?.groups ?? [],
