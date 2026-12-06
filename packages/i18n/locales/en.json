@@ -115,6 +115,48 @@
         "empty": "is empty",
         "notEmpty": "is not empty"
       }
+    },
+    "form": {
+      "unavailable": "This form is not available.",
+      "noRecord": "No record is chosen.",
+      "loading": "Loading…",
+      "loadFailed": "The record could not be loaded.",
+      "notFound": "This record does not exist or you may not see it.",
+      "notAllowed": "You may not create records of this type.",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "saved": "Saved.",
+      "saveFailed": "The record could not be saved.",
+      "required": "This field is required.",
+      "conflict": "Someone else changed this record. Your input is kept; reload to see the saved version.",
+      "reload": "Reload",
+      "differs": "The saved value is different.",
+      "settings": {
+        "typeId": "Record type",
+        "mode": "Mode",
+        "recordId": "Record id",
+        "sections": "Sections",
+        "sectionTitle": "Section title",
+        "fields": "Fields",
+        "field": "Field"
+      }
+    },
+    "detail": {
+      "unavailable": "This view is not available.",
+      "noRecord": "No record is chosen.",
+      "loading": "Loading…",
+      "loadFailed": "The record could not be loaded.",
+      "notFound": "This record does not exist or you may not see it.",
+      "edit": "Edit",
+      "settings": {
+        "typeId": "Record type",
+        "recordId": "Record id",
+        "sections": "Sections",
+        "sectionTitle": "Section title",
+        "fields": "Fields",
+        "field": "Field"
+      }
     }
   },
   "builder": {
