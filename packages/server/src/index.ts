@@ -9,5 +9,12 @@ export type {
 } from './middleware/context.ts';
 export { tenantContext, tenantOf } from './middleware/context.ts';
 export { procedures } from './procedures/index.ts';
+export {
+  ProvisionError,
+  type Provisioned,
+  type ProvisionOptions,
+  type ProvisionRefusal,
+  provision,
+} from './provision.ts';
 export type { RouteModule } from './routes/index.ts';
 export { routes } from './routes/index.ts';

@@ -1,0 +1,57 @@
+// Helpers of the admin browser tests (docs in e2e/README.md): the seeded staff members, their
+// authenticator codes and `signInStaff(page, role)`, which signs one in through the staff API so
+// that a test starts on a page behind the sign-in. The sign-in screens themselves are driven by
+// e2e/admin/signin.spec.ts.
+import { createHmac } from 'node:crypto';
+import type { Page } from '@playwright/test';
+import { browserFetch } from '../helpers';
+import { emailedCode, messagesTo } from '../ui';
+
+export const ADMIN = 'admin.localhost:3001';
+export const CLIENT = 'localhost:3000';
+
+/** The staff members `pnpm seed` makes, with their known authenticator secrets. */
+export const STAFF = {
+  owner: { email: 'owner@staff.test', totpSecret: 'ERPOWNERSTAFFTESTAUTHENTICATORAA' },
+  support: { email: 'support@staff.test', totpSecret: 'ERPSUPPORTSTAFFTESTAUTHENTICATOR' },
+} as const;
+export type StaffRole = keyof typeof STAFF;
+
+/** The authenticator-app code of a Base32 secret now (RFC 6238: SHA-1, six digits, 30 s). */
+export function totpCode(secret: string, at: number = Date.now()): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const char of secret.replace(/[\s=]/g, '').toUpperCase()) {
+    bits += alphabet.indexOf(char).toString(2).padStart(5, '0');
+  }
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 1000 / 30)));
+  const hmac = createHmac('sha1', key).update(counter).digest();
+  const offset = (hmac[hmac.length - 1] as number) & 0x0f;
+  const value = hmac.readUInt32BE(offset) & 0x7fffffff;
+  return String(value % 1_000_000).padStart(6, '0');
+}
+
+/**
+ * Signs the seeded staff member of `role` in on the admin host: the email code from the fake
+ * inbox, then the authenticator code. The session cookie stays in the browser context.
+ */
+export async function signInStaff(page: Page, role: StaffRole): Promise<void> {
+  const { email, totpSecret } = STAFF[role];
+  const before = messagesTo(email).length;
+  const sent = await browserFetch(page, ADMIN, '/api/auth/email-otp/send-verification-otp', {
+    email,
+    type: 'sign-in',
+  });
+  if (sent.status !== 200) throw new Error(`signInStaff: sending a code answered ${sent.status}`);
+  const otp = await emailedCode(email, before);
+  const first = await browserFetch(page, ADMIN, '/api/auth/sign-in/email-otp', { email, otp });
+  if (first.status !== 200) throw new Error(`signInStaff: the email code answered ${first.status}`);
+  const second = await browserFetch(page, ADMIN, '/api/auth/two-factor/verify-totp', {
+    code: totpCode(totpSecret),
+  });
+  if (second.status !== 200) {
+    throw new Error(`signInStaff: the authenticator code answered ${second.status}`);
+  }
+}

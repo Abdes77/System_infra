@@ -16,6 +16,40 @@ export const tenantSummarySchema = z.object({
   planKey: z.string(),
 });
 
+/** What the tenant page shows: the summary plus plan, hostnames, billing state, members and template. */
+export const tenantDetailSchema = tenantSummarySchema.extend({
+  planName: z.string(),
+  createdAt: z.string(),
+  closedAt: z.string().nullable(),
+  /** The workspace address of each hostname, with its scheme and (locally) its port. */
+  hostnames: z.array(
+    z.object({ hostname: z.string(), kind: z.string(), status: z.string(), url: z.string() }),
+  ),
+  billing: z.object({
+    pastDueSince: z.string().nullable(),
+    graceDays: z.number().int(),
+    graceUntil: z.string().nullable(),
+    locked: z.boolean(),
+    billingUserId: z.string().nullable(),
+  }),
+  features: z.array(z.string()),
+  limits: z.record(z.string(), z.number()),
+  members: z.array(
+    z.object({ userId: z.string(), name: z.string(), email: z.string(), joinedAt: z.string() }),
+  ),
+  /** The published configuration version and the template versions it is pinned to. */
+  config: z
+    .object({
+      version: z.number().int(),
+      pins: z.array(
+        z.object({ templateId: z.string(), key: z.string(), version: z.number().int() }),
+      ),
+    })
+    .nullable(),
+});
+
+export type TenantDetail = z.infer<typeof tenantDetailSchema>;
+
 export const staffMeSchema = z.object({
   staffId: z.string(),
   roleKey: z.string(),
@@ -37,7 +71,11 @@ const tenants = {
       }),
     )
     .output(z.object({ tenants: z.array(tenantSummarySchema), total: z.number().int() })),
-  get: adminProcedure('tenants.read').input(tenantId).output(opaque),
+  get: adminProcedure('tenants.read').input(tenantId).output(tenantDetailSchema),
+  /** The plans a new tenant can be given. */
+  plans: adminProcedure('tenants.read').output(
+    z.object({ plans: z.array(z.object({ key: z.string(), name: z.string() })) }),
+  ),
   create: adminProcedure('tenants.write')
     .input(
       z.object({

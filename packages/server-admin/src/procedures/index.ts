@@ -6,12 +6,20 @@ import type { Router } from '@orpc/server';
 import { type AdminContext, impl } from './base.ts';
 import { staffMe } from './staff-me.ts';
 import { supportStart } from './support.ts';
+import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
 
 type Tree = { [key: string]: Tree | unknown };
 
 /** The handlers written so far, in the shape of the contract. */
 export const implemented: Tree = {
   staff: { me: staffMe },
+  tenants: {
+    list: tenantsList,
+    get: tenantsGet,
+    plans: tenantsPlans,
+    create: tenantsCreate,
+    close: tenantsClose,
+  },
   support: { start: supportStart },
 };
 

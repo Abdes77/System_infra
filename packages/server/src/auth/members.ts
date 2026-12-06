@@ -132,6 +132,29 @@ export async function listMembers(
   }
 }
 
+/**
+ * Every member of the tenant, oldest first, read from the library's own store. Server code that
+ * acts for staff and has no member session (the staff API's tenant detail); a member's own request
+ * uses `listMembers`.
+ */
+export async function listTenantMembers(tenantId: string, auth?: ClientAuth): Promise<MemberRow[]> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const members = await adapter.findMany<{ id: string; userId: string; createdAt: Date | string }>({
+    model: 'member',
+    where: [{ field: 'organizationId', value: tenantId }],
+    sortBy: { field: 'createdAt', direction: 'asc' },
+  });
+  if (members.length === 0) return [];
+  const users = await adapter.findMany<{ id: string; name?: string | null; email?: string | null }>(
+    {
+      model: 'user',
+      where: [{ field: 'id', value: members.map((m) => m.userId), operator: 'in' }],
+    },
+  );
+  const byId = new Map(users.map((u) => [u.id, u]));
+  return members.map((m) => memberRow({ ...m, user: byId.get(m.userId) ?? undefined }));
+}
+
 /** The member of the tenant with this user id, or null (also for a user of another tenant). */
 export async function findMember(
   headers: Headers,

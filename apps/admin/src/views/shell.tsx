@@ -1,0 +1,70 @@
+// The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades), the user
+// menu with sign-out, and the content area.
+import { LanguageSwitch, useTranslation } from '@erp/i18n';
+import { AppShell } from '@erp/ui';
+import { useQuery } from '@tanstack/react-query';
+import { Outlet, useRouter, useRouterState } from '@tanstack/react-router';
+import { meQuery, signOut } from '../api';
+
+export function StaffShell() {
+  const { t, i18n } = useTranslation('admin');
+  const router = useRouter();
+  const me = useQuery(meQuery());
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  if (!me.data) return null;
+  const section = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
+  return (
+    <AppShell
+      lang={i18n.language}
+      toggleLabel={t('shell.toggleSidebar')}
+      brand={<span className="truncate px-2 py-1 font-semibold">{t('shell.brand')}</span>}
+      nav={[
+        {
+          key: 'main',
+          items: [
+            { key: 'tenants', label: t('tenants'), href: '/tenants', active: section('/tenants') },
+            {
+              key: 'templates',
+              label: t('templates'),
+              href: '/templates',
+              active: section('/templates'),
+            },
+            {
+              key: 'upgrades',
+              label: t('upgrades'),
+              href: '/upgrades',
+              active: section('/upgrades'),
+            },
+          ],
+        },
+      ]}
+      user={{ name: t(`roles.${me.data.roleKey}`, { defaultValue: me.data.roleKey }) }}
+      userMenu={[
+        {
+          key: 'sign-out',
+          label: t('shell.signOut'),
+          onSelect: async () => {
+            await signOut();
+            await router.navigate({ to: '/login' });
+          },
+        },
+      ]}
+      headerStart={<LanguageSwitch appEnv={__APP_ENV__} />}
+    >
+      <Outlet />
+    </AppShell>
+  );
+}
+
+/** What a section shows while a later step has not filled it. */
+export function EmptyState({ title, text }: { title: string; text?: string }) {
+  return (
+    <section
+      data-slot="empty-state"
+      className="flex flex-col items-center gap-1 rounded-lg border border-dashed p-8 text-center"
+    >
+      <h2 className="font-medium">{title}</h2>
+      {text ? <p className="text-sm text-muted-foreground">{text}</p> : null}
+    </section>
+  );
+}

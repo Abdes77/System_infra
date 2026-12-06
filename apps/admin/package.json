@@ -14,12 +14,20 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@erp/api-contract-admin": "workspace:*",
+    "@erp/blocks": "workspace:*",
+    "@erp/blocks-staff": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/i18n": "workspace:*",
     "@erp/server-admin": "workspace:*",
+    "@erp/ui": "workspace:*",
     "@hono/node-server": "catalog:",
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "hono": "catalog:",
+    "qrcode-generator": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
   },
@@ -28,6 +36,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "tailwindcss": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:"

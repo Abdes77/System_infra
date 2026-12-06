@@ -191,11 +191,11 @@ describe('the staff audit', () => {
   it('a procedure without a handler (501) leaves none, and a read leaves none', async () => {
     const plain = staffApp();
     const id = tenantId();
-    expect((await plain.call('tenants.close', { tenantId: id }, owner.cookie)).status).toBe(501);
+    expect((await plain.call('tenants.export', { tenantId: id }, owner.cookie)).status).toBe(501);
     expect((await plain.call('staff.me', undefined, owner.cookie)).status).toBe(200);
     expect(await rows(owner.staffId, `tenant:${id}`)).toHaveLength(0);
     const me = await rows(owner.staffId);
-    expect(me.filter((r) => r.action === 'staff.me' || r.action === 'tenants.close')).toEqual([]);
+    expect(me.filter((r) => r.action === 'staff.me' || r.action === 'tenants.export')).toEqual([]);
   });
 
   it('keeps a summary of the input, not the input', () => {

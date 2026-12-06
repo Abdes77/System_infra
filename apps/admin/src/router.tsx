@@ -1,13 +1,87 @@
-import { createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router';
+// Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
+// `/tenants`, `/tenants/<id>`, `/templates` and `/upgrades`.
+import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
+import { errorCode, meQuery, queryClient } from './api';
+import { LoginPage } from './views/login';
+import { NotFound } from './views/not-found';
+import { Root } from './views/root';
+import { TemplatesPage, UpgradesPage } from './views/sections';
+import { StaffShell } from './views/shell';
+import { TenantPage } from './views/tenants/detail';
+import { TenantsPage } from './views/tenants/list';
 
-const rootRoute = createRootRoute({ component: () => <Outlet /> });
-const indexRoute = createRoute({
+/** Resolves to true when a staff session exists; false for "not signed in"; other errors are thrown. */
+async function hasSession(): Promise<boolean> {
+  try {
+    await queryClient.fetchQuery(meQuery());
+    return true;
+  } catch (error) {
+    if (errorCode(error) === 'UNAUTHENTICATED') return false;
+    throw error;
+  }
+}
+
+const rootRoute = createRootRoute({ component: Root, notFoundComponent: NotFound });
+
+const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/',
-  component: () => <p>admin</p>,
+  path: '/login',
+  beforeLoad: async () => {
+    if (await hasSession().catch(() => false)) throw redirect({ to: '/tenants' });
+  },
+  component: LoginPage,
 });
 
-export const router = createRouter({ routeTree: rootRoute.addChildren([indexRoute]) });
+const authRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: 'auth',
+  beforeLoad: async () => {
+    if (!(await hasSession())) throw redirect({ to: '/login' });
+  },
+  component: StaffShell,
+});
+
+const indexRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/',
+  beforeLoad: () => {
+    throw redirect({ to: '/tenants' });
+  },
+});
+
+const tenantsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/tenants',
+  component: TenantsPage,
+});
+
+const tenantRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/tenants/$tenantId',
+  component: function Tenant() {
+    const { tenantId } = tenantRoute.useParams();
+    return <TenantPage tenantId={tenantId} />;
+  },
+});
+
+const templatesRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/templates',
+  component: TemplatesPage,
+});
+
+const upgradesRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/upgrades',
+  component: UpgradesPage,
+});
+
+export const router = createRouter({
+  routeTree: rootRoute.addChildren([
+    loginRoute,
+    authRoute.addChildren([indexRoute, tenantsRoute, tenantRoute, templatesRoute, upgradesRoute]),
+  ]),
+});
 
 declare module '@tanstack/react-router' {
   interface Register {

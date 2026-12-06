@@ -645,8 +645,12 @@
       "review": "applied"
     },
     "S071": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-06T20:37:41Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "S072": {
       "status": "todo",

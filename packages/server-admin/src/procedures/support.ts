@@ -18,17 +18,21 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
 /**
- * The redemption URL on a tenant's hostname. A hosted domain gets `https://<host>` with no port; a
- * local one (`localhost`, `*.localhost` in `APP_DOMAIN`) is plain HTTP on the port of `APP_DOMAIN`,
- * so that the link opens the local client app.
+ * The address of a workspace hostname. A hosted domain gets `https://<host>` with no port; a local
+ * one (`localhost`, `*.localhost` in `APP_DOMAIN`) is plain HTTP on the port of `APP_DOMAIN`, so
+ * that the link opens the local client app.
  */
-export function redeemUrl(hostname: string, token: string): string {
+export function workspaceOrigin(hostname: string): string {
   const configured = (process.env.APP_DOMAIN ?? '').trim().toLowerCase();
   const domain = configured.replace(/:\d+$/, '');
   const local = domain === 'localhost' || domain.endsWith('.localhost');
   const port = local ? (configured.match(/:(\d+)$/)?.[1] ?? '') : '';
-  const origin = `${local ? 'http' : 'https'}://${hostname}${port ? `:${port}` : ''}`;
-  return `${origin}/api/handoff/redeem?token=${token}`;
+  return `${local ? 'http' : 'https'}://${hostname}${port ? `:${port}` : ''}`;
+}
+
+/** The redemption URL on a tenant's hostname. */
+export function redeemUrl(hostname: string, token: string): string {
+  return `${workspaceOrigin(hostname)}/api/handoff/redeem?token=${token}`;
 }
 
 export const supportStart = impl.support.start.handler(async ({ input, context, errors }) => {

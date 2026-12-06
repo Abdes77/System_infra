@@ -11,7 +11,7 @@ function inboxDir(): string {
   return isAbsolute(dir) ? dir : join(root, dir);
 }
 
-function messagesTo(email: string): { subject: string; text: string }[] {
+export function messagesTo(email: string): { subject: string; text: string }[] {
   try {
     return readdirSync(inboxDir())
       .filter((n) => n.endsWith('.json'))

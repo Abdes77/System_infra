@@ -17,6 +17,7 @@ export {
   isMember,
   listInvitations,
   listMembers,
+  listTenantMembers,
   MemberError,
   type MemberRefusal,
   type MemberRow,

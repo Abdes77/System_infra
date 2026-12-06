@@ -675,7 +675,127 @@
     }
   },
   "admin": {
-    "tenants": "Tenants"
+    "tenants": "Tenants",
+    "templates": "Templates",
+    "upgrades": "Upgrades",
+    "shell": {
+      "brand": "Admin",
+      "signOut": "Sign out",
+      "toggleSidebar": "Toggle sidebar"
+    },
+    "roles": {
+      "owner": "Owner",
+      "support": "Support"
+    },
+    "status": {
+      "active": "Active",
+      "closed": "Closed"
+    },
+    "signIn": {
+      "title": "Staff sign-in",
+      "email": "Email",
+      "sendCode": "Send code",
+      "code": "Code from your email",
+      "codeSentTo": "We sent a code to {{email}}.",
+      "next": "Continue",
+      "verify": "Sign in",
+      "authenticatorCode": "Authenticator code",
+      "authenticatorHint": "Enter the six-digit code shown by your authenticator app.",
+      "enrolTitle": "Set up your authenticator",
+      "enrolHint": "Scan the QR code with an authenticator app, or type the key into it, then enter the code it shows.",
+      "enrolKey": "Key",
+      "enrolQrLabel": "QR code for your authenticator app",
+      "confirm": "Confirm",
+      "useAnotherEmail": "Use another email",
+      "sendFailed": "The code could not be sent. Try again.",
+      "codeRefused": "That code was not accepted. Check it or ask for a new one.",
+      "authenticatorRefused": "That code was not accepted. Wait for the next code and try again.",
+      "enrolFailed": "The authenticator could not be set up with that code. Try again."
+    },
+    "tenantsList": {
+      "search": "Search tenants",
+      "name": "Name",
+      "subdomain": "Subdomain",
+      "plan": "Plan",
+      "status": "Status",
+      "none": "No tenants found.",
+      "total": "{{count}} tenants",
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {{page}} of {{pages}}"
+    },
+    "create": {
+      "open": "Create tenant",
+      "title": "Create a tenant",
+      "description": "The workspace is set up at once. The owner signs in with their email address.",
+      "name": "Name",
+      "subdomain": "Subdomain",
+      "ownerEmail": "Owner email",
+      "plan": "Plan",
+      "submit": "Create",
+      "failed": "The tenant could not be created. Try again.",
+      "issue": {
+        "invalid": "This value is not valid.",
+        "required": "This is required.",
+        "invalid_subdomain": "Use 3 to 40 lower-case letters, digits or hyphens.",
+        "reserved_subdomain": "This subdomain is reserved.",
+        "subdomain_taken": "This subdomain is already taken.",
+        "invalid_email": "Enter a valid email address.",
+        "unknown_plan": "This plan does not exist."
+      }
+    },
+    "tenant": {
+      "back": "All tenants",
+      "notFound": "This tenant does not exist.",
+      "tabs": {
+        "overview": "Overview",
+        "members": "Members",
+        "configuration": "Configuration",
+        "plan": "Plan",
+        "billing": "Billing"
+      }
+    },
+    "overview": {
+      "subdomain": "Subdomain",
+      "hostnames": "Addresses",
+      "plan": "Plan",
+      "billing": "Billing",
+      "locked": "Locked: payment is overdue",
+      "pastDue": "Payment overdue since {{since}}",
+      "paid": "In good standing",
+      "template": "Template",
+      "noTemplate": "None",
+      "configVersion": "Published configuration version",
+      "created": "Created",
+      "closed": "Closed"
+    },
+    "close": {
+      "open": "Close tenant",
+      "title": "Close {{name}}?",
+      "description": "The workspace stops opening. Its data is kept.",
+      "cancel": "Cancel",
+      "confirm": "Close tenant"
+    },
+    "members": {
+      "none": "This tenant has no members.",
+      "name": "Name",
+      "email": "Email",
+      "joined": "Joined",
+      "signInAs": "Sign in as",
+      "signInTitle": "Sign in as {{email}}",
+      "signInDescription": "Opens the workspace as this user. Your reason is kept in the audit log.",
+      "reason": "Reason",
+      "signInSubmit": "Open workspace",
+      "signInFailed": "The session could not be started."
+    },
+    "empty": {
+      "templates": "No templates to show yet.",
+      "upgrades": "No upgrades to show yet.",
+      "configuration": "Configuration is not available here yet.",
+      "plan": "Plan changes are not available here yet.",
+      "billing": "Billing changes are not available here yet.",
+      "later": "This section arrives in a later release."
+    }
   },
   "emails": {
     "invite": {

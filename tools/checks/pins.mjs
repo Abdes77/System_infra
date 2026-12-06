@@ -69,6 +69,8 @@ const allowedMajor = {
   'react-hook-form': '7',
   'date-fns': '4',
   'tw-animate-css': '1',
+  // Draws the authenticator enrolment QR code of the admin app (S071; MIT, no dependencies).
+  'qrcode-generator': '2',
 };
 
 const errors = [];

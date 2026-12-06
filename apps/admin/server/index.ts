@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
+import { assertSafeDbRole, setDbRole, UnsafeDbRoleError } from '@erp/db';
 import { adminSecretProblem, createAdminApp } from '@erp/server-admin';
 import { serve } from '@hono/node-server';
 
@@ -12,6 +12,8 @@ export const app = createAdminApp();
  * or with a database role that could see across tenants (tenancy.md §4.3).
  */
 export async function start(port: number): Promise<void> {
+  // Calls that name no role (`provision` of a new tenant) connect as the admin role.
+  setDbRole('admin');
   const secretProblem = adminSecretProblem();
   if (secretProblem) {
     console.error(`admin API refuses to start: ${secretProblem}`);

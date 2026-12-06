@@ -6,6 +6,8 @@ export {
   type AdminContract,
   adminContract,
   staffMeSchema,
+  type TenantDetail,
+  tenantDetailSchema,
   tenantSummarySchema,
 } from './contract.ts';
 export { STAFF_ONLY_MARKER } from './marker';

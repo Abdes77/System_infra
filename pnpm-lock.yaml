@@ -93,6 +93,9 @@ catalogs:
     postgres:
       specifier: 4.2.0
       version: 4.2.0
+    qrcode-generator:
+      specifier: 2.0.4
+      version: 2.0.4
     radix-ui:
       specifier: 1.8.2
       version: 1.8.2
@@ -220,15 +223,36 @@ importers:
 
   apps/admin:
     dependencies:
+      '@erp/api-contract-admin':
+        specifier: workspace:*
+        version: link:../../packages/api-contract-admin
+      '@erp/blocks':
+        specifier: workspace:*
+        version: link:../../packages/blocks
+      '@erp/blocks-staff':
+        specifier: workspace:*
+        version: link:../../packages/blocks-staff
       '@erp/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@erp/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@erp/server-admin':
         specifier: workspace:*
         version: link:../../packages/server-admin
+      '@erp/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@hono/node-server':
         specifier: 'catalog:'
         version: 2.1.11(hono@4.13.23)
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.3(@opentelemetry/api@1.10.0)
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.3(@opentelemetry/api@1.10.0)
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.5(@types/react@19.3.3)(react@19.3.1)
@@ -238,6 +262,9 @@ importers:
       hono:
         specifier: 'catalog:'
         version: 4.13.23
+      qrcode-generator:
+        specifier: 'catalog:'
+        version: 2.0.4
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -257,6 +284,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: 'catalog:'
         version: 6.3.1(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15))
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
       tsx:
         specifier: 'catalog:'
         version: 4.23.15
@@ -3668,6 +3698,9 @@ packages:
     resolution: {integrity: sha512-NxNv/kLguCA7p3jE8oL2aEBsrJWgAakBpgmgK6lpPWV+WuOmY6r2/zbAVnP+T8bQlA0nzHXSJSJW0Hq7ylaD2Q==}
     engines: {node: '>= 6'}
 
+  qrcode-generator@2.0.4:
+    resolution: {integrity: sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==}
+
   radash@12.1.1:
     resolution: {integrity: sha512-h36JMxKRqrAxVD8201FrCpyeNuUY9Y5zZwujr20fFO77tpUtGa6EZzfKw/3WaiBX95fq7+MpsuMLNdSnORAwSA==}
     engines: {node: '>=14.18.0'}
@@ -6902,6 +6935,8 @@ snapshots:
     dependencies:
       kleur: 3.0.3
       sisteransi: 1.0.5
+
+  qrcode-generator@2.0.4: {}
 
   radash@12.1.1: {}
 
