@@ -123,7 +123,8 @@ describe('a tenant pinned to the seeded crm template', () => {
       update: { allow: false },
       delete: { allow: false },
     });
-    expect(JSON.stringify(config)).not.toContain(AMOUNT);
+    // §5.8: no definition, id or condition of a hidden field in recordTypes; §5.9 keeps page roots as stored.
+    expect(JSON.stringify(config.recordTypes)).not.toContain(AMOUNT);
     // The schema the record store takes still has the field: hiding is the policy's job.
     const schemaDeal = schema.types.find((t) => t.id === DEAL);
     expect(schemaDeal?.fields.map((f) => f.id)).toContain(AMOUNT);
