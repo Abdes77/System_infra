@@ -1,17 +1,29 @@
-// The read side shared by every query of the store, and `get` (docs/contracts/records.md §6.1,
-// §6.6, §6.10). Field SQL comes from `fieldSql` only; every read runs inside `db.read`.
-import type { Actor, TenantDb, TenantReadTx } from '@erp/db';
+// The read side shared by every query of the store, `get` and `getMany` (docs/contracts/records.md
+// §6.1, §6.6, §6.10; docs/contracts/permissions.md §3, §5.1). Field SQL comes from `fieldSql`
+// only; every read runs inside `db.read`; the access policy attaches in `readAccess` only.
+import {
+  type Actor,
+  ForbiddenError,
+  type TenantDb,
+  type TenantReadTx,
+  ValidationError,
+} from '@erp/db';
 import {
   type AccessPolicy,
+  ExprError,
   FIELD_TYPES,
   type FieldResolver,
   type FieldSql,
+  GET_MANY_IDS_MAX,
   NotFoundError,
   type RecordRow,
   type RecordTypeDef,
   type SchemaView,
+  type Scope,
   type Values,
 } from '../contract.ts';
+import { parseExpr } from '../expr/schema.ts';
+import { compileExpr } from '../sql/compile.ts';
 import { fieldSql } from '../sql/field-sql.ts';
 
 /** What every query of one store works with. */
@@ -146,37 +158,71 @@ export async function selectRows(ctx: StoreContext, text: string, params: unknow
 }
 
 /**
- * Where the access policy meets a read: every query of the store asks this once per type and
- * uses all three members. `systemPolicy()` and any policy that reads the type without condition
- * or hidden fields are applied here. Restricting policies (a read condition, hidden fields, no
- * read at all) are applied by step S022 in this function; until then the store refuses them
- * instead of reading more than they allow.
+ * Where the access policy meets a read (docs/contracts/permissions.md §3): every query of the
+ * store asks this once per type, before it validates anything of the query, and uses all three
+ * members. `P` is the policy of the type, `H` the custom fields of the type it hides.
  */
 export interface ReadAccess {
-  /** The fields a filter or a sort may use: unknown and hidden ones are `unknown_field`. */
+  /** The fields a filter, a sort, a group or a measure may use: unknown and hidden ones are `unknown_field`. */
   resolve: FieldResolver;
-  /** SQL conditions over `r` for the rows the caller may read; pushes their parameters. */
+  /** SQL conditions over `r` for the rows the caller may read (§3.2); pushes their parameters. */
   conditions(params: unknown[]): string[];
-  /** The values the caller may see: fields of the type that are not hidden. */
+  /** The values the caller may see: fields of the type that are not hidden (§3.4). */
   values(values: Values): Values;
 }
-export function readAccess(ctx: StoreContext, type: RecordTypeDef): ReadAccess {
+
+/**
+ * The read access of the store's policy to a type, or null when the type is not readable
+ * (§3.1): no policy, `read.allow` not `true`, or a read condition that does not compile.
+ */
+export function readAccessOrNull(ctx: StoreContext, type: RecordTypeDef): ReadAccess | null {
   const rule = ctx.policy.types[type.id] ?? ctx.policy.all;
-  const unrestricted =
-    rule !== undefined &&
-    rule.read.allow === true &&
-    rule.read.when === undefined &&
-    rule.hidden.length === 0;
-  if (!unrestricted) {
-    throw new Error('@erp/records: restricting read policies are applied from step S022');
-  }
+  if (!rule || rule.read?.allow !== true) return null;
   const fieldIds = new Set(type.fields.map((f) => f.id));
+  const hidden = new Set(
+    (Array.isArray(rule.hidden) ? rule.hidden : []).filter((id) => fieldIds.has(id)),
+  );
+  // The type as the caller sees it: a hidden field resolves exactly like a field the type does
+  // not have, so a request that names one gets the same refusal, message included (§3.5).
+  const visible: RecordTypeDef =
+    hidden.size === 0 ? type : { ...type, fields: type.fields.filter((f) => !hidden.has(f.id)) };
+
+  // The read condition is over all fields of the type, hidden ones included, with the scope of
+  // §1.5 only: the variables of a query never reach it (§3.3).
+  let condition: ((params: unknown[]) => string[]) | null = null;
+  if (rule.read.when !== undefined) {
+    const when = rule.read.when;
+    const compile = (firstParam: number) => {
+      const scope: Scope = { user: { id: ctx.actor.userId }, now: ctx.now().toISOString() };
+      return compileExpr(parseExpr(when), (ref) => fieldSql(type, ref), scope, { firstParam });
+    };
+    try {
+      compile(1);
+    } catch (e) {
+      // A condition that does not compile never allows (§1.6, §2.6).
+      if (e instanceof ExprError) return null;
+      throw e;
+    }
+    condition = (params) => {
+      const compiled = compile(params.length + 1);
+      params.push(...compiled.params);
+      return [`(${compiled.sql})`];
+    };
+  }
+
+  const shown = new Set([...fieldIds].filter((id) => !hidden.has(id)));
   return {
-    resolve: (ref) => fieldSql(type, ref),
-    conditions: () => [],
-    values: (values) =>
-      Object.fromEntries(Object.entries(values).filter(([id]) => fieldIds.has(id))),
+    resolve: (ref) => fieldSql(visible, ref),
+    conditions: (params) => (condition ? condition(params) : []),
+    values: (values) => Object.fromEntries(Object.entries(values).filter(([id]) => shown.has(id))),
   };
+}
+
+/** The read access of the store's policy to a type; `ForbiddenError` when it is not readable. */
+export function readAccess(ctx: StoreContext, type: RecordTypeDef): ReadAccess {
+  const access = readAccessOrNull(ctx, type);
+  if (!access) throw new ForbiddenError();
+  return access;
 }
 
 /** records.md §6.6: the row, or null when no record of the type has the id. */
@@ -198,4 +244,39 @@ export async function get(
   const text = `select ${rowColumns(type)} from ${tableOf(type)} r where ${where.join(' and ')}`;
   const [raw] = await selectRows(ctx, text, params);
   return raw ? toRow(type, raw, access) : null;
+}
+
+/**
+ * permissions.md §5.1: the readable records of the type among `ids`, without hidden fields, in
+ * the order in which their ids first occur. Ids that name nothing readable are skipped.
+ */
+export async function getMany(
+  ctx: StoreContext,
+  typeId: string,
+  ids: string[],
+): Promise<RecordRow[]> {
+  const type = typeOf(ctx, typeId);
+  const access = readAccessOrNull(ctx, type);
+  if (!access) return [];
+  if (!Array.isArray(ids) || ids.length > GET_MANY_IDS_MAX) {
+    throw new ValidationError([{ path: 'ids', code: 'out_of_range' }]);
+  }
+  const wanted = [...new Set(ids.filter((id) => typeof id === 'string' && UUID.test(id)))];
+  if (wanted.length === 0) return [];
+  const params: unknown[] = [type.id, JSON.stringify(wanted)];
+  const where = [
+    'r.type_id = $1::uuid',
+    'r.id in (select jsonb_array_elements_text($2::jsonb)::uuid)',
+    'r.deleted_at is null',
+    ...access.conditions(params),
+  ];
+  const text = `select ${rowColumns(type)} from ${tableOf(type)} r where ${where.join(' and ')}`;
+  const raw = await selectRows(ctx, text, params);
+  const byId = new Map(raw.map((r) => [r.id, r]));
+  const rows: RecordRow[] = [];
+  for (const id of wanted) {
+    const r = byId.get(id);
+    if (r) rows.push(toRow(type, r, access));
+  }
+  return rows;
 }

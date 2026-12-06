@@ -1,7 +1,8 @@
-// `labels` (docs/contracts/records.md §6.6): the label of each existing record among the ids.
+// `labels` (docs/contracts/records.md §6.6, permissions.md §3.7): the label of each existing record
+// among the ids that the caller may read; `''` when the label field is hidden.
 import { ValidationError } from '@erp/db';
 import { ExprError, LABEL_IDS_MAX } from '../contract.ts';
-import { readAccess, readSettings, type StoreContext, tableOf, typeOf, UUID } from './get.ts';
+import { readAccessOrNull, readSettings, type StoreContext, tableOf, typeOf, UUID } from './get.ts';
 
 export async function labels(
   ctx: StoreContext,
@@ -9,7 +10,9 @@ export async function labels(
   ids: string[],
 ): Promise<Record<string, string>> {
   const type = typeOf(ctx, typeId);
-  const access = readAccess(ctx, type);
+  // Through the policy of this type, the target of a reference (permissions.md §3.7).
+  const access = readAccessOrNull(ctx, type);
+  if (!access) return {};
   if (!Array.isArray(ids) || ids.length > LABEL_IDS_MAX) {
     throw new ValidationError([{ path: 'ids', code: 'out_of_range' }]);
   }

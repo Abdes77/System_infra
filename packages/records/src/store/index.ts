@@ -1,6 +1,6 @@
-// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `labels`, `totals`; write side: `create`, `update`, `remove`.
+// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `getMany`, `labels`, `totals`; write side: `create`, `update`, `remove`.
 import type { RecordStore, RecordStoreDeps } from '../contract.ts';
-import { get } from './get.ts';
+import { get, getMany } from './get.ts';
 import { labels } from './labels.ts';
 import { list } from './list.ts';
 import { totals } from './totals.ts';
@@ -19,10 +19,7 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
     list: (q) => list(ctx, q),
     get: (typeId, id) => get(ctx, typeId, id),
     labels: (typeId, ids) => labels(ctx, typeId, ids),
-    // Stub of docs/contracts/permissions.md §5; built by step S022.
-    getMany: async () => {
-      throw new Error('@erp/records: getMany is not built yet (step S022)');
-    },
+    getMany: (typeId, ids) => getMany(ctx, typeId, ids),
     totals: (q) => totals(ctx, q),
     create: (typeId, input) => create(ctx, typeId, input),
     update: (typeId, id, input) => update(ctx, typeId, id, input),
