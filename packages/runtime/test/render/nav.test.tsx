@@ -58,7 +58,13 @@ describe('navigation', () => {
   it('draws the nested sidebar with AppShell and opens the way to the open page', async () => {
     app = await mountApp(config(pages, navigation), '/p/report', {
       children: (
-        <RuntimeShell user={{ name: 'Ada' }} toggleLabel="Toggle">
+        <RuntimeShell
+          user={{ name: 'Ada' }}
+          toggleLabel="Toggle"
+          sidebarTitle="Sidebar"
+          sidebarDescription="Mobile sidebar"
+          closeLabel="Close"
+        >
           <p>content</p>
         </RuntimeShell>
       ),
@@ -82,7 +88,13 @@ describe('navigation', () => {
   it('opens a subpage from the sidebar inside the app', async () => {
     app = await mountApp(config(pages, navigation), '/p/deals', {
       children: (
-        <RuntimeShell user={{ name: 'Ada' }}>
+        <RuntimeShell
+          user={{ name: 'Ada' }}
+          toggleLabel="Toggle"
+          sidebarTitle="Sidebar"
+          sidebarDescription="Mobile sidebar"
+          closeLabel="Close"
+        >
           <PageView />
         </RuntimeShell>
       ),

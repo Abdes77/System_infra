@@ -7,7 +7,14 @@
     "loading": "⟦Ļöáðíñĝ…⟧",
     "greeting": "⟦Ĥéļļö, {{name}}⟧",
     "items_one": "⟦{{count}} íţéɱ⟧",
-    "items_other": "⟦{{count}} íţéɱš⟧"
+    "items_other": "⟦{{count}} íţéɱš⟧",
+    "close": "⟦Çļöšé⟧",
+    "sidebarTitle": "⟦Šíðéƀáŕ⟧",
+    "sidebarDescription": "⟦Ðíšþļáýš ţĥé ɱöƀíļé šíðéƀáŕ.⟧",
+    "breadcrumb": "⟦Ɓŕéáðçŕüɱƀ⟧",
+    "more": "⟦Ṁöŕé⟧",
+    "commandTitle": "⟦Çöɱɱáñð þáļéţţé⟧",
+    "commandDescription": "⟦Šéáŕçĥ ƒöŕ á çöɱɱáñð ţö ŕüñ.⟧"
   },
   "auth": {
     "signIn": "⟦Šíĝñ íñ⟧",

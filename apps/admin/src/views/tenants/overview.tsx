@@ -123,7 +123,7 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
               {t('close.open')}
             </Button>
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent closeLabel={t('common:close')}>
             <DialogHeader>
               <DialogTitle>{t('close.title', { name: tenant.name })}</DialogTitle>
               <DialogDescription>{t('close.description')}</DialogDescription>
@@ -163,7 +163,7 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
               <DialogTrigger asChild>
                 <Button variant="destructive">{t('delete.open')}</Button>
               </DialogTrigger>
-              <DialogContent>
+              <DialogContent closeLabel={t('common:close')}>
                 <DialogHeader>
                   <DialogTitle>{t('delete.title', { name: tenant.name })}</DialogTitle>
                   <DialogDescription>{t('delete.description')}</DialogDescription>

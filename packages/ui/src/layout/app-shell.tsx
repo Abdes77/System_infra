@@ -53,7 +53,11 @@ export type AppShellProps = {
   user: ShellUser;
   userMenu?: UserMenuItem[];
   /** Label of the sidebar toggle (already translated). */
-  toggleLabel?: string;
+  toggleLabel: string;
+  /** Title and description of the mobile sidebar sheet, and its close text (already translated). */
+  sidebarTitle: string;
+  sidebarDescription: string;
+  closeLabel: string;
   /** Extra header content, such as breadcrumbs, shown next to the toggle. */
   headerStart?: ReactNode;
   dir?: Dir;
@@ -170,6 +174,9 @@ export function AppShell({
   user,
   userMenu = [],
   toggleLabel,
+  sidebarTitle,
+  sidebarDescription,
+  closeLabel,
   headerStart,
   dir,
   lang,
@@ -179,7 +186,13 @@ export function AppShell({
   return (
     <div data-slot="app-shell" dir={activeDir} lang={lang} className="contents">
       <SidebarProvider>
-        <Sidebar collapsible="icon" side="start">
+        <Sidebar
+          collapsible="icon"
+          side="start"
+          mobileTitle={sidebarTitle}
+          mobileDescription={sidebarDescription}
+          closeLabel={closeLabel}
+        >
           {brand ? <SidebarHeader>{brand}</SidebarHeader> : null}
           <SidebarContent>
             {nav.map((group) => (
@@ -197,11 +210,11 @@ export function AppShell({
               </SidebarGroup>
             ))}
           </SidebarContent>
-          <SidebarRail aria-label={toggleLabel} title={toggleLabel} />
+          <SidebarRail label={toggleLabel} />
         </Sidebar>
         <SidebarInset>
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-            <SidebarTrigger aria-label={toggleLabel} />
+            <SidebarTrigger label={toggleLabel} />
             <Separator orientation="vertical" className="h-4" />
             {headerStart}
             <UserMenu user={user} items={userMenu} />

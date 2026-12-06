@@ -390,7 +390,7 @@ export function MembersPage() {
       ) : null}
 
       <Dialog open={editing !== null} onOpenChange={(open) => (open ? null : setEditing(null))}>
-        <DialogContent>
+        <DialogContent closeLabel={t('common:close')}>
           <DialogHeader>
             <DialogTitle>
               {t('members.changeRolesFor', { name: editing?.name || editing?.email })}
@@ -424,7 +424,7 @@ export function MembersPage() {
       </Dialog>
 
       <Dialog open={removing !== null} onOpenChange={(open) => (open ? null : setRemoving(null))}>
-        <DialogContent>
+        <DialogContent closeLabel={t('common:close')}>
           <DialogHeader>
             <DialogTitle>
               {t('members.removeTitle', { name: removing?.name || removing?.email })}

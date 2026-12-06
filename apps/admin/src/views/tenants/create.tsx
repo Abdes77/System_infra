@@ -73,7 +73,7 @@ export function CreateTenant() {
       <DialogTrigger asChild>
         <Button>{t('create.open')}</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent closeLabel={t('common:close')}>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>{t('create.title')}</DialogTitle>

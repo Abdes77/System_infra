@@ -93,6 +93,9 @@ export function TenantShell() {
     >
       <RuntimeShell
         toggleLabel={t('shell:toggleSidebar')}
+        sidebarTitle={t('common:sidebarTitle')}
+        sidebarDescription={t('common:sidebarDescription')}
+        closeLabel={t('common:close')}
         brand={
           <div className="flex items-center gap-2 px-2 py-1">
             {logoUrl ? <img src={logoUrl} alt="" className="size-6 shrink-0" /> : null}

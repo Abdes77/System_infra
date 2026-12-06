@@ -62,7 +62,7 @@ export function CreateTemplate() {
       <DialogTrigger asChild>
         <Button>{t('templatesPage.create.open')}</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent closeLabel={t('common:close')}>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>{t('templatesPage.create.title')}</DialogTitle>

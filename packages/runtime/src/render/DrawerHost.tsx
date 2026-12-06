@@ -11,7 +11,7 @@ import { openablePage } from './PageView.tsx';
 
 export function DrawerHost() {
   const rt = useRuntime('DrawerHost');
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const page = openablePage(rt, rt.location.query.get(DRAWER_PARAM));
   const close = () => rt.navigate(drawerHref(rt.location, null));
   return (
@@ -24,6 +24,7 @@ export function DrawerHost() {
       {page ? (
         <SheetContent
           side="end"
+          closeLabel={t('common:close')}
           data-page-id={page.id}
           aria-describedby={undefined}
           className="w-full overflow-y-auto sm:max-w-xl"

@@ -7,7 +7,14 @@
     "loading": "Loading…",
     "greeting": "Hello, {{name}}",
     "items_one": "{{count}} item",
-    "items_other": "{{count}} items"
+    "items_other": "{{count}} items",
+    "close": "Close",
+    "sidebarTitle": "Sidebar",
+    "sidebarDescription": "Displays the mobile sidebar.",
+    "breadcrumb": "Breadcrumb",
+    "more": "More",
+    "commandTitle": "Command palette",
+    "commandDescription": "Search for a command to run."
   },
   "auth": {
     "signIn": "Sign in",

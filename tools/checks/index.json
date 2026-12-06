@@ -9,6 +9,7 @@
   "markers",
   "no-eval",
   "logical-css",
+  "literal-text",
   "no-crm-code",
   "claude-md",
   "ci-workflow",

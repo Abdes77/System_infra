@@ -45,7 +45,7 @@ const nav = [
 for (const dir of ['ltr', 'rtl'] as const) {
   it(`AppShell renders with dir="${dir}"`, () => {
     render(
-      <AppShell nav={nav} user={{ name: 'Sam Lee' }} dir={dir} brand={<b>Brand</b>}>
+      <AppShell {...text} nav={nav} user={{ name: 'Sam Lee' }} dir={dir} brand={<b>Brand</b>}>
         <p>content</p>
       </AppShell>,
     );
@@ -57,6 +57,13 @@ for (const dir of ['ltr', 'rtl'] as const) {
     expect(host.querySelector('[data-slot="user-menu"]')).not.toBeNull();
   });
 }
+
+const text = {
+  toggleLabel: 'Toggle',
+  sidebarTitle: 'Sidebar',
+  sidebarDescription: 'Mobile sidebar',
+  closeLabel: 'Close',
+};
 
 it('AppShell nests a branch in a branch without putting a list item in a list item', () => {
   const deep = [
@@ -81,7 +88,7 @@ it('AppShell nests a branch in a branch without putting a list item in a list it
     },
   ];
   render(
-    <AppShell nav={deep} user={{ name: 'Sam Lee' }}>
+    <AppShell {...text} nav={deep} user={{ name: 'Sam Lee' }}>
       <p>content</p>
     </AppShell>,
   );

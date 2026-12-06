@@ -17,6 +17,9 @@ export function StaffShell() {
     <AppShell
       lang={i18n.language}
       toggleLabel={t('shell.toggleSidebar')}
+      sidebarTitle={t('common:sidebarTitle')}
+      sidebarDescription={t('common:sidebarDescription')}
+      closeLabel={t('common:close')}
       brand={<span className="truncate px-2 py-1 font-semibold">{t('shell.brand')}</span>}
       nav={[
         {

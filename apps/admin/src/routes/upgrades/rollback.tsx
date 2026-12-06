@@ -48,7 +48,7 @@ export function RollbackUpgrade({ tenantId }: { tenantId: string }) {
             {t('rollback.open')}
           </Button>
         </DialogTrigger>
-        <DialogContent>
+        <DialogContent closeLabel={t('common:close')}>
           <DialogHeader>
             <DialogTitle>{t('rollback.confirmTitle')}</DialogTitle>
             <DialogDescription>{t('rollback.confirmDescription')}</DialogDescription>

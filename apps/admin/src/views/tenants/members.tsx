@@ -88,7 +88,7 @@ export function MembersTab({
         </TableBody>
       </Table>
       <Dialog open={target !== null} onOpenChange={(open) => (open ? null : setTarget(null))}>
-        <DialogContent>
+        <DialogContent closeLabel={t('common:close')}>
           <form onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{t('members.signInTitle', { email: target?.email })}</DialogTitle>
