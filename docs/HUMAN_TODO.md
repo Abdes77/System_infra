@@ -75,3 +75,10 @@ the accounts team decides) in the Stripe dashboard. The ids are in the archive t
 first (`auth/organization.jsonl` holds `stripe_customer_id`, `auth/subscriptions.jsonl` holds each
 `stripe_subscription_id`) and in the `platform.staff_audit` row of the deletion
 (`action = 'tenants.delete'`, `detail.stripeCustomerId` and `detail.stripeSubscriptionIds`).
+
+## S080 screen-reader check
+
+`pnpm test:a11y` is an automated scan (axe-core, serious and critical findings) and does not replace
+a person using a screen reader. Before launch, go through sign-in, the CRM dashboard, a list, a
+record form in a drawer, the deals board (with the keyboard) and the builder with a screen reader
+(NVDA or VoiceOver) in English, and note anything that is unclear or out of order.

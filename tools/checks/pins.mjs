@@ -50,6 +50,8 @@ const allowedMajor = {
   postgres: '4',
   '@react-pdf/renderer': '4',
   // Not named in SPEC section 4: companions of the stack, kept on the major their host needs.
+  // Accessibility scan of `pnpm test:a11y` (S080); MPL-2.0, development only.
+  '@axe-core/playwright': '4',
   '@vitejs/plugin-react': '6',
   '@hono/node-server': '2',
   '@types/node': '22',

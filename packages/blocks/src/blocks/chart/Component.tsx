@@ -87,7 +87,7 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) 
               initialDimension={{ width: 480, height: 280 }}
             >
               {settings.kind === 'pie' ? (
-                <PieChart>
+                <PieChart accessibilityLayer={false}>
                   <Pie
                     data={rows}
                     dataKey={series[0]?.key ?? 'value'}
@@ -102,7 +102,7 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) 
                   <Legend />
                 </PieChart>
               ) : settings.kind === 'line' ? (
-                <LineChart data={rows}>
+                <LineChart data={rows} accessibilityLayer={false}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="name" />
                   <YAxis />
@@ -119,7 +119,7 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) 
                   ))}
                 </LineChart>
               ) : (
-                <BarChart data={rows}>
+                <BarChart data={rows} accessibilityLayer={false}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="name" />
                   <YAxis />

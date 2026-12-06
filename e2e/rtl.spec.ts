@@ -145,6 +145,9 @@ test('the admin tenants page in the test language', async ({ page }) => {
   await expect(page.locator('[data-tenant="acme"]')).toBeVisible();
   await useTestLanguage(page);
   await expectSidebarOnTheRight(page);
+  // Tenants other tests made are tenant data too: the names and subdomains the list shows.
+  const listed = (await call(page, ADMIN, 'tenants.list', { limit: 20, offset: 0 })).data
+    .tenants as { name: string; subdomain: string }[];
   await expectAllWrapped(page, [
     'Acme',
     'Globex',
@@ -153,5 +156,6 @@ test('the admin tenants page in the test language', async ({ page }) => {
     'globex',
     'gallery',
     'standard',
+    ...listed.flatMap((t) => [t.name, t.subdomain]),
   ]);
 });

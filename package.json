@@ -49,10 +49,12 @@
     "seed": "tsx tools/seed/index.mjs",
     "dev:stack": "node tools/dev/stack.mjs",
     "test:e2e": "playwright test --trace off",
+    "test:a11y": "playwright test e2e/a11y --trace off",
     "test:pwa": "playwright test --config playwright.pwa.config.ts --trace off",
     "preview:client": "node tools/build/preview-client.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@biomejs/biome": "catalog:",
     "@playwright/test": "catalog:",
