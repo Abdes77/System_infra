@@ -4,6 +4,9 @@
 // a subscription's `reference_id` is the tenant id too.
 import type { Row, SqlRunner } from '@erp/db';
 
+/** The kinds of sign-in code that are keyed by the email address (`<type>-otp-<email>`). */
+const OTP_TYPES = ['sign-in', 'email-verification', 'forget-password'] as const;
+
 /** The sign-in rows of a tenant, as the export writes them (one array per file). */
 export interface AuthRows {
   organization: Row[];
@@ -74,7 +77,7 @@ export async function deleteAuthRows(conn: SqlRunner, tenantId: string): Promise
   );
   await conn.query('delete from auth.organization where id = $1::uuid', [tenantId]);
 
-  const users = await conn.query<{ email: string }>(
+  const users = await conn.query<{ id: string; email: string }>(
     `delete from auth."user" u
       where u.id = any($1::uuid[])
         and not exists (select 1 from auth.member m where m.user_id = u.id)
@@ -82,16 +85,23 @@ export async function deleteAuthRows(conn: SqlRunner, tenantId: string): Promise
         and not exists (
           select 1 from platform.signups s
            where s.user_id = u.id and s.status <> 'provisioned')
-    returning u.email`,
+    returning u.id::text as id, u.email`,
     [members.map((m) => m.user_id)],
   );
   if (users.length > 0) {
+    // The sign-in codes of exactly these users, as the sign-in library names them
+    // (`<type>-otp-<email>`, and `change-email-otp-<user id>:<new email>`): a suffix match on the
+    // address would also remove the codes of another user whose address ends with it.
     await conn.query(
       `delete from auth.verification v
-        where exists (
-          select 1 from unnest($1::text[]) e
-           where right(v.identifier, length(e)) = e)`,
-      [users.map((u) => u.email)],
+        where v.identifier in (
+                select t || '-otp-' || e
+                  from unnest($1::text[]) e
+                 cross join unnest($2::text[]) t)
+           or exists (
+                select 1 from unnest($3::text[]) id
+                 where left(v.identifier, length(id) + 18) = 'change-email-otp-' || id || ':')`,
+      [users.map((u) => u.email), [...OTP_TYPES], users.map((u) => u.id)],
     );
   }
   return {

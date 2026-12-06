@@ -313,6 +313,29 @@ describe('tenant export and deletion', () => {
     const members = (id: string) =>
       platformCount('auth.member where organization_id = $1::uuid', id);
     const membersOfB = await members(b.tenantId);
+    // Sign-in codes: those of the user of A alone go; those of a user whose address merely ends
+    // with that address, of a user who asked to move to it, and of the shared user stay.
+    const codes = {
+      gone: [
+        `sign-in-otp-${onlyA}`,
+        `forget-password-otp-${onlyA}`,
+        `change-email-otp-${a.users[onlyA]}:new-${onlyA}`,
+      ],
+      kept: [
+        `sign-in-otp-x${onlyA}`,
+        `change-email-otp-${b.users[onlyB]}:${onlyA}`,
+        `sign-in-otp-${shared}`,
+      ],
+    };
+    await withConn('migrator', 'platform', async (c) => {
+      for (const identifier of [...codes.gone, ...codes.kept]) {
+        await c.query(
+          `insert into auth.verification (id, identifier, value, expires_at)
+           values ($1, $2, 'hash', now() + interval '5 minutes')`,
+          [newId(), identifier],
+        );
+      }
+    });
     const res = await del(owner, a.tenantId, a.subdomain);
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     expect(res.data).toEqual({ deleted: true });
@@ -355,6 +378,10 @@ describe('tenant export and deletion', () => {
     expect(await user(a.users[shared])).toBe(1);
     expect(await user(a.users[onlyA])).toBe(0);
     expect(await user(b.users[onlyB])).toBe(1);
+    const code = (identifier: string) =>
+      platformCount('auth.verification where identifier = $1', identifier);
+    for (const identifier of codes.gone) expect(await code(identifier), identifier).toBe(0);
+    for (const identifier of codes.kept) expect(await code(identifier), identifier).toBe(1);
   });
 
   it('names the Stripe ids of the deleted tenant in the staff audit, and a second delete is not found', async () => {
