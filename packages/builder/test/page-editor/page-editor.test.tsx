@@ -1,0 +1,454 @@
+// The page editor on a memory source that applies the operations with the real `applyOps`:
+// every edit reaches the draft as `DraftOp`s, a template page becomes an override, the blocks on
+// offer follow the tenant's features, and publish and discard go to the source.
+import { createRegistry, defineBlock, registerStandardBlocks } from '@erp/blocks';
+import {
+  applyOps,
+  type BlockNode,
+  type ConfigDoc,
+  type ConfigLayer,
+  type DraftOp,
+  effectiveConfig,
+  type PageBody,
+} from '@erp/config';
+import { act } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { Builder, type BuilderApi, type DraftSource, type DraftState } from '../../src/index.tsx';
+import type { PreviewApi } from '../../src/preview/Preview.tsx';
+import { click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
+
+const id = (n: number) => `0190f200-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const PAGE = id(1);
+const OTHER_PAGE = id(2);
+const ROLE = id(3);
+const TEMPLATE = id(9);
+
+const text = (nodeId: string, en: string, more: Partial<BlockNode> = {}): BlockNode => ({
+  id: nodeId,
+  type: 'text',
+  v: 1,
+  settings: { text: { en } },
+  ...more,
+});
+const figure = (nodeId: string): BlockNode => ({
+  id: nodeId,
+  type: 'list',
+  v: 1,
+  settings: {},
+});
+
+const dashboard: PageBody = {
+  title: { en: 'Dashboard' },
+  params: [],
+  vars: [],
+  root: text(id(100), 'Intro', {
+    children: [
+      figure(id(101)),
+      figure(id(102)),
+      {
+        id: id(103),
+        type: 'tabs',
+        v: 1,
+        settings: {
+          tabs: [
+            { id: 'one', label: { en: 'One' } },
+            { id: 'two', label: { en: 'Two' } },
+          ],
+          variable: 'tab',
+        },
+        slots: { one: [], two: [] },
+      },
+    ],
+  }),
+};
+const single: PageBody = {
+  title: { en: 'Single' },
+  params: [],
+  vars: [],
+  root: figure(id(110)),
+};
+
+const layer: ConfigLayer = {
+  templateId: TEMPLATE,
+  version: 1,
+  doc: {
+    schemaVersion: 1,
+    objects: [
+      { id: PAGE, kind: 'page', key: 'dashboard', rev: 1, body: dashboard },
+      { id: OTHER_PAGE, kind: 'page', key: 'single', rev: 1, body: single },
+      {
+        id: ROLE,
+        kind: 'role',
+        key: 'sales',
+        rev: 1,
+        body: { name: { en: 'Sales' }, grants: {}, rules: {} },
+      },
+    ],
+  } satisfies ConfigDoc,
+};
+
+/** A source that keeps the draft in memory and applies operations as the store of S031 does. */
+function memorySource(published = 1) {
+  let state: DraftState = {
+    open: false,
+    baseVersion: published,
+    rev: 0,
+    doc: { schemaVersion: 1, objects: [] },
+    layers: [layer],
+    issues: [],
+  };
+  const calls: DraftOp[][] = [];
+  const source: DraftSource & { calls: DraftOp[][]; state(): DraftState } = {
+    calls,
+    state: () => state,
+    load: vi.fn(async () => structuredClone(state)),
+    async apply(now, ops) {
+      if (now.rev !== state.rev) throw new Error('stale rev');
+      calls.push(ops);
+      const doc = applyOps(
+        {
+          owner: 'tenant',
+          layers: [layer],
+          base: { schemaVersion: 1, objects: [] },
+          doc: state.doc,
+        },
+        ops,
+      );
+      state = { ...state, open: true, rev: state.rev + 1, doc };
+      return structuredClone(state);
+    },
+    discard: vi.fn(async () => {
+      state = { ...state, open: false, rev: state.rev + 1, doc: { schemaVersion: 1, objects: [] } };
+      return structuredClone(state);
+    }),
+    publish: vi.fn(async () => {
+      state = { ...state, open: false, rev: state.rev + 1 };
+    }),
+  };
+  return source;
+}
+
+const registry = createRegistry();
+registerStandardBlocks(registry);
+registry.register(
+  defineBlock({
+    type: 'secret',
+    version: 1,
+    feature: 'builder',
+    settings: z.object({}),
+    migrate: () => ({}),
+    component: async () => ({ default: () => null }),
+  }),
+);
+
+const me = (features: string[]) =>
+  ({
+    me: { get: vi.fn(async () => ({ features })) },
+    builder: {},
+  }) as unknown as BuilderApi;
+
+let view: Mounted | undefined;
+afterEach(() => {
+  view?.unmount();
+  view = undefined;
+});
+
+const settle = (ms = 20) =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, ms));
+  });
+
+async function open(source = memorySource(), features = ['core', 'builder'], extra = {}) {
+  view = mount();
+  await view.render(<Builder api={me(features)} registry={registry} source={source} {...extra} />);
+  await settle();
+  return { host: view.host, source };
+}
+
+const buttonNamed = (host: HTMLElement, name: string, within?: Element | null) =>
+  [...(within ?? host).querySelectorAll('button')].find(
+    (b) => b.textContent === name || b.getAttribute('aria-label') === name,
+  ) as HTMLElement | undefined;
+
+const selectPage = async (host: HTMLElement, title: string) => {
+  const b = [...host.querySelectorAll('[data-slot="page-list"] button')].find(
+    (x) => x.textContent === title,
+  );
+  await click(b);
+  await settle();
+};
+const selectedActions = (host: HTMLElement) =>
+  host.querySelector('[data-selected="true"] > div > [data-slot="block-actions"]');
+const rows = (host: HTMLElement) =>
+  [...host.querySelectorAll('[data-slot="block-row"]')].map((r) =>
+    r.getAttribute('data-block-type'),
+  );
+
+/** The page as the draft now has it. */
+function pageNow(source: ReturnType<typeof memorySource>, pageId = PAGE): PageBody {
+  const { objects } = effectiveConfig({ layers: [layer], doc: source.state().doc });
+  const found = objects.find((o) => o.id === pageId);
+  return found?.body as PageBody;
+}
+
+const addBlock = async (host: HTMLElement, type: string) => {
+  const select = host.querySelector('[data-slot="add-block"] select') as HTMLSelectElement;
+  await setValue(select, type);
+  await click(buttonNamed(host, 'Add block'));
+  await settle();
+};
+
+describe('page list and tree', () => {
+  it('lists the pages of the stack and shows the blocks of the chosen one', async () => {
+    const { host } = await open();
+    const list = [...host.querySelectorAll('[data-slot="page-list"] button')].map(
+      (b) => b.textContent,
+    );
+    expect(list).toEqual(['Dashboard', 'Single']);
+    await selectPage(host, 'Dashboard');
+    expect(rows(host)).toEqual(['text', 'list', 'list', 'tabs']);
+  });
+});
+
+describe('editing becomes draft operations', () => {
+  it('adds a text block, moves it to the top and writes an override of the template page', async () => {
+    const { host, source } = await open();
+    await selectPage(host, 'Dashboard');
+    await addBlock(host, 'text');
+
+    expect(source.calls).toHaveLength(1);
+    const [op] = source.calls[0] as DraftOp[];
+    expect(op).toMatchObject({ op: 'update', id: PAGE });
+    const entry = source.state().doc.objects[0];
+    expect(entry).toMatchObject({ id: PAGE, kind: 'page', base: { layer: TEMPLATE, rev: 1 } });
+    expect(pageNow(source).root.children?.map((c) => c.type)).toEqual([
+      'list',
+      'list',
+      'tabs',
+      'text',
+    ]);
+
+    for (let i = 0; i < 3; i++) {
+      await click(buttonNamed(host, 'Move up', selectedActions(host)));
+      await settle();
+    }
+    const children = pageNow(source).root.children as BlockNode[];
+    expect(children.map((c) => c.type)).toEqual(['text', 'list', 'list', 'tabs']);
+    expect(children[0]?.id).toMatch(/^[0-9a-f-]{36}$/);
+    // The template page is untouched; the tenant's draft holds the override.
+    const own = (layer.doc as ConfigDoc).objects[0];
+    expect((own?.kind === 'page' ? own.body : undefined)?.root.children).toHaveLength(3);
+  });
+
+  it('moves down, out of a container and into a slot of tabs', async () => {
+    const { host, source } = await open();
+    await selectPage(host, 'Dashboard');
+    await click(host.querySelectorAll('[data-slot="block-select"]')[1]);
+    await click(buttonNamed(host, 'Move down', selectedActions(host)));
+    await settle();
+    expect(pageNow(source).root.children?.map((c) => c.id)).toEqual([id(102), id(101), id(103)]);
+
+    const into = selectedActions(host)?.querySelector('select') as HTMLSelectElement;
+    const options = [...into.options].map((o) => o.textContent);
+    expect(options.some((o) => o?.includes('Slot two'))).toBe(true);
+    const two = [...into.options].find((o) => o.textContent?.includes('Slot two'));
+    await setValue(into, two?.value ?? '');
+    await settle();
+    const tabs = pageNow(source).root.children?.find((c) => c.type === 'tabs');
+    expect(tabs?.slots?.two?.map((c) => c.id)).toEqual([id(101)]);
+    expect(pageNow(source).root.children?.map((c) => c.id)).toEqual([id(102), id(103)]);
+
+    await click(buttonNamed(host, 'Move out', selectedActions(host)));
+    await settle();
+    expect(pageNow(source).root.children?.map((c) => c.id)).toEqual([id(102), id(103), id(101)]);
+  });
+
+  it('adds into the slot of a selected tabs block, duplicates and removes', async () => {
+    const { host, source } = await open();
+    await selectPage(host, 'Dashboard');
+    await click(host.querySelectorAll('[data-slot="block-select"]')[3]);
+    const slot = [
+      ...host.querySelectorAll('[data-slot="add-block"] select'),
+    ][1] as HTMLSelectElement;
+    await setValue(slot, 'two');
+    await addBlock(host, 'figure');
+    const tabs = pageNow(source).root.children?.find((c) => c.type === 'tabs');
+    expect(tabs?.slots?.two?.map((c) => c.type)).toEqual(['figure']);
+
+    await click(buttonNamed(host, 'Duplicate', selectedActions(host)));
+    await settle();
+    expect(pageNow(source).root.children?.find((c) => c.type === 'tabs')?.slots?.two).toHaveLength(
+      2,
+    );
+    await click(buttonNamed(host, 'Remove', selectedActions(host)));
+    await settle();
+    expect(pageNow(source).root.children?.find((c) => c.type === 'tabs')?.slots?.two).toHaveLength(
+      1,
+    );
+  });
+
+  it('puts a text block around a page whose top block holds no other blocks', async () => {
+    const { host, source } = await open();
+    await selectPage(host, 'Single');
+    await addBlock(host, 'text');
+    const root = pageNow(source, OTHER_PAGE).root;
+    expect(root.type).toBe('text');
+    expect(root.children?.map((c) => c.type)).toEqual(['list', 'text']);
+  });
+
+  it('sends edits of the settings form after a pause, as one write', async () => {
+    const { host, source } = await open();
+    await selectPage(host, 'Dashboard');
+    await click(host.querySelectorAll('[data-slot="block-select"]')[0]);
+    const area = host.querySelector('[data-slot="block-panel"] textarea') as HTMLTextAreaElement;
+    await setValue(area, 'Hello');
+    await setValue(area, 'Hello world');
+    expect(source.calls).toHaveLength(0);
+    await settle(400);
+    expect(source.calls).toHaveLength(1);
+    expect(pageNow(source).root.settings).toEqual({ text: { en: 'Hello world' } });
+  });
+
+  it('changes the page title and does not send a name that is not valid', async () => {
+    const { host, source } = await open();
+    await selectPage(host, 'Dashboard');
+    const meta = host.querySelector('[data-slot="page-meta"]') as HTMLElement;
+    await setValue(meta.querySelector('input'), 'Home');
+    await settle(400);
+    expect(pageNow(source).title).toEqual({ en: 'Home' });
+
+    await click(buttonNamed(host, 'Add a parameter'));
+    await settle(400);
+    expect(pageNow(source).params).toEqual([{ name: 'param1', type: 'text' }]);
+    const writes = source.calls.length;
+    const name = host.querySelector('[data-slot="page-param"] input') as HTMLInputElement;
+    await setValue(name, '1bad');
+    await settle(400);
+    expect(source.calls).toHaveLength(writes);
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('not valid');
+    await setValue(name, 'item');
+    await settle(400);
+    expect(pageNow(source).params).toEqual([{ name: 'item', type: 'text' }]);
+
+    const role = [...host.querySelectorAll('[data-slot="page-meta"] label')]
+      .find((l) => l.textContent?.includes('Sales'))
+      ?.querySelector('input');
+    await click(role);
+    await settle(400);
+    expect(pageNow(source).roles).toEqual([ROLE]);
+  });
+});
+
+describe('the blocks on offer', () => {
+  it('leaves out a block whose feature the tenant does not have', async () => {
+    const without = await open(memorySource(), ['core']);
+    await selectPage(without.host, 'Dashboard');
+    const offered = (h: HTMLElement) =>
+      [...(h.querySelector('[data-slot="add-block"] select') as HTMLSelectElement).options].map(
+        (o) => o.value,
+      );
+    expect(offered(without.host)).toContain('list');
+    expect(offered(without.host)).not.toContain('secret');
+    view?.unmount();
+    const withIt = await open(memorySource(), ['core', 'builder']);
+    await selectPage(withIt.host, 'Dashboard');
+    expect(offered(withIt.host)).toContain('secret');
+  });
+});
+
+describe('publish and discard', () => {
+  it('publishes only an open draft, then discards through the source', async () => {
+    const { host, source } = await open();
+    const publish = buttonNamed(host, 'Publish') as HTMLButtonElement;
+    const discard = buttonNamed(host, 'Discard draft') as HTMLButtonElement;
+    expect(publish.disabled).toBe(true);
+    expect(discard.disabled).toBe(true);
+
+    await selectPage(host, 'Dashboard');
+    await addBlock(host, 'text');
+    expect(publish.disabled).toBe(false);
+    await click(publish);
+    await settle();
+    expect(source.publish).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(source.publish).mock.calls[0]?.[0]).toMatchObject({ baseVersion: 1, rev: 1 });
+    expect(source.load).toHaveBeenCalledTimes(2);
+
+    await addBlock(host, 'text');
+    await click(buttonNamed(host, 'Discard draft'));
+    await settle();
+    expect(source.discard).toHaveBeenCalledTimes(1);
+    expect(pageNow(source).root.children).toHaveLength(3);
+  });
+
+  it('shows what the server refused and the draft as it is', async () => {
+    const source = memorySource();
+    source.apply = async () => {
+      throw Object.assign(new Error('refused'), {
+        data: { issues: [{ path: 'ops.0', code: 'too_large' }] },
+      });
+    };
+    const { host } = await open(source);
+    await selectPage(host, 'Dashboard');
+    await addBlock(host, 'text');
+    expect(host.querySelector('[data-slot="builder-error"]')?.textContent).toContain(
+      'ops.0: too_large',
+    );
+    expect(rows(host)).toEqual(['text', 'list', 'list', 'tabs']);
+  });
+});
+
+describe('preview', () => {
+  it('draws the page from the resolved configuration of the preview client, with a banner', async () => {
+    const config = {
+      recordTypes: [],
+      navigation: [{ id: id(50), key: 'dash', label: { en: 'Dash' }, pageId: PAGE, children: [] }],
+      pages: [
+        {
+          id: PAGE,
+          key: 'dashboard',
+          title: { en: 'Dashboard' },
+          params: [],
+          vars: [],
+          root: text(id(100), 'Draft intro'),
+        },
+      ],
+      roles: [],
+      heldRoleIds: [],
+      grants: {},
+    };
+    const previewApi = {
+      me: {
+        get: vi.fn(async () => ({
+          user: { id: 'u', email: 'a@b.c', name: 'A' },
+          tenant: { id: 't', name: 'T', subdomain: 't' },
+          roles: [],
+          grants: {},
+          features: ['core', 'builder'],
+          permissionsVersion: 1,
+          configVersion: 1,
+          billingAlert: null,
+          locked: false,
+          support: null,
+        })),
+      },
+      records: {},
+      config: { resolved: vi.fn(async () => ({ version: 1, config })) },
+    } as unknown as PreviewApi;
+    const { host, source } = await open(memorySource(), ['core', 'builder'], { previewApi });
+    await selectPage(host, 'Dashboard');
+    await addBlock(host, 'text');
+    await click(buttonNamed(host, 'Preview'));
+    await settle(100);
+    expect(host.querySelector('[data-slot="preview-banner"]')?.textContent).toContain('Preview');
+    expect(previewApi.config.resolved).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[data-slot="preview-page"]')?.getAttribute('data-preview-rev')).toBe(
+      String(source.state().rev),
+    );
+    expect(host.textContent).toContain('Draft intro');
+    expect(host.querySelector('[data-slot="page-editor"]')).toBeNull();
+
+    await click(buttonNamed(host, 'Back to the editor'));
+    expect(host.querySelector('[data-slot="page-editor"]')).not.toBeNull();
+  });
+});

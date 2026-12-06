@@ -28,24 +28,34 @@ export function errorCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+const interceptors = [
+  async ({ next }: { next: () => Promise<unknown> }) => {
+    try {
+      return await next();
+    } catch (error) {
+      const code = errorCode(error);
+      if (code === 'REFRESH_REQUIRED') emitAppEvent('refresh-required');
+      if (code === 'UNAUTHENTICATED') emitAppEvent('unauthenticated');
+      throw error;
+    }
+  },
+];
+
 const link = new RPCLink({
   url: () => `${window.location.origin}/api/rpc`,
   headers: () => ({ 'x-build-id': __BUILD_ID__ }),
-  interceptors: [
-    async ({ next }) => {
-      try {
-        return await next();
-      } catch (error) {
-        const code = errorCode(error);
-        if (code === 'REFRESH_REQUIRED') emitAppEvent('refresh-required');
-        if (code === 'UNAUTHENTICATED') emitAppEvent('unauthenticated');
-        throw error;
-      }
-    },
-  ],
+  interceptors,
+});
+
+/** The same API with `x-config-preview: 1`: the server answers from the user's draft (§8). */
+const previewLink = new RPCLink({
+  url: () => `${window.location.origin}/api/rpc`,
+  headers: () => ({ 'x-build-id': __BUILD_ID__, 'x-config-preview': '1' }),
+  interceptors,
 });
 
 export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
+export const previewApi: ContractRouterClient<TenantContract> = createORPCClient(previewLink);
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },

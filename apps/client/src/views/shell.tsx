@@ -11,7 +11,7 @@ import { api, brandingQuery, configQuery, meQuery, signOut } from '../api';
 import { showSwitch } from './login';
 
 /** The client's block registry: the standard blocks. */
-const registry = createRegistry();
+export const registry = createRegistry();
 registerStandardBlocks(registry);
 
 export function TenantShell() {
@@ -45,6 +45,15 @@ export function TenantShell() {
         }
         user={{ name: me.data.user.name || me.data.user.email, email: me.data.user.email }}
         userMenu={[
+          ...(me.data.features.includes('builder') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'builder',
+                  label: t('shell:builder'),
+                  onSelect: () => router.navigate({ to: '/builder' }),
+                },
+              ]
+            : []),
           {
             key: 'sign-out',
             label: t('auth:signOut'),

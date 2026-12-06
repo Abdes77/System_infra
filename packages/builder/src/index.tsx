@@ -1,0 +1,16 @@
+// @erp/builder: the editing side of the app (docs/ARCHITECTURE.md §2). Browser code. The client
+// app loads `Builder` lazily, for `/builder`, when the user holds `customize` and the tenant has
+// the feature `builder`.
+export { Builder, type BuilderProps } from './Builder.tsx';
+export { type BuilderContextValue, useBuilder } from './context.tsx';
+export * from './forms/index.ts';
+export { Preview, type PreviewApi, type PreviewProps } from './preview/Preview.tsx';
+export { type BuilderSection, defaultSections } from './sections.ts';
+export {
+  type BuilderApi,
+  type DraftIssue,
+  type DraftSource,
+  type DraftState,
+  tenantSource,
+} from './source.ts';
+export { type DraftStore, describeError, type EditOptions, useDraftStore } from './store.ts';

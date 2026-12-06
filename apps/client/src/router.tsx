@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-router';
 import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
 import { isAppHost } from './host';
+import { BuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
@@ -69,8 +70,17 @@ const pageRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <PageView />),
 });
 
+const builderRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/builder',
+  component: () => (isAppHost() ? <NotFound /> : <BuilderPage />),
+});
+
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([loginRoute, authRoute.addChildren([indexRoute, pageRoute])]),
+  routeTree: rootRoute.addChildren([
+    loginRoute,
+    authRoute.addChildren([indexRoute, pageRoute, builderRoute]),
+  ]),
   defaultNotFoundComponent: NotFound,
   defaultErrorComponent: ErrorView,
 });

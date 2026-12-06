@@ -269,6 +269,9 @@ importers:
       '@erp/blocks':
         specifier: workspace:*
         version: link:../../packages/blocks
+      '@erp/builder':
+        specifier: workspace:*
+        version: link:../../packages/builder
       '@erp/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -420,21 +423,33 @@ importers:
 
   packages/builder:
     dependencies:
+      '@erp/api-contract':
+        specifier: workspace:*
+        version: link:../api-contract
       '@erp/blocks':
         specifier: workspace:*
         version: link:../blocks
       '@erp/config':
         specifier: workspace:*
         version: link:../config
+      '@erp/db':
+        specifier: workspace:*
+        version: link:../db
       '@erp/i18n':
         specifier: workspace:*
         version: link:../i18n
       '@erp/records':
         specifier: workspace:*
         version: link:../records
+      '@erp/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@erp/ui':
         specifier: workspace:*
         version: link:../ui
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.3(@opentelemetry/api@1.10.0)
       react:
         specifier: 'catalog:'
         version: 19.3.1

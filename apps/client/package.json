@@ -16,6 +16,7 @@
   "dependencies": {
     "@erp/api-contract": "workspace:*",
     "@erp/blocks": "workspace:*",
+    "@erp/builder": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/runtime": "workspace:*",

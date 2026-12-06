@@ -1,0 +1,262 @@
+// The page editor (S060): the page list, the tree of the selected page's blocks with add, move,
+// nest, duplicate and remove, the settings and events of the selected block, and the page's own
+// title, parameters, variables and role limits. Every edit becomes a `DraftOp` through the store.
+import { type AnyBlockDefinition, settingsJsonSchema } from '@erp/blocks';
+import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
+import { newId } from '@erp/db/id';
+import { text, useTranslation } from '@erp/i18n';
+import { Button } from '@erp/ui';
+import { useEffect, useMemo, useState } from 'react';
+import { useBuilder } from '../context.tsx';
+import { emptySettings } from '../forms/index.ts';
+import { AddBlock } from './AddBlock.tsx';
+import { BlockPanel } from './BlockPanel.tsx';
+import { BlockTreeView } from './BlockTreeView.tsx';
+import { lookupsOf } from './lookups.ts';
+import { metaValid, PageMeta } from './PageMeta.tsx';
+import {
+  countNodes,
+  depthOf,
+  duplicateBlock,
+  findNode,
+  idsIn,
+  insertBlock,
+  locate,
+  moveBlock,
+  nestBlock,
+  PAGE_DEPTH_MAX,
+  PAGE_NODES_MAX,
+  type Place,
+  removeBlock,
+  slotNames,
+  unnestBlock,
+  updateBlock,
+} from './tree.ts';
+
+export function PageEditor() {
+  const { t, i18n } = useTranslation('builder');
+  const { store, registry, features, pageId, setPageId } = useBuilder();
+  const page = store.pages.find((p) => p.id === pageId);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // A page starts with its top block selected.
+  useEffect(() => {
+    setSelectedId(null);
+    setNotice(null);
+  }, [pageId]);
+
+  const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
+  const roles = useMemo(
+    () =>
+      store.objects.flatMap((o) => (o.kind === 'role' ? [{ id: o.id, name: o.body.name }] : [])),
+    [store.objects],
+  );
+  const pages = useMemo(
+    () =>
+      [...store.pages].sort((a, b) =>
+        text(a.body.title, i18n.language).localeCompare(text(b.body.title, i18n.language)),
+      ),
+    [store.pages, i18n.language],
+  );
+  const defs = useMemo(
+    () => registry.list().filter((d) => features.includes(d.feature)),
+    [registry, features],
+  );
+  const defOf = (type: string) => registry.get(type);
+
+  const body = page?.body;
+  const root = body?.root;
+  const selected = root ? (findNode(root, selectedId ?? root.id) ?? root) : undefined;
+
+  /** Changes the page's block tree; refuses what would leave the page's limits. */
+  function change(
+    fn: (root: BlockNode) => BlockNode | undefined,
+    options: { select?: string; delayMs?: number; source?: string } = {},
+  ) {
+    if (!page) return;
+    let refused = false;
+    store.editPage(
+      page.id,
+      (b) => {
+        const next = fn(b.root);
+        if (!next) return undefined;
+        if (countNodes(next) > PAGE_NODES_MAX || depthOf(next) > PAGE_DEPTH_MAX) {
+          refused = true;
+          return undefined;
+        }
+        return { ...b, root: next };
+      },
+      { delayMs: options.delayMs ?? 0, ...(options.source ? { source: options.source } : {}) },
+    );
+    setNotice(refused ? t('pages.limit', { nodes: PAGE_NODES_MAX, depth: PAGE_DEPTH_MAX }) : null);
+    if (options.select && !refused) setSelectedId(options.select);
+  }
+
+  function add(def: AnyBlockDefinition, place: Place) {
+    if (!root) return;
+    const node: BlockNode = {
+      id: newId(),
+      type: def.type,
+      v: def.version,
+      settings: emptySettings(settingsJsonSchema(def)) as JsonObject,
+    };
+    store.setInvalid(`settings:${node.id}`, !def.settings.safeParse(node.settings).success);
+    const textDef = registry.get('text');
+    const rootSlots = slotNames(root, defOf(root.type));
+    if (rootSlots.length === 0 && place.parentId === root.id) {
+      // The top block holds no other blocks: a text block goes around it.
+      if (!textDef) return;
+      const wrapper: BlockNode = {
+        id: newId(),
+        type: 'text',
+        v: textDef.version,
+        settings: emptySettings(settingsJsonSchema(textDef)) as JsonObject,
+        children: [root, node],
+      };
+      change(() => wrapper, { select: node.id });
+      return;
+    }
+    change((r) => insertBlock(r, place, node), { select: node.id });
+  }
+
+  function remove(id: string) {
+    if (!root) return;
+    const gone = findNode(root, id);
+    const at = locate(root, id);
+    if (!gone || !at) return;
+    for (const dead of idsIn(gone)) store.setInvalid(`settings:${dead}`, false);
+    change((r) => removeBlock(r, id), { select: at.parent.id });
+  }
+
+  function setSettings(node: BlockNode, value: Record<string, unknown>, valid: boolean) {
+    change((r) => updateBlock(r, node.id, (n) => ({ ...n, settings: value as JsonObject })), {
+      delayMs: 300,
+      source: `settings:${node.id}`,
+    });
+    store.setInvalid(`settings:${node.id}`, !valid);
+  }
+
+  function setAction(node: BlockNode, event: string, action: Action | undefined) {
+    change(
+      (r) =>
+        updateBlock(r, node.id, (n) => {
+          const { on: _, ...rest } = n;
+          const on = { ...(n.on ?? {}) };
+          if (action) on[event] = action;
+          else delete on[event];
+          return Object.keys(on).length > 0 ? { ...rest, on } : rest;
+        }),
+      { delayMs: 300, source: `action:${node.id}` },
+    );
+  }
+
+  function setMeta(next: PageBody) {
+    if (!page) return;
+    store.editPage(page.id, () => next, {
+      delayMs: 300,
+      valid: metaValid(next),
+      source: `meta:${page.id}`,
+    });
+  }
+
+  // The container a new block goes into: the selected block when it holds blocks, else the top.
+  const selectedSlots = selected ? slotNames(selected, defOf(selected.type)) : [];
+  const target = selected && selectedSlots.length > 0 ? selected : root;
+  const nameOf = (n: BlockNode) => t(`pages.block.${n.type}`, { defaultValue: n.type });
+
+  return (
+    <div data-slot="page-editor" className="grid gap-4 md:grid-cols-[14rem_1fr]">
+      <nav aria-label={t('pages.list')} data-slot="page-list" className="flex flex-col gap-1">
+        <h2 className="m-0 text-base font-medium">{t('pages.list')}</h2>
+        {pages.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('pages.none')}</p>
+        ) : (
+          <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {pages.map((p) => (
+              <li key={p.id}>
+                <Button
+                  type="button"
+                  variant={p.id === pageId ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="w-full justify-start"
+                  aria-current={p.id === pageId ? 'page' : undefined}
+                  data-page-key={p.key}
+                  onClick={() => setPageId(p.id)}
+                >
+                  {text(p.body.title, i18n.language) || t('pages.untitled')}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </nav>
+
+      {!page || !body || !root || !selected || !target ? (
+        <p className="text-sm text-muted-foreground">{t('pages.choose')}</p>
+      ) : (
+        <div data-slot="page-work" className="flex min-w-0 flex-col gap-4">
+          <h2 className="m-0 text-lg font-semibold">
+            {text(body.title, i18n.language) || t('pages.untitled')}
+          </h2>
+          {notice ? (
+            <p role="alert" className="text-sm text-destructive">
+              {notice}
+            </p>
+          ) : null}
+
+          <section aria-label={t('pages.blocks')} className="flex flex-col gap-3">
+            <h3 className="m-0 text-base font-medium">{t('pages.blocks')}</h3>
+            <AddBlock
+              defs={defs}
+              target={{
+                id: target.id,
+                name: target.id === root.id ? t('pages.root') : nameOf(target),
+                slots: slotNames(target, defOf(target.type)),
+              }}
+              wraps={slotNames(target, defOf(target.type)).length === 0}
+              blocked={slotNames(target, defOf(target.type)).length === 0 && !registry.get('text')}
+              onAdd={add}
+            />
+            <BlockTreeView
+              root={root}
+              selectedId={selected.id}
+              onSelect={setSelectedId}
+              defOf={defOf}
+              onMove={(id, delta) => change((r) => moveBlock(r, id, delta))}
+              onMoveOut={(id) => change((r) => unnestBlock(r, id))}
+              onMoveInto={(id, place) => change((r) => nestBlock(r, id, place))}
+              onDuplicate={(id) => {
+                let copy: string | undefined;
+                change((r) => {
+                  const done = duplicateBlock(r, id, newId);
+                  copy = done?.id;
+                  return done?.root;
+                }, {});
+                if (copy) setSelectedId(copy);
+              }}
+              onRemove={remove}
+            />
+          </section>
+
+          <BlockPanel
+            node={selected}
+            def={defOf(selected.type)}
+            lookups={lookups}
+            onSettings={(value, valid) => setSettings(selected, value, valid)}
+            onAction={(event, action) => setAction(selected, event, action)}
+          />
+
+          <details data-slot="page-settings" className="rounded-md border p-3">
+            <summary className="cursor-pointer text-base font-medium">
+              {t('pages.page.settings')}
+            </summary>
+            <div className="mt-3">
+              <PageMeta body={body} roles={roles} onChange={setMeta} />
+            </div>
+          </details>
+        </div>
+      )}
+    </div>
+  );
+}

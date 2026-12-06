@@ -4,17 +4,21 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@erp/api-contract": "workspace:*",
     "@erp/blocks": "workspace:*",
     "@erp/config": "workspace:*",
+    "@erp/db": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/records": "workspace:*",
+    "@erp/runtime": "workspace:*",
     "@erp/ui": "workspace:*",
+    "@orpc/contract": "catalog:",
     "react": "catalog:",
     "react-querybuilder": "catalog:",
     "zod": "catalog:"
