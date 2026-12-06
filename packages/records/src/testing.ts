@@ -1,19 +1,160 @@
-// @erp/records/testing: helpers for tests and tools (docs/contracts/records.md §7). Built by S015.
-import type { TenantDb } from '@erp/db';
-import type { RawRecordOptions, RecordRow, SchemaView, Values } from './contract.ts';
-import { notBuilt } from './pending.ts';
+// @erp/records/testing: helpers for tests and tools (docs/contracts/records.md §7).
+import { commitChange, type TenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
+import type {
+  FieldDef,
+  FieldTypeKey,
+  RawRecordOptions,
+  RecordRow,
+  RecordTypeDef,
+  SchemaView,
+  Values,
+} from './contract.ts';
+
+const FIELDS: [key: string, type: FieldTypeKey, column?: string][] = [
+  ['text', 'text', 'c_text'],
+  ['long_text', 'longText'],
+  ['number', 'number', 'c_numeric'],
+  ['money', 'money', 'c_money'],
+  ['date', 'date', 'c_date'],
+  ['date_time', 'dateTime', 'c_timestamptz'],
+  ['boolean', 'boolean', 'c_boolean'],
+  ['choice', 'choice'],
+  ['multi_choice', 'multiChoice', 'c_jsonb'],
+  ['reference', 'reference', 'c_uuid'],
+  ['user', 'user'],
+  ['email', 'email'],
+  ['phone', 'phone'],
+  ['url', 'url'],
+];
+
+// Fixed ids: `…0100` and `…0200` are the types, `…01nn` and `…02nn` their fields.
+const sampleId = (n: number) => `0190a5e0-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
+const JSON_TYPE_ID = sampleId(0x100);
+const TABLE_TYPE_ID = sampleId(0x200);
+const OPTIONS: Record<string, string[]> = {
+  choice: ['todo', 'doing', 'done'],
+  multi_choice: ['red', 'green', 'blue'],
+};
+
+function sampleType(storage: 'json' | 'table', indexed: boolean): RecordTypeDef {
+  const base = storage === 'json' ? 0x100 : 0x200;
+  const fields = FIELDS.map(([key, type, column], i): FieldDef => {
+    const options = OPTIONS[key];
+    return {
+      id: sampleId(base + 1 + i),
+      key,
+      type,
+      ...(indexed ? { indexed: true } : {}),
+      ...(storage === 'table' && column ? { column } : {}),
+      ...(options ? { options: options.map((id) => ({ id })) } : {}),
+      ...(type === 'reference' ? { targetTypeId: JSON_TYPE_ID } : {}),
+    };
+  });
+  return {
+    id: storage === 'json' ? JSON_TYPE_ID : TABLE_TYPE_ID,
+    key: storage === 'json' ? 'sample_json' : 'sample_table',
+    storage,
+    ...(storage === 'table' ? { table: 'rt_sample' } : {}),
+    labelFieldId: fields[0]?.id as string,
+    fields,
+  };
+}
 
 /** records.md §7.1: one `json` type and one `table` type on `rt_sample`, fourteen fields each. */
 export function sampleSchema(): SchemaView {
-  throw notBuilt('sampleSchema', 'S015');
+  const indexed = process.env.SAMPLE_FORCE_INDEXED === '1';
+  return { types: [sampleType('json', indexed), sampleType('table', indexed)] };
 }
 
+const NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
+const json = (value: unknown) => JSON.stringify(value);
+const stamp = (value: string) => new Date(value).toISOString();
+
 /** records.md §7.2: writes one row as it is given, without the store. */
-export function insertRawRecord(
-  _db: TenantDb,
-  _typeId: string,
-  _values: Values,
-  _opts: RawRecordOptions = {},
+export async function insertRawRecord(
+  db: TenantDb,
+  typeId: string,
+  values: Values,
+  opts: RawRecordOptions = {},
 ): Promise<RecordRow> {
-  throw notBuilt('insertRawRecord', 'S015');
+  const schema = opts.schema ?? sampleSchema();
+  const type = schema.types.find((t) => t.id === typeId);
+  if (!type) throw new Error(`insertRawRecord: no record type ${typeId}`);
+  const createdAt = stamp(opts.createdAt ?? new Date().toISOString());
+  const row: RecordRow = {
+    id: opts.id ?? newId(),
+    typeId,
+    ownerId: opts.ownerId ?? null,
+    createdAt,
+    createdBy: opts.createdBy ?? null,
+    updatedAt: opts.updatedAt === undefined ? createdAt : stamp(opts.updatedAt),
+    updatedBy: opts.updatedBy ?? null,
+    version: opts.version ?? 1,
+    values,
+  };
+  const deletedAt = opts.deletedAt == null ? null : stamp(opts.deletedAt);
+
+  const fieldById = new Map(type.fields.map((f) => [f.id, f]));
+  const columns: string[] = [];
+  const marks: string[] = [];
+  const params: unknown[] = [];
+  const add = (column: string, cast: string, value: unknown) => {
+    params.push(value);
+    columns.push(column);
+    marks.push(`$${params.length}${cast}`);
+  };
+  add('tenant_id', '::uuid', db.tenantId);
+  add('id', '::uuid', row.id);
+  add('type_id', '::uuid', typeId);
+  add('owner_id', '::uuid', row.ownerId);
+  add('created_at', '::timestamptz', row.createdAt);
+  add('created_by', '::uuid', row.createdBy);
+  add('updated_at', '::timestamptz', row.updatedAt);
+  add('updated_by', '::uuid', row.updatedBy);
+  add('version', '::int', row.version);
+  add('deleted_at', '::timestamptz', deletedAt);
+
+  const inJson: Values = {};
+  for (const [fieldId, value] of Object.entries(values)) {
+    const field = fieldById.get(fieldId);
+    if (!field) throw new Error(`insertRawRecord: type ${type.key} has no field ${fieldId}`);
+    if (type.storage === 'json' || !field.column) {
+      inJson[fieldId] = value;
+      continue;
+    }
+    if (!NAME_RE.test(field.column)) throw new Error(`insertRawRecord: bad column ${field.column}`);
+    if (field.type === 'money') {
+      const money = value as { amount: number; currency: string };
+      add(field.column, '::bigint', money.amount);
+      add(`${field.column}_currency`, '', money.currency);
+    } else if (field.type === 'multiChoice') {
+      add(field.column, '::jsonb', json(value));
+    } else {
+      add(field.column, '', value);
+    }
+  }
+  let table = 'records';
+  if (type.storage === 'json') {
+    add('data', '::jsonb', json(inJson));
+  } else {
+    if (!type.table || !NAME_RE.test(type.table)) throw new Error('insertRawRecord: bad table');
+    table = type.table;
+    add('extra', '::jsonb', json(inJson));
+  }
+  const text = `insert into tenant.${table} (${columns.join(', ')}) values (${marks.join(', ')})`;
+
+  return commitChange(db, {
+    actor: { userId: null, staffId: null, requestId: 'record.raw_insert' },
+    action: 'record.raw_insert',
+    object: { kind: 'record', id: row.id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(text, params);
+      return row;
+    },
+    audit: (r) => ({ typeId: r.typeId }),
+    events: (r) => [{ topic: 'record.raw_inserted', payload: { typeId: r.typeId, id: r.id } }],
+  });
 }

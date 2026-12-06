@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:split": "ERP_TEST_ENV=split vitest run",
     "test:contract": "ERP_CONTRACT=1 vitest run",
+    "test:contract:indexed": "SAMPLE_FORCE_INDEXED=1 ERP_CONTRACT=1 vitest run",
     "test:collect": "node tools/test/collect.mjs",
     "db:setup": "node tools/db/setup.mjs",
     "db:migrate": "tsx packages/db/src/migrate.ts",

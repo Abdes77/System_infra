@@ -43,4 +43,6 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   user_roles: (tenantId) => ({
     row: { tenant_id: tenantId, user_id: newId(), role_id: newId() },
   }),
+  records: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
+  rt_sample: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
 };

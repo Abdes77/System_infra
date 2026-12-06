@@ -4,10 +4,15 @@
 
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
+  boolean,
   check,
   customType,
+  date,
+  index,
   integer,
   jsonb,
+  numeric,
   pgSchema,
   primaryKey,
   text,
@@ -80,4 +85,60 @@ export const userRoles = tenantSchema.table(
     roleId: uuid('role_id').notNull(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.roleId] })],
+);
+
+const systemColumns = {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull(),
+  typeId: uuid('type_id').notNull(),
+  ownerId: uuid('owner_id'),
+  createdAt: at('created_at').notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+  version: integer('version').notNull().default(1),
+  deletedAt: at('deleted_at'),
+};
+
+/** Records of types with `json` storage (docs/contracts/records.md §1.1). */
+export const records = tenantSchema.table(
+  'records',
+  { ...systemColumns, data: jsonb('data').notNull().default({}) },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('records_version_min', sql`${t.version} >= 1`),
+    check('records_data_object', sql`jsonb_typeof(${t.data}) = 'object'`),
+    index('records_type_idx').on(t.tenantId, t.typeId, t.id).where(sql`${t.deletedAt} is null`),
+    index('records_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);
+
+/** The typed sample table (docs/contracts/records.md §1.2). */
+export const rtSample = tenantSchema.table(
+  'rt_sample',
+  {
+    ...systemColumns,
+    cText: text('c_text'),
+    cNumeric: numeric('c_numeric'),
+    cMoney: bigint('c_money', { mode: 'number' }),
+    cMoneyCurrency: text('c_money_currency'),
+    cDate: date('c_date'),
+    cTimestamptz: at('c_timestamptz'),
+    cBoolean: boolean('c_boolean'),
+    cJsonb: jsonb('c_jsonb'),
+    cUuid: uuid('c_uuid'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_sample_version_min', sql`${t.version} >= 1`),
+    check('rt_sample_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check('rt_sample_money_pair', sql`(${t.cMoney} is null) = (${t.cMoneyCurrency} is null)`),
+    index('rt_sample_type_idx').on(t.tenantId, t.typeId, t.id).where(sql`${t.deletedAt} is null`),
+    index('rt_sample_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+  ],
 );
