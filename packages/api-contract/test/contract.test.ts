@@ -121,9 +121,9 @@ describe('tenant contract', () => {
 });
 
 describe('feature keys', () => {
-  it('has core and builder, re-exported unchanged from @erp/config', () => {
+  it('has core, builder and the staff key admin.core, re-exported unchanged from @erp/config', () => {
     expect(FEATURES).toBe(CONFIG_FEATURES);
-    expect(FEATURES.map((f) => f.key)).toEqual(['core', 'builder']);
+    expect(FEATURES.map((f) => f.key)).toEqual(['core', 'builder', 'admin.core']);
     for (const f of FEATURES) {
       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);
       expect(f.description.length).toBeGreaterThan(0);

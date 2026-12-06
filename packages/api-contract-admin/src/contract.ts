@@ -1,0 +1,135 @@
+// The staff API (docs/ARCHITECTURE.md section 13), under `/api/rpc` of the admin app. Every
+// procedure names the feature `admin.core` and one staff permission (`adminProcedure`). Handlers
+// live in packages/server-admin; a procedure without one answers 501. No procedure returns record
+// data, except `tenants.export`.
+import { z } from 'zod';
+import { adminProcedure } from './meta.ts';
+
+const tenantId = z.object({ tenantId: z.string() });
+const opaque = z.record(z.string(), z.unknown());
+
+export const tenantSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  subdomain: z.string(),
+  status: z.enum(['active', 'closed']),
+  planKey: z.string(),
+});
+
+export const staffMeSchema = z.object({
+  staffId: z.string(),
+  roleKey: z.string(),
+  permissions: z.array(z.string()),
+});
+
+const staff = {
+  /** Who the staff session is; both roles hold its permission. */
+  me: adminProcedure('tenants.read').output(staffMeSchema),
+};
+
+const tenants = {
+  list: adminProcedure('tenants.read')
+    .input(
+      z.object({
+        search: z.string().optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+        offset: z.number().int().min(0).optional(),
+      }),
+    )
+    .output(z.object({ tenants: z.array(tenantSummarySchema), total: z.number().int() })),
+  get: adminProcedure('tenants.read').input(tenantId).output(opaque),
+  create: adminProcedure('tenants.write')
+    .input(
+      z.object({
+        name: z.string(),
+        subdomain: z.string(),
+        ownerEmail: z.string(),
+        planKey: z.string(),
+      }),
+    )
+    .output(tenantSummarySchema),
+  close: adminProcedure('tenants.write').input(tenantId).output(tenantSummarySchema),
+  export: adminProcedure('tenants.write').input(tenantId).output(opaque),
+  delete: adminProcedure('tenants.write')
+    .input(z.object({ tenantId: z.string(), confirmSubdomain: z.string() }))
+    .output(z.object({ deleted: z.boolean() })),
+};
+
+const templateRef = z.object({ templateId: z.string() });
+const templates = {
+  list: adminProcedure('templates.read').output(opaque),
+  get: adminProcedure('templates.read').input(templateRef).output(opaque),
+  create: adminProcedure('templates.write')
+    .input(z.object({ key: z.string(), name: z.string() }))
+    .output(opaque),
+  draftGet: adminProcedure('templates.read').input(templateRef).output(opaque),
+  draftApply: adminProcedure('templates.write')
+    .input(z.object({ templateId: z.string(), ops: z.array(opaque), draftRev: z.number().int() }))
+    .output(opaque),
+  publish: adminProcedure('templates.write').input(templateRef).output(opaque),
+  versions: adminProcedure('templates.read').input(templateRef).output(opaque),
+};
+
+const upgrades = {
+  plan: adminProcedure('upgrades.run')
+    .input(z.object({ tenantIds: z.array(z.string()), target: z.number().int() }))
+    .output(opaque),
+  apply: adminProcedure('upgrades.run')
+    .input(z.object({ tenantIds: z.array(z.string()), target: z.number().int() }))
+    .output(opaque),
+  rollback: adminProcedure('upgrades.run').input(tenantId).output(opaque),
+};
+
+/** The tenant `builder` procedures, for one chosen tenant with a staff actor. */
+const tenantConfig = {
+  draftGet: adminProcedure('config.edit').input(tenantId).output(opaque),
+  draftApply: adminProcedure('config.edit')
+    .input(z.object({ tenantId: z.string(), ops: z.array(opaque), draftRev: z.number().int() }))
+    .output(opaque),
+  draftDiscard: adminProcedure('config.edit').input(tenantId).output(opaque),
+  publish: adminProcedure('config.edit').input(tenantId).output(opaque),
+  versions: adminProcedure('config.edit').input(tenantId).output(opaque),
+  rollback: adminProcedure('config.edit')
+    .input(z.object({ tenantId: z.string(), version: z.number().int() }))
+    .output(opaque),
+};
+
+const overrides = {
+  get: adminProcedure('tenants.read').input(tenantId).output(opaque),
+  setPlan: adminProcedure('plans.write')
+    .input(z.object({ tenantId: z.string(), planKey: z.string() }))
+    .output(opaque),
+  setFeature: adminProcedure('plans.write')
+    .input(z.object({ tenantId: z.string(), key: z.string(), enabled: z.boolean().nullable() }))
+    .output(opaque),
+  setLimit: adminProcedure('plans.write')
+    .input(z.object({ tenantId: z.string(), key: z.string(), value: z.number().int().nullable() }))
+    .output(opaque),
+  setGrace: adminProcedure('billing.override')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        graceDays: z.number().int().min(0).optional(),
+        graceUntil: z.string().nullable().optional(),
+      }),
+    )
+    .output(opaque),
+};
+
+const support = {
+  /** Opens a tenant's workspace as one of its users; the reason goes to the audit log. */
+  start: adminProcedure('support.signin')
+    .input(z.object({ tenantId: z.string(), userId: z.string(), reason: z.string() }))
+    .output(z.object({ url: z.string() })),
+};
+
+export const adminContract = {
+  staff,
+  tenants,
+  templates,
+  upgrades,
+  tenantConfig,
+  overrides,
+  support,
+};
+export type AdminContract = typeof adminContract;

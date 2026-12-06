@@ -1,0 +1,45 @@
+// The handlers of the staff API. A later step adds its procedures to `implemented`; every
+// procedure of the contract without one answers `501` (`NOT_IMPLEMENTED`).
+import { adminContract } from '@erp/api-contract-admin';
+import { isContractProcedure } from '@orpc/contract';
+import type { Router } from '@orpc/server';
+import { type AdminContext, impl } from './base.ts';
+import { staffMe } from './staff-me.ts';
+
+type Tree = { [key: string]: Tree | unknown };
+
+/** The handlers written so far, in the shape of the contract. */
+export const implemented: Tree = {
+  staff: { me: staffMe },
+};
+
+type Implementer = {
+  handler(fn: (opts: { errors: Record<string, () => Error> }) => never): unknown;
+};
+
+function build(contract: Tree, done: Tree | undefined, path: string[]): Tree {
+  const out: Tree = {};
+  for (const [key, child] of Object.entries(contract)) {
+    const here = [...path, key];
+    const have = done?.[key];
+    if (isContractProcedure(child)) {
+      if (have) {
+        out[key] = have;
+        continue;
+      }
+      const node = here.reduce<unknown>((n, k) => (n as Record<string, unknown>)[k], impl);
+      out[key] = (node as Implementer).handler(({ errors }) => {
+        throw (errors.NOT_IMPLEMENTED as () => Error)();
+      });
+    } else {
+      out[key] = build(child as Tree, have as Tree | undefined, here);
+    }
+  }
+  return out;
+}
+
+export const procedures = build(
+  adminContract as unknown as Tree,
+  implemented,
+  [],
+) as unknown as Router<never, AdminContext>;

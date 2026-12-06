@@ -5,14 +5,20 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./config": "./src/config/index.ts"
+    "./config": "./src/config/index.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@erp/api-contract": "workspace:*",
+    "@erp/api-contract-admin": "workspace:*",
     "@erp/config": "workspace:*",
-    "@erp/db": "workspace:*"
+    "@erp/db": "workspace:*",
+    "@orpc/contract": "catalog:",
+    "@orpc/server": "catalog:",
+    "hono": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:"

@@ -1,1 +1,20 @@
+// @erp/api-contract-admin: the staff contract (docs/ARCHITECTURE.md section 13) and the staff
+// roles. Staff only: never imported by the client app.
+export { type ContractJson, contractToJson, procedurePaths } from '@erp/api-contract';
+export { permissionProblems } from './check.ts';
+export {
+  type AdminContract,
+  adminContract,
+  staffMeSchema,
+  tenantSummarySchema,
+} from './contract.ts';
 export { STAFF_ONLY_MARKER } from './marker';
+export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';
+export {
+  isStaffPermission,
+  ROLE_VOCABULARY,
+  STAFF_PERMISSIONS,
+  STAFF_ROLES,
+  type StaffPermission,
+  type StaffRoleKey,
+} from './roles.ts';

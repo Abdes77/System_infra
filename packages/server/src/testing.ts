@@ -54,7 +54,10 @@ export interface TestApp {
   as(session: { cookie: string } | null, host: string): TestClient;
 }
 
-/** The plan, created with every current feature key when it is missing. */
+/** The staff feature belongs to no plan: a tenant never has it. */
+const TENANT_FEATURES = FEATURE_KEYS.filter((key) => key !== 'admin.core');
+
+/** The plan, created with every current tenant feature key when it is missing. */
 async function ensurePlan(plan: string): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
     const [found] = await c.query('select 1 from platform.plans where key = $1', [plan]);
@@ -65,7 +68,7 @@ async function ensurePlan(plan: string): Promise<void> {
         'insert into platform.plans (key, name) values ($1, $1) on conflict do nothing',
         [plan],
       );
-      for (const key of FEATURE_KEYS) {
+      for (const key of TENANT_FEATURES) {
         await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
           key,
         ]);

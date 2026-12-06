@@ -19,6 +19,10 @@ export const FEATURES = [
     key: 'builder',
     description: 'Changing the configuration in the workspace: drafts, publishing, rollback',
   },
+  {
+    key: 'admin.core',
+    description: 'The staff API of the admin app: tenants, templates, upgrades, overrides, support',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

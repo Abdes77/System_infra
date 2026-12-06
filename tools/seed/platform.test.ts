@@ -1,6 +1,7 @@
 // pnpm seed:platform: FEATURES in platform.features and the plan `standard` with core and builder,
-// the same after a second run.
+// and the staff roles owner and support, the same after a second run.
 import { describe, expect, it } from 'vitest';
+import { STAFF_ROLES } from '../../packages/api-contract-admin/src/roles.ts';
 import { FEATURES } from '../../packages/config/src/features.ts';
 import { loadDbEnv } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
@@ -31,6 +32,12 @@ describe('seed:platform', () => {
         [STANDARD_PLAN.key],
       );
       expect(planFeatures.map((r) => r.feature_key)).toEqual(['builder', 'core']);
+      const roles = await sql.unsafe('select key, permissions from staff.roles order by key');
+      expect(roles.map((r) => ({ key: r.key, permissions: [...r.permissions].sort() }))).toEqual(
+        Object.entries(STAFF_ROLES)
+          .map(([key, permissions]) => ({ key, permissions: [...permissions].sort() }))
+          .sort((a, b) => (a.key < b.key ? -1 : 1)),
+      );
     } finally {
       await sql.end({ timeout: 5 });
     }
