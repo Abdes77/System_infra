@@ -1,0 +1,118 @@
+// The daily usage sweep (docs/ARCHITECTURE.md section 12): once a UTC day, every tenant's seats
+// and record count are written to `usage_daily` as the metrics `seats` and `records`. It only
+// counts and returns no record data. A tenant swept today is remembered with a job cursor per
+// tenant, so a second sweep the same day, or a call that continues after a cut-short one, never
+// repeats work; the values are written with `set`, so a repeat could not add up either.
+import { ConfigConflictError, effectiveConfig } from '@erp/config';
+import { loadConfigInput, toSchemaView } from '@erp/config/server';
+import { getTenantDb, platformApi } from '@erp/db';
+import { createRecordStore, type SchemaView } from '@erp/records';
+import { systemPolicy } from '@erp/records/system';
+import { countSeats } from './auth/members.ts';
+import type { Budget, CronJob } from './cron.ts';
+
+export const USAGE_SWEEP_CURSOR = 'usage.sweep';
+const PAGE = 100;
+
+export interface UsageSweepOptions {
+  /** The clock; default the real time. The day is the UTC day of this instant. */
+  now?: () => Date;
+  /** The record types of a tenant; default the published configuration (none when it has none). */
+  schemaOf?: (tenantId: string) => Promise<SchemaView>;
+  /** The seats of a tenant; default `countSeats`. */
+  seatsOf?: (tenantId: string) => Promise<number>;
+}
+
+export interface UsageSweepResult {
+  /** The tenants written in this call. */
+  swept: number;
+  /** True when every active tenant has been swept today. */
+  done: boolean;
+}
+
+const cursorName = (tenantId: string): string => `${USAGE_SWEEP_CURSOR}:${tenantId}`;
+
+async function defaultSchemaOf(tenantId: string): Promise<SchemaView> {
+  try {
+    return toSchemaView(effectiveConfig(await loadConfigInput(tenantId)));
+  } catch (error) {
+    if (error instanceof ConfigConflictError && error.reason === 'not_provisioned') {
+      return { types: [] };
+    }
+    throw error;
+  }
+}
+
+/** The number of live records of the tenant, over all its record types. */
+async function countRecords(tenantId: string, schema: SchemaView): Promise<number> {
+  const store = createRecordStore({
+    db: getTenantDb(tenantId),
+    schema,
+    policy: systemPolicy(),
+    actor: { userId: null, staffId: null, requestId: 'usage-sweep' },
+  });
+  let total = 0;
+  for (const type of schema.types) {
+    const result = await store.totals({ typeId: type.id, measures: [{ fn: 'count' }] });
+    const value = result.groups[0]?.values[0];
+    if (typeof value === 'number') total += value;
+  }
+  return total;
+}
+
+/** Writes the two metrics of one tenant for today unless that was done; true when it wrote. */
+export async function sweepTenantUsage(
+  tenantId: string,
+  options: UsageSweepOptions = {},
+): Promise<boolean> {
+  const at = (options.now ?? (() => new Date()))();
+  const day = at.toISOString().slice(0, 10);
+  const api = platformApi();
+  const name = cursorName(tenantId);
+  if ((await api.job_cursor_get(name)) === day) return false;
+  const seats = await (options.seatsOf ?? ((id) => countSeats(id)))(tenantId);
+  const records = await countRecords(
+    tenantId,
+    await (options.schemaOf ?? defaultSchemaOf)(tenantId),
+  );
+  await api.usage_add([
+    { tenantId, day, metric: 'seats', value: seats, set: true },
+    { tenantId, day, metric: 'records', value: records, set: true },
+  ]);
+  await api.job_cursor_set(name, day);
+  return true;
+}
+
+/**
+ * Sweeps the active tenants not yet swept today, in id order, and stops when the budget is used
+ * up (after at least one tenant, so a tiny budget still progresses). The next call continues
+ * with the tenants still missing. `only` limits the walk to some tenants (tests).
+ */
+export async function sweepUsage(
+  budget: Budget,
+  options: UsageSweepOptions & { only?: ReadonlySet<string> } = {},
+): Promise<UsageSweepResult> {
+  const api = platformApi();
+  let after: string | null = null;
+  let swept = 0;
+  for (;;) {
+    const ids = await api.sweep_tenants(after, PAGE);
+    if (ids.length === 0) return { swept, done: true };
+    for (const id of ids) {
+      after = id;
+      if (options.only && !options.only.has(id)) continue;
+      if (swept > 0 && budget.expired()) return { swept, done: false };
+      if (await sweepTenantUsage(id, options)) swept++;
+    }
+  }
+}
+
+/** The job of the scheduled route: the route walks the tenants, the job sweeps one of them. */
+export function usageSweepJob(options: UsageSweepOptions = {}): CronJob {
+  return {
+    name: 'usage-sweep',
+    async run(tenantId) {
+      await sweepTenantUsage(tenantId, options);
+    },
+  };
+}
