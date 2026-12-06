@@ -36,6 +36,8 @@ export function hostStage(): MiddlewareHandler<AppEnv> {
     const hostname = hostnameOf(c.req.raw);
     const previewTenant = previewTenantOf(c.req.raw);
     const ref = await resolveTenant(hostname, previewTenant ? { previewTenant } : undefined);
+    // A preview tenant that is honoured replaced the hostname (tenancy.md §4.2).
+    const honoured = previewTenant !== undefined && previewAllowed();
     let host: HostInfo;
     if (ref) {
       // A closed tenant is not found, on every route.
@@ -43,7 +45,7 @@ export function hostStage(): MiddlewareHandler<AppEnv> {
       const tenant: TenantInfo = {
         id: ref.tenantId,
         name: ref.name,
-        subdomain: subdomainOf(hostname),
+        subdomain: honoured ? (previewTenant as string).toLowerCase() : subdomainOf(hostname),
         host: hostname,
         databaseId: ref.databaseId,
         region: ref.region,
@@ -53,7 +55,6 @@ export function hostStage(): MiddlewareHandler<AppEnv> {
     } else {
       // `app.<domain>` has no tenant. A preview tenant that was honoured replaced the hostname,
       // so it never falls back to the app host.
-      const honoured = previewTenant !== undefined && previewAllowed();
       const domain = appDomain();
       if (!honoured && domain !== '' && hostname === `app.${domain}`) {
         host = { hostname, scope: 'app', tenant: null };

@@ -73,6 +73,28 @@ describe('host (item 3)', () => {
     expect(byHeader.status).toBe(200);
   });
 
+  it('a preview tenant carries its own subdomain, not the label of the app host', async () => {
+    vi.stubEnv('APP_ENV', 'preview');
+    const seen: RequestContext[] = [];
+    const router = {
+      ...procedures,
+      branding: {
+        get: impl.branding.get.handler(({ context }) => {
+          seen.push(context);
+          return { name: 'x', logoUrl: null };
+        }),
+      },
+    };
+    const { tenant } = await oneTenant();
+    const app = testApp({ router: router as never });
+    const res = await app.fetch(
+      rpc(APP_HOST, 'branding/get', {}, `?__tenant=${tenant.subdomain.toUpperCase()}`),
+    );
+    expect(res.status).toBe(200);
+    expect(seen[0]?.tenant?.id).toBe(tenant.tenantId);
+    expect(seen[0]?.tenant?.subdomain).toBe(tenant.subdomain);
+  });
+
   it('the preview tenant parameter is ignored when APP_ENV is production', async () => {
     const { tenant } = await oneTenant();
     const app = testApp();
@@ -249,6 +271,23 @@ describe('session and membership (item 5)', () => {
     expect(me.locked).toBe(false);
     expect(me.billingAlert).toBeNull();
     expect(me.support).toBeNull();
+  });
+
+  it('me.get answers with the signed-in member, not another member of the tenant', async () => {
+    const owner = email('owner');
+    const second = email('second');
+    const tenant = await seedTenant({
+      subdomain: unique('t'),
+      plan: 'standard',
+      users: [owner, second],
+    });
+    const session = await signInAs(second, tenant.host);
+    const res = await testApp().as(session, tenant.host).call('me.get');
+    expect(res.status).toBe(200);
+    expect((res.data as { user: { id: string; email: string } }).user).toMatchObject({
+      id: tenant.users[second],
+      email: second,
+    });
   });
 
   it('branding.get answers without a session', async () => {
