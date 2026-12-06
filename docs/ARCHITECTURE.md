@@ -324,23 +324,33 @@ Pinned by `docs/contracts/records.md`.
 
 - A record type has `storage: 'json' | 'table'`. `json` rows live in `tenant.records` with
   custom values in `data`, keyed by field id. `table` rows live in a typed table created by a
-  migration (today only `tenant.rt_sample`); each field names its `column`.
-- `fieldSql(type, field)` in `packages/records/src/sql/field-sql.ts` is the only place that
-  turns a field into SQL for filters, sorting, totals and permission conditions.
-- Expressions are JSON, `{ v: 1, root: Node }`. `@erp/records/expr` holds the schema and
-  `evaluate(expr, record, scope)` for the browser; `compileExpr(expr, resolve, scope)` in
-  `packages/records/src/sql/compile.ts` returns parameterized SQL. Both run the cases in
+  migration (today only `tenant.rt_sample`); a field that names a `column` is stored there,
+  any other field in `extra` as `json` stores it in `data`.
+- `fieldSql(type, ref)` in `packages/records/src/sql/field-sql.ts` is the only place that
+  turns a field into SQL for filters, sorting, totals, labels and permission conditions. Only a
+  field id that is a UUID and a column or table name matching `^[a-z][a-z0-9_]{0,62}$` enter
+  SQL text; every value is a parameter.
+- Expressions are JSON, `{ v: 1, root: Node }`. `@erp/records/expr` holds the schema,
+  `parseExpr` and `evaluate(expr, record, scope)` for the browser;
+  `compileExpr(expr, resolve, scope, { firstParam? })` in `packages/records/src/sql/compile.ts`
+  returns parameterized SQL over the row alias `r`. Both run the cases in
   `packages/records/test/contract/expr-cases.json`.
 - `@erp/records/model` holds field types, `SchemaView` (the record types and fields a store
-  works with), value validation, and the `AccessPolicy` types of §7.
+  works with), value validation (`normalizeValue`, `validateValues`), schema checks
+  (`schemaIssues`, `schemaChangeIssues`) and the `AccessPolicy` types of §7. Types and
+  constants of the whole package are in `packages/records/src/contract.ts`.
+- Entry points: `@erp/records` (the store, server only), `/expr` and `/model` (browser-safe),
+  `/system` (`systemPolicy()`, §7) and `/testing` (`sampleSchema()`, `insertRawRecord()`, for
+  tests and tools only).
 
 ```ts
 // @erp/records
-createRecordStore(deps: { db: TenantDb; schema: SchemaView; policy: AccessPolicy; actor: Actor }): RecordStore
+createRecordStore(deps: { db: TenantDb; schema: SchemaView; policy: AccessPolicy; actor: Actor; now?: () => Date }): RecordStore
 interface RecordStore {
-  list(q: { typeId; filter?: Expr; sort?: Sort[]; cursor?: string; limit?: number }): Promise<{ rows: RecordRow[]; nextCursor: string | null }>
+  list(q: { typeId; filter?: Expr; sort?: Sort[]; cursor?: string; limit?: number; scope?: QueryScope }): Promise<{ rows: RecordRow[]; nextCursor: string | null }>
   get(typeId, id): Promise<RecordRow | null>
-  totals(q: { typeId; filter?: Expr; groupBy?: GroupBy; measures: Measure[] }): Promise<TotalsResult>
+  getMany(typeId, ids: string[]): Promise<RecordRow[]>       // the re-check of §7
+  totals(q: { typeId; filter?: Expr; groupBy?: GroupBy; measures: Measure[]; scope?: QueryScope }): Promise<TotalsResult>
   labels(typeId, ids: string[]): Promise<Record<string, string>>
   create(typeId, input: { id?: string; values }): Promise<RecordRow>
   update(typeId, id, input: { expectedVersion: number; values }): Promise<RecordRow>
@@ -348,8 +358,27 @@ interface RecordStore {
 }
 ```
 
-Errors are `ForbiddenError`, `NotFoundError`, `ValidationError`, `ConflictError` (carries the
-current row as the caller may see it). Paging is keyset on the sort keys plus `id`.
+Errors are `ForbiddenError` and `ValidationError` of `@erp/db` (re-exported by
+`@erp/records`), and `NotFoundError` and `ConflictError` (carries the current row as the
+caller may see it) of `contract.ts`. Paging is keyset on the sort keys plus `id`; a cursor is
+`base64url` JSON with a fingerprint of type, filter and sort (`store/cursor.ts`).
+
+Inside the store (`packages/records/src/store/`):
+
+- Every read is one statement inside `db.read` (`get.ts`, `list.ts`, `totals.ts`,
+  `labels.ts`). Each read transaction first sets planner settings local to it: `jit` off, and
+  for `totals` also `enable_sort` off so a grouped total over a whole type groups by hashing
+  (K3, `docs/KPI_LOG.md`). `list` chooses the ids of the page in an inner query (filter, read
+  condition, keyset position, order, limit) and builds the row columns only for those ids.
+  The read condition is written after the query's own filter, which usually admits fewer rows.
+  `totals` reads the rows once: one statement aggregates by key and by the currency of every
+  money measure and derives groups and money totals from that.
+- Every write is one `commitChange` (`write.ts`): `authorize` (for `update` and `remove` the
+  row is found as `get` would find it and locked `for update`), `validate`, `apply` (the
+  writing statement carries the version check), `audit`, `events`.
+- `FieldDef.indexed` changes nothing yet: no index table exists and no frozen K3 field is
+  `indexed`. The `indexed` run of the frozen suites (`pnpm test:contract:indexed`) therefore
+  exercises the same SQL.
 
 ## 7. Permissions
 
@@ -358,22 +387,41 @@ Pinned by `docs/contracts/permissions.md`.
 - A role (a configuration object, §8) holds `grants` (`customize`, `manageMembers`) and
   `rules`: per record type, `read`, `create`, `update`, `delete` as `{ allow, when?: Expr }`,
   and per field `hidden` or `readonly`.
-- `buildAccessPolicy(roles, user)` in `@erp/permissions` is pure and returns the
-  `AccessPolicy` the store requires. Several roles combine by union: an action is allowed if
-  any role allows it, conditions are OR-ed, a field is hidden only if every role that grants
-  read hides it.
-- Enforcement is inside the record store and nowhere else. The store adds the read condition
-  to every query, removes hidden fields from rows, refuses a filter, sort, group or measure on
-  a hidden field with the same error as an unknown field, resolves relation labels through
-  the target type's policy, leaves hidden and read-only fields untouched on save, and builds
-  conflict replies from the filtered row.
+- `buildAccessPolicy(roles, user: { id: string | null })` in `@erp/permissions`
+  (`packages/permissions/src/policy.ts`) is pure, browser-safe and returns the `AccessPolicy`
+  the store requires; `user.id` null allows nothing. Several roles combine by union: an action
+  is allowed if any role allows it, conditions are OR-ed in role-id order, a field is hidden
+  only if every role that grants read hides it, read-only only if every role that grants
+  create or update locks it. A condition `parseExpr` refuses never allows. Conditions keep the
+  variable `user.id`; the store resolves it from `actor.userId`. `grantsOf(roles)` gives the
+  two grants.
+- Enforcement is inside the record store and nowhere else, in three files of
+  `packages/records/src/store/`. `readAccess` / `readAccessOrNull` (`get.ts`) is the one place a
+  policy meets a read: every query asks it once, before anything of the query is validated, for
+  the field resolver (a hidden field resolves like an unknown one), the read condition and the
+  visible values. `writeAccessOrNull` (`access.ts`) gives a write its permission, condition and
+  locked fields. `compileCondition` (`condition.ts`) compiles every rule condition through
+  `compileExpr` and `fieldSql` with the scope `{ user.id, now }` only, so a condition means the
+  same on a read and on a write.
+- Reads: the read condition is part of the SQL `WHERE` of every query, never a filter over
+  fetched rows; hidden fields are removed from every row that leaves the store; `labels`
+  resolves through the policy of the target type. Writes: submitted values of hidden and
+  read-only fields are dropped before validation; write conditions are tested in SQL on the
+  row inside the write's own transaction (the stored row, and for `create` and `update` the
+  new row after the writing statement, which a false check rolls back); conflict replies carry
+  the row as `get` returns it.
 - `store.getMany(typeId, ids)` returns only the visible rows without hidden fields. It is the
   re-check that any copy of record data (search index, totals, a sync feed) must pass.
-- `systemPolicy()` (import `@erp/records/system`) allows everything. Only provisioning,
-  template upgrade, export and the performance harness may import it; a check lists them.
-- Role assignments: `tenant.user_roles`, read through `@erp/permissions/server` with a 30 s
-  cache. A role change therefore reaches a signed-in user within 60 s. `me.get` returns a
-  `permissionsVersion` hash; when it changes the client clears its data cache.
+- `systemPolicy()` (import `@erp/records/system`) allows everything. Only provisioning, the
+  usage sweep, template upgrade, export, the performance harness and the seed may import it;
+  `packages/permissions/test/contract/system-importers.allow.json` lists them and
+  `system-importers.test.ts` fails for any other importer.
+- Role assignments: `tenant.user_roles`, read and written through `@erp/permissions/server`
+  (`getUserRoleIds`, `setUserRoles` as one `commitChange`, `createRoleCache` with a 30 s TTL
+  and at most 10 000 entries; its types are in `src/server/contract.ts`, the only part of the
+  package that imports `@erp/db`). `setUserRoles` clears no cache; a role change therefore
+  reaches every answer within 30 s and a signed-in user's screen within 60 s. `me.get` returns
+  a `permissionsVersion` hash; when it changes the client clears its data cache.
 
 ## 8. Configuration
 

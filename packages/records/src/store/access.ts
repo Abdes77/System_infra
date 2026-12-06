@@ -5,24 +5,12 @@
 // tested on the row inside the write's own transaction, so they mean exactly what they mean on a
 // read (§3.2) and a refusal leaves nothing behind (R33).
 import type { TenantWriteTx } from '@erp/db';
-import {
-  type AccessRule,
-  ExprError,
-  type RecordTypeDef,
-  type Scope,
-  type TypePolicy,
-  type Values,
-} from '../contract.ts';
-import { parseExpr } from '../expr/schema.ts';
-import { compileExpr } from '../sql/compile.ts';
-import { fieldSql } from '../sql/field-sql.ts';
+import type { AccessRule, RecordTypeDef, TypePolicy, Values } from '../contract.ts';
+import { compileCondition, type RowCondition } from './condition.ts';
 import type { StoreContext } from './get.ts';
 import { tableOf } from './get.ts';
 
 export type WriteAction = 'create' | 'update' | 'delete';
-
-/** A compiled condition: its SQL over the row alias `r`, its parameters pushed onto `params`. */
-export type RowCondition = (params: unknown[]) => string;
 
 /**
  * What the policy allows for one write action on one type. `null` when the action is not allowed
@@ -61,32 +49,6 @@ function hiddenOf(rule: TypePolicy | undefined, type: RecordTypeDef): Set<string
 export function visibleValues(ctx: StoreContext, type: RecordTypeDef): (values: Values) => Values {
   const hidden = hiddenOf(ruleOf(ctx, type), type);
   return (values) => Object.fromEntries(Object.entries(values).filter(([id]) => !hidden.has(id)));
-}
-
-/**
- * The condition `when` compiled for rows of `type`, with the scope of §1.5; null when it does not
- * compile (an `ExprError`, for example a field the type no longer has).
- */
-function compileCondition(
-  ctx: StoreContext,
-  type: RecordTypeDef,
-  when: unknown,
-): RowCondition | null {
-  const compile = (firstParam: number) => {
-    const scope: Scope = { user: { id: ctx.actor.userId }, now: ctx.now().toISOString() };
-    return compileExpr(parseExpr(when), (ref) => fieldSql(type, ref), scope, { firstParam });
-  };
-  try {
-    compile(1);
-  } catch (e) {
-    if (e instanceof ExprError) return null;
-    throw e;
-  }
-  return (params) => {
-    const compiled = compile(params.length + 1);
-    params.push(...compiled.params);
-    return `(${compiled.sql})`;
-  };
 }
 
 /** The write access of the store's policy to `type` for `action`; null when it is not allowed. */

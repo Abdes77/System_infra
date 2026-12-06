@@ -184,3 +184,13 @@ In `packages/records/test/contract/`. The tests are listed in `tools/contract-pe
 | `expr-browser.test.ts` | §4 through `parseExpr` and `evaluate`, with both sample types (R37) | S016 |
 | `expr-sql.test.ts` | §4 through `compileExpr` on both storage settings, §5 (R36, R37) | S016 |
 | `store-cases.json` | §6.2, §6.3, §6.7: rows, queries, expected ids in order or expected totals (R8, R36) | data; run by the store tests of S103, built by S017 and S018 |
+
+## Deviations
+
+Appended by S027 (the integration of records and permissions). The clauses above are unchanged; these are the places where the code, as built and reviewed, reads them in a particular way.
+
+- **§3.2 `invalid_target`.** A `reference` field without `targetTypeId` is not reported; only a `targetTypeId` that names no type of the schema, or a target on a field of another type, is `invalid_target`. The clause does not say whether a missing target is an issue (S015).
+- **§4.1, §4.6 `too_complex`.** Depth and node count are checked by a walk over the `and`, `or` and `not` nodes before the shape is checked, so a document that is too deep or too large and also malformed further down is `too_complex`, not `invalid_shape`. `compileExpr` and `evaluate` call `parseExpr` again on the expression they get, as a guard against hand-built input (S016).
+- **§2.5, §6.7 `groupBy`.** `groupBy` on the system field `id` is `not_groupable` although `id` behaves as a `reference`, which §2.1 calls groupable; §2.5 names `id` as not groupable and the frozen tests require it. A `period` that is not one of the five periods is `not_groupable` (S018).
+- **§2.4 `indexed`.** `indexed` has no effect yet: no index table and no index per field exists, so the `indexed` runs of the frozen suites execute the same SQL as the plain runs (S026, S027).
+- **§6.1 reads.** Each read transaction of the store first sets planner settings local to that transaction (`jit` off; for `totals` also `enable_sort` off). They change plans, never results, and no server setting (S026).

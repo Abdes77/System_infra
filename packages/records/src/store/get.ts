@@ -10,7 +10,6 @@ import {
 } from '@erp/db';
 import {
   type AccessPolicy,
-  ExprError,
   FIELD_TYPES,
   type FieldResolver,
   type FieldSql,
@@ -19,12 +18,10 @@ import {
   type RecordRow,
   type RecordTypeDef,
   type SchemaView,
-  type Scope,
   type Values,
 } from '../contract.ts';
-import { parseExpr } from '../expr/schema.ts';
-import { compileExpr } from '../sql/compile.ts';
 import { fieldSql } from '../sql/field-sql.ts';
+import { compileCondition, type RowCondition } from './condition.ts';
 
 /** What every query of one store works with. */
 export interface StoreContext {
@@ -181,7 +178,7 @@ export interface ReadAccess {
  */
 export function readAccessOrNull(ctx: StoreContext, type: RecordTypeDef): ReadAccess | null {
   const rule = ctx.policy.types[type.id] ?? ctx.policy.all;
-  if (!rule || rule.read?.allow !== true) return null;
+  if (rule?.read?.allow !== true) return null;
   const fieldIds = new Set(type.fields.map((f) => f.id));
   const hidden = new Set(
     (Array.isArray(rule.hidden) ? rule.hidden : []).filter((id) => fieldIds.has(id)),
@@ -193,31 +190,16 @@ export function readAccessOrNull(ctx: StoreContext, type: RecordTypeDef): ReadAc
 
   // The read condition is over all fields of the type, hidden ones included, with the scope of
   // §1.5 only: the variables of a query never reach it (§3.3).
-  let condition: ((params: unknown[]) => string[]) | null = null;
+  let condition: RowCondition | null = null;
   if (rule.read.when !== undefined) {
-    const when = rule.read.when;
-    const compile = (firstParam: number) => {
-      const scope: Scope = { user: { id: ctx.actor.userId }, now: ctx.now().toISOString() };
-      return compileExpr(parseExpr(when), (ref) => fieldSql(type, ref), scope, { firstParam });
-    };
-    try {
-      compile(1);
-    } catch (e) {
-      // A condition that does not compile never allows (§1.6, §2.6).
-      if (e instanceof ExprError) return null;
-      throw e;
-    }
-    condition = (params) => {
-      const compiled = compile(params.length + 1);
-      params.push(...compiled.params);
-      return [`(${compiled.sql})`];
-    };
+    condition = compileCondition(ctx, type, rule.read.when);
+    if (condition === null) return null;
   }
 
   const shown = new Set([...fieldIds].filter((id) => !hidden.has(id)));
   return {
     resolve: (ref) => fieldSql(visible, ref),
-    conditions: (params) => (condition ? condition(params) : []),
+    conditions: (params) => (condition ? [condition(params)] : []),
     values: (values) => Object.fromEntries(Object.entries(values).filter(([id]) => shown.has(id))),
   };
 }

@@ -190,7 +190,12 @@ export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsR
   const params: unknown[] = [type.id];
   const key = q.groupBy === undefined ? null : checkGroupBy(access, q.groupBy, params);
 
-  const where = ['r.type_id = $1::uuid', 'r.deleted_at is null', ...access.conditions(params)];
+  const where = ['r.type_id = $1::uuid', 'r.deleted_at is null'];
+  // The read condition is in every query (permissions.md §3.2) but is written last: PostgreSQL
+  // tests the conditions of a scan in the order written when they cost the same, and the read
+  // condition usually admits most rows while the query's own filter admits few, so testing the
+  // filter first skips the condition on most rows (K3, docs/KPI_LOG.md). The rows are the same.
+  const readCondition = access.conditions(params);
   if (q.filter !== undefined) {
     try {
       const compiled = compileExpr(parseExpr(q.filter), access.resolve, scopeOf(ctx, q), {
@@ -205,6 +210,7 @@ export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsR
       throw e;
     }
   }
+  where.push(...readCondition);
 
   // The base query: one row per record with the key and the measured values as columns.
   const columns = [`${key ? key.sql : 'null::text'} as k`];

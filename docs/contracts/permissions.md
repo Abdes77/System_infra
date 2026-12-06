@@ -89,3 +89,11 @@ In `packages/permissions/test/contract/`. The tests are listed in `tools/contrac
 | `matrix-oracle.ts`, `matrix.test.ts` | §8: §2 to §4 together (R9, R10, K2) | S023 |
 | `system-importers.allow.json`, `system-importers.test.ts` | §6 | S023 |
 | `role-cache.test.ts` | §7 (R11, R33) | S024 |
+
+## Deviations
+
+Appended by S027 (the integration of records and permissions). The clauses above are unchanged; these are the places where the code, as built and reviewed, reads them in a particular way.
+
+- **§3.1, §5.1 order for `labels` and `getMany`.** For a type the caller may not read, `labels` returns `{}` and `getMany` returns `[]` before `ids` is validated, so an over-long or non-array `ids` is not refused then. This is the "before anything of the query is validated" order §3.1 gives `list`, `get` and `totals` (S022).
+- **§4.2, §4.3 the new row.** Write conditions are compiled with `compileExpr` and `fieldSql` and tested in SQL on the row inside the write's own transaction. The new-row check of `create` runs after the insert and that of `update` after the writing statement, which a false check rolls back. On `update` the new row therefore also carries the new system values: `version` + 1, `updatedAt` and `updatedBy` of this write. A condition on those system fields sees them as written, not as they were before the patch (S023).
+- **§4.3 locking.** `update` and `remove` find the stored row through the read rule and lock it (`for update`) in the same statement, before the action's rule is checked; the writing statement still carries the version check, so the audit's old values are exact under concurrency (S019, S023).

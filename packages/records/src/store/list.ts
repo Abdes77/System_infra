@@ -191,7 +191,12 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
   const limit = limitOf(q.limit);
 
   const params: unknown[] = [type.id];
-  const where = ['r.type_id = $1::uuid', 'r.deleted_at is null', ...access.conditions(params)];
+  const where = ['r.type_id = $1::uuid', 'r.deleted_at is null'];
+  // The read condition is in every query (permissions.md §3.2) but is written last: PostgreSQL
+  // tests the conditions of a scan in the order written when they cost the same, and the read
+  // condition usually admits most rows while the query's own filter admits few, so testing the
+  // filter first skips the condition on most rows (K3, docs/KPI_LOG.md). The rows are the same.
+  const readCondition = access.conditions(params);
 
   let filter: Expr | null = null;
   if (q.filter !== undefined) {
@@ -224,12 +229,20 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     }
     where.push(afterSql(atoms, values, at.id, params));
   }
+  where.push(...readCondition);
 
   const order = [...atoms.map((a) => `${a.sql} ${a.dir} nulls last`), 'r.id asc'].join(', ');
   params.push(limit + 1);
+  // The page is chosen by ids first and its rows are built after: the sort then carries only
+  // the id and its keys, and the row columns (times as text, typed columns as JSON) are
+  // computed for the rows of the page, not for every row that passes the filter (K3,
+  // docs/KPI_LOG.md). The outer order is the same order over the same rows.
   const text =
-    `select ${rowColumns(type)} from ${tableOf(type)} r where ${where.join(' and ')} ` +
-    `order by ${order} limit $${params.length}`;
+    `select ${rowColumns(type)} from ${tableOf(type)} r ` +
+    `where r.type_id = $1::uuid and r.id in (` +
+    `select r.id from ${tableOf(type)} r where ${where.join(' and ')} ` +
+    `order by ${order} limit $${params.length}) ` +
+    `order by ${order}`;
   const raw = await selectRows(ctx, text, params);
 
   const rows = raw.slice(0, limit).map((r) => toRow(type, r, access));
