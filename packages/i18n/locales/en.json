@@ -40,7 +40,24 @@
   },
   "records": {
     "empty": "No records yet",
-    "newRecord": "New record"
+    "newRecord": "New record",
+    "field": {
+      "empty": "—",
+      "yes": "Yes",
+      "no": "No",
+      "noChoice": "None",
+      "search": "Search…",
+      "clear": "Clear",
+      "loading": "Loading…",
+      "noMatches": "No matches"
+    },
+    "issue": {
+      "invalid_type": "This value has the wrong kind.",
+      "invalid_format": "This value is not in the right format.",
+      "too_long": "This value is too long.",
+      "out_of_range": "This value is out of range.",
+      "unknown_option": "Choose one of the listed options."
+    }
   },
   "builder": {
     "publish": "Publish",

@@ -8,6 +8,7 @@ export {
   type PlaceholderReason,
 } from './Boundary.tsx';
 export * from './contract.ts';
+export * from './fields/index.ts';
 export * from './hooks.ts';
 export * from './registry.ts';
 export { registerStandardBlocks } from './standard.ts';

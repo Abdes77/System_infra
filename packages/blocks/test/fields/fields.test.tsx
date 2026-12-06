@@ -1,0 +1,251 @@
+import type { FieldValue as Stored } from '@erp/records/model';
+import { act } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { WidgetField } from '../../src';
+import { type BlockRuntime, BlockRuntimeContext, FieldInput, FieldValue } from '../../src';
+import { fakeRuntime, type Mounted, mount } from '../contract/helpers';
+
+const TARGET = '11111111-1111-4111-8111-111111111111';
+const LABEL_FIELD = '22222222-2222-4222-8222-222222222222';
+const ROW = '33333333-3333-4333-8333-333333333333';
+const f = (type: WidgetField['type'], extra: Partial<WidgetField> = {}): WidgetField => ({
+  id: '44444444-4444-4444-8444-444444444444',
+  key: 'f',
+  type,
+  ...extra,
+});
+const options = [
+  { id: 'a', label: { en: 'Alpha' } },
+  { id: 'b', label: { en: 'Beta' } },
+];
+
+const queries: unknown[] = [];
+function runtime(): BlockRuntime {
+  return {
+    ...fakeRuntime([]),
+    useRecords: (q) => {
+      queries.push(q);
+      return {
+        status: 'success',
+        rows: [{ id: ROW, typeId: TARGET } as never],
+        error: null,
+        hasMore: false,
+        loadMore() {},
+        refetch() {},
+      };
+    },
+    useLabels: (_t, ids) => ({
+      status: 'success',
+      labels: Object.fromEntries(ids.map((i) => [i, i === ROW ? 'Acme Ltd' : i])),
+    }),
+    usePageScope: () => ({
+      pageId: 'p',
+      scope: { user: { id: null }, now: '2026-01-01T00:00:00.000Z' },
+      recordTypes: [{ id: TARGET, labelFieldId: LABEL_FIELD } as never],
+      setVariable() {},
+    }),
+  };
+}
+
+let m: Mounted | undefined;
+afterEach(() => {
+  m?.unmount();
+  m = undefined;
+});
+async function show(node: React.ReactNode) {
+  m = mount();
+  await m.render(
+    <BlockRuntimeContext.Provider value={runtime()}>{node}</BlockRuntimeContext.Provider>,
+  );
+  return m.host;
+}
+function type(el: Element, value: string) {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
+  const set = Object.getOwnPropertyDescriptor(proto.prototype, 'value')?.set;
+  act(() => {
+    set?.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+async function edit(field: WidgetField, value: Stored | null, currency?: string) {
+  const onChange = vi.fn();
+  const host = await show(
+    <FieldInput field={field} value={value} onChange={onChange} currency={currency} />,
+  );
+  return { host, onChange };
+}
+const text = (h: HTMLElement) => h.textContent;
+
+describe('FieldValue: display of a stored value', () => {
+  const cases: [WidgetField, Stored | null, string][] = [
+    [f('text'), 'hello', 'hello'],
+    [f('longText'), 'a\nb', 'a\nb'],
+    [f('number'), 1234.5, '1,234.5'],
+    [f('money'), { amount: 1234, currency: 'EUR' }, '€12.34'],
+    [f('date'), '2026-03-05', 'Mar 5, 2026'],
+    [f('boolean'), true, 'Yes'],
+    [f('boolean'), false, 'No'],
+    [f('choice', { options }), 'b', 'Beta'],
+    [f('multiChoice', { options }), ['a', 'b'], 'AlphaBeta'],
+    [f('reference', { targetTypeId: TARGET }), ROW, 'Acme Ltd'],
+    [f('user'), TARGET, TARGET],
+    [f('email'), 'a@b.co', 'a@b.co'],
+    [f('phone'), '+4912345', '+4912345'],
+    [f('url'), 'https://x.test/p', 'https://x.test/p'],
+    [f('text'), null, '—'],
+  ];
+  it.each(cases)('%j shows %j as %s', async (field, value, shown) => {
+    const host = await show(<FieldValue field={field} value={value} />);
+    expect(text(host)).toBe(shown);
+  });
+  it('shows a date-time in the browser zone', async () => {
+    const iso = '2026-03-05T10:30:00.000Z';
+    const host = await show(<FieldValue field={f('dateTime')} value={iso} />);
+    const want = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(
+      new Date(iso),
+    );
+    expect(text(host)).toBe(want);
+  });
+  it('links email, phone and url', async () => {
+    const host = await show(
+      <>
+        <FieldValue field={f('email')} value="a@b.co" />
+        <FieldValue field={f('phone')} value="+49" />
+        <FieldValue field={f('url')} value="https://x.test" />
+      </>,
+    );
+    expect([...host.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+      'mailto:a@b.co',
+      'tel:+49',
+      'https://x.test',
+    ]);
+  });
+});
+
+describe('FieldInput: the stored value an edit produces', () => {
+  it.each([
+    ['text', '  hi ', 'hi'],
+    ['email', 'A@B.co', 'a@b.co'],
+    ['phone', '+4912', '+4912'],
+    ['url', 'https://x.test', 'https://x.test'],
+    ['number', '12.5', 12.5],
+    ['date', '2026-03-05', '2026-03-05'],
+  ] as const)('%s', async (type_, typed, stored) => {
+    const { host, onChange } = await edit(f(type_), null);
+    type(host.querySelector('input') as Element, typed);
+    expect(onChange).toHaveBeenLastCalledWith(stored);
+  });
+  it('long text', async () => {
+    const { host, onChange } = await edit(f('longText'), null);
+    type(host.querySelector('textarea') as Element, 'a\nb');
+    expect(onChange).toHaveBeenLastCalledWith('a\nb');
+  });
+  it('money 12.34 becomes 1234 with the currency', async () => {
+    const { host, onChange } = await edit(f('money'), null, 'EUR');
+    type(host.querySelector('input') as Element, '12.34');
+    expect(onChange).toHaveBeenLastCalledWith({ amount: 1234, currency: 'EUR' });
+  });
+  it('money respects the minor unit of the currency', async () => {
+    const jpy = await edit(f('money'), null, 'JPY');
+    type(jpy.host.querySelector('input') as Element, '500');
+    expect(jpy.onChange).toHaveBeenLastCalledWith({ amount: 500, currency: 'JPY' });
+  });
+  it('money shows the stored amount in major units', async () => {
+    const { host } = await edit(f('money'), { amount: 1050, currency: 'EUR' });
+    expect((host.querySelector('input') as HTMLInputElement).value).toBe('10.50');
+  });
+  it('a date stays a date', async () => {
+    const { host, onChange } = await edit(f('date'), null);
+    type(host.querySelector('input') as Element, '2026-12-31');
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-31');
+    expect(onChange.mock.lastCall?.[0]).not.toContain('T');
+  });
+  it('a date-time is typed in the browser zone and stored in UTC', async () => {
+    const { host, onChange } = await edit(f('dateTime'), null);
+    type(host.querySelector('input') as Element, '2026-03-05T10:30');
+    expect(onChange).toHaveBeenLastCalledWith(new Date('2026-03-05T10:30').toISOString());
+  });
+  it('a date-time shows in local form', async () => {
+    const iso = '2026-03-05T10:30:00.000Z';
+    const { host } = await edit(f('dateTime'), iso);
+    const d = new Date(iso);
+    const p = (n: number) => String(n).padStart(2, '0');
+    expect((host.querySelector('input') as HTMLInputElement).value).toBe(
+      `2026-03-05T${p(d.getHours())}:${p(d.getMinutes())}`.replace(
+        '2026-03-05',
+        `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`,
+      ),
+    );
+  });
+  it('boolean', async () => {
+    const { host, onChange } = await edit(f('boolean'), false);
+    act(() => (host.querySelector('input') as HTMLInputElement).click());
+    expect(onChange).toHaveBeenLastCalledWith(true);
+  });
+  it('choice', async () => {
+    const { host, onChange } = await edit(f('choice', { options }), null);
+    const select = host.querySelector('select') as HTMLSelectElement;
+    act(() => {
+      select.value = 'b';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenLastCalledWith('b');
+  });
+  it('multi choice', async () => {
+    const { host, onChange } = await edit(f('multiChoice', { options }), ['b']);
+    const boxes = host.querySelectorAll<HTMLInputElement>('input[type=checkbox]');
+    act(() => boxes[0]?.click());
+    expect(onChange).toHaveBeenLastCalledWith(['a', 'b']);
+  });
+  it('user', async () => {
+    const { host, onChange } = await edit(f('user'), null);
+    type(host.querySelector('input') as Element, TARGET.toUpperCase());
+    expect(onChange).toHaveBeenLastCalledWith(TARGET);
+  });
+  it('reference picks a record through useRecords and labels', async () => {
+    const field = f('reference', { targetTypeId: TARGET });
+    const { host, onChange } = await edit(field, null);
+    const box = host.querySelector('input') as HTMLInputElement;
+    act(() => box.focus());
+    type(box, 'acme');
+    const last = queries.at(-1) as { typeId: string; filter?: unknown };
+    expect(last.typeId).toBe(TARGET);
+    expect(JSON.stringify(last.filter)).toContain(LABEL_FIELD);
+    const option = host.querySelector('[role=option]') as HTMLElement;
+    expect(option.textContent).toBe('Acme Ltd');
+    act(() => option.click());
+    expect(onChange).toHaveBeenLastCalledWith(ROW);
+  });
+  it('clears with null', async () => {
+    const { host, onChange } = await edit(f('text'), 'x');
+    type(host.querySelector('input') as Element, '');
+    expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe('FieldInput: validation and read-only', () => {
+  it('shows the catalog message and reports no value for a refused edit', async () => {
+    const { host, onChange } = await edit(f('url'), null);
+    type(host.querySelector('input') as Element, 'ftp://x');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(host.querySelector('[role=alert]')?.textContent).toBe(
+      'This value is not in the right format.',
+    );
+  });
+  it('refuses money with too many decimals', async () => {
+    const { host, onChange } = await edit(f('money'), null, 'EUR');
+    type(host.querySelector('input') as Element, '1.234');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(host.querySelector('[role=alert]')).not.toBeNull();
+  });
+  it('refuses a number that is not one', async () => {
+    const { host, onChange } = await edit(f('number'), null);
+    type(host.querySelector('input') as Element, 'abc');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+  it('renders a read-only field as FieldValue', async () => {
+    const { host } = await edit(f('text', { readonly: true }), 'fixed');
+    expect(host.querySelector('input')).toBeNull();
+    expect(text(host)).toBe('fixed');
+  });
+});
