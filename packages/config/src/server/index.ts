@@ -1,5 +1,5 @@
 // @erp/config/server: the tenant configuration store (docs/contracts/configuration.md §7).
-// Server only. The loader of S034 is added here by its own step.
+// Server only. The loader (S034) gives `loadAccess` to the request context.
 export type {
   ApplyDraftOpsInput,
   CommitVersionInput,
@@ -10,6 +10,13 @@ export type {
   RollbackInput,
   VersionInfo,
 } from './contract.ts';
+export type {
+  Access,
+  LoadAccessInput,
+  LoadConfigOptions,
+  LoadedConfig,
+} from './loader.ts';
+export { loadAccess, loadConfigInput, resetLoaderCaches, rolesOf, toSchemaView } from './loader.ts';
 export {
   applyDraftOps,
   commitVersion,

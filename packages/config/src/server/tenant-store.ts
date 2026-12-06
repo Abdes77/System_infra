@@ -121,7 +121,7 @@ async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
 }
 
 /** The documents of stored pins; a pin that names no template version is a broken store. */
-async function layersOf(pins: readonly Pin[]): Promise<ConfigLayer[]> {
+export async function layersOf(pins: readonly Pin[]): Promise<ConfigLayer[]> {
   const layers: ConfigLayer[] = [];
   for (const pin of pins) {
     const layer = await layerOf(pin);
