@@ -180,6 +180,25 @@
         "field": "Field"
       }
     },
+    "text": {
+      "settings": {
+        "text": "Text"
+      }
+    },
+    "tabs": {
+      "settings": {
+        "tabs": "Tabs",
+        "tabId": "Tab id",
+        "label": "Label",
+        "variable": "Variable"
+      }
+    },
+    "button": {
+      "settings": {
+        "label": "Label",
+        "style": "Style"
+      }
+    },
     "figure": {
       "unavailable": "This figure is not available.",
       "loadFailed": "The figure could not be loaded.",

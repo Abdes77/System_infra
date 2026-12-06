@@ -1,0 +1,109 @@
+{
+  "title": { "en": "Actions" },
+  "params": [{ "name": "item", "type": "id" }, { "name": "title", "type": "text" }],
+  "vars": [
+    { "name": "showMore", "type": "boolean", "initial": false },
+    { "name": "tab", "type": "text", "initial": "one" }
+  ],
+  "root": {
+    "id": "01a24b17-7b3c-7516-a2d0-db33ba2b6c98",
+    "type": "text",
+    "v": 1,
+    "settings": { "text": { "en": "Use the **buttons** and tabs below." } },
+    "children": [
+      {
+        "id": "01a24b17-7ce7-7318-a882-7b2951f76b31",
+        "type": "button",
+        "v": 1,
+        "settings": { "label": { "en": "Open detail" }, "style": "outline" },
+        "on": {
+          "click": {
+            "do": "openDrawer",
+            "pageId": "$id:x_detail",
+            "params": { "item": { "var": "page.item" } }
+          }
+        }
+      },
+      {
+        "id": "01a24b17-7eb8-7364-b467-73680969046d",
+        "type": "button",
+        "v": 1,
+        "settings": { "label": { "en": "Show more" }, "style": "secondary" },
+        "on": {
+          "click": { "do": "setVariable", "name": "showMore", "value": { "value": true } }
+        }
+      },
+      {
+        "id": "01a24b17-804b-7625-ad07-cfce51641dbd",
+        "type": "text",
+        "v": 1,
+        "settings": { "text": { "en": "The hidden block is now shown." } },
+        "visibleWhen": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.showMore" }, "right": { "value": true } }
+        }
+      },
+      {
+        "id": "01a24b17-8215-7038-ae9f-2311f6007d4d",
+        "type": "tabs",
+        "v": 1,
+        "settings": {
+          "variable": "tab",
+          "tabs": [
+            { "id": "one", "label": { "en": "First" } },
+            { "id": "two", "label": { "en": "Second" } }
+          ]
+        },
+        "slots": {
+          "one": [
+            {
+              "id": "01a24b17-83c8-746e-a7d9-af56abc5693a",
+              "type": "text",
+              "v": 1,
+              "settings": { "text": { "en": "Content of the first tab." } }
+            }
+          ],
+          "two": [
+            {
+              "id": "01a24b17-8568-7259-865a-b98509883c5e",
+              "type": "text",
+              "v": 1,
+              "settings": { "text": { "en": "Content of the second tab." } }
+            }
+          ]
+        }
+      },
+      {
+        "id": "01a24b17-8708-7217-9d25-bbdba4fc10d8",
+        "type": "button",
+        "v": 1,
+        "settings": { "label": { "en": "Create item" } },
+        "on": {
+          "click": {
+            "do": "createRecord",
+            "typeId": "$id:x_item",
+            "values": { "$id:x_title": { "var": "page.title" } }
+          }
+        }
+      },
+      {
+        "id": "01a24b17-88ae-7398-8790-08a420957af4",
+        "type": "list",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "columns": [{ "field": "$id:x_title" }],
+          "filter": {
+            "v": 1,
+            "root": {
+              "op": "eq",
+              "left": { "field": "$id:x_title" },
+              "right": { "var": "page.title" }
+            }
+          },
+          "pageSize": 10
+        }
+      }
+    ]
+  }
+}

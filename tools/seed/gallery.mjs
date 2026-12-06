@@ -47,7 +47,7 @@ const choice = (...ids) =>
 const REF = /^\$id:([a-z][a-z0-9_]{0,39})$/;
 
 /**
- * The body with every string `$id:<key>` replaced by the id of the object with that key: page
+ * The body with every string `$id:<key>` replaced by the id of the object with that key (also as an object key): page
  * files are written before the ids exist (they are made with `newId()` on the first seed).
  */
 export function resolveRefs(value, idOfKey) {
@@ -57,7 +57,10 @@ export function resolveRefs(value, idOfKey) {
   }
   if (Array.isArray(value)) return value.map((v) => resolveRefs(v, idOfKey));
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolveRefs(v, idOfKey)]));
+    // A key may name an object too: the values of `createRecord` are keyed by field id.
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [resolveRefs(k, idOfKey), resolveRefs(v, idOfKey)]),
+    );
   }
   return value;
 }

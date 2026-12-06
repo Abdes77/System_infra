@@ -180,6 +180,25 @@
         "field": "⟦Ƒíéļð⟧"
       }
     },
+    "text": {
+      "settings": {
+        "text": "⟦Ţéẋţ⟧"
+      }
+    },
+    "tabs": {
+      "settings": {
+        "tabs": "⟦Ţáƀš⟧",
+        "tabId": "⟦Ţáƀ íð⟧",
+        "label": "⟦Ļáƀéļ⟧",
+        "variable": "⟦Ṽáŕíáƀļé⟧"
+      }
+    },
+    "button": {
+      "settings": {
+        "label": "⟦Ļáƀéļ⟧",
+        "style": "⟦Šţýļé⟧"
+      }
+    },
     "figure": {
       "unavailable": "⟦Ţĥíš ƒíĝüŕé íš ñöţ áṽáíļáƀļé.⟧",
       "loadFailed": "⟦Ţĥé ƒíĝüŕé çöüļð ñöţ ƀé ļöáðéð.⟧",

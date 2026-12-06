@@ -493,8 +493,12 @@
       "review": "none"
     },
     "S055": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-06T11:28:26Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "S056": {
       "status": "todo",

@@ -1,0 +1,77 @@
+// The tabs block in the page. The active tab is the page variable named in the settings (the first
+// tab when it holds nothing valid). Choosing a tab sets the variable and writes it to the address,
+// so a reload or a shared link opens the same tab; the address is read once, when the block shows.
+import { text as pickText, useTranslation } from '@erp/i18n';
+import { type KeyboardEvent, useEffect, useRef } from 'react';
+import type { BlockProps } from '../../contract.ts';
+import { usePageScope } from '../../hooks.ts';
+import type { TabsSettings } from './settings.ts';
+
+function writeAddress(name: string, value: string): void {
+  const url = new URL(window.location.href);
+  url.searchParams.set(name, value);
+  window.history.replaceState(window.history.state, '', url);
+}
+
+export default function TabsBlock({ id, settings, slots }: BlockProps<TabsSettings>) {
+  const { i18n } = useTranslation('records');
+  const { scope, setVariable } = usePageScope();
+  const { tabs, variable } = settings;
+  const ids = tabs.map((t) => t.id);
+  const held = scope.vars?.[variable];
+  const active = typeof held === 'string' && ids.includes(held) ? held : (ids[0] as string);
+  const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  useEffect(() => {
+    const fromAddress = new URL(window.location.href).searchParams.get(variable);
+    if (fromAddress && ids.includes(fromAddress)) setVariable(variable, fromAddress);
+  }, []);
+
+  const choose = (tab: string) => {
+    setVariable(variable, tab);
+    writeAddress(variable, tab);
+  };
+  const onKeyDown = (event: KeyboardEvent, index: number) => {
+    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+    if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    event.preventDefault();
+    const next = ids[(index + step + ids.length) % ids.length] as string;
+    choose(next);
+    buttons.current[next]?.focus();
+  };
+
+  return (
+    <section data-slot="tabs-block" data-block-id={id} className="flex flex-col gap-3">
+      <div role="tablist" className="flex gap-1 border-b">
+        {tabs.map((tab, i) => (
+          <button
+            key={tab.id}
+            ref={(el) => {
+              buttons.current[tab.id] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`${id}-tab-${tab.id}`}
+            aria-selected={tab.id === active}
+            aria-controls={`${id}-panel-${tab.id}`}
+            tabIndex={tab.id === active ? 0 : -1}
+            data-tab-id={tab.id}
+            className="-mb-px border-b-2 border-transparent px-3 py-2 text-sm aria-selected:border-primary aria-selected:font-medium"
+            onClick={() => choose(tab.id)}
+            onKeyDown={(e) => onKeyDown(e, i)}
+          >
+            {pickText(tab.label, i18n.language)}
+          </button>
+        ))}
+      </div>
+      <div
+        role="tabpanel"
+        id={`${id}-panel-${active}`}
+        aria-labelledby={`${id}-tab-${active}`}
+        data-tab-panel={active}
+      >
+        {slots?.[active]}
+      </div>
+    </section>
+  );
+}
