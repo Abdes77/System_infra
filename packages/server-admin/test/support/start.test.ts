@@ -190,7 +190,9 @@ describe('support.start', () => {
 describe('redeemUrl', () => {
   const saved = process.env.APP_DOMAIN;
   afterEach(() => {
-    process.env.APP_DOMAIN = saved;
+    // Assigning `undefined` to `process.env` would store the text "undefined".
+    if (saved === undefined) delete process.env.APP_DOMAIN;
+    else process.env.APP_DOMAIN = saved;
   });
 
   it('is https on the hostname without a port for a hosted domain', () => {
