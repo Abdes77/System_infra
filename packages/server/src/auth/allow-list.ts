@@ -3,8 +3,10 @@
 // when its method and path are in AUTH_ALLOWED; everything else under /api/auth answers 404.
 // Every route the library registers must be in exactly one of the two lists: the frozen test
 // packages/server/test/contract/auth-routes.test.ts fails on a route in neither.
-// Source of the routes: docs/research/sign-in-library.md (client instance). The routes of the
-// Stripe plugin (/stripe/*, /subscription/*) are classified by the billing step.
+// Source of the routes: docs/research/sign-in-library.md (client instance). Of the routes of the
+// Stripe plugin only the webhook is allowed (its signature is always verified, see
+// ../billing/webhook.ts); subscriptions are bought through Checkout and managed in the billing
+// portal, both reached through the API (`signup.*`, `billing.portal`), never through these.
 
 export type AuthRoute = `${'GET' | 'POST'} /${string}`;
 
@@ -20,6 +22,8 @@ export const AUTH_ALLOWED: readonly AuthRoute[] = [
   'POST /sign-out',
   // invitation acceptance
   'POST /organization/accept-invitation',
+  // billing: Stripe's webhook
+  'POST /stripe/webhook',
 ];
 
 export const AUTH_BLOCKED: readonly AuthRoute[] = [
@@ -76,6 +80,12 @@ export const AUTH_BLOCKED: readonly AuthRoute[] = [
   'POST /sign-in/email',
   'POST /sign-in/social',
   'POST /sign-up/email',
+  'POST /subscription/billing-portal',
+  'POST /subscription/cancel',
+  'GET /subscription/list',
+  'POST /subscription/restore',
+  'GET /subscription/success',
+  'POST /subscription/upgrade',
   'POST /unlink-account',
   'POST /update-session',
   'POST /update-user',

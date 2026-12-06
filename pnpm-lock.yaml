@@ -607,6 +607,9 @@ importers:
 
   packages/server:
     dependencies:
+      '@better-auth/stripe':
+        specifier: 'catalog:'
+        version: 1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.0)(kysely@0.29.9)(nanostores@1.5.5))(better-auth@1.7.29(patch_hash=c478a97db51b39b37567911f7058b5ba97432d00f6923910bafe39eeb79457b5)(@opentelemetry/api@1.10.0)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(postgres@4.2.0))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15))))(better-call@1.4.6(zod@4.6.7))(stripe@23.2.0(@types/node@26.6.11))
       '@erp/api-contract':
         specifier: workspace:*
         version: link:../api-contract
@@ -640,6 +643,9 @@ importers:
       react-email:
         specifier: 'catalog:'
         version: 6.11.19(patch_hash=6b2cf43a12d0804c7f6d0f2a41fbe9e77872350f6731b550e346faf60c3bb44c)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      stripe:
+        specifier: 'catalog:'
+        version: 23.2.0(@types/node@26.6.11)
     devDependencies:
       '@types/react':
         specifier: 'catalog:'
@@ -4313,6 +4319,15 @@ snapshots:
       stripe: 23.2.0(@types/node@22.20.7)
       zod: 4.6.7
 
+  '@better-auth/stripe@1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.0)(kysely@0.29.9)(nanostores@1.5.5))(better-auth@1.7.29(patch_hash=c478a97db51b39b37567911f7058b5ba97432d00f6923910bafe39eeb79457b5)(@opentelemetry/api@1.10.0)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(postgres@4.2.0))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15))))(better-call@1.4.6(zod@4.6.7))(stripe@23.2.0(@types/node@26.6.11))':
+    dependencies:
+      '@better-auth/core': 1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.0)(kysely@0.29.9)(nanostores@1.5.5)
+      better-auth: 1.7.29(patch_hash=c478a97db51b39b37567911f7058b5ba97432d00f6923910bafe39eeb79457b5)(@opentelemetry/api@1.10.0)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(postgres@4.2.0))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)))
+      better-call: 1.4.6(zod@4.6.7)
+      defu: 6.1.7
+      stripe: 23.2.0(@types/node@26.6.11)
+      zod: 4.6.7
+
   '@better-auth/telemetry@1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.0)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)':
     dependencies:
       '@better-auth/core': 1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.0)(kysely@0.29.9)(nanostores@1.5.5)
@@ -7245,6 +7260,10 @@ snapshots:
   stripe@23.2.0(@types/node@22.20.7):
     optionalDependencies:
       '@types/node': 22.20.7
+
+  stripe@23.2.0(@types/node@26.6.11):
+    optionalDependencies:
+      '@types/node': 26.6.11
 
   stubborn-fs@2.0.0:
     dependencies:

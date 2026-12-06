@@ -1,0 +1,200 @@
+// onBillingEvent(event): what a verified Stripe event changes (docs/ARCHITECTURE.md section 12).
+// Each event id is processed once (`platform_api.billing_event_once`); a repeated delivery
+// returns at once. The events and the platform functions they call:
+//   checkout.session.completed      signup_mark_paid, then the `onPaid(signupId)` hook (which
+//                                   provisions), then the subscription is kept for the tenant
+//   invoice.payment_failed          billing_set_past_due(tenant, when the event happened)
+//   invoice.paid                    billing_set_past_due(tenant, null)
+//   customer.subscription.updated   the subscription's status and seat quantity (the seat limit)
+//   customer.subscription.deleted   the same: a cancelled subscription holds no seats
+import { type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
+import type Stripe from 'stripe';
+import { onPaid as defaultOnPaid } from './hooks.ts';
+import {
+  findSubscription,
+  organizationExists,
+  type SubscriptionFields,
+  saveSubscription,
+  tenantOfCustomer,
+} from './store.ts';
+import { stripeClient } from './stripe.ts';
+import type { BillingDeps } from './types.ts';
+
+export const HANDLED_EVENTS: ReadonlySet<string> = new Set([
+  'checkout.session.completed',
+  'invoice.payment_failed',
+  'invoice.paid',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+]);
+
+/** The plan of a subscription made by a Checkout session of a signup without a stored plan. */
+const DEFAULT_PLAN = 'standard';
+
+const idOf = (value: string | { id: string } | null | undefined): string | null =>
+  typeof value === 'string' ? value : (value?.id ?? null);
+
+const dateOf = (seconds: number | null | undefined): Date | null =>
+  typeof seconds === 'number' ? new Date(seconds * 1000) : null;
+
+/** The signup a Stripe object was made for (`signupId` in its metadata). */
+const signupOf = (metadata: Stripe.Metadata | null | undefined): string | null =>
+  metadata?.signupId ?? null;
+
+/** What a Stripe subscription says about the tenant's row: status, seats, period. */
+export function subscriptionFields(sub: Stripe.Subscription): SubscriptionFields {
+  const item = sub.items.data[0];
+  return {
+    stripeSubscriptionId: sub.id,
+    stripeCustomerId: idOf(sub.customer),
+    status: sub.status,
+    seats: item?.quantity ?? 1,
+    periodStart: dateOf(item?.current_period_start),
+    periodEnd: dateOf(item?.current_period_end),
+    cancelAtPeriodEnd: sub.cancel_at_period_end,
+    canceledAt: dateOf(sub.canceled_at),
+    endedAt: dateOf(sub.ended_at),
+    billingInterval: item?.price.recurring?.interval ?? null,
+  };
+}
+
+/** Rethrows anything but the named platform errors, which mean "nothing to change". */
+async function unless<T>(codes: string[], run: () => Promise<T>): Promise<T | null> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof PlatformApiError && codes.includes(error.code)) return null;
+    throw error;
+  }
+}
+
+/** The tenant of a signup, once provisioning has made it. */
+async function tenantOfSignup(api: PlatformApi, signupId: string | null): Promise<string | null> {
+  if (!signupId) return null;
+  return (await api.signup_get(signupId))?.tenantId ?? null;
+}
+
+/** The tenant a subscription belongs to: its row, its signup, then its customer. */
+async function tenantOfSubscription(
+  api: PlatformApi,
+  deps: BillingDeps,
+  subscriptionId: string | null,
+  signupId: string | null,
+  customerId: string | null,
+): Promise<string | null> {
+  if (subscriptionId) {
+    const row = await findSubscription(subscriptionId, deps.db);
+    if (row) return row.tenantId;
+  }
+  const bySignup = await tenantOfSignup(api, signupId);
+  if (bySignup) return bySignup;
+  return customerId ? tenantOfCustomer(customerId, deps.db) : null;
+}
+
+/** Keeps a Stripe subscription as the tenant's, once its organization exists. */
+async function keepSubscription(
+  api: PlatformApi,
+  deps: BillingDeps,
+  tenantId: string,
+  sub: Stripe.Subscription,
+): Promise<void> {
+  if (!(await organizationExists(tenantId, deps.db))) return;
+  const signup = signupOf(sub.metadata);
+  const planKey = (signup && (await api.signup_get(signup))?.planKey) || DEFAULT_PLAN;
+  await saveSubscription(tenantId, planKey, subscriptionFields(sub), deps.db);
+}
+
+async function checkoutCompleted(
+  api: PlatformApi,
+  deps: BillingDeps,
+  session: Stripe.Checkout.Session,
+): Promise<void> {
+  if (session.mode !== 'subscription') return;
+  const signupId = session.client_reference_id ?? signupOf(session.metadata);
+  if (!signupId) return;
+  const marked = await unless(['SIGNUP_NOT_FOUND'], () => api.signup_mark_paid(signupId));
+  if (!marked) return;
+  await (deps.onPaid ?? defaultOnPaid)(signupId);
+  const subscriptionId = idOf(session.subscription);
+  const tenantId = await tenantOfSignup(api, signupId);
+  if (!subscriptionId || !tenantId) return;
+  const sub = await (deps.stripe ?? stripeClient()).subscriptions.retrieve(subscriptionId);
+  await keepSubscription(api, deps, tenantId, sub);
+}
+
+/** The subscription, its signup and customer named by an invoice (old and new API shapes). */
+function invoiceRefs(invoice: Stripe.Invoice): {
+  subscriptionId: string | null;
+  signupId: string | null;
+  customerId: string | null;
+} {
+  const details = invoice.parent?.subscription_details;
+  const legacy = (invoice as { subscription?: string | { id: string } | null }).subscription;
+  return {
+    subscriptionId: idOf(details?.subscription ?? legacy),
+    signupId: signupOf(details?.metadata),
+    customerId: idOf(invoice.customer),
+  };
+}
+
+async function invoiceEvent(
+  api: PlatformApi,
+  deps: BillingDeps,
+  invoice: Stripe.Invoice,
+  since: Date | null,
+): Promise<void> {
+  const refs = invoiceRefs(invoice);
+  const tenantId = await tenantOfSubscription(
+    api,
+    deps,
+    refs.subscriptionId,
+    refs.signupId,
+    refs.customerId,
+  );
+  if (!tenantId) return;
+  await unless(['TENANT_NOT_FOUND'], () => api.billing_set_past_due(tenantId, since));
+}
+
+async function subscriptionChanged(
+  api: PlatformApi,
+  deps: BillingDeps,
+  sub: Stripe.Subscription,
+): Promise<void> {
+  const tenantId = await tenantOfSubscription(
+    api,
+    deps,
+    sub.id,
+    signupOf(sub.metadata),
+    idOf(sub.customer),
+  );
+  if (tenantId) await keepSubscription(api, deps, tenantId, sub);
+}
+
+/**
+ * Applies one verified Stripe event. Returns false when nothing was done: an event of another
+ * kind, or an id that was processed before.
+ */
+export async function onBillingEvent(
+  event: Stripe.Event,
+  deps: BillingDeps = {},
+): Promise<boolean> {
+  if (!HANDLED_EVENTS.has(event.type)) return false;
+  const api = deps.platform ?? platformApi();
+  if (!(await api.billing_event_once(event.id))) return false;
+  switch (event.type) {
+    case 'checkout.session.completed':
+      await checkoutCompleted(api, deps, event.data.object);
+      break;
+    case 'invoice.payment_failed':
+      await invoiceEvent(api, deps, event.data.object, new Date(event.created * 1000));
+      break;
+    case 'invoice.paid':
+      await invoiceEvent(api, deps, event.data.object, null);
+      break;
+    case 'customer.subscription.updated':
+    case 'customer.subscription.deleted':
+      await subscriptionChanged(api, deps, event.data.object);
+      break;
+  }
+  return true;
+}

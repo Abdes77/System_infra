@@ -22,3 +22,17 @@ every role, so the assertion now fails. The id is not an amount and the viewer's
 `expect(JSON.stringify({ ...config, pages: [] })).not.toContain(AMOUNT);` plus a comment saying that
 page settings name fields by id and blocks leave out fields the type does not give the user. Then run
 `pnpm test packages/config/test/integration` and `pnpm verify`.
+
+## S064 live Stripe check
+
+Needs a Stripe account in test mode. Take the test secret key (Dashboard, Developers, API keys;
+it starts with `sk_test_`), set `STRIPE_SECRET_KEY`, then run `pnpm test:live stripe`. The check
+creates its own product and per-seat price, a Checkout session for that price, reads it back and
+archives the product and price; it refuses any key that is not a test key. Skipped here because no
+key exists. For real payments (later, with S068): create the product and its monthly per-seat price
+with the lookup key `standard` (the server finds the price by that key, because the client database
+role cannot read `platform.plans`), store the same price id in `platform.plans.stripe_price_id` of
+plan `standard`, register the webhook `https://app.<domain>/api/auth/stripe/webhook` for
+`checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`,
+`customer.subscription.updated` and `customer.subscription.deleted`, and set its signing secret as
+`STRIPE_WEBHOOK_SECRET`.

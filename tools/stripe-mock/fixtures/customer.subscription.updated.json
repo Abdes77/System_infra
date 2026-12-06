@@ -1,0 +1,111 @@
+{
+  "id": "evt_1QmockSubscriptionUpdated",
+  "object": "event",
+  "api_version": "2026-11-18.endive",
+  "created": 1765584000,
+  "data": {
+    "object": {
+      "id": "sub_mockSubscription",
+      "object": "subscription",
+      "billing_cycle_anchor": 1764979190,
+      "cancel_at": null,
+      "cancel_at_period_end": false,
+      "canceled_at": null,
+      "collection_method": "charge_automatically",
+      "created": 1764979190,
+      "currency": "eur",
+      "customer": "cus_mockCustomer",
+      "default_payment_method": "pm_mockCard",
+      "ended_at": null,
+      "items": {
+        "object": "list",
+        "data": [
+          {
+            "id": "si_mockItem",
+            "object": "subscription_item",
+            "created": 1764979190,
+            "current_period_end": 1767657590,
+            "current_period_start": 1764979190,
+            "metadata": {},
+            "price": {
+              "id": "price_mock_standard",
+              "object": "price",
+              "active": true,
+              "billing_scheme": "per_unit",
+              "currency": "eur",
+              "livemode": false,
+              "lookup_key": "standard",
+              "metadata": {},
+              "nickname": "Standard, per seat",
+              "product": "prod_mock_standard",
+              "recurring": {
+                "interval": "month",
+                "interval_count": 1,
+                "usage_type": "licensed"
+              },
+              "type": "recurring",
+              "unit_amount": 1500
+            },
+            "quantity": 5,
+            "subscription": "sub_mockSubscription"
+          }
+        ],
+        "has_more": false,
+        "url": "/v1/subscription_items?subscription=sub_mockSubscription"
+      },
+      "latest_invoice": "in_mockInvoice",
+      "livemode": false,
+      "metadata": {
+        "signupId": "0190f300-0000-7000-8000-00000000a001"
+      },
+      "schedule": null,
+      "start_date": 1764979190,
+      "status": "active",
+      "trial_end": null,
+      "trial_start": null
+    },
+    "previous_attributes": {
+      "items": {
+        "object": "list",
+        "data": [
+          {
+            "id": "si_mockItem",
+            "object": "subscription_item",
+            "created": 1764979190,
+            "current_period_end": 1767657590,
+            "current_period_start": 1764979190,
+            "metadata": {},
+            "price": {
+              "id": "price_mock_standard",
+              "object": "price",
+              "active": true,
+              "billing_scheme": "per_unit",
+              "currency": "eur",
+              "livemode": false,
+              "lookup_key": "standard",
+              "metadata": {},
+              "nickname": "Standard, per seat",
+              "product": "prod_mock_standard",
+              "recurring": {
+                "interval": "month",
+                "interval_count": 1,
+                "usage_type": "licensed"
+              },
+              "type": "recurring",
+              "unit_amount": 1500
+            },
+            "quantity": 3,
+            "subscription": "sub_mockSubscription"
+          }
+        ]
+      }
+    }
+  },
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "customer.subscription.updated"
+}

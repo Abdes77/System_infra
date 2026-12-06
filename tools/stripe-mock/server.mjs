@@ -1,0 +1,635 @@
+// tools/stripe-mock: a local stand-in for the parts of Stripe the product calls
+// (packages/server/src/billing), used whenever STRIPE_SECRET_KEY is unset.
+//
+//   node tools/stripe-mock/server.mjs [--port 12111] [--webhook-url <url>] [--webhook-host <host>]
+//                                     [--public-url <url>]
+//
+// Stripe API (form-encoded requests, JSON answers, Stripe's object shapes):
+//   GET  /v1/prices?lookup_keys[]=&active=&limit=   GET /v1/prices/:id
+//   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id
+//   GET  /v1/subscriptions/:id                       GET|POST /v1/customers/:id
+//   POST /v1/billing_portal/sessions
+// Pages for the browser:
+//   GET /checkout/:id         the fake Checkout page with the buttons "Pay" and "Fail"
+//   GET /portal/:id           the fake billing portal: change the seat count, return
+// Control (JSON, for tests and scripts):
+//   POST /mock/subscriptions/:id/quantity {quantity}   seat change (customer.subscription.updated)
+//   POST /mock/subscriptions/:id/invoice {outcome}     renewal: "paid" or "failed"
+//   POST /mock/subscriptions/:id/cancel                cancellation (customer.subscription.deleted)
+//   GET  /mock/events                                  the events sent so far
+//
+// Webhooks are built from the recorded event fixtures in ./fixtures (the object of the event is
+// replaced by the stand-in's own state), signed like Stripe signs them (`Stripe-Signature:
+// t=<seconds>,v1=<HMAC-SHA256 of "<t>.<payload>">`) and delivered one at a time, in order,
+// before the page that caused them answers.
+import { createHmac, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createServer, request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+/** The port `pnpm dev:stack` runs the stand-in on; the server's default STRIPE_MOCK_URL. */
+export const DEFAULT_PORT = 12111;
+/** The webhook secret shared with packages/server/src/billing/stripe.ts when none is set. */
+export const DEFAULT_WEBHOOK_SECRET = 'whsec_erp_local_stripe_mock';
+export const API_VERSION = '2026-11-18.endive';
+const DAY = 24 * 60 * 60;
+const PERIOD = 30 * DAY;
+
+export const FIXTURE_TYPES = [
+  'checkout.session.completed',
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+  'invoice.paid',
+  'invoice.payment_failed',
+];
+
+/** The recorded event of a type, as stored in ./fixtures. */
+export function fixture(type) {
+  if (!FIXTURE_TYPES.includes(type)) throw new Error(`stripe-mock: no fixture for ${type}`);
+  return JSON.parse(readFileSync(join(here, 'fixtures', `${type}.json`), 'utf8'));
+}
+
+const clone = (value) => structuredClone(value);
+const now = () => Math.floor(Date.now() / 1000);
+const mockId = (prefix) => `${prefix}_mock${randomBytes(9).toString('hex')}`;
+
+/** The `Stripe-Signature` header of a payload. */
+export function signature(payload, secret, timestamp = now()) {
+  const v1 = createHmac('sha256', secret).update(`${timestamp}.${payload}`).digest('hex');
+  return `t=${timestamp},v1=${v1}`;
+}
+
+/**
+ * An event of `type` from its fixture, with a fresh id and time and `object` as its object.
+ * `previous` becomes `data.previous_attributes` (subscription updates).
+ */
+export function buildEvent(type, object, previous) {
+  const event = fixture(type);
+  event.id = mockId('evt');
+  event.created = now();
+  event.data = { object: clone(object) };
+  if (previous) event.data.previous_attributes = clone(previous);
+  return event;
+}
+
+/** Stripe's form encoding (`a[b][0][c]=v`) as nested objects and arrays. */
+export function parseForm(text) {
+  const root = {};
+  for (const [key, value] of new URLSearchParams(text)) {
+    const parts = key.replace(/\]/g, '').split('[');
+    let node = root;
+    parts.forEach((part, i) => {
+      const name = part === '' ? String(Object.keys(node).length) : part;
+      if (i === parts.length - 1) node[name] = value;
+      else {
+        node[name] ??= {};
+        node = node[name];
+      }
+    });
+  }
+  const arrays = (v) => {
+    if (v === null || typeof v !== 'object') return v;
+    const keys = Object.keys(v);
+    const list = keys.length > 0 && keys.every((k) => /^\d+$/.test(k));
+    if (list) return keys.sort((a, b) => Number(a) - Number(b)).map((k) => arrays(v[k]));
+    return Object.fromEntries(keys.map((k) => [k, arrays(v[k])]));
+  };
+  return arrays(root);
+}
+
+const esc = (s) =>
+  String(s).replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+
+function page(title, body) {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-inline-size: 28rem; margin-block: 3rem;
+         margin-inline: auto; padding-inline: 1rem; text-align: start; }
+  .row { display: flex; gap: 0.75rem; margin-block-start: 1.5rem; }
+  button { padding-block: 0.5rem; padding-inline: 1.25rem; font-size: 1rem; }
+  .note { color: #555; font-size: 0.875rem; }
+</style></head>
+<body><p class="note">Test mode: local Stripe stand-in</p>${body}</body></html>`;
+}
+
+/**
+ * Starts the stand-in. Options: `port` (0 picks a free one), `host` (default 127.0.0.1),
+ * `publicUrl` (the address in page links; default http://localhost:<port>), `webhookSecret`,
+ * and where webhooks go: `deliver(payload, headers)` (a function answering `{ status }`), or
+ * `webhookUrl` with an optional `webhookHost` (the Host header sent). Without either, events
+ * are only recorded.
+ */
+export async function startStripeMock(options = {}) {
+  const secret = options.webhookSecret ?? DEFAULT_WEBHOOK_SECRET;
+  const log = options.log ?? (() => {});
+  const state = {
+    prices: new Map(),
+    customers: new Map(),
+    sessions: new Map(),
+    subscriptions: new Map(),
+    portals: new Map(),
+    /** Every event sent: `{ id, type, status }` (status: the webhook's HTTP answer or null). */
+    events: [],
+  };
+  const standard = clone(fixture('customer.subscription.created').data.object.items.data[0].price);
+  state.prices.set(standard.id, standard);
+
+  async function post(payload, headers) {
+    if (options.deliver) return options.deliver(payload, headers);
+    if (!options.webhookUrl) return { status: null };
+    const url = new URL(options.webhookUrl);
+    const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+    return new Promise((done) => {
+      const req = send(
+        url,
+        {
+          method: 'POST',
+          headers: {
+            ...headers,
+            'content-length': Buffer.byteLength(payload),
+            ...(options.webhookHost ? { host: options.webhookHost } : {}),
+          },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => done({ status: res.statusCode ?? null }));
+        },
+      );
+      req.on('error', (error) => {
+        log(`stripe-mock: webhook to ${url.href} failed: ${error.message}`);
+        done({ status: null });
+      });
+      req.end(payload);
+    });
+  }
+
+  /** Builds, signs and delivers one event; resolves once the webhook answered. */
+  async function send(type, object, previous) {
+    const event = buildEvent(type, object, previous);
+    const payload = JSON.stringify(event);
+    const headers = {
+      'content-type': 'application/json; charset=utf-8',
+      'stripe-signature': signature(payload, secret),
+      'user-agent': 'Stripe/1.0 (+https://stripe.com/docs/webhooks)',
+    };
+    const { status } = await post(payload, headers);
+    state.events.push({ id: event.id, type, status });
+    log(`stripe-mock: ${type} ${event.id} -> ${status ?? 'not delivered'}`);
+    return { event, status };
+  }
+
+  function subscriptionOf(id) {
+    const sub = state.subscriptions.get(id);
+    if (!sub) throw Object.assign(new Error(`No such subscription: '${id}'`), { status: 404 });
+    return sub;
+  }
+
+  function invoiceFor(sub, type) {
+    const invoice = clone(fixture(type).data.object);
+    const item = sub.items.data[0];
+    const amount = (item.price.unit_amount ?? 0) * (item.quantity ?? 1);
+    const paid = type === 'invoice.paid';
+    Object.assign(invoice, {
+      id: mockId('in'),
+      created: now(),
+      customer: sub.customer,
+      customer_email: state.customers.get(sub.customer)?.email ?? null,
+      amount_due: amount,
+      amount_paid: paid ? amount : 0,
+      amount_remaining: paid ? 0 : amount,
+      subtotal: amount,
+      total: amount,
+      period_start: item.current_period_start,
+      period_end: item.current_period_start,
+    });
+    invoice.parent.subscription_details = { metadata: clone(sub.metadata), subscription: sub.id };
+    const line = invoice.lines.data[0];
+    Object.assign(line, {
+      amount,
+      quantity: item.quantity,
+      period: { start: item.current_period_start, end: item.current_period_end },
+    });
+    line.parent.subscription_item_details.subscription = sub.id;
+    line.parent.subscription_item_details.subscription_item = item.id;
+    line.pricing.price_details = { price: item.price.id, product: item.price.product };
+    invoice.lines.url = `/v1/invoices/${invoice.id}/lines`;
+    sub.latest_invoice = invoice.id;
+    return invoice;
+  }
+
+  /** "Pay": customer, subscription and paid invoice; the three webhooks of a paid Checkout. */
+  async function pay(sessionId) {
+    const session = state.sessions.get(sessionId);
+    if (!session) throw Object.assign(new Error('no such session'), { status: 404 });
+    if (session.status === 'complete') return session;
+    const created = now();
+    const customer = {
+      id: mockId('cus'),
+      object: 'customer',
+      created,
+      email: session.customer_email,
+      livemode: false,
+      metadata: {},
+      name: null,
+    };
+    state.customers.set(customer.id, customer);
+    const line = session._line_items[0];
+    const sub = clone(fixture('customer.subscription.created').data.object);
+    const subId = mockId('sub');
+    Object.assign(sub, {
+      id: subId,
+      created,
+      start_date: created,
+      billing_cycle_anchor: created,
+      customer: customer.id,
+      metadata: clone(session._subscription_metadata),
+      status: 'active',
+    });
+    sub.items = {
+      object: 'list',
+      data: [
+        {
+          ...sub.items.data[0],
+          id: mockId('si'),
+          created,
+          current_period_start: created,
+          current_period_end: created + PERIOD,
+          price: clone(state.prices.get(line.price)),
+          quantity: line.quantity,
+          subscription: subId,
+        },
+      ],
+      has_more: false,
+      url: `/v1/subscription_items?subscription=${subId}`,
+    };
+    state.subscriptions.set(subId, sub);
+    const invoice = invoiceFor(sub, 'invoice.paid');
+    Object.assign(session, {
+      status: 'complete',
+      payment_status: 'paid',
+      customer: customer.id,
+      subscription: subId,
+      invoice: invoice.id,
+      customer_details: {
+        ...session.customer_details,
+        email: session.customer_email,
+      },
+      url: null,
+    });
+    await send('customer.subscription.created', sub);
+    await send('invoice.paid', invoice);
+    await send('checkout.session.completed', publicSession(session));
+    return session;
+  }
+
+  async function setQuantity(subId, quantity) {
+    const sub = subscriptionOf(subId);
+    const item = sub.items.data[0];
+    const previous = { items: clone(sub.items) };
+    item.quantity = quantity;
+    await send('customer.subscription.updated', sub, previous);
+    return sub;
+  }
+
+  /** A renewal: a paid invoice clears a past-due subscription, a failed one makes it past due. */
+  async function renew(subId, outcome) {
+    const sub = subscriptionOf(subId);
+    const failed = outcome === 'failed';
+    const invoice = invoiceFor(sub, failed ? 'invoice.payment_failed' : 'invoice.paid');
+    const status = failed ? 'past_due' : 'active';
+    const previous = sub.status === status ? null : { status: sub.status };
+    sub.status = status;
+    await send(failed ? 'invoice.payment_failed' : 'invoice.paid', invoice);
+    if (previous) await send('customer.subscription.updated', sub, previous);
+    return invoice;
+  }
+
+  async function cancel(subId) {
+    const sub = subscriptionOf(subId);
+    const at = now();
+    Object.assign(sub, { status: 'canceled', canceled_at: at, ended_at: at });
+    await send('customer.subscription.deleted', sub);
+    return sub;
+  }
+
+  const publicSession = (session, expand = []) => {
+    const out = Object.fromEntries(Object.entries(session).filter(([k]) => !k.startsWith('_')));
+    if (expand.includes('line_items')) {
+      out.line_items = {
+        object: 'list',
+        data: session._line_items.map((l, i) => ({
+          id: `li_mock${i}${session.id.slice(-8)}`,
+          object: 'item',
+          currency: 'eur',
+          description: state.prices.get(l.price)?.nickname ?? null,
+          price: clone(state.prices.get(l.price)),
+          quantity: l.quantity,
+        })),
+        has_more: false,
+        url: `/v1/checkout/sessions/${session.id}/line_items`,
+      };
+    }
+    return out;
+  };
+
+  let base = '';
+
+  function createSession(params) {
+    const lines = (params.line_items ?? []).map((l) => ({
+      price: l.price,
+      quantity: Number(l.quantity ?? 1),
+    }));
+    if (params.mode !== 'subscription') throw badRequest('mode must be subscription');
+    if (lines.length !== 1) throw badRequest('exactly one line item is supported');
+    const price = state.prices.get(lines[0].price);
+    if (!price) throw badRequest(`No such price: '${lines[0].price}'`, 'line_items[0][price]');
+    if (!Number.isInteger(lines[0].quantity) || lines[0].quantity < 1) {
+      throw badRequest('quantity must be at least 1', 'line_items[0][quantity]');
+    }
+    if (!params.success_url) throw badRequest('Missing required param: success_url.');
+    const session = clone(fixture('checkout.session.completed').data.object);
+    const id = `cs_test_${randomBytes(12).toString('hex')}`;
+    const amount = (price.unit_amount ?? 0) * lines[0].quantity;
+    Object.assign(session, {
+      id,
+      created: now(),
+      expires_at: now() + DAY,
+      amount_subtotal: amount,
+      amount_total: amount,
+      cancel_url: params.cancel_url ?? null,
+      success_url: params.success_url,
+      client_reference_id: params.client_reference_id ?? null,
+      customer: null,
+      customer_email: params.customer_email ?? null,
+      customer_details: null,
+      invoice: null,
+      metadata: params.metadata ?? {},
+      mode: params.mode,
+      payment_method_collection: params.payment_method_collection ?? 'always',
+      payment_status: 'unpaid',
+      status: 'open',
+      subscription: null,
+      url: `${base}/checkout/${id}`,
+      _line_items: lines,
+      _subscription_metadata: params.subscription_data?.metadata ?? {},
+    });
+    state.sessions.set(id, session);
+    return session;
+  }
+
+  const badRequest = (message, param) =>
+    Object.assign(new Error(message), { status: 400, param, type: 'invalid_request_error' });
+
+  function json(res, status, body) {
+    res.writeHead(status, { 'content-type': 'application/json', 'request-id': mockId('req') });
+    res.end(JSON.stringify(body));
+  }
+  function html(res, status, body) {
+    res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(body);
+  }
+  function redirect(res, location) {
+    res.writeHead(303, { location });
+    res.end();
+  }
+
+  async function readBody(req) {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    return Buffer.concat(chunks).toString('utf8');
+  }
+
+  async function api(req, res, url, body) {
+    const auth = req.headers.authorization ?? '';
+    if (!/^Bearer sk_test_\S+$/.test(auth)) {
+      return json(res, 401, {
+        error: { type: 'invalid_request_error', message: 'Invalid API Key provided' },
+      });
+    }
+    const params = req.method === 'GET' ? parseForm(url.search.slice(1)) : parseForm(body);
+    const path = url.pathname;
+    let m;
+    if (req.method === 'GET' && path === '/v1/prices') {
+      const keys = params.lookup_keys ?? [];
+      let data = [...state.prices.values()];
+      if (keys.length > 0) data = data.filter((p) => keys.includes(p.lookup_key));
+      if (params.active !== undefined)
+        data = data.filter((p) => String(p.active) === params.active);
+      data = data.slice(0, Number(params.limit ?? 10));
+      return json(res, 200, { object: 'list', data, has_more: false, url: '/v1/prices' });
+    }
+    m = req.method === 'GET' ? path.match(/^\/v1\/prices\/([^/]+)$/) : null;
+    if (m) {
+      const price = state.prices.get(m[1]);
+      if (price) return json(res, 200, price);
+    }
+    if (req.method === 'POST' && path === '/v1/checkout/sessions') {
+      return json(res, 200, publicSession(createSession(params)));
+    }
+    m = req.method === 'GET' ? path.match(/^\/v1\/checkout\/sessions\/([^/]+)$/) : null;
+    if (m) {
+      const session = state.sessions.get(m[1]);
+      if (session) return json(res, 200, publicSession(session, params.expand ?? []));
+    }
+    m = req.method === 'GET' ? path.match(/^\/v1\/subscriptions\/([^/]+)$/) : null;
+    if (m) {
+      const sub = state.subscriptions.get(m[1]);
+      if (sub) return json(res, 200, sub);
+    }
+    m = path.match(/^\/v1\/customers\/([^/]+)$/);
+    if (m) {
+      const customer = state.customers.get(m[1]);
+      if (customer) {
+        if (req.method === 'POST') {
+          for (const k of ['name', 'email']) if (params[k] !== undefined) customer[k] = params[k];
+          if (params.metadata) Object.assign(customer.metadata, params.metadata);
+        }
+        return json(res, 200, customer);
+      }
+    }
+    if (req.method === 'POST' && path === '/v1/billing_portal/sessions') {
+      if (!state.customers.has(params.customer)) {
+        throw badRequest(`No such customer: '${params.customer}'`, 'customer');
+      }
+      const id = mockId('bps');
+      const portal = {
+        id,
+        object: 'billing_portal.session',
+        created: now(),
+        customer: params.customer,
+        livemode: false,
+        locale: params.locale ?? null,
+        return_url: params.return_url ?? null,
+        url: `${base}/portal/${id}`,
+      };
+      state.portals.set(id, portal);
+      return json(res, 200, portal);
+    }
+    return json(res, 404, {
+      error: {
+        type: 'invalid_request_error',
+        message: `Unrecognized request URL (${req.method}: ${path}) or no such object.`,
+      },
+    });
+  }
+
+  function checkoutPage(session) {
+    const line = session._line_items[0];
+    const price = state.prices.get(line.price);
+    const total = ((price.unit_amount * line.quantity) / 100).toFixed(2);
+    return page(
+      'Checkout',
+      `<h1>Checkout</h1>
+<p>${esc(price.nickname ?? price.id)}: ${line.quantity} × ${(price.unit_amount / 100).toFixed(2)} ${esc(price.currency.toUpperCase())} per ${esc(price.recurring.interval)}</p>
+<p>Total today: <strong>${total} ${esc(price.currency.toUpperCase())}</strong></p>
+<p>${esc(session.customer_email ?? '')}</p>
+<div class="row">
+  <form method="post" action="/checkout/${esc(session.id)}/pay"><button type="submit">Pay</button></form>
+  <form method="post" action="/checkout/${esc(session.id)}/fail"><button type="submit">Fail</button></form>
+</div>`,
+    );
+  }
+
+  function portalPage(portal) {
+    const sub = [...state.subscriptions.values()].find(
+      (s) => s.customer === portal.customer && s.status !== 'canceled',
+    );
+    const seats = sub
+      ? `<p>Subscription: ${esc(sub.status)}, ${sub.items.data[0].quantity} seats</p>
+<form method="post" action="/portal/${esc(portal.id)}/seats" class="row">
+  <label>Seats <input type="number" name="quantity" min="1" value="${sub.items.data[0].quantity}"></label>
+  <button type="submit">Update seats</button>
+</form>`
+      : '<p>No active subscription.</p>';
+    const back = portal.return_url ? `<p><a href="${esc(portal.return_url)}">Return</a></p>` : '';
+    return page('Billing portal', `<h1>Billing portal</h1>${seats}${back}`);
+  }
+
+  async function pages(req, res, url, body) {
+    const path = url.pathname;
+    let m;
+    m = path.match(/^\/checkout\/([^/]+)(\/pay|\/fail)?$/);
+    if (m) {
+      const session = state.sessions.get(m[1]);
+      if (!session) return html(res, 404, page('Not found', '<h1>No such Checkout session</h1>'));
+      if (req.method === 'GET' && !m[2]) {
+        if (session.status === 'complete') return redirect(res, successUrl(session));
+        return html(res, 200, checkoutPage(session));
+      }
+      if (req.method === 'POST' && m[2] === '/pay') {
+        await pay(session.id);
+        return redirect(res, successUrl(session));
+      }
+      if (req.method === 'POST' && m[2] === '/fail') {
+        // A declined card: the session stays open and nothing is sent.
+        return redirect(res, session.cancel_url ?? '/');
+      }
+    }
+    m = path.match(/^\/portal\/([^/]+)(\/seats)?$/);
+    if (m) {
+      const portal = state.portals.get(m[1]);
+      if (!portal) return html(res, 404, page('Not found', '<h1>No such portal session</h1>'));
+      if (req.method === 'GET' && !m[2]) return html(res, 200, portalPage(portal));
+      if (req.method === 'POST' && m[2]) {
+        const quantity = Number(new URLSearchParams(body).get('quantity'));
+        const sub = [...state.subscriptions.values()].find(
+          (s) => s.customer === portal.customer && s.status !== 'canceled',
+        );
+        if (sub && Number.isInteger(quantity) && quantity >= 1) await setQuantity(sub.id, quantity);
+        return redirect(res, `/portal/${portal.id}`);
+      }
+    }
+    m = path.match(/^\/mock\/subscriptions\/([^/]+)\/(quantity|invoice|cancel)$/);
+    if (m) {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      const input = body ? JSON.parse(body) : {};
+      if (m[2] === 'quantity')
+        return json(res, 200, await setQuantity(m[1], Number(input.quantity)));
+      if (m[2] === 'invoice') return json(res, 200, await renew(m[1], input.outcome));
+      return json(res, 200, await cancel(m[1]));
+    }
+    if (req.method === 'GET' && path === '/mock/events') return json(res, 200, state.events);
+    if (req.method === 'GET' && path === '/health') return json(res, 200, { ok: true });
+    return html(res, 404, page('Not found', '<h1>Not found</h1>'));
+  }
+
+  const successUrl = (session) =>
+    session.success_url.replaceAll('{CHECKOUT_SESSION_ID}', encodeURIComponent(session.id));
+
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://stripe-mock.local');
+    try {
+      const body = await readBody(req);
+      if (url.pathname.startsWith('/v1/')) await api(req, res, url, body);
+      else await pages(req, res, url, body);
+    } catch (error) {
+      const status = error.status ?? 500;
+      if (status === 500) log(`stripe-mock: ${error.stack ?? error}`);
+      if (!res.headersSent) {
+        json(res, status, {
+          error: {
+            type: error.type ?? (status === 500 ? 'api_error' : 'invalid_request_error'),
+            message: error.message,
+            ...(error.param ? { param: error.param } : {}),
+          },
+        });
+      }
+    }
+  });
+
+  const host = options.host ?? '127.0.0.1';
+  await new Promise((done, fail) => {
+    server.once('error', fail);
+    server.listen(options.port ?? DEFAULT_PORT, host, done);
+  });
+  const { port } = server.address();
+  base = (options.publicUrl ?? `http://localhost:${port}`).replace(/\/$/, '');
+
+  return {
+    /** The address the Stripe client is pointed at (STRIPE_MOCK_URL). */
+    url: `http://${host}:${port}`,
+    publicUrl: base,
+    port,
+    secret,
+    state,
+    send,
+    pay,
+    setQuantity,
+    renew,
+    cancel,
+    close: () =>
+      new Promise((done) => {
+        server.closeAllConnections?.();
+        server.close(() => done());
+      }),
+  };
+}
+
+function argOf(argv, name) {
+  const at = argv.indexOf(name);
+  return at >= 0 ? argv[at + 1] : undefined;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const argv = process.argv.slice(2);
+  const mock = await startStripeMock({
+    port: Number(argOf(argv, '--port') ?? DEFAULT_PORT),
+    publicUrl: argOf(argv, '--public-url'),
+    webhookUrl: argOf(argv, '--webhook-url'),
+    webhookHost: argOf(argv, '--webhook-host'),
+    webhookSecret: process.env.STRIPE_WEBHOOK_SECRET || DEFAULT_WEBHOOK_SECRET,
+    log: (line) => console.log(line),
+  });
+  console.log(`stripe-mock: listening on ${mock.url} (pages at ${mock.publicUrl})`);
+  const stop = () => mock.close().then(() => process.exit(0));
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, stop);
+}

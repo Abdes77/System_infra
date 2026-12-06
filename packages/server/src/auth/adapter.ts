@@ -33,6 +33,7 @@ const UUID_COLUMNS = new Set([
   'tenant_id',
   'support_staff_id',
   'handoff_id',
+  'reference_id',
 ]);
 const IDENT = /^[a-z][a-z0-9_]*$/;
 

@@ -1,5 +1,7 @@
 // pnpm dev:stack [--target dev|e2e] [--no-seed]: the whole product on *.localhost.
-//   client API 3100, client app 3000 (/api goes to the API), admin API 3101, admin app 3001.
+//   client API 3100, client app 3000 (/api goes to the API), admin API 3101, admin app 3001,
+//   the Stripe stand-in 12111 (tools/stripe-mock: Checkout and portal pages, signed webhooks to
+//   the client API as app.<domain>).
 // Without --no-seed it first migrates and seeds the database of the target (default erp_dev).
 // Open http://acme.localhost:3000 (users admin@acme.test, sales@acme.test, ...; the sign-in code
 // arrives in the fake inbox, .tmp/inbox). Stops every process on Ctrl-C.
@@ -18,7 +20,8 @@ const env = {
   APP_DOMAIN: `localhost:${PORTS.clientApp}`,
   APP_ENV: 'development',
   RESEND_API_KEY: '', // the fake inbox, never a real mailbox
-  STRIPE_SECRET_KEY: '', // mock payment
+  STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock
+  STRIPE_MOCK_URL: `http://127.0.0.1:${PORTS.stripeMock}`,
   ...envFile(target),
 };
 
@@ -81,6 +84,17 @@ async function ready(port, path) {
 
 const tsx = join(root, 'node_modules', '.bin', 'tsx');
 try {
+  // The Stripe stand-in first: the client API points its Stripe client at it.
+  start('stripe mock', 'node', [
+    'tools/stripe-mock/server.mjs',
+    '--port',
+    String(PORTS.stripeMock),
+    '--webhook-url',
+    `http://127.0.0.1:${PORTS.clientApi}/api/auth/stripe/webhook`,
+    '--webhook-host',
+    `app.localhost:${PORTS.clientApp}`,
+  ]);
+  await ready(PORTS.stripeMock, '/health');
   // The client app comes last: whoever waits for port 3000 waits for the whole stack.
   start('admin API', tsx, ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/admin/server/index.ts'], {
     PORT: String(PORTS.adminApi),

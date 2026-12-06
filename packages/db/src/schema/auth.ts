@@ -4,7 +4,16 @@
 // them. Only packages/db/src/schema, packages/server/src/auth, packages/server/src/billing and
 // packages/server-admin/src/auth may import it (`pnpm check`, auth-imports).
 
-import { boolean, index, pgSchema, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  index,
+  integer,
+  pgSchema,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 export const authSchema = pgSchema('auth');
 
@@ -18,6 +27,7 @@ export const user = authSchema.table('user', {
   image: text('image'),
   createdAt: at('created_at').notNull().defaultNow(),
   updatedAt: at('updated_at').notNull().defaultNow(),
+  stripeCustomerId: text('stripe_customer_id'),
 });
 
 export const session = authSchema.table(
@@ -86,6 +96,7 @@ export const organization = authSchema.table('organization', {
   logo: text('logo'),
   createdAt: at('created_at').notNull(),
   metadata: text('metadata'),
+  stripeCustomerId: text('stripe_customer_id'),
 });
 
 export const member = authSchema.table(
@@ -126,5 +137,37 @@ export const invitation = authSchema.table(
   (t) => [
     index('invitation_organization_id_idx').on(t.organizationId),
     index('invitation_email_idx').on(t.email),
+  ],
+);
+
+/** The Stripe plugin's subscriptions; each belongs to an organization (= tenant). */
+export const subscription = authSchema.table(
+  'subscription',
+  {
+    id: uuid('id').primaryKey(),
+    plan: text('plan').notNull(),
+    /** The organization (tenant) id. */
+    referenceId: uuid('reference_id')
+      .notNull()
+      .references(() => organization.id),
+    stripeCustomerId: text('stripe_customer_id'),
+    stripeSubscriptionId: text('stripe_subscription_id'),
+    status: text('status').notNull().default('incomplete'),
+    periodStart: at('period_start'),
+    periodEnd: at('period_end'),
+    trialStart: at('trial_start'),
+    trialEnd: at('trial_end'),
+    cancelAtPeriodEnd: boolean('cancel_at_period_end').default(false),
+    cancelAt: at('cancel_at'),
+    canceledAt: at('canceled_at'),
+    endedAt: at('ended_at'),
+    /** The quantity of the per-seat price. */
+    seats: integer('seats'),
+    billingInterval: text('billing_interval'),
+    stripeScheduleId: text('stripe_schedule_id'),
+  },
+  (t) => [
+    index('subscription_reference_id_idx').on(t.referenceId),
+    unique('subscription_stripe_subscription_id_key').on(t.stripeSubscriptionId),
   ],
 );

@@ -8,8 +8,14 @@ import { parseEnv } from 'node:util';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** client app, admin app, client API, admin API */
-export const PORTS = { clientApp: 3000, adminApp: 3001, clientApi: 3100, adminApi: 3101 };
+/** client app, admin app, client API, admin API, the Stripe stand-in (tools/stripe-mock) */
+export const PORTS = {
+  clientApp: 3000,
+  adminApp: 3001,
+  clientApi: 3100,
+  adminApi: 3101,
+  stripeMock: 12111,
+};
 
 /** The variables of `.env.e2e` (the e2e target) or none (dev uses the local database defaults). */
 export function envFile(target) {

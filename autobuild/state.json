@@ -4,7 +4,16 @@
   "started_at": "2026-12-05T22:49:41Z",
   "runner": "016VpDmmxTxm2USHDNPpHrWp",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "S064",
+    "phase": "review",
+    "attempt": 1,
+    "base": "858f36f342a23885ecb58c6e8443186c79867c9c",
+    "issued": false,
+    "issued_at": "2026-12-06T15:12:41Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "S001": {
       "status": "done",
@@ -571,7 +580,18 @@
     },
     "S064": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live stripe",
+          "missing": [
+            "STRIPE_SECRET_KEY"
+          ]
+        }
+      ],
+      "flaky_checks": [
+        "pnpm verify"
+      ]
     },
     "S065": {
       "status": "todo",

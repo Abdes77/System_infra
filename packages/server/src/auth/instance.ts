@@ -1,6 +1,6 @@
 // createAuth(deps): the client sign-in instance (docs/contracts/tenancy.md §6.1 and §7,
-// docs/ARCHITECTURE.md section 11): Better Auth with the email-code and organization plugins on
-// schema `auth`. Six-digit codes stored hashed, 30-day sessions, host-only cookies, ids from
+// docs/ARCHITECTURE.md sections 11 and 12): Better Auth with the email-code, organization and
+// Stripe plugins on schema `auth`. Six-digit codes stored hashed, 30-day sessions, host-only cookies, ids from
 // newId(). Users cannot create organizations; the library's roles are never read by the product.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { getTenantDb, platformApi, resolveTenant } from '@erp/db';
@@ -11,6 +11,9 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { emailOTP, organization } from 'better-auth/plugins';
 import { adminAc, ownerAc } from 'better-auth/plugins/organization/access';
 import { sendEmail } from '../adapters/email.ts';
+import { tenantLimits } from '../billing/index.ts';
+import { billingPlugin } from '../billing/plugin.ts';
+import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
 import { appDomain as domainOf } from '../domain.ts';
 import { invitationMessage, signInCodeMessage } from '../emails/index.ts';
 import { authAdapter } from './adapter.ts';
@@ -131,11 +134,15 @@ function build(deps: AuthDeps) {
     deps.sendCode ??
     (async ({ email, code }: { email: string; code: string }) =>
       sendEmail(await signInCodeMessage(email, { code, minutes: CODE_SECONDS / 60 })));
-  // The member limit is the tenant's seat limit (`limits.seats` of its plan and overrides).
+  // The member limit is the tenant's seat limit: the subscription's quantity, capped by
+  // `limits.seats` of its plan and overrides.
   const seatLimit =
     deps.seatLimit ??
-    (async (tenantId: string) =>
-      (await platformApi().tenant_runtime(tenantId))?.limits.seats ?? Number.POSITIVE_INFINITY);
+    (async (tenantId: string) => {
+      const runtime = await platformApi().tenant_runtime(tenantId);
+      if (!runtime) return Number.POSITIVE_INFINITY;
+      return (await tenantLimits(tenantId, runtime)).seats ?? Number.POSITIVE_INFINITY;
+    });
 
   const instance = betterAuth({
     appName: 'ERP',
@@ -179,6 +186,18 @@ function build(deps: AuthDeps) {
       },
     },
     hooks: {
+      // The Stripe webhook is answered here, before the plugin's handler: the signature is
+      // verified and the event applied once (../billing/webhook.ts).
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== STRIPE_WEBHOOK_PATH) return;
+        try {
+          return ctx.json(await receiveWebhook(ctx.request, deps.billing));
+        } catch (error) {
+          if (!(error instanceof WebhookError)) throw error;
+          const status = error.status === 400 ? 'BAD_REQUEST' : 'INTERNAL_SERVER_ERROR';
+          throw new APIError(status, { message: error.message });
+        }
+      }),
       // Leaving has no hook of its own in the organization plugin.
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== '/organization/leave') return;
@@ -346,6 +365,7 @@ function build(deps: AuthDeps) {
           },
         },
       }),
+      billingPlugin(deps.billing),
     ],
   });
   self.instance = instance;

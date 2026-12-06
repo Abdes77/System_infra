@@ -125,6 +125,8 @@ export interface PlatformApi {
     hostname: string,
   ): Promise<string>;
   billing_set_past_due(tenantId: string, since: Date | null): Promise<void>;
+  /** Records a payment event id: true the first time, false when it was recorded before. */
+  billing_event_once(eventId: string): Promise<boolean>;
   handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   branding_set(tenantId: string, branding: Branding): Promise<void>;

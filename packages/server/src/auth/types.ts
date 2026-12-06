@@ -1,4 +1,5 @@
 // The types of the client sign-in instance (docs/contracts/tenancy.md §6 and §7).
+import type { BillingDeps } from '../billing/types.ts';
 
 /** One endpoint of the library: callable from server code; `path` is absent when it has no route. */
 export interface AuthEndpoint {
@@ -26,8 +27,10 @@ export interface AuthDeps {
     tenantId: string;
     inviterUserId: string;
   }): Promise<void>;
-  /** The member limit of a tenant; default: no limit until the seat limit is wired in. */
+  /** The member limit of a tenant; default: its seat limit (subscription quantity, plan cap). */
   seatLimit?(tenantId: string): Promise<number>;
+  /** The Stripe client, webhook secret and paid hook of the billing plugin; default: billing's. */
+  billing?: BillingDeps;
 }
 
 export interface AuthRouter {

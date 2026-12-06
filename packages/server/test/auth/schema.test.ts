@@ -40,6 +40,7 @@ describe('the Drizzle definitions of packages/db/src/schema/auth.ts', () => {
       'member',
       'organization',
       'session',
+      'subscription',
       'user',
       'verification',
     ]);

@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@better-auth/stripe": "catalog:",
     "@erp/api-contract": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
@@ -23,7 +24,8 @@
     "hono": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-email": "catalog:"
+    "react-email": "catalog:",
+    "stripe": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",

@@ -191,6 +191,10 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         since === null ? null : iso(since),
       ]);
     },
+    async billing_event_once(eventId) {
+      const r = await first('select platform_api.billing_event_once($1::text) as first', [eventId]);
+      return (r as Row).first as boolean;
+    },
     async handoff_create(userId, tenantId) {
       const r = (await first('select * from platform_api.handoff_create($1::uuid, $2::uuid)', [
         userId,
