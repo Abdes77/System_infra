@@ -1,0 +1,20 @@
+{
+  "about": "A tenant tombstone that removes the template navigation item home.",
+  "on": ["crm-template-v1.json"],
+  "doc": {
+    "schemaVersion": 1,
+    "objects": [
+      {
+        "id": "0190f100-0000-7000-8000-000000000301",
+        "kind": "nav_item",
+        "key": "home",
+        "rev": 1,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a001",
+          "rev": 1
+        },
+        "removed": true
+      }
+    ]
+  }
+}

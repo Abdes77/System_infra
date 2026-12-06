@@ -1,0 +1,243 @@
+{
+  "about": "Template with a page whose tabs are a page variable set by an event, with display conditions and opaque settings.",
+  "templateId": "0190f100-0000-7000-8000-00000000a003",
+  "version": 1,
+  "doc": {
+    "schemaVersion": 1,
+    "objects": [
+      {
+        "id": "0190f100-0000-7000-8000-000000002101",
+        "kind": "record_type",
+        "key": "task",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Task"
+          },
+          "pluralName": {
+            "en": "Tasks"
+          },
+          "storage": "json",
+          "labelFieldId": "0190f100-0000-7000-8000-000000002201"
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000002201",
+        "kind": "field",
+        "key": "subject",
+        "rev": 1,
+        "body": {
+          "typeId": "0190f100-0000-7000-8000-000000002101",
+          "type": "text",
+          "name": {
+            "en": "Subject"
+          },
+          "order": 10
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000002202",
+        "kind": "field",
+        "key": "done",
+        "rev": 1,
+        "body": {
+          "typeId": "0190f100-0000-7000-8000-000000002101",
+          "type": "boolean",
+          "name": {
+            "en": "Done"
+          },
+          "order": 20
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000002301",
+        "kind": "nav_item",
+        "key": "tasks",
+        "rev": 1,
+        "body": {
+          "label": {
+            "en": "Tasks"
+          },
+          "order": 10,
+          "icon": "check",
+          "pageId": "0190f100-0000-7000-8000-000000002401"
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000002401",
+        "kind": "page",
+        "key": "tasks",
+        "rev": 1,
+        "body": {
+          "title": {
+            "en": "Tasks"
+          },
+          "params": [
+            {
+              "name": "due",
+              "type": "date"
+            }
+          ],
+          "vars": [
+            {
+              "name": "tab",
+              "type": "text",
+              "initial": "open"
+            },
+            {
+              "name": "count",
+              "type": "number",
+              "initial": 0
+            },
+            {
+              "name": "since",
+              "type": "date",
+              "initial": "2026-01-31"
+            }
+          ],
+          "root": {
+            "id": "0190f100-0000-7000-8000-000000002501",
+            "type": "container",
+            "v": 1,
+            "settings": {
+              "layout": "stack"
+            },
+            "children": [
+              {
+                "id": "0190f100-0000-7000-8000-000000002502",
+                "type": "tab_bar",
+                "v": 1,
+                "settings": {
+                  "variable": "tab",
+                  "tabs": [
+                    {
+                      "value": "open",
+                      "label": {
+                        "en": "Open"
+                      }
+                    },
+                    {
+                      "value": "done",
+                      "label": {
+                        "en": "Done"
+                      }
+                    }
+                  ]
+                },
+                "on": {
+                  "change": {
+                    "do": "setVariable",
+                    "name": "tab",
+                    "value": {
+                      "var": "vars.tab"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "0190f100-0000-7000-8000-000000002503",
+                "type": "list",
+                "v": 1,
+                "settings": {
+                  "typeId": "0190f100-0000-7000-8000-000000002101",
+                  "filter": {
+                    "done": false
+                  }
+                },
+                "visibleWhen": {
+                  "v": 1,
+                  "root": {
+                    "op": "eq",
+                    "left": {
+                      "var": "vars.tab"
+                    },
+                    "right": {
+                      "value": "open"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "0190f100-0000-7000-8000-000000002504",
+                "type": "list",
+                "v": 2,
+                "settings": {
+                  "typeId": "0190f100-0000-7000-8000-000000002101",
+                  "filter": {
+                    "done": true
+                  },
+                  "extra": [
+                    null,
+                    {
+                      "a": 1
+                    }
+                  ]
+                },
+                "visibleWhen": {
+                  "v": 1,
+                  "root": {
+                    "op": "and",
+                    "args": [
+                      {
+                        "op": "eq",
+                        "left": {
+                          "var": "vars.tab"
+                        },
+                        "right": {
+                          "value": "done"
+                        }
+                      },
+                      {
+                        "op": "empty",
+                        "arg": {
+                          "var": "page.due"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000002601",
+        "kind": "role",
+        "key": "member",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Member"
+          },
+          "grants": {},
+          "rules": {
+            "0190f100-0000-7000-8000-000000002101": {
+              "read": {
+                "allow": true
+              },
+              "update": {
+                "allow": true,
+                "when": {
+                  "v": 1,
+                  "root": {
+                    "op": "eq",
+                    "left": {
+                      "field": "0190f100-0000-7000-8000-000000002202"
+                    },
+                    "right": {
+                      "value": false
+                    }
+                  }
+                }
+              },
+              "fields": {
+                "0190f100-0000-7000-8000-000000002202": "readonly"
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

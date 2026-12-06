@@ -332,6 +332,13 @@ importers:
         version: 7.0.2
 
   packages/server-admin:
+    dependencies:
+      '@erp/config':
+        specifier: workspace:*
+        version: link:../config
+      '@erp/db':
+        specifier: workspace:*
+        version: link:../db
     devDependencies:
       typescript:
         specifier: 'catalog:'

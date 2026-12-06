@@ -1,0 +1,8 @@
+{
+  "about": "The empty tenant document on the crm template.",
+  "on": ["crm-template-v1.json"],
+  "doc": {
+    "schemaVersion": 1,
+    "objects": []
+  }
+}

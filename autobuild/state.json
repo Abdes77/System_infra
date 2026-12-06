@@ -261,8 +261,12 @@
       "review": "applied"
     },
     "S104": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-06T06:34:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "S029": {
       "status": "todo",

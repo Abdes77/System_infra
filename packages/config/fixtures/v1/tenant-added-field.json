@@ -1,0 +1,37 @@
+{
+  "about": "A tenant field added to the template record type deal.",
+  "on": ["crm-template-v1.json"],
+  "doc": {
+    "schemaVersion": 1,
+    "objects": [
+      {
+        "id": "0190f100-0000-7000-8000-000000000a01",
+        "kind": "field",
+        "key": "x_priority",
+        "rev": 1,
+        "body": {
+          "typeId": "0190f100-0000-7000-8000-000000000102",
+          "type": "choice",
+          "name": {
+            "en": "Priority"
+          },
+          "order": 25,
+          "options": [
+            {
+              "id": "low",
+              "label": {
+                "en": "Low"
+              }
+            },
+            {
+              "id": "high",
+              "label": {
+                "en": "High"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
