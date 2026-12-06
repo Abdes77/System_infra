@@ -1,0 +1,3032 @@
+diff --git a/e2e/crm.spec.ts b/e2e/crm.spec.ts
+new file mode 100644
+index 0000000..0a990dd
+--- /dev/null
++++ b/e2e/crm.spec.ts
+@@ -0,0 +1,275 @@
++// The CRM template end to end on acme (e2e/README.md): sales creates a company, a contact for it
++// and a deal from the pages of the template, moves the deal on the board and sees the dashboard
++// figures change; a viewer sees the deal without its amount and has no "Settings" group.
++import { expect, type Locator, type Page, test } from '@playwright/test';
++import { call, signIn, unique } from './helpers';
++
++const ACME = 'acme.localhost:3000';
++
++type Field = { id: string; key: string };
++type Node = {
++  id: string;
++  type: string;
++  settings: { label?: { en?: string } };
++  children?: Node[];
++  slots?: Record<string, Node[]>;
++};
++type Setup = {
++  page: (key: string) => string;
++  root: (key: string) => Node;
++  field: (type: string, key: string) => string;
++};
++
++/** Page and field ids by key, read from the configuration the user receives. */
++async function setup(page: Page, email: string): Promise<Setup> {
++  await signIn(page, email, ACME);
++  const { data } = await call(page, ACME, 'config.resolved');
++  const pages = data.config.pages as { key: string; id: string; root: Node }[];
++  const types = data.config.recordTypes as { key: string; fields: Field[] }[];
++  return {
++    page: (key) => pages.find((p) => p.key === key)?.id as string,
++    root: (key) => pages.find((p) => p.key === key)?.root as Node,
++    field: (type, key) =>
++      types.find((t) => t.key === type)?.fields.find((f) => f.key === key)?.id as string,
++  };
++}
++
++const nodesOf = (n: Node): Node[] => [
++  n,
++  ...[...(n.children ?? []), ...Object.values(n.slots ?? {}).flat()].flatMap(nodesOf),
++];
++const sidebar = (page: Page) => page.locator('[data-slot="sidebar"]').first();
++const drawer = (page: Page) => page.locator('[data-slot="drawer-page"]');
++const control = (scope: Locator, fieldId: string) =>
++  scope.locator(`[data-field="${fieldId}"]`).locator('input, select, textarea').first();
++
++/** The values of the figure with this label on the dashboard. */
++const figure = (page: Page, s: Setup, label: string) => {
++  const node = nodesOf(s.root('dashboard')).find((n) => n.settings.label?.en === label);
++  return page.locator(`[data-block-id="${node?.id}"] > div > [data-slot="figure-value"]`);
++};
++const column = (page: Page, option: string) =>
++  page.locator(`[data-slot="board-column"][data-column-id="${option}"]`);
++
++/** Picks the record with this label in a reference field of the form. */
++async function pickReference(page: Page, form: Locator, fieldId: string, label: string) {
++  const input = form.locator(`[data-field="${fieldId}"] input[role="combobox"]`);
++  await input.fill(label);
++  await page.getByRole('option', { name: label, exact: true }).click();
++}
++
++test('sales: a company, a contact for it and a deal; the deal moves on the board and the dashboard follows', async ({
++  page,
++}) => {
++  // Wide enough for the six columns of the board.
++  await page.setViewportSize({ width: 2200, height: 1000 });
++  const s = await setup(page, 'sales@acme.test');
++  const created: { type: string; id: string | undefined }[] = [];
++  try {
++    const companyName = unique('Company');
++    // The label of a contact is its last name, which is what the form's picker searches.
++    const contactName = unique('Contact');
++    const dealName = unique('Deal');
++    const url = (key: string) => `http://${ACME}/p/${s.page(key)}`;
++
++    // The dashboard before: figures, a chart and the list of my open tasks.
++    await page.goto(url('dashboard'));
++    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
++    await expect(page.locator('[data-slot="chart-block"]')).toBeVisible();
++    await expect(page.locator('[data-slot="list-block"]')).toBeVisible();
++    const openDeals = figure(page, s, 'Open deals');
++    await expect(openDeals).toHaveCount(1);
++    await expect(openDeals).toHaveText(/^\d+$/);
++    const before = Number(await openDeals.textContent());
++    const amountBefore = await figure(page, s, 'Open deal amount').allTextContents();
++
++    // A company, from the list page: the button opens the form in a drawer, saving opens the record.
++    await page.goto(url('company_list'));
++    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Companies');
++    await page.getByRole('main').getByRole('button', { name: 'New record', exact: true }).click();
++    const companyForm = drawer(page).locator('[data-slot="form-block"]');
++    await expect(companyForm).toHaveAttribute('data-mode', 'create');
++    await control(companyForm, s.field('company', 'name')).fill(companyName);
++    await companyForm.getByRole('button', { name: 'Save' }).click();
++    const companyDetail = drawer(page).locator('[data-slot="detail-block"]');
++    await expect(companyDetail).toContainText(companyName);
++    const companyId = new URL(page.url()).searchParams.get('drawer.record') as string;
++    created.push({ type: 'company', id: companyId });
++    expect(companyId).toBeTruthy();
++
++    // A contact for it, from the company's Contacts tab; the tab then lists it.
++    await drawer(page).getByRole('tab', { name: 'Contacts' }).click();
++    await drawer(page).getByRole('button', { name: 'New record', exact: true }).click();
++    const contactForm = drawer(page).locator('[data-slot="form-block"]');
++    await expect(contactForm).toHaveAttribute('data-mode', 'create');
++    await control(contactForm, s.field('contact', 'first_name')).fill('Test');
++    await control(contactForm, s.field('contact', 'last_name')).fill(contactName);
++    await pickReference(page, contactForm, s.field('contact', 'company'), companyName);
++    await contactForm.getByRole('button', { name: 'Save' }).click();
++    await expect(drawer(page).locator('[data-slot="detail-block"]')).toContainText(contactName);
++    const contactId = new URL(page.url()).searchParams.get('drawer.record') as string;
++    created.push({ type: 'contact', id: contactId });
++    await page.goto(
++      `${url('company_list')}?drawer=${s.page('company_detail')}&drawer.record=${companyId}&tab=contacts`,
++    );
++    await expect(drawer(page).getByRole('tab', { name: 'Contacts' })).toHaveAttribute(
++      'aria-selected',
++      'true',
++    );
++    await expect(drawer(page).locator('[data-slot="list-block"]')).toContainText(contactName);
++
++    // A deal for the company and the contact.
++    await page.goto(url('deal_list'));
++    await page.getByRole('main').getByRole('button', { name: 'New record', exact: true }).click();
++    const dealForm = drawer(page).locator('[data-slot="form-block"]');
++    await control(dealForm, s.field('deal', 'name')).fill(dealName);
++    await pickReference(page, dealForm, s.field('deal', 'company'), companyName);
++    await pickReference(page, dealForm, s.field('deal', 'contact'), contactName);
++    await control(dealForm, s.field('deal', 'amount')).fill('76543.21');
++    await control(dealForm, s.field('deal', 'stage')).selectOption('lead');
++    await dealForm.getByRole('button', { name: 'Save' }).click();
++    await expect(drawer(page).locator('[data-slot="detail-block"]')).toContainText(dealName);
++    const dealId = new URL(page.url()).searchParams.get('drawer.record') as string;
++    created.push({ type: 'deal', id: dealId });
++
++    // The deal is on the board in its stage, with the stage's amount summed.
++    await page.goto(url('deals_board'));
++    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals board');
++    await expect(column(page, 'lead').locator(`[data-card-id="${dealId}"]`)).toBeVisible();
++    await expect(column(page, 'lead').locator('[data-slot="board-column-total"]')).toBeVisible();
++
++    // The dashboard counts it as open and adds its amount.
++    await page.goto(url('dashboard'));
++    await expect(openDeals).toHaveText(String(before + 1));
++    await expect
++      .poll(() => figure(page, s, 'Open deal amount').allTextContents())
++      .not.toEqual(amountBefore);
++
++    // Move it to Won with the keyboard: four columns to the end side of Lead.
++    await page.goto(url('deals_board'));
++    const card = column(page, 'lead').locator(`[data-card-id="${dealId}"]`);
++    await card.focus();
++    await page.keyboard.press('Space');
++    for (let i = 0; i < 4; i++) {
++      await page.keyboard.press('ArrowRight');
++      await page.waitForTimeout(150);
++    }
++    await page.keyboard.press('Space');
++    await expect(column(page, 'won').locator(`[data-card-id="${dealId}"]`)).toBeVisible();
++    await expect
++      .poll(async () => {
++        const r = await call(page, ACME, 'records.get', {
++          typeId: await typeId(page, 'deal'),
++          id: dealId,
++        });
++        return r.data.values[s.field('deal', 'stage')];
++      })
++      .toBe('won');
++
++    // A won deal is no longer open: the dashboard is back where it was.
++    await page.goto(url('dashboard'));
++    await expect(openDeals).toHaveText(String(before));
++    await expect
++      .poll(() => figure(page, s, 'Open deal amount').allTextContents())
++      .toEqual(amountBefore);
++
++    // The contact's page lists the deal and the company's page too.
++    await page.goto(
++      `${url('contact_list')}?drawer=${s.page('contact_detail')}&drawer.record=${contactId}&tab=deals`,
++    );
++    await expect(drawer(page).locator('[data-slot="list-block"]')).toContainText(dealName);
++  } finally {
++    // Sales owns all three, so sales may delete them; the dashboard figures are back too.
++    await discard(page, [...created].reverse());
++  }
++});
++
++/** Deletes (softly) what a test created, so that the seeded counts other tests read hold. */
++async function discard(page: Page, records: { type: string; id: string | undefined }[]) {
++  for (const r of records) {
++    if (!r.id) continue;
++    const typeIdOf = await typeId(page, r.type);
++    const got = await call(page, ACME, 'records.get', { typeId: typeIdOf, id: r.id });
++    if (got.status !== 200 || !got.data) continue;
++    await call(page, ACME, 'records.remove', {
++      typeId: typeIdOf,
++      id: r.id,
++      expectedVersion: got.data.version,
++    });
++  }
++}
++
++async function typeId(page: Page, key: string): Promise<string> {
++  const { data } = await call(page, ACME, 'config.resolved');
++  return (data.config.recordTypes as { key: string; id: string }[]).find((t) => t.key === key)
++    ?.id as string;
++}
++
++test('viewer: the deal amount is nowhere on the page and there is no Settings group', async ({
++  browser,
++}) => {
++  // The amount is known from a deal that sales made.
++  const salesContext = await browser.newContext();
++  const sales = await salesContext.newPage();
++  const s = await setup(sales, 'sales@acme.test');
++  const dealName = unique('Hidden');
++  const made = await call(sales, ACME, 'records.create', {
++    typeId: await typeId(sales, 'deal'),
++    values: {
++      [s.field('deal', 'name')]: dealName,
++      [s.field('deal', 'stage')]: 'qualified',
++      [s.field('deal', 'amount')]: { amount: 98765432, currency: 'EUR' },
++    },
++  });
++  expect(made.status).toBe(200);
++  const dealId = made.data.id as string;
++  try {
++    const context = await browser.newContext();
++    const page = await context.newPage();
++    const v = await setup(page, 'viewer@acme.test');
++    const url = (key: string) => `http://${ACME}/p/${v.page(key)}`;
++    const amount = /987,654\.32|987\.654,32|987 654,32/;
++
++    await page.goto(url('deal_list'));
++    await expect(page.getByRole('main').locator('[data-slot="list-block"]')).toContainText(
++      dealName,
++    );
++    await expect(page.getByRole('columnheader', { name: /Amount/ })).toHaveCount(0);
++    await expect(page.locator('body')).not.toContainText(amount);
++    await expect(page.locator('[data-slot="list-totals"]')).toHaveCount(0);
++
++    await page.goto(url('deals_board'));
++    await expect(column(page, 'qualified').locator(`[data-card-id="${dealId}"]`)).toBeVisible();
++    await expect(page.locator('[data-slot="board-column-total"]')).toHaveCount(0);
++    await expect(page.locator('body')).not.toContainText(amount);
++
++    await page.goto(`${url('deal_list')}?drawer=${v.page('deal_detail')}&drawer.record=${dealId}`);
++    await expect(drawer(page).locator('[data-slot="detail-block"]')).toContainText(dealName);
++    await expect(drawer(page)).not.toContainText('Amount');
++    await expect(page.locator('body')).not.toContainText(amount);
++
++    await page.goto(url('dashboard'));
++    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
++    await expect(page.locator('body')).not.toContainText(amount);
++
++    // The navigation: the sales group, no Settings; the admin has it.
++    await page.goto(`http://${ACME}/`);
++    await expect(sidebar(page).getByText('Sales', { exact: true })).toBeVisible();
++    await expect(sidebar(page).getByText('Settings', { exact: true })).toHaveCount(0);
++    const nav = (await call(page, ACME, 'config.resolved')).data.config.navigation as {
++      key: string;
++    }[];
++    expect(nav.map((i) => i.key)).not.toContain('nav_settings');
++    await context.close();
++
++    const adminContext = await browser.newContext();
++    const admin = await adminContext.newPage();
++    await signIn(admin, 'admin@acme.test', ACME);
++    await admin.goto(`http://${ACME}/`);
++    await expect(sidebar(admin).getByText('Settings', { exact: true })).toBeVisible();
++    await adminContext.close();
++  } finally {
++    await discard(sales, [{ type: 'deal', id: dealId }]);
++    await salesContext.close();
++  }
++});
+diff --git a/packages/config/test/templates/templates.test.ts b/packages/config/test/templates/templates.test.ts
+index c95495e..cdb0312 100644
+--- a/packages/config/test/templates/templates.test.ts
++++ b/packages/config/test/templates/templates.test.ts
+@@ -4,9 +4,31 @@ import { readdirSync } from 'node:fs';
+ import { effectiveConfig, parseConfigDoc, referencedIds, stackIssues } from '@erp/config';
+ import { describe, expect, it } from 'vitest';
+ import { readTemplate, templateFolders } from '../../../../tools/seed/templates.mjs';
++import { createRegistry } from '../../../blocks/src/registry.ts';
++import { registerStandardBlocks } from '../../../blocks/src/standard.ts';
+ 
+ const folders: string[] = templateFolders();
+ 
++const registry = createRegistry();
++registerStandardBlocks(registry);
++
++type Node = {
++  id: string;
++  type: string;
++  v: number;
++  settings: unknown;
++  on?: Record<string, { do: string; pageId?: string }>;
++  children?: Node[];
++  slots?: Record<string, Node[]>;
++};
++const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
++function nodesOf(node: Node): Node[] {
++  return [
++    node,
++    ...[...(node.children ?? []), ...Object.values(node.slots ?? {}).flat()].flatMap(nodesOf),
++  ];
++}
++
+ describe('templates', () => {
+   it('has at least the crm template', () => {
+     expect(folders.some((f) => f.endsWith('/crm'))).toBe(true);
+@@ -42,6 +64,72 @@ describe('templates', () => {
+         }
+       });
+ 
++      it('has settings that every block of the page accepts', () => {
++        const pages = doc.objects.filter((o) => o.kind === 'page');
++        expect(pages.length).toBeGreaterThan(0);
++        for (const page of pages) {
++          for (const node of nodesOf((page.body as { root: Node }).root)) {
++            const def = registry.get(node.type);
++            expect(def, `${page.key}: unknown block type ${node.type}`).toBeDefined();
++            if (!def) continue;
++            expect(node.v, `${page.key}: ${node.type} version`).toBe(def.version);
++            const parsed = def.settings.safeParse(node.settings);
++            expect(
++              parsed.success ? [] : parsed.error.issues,
++              `${page.key}: settings of ${node.type} ${node.id}`,
++            ).toEqual([]);
++            // Every id inside the settings names an object of the template.
++            for (const id of JSON.stringify(node.settings).match(UUID_RE) ?? []) {
++              expect(ids.has(id), `${page.key}: ${node.type} names ${id}`).toBe(true);
++            }
++            for (const event of Object.keys(node.on ?? {})) {
++              expect(def.events, `${page.key}: ${node.type} has no event ${event}`).toContain(
++                event,
++              );
++            }
++          }
++        }
++      });
++
++      it('points every action at a page of the template', () => {
++        const pageIds = new Set(doc.objects.filter((o) => o.kind === 'page').map((o) => o.id));
++        const paramsOf = new Map(
++          doc.objects
++            .filter((o) => o.kind === 'page')
++            .map((o) => [
++              o.id,
++              (o.body as { params: { name: string }[] }).params.map((p) => p.name),
++            ]),
++        );
++        let actions = 0;
++        for (const page of doc.objects.filter((o) => o.kind === 'page')) {
++          for (const node of nodesOf((page.body as { root: Node }).root)) {
++            for (const [event, action] of Object.entries(node.on ?? {})) {
++              if (action.do !== 'openPage' && action.do !== 'openDrawer') continue;
++              actions++;
++              const where = `${page.key}.${event}`;
++              expect(pageIds.has(action.pageId as string), where).toBe(true);
++              for (const name of Object.keys((action as { params?: object }).params ?? {})) {
++                expect(paramsOf.get(action.pageId as string), `${where} -> ${name}`).toContain(
++                  name,
++                );
++              }
++            }
++          }
++        }
++        if (t.key === 'crm') expect(actions).toBeGreaterThan(0);
++      });
++
++      it('points every navigation item at a page and every role list at roles', () => {
++        const pageIds = new Set(doc.objects.filter((o) => o.kind === 'page').map((o) => o.id));
++        const navIds = new Set(doc.objects.filter((o) => o.kind === 'nav_item').map((o) => o.id));
++        for (const o of doc.objects.filter((x) => x.kind === 'nav_item')) {
++          const b = o.body as { pageId?: string; parentId?: string };
++          if (b.pageId) expect(pageIds.has(b.pageId), o.key).toBe(true);
++          if (b.parentId) expect(navIds.has(b.parentId), o.key).toBe(true);
++        }
++      });
++
+       it('has unique short keys per kind, and per record type for fields', () => {
+         const seen = new Set<string>();
+         for (const o of doc.objects) {
+@@ -93,6 +181,23 @@ describe('templates', () => {
+     ).toEqual(['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost']);
+   });
+ 
++  it('crm has the dashboard, a board, and list, detail and form pages per record type', () => {
++    const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
++    const doc = parseConfigDoc(t.doc);
++    const pages = new Set(doc.objects.filter((o) => o.kind === 'page').map((o) => o.key));
++    for (const key of ['dashboard', 'deals_board', 'settings_overview'])
++      expect(pages.has(key)).toBe(true);
++    for (const type of ['company', 'contact', 'deal', 'task', 'note']) {
++      for (const suffix of ['list', 'detail', 'form', 'form_new']) {
++        expect(pages.has(`${type}_${suffix}`), `${type}_${suffix}`).toBe(true);
++      }
++    }
++    // Settings is limited to the admin role.
++    const admin = doc.objects.find((o) => o.kind === 'role' && o.key === 'admin');
++    const settings = doc.objects.find((o) => o.kind === 'nav_item' && o.key === 'nav_settings');
++    expect((settings?.body as { roles?: string[] } | undefined)?.roles).toEqual([admin?.id]);
++  });
++
+   it('every folder has template.json and objects', () => {
+     for (const f of readdirSync(new URL('../../../../templates/', import.meta.url)))
+       expect(f).toBeTruthy();
+diff --git a/templates/crm/objects/navigation.json b/templates/crm/objects/navigation.json
+new file mode 100644
+index 0000000..140f3f3
+--- /dev/null
++++ b/templates/crm/objects/navigation.json
+@@ -0,0 +1,176 @@
++{
++  "objects": [
++    {
++      "id": "01a24b1f-b03a-70e5-89d8-6116fb0c2636",
++      "kind": "nav_item",
++      "key": "nav_dashboard",
++      "rev": 1,
++      "body": {
++        "label": {
++          "en": "Dashboard"
++        },
++        "order": 10,
++        "icon": "layout-dashboard",
++        "pageId": "01a24b1f-b038-74bb-b902-4e6680f14a43",
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b03a-70e6-bc23-97f18aabcb75",
++      "kind": "nav_item",
++      "key": "nav_sales",
++      "rev": 1,
++      "body": {
++        "label": {
++          "en": "Sales"
++        },
++        "order": 20,
++        "icon": "briefcase",
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b03a-70e7-848f-0e58fe0c28c5",
++      "kind": "nav_item",
++      "key": "nav_deals",
++      "rev": 1,
++      "body": {
++        "label": {
++          "en": "Deals"
++        },
++        "order": 10,
++        "parentId": "01a24b1f-b03a-70e6-bc23-97f18aabcb75"
++      }
++    },
++    {
++      "id": "01a24b1f-b03a-70e8-92f2-386f92e86ae3",
++      "kind": "nav_item",
++      "key": "nav_deals_board",
++      "rev": 1,
++      "body": {
++        "label": {
++          "en": "Board"
++        },
++        "order": 10,
++        "parentId": "01a24b1f-b03a-70e7-848f-0e58fe0c28c5",
++        "pageId": "01a24b1f-b038-74bc-91ca-4247bbb3a42b"
++      }
++    },
++    {
++      "id": "01a24b1f-b03a-70e9-ae40-006a721e5c9d",
++      "kind": "nav_item",
++      "key": "nav_deals_list",
++      "rev": 1,
++      "body": {
++        "label": {
++          "en": "List"
++        },
++        "order": 20,
++        "parentId": "01a24b1f-b03a-70e7-848f-0e58fe0c28c5",
++        "pageId": "01a24b1f-b039-725f-b256-4a384eb20296"
++      }
++    },
++    {
++      "id": "01a24b1f-b03a-70ea-a161-19f4270620df",
++      "kind": "nav_item",
++      "key": "nav_companies",
++      "rev": 1,
++      "body": {
++        "label": {
++          "en": "Companies"
++        },
++        "order": 20,
++        "parentId": "01a24b1f-b03a-70e6-bc23-97f18aabcb75",
++        "pageId": "01a24b1f-b038-74be-88db-7cb91afc172c"
++      }
++    },
++    {
++      "id": "01a24b1f-b03a-70eb-b505-9cdae2d309ff",
++      "kind": "nav_item",
++      "key": "nav_contacts",
++      "rev": 1,
++      "body": {
++        "label": {
++          "en": "Contacts"
++        },
++        "order": 30,
++        "parentId": "01a24b1f-b03a-70e6-bc23-97f18aabcb75",
++        "pageId": "01a24b1f-b038-74c2-9d11-fb7fa31a57c7"
++      }
++    },
++    {
++      "id": "01a24b1f-b03a-70ec-a8d0-403f7a1bf741",
++      "kind": "nav_item",
++      "key": "nav_tasks",
++      "rev": 1,
++      "body": {
++        "label": {
++          "en": "Tasks"
++        },
++        "order": 30,
++        "icon": "check-square",
++        "pageId": "01a24b1f-b039-7263-b6da-e79143e9f059",
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b03a-70ed-a8aa-46c72b0eb923",
++      "kind": "nav_item",
++      "key": "nav_notes",
++      "rev": 1,
++      "body": {
++        "label": {
++          "en": "Notes"
++        },
++        "order": 40,
++        "icon": "sticky-note",
++        "pageId": "01a24b1f-b039-7267-a1e1-a32a5b45f044",
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b03a-70ee-b3eb-352fbdf9fa04",
++      "kind": "nav_item",
++      "key": "nav_settings",
++      "rev": 1,
++      "body": {
++        "label": {
++          "en": "Settings"
++        },
++        "order": 90,
++        "icon": "settings",
++        "roles": ["0190f200-0000-7000-8000-000000002001"]
++      }
++    },
++    {
++      "id": "01a24b1f-b03a-70ef-b6b0-ea4bb965674f",
++      "kind": "nav_item",
++      "key": "nav_settings_overview",
++      "rev": 1,
++      "body": {
++        "label": {
++          "en": "Overview"
++        },
++        "order": 10,
++        "parentId": "01a24b1f-b03a-70ee-b3eb-352fbdf9fa04",
++        "pageId": "01a24b1f-b038-74bd-ac98-818fd89104bd"
++      }
++    }
++  ]
++}
+diff --git a/templates/crm/objects/pages.json b/templates/crm/objects/pages.json
+new file mode 100644
+index 0000000..39412f1
+--- /dev/null
++++ b/templates/crm/objects/pages.json
+@@ -0,0 +1,2271 @@
++{
++  "objects": [
++    {
++      "id": "01a24b1f-b038-74bb-b902-4e6680f14a43",
++      "kind": "page",
++      "key": "dashboard",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Dashboard"
++        },
++        "params": [],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b03a-70e2-af64-eb0d003a4891",
++          "type": "figure",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000103",
++            "filter": {
++              "v": 1,
++              "root": {
++                "op": "not",
++                "arg": {
++                  "op": "in",
++                  "left": {
++                    "field": "0190f200-0000-7000-8000-000000011305"
++                  },
++                  "right": [
++                    {
++                      "value": "won"
++                    },
++                    {
++                      "value": "lost"
++                    }
++                  ]
++                }
++              }
++            },
++            "measure": {
++              "fn": "count"
++            },
++            "label": {
++              "en": "Open deals"
++            }
++          },
++          "children": [
++            {
++              "id": "01a24b1f-b03a-70dd-8056-869a35013403",
++              "type": "figure",
++              "v": 1,
++              "settings": {
++                "typeId": "0190f200-0000-7000-8000-000000000103",
++                "filter": {
++                  "v": 1,
++                  "root": {
++                    "op": "not",
++                    "arg": {
++                      "op": "in",
++                      "left": {
++                        "field": "0190f200-0000-7000-8000-000000011305"
++                      },
++                      "right": [
++                        {
++                          "value": "won"
++                        },
++                        {
++                          "value": "lost"
++                        }
++                      ]
++                    }
++                  }
++                },
++                "measure": {
++                  "fn": "sum",
++                  "field": "0190f200-0000-7000-8000-000000011304"
++                },
++                "label": {
++                  "en": "Open deal amount"
++                }
++              }
++            },
++            {
++              "id": "01a24b1f-b03a-70de-80ac-9b6dc3d5934d",
++              "type": "figure",
++              "v": 1,
++              "settings": {
++                "typeId": "0190f200-0000-7000-8000-000000000104",
++                "filter": {
++                  "v": 1,
++                  "root": {
++                    "op": "and",
++                    "args": [
++                      {
++                        "op": "eq",
++                        "left": {
++                          "field": "0190f200-0000-7000-8000-000000011402"
++                        },
++                        "right": {
++                          "var": "today"
++                        }
++                      },
++                      {
++                        "op": "not",
++                        "arg": {
++                          "op": "eq",
++                          "left": {
++                            "field": "0190f200-0000-7000-8000-000000011403"
++                          },
++                          "right": {
++                            "value": true
++                          }
++                        }
++                      }
++                    ]
++                  }
++                },
++                "measure": {
++                  "fn": "count"
++                },
++                "label": {
++                  "en": "Tasks due today"
++                }
++              }
++            },
++            {
++              "id": "01a24b1f-b03a-70df-96d2-6cf8b86c21b8",
++              "type": "chart",
++              "v": 1,
++              "settings": {
++                "typeId": "0190f200-0000-7000-8000-000000000103",
++                "groupBy": {
++                  "field": "0190f200-0000-7000-8000-000000011305"
++                },
++                "measure": {
++                  "fn": "count"
++                },
++                "kind": "bar",
++                "label": {
++                  "en": "Deals by stage"
++                }
++              }
++            },
++            {
++              "id": "01a24b1f-b03a-70e0-b099-6a867b5e2568",
++              "type": "text",
++              "v": 1,
++              "settings": {
++                "text": {
++                  "en": "## My open tasks"
++                }
++              }
++            },
++            {
++              "id": "01a24b1f-b03a-70e1-8a4a-a21371c71b12",
++              "type": "list",
++              "v": 1,
++              "settings": {
++                "typeId": "0190f200-0000-7000-8000-000000000104",
++                "columns": [
++                  {
++                    "field": "0190f200-0000-7000-8000-000000011401"
++                  },
++                  {
++                    "field": "0190f200-0000-7000-8000-000000011402"
++                  },
++                  {
++                    "field": "0190f200-0000-7000-8000-000000011405"
++                  },
++                  {
++                    "field": "0190f200-0000-7000-8000-000000011406"
++                  }
++                ],
++                "filter": {
++                  "v": 1,
++                  "root": {
++                    "op": "and",
++                    "args": [
++                      {
++                        "op": "eq",
++                        "left": {
++                          "field": "0190f200-0000-7000-8000-000000011404"
++                        },
++                        "right": {
++                          "var": "user.id"
++                        }
++                      },
++                      {
++                        "op": "not",
++                        "arg": {
++                          "op": "eq",
++                          "left": {
++                            "field": "0190f200-0000-7000-8000-000000011403"
++                          },
++                          "right": {
++                            "value": true
++                          }
++                        }
++                      }
++                    ]
++                  }
++                },
++                "sort": [
++                  {
++                    "field": "0190f200-0000-7000-8000-000000011402",
++                    "dir": "asc"
++                  }
++                ],
++                "pageSize": 10,
++                "userFilter": false
++              },
++              "on": {
++                "rowClick": {
++                  "do": "openDrawer",
++                  "pageId": "01a24b1f-b039-7264-8fa7-1da7f0221308",
++                  "params": {
++                    "record": {
++                      "field": "id"
++                    }
++                  }
++                },
++                "create": {
++                  "do": "openDrawer",
++                  "pageId": "01a24b1f-b039-7266-8fe0-8a6c7d44c8f0"
++                }
++              }
++            }
++          ]
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b038-74bc-91ca-4247bbb3a42b",
++      "kind": "page",
++      "key": "deals_board",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Deals board"
++        },
++        "params": [],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b03a-70e3-b1c8-64068ae35a49",
++          "type": "board",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000103",
++            "columnFieldId": "0190f200-0000-7000-8000-000000011305",
++            "titleFieldId": "0190f200-0000-7000-8000-000000011301",
++            "cardFieldIds": [
++              "0190f200-0000-7000-8000-000000011302",
++              "0190f200-0000-7000-8000-000000011304",
++              "0190f200-0000-7000-8000-000000011306"
++            ],
++            "sumFieldId": "0190f200-0000-7000-8000-000000011304",
++            "pageSize": 200
++          },
++          "on": {
++            "cardClick": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7260-8f94-5afaa5b7bdc8",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b038-74bd-ac98-818fd89104bd",
++      "kind": "page",
++      "key": "settings_overview",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Workspace settings"
++        },
++        "params": [],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b03a-70e4-895a-6423fac0f099",
++          "type": "text",
++          "v": 1,
++          "settings": {
++            "text": {
++              "en": "## Workspace settings\n\nOnly administrators see this group. Record types, fields, roles and pages are part of the CRM template; members and roles are managed by an administrator."
++            }
++          }
++        },
++        "roles": ["0190f200-0000-7000-8000-000000002001"]
++      }
++    },
++    {
++      "id": "01a24b1f-b038-74be-88db-7cb91afc172c",
++      "kind": "page",
++      "key": "company_list",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Companies"
++        },
++        "params": [],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-7273-bba3-4941ffefbc46",
++          "type": "list",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000101",
++            "columns": [
++              {
++                "field": "0190f200-0000-7000-8000-000000011101"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011105"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011106"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011103"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011102"
++              }
++            ],
++            "sort": [
++              {
++                "field": "0190f200-0000-7000-8000-000000011101",
++                "dir": "asc"
++              }
++            ],
++            "pageSize": 25,
++            "userFilter": true
++          },
++          "on": {
++            "rowClick": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b038-74bf-967e-997cbe7a3e04",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            },
++            "create": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b038-74c1-a3a5-cd9165ca3858"
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b038-74bf-967e-997cbe7a3e04",
++      "kind": "page",
++      "key": "company_detail",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Company"
++        },
++        "params": [
++          {
++            "name": "record",
++            "type": "id"
++          }
++        ],
++        "vars": [
++          {
++            "name": "tab",
++            "type": "text",
++            "initial": "details"
++          }
++        ],
++        "root": {
++          "id": "01a24b1f-b039-7275-b626-fb7907f23ae7",
++          "type": "tabs",
++          "v": 1,
++          "settings": {
++            "variable": "tab",
++            "tabs": [
++              {
++                "id": "details",
++                "label": {
++                  "en": "Details"
++                }
++              },
++              {
++                "id": "contacts",
++                "label": {
++                  "en": "Contacts"
++                }
++              },
++              {
++                "id": "deals",
++                "label": {
++                  "en": "Deals"
++                }
++              },
++              {
++                "id": "notes",
++                "label": {
++                  "en": "Notes"
++                }
++              }
++            ]
++          },
++          "slots": {
++            "details": [
++              {
++                "id": "01a24b1f-b039-7274-a217-2f73e8cbaf96",
++                "type": "detail",
++                "v": 1,
++                "settings": {
++                  "typeId": "0190f200-0000-7000-8000-000000000101",
++                  "recordId": {
++                    "var": "page.record"
++                  },
++                  "sections": [
++                    {
++                      "title": {
++                        "en": "Main"
++                      },
++                      "fields": [
++                        "0190f200-0000-7000-8000-000000011101",
++                        "0190f200-0000-7000-8000-000000011105",
++                        "0190f200-0000-7000-8000-000000011106",
++                        "0190f200-0000-7000-8000-000000011108"
++                      ]
++                    },
++                    {
++                      "title": {
++                        "en": "Contact details"
++                      },
++                      "fields": [
++                        "0190f200-0000-7000-8000-000000011102",
++                        "0190f200-0000-7000-8000-000000011103",
++                        "0190f200-0000-7000-8000-000000011104",
++                        "0190f200-0000-7000-8000-000000011107"
++                      ]
++                    }
++                  ]
++                },
++                "on": {
++                  "edit": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b038-74c0-ae0f-de73875b09b1",
++                    "params": {
++                      "record": {
++                        "field": "id"
++                      }
++                    }
++                  }
++                }
++              }
++            ],
++            "contacts": [
++              {
++                "id": "01a24b1f-b039-726b-899e-298d745f846e",
++                "type": "list",
++                "v": 1,
++                "settings": {
++                  "typeId": "0190f200-0000-7000-8000-000000000102",
++                  "columns": [
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011201"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011202"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011203"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011205"
++                    }
++                  ],
++                  "filter": {
++                    "v": 1,
++                    "root": {
++                      "op": "eq",
++                      "left": {
++                        "field": "0190f200-0000-7000-8000-000000011206"
++                      },
++                      "right": {
++                        "var": "page.record"
++                      }
++                    }
++                  },
++                  "sort": [
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011202",
++                      "dir": "asc"
++                    }
++                  ],
++                  "pageSize": 10,
++                  "userFilter": true
++                },
++                "on": {
++                  "rowClick": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b038-74c3-8679-0ec7f48eb48e",
++                    "params": {
++                      "record": {
++                        "field": "id"
++                      }
++                    }
++                  },
++                  "create": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-725e-a379-3954c64a6193"
++                  }
++                }
++              }
++            ],
++            "deals": [
++              {
++                "id": "01a24b1f-b039-726c-bea2-27a43665ae9e",
++                "type": "list",
++                "v": 1,
++                "settings": {
++                  "typeId": "0190f200-0000-7000-8000-000000000103",
++                  "columns": [
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011301"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011304",
++                      "total": "sum"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011305"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011306"
++                    }
++                  ],
++                  "filter": {
++                    "v": 1,
++                    "root": {
++                      "op": "eq",
++                      "left": {
++                        "field": "0190f200-0000-7000-8000-000000011302"
++                      },
++                      "right": {
++                        "var": "page.record"
++                      }
++                    }
++                  },
++                  "sort": [
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011301",
++                      "dir": "asc"
++                    }
++                  ],
++                  "pageSize": 10,
++                  "userFilter": true
++                },
++                "on": {
++                  "rowClick": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-7260-8f94-5afaa5b7bdc8",
++                    "params": {
++                      "record": {
++                        "field": "id"
++                      }
++                    }
++                  },
++                  "create": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-7262-ad95-38a44c3e51ca"
++                  }
++                }
++              }
++            ],
++            "notes": [
++              {
++                "id": "01a24b1f-b039-726d-9ee4-94282980087d",
++                "type": "list",
++                "v": 1,
++                "settings": {
++                  "typeId": "0190f200-0000-7000-8000-000000000105",
++                  "columns": [
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011501"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011502"
++                    }
++                  ],
++                  "filter": {
++                    "v": 1,
++                    "root": {
++                      "op": "eq",
++                      "left": {
++                        "field": "0190f200-0000-7000-8000-000000011503"
++                      },
++                      "right": {
++                        "var": "page.record"
++                      }
++                    }
++                  },
++                  "sort": [
++                    {
++                      "field": "createdAt",
++                      "dir": "desc"
++                    }
++                  ],
++                  "pageSize": 10,
++                  "userFilter": true
++                },
++                "on": {
++                  "rowClick": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-7268-ab11-9c793e074e92",
++                    "params": {
++                      "record": {
++                        "field": "id"
++                      }
++                    }
++                  },
++                  "create": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-726a-9cd6-c38847573789"
++                  }
++                }
++              }
++            ]
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b038-74c0-ae0f-de73875b09b1",
++      "kind": "page",
++      "key": "company_form",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Edit company"
++        },
++        "params": [
++          {
++            "name": "record",
++            "type": "id"
++          }
++        ],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-7276-a503-b818a89dd097",
++          "type": "form",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000101",
++            "mode": "edit",
++            "recordId": {
++              "var": "page.record"
++            },
++            "sections": [
++              {
++                "title": {
++                  "en": "Main"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011101",
++                  "0190f200-0000-7000-8000-000000011105",
++                  "0190f200-0000-7000-8000-000000011106",
++                  "0190f200-0000-7000-8000-000000011108"
++                ]
++              },
++              {
++                "title": {
++                  "en": "Contact details"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011102",
++                  "0190f200-0000-7000-8000-000000011103",
++                  "0190f200-0000-7000-8000-000000011104",
++                  "0190f200-0000-7000-8000-000000011107"
++                ]
++              }
++            ]
++          },
++          "on": {
++            "saved": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b038-74bf-967e-997cbe7a3e04",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            },
++            "cancelled": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b038-74bf-967e-997cbe7a3e04",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b038-74c1-a3a5-cd9165ca3858",
++      "kind": "page",
++      "key": "company_form_new",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "New company"
++        },
++        "params": [],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-7277-9584-32e471b9ef5c",
++          "type": "form",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000101",
++            "mode": "create",
++            "sections": [
++              {
++                "title": {
++                  "en": "Main"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011101",
++                  "0190f200-0000-7000-8000-000000011105",
++                  "0190f200-0000-7000-8000-000000011106",
++                  "0190f200-0000-7000-8000-000000011108"
++                ]
++              },
++              {
++                "title": {
++                  "en": "Contact details"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011102",
++                  "0190f200-0000-7000-8000-000000011103",
++                  "0190f200-0000-7000-8000-000000011104",
++                  "0190f200-0000-7000-8000-000000011107"
++                ]
++              }
++            ]
++          },
++          "on": {
++            "saved": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b038-74bf-967e-997cbe7a3e04",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b038-74c2-9d11-fb7fa31a57c7",
++      "kind": "page",
++      "key": "contact_list",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Contacts"
++        },
++        "params": [],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-7278-8ed4-f3dcfcbccaed",
++          "type": "list",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000102",
++            "columns": [
++              {
++                "field": "0190f200-0000-7000-8000-000000011201"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011202"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011206"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011203"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011205"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011208"
++              }
++            ],
++            "sort": [
++              {
++                "field": "0190f200-0000-7000-8000-000000011202",
++                "dir": "asc"
++              }
++            ],
++            "pageSize": 25,
++            "userFilter": true
++          },
++          "on": {
++            "rowClick": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b038-74c3-8679-0ec7f48eb48e",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            },
++            "create": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-725e-a379-3954c64a6193"
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b038-74c3-8679-0ec7f48eb48e",
++      "kind": "page",
++      "key": "contact_detail",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Contact"
++        },
++        "params": [
++          {
++            "name": "record",
++            "type": "id"
++          }
++        ],
++        "vars": [
++          {
++            "name": "tab",
++            "type": "text",
++            "initial": "details"
++          }
++        ],
++        "root": {
++          "id": "01a24b1f-b039-727a-8235-5ed692ccf648",
++          "type": "tabs",
++          "v": 1,
++          "settings": {
++            "variable": "tab",
++            "tabs": [
++              {
++                "id": "details",
++                "label": {
++                  "en": "Details"
++                }
++              },
++              {
++                "id": "deals",
++                "label": {
++                  "en": "Deals"
++                }
++              },
++              {
++                "id": "tasks",
++                "label": {
++                  "en": "Tasks"
++                }
++              },
++              {
++                "id": "notes",
++                "label": {
++                  "en": "Notes"
++                }
++              }
++            ]
++          },
++          "slots": {
++            "details": [
++              {
++                "id": "01a24b1f-b039-7279-9df8-22db91d468c4",
++                "type": "detail",
++                "v": 1,
++                "settings": {
++                  "typeId": "0190f200-0000-7000-8000-000000000102",
++                  "recordId": {
++                    "var": "page.record"
++                  },
++                  "sections": [
++                    {
++                      "title": {
++                        "en": "Main"
++                      },
++                      "fields": [
++                        "0190f200-0000-7000-8000-000000011201",
++                        "0190f200-0000-7000-8000-000000011202",
++                        "0190f200-0000-7000-8000-000000011206",
++                        "0190f200-0000-7000-8000-000000011205",
++                        "0190f200-0000-7000-8000-000000011207",
++                        "0190f200-0000-7000-8000-000000011208"
++                      ]
++                    },
++                    {
++                      "title": {
++                        "en": "Contact details"
++                      },
++                      "fields": [
++                        "0190f200-0000-7000-8000-000000011203",
++                        "0190f200-0000-7000-8000-000000011204",
++                        "0190f200-0000-7000-8000-000000011209"
++                      ]
++                    }
++                  ]
++                },
++                "on": {
++                  "edit": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-725d-8d92-40cbff962b74",
++                    "params": {
++                      "record": {
++                        "field": "id"
++                      }
++                    }
++                  }
++                }
++              }
++            ],
++            "deals": [
++              {
++                "id": "01a24b1f-b039-726e-a1ec-27495c9ebcb8",
++                "type": "list",
++                "v": 1,
++                "settings": {
++                  "typeId": "0190f200-0000-7000-8000-000000000103",
++                  "columns": [
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011301"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011304",
++                      "total": "sum"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011305"
++                    }
++                  ],
++                  "filter": {
++                    "v": 1,
++                    "root": {
++                      "op": "eq",
++                      "left": {
++                        "field": "0190f200-0000-7000-8000-000000011303"
++                      },
++                      "right": {
++                        "var": "page.record"
++                      }
++                    }
++                  },
++                  "sort": [
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011301",
++                      "dir": "asc"
++                    }
++                  ],
++                  "pageSize": 10,
++                  "userFilter": true
++                },
++                "on": {
++                  "rowClick": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-7260-8f94-5afaa5b7bdc8",
++                    "params": {
++                      "record": {
++                        "field": "id"
++                      }
++                    }
++                  },
++                  "create": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-7262-ad95-38a44c3e51ca"
++                  }
++                }
++              }
++            ],
++            "tasks": [
++              {
++                "id": "01a24b1f-b039-726f-b187-9c2add0ef76b",
++                "type": "list",
++                "v": 1,
++                "settings": {
++                  "typeId": "0190f200-0000-7000-8000-000000000104",
++                  "columns": [
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011401"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011402"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011403"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011405"
++                    }
++                  ],
++                  "filter": {
++                    "v": 1,
++                    "root": {
++                      "op": "eq",
++                      "left": {
++                        "field": "0190f200-0000-7000-8000-000000011407"
++                      },
++                      "right": {
++                        "var": "page.record"
++                      }
++                    }
++                  },
++                  "sort": [
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011402",
++                      "dir": "asc"
++                    }
++                  ],
++                  "pageSize": 10,
++                  "userFilter": true
++                },
++                "on": {
++                  "rowClick": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-7264-8fa7-1da7f0221308",
++                    "params": {
++                      "record": {
++                        "field": "id"
++                      }
++                    }
++                  },
++                  "create": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-7266-8fe0-8a6c7d44c8f0"
++                  }
++                }
++              }
++            ],
++            "notes": [
++              {
++                "id": "01a24b1f-b039-7270-b654-9659ce3f664a",
++                "type": "list",
++                "v": 1,
++                "settings": {
++                  "typeId": "0190f200-0000-7000-8000-000000000105",
++                  "columns": [
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011501"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011502"
++                    }
++                  ],
++                  "filter": {
++                    "v": 1,
++                    "root": {
++                      "op": "eq",
++                      "left": {
++                        "field": "0190f200-0000-7000-8000-000000011504"
++                      },
++                      "right": {
++                        "var": "page.record"
++                      }
++                    }
++                  },
++                  "sort": [
++                    {
++                      "field": "createdAt",
++                      "dir": "desc"
++                    }
++                  ],
++                  "pageSize": 10,
++                  "userFilter": true
++                },
++                "on": {
++                  "rowClick": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-7268-ab11-9c793e074e92",
++                    "params": {
++                      "record": {
++                        "field": "id"
++                      }
++                    }
++                  },
++                  "create": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-726a-9cd6-c38847573789"
++                  }
++                }
++              }
++            ]
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-725d-8d92-40cbff962b74",
++      "kind": "page",
++      "key": "contact_form",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Edit contact"
++        },
++        "params": [
++          {
++            "name": "record",
++            "type": "id"
++          }
++        ],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-727b-90d6-4927cc802473",
++          "type": "form",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000102",
++            "mode": "edit",
++            "recordId": {
++              "var": "page.record"
++            },
++            "sections": [
++              {
++                "title": {
++                  "en": "Main"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011201",
++                  "0190f200-0000-7000-8000-000000011202",
++                  "0190f200-0000-7000-8000-000000011206",
++                  "0190f200-0000-7000-8000-000000011205",
++                  "0190f200-0000-7000-8000-000000011207",
++                  "0190f200-0000-7000-8000-000000011208"
++                ]
++              },
++              {
++                "title": {
++                  "en": "Contact details"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011203",
++                  "0190f200-0000-7000-8000-000000011204",
++                  "0190f200-0000-7000-8000-000000011209"
++                ]
++              }
++            ]
++          },
++          "on": {
++            "saved": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b038-74c3-8679-0ec7f48eb48e",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            },
++            "cancelled": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b038-74c3-8679-0ec7f48eb48e",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-725e-a379-3954c64a6193",
++      "kind": "page",
++      "key": "contact_form_new",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "New contact"
++        },
++        "params": [],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-727c-951c-3e4cefdde9e2",
++          "type": "form",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000102",
++            "mode": "create",
++            "sections": [
++              {
++                "title": {
++                  "en": "Main"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011201",
++                  "0190f200-0000-7000-8000-000000011202",
++                  "0190f200-0000-7000-8000-000000011206",
++                  "0190f200-0000-7000-8000-000000011205",
++                  "0190f200-0000-7000-8000-000000011207",
++                  "0190f200-0000-7000-8000-000000011208"
++                ]
++              },
++              {
++                "title": {
++                  "en": "Contact details"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011203",
++                  "0190f200-0000-7000-8000-000000011204",
++                  "0190f200-0000-7000-8000-000000011209"
++                ]
++              }
++            ]
++          },
++          "on": {
++            "saved": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b038-74c3-8679-0ec7f48eb48e",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-725f-b256-4a384eb20296",
++      "kind": "page",
++      "key": "deal_list",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Deals"
++        },
++        "params": [],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-727d-a959-124ce45236ec",
++          "type": "list",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000103",
++            "columns": [
++              {
++                "field": "0190f200-0000-7000-8000-000000011301"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011302"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011303"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011304",
++                "total": "sum"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011305"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011306"
++              }
++            ],
++            "sort": [
++              {
++                "field": "0190f200-0000-7000-8000-000000011301",
++                "dir": "asc"
++              }
++            ],
++            "pageSize": 25,
++            "userFilter": true
++          },
++          "on": {
++            "rowClick": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7260-8f94-5afaa5b7bdc8",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            },
++            "create": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7262-ad95-38a44c3e51ca"
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-7260-8f94-5afaa5b7bdc8",
++      "kind": "page",
++      "key": "deal_detail",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Deal"
++        },
++        "params": [
++          {
++            "name": "record",
++            "type": "id"
++          }
++        ],
++        "vars": [
++          {
++            "name": "tab",
++            "type": "text",
++            "initial": "details"
++          }
++        ],
++        "root": {
++          "id": "01a24b1f-b039-727f-83e4-bfbd8011e0cf",
++          "type": "tabs",
++          "v": 1,
++          "settings": {
++            "variable": "tab",
++            "tabs": [
++              {
++                "id": "details",
++                "label": {
++                  "en": "Details"
++                }
++              },
++              {
++                "id": "tasks",
++                "label": {
++                  "en": "Tasks"
++                }
++              },
++              {
++                "id": "notes",
++                "label": {
++                  "en": "Notes"
++                }
++              }
++            ]
++          },
++          "slots": {
++            "details": [
++              {
++                "id": "01a24b1f-b039-727e-8879-0ecb65d8a619",
++                "type": "detail",
++                "v": 1,
++                "settings": {
++                  "typeId": "0190f200-0000-7000-8000-000000000103",
++                  "recordId": {
++                    "var": "page.record"
++                  },
++                  "sections": [
++                    {
++                      "title": {
++                        "en": "Main"
++                      },
++                      "fields": [
++                        "0190f200-0000-7000-8000-000000011301",
++                        "0190f200-0000-7000-8000-000000011302",
++                        "0190f200-0000-7000-8000-000000011303",
++                        "0190f200-0000-7000-8000-000000011305",
++                        "0190f200-0000-7000-8000-000000011304"
++                      ]
++                    },
++                    {
++                      "title": {
++                        "en": "Forecast"
++                      },
++                      "fields": [
++                        "0190f200-0000-7000-8000-000000011306",
++                        "0190f200-0000-7000-8000-000000011307",
++                        "0190f200-0000-7000-8000-000000011308",
++                        "0190f200-0000-7000-8000-000000011309"
++                      ]
++                    }
++                  ]
++                },
++                "on": {
++                  "edit": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-7261-a163-7a0271df711f",
++                    "params": {
++                      "record": {
++                        "field": "id"
++                      }
++                    }
++                  }
++                }
++              }
++            ],
++            "tasks": [
++              {
++                "id": "01a24b1f-b039-7271-a943-721f46e1015b",
++                "type": "list",
++                "v": 1,
++                "settings": {
++                  "typeId": "0190f200-0000-7000-8000-000000000104",
++                  "columns": [
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011401"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011402"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011403"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011405"
++                    }
++                  ],
++                  "filter": {
++                    "v": 1,
++                    "root": {
++                      "op": "eq",
++                      "left": {
++                        "field": "0190f200-0000-7000-8000-000000011406"
++                      },
++                      "right": {
++                        "var": "page.record"
++                      }
++                    }
++                  },
++                  "sort": [
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011402",
++                      "dir": "asc"
++                    }
++                  ],
++                  "pageSize": 10,
++                  "userFilter": true
++                },
++                "on": {
++                  "rowClick": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-7264-8fa7-1da7f0221308",
++                    "params": {
++                      "record": {
++                        "field": "id"
++                      }
++                    }
++                  },
++                  "create": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-7266-8fe0-8a6c7d44c8f0"
++                  }
++                }
++              }
++            ],
++            "notes": [
++              {
++                "id": "01a24b1f-b039-7272-996d-e11c9ebf6617",
++                "type": "list",
++                "v": 1,
++                "settings": {
++                  "typeId": "0190f200-0000-7000-8000-000000000105",
++                  "columns": [
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011501"
++                    },
++                    {
++                      "field": "0190f200-0000-7000-8000-000000011502"
++                    }
++                  ],
++                  "filter": {
++                    "v": 1,
++                    "root": {
++                      "op": "eq",
++                      "left": {
++                        "field": "0190f200-0000-7000-8000-000000011505"
++                      },
++                      "right": {
++                        "var": "page.record"
++                      }
++                    }
++                  },
++                  "sort": [
++                    {
++                      "field": "createdAt",
++                      "dir": "desc"
++                    }
++                  ],
++                  "pageSize": 10,
++                  "userFilter": true
++                },
++                "on": {
++                  "rowClick": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-7268-ab11-9c793e074e92",
++                    "params": {
++                      "record": {
++                        "field": "id"
++                      }
++                    }
++                  },
++                  "create": {
++                    "do": "openDrawer",
++                    "pageId": "01a24b1f-b039-726a-9cd6-c38847573789"
++                  }
++                }
++              }
++            ]
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-7261-a163-7a0271df711f",
++      "kind": "page",
++      "key": "deal_form",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Edit deal"
++        },
++        "params": [
++          {
++            "name": "record",
++            "type": "id"
++          }
++        ],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-7280-9e14-b88c88daf690",
++          "type": "form",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000103",
++            "mode": "edit",
++            "recordId": {
++              "var": "page.record"
++            },
++            "sections": [
++              {
++                "title": {
++                  "en": "Main"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011301",
++                  "0190f200-0000-7000-8000-000000011302",
++                  "0190f200-0000-7000-8000-000000011303",
++                  "0190f200-0000-7000-8000-000000011305",
++                  "0190f200-0000-7000-8000-000000011304"
++                ]
++              },
++              {
++                "title": {
++                  "en": "Forecast"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011306",
++                  "0190f200-0000-7000-8000-000000011307",
++                  "0190f200-0000-7000-8000-000000011308",
++                  "0190f200-0000-7000-8000-000000011309"
++                ]
++              }
++            ]
++          },
++          "on": {
++            "saved": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7260-8f94-5afaa5b7bdc8",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            },
++            "cancelled": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7260-8f94-5afaa5b7bdc8",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-7262-ad95-38a44c3e51ca",
++      "kind": "page",
++      "key": "deal_form_new",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "New deal"
++        },
++        "params": [],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-7281-99e5-d21995489420",
++          "type": "form",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000103",
++            "mode": "create",
++            "sections": [
++              {
++                "title": {
++                  "en": "Main"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011301",
++                  "0190f200-0000-7000-8000-000000011302",
++                  "0190f200-0000-7000-8000-000000011303",
++                  "0190f200-0000-7000-8000-000000011305",
++                  "0190f200-0000-7000-8000-000000011304"
++                ]
++              },
++              {
++                "title": {
++                  "en": "Forecast"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011306",
++                  "0190f200-0000-7000-8000-000000011307",
++                  "0190f200-0000-7000-8000-000000011308",
++                  "0190f200-0000-7000-8000-000000011309"
++                ]
++              }
++            ]
++          },
++          "on": {
++            "saved": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7260-8f94-5afaa5b7bdc8",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-7263-b6da-e79143e9f059",
++      "kind": "page",
++      "key": "task_list",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Tasks"
++        },
++        "params": [],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-7282-a145-528313439657",
++          "type": "list",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000104",
++            "columns": [
++              {
++                "field": "0190f200-0000-7000-8000-000000011401"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011402"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011403"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011404"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011405"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011406"
++              }
++            ],
++            "sort": [
++              {
++                "field": "0190f200-0000-7000-8000-000000011402",
++                "dir": "asc"
++              }
++            ],
++            "pageSize": 25,
++            "userFilter": true
++          },
++          "on": {
++            "rowClick": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7264-8fa7-1da7f0221308",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            },
++            "create": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7266-8fe0-8a6c7d44c8f0"
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-7264-8fa7-1da7f0221308",
++      "kind": "page",
++      "key": "task_detail",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Task"
++        },
++        "params": [
++          {
++            "name": "record",
++            "type": "id"
++          }
++        ],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-7283-b118-4960e5d26d2e",
++          "type": "detail",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000104",
++            "recordId": {
++              "var": "page.record"
++            },
++            "sections": [
++              {
++                "title": {
++                  "en": "Main"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011401",
++                  "0190f200-0000-7000-8000-000000011403",
++                  "0190f200-0000-7000-8000-000000011402",
++                  "0190f200-0000-7000-8000-000000011405",
++                  "0190f200-0000-7000-8000-000000011404"
++                ]
++              },
++              {
++                "title": {
++                  "en": "Related"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011406",
++                  "0190f200-0000-7000-8000-000000011407"
++                ]
++              }
++            ]
++          },
++          "on": {
++            "edit": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7265-b057-08503ca8fb1d",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-7265-b057-08503ca8fb1d",
++      "kind": "page",
++      "key": "task_form",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Edit task"
++        },
++        "params": [
++          {
++            "name": "record",
++            "type": "id"
++          }
++        ],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-7284-821d-4c0c3837f261",
++          "type": "form",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000104",
++            "mode": "edit",
++            "recordId": {
++              "var": "page.record"
++            },
++            "sections": [
++              {
++                "title": {
++                  "en": "Main"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011401",
++                  "0190f200-0000-7000-8000-000000011403",
++                  "0190f200-0000-7000-8000-000000011402",
++                  "0190f200-0000-7000-8000-000000011405",
++                  "0190f200-0000-7000-8000-000000011404"
++                ]
++              },
++              {
++                "title": {
++                  "en": "Related"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011406",
++                  "0190f200-0000-7000-8000-000000011407"
++                ]
++              }
++            ]
++          },
++          "on": {
++            "saved": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7264-8fa7-1da7f0221308",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            },
++            "cancelled": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7264-8fa7-1da7f0221308",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-7266-8fe0-8a6c7d44c8f0",
++      "kind": "page",
++      "key": "task_form_new",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "New task"
++        },
++        "params": [],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-7285-88d8-58aeb93270cf",
++          "type": "form",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000104",
++            "mode": "create",
++            "sections": [
++              {
++                "title": {
++                  "en": "Main"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011401",
++                  "0190f200-0000-7000-8000-000000011403",
++                  "0190f200-0000-7000-8000-000000011402",
++                  "0190f200-0000-7000-8000-000000011405",
++                  "0190f200-0000-7000-8000-000000011404"
++                ]
++              },
++              {
++                "title": {
++                  "en": "Related"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011406",
++                  "0190f200-0000-7000-8000-000000011407"
++                ]
++              }
++            ]
++          },
++          "on": {
++            "saved": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7264-8fa7-1da7f0221308",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-7267-a1e1-a32a5b45f044",
++      "kind": "page",
++      "key": "note_list",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Notes"
++        },
++        "params": [],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-7286-a72c-5d2df1593134",
++          "type": "list",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000105",
++            "columns": [
++              {
++                "field": "0190f200-0000-7000-8000-000000011501"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011502"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011503"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011504"
++              },
++              {
++                "field": "0190f200-0000-7000-8000-000000011505"
++              }
++            ],
++            "sort": [
++              {
++                "field": "createdAt",
++                "dir": "desc"
++              }
++            ],
++            "pageSize": 25,
++            "userFilter": true
++          },
++          "on": {
++            "rowClick": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7268-ab11-9c793e074e92",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            },
++            "create": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-726a-9cd6-c38847573789"
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-7268-ab11-9c793e074e92",
++      "kind": "page",
++      "key": "note_detail",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Note"
++        },
++        "params": [
++          {
++            "name": "record",
++            "type": "id"
++          }
++        ],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b039-7287-921f-6c678ac31844",
++          "type": "detail",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000105",
++            "recordId": {
++              "var": "page.record"
++            },
++            "sections": [
++              {
++                "title": {
++                  "en": "Main"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011501",
++                  "0190f200-0000-7000-8000-000000011502"
++                ]
++              },
++              {
++                "title": {
++                  "en": "Related"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011503",
++                  "0190f200-0000-7000-8000-000000011504",
++                  "0190f200-0000-7000-8000-000000011505"
++                ]
++              }
++            ]
++          },
++          "on": {
++            "edit": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7269-b189-f4f563965173",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-7269-b189-f4f563965173",
++      "kind": "page",
++      "key": "note_form",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "Edit note"
++        },
++        "params": [
++          {
++            "name": "record",
++            "type": "id"
++          }
++        ],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b03a-70db-a699-3dff9c579d1e",
++          "type": "form",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000105",
++            "mode": "edit",
++            "recordId": {
++              "var": "page.record"
++            },
++            "sections": [
++              {
++                "title": {
++                  "en": "Main"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011501",
++                  "0190f200-0000-7000-8000-000000011502"
++                ]
++              },
++              {
++                "title": {
++                  "en": "Related"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011503",
++                  "0190f200-0000-7000-8000-000000011504",
++                  "0190f200-0000-7000-8000-000000011505"
++                ]
++              }
++            ]
++          },
++          "on": {
++            "saved": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7268-ab11-9c793e074e92",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            },
++            "cancelled": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7268-ab11-9c793e074e92",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    },
++    {
++      "id": "01a24b1f-b039-726a-9cd6-c38847573789",
++      "kind": "page",
++      "key": "note_form_new",
++      "rev": 1,
++      "body": {
++        "title": {
++          "en": "New note"
++        },
++        "params": [],
++        "vars": [],
++        "root": {
++          "id": "01a24b1f-b03a-70dc-8fea-7d037bf9ddd1",
++          "type": "form",
++          "v": 1,
++          "settings": {
++            "typeId": "0190f200-0000-7000-8000-000000000105",
++            "mode": "create",
++            "sections": [
++              {
++                "title": {
++                  "en": "Main"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011501",
++                  "0190f200-0000-7000-8000-000000011502"
++                ]
++              },
++              {
++                "title": {
++                  "en": "Related"
++                },
++                "fields": [
++                  "0190f200-0000-7000-8000-000000011503",
++                  "0190f200-0000-7000-8000-000000011504",
++                  "0190f200-0000-7000-8000-000000011505"
++                ]
++              }
++            ]
++          },
++          "on": {
++            "saved": {
++              "do": "openDrawer",
++              "pageId": "01a24b1f-b039-7268-ab11-9c793e074e92",
++              "params": {
++                "record": {
++                  "field": "id"
++                }
++              }
++            }
++          }
++        },
++        "roles": [
++          "0190f200-0000-7000-8000-000000002001",
++          "0190f200-0000-7000-8000-000000002002",
++          "0190f200-0000-7000-8000-000000002003"
++        ]
++      }
++    }
++  ]
++}
+diff --git a/tools/checks/fixtures/no-crm-code/identifier/expect.txt b/tools/checks/fixtures/no-crm-code/identifier/expect.txt
+new file mode 100644
+index 0000000..482cc04
+--- /dev/null
++++ b/tools/checks/fixtures/no-crm-code/identifier/expect.txt
+@@ -0,0 +1 @@
++dealTotal
+diff --git a/tools/checks/fixtures/no-crm-code/identifier/packages/runtime/src/index.ts b/tools/checks/fixtures/no-crm-code/identifier/packages/runtime/src/index.ts
+new file mode 100644
+index 0000000..4a260ce
+--- /dev/null
++++ b/tools/checks/fixtures/no-crm-code/identifier/packages/runtime/src/index.ts
+@@ -0,0 +1,2 @@
++// A comment about a deal is fine.
++export const dealTotal = 1;
+diff --git a/tools/checks/fixtures/no-crm-code/string/apps/client/src/main.ts b/tools/checks/fixtures/no-crm-code/string/apps/client/src/main.ts
+new file mode 100644
+index 0000000..b3349ed
+--- /dev/null
++++ b/tools/checks/fixtures/no-crm-code/string/apps/client/src/main.ts
+@@ -0,0 +1,2 @@
++export const label = 'Open deals and contacts';
++export const word = "company";
+diff --git a/tools/checks/index.json b/tools/checks/index.json
+index 02018bf..91fedac 100644
+--- a/tools/checks/index.json
++++ b/tools/checks/index.json
+@@ -8,6 +8,7 @@
+   "migrations",
+   "markers",
+   "no-eval",
++  "no-crm-code",
+   "logical-css",
+   "claude-md",
+   "ci-workflow",
+diff --git a/tools/checks/no-crm-code.mjs b/tools/checks/no-crm-code.mjs
+new file mode 100644
+index 0000000..d50a6c1
+--- /dev/null
++++ b/tools/checks/no-crm-code.mjs
+@@ -0,0 +1,118 @@
++// Fails when the words deal, contact, company or companies appear as identifiers or strings in
++// apps/**/src or packages/**/src: the CRM exists only as a template (templates/crm), never as
++// code. An identifier or a string is split into words at case changes, digits and punctuation,
++// so `dealTotal`, `contact_id` and "Open deals" are caught (only whole words count: `deals`
++// is not in the list). Comments are not read. `companyName` and `company_name` name the company
++// a workspace owner gives at signup, which is platform data and not a CRM record.
++import { codeExtensions, finish, lineOf, read, rootFromArgs, sourceFiles } from './lib.mjs';
++
++const root = rootFromArgs();
++const WORDS = new Set(['deal', 'contact', 'company', 'companies']);
++const ALLOWED = new Set(['companyName', 'company_name']);
++
++// Replaces every comment by spaces (newlines stay), so offsets and line numbers hold. Strings,
++// templates and regular expression literals are skipped over, not read as comments.
++function withoutComments(src) {
++  const out = src.split('');
++  const blank = (from, to) => {
++    for (let i = from; i < to; i++) if (out[i] !== '\n') out[i] = ' ';
++  };
++  const regexAllowed = (i) => {
++    let j = i - 1;
++    while (j >= 0 && /\s/.test(src[j])) j--;
++    if (j < 0) return true;
++    if (/[(,=:[!&|?{};+\-*%<>~^]/.test(src[j])) return true;
++    return /\b(return|typeof|case|in|of|void|delete|throw|yield|await)$/.test(src.slice(0, j + 1));
++  };
++  const templates = [];
++  let i = 0;
++  while (i < src.length) {
++    const c = src[i];
++    const n = src[i + 1];
++    if (c === '/' && n === '/') {
++      let e = src.indexOf('\n', i);
++      if (e < 0) e = src.length;
++      blank(i, e);
++      i = e;
++    } else if (c === '/' && n === '*') {
++      let e = src.indexOf('*/', i + 2);
++      e = e < 0 ? src.length : e + 2;
++      blank(i, e);
++      i = e;
++    } else if (c === "'" || c === '"') {
++      i++;
++      while (i < src.length && src[i] !== c && src[i] !== '\n') i += src[i] === '\\' ? 2 : 1;
++      i++;
++    } else if (c === '`') {
++      i++;
++      templates.push(0);
++      i = scanTemplate(i);
++    } else if (c === '/' && regexAllowed(i)) {
++      let j = i + 1;
++      let inClass = false;
++      while (j < src.length && src[j] !== '\n' && (inClass || src[j] !== '/')) {
++        if (src[j] === '\\') j++;
++        else if (src[j] === '[') inClass = true;
++        else if (src[j] === ']') inClass = false;
++        j++;
++      }
++      i = src[j] === '/' ? j + 1 : i + 1;
++    } else i++;
++  }
++  // Skips the text of a template literal and, recursively, what its ${ } holds.
++  function scanTemplate(start) {
++    let k = start;
++    while (k < src.length) {
++      if (src[k] === '\\') k += 2;
++      else if (src[k] === '`') return k + 1;
++      else if (src[k] === '$' && src[k + 1] === '{') k = scanBraces(k + 2);
++      else k++;
++    }
++    return k;
++  }
++  function scanBraces(start) {
++    let depth = 1;
++    let k = start;
++    while (k < src.length && depth > 0) {
++      const c = src[k];
++      if (c === '{') depth++;
++      else if (c === '}') depth--;
++      else if (c === '`') {
++        k = scanTemplate(k + 1);
++        continue;
++      } else if (c === "'" || c === '"') {
++        k++;
++        while (k < src.length && src[k] !== c && src[k] !== '\n') k += src[k] === '\\' ? 2 : 1;
++      }
++      k++;
++    }
++    return k;
++  }
++  return out.join('');
++}
++
++const wordsOf = (token) =>
++  token
++    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
++    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
++    .split(/[^A-Za-z]+/)
++    .map((w) => w.toLowerCase());
++
++const errors = [];
++const files = sourceFiles(root, {
++  extensions: codeExtensions,
++  // Only what is under <app or package>/src: `test`, `locales` and the rest are not read.
++  skip: (rel) => {
++    const part = rel.split('/');
++    return part.length >= 3 && part[2] !== 'src';
++  },
++});
++for (const rel of files) {
++  const text = withoutComments(read(root, rel));
++  for (const m of text.matchAll(/[A-Za-z_$][\w$]*/g)) {
++    if (ALLOWED.has(m[0])) continue;
++    const hit = wordsOf(m[0]).find((w) => WORDS.has(w));
++    if (hit) errors.push(`${rel}:${lineOf(text, m.index)}: "${m[0]}" names the CRM word "${hit}"`);
++  }
++}
++finish('no-crm-code', errors, `${files.length} files`);

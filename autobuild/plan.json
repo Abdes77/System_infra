@@ -2116,13 +2116,13 @@
       "review": null
     },
     {
-      "id": "S056",
+      "id": "S056a",
       "title": "CRM template pages and navigation; the CRM end to end",
       "milestone": "M5",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Writing page documents for existing blocks from a screen list in the brief, validated against the block schemas and proven by a browser test of the whole CRM, so sonnet needs no review.",
+      "why": "Writing page documents for existing blocks from a screen list in the brief, validated against the block schemas and proven by a browser test of the whole CRM, so sonnet needs no review. Replanned after attempt 1: one S036 integration assertion asserted more than configuration.md §5.8–5.9 promise and contradicted the CRM pages; the brief now owns that one line.",
       "depends_on": [
         "S052",
         "S053",
@@ -2162,7 +2162,7 @@
       "effort": "high",
       "why": "Reads seven unreviewed block steps together and checks the runtime rules across them; opus, with the whole browser suite as its check.",
       "depends_on": [
-        "S056"
+        "S056a"
       ],
       "covers": [
         "R13",
@@ -2475,7 +2475,7 @@
       "why": "An idempotent sequence over existing functions and stores with its timing and repeat-safety proven by its own tests; the integrate step reviews the diff, so sonnet without a review.",
       "depends_on": [
         "S064",
-        "S056"
+        "S056a"
       ],
       "covers": [
         "R1",
