@@ -10,6 +10,7 @@ import {
   LIST_LIMIT_MAX,
   type ListQuery,
   type ListResult,
+  type QueryScope,
   type RecordRow,
   type Scope,
   SORT_KEYS_MAX,
@@ -172,7 +173,7 @@ function afterSql(atoms: Atom[], values: unknown[], id: string, params: unknown[
 }
 
 /** §6.2: the scope of the filter; a query may give only `today`, `page` and `vars`. */
-function scopeOf(ctx: StoreContext, q: ListQuery): Scope {
+export function scopeOf(ctx: StoreContext, q: { scope?: QueryScope }): Scope {
   const given = q.scope ?? {};
   return {
     user: { id: ctx.actor.userId },

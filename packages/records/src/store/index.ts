@@ -1,11 +1,12 @@
-// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `labels`.
+// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `labels`, `totals`.
 import type { RecordStore, RecordStoreDeps } from '../contract.ts';
 import { notBuilt } from '../pending.ts';
 import { get } from './get.ts';
 import { labels } from './labels.ts';
 import { list } from './list.ts';
+import { totals } from './totals.ts';
 
-/** records.md §6.1. Totals are built by S018, writes by S019. */
+/** records.md §6.1. Writes are built by S019. */
 export function createRecordStore(deps: RecordStoreDeps): RecordStore {
   const ctx = {
     db: deps.db,
@@ -18,9 +19,7 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
     list: (q) => list(ctx, q),
     get: (typeId, id) => get(ctx, typeId, id),
     labels: (typeId, ids) => labels(ctx, typeId, ids),
-    totals: async () => {
-      throw notBuilt('store.totals', 'S018');
-    },
+    totals: (q) => totals(ctx, q),
     create: async () => {
       throw notBuilt('store.create', 'S019');
     },
