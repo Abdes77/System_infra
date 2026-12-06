@@ -103,6 +103,8 @@ describe('templates', () => {
             const allowed = Array.isArray(def.slots) ? def.slots : (tabs ?? []);
             for (const slot of Object.keys(node.slots)) expect(allowed, at).toContain(slot);
           }
+          // Child blocks only under a block that declares `slots: 'children'`.
+          if (node.children?.length) expect(def.slots, `${at}: children`).toBe('children');
           // The filter of a block is an expression its record type can evaluate.
           const s = node.settings as { typeId?: string; filter?: Expr };
           if (s.filter && s.typeId) {

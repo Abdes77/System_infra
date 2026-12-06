@@ -1,6 +1,7 @@
 // Helpers of the browser tests; the rules are in e2e/README.md.
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { isAbsolute, join } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
 
@@ -14,15 +15,43 @@ const inboxDir = (): string => {
  * A request made from Node. `acme.localhost` does not resolve in Node (the browser resolves
  * `*.localhost` itself), so the request goes to 127.0.0.1 on the port of `host` with the header
  * `Host: <host>`. `host` is `<name>.localhost:3000` (client) or a bare `localhost:3001` style host.
+ * It uses `node:http`, because Node's `fetch` replaces a `Host` header with the address it dials.
  */
 export async function api(host: string, path: string, init: RequestInit = {}): Promise<Response> {
   const port = host.includes(':') ? host.slice(host.lastIndexOf(':') + 1) : '80';
+  const method = (init.method ?? 'GET').toUpperCase();
   const headers = new Headers(init.headers);
   headers.set('host', host);
-  if (!headers.has('origin') && init.method && init.method !== 'GET') {
-    headers.set('origin', `http://${host}`);
+  if (!headers.has('origin') && method !== 'GET') headers.set('origin', `http://${host}`);
+  if (init.body !== undefined && init.body !== null && typeof init.body !== 'string') {
+    throw new Error('api: the body must be a string');
   }
-  return fetch(`http://127.0.0.1:${port}${path}`, { ...init, headers });
+  const body = (init.body as string | undefined) ?? undefined;
+  if (body !== undefined) headers.set('content-length', String(Buffer.byteLength(body)));
+  return new Promise<Response>((resolve, reject) => {
+    const req = request(
+      { host: '127.0.0.1', port: Number(port), path, method, headers: Object.fromEntries(headers) },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('error', reject);
+        res.on('end', () => {
+          const out = new Headers();
+          for (const [name, value] of Object.entries(res.headers)) {
+            for (const v of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
+              out.append(name, v);
+            }
+          }
+          const status = res.statusCode ?? 0;
+          const empty = status === 204 || status === 304 || method === 'HEAD';
+          resolve(new Response(empty ? null : Buffer.concat(chunks), { status, headers: out }));
+        });
+      },
+    );
+    req.on('error', reject);
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
 }
 
 /** Messages in the fake inbox for an address, oldest first. */
@@ -129,4 +158,43 @@ export async function signIn(
 /** A name that is unique per run, for records, pages, templates and subdomains a test creates. */
 export function unique(prefix: string): string {
   return `${prefix}-${randomUUID().replaceAll('-', '').slice(0, 10)}`;
+}
+
+/** A signed-in user as seen from Node: calls the tenant API with that user's session cookie. */
+export interface ApiSession {
+  call(procedure: string, input?: unknown): Promise<{ status: number; data: Any }>;
+}
+
+/**
+ * Signs `email` in on `host` from Node (no browser): asks for a code, reads it from the fake inbox,
+ * verifies it and keeps the session cookie. Requests go through `api()`.
+ */
+export async function apiSignIn(email: string, host: string): Promise<ApiSession> {
+  const post = (path: string, body: unknown, cookie?: string) =>
+    api(host, path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body),
+    });
+  const before = inboxFor(email).length;
+  const sent = await post('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' });
+  if (sent.status !== 200) throw new Error(`apiSignIn: sending a code answered ${sent.status}`);
+  const otp = await codeFor(email, before);
+  const verified = await post('/api/auth/sign-in/email-otp', { email, otp });
+  if (verified.status !== 200) {
+    throw new Error(`apiSignIn: verifying the code answered ${verified.status}`);
+  }
+  const cookie = verified.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ');
+  if (!cookie) throw new Error('apiSignIn: no session cookie was set');
+  return {
+    async call(procedure, input = {}) {
+      const res = await post(`/api/rpc/${procedure.split('.').join('/')}`, { json: input }, cookie);
+      const text = await res.text();
+      const body = text ? (JSON.parse(text) as { json?: unknown }) : null;
+      return { status: res.status, data: body?.json };
+    },
+  };
 }

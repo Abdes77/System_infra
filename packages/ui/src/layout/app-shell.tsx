@@ -87,37 +87,48 @@ function NavLeaf({ item }: { item: NavItem }) {
   );
 }
 
-function NavBranch({ item }: { item: NavItem }) {
+/**
+ * A branch that opens and closes. At the top it is a menu item (`<li>`); `nested` (a branch in a
+ * sub-list, already inside a `<li>`) it is a plain block, since a `<li>` may not hold a `<li>`.
+ */
+function NavBranch({ item, nested = false }: { item: NavItem; nested?: boolean }) {
   const Icon = item.icon;
   const open = item.active || item.children?.some((c) => c.active);
-  return (
+  const body = (
+    <>
+      <CollapsibleTrigger asChild>
+        <SidebarMenuButton tooltip={item.label}>
+          {Icon ? <Icon /> : null}
+          <span>{item.label}</span>
+          <ChevronRightIcon className="ms-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90 rtl:rotate-180 rtl:group-data-[state=open]/collapsible:rotate-90" />
+        </SidebarMenuButton>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <SidebarMenuSub>
+          {item.children?.map((child) => (
+            <SidebarMenuSubItem key={child.key}>
+              {child.children?.length ? (
+                <NavBranch item={child} nested />
+              ) : (
+                <SidebarMenuSubButton asChild isActive={child.active}>
+                  <a href={child.href ?? '#'}>
+                    <span>{child.label}</span>
+                  </a>
+                </SidebarMenuSubButton>
+              )}
+            </SidebarMenuSubItem>
+          ))}
+        </SidebarMenuSub>
+      </CollapsibleContent>
+    </>
+  );
+  return nested ? (
+    <Collapsible defaultOpen={open} className="group/collapsible">
+      {body}
+    </Collapsible>
+  ) : (
     <Collapsible asChild defaultOpen={open} className="group/collapsible">
-      <SidebarMenuItem>
-        <CollapsibleTrigger asChild>
-          <SidebarMenuButton tooltip={item.label}>
-            {Icon ? <Icon /> : null}
-            <span>{item.label}</span>
-            <ChevronRightIcon className="ms-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90 rtl:rotate-180 rtl:group-data-[state=open]/collapsible:rotate-90" />
-          </SidebarMenuButton>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <SidebarMenuSub>
-            {item.children?.map((child) => (
-              <SidebarMenuSubItem key={child.key}>
-                {child.children?.length ? (
-                  <NavBranch item={child} />
-                ) : (
-                  <SidebarMenuSubButton asChild isActive={child.active}>
-                    <a href={child.href ?? '#'}>
-                      <span>{child.label}</span>
-                    </a>
-                  </SidebarMenuSubButton>
-                )}
-              </SidebarMenuSubItem>
-            ))}
-          </SidebarMenuSub>
-        </CollapsibleContent>
-      </SidebarMenuItem>
+      <SidebarMenuItem>{body}</SidebarMenuItem>
     </Collapsible>
   );
 }

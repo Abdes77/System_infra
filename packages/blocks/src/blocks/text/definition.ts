@@ -8,6 +8,7 @@ export const textBlock = defineBlock<TextSettings>({
   feature: 'core',
   settings: textSettings,
   migrate: (settings) => textSettings.parse(settings),
+  slots: 'children',
   print: ({ settings }) => ({
     kind: 'text',
     text: settings.text.en ?? Object.values(settings.text)[0] ?? '',

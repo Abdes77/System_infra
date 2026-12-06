@@ -31,11 +31,20 @@ export default function TabsBlock({ id, settings, slots }: BlockProps<TabsSettin
     setVariable(variable, tab);
     writeAddress(variable, tab);
   };
-  const onKeyDown = (event: KeyboardEvent, index: number) => {
-    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
-    if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
+  // Arrow keys follow the reading direction: in an RTL page ArrowLeft goes to the next
+  // tab. Home and End go to the first and the last tab.
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const rtl = event.currentTarget.closest('[dir]')?.getAttribute('dir') === 'rtl';
+    const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
+    const back = rtl ? 'ArrowRight' : 'ArrowLeft';
+    let target: number;
+    if (event.key === forward || event.key === 'ArrowDown') target = index + 1;
+    else if (event.key === back || event.key === 'ArrowUp') target = index - 1;
+    else if (event.key === 'Home') target = 0;
+    else if (event.key === 'End') target = ids.length - 1;
+    else return;
     event.preventDefault();
-    const next = ids[(index + step + ids.length) % ids.length] as string;
+    const next = ids[(target + ids.length) % ids.length] as string;
     choose(next);
     buttons.current[next]?.focus();
   };

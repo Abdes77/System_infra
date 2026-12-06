@@ -56,6 +56,15 @@ async function dragTo(page: Page, from: Locator, to: Locator) {
   await page.mouse.up();
 }
 
+/**
+ * Presses a key of a keyboard drag and waits until the board has taken it: dnd-kit listens for
+ * the arrow keys only from the task after the lift, and the browser may deliver input first.
+ */
+async function dragKey(page: Page, key: string, announced: string | RegExp) {
+  await page.keyboard.press(key);
+  await expect(page.getByRole('status')).toContainText(announced);
+}
+
 test('board: a dragged card is in the new column, also after a reload', async ({ page }) => {
   const s = await setup(page, 'admin@gallery.test');
   const id = await createItem(page, s, unique('drag'), 'draft');
@@ -84,19 +93,20 @@ test('board: the keyboard lifts a card, moves it to the next column and drops it
   await page.goto(`http://${GALLERY}/p/${s.pageId}`);
 
   await card(column(page, 'draft'), id).focus();
-  await page.keyboard.press('Space');
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowLeft');
+  await dragKey(page, 'Space', 'is over Draft.');
+  await dragKey(page, 'ArrowRight', 'is over Open.');
+  await dragKey(page, 'ArrowRight', 'is over Closed.');
+  await dragKey(page, 'ArrowLeft', 'is over Open.');
   await page.keyboard.press('Space');
   await expect(card(column(page, 'open'), id)).toBeVisible();
   await expect.poll(() => statusOf(page, id, s)).toBe('open');
 
   // Escape puts the card back where it was.
   await card(column(page, 'open'), id).focus();
-  await page.keyboard.press('Space');
-  await page.keyboard.press('ArrowRight');
+  await dragKey(page, 'Space', 'is over Open.');
+  await dragKey(page, 'ArrowRight', 'is over Closed.');
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('status')).toContainText('was cancelled');
   await expect(card(column(page, 'open'), id)).toBeVisible();
   expect(await statusOf(page, id, s)).toBe('open');
 });

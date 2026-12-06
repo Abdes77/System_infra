@@ -58,6 +58,39 @@ for (const dir of ['ltr', 'rtl'] as const) {
   });
 }
 
+it('AppShell nests a branch in a branch without putting a list item in a list item', () => {
+  const deep = [
+    {
+      key: 'main',
+      items: [
+        {
+          key: 'sales',
+          label: 'Sales',
+          active: true,
+          children: [
+            {
+              key: 'deals',
+              label: 'Deals',
+              active: true,
+              children: [{ key: 'board', label: 'Board', href: '/board', active: true }],
+            },
+            { key: 'companies', label: 'Companies', href: '/companies' },
+          ],
+        },
+      ],
+    },
+  ];
+  render(
+    <AppShell nav={deep} user={{ name: 'Sam Lee' }}>
+      <p>content</p>
+    </AppShell>,
+  );
+  expect(host.textContent).toContain('Deals');
+  expect(host.textContent).toContain('Board');
+  expect(host.querySelector('a[href="/board"]')).not.toBeNull();
+  expect(host.querySelectorAll('li > li')).toHaveLength(0);
+});
+
 it('ThemeProvider sets the colour variables and dir/lang', () => {
   render(
     <ThemeProvider colors={{ primary: '#112233', accent: '#ffeedd' }} lang="ar-XB">

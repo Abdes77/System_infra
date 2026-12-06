@@ -506,8 +506,12 @@
       "rescued": true
     },
     "S057": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-06T12:45:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "S058": {
       "status": "todo",

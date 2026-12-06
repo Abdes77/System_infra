@@ -1,6 +1,6 @@
 // The settings of the detail block: one record, its fields in sections.
 import { z } from 'zod';
-import { labelOf, recordOperand, sectionsSchema, UUID } from '../form/settings.ts';
+import { labelOf, recordOperandSchema, sectionsSchema, UUID } from '../form/settings.ts';
 
 const label = labelOf('detail');
 
@@ -9,7 +9,9 @@ export const detailSettings = z.object({
     .string()
     .regex(UUID)
     .meta(label('typeId', 'Record type', { 'x-widget': 'recordType' })),
-  recordId: recordOperand.meta(label('recordId', 'Record id')),
+  recordId: recordOperandSchema(label).meta(
+    label('recordId', 'Record id', { 'x-widget': 'operand' }),
+  ),
   sections: sectionsSchema(label),
 });
 

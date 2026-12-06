@@ -102,6 +102,7 @@ test('the navigation follows the roles', async ({ browser }) => {
   );
   await member.goto(`http://${GALLERY}/p/${home.id}`);
   await expect(member.getByRole('heading', { level: 1 })).toHaveText(home.title.en);
+  await expect(member.getByRole('main').getByText('Gallery home')).toBeVisible();
   await memberContext.close();
 });
 

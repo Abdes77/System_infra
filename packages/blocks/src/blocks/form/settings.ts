@@ -17,12 +17,17 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export const fieldRef = z.string().min(1).max(64);
 
 const literal = z.union([z.string(), z.number(), z.boolean(), z.null()]);
-/** A value or a variable of the page: a block has no event payload, so `field` is not offered. */
-export const recordOperand = z.union([
-  z.strictObject({ value: literal }),
-  z.strictObject({ var: z.string().min(1).max(100) }),
-]);
-export type RecordOperand = z.infer<typeof recordOperand>;
+/**
+ * A value or a variable of the page: a block has no event payload, so `field` is not offered.
+ * Each branch carries its label, so the generated settings form can offer both.
+ */
+export function recordOperandSchema(label: ReturnType<typeof labelOf>) {
+  return z.union([
+    z.strictObject({ value: literal.meta(label('recordValue', 'Record id')) }),
+    z.strictObject({ var: z.string().min(1).max(100).meta(label('recordVar', 'Page variable')) }),
+  ]);
+}
+export type RecordOperand = z.infer<ReturnType<typeof recordOperandSchema>>;
 
 const languageMap = z.record(z.string().min(1).max(35), z.string().max(200));
 
@@ -61,7 +66,9 @@ export const formSettings = z
       .regex(UUID)
       .meta(label('typeId', 'Record type', { 'x-widget': 'recordType' })),
     mode: z.enum(FORM_MODES).default('edit').meta(label('mode', 'Mode')),
-    recordId: recordOperand.optional().meta(label('recordId', 'Record id')),
+    recordId: recordOperandSchema(label)
+      .optional()
+      .meta(label('recordId', 'Record id', { 'x-widget': 'operand' })),
     sections: sectionsSchema(label),
   })
   .refine((s) => s.mode === 'create' || s.recordId !== undefined, {

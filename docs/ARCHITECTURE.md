@@ -550,21 +550,36 @@ type Action =
 createRegistry(): BlockRegistry        // register(def), get(type), list()
 ```
 
-- `@erp/blocks` exports the hooks `useRecords`, `useRecord`, `useTotals`, `useAction`,
-  `usePageScope`. They read a React context that `@erp/runtime` provides; blocks import
-  nothing else to get data.
-- The runtime keeps record data in an in-memory TanStack Query cache only. It refetches
-  visible queries every 30 s and on window focus, applies creates and updates at once and
-  rolls them back when the server refuses, and clears the cache on sign-out, tenant switch
-  and a changed `permissionsVersion`.
+- `@erp/blocks` exports the hooks `useRecords` (pages, `hasMore`, `loadMore`), `useRecord`,
+  `useTotals`, `useLabels` (labels of referenced records), `useAction` (the five actions and
+  `createRecord`, `updateRecord`, `removeRecord`) and `usePageScope` (page id, scope, the
+  record types and fields the user sees, `setVariable`). They read `BlockRuntimeContext`,
+  which `@erp/runtime` provides; blocks import nothing else to get data, and keep no record
+  data of their own beyond the edits a form holds until it saves.
+- The runtime keeps record data in an in-memory TanStack Query cache only (no persistence).
+  It refetches visible queries every 30 s (`POLL_MS`) and on window focus, so a change made
+  by another user shows within about 30 s without a reload; it applies creates and updates
+  at once and rolls them back when the server refuses, and clears the cache on sign-out,
+  tenant switch and a changed `permissionsVersion`.
 - Pages are routes `/p/<pageId>` with page parameters in the query string; a drawer is the
-  query parameter `drawer=<pageId>`; tabs are a container block whose active tab is a page
-  variable. Navigation items nest (`parentId`) into sidebar groups and subpages.
+  query parameter `drawer=<pageId>` with its parameters as `drawer.<name>`. Navigation items
+  nest (`parentId`) into sidebar groups and subpages; a group may hold a group.
+- The standard blocks (`registerStandardBlocks`): `list`, `form`, `detail`, `board`,
+  `figure`, `chart`, `text`, `tabs`, `button`, one folder each under
+  `packages/blocks/src/blocks/<type>/` (docs/BLOCKS.md). There is no separate layout block:
+  `text` and `figure` take child blocks (`slots: 'children'`), so a page of several blocks
+  has a `text` root; `tabs` takes one named slot per tab, named by the tab ids of its
+  settings (its definition lists no static slots). The active tab is a page variable that the
+  tabs block also writes to the address (`?<variable>=<tab id>`), so a reload keeps the tab.
+- Settings schemas label every property for the generated settings form: `title`,
+  `x-label` (a catalog key `records:<type>.settings.<key>`) and, where the type alone is not
+  enough, `x-widget`: `recordType`, `field`, `expression`, `operand` or `markdown`.
 - An unknown block type, a failed `migrate`, a failed lazy load or a render error shows a
   placeholder block; the rest of the page keeps working. A block whose feature the tenant
   lacks renders nothing.
-- Each app composes its registry: the client registers the standard blocks, the admin app
-  the standard blocks plus `blocks-staff`.
+- Each app composes its registry: the client registers the standard blocks; the admin app
+  registers the standard blocks plus `registerStaffBlocks` from `blocks-staff` once it shows
+  pages.
 
 ## 10. API contracts
 

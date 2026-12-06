@@ -152,6 +152,39 @@ describe('tabs block', () => {
     expect(set).toHaveBeenCalledWith('tab', 'two');
   });
 
+  it('moves between tabs with the arrow keys in the reading direction, and Home and End', async () => {
+    const three = {
+      ...settings,
+      tabs: [...settings.tabs, { id: 'three', label: { en: 'Third' } }],
+    };
+    const press = (key: string) => {
+      const focused = document.activeElement as HTMLElement;
+      focused.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    };
+    const { rt, set } = withVars({});
+    await show(node('tabs', three), rt, { slots });
+    (all('[role="tab"]')[0] as HTMLElement).focus();
+    press('ArrowRight');
+    expect(set).toHaveBeenLastCalledWith('tab', 'two');
+    expect(document.activeElement?.getAttribute('data-tab-id')).toBe('two');
+    press('End');
+    expect(set).toHaveBeenLastCalledWith('tab', 'three');
+    press('ArrowRight');
+    expect(set).toHaveBeenLastCalledWith('tab', 'one');
+    press('ArrowLeft');
+    expect(set).toHaveBeenLastCalledWith('tab', 'three');
+    press('Home');
+    expect(set).toHaveBeenLastCalledWith('tab', 'one');
+
+    view.host.setAttribute('dir', 'rtl');
+    (all('[role="tab"]')[0] as HTMLElement).focus();
+    press('ArrowLeft');
+    expect(set).toHaveBeenLastCalledWith('tab', 'two');
+    press('ArrowRight');
+    expect(set).toHaveBeenLastCalledWith('tab', 'one');
+    view.host.removeAttribute('dir');
+  });
+
   it('refuses duplicate or missing tabs', () => {
     expect(() => tabsBlock.settings.parse({ variable: 'tab', tabs: [] })).toThrow();
     expect(() =>
