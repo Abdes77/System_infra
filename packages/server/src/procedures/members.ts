@@ -2,6 +2,7 @@
 // grant `manageMembers` (checked by the request path before a handler runs). Members and
 // invitations are reached through `../auth/` only; roles through `@erp/permissions/server`.
 import { ForbiddenError, ValidationError } from '@erp/db';
+import { USER_ROLES_MAX } from '@erp/permissions';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import {
   countSeats,
@@ -41,13 +42,19 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Refuses a role id the tenant's configuration does not define. */
-function checkRoles(t: TenantContext, roleIds: readonly string[], errors: unknown): void {
+/**
+ * The distinct role ids, sorted. Refuses a role id the tenant's configuration does not define
+ * and more roles than a user may hold (an invitation carrying them could not be accepted).
+ */
+function checkRoles(t: TenantContext, roleIds: readonly string[], errors: unknown): string[] {
   const known = new Set(t.config.roles.map((r) => r.id));
-  const issues = roleIds
+  const distinct = [...new Set(roleIds)].sort();
+  const issues = distinct
     .filter((id) => !known.has(id))
     .map(() => ({ path: 'roleIds', code: 'unknown_role' }));
+  if (distinct.length > USER_ROLES_MAX) issues.push({ path: 'roleIds', code: 'out_of_range' });
   if (issues.length > 0) throw (errors as Raise).VALIDATION?.({ data: { issues } });
+  return distinct;
 }
 
 const seatLimitOf = (t: TenantContext): number | null => t.limits.seats ?? null;
@@ -87,13 +94,13 @@ export const members = {
   invite: impl.members.invite.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      checkRoles(t, input.roleIds, errors);
+      const roleIds = checkRoles(t, input.roleIds, errors);
       const limit = seatLimitOf(t);
       if (limit !== null) {
         const used = await countSeats(t.tenant.id, t.auth);
         if (used + 1 > limit) throw errors.SEAT_LIMIT({ data: { used, limit } });
       }
-      const made = await inviteMember(t.headers, t.tenant.id, input.email, input.roleIds, t.auth);
+      const made = await inviteMember(t.headers, t.tenant.id, input.email, roleIds, t.auth);
       return {
         id: made.id,
         email: made.email,

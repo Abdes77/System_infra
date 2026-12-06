@@ -147,6 +147,30 @@ describe('invitations', () => {
     expect((await call({ email: member, roleIds: [] })).status).toBe(422);
   });
 
+  it('collapses repeated role ids and refuses more roles than a user may hold', async () => {
+    const a = app();
+    const call = (input: unknown) => as(a, admin()).call('members.invite', input);
+    const twice = await answer<{ id: string; roleIds: string[] }>(
+      call({
+        email: `${unique('dup')}@example.test`,
+        roleIds: [ROLE_IDS.sales, ROLE_IDS.sales, ROLE_IDS.viewer],
+      }),
+    );
+    expect([twice.status, twice.data.roleIds]).toEqual([
+      200,
+      [ROLE_IDS.sales, ROLE_IDS.viewer].sort(),
+    ]);
+    await as(a, admin()).call('members.revokeInvitation', { invitationId: twice.data.id });
+    const many = await call({
+      email: `${unique('many')}@example.test`,
+      roleIds: Array.from({ length: 21 }, () => newId()),
+    });
+    expect([many.status, JSON.stringify(many.data)]).toEqual([
+      422,
+      expect.stringContaining('out_of_range'),
+    ]);
+  });
+
   it('revokeInvitation frees the seat; an unknown invitation or one of another workspace is not found', async () => {
     const a = app();
     const email = `${unique('revoke')}@example.test`;
