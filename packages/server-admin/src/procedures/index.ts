@@ -5,12 +5,14 @@ import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import { type AdminContext, impl } from './base.ts';
 import { staffMe } from './staff-me.ts';
+import { supportStart } from './support.ts';
 
 type Tree = { [key: string]: Tree | unknown };
 
 /** The handlers written so far, in the shape of the contract. */
 export const implemented: Tree = {
   staff: { me: staffMe },
+  support: { start: supportStart },
 };
 
 type Implementer = {

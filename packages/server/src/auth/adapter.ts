@@ -165,6 +165,11 @@ export interface AuthAdapterOptions {
   /** Default: `authDb()` of the process role. */
   db?: AuthDb;
   debugLogs?: DBAdapterDebugLogOption;
+  /**
+   * The `session` table has `support_staff_id` (the client instance): an update never moves the
+   * expiry of a support session later, so the library's session refresh cannot extend it.
+   */
+  supportSessions?: boolean;
 }
 
 /** The adapter factory for `betterAuth({ database })`. */
@@ -195,10 +200,19 @@ export function authAdapter(opts: AuthAdapterOptions) {
         const table = (model: string) => `"${opts.schema}".${ident(getModelName(model))}`;
         const run = async (text: string, p: Params): Promise<Data[]> =>
           (await sql.query(text, p.values)).map(rowOut);
-        const setList = (update: Data, p: Params): string =>
+        const setList = (model: string, update: Data, p: Params): string =>
           Object.entries(update)
             .filter(([, v]) => v !== undefined)
-            .map(([k, v]) => `${ident(k)} = ${p.add(v)}`)
+            .map(([k, v]) => {
+              const col = ident(k);
+              if (opts.supportSessions && model === 'session' && col === '"expires_at"') {
+                // A support session keeps the expiry it was created with, or an earlier one.
+                const value = p.add(v);
+                return `${col} = case when "support_staff_id" is null then ${value}::timestamptz
+                                      else least(${col}, ${value}::timestamptz) end`;
+              }
+              return `${col} = ${p.add(v)}`;
+            })
             .join(', ');
         // One row of the where clause, locked, by id: the single-row operations act on it.
         const oneId = (model: string, where: Clause[], p: Params, lock = '') =>
@@ -247,7 +261,7 @@ export function authAdapter(opts: AuthAdapterOptions) {
           async update({ model, where, update }) {
             if (where.length === 0) return null;
             const p = new Params();
-            const set = setList(update as Data, p);
+            const set = setList(model, update as Data, p);
             if (!set) {
               const rows = await run(
                 `select * from ${table(model)} where ${whereOf(whereFor(model, where), p)} limit 1`,
@@ -263,7 +277,7 @@ export function authAdapter(opts: AuthAdapterOptions) {
           },
           async updateMany({ model, where, update }) {
             const p = new Params();
-            const set = setList(update, p);
+            const set = setList(model, update, p);
             if (!set) return 0;
             const rows = await run(
               `update ${table(model)} set ${set} where ${whereOf(whereFor(model, where), p)} returning 1 as n`,
@@ -297,7 +311,7 @@ export function authAdapter(opts: AuthAdapterOptions) {
             const parts = Object.entries(increment).map(
               ([k, delta]) => `${ident(k)} = coalesce(${ident(k)}, 0) + ${p.add(delta)}`,
             );
-            const assign = setList(set ?? {}, p);
+            const assign = setList(model, set ?? {}, p);
             if (assign) parts.push(assign);
             const target = oneId(model, where, p, ' for update');
             const rows = await run(

@@ -129,7 +129,9 @@ describe('the tenant picker and the hand-off', () => {
     expect(answers.map((r) => [r.status, cookieOf(r)])).toEqual(Array(5).fill([404, '']));
   });
 
-  it('a support hand-off is answered with 404 and creates no session', async () => {
+  // A support hand-off on its own tenant's host opens a session (test/support covers it); on
+  // another tenant's host it is refused like a self one.
+  it("a support hand-off on another tenant's host is answered with 404 and creates no session", async () => {
     const token = randomBytes(32).toString('hex');
     await withConn('migrator', 'platform', (conn) =>
       conn.query(
@@ -139,7 +141,7 @@ describe('the tenant picker and the hand-off', () => {
       ),
     );
     const count = (await sessionTenants(onApp.userId)).length;
-    const res = await app.as(null, a.host).get(`/api/handoff/redeem?token=${token}`);
+    const res = await app.as(null, b.host).get(`/api/handoff/redeem?token=${token}`);
     expect([res.status, cookieOf(res)]).toEqual([404, '']);
     expect((await sessionTenants(onApp.userId)).length).toBe(count);
   });

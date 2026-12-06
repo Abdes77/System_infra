@@ -11,6 +11,7 @@ import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
 import { showSwitch } from './login';
+import { SupportBanner } from './support-banner';
 
 /** The client's block registry: the standard blocks. */
 export const registry = createRegistry();
@@ -58,6 +59,14 @@ export function TenantShell() {
   }, [me.data, pathname, router]);
 
   if (!me.data) return null;
+  // A staff member signed in as this user: said on every page, with a way to end it.
+  const supportBanner = me.data.support ? (
+    <SupportBanner
+      support={me.data.support}
+      userName={me.data.user.name || me.data.user.email}
+      onEnded={() => void router.navigate({ to: '/login' })}
+    />
+  ) : null;
   if (me.data.locked) {
     return (
       <LockedLayout
@@ -65,6 +74,7 @@ export function TenantShell() {
         signOutLabel={t('auth:signOut')}
         onSignedOut={() => void router.navigate({ to: '/login' })}
       >
+        {supportBanner}
         <Outlet />
       </LockedLayout>
     );
@@ -120,6 +130,7 @@ export function TenantShell() {
         ]}
         headerStart={<LanguageSwitch appEnv={showSwitch} />}
       >
+        {supportBanner}
         {me.data.billingAlert && pathname !== '/billing' ? (
           <BillingAlert alert={me.data.billingAlert} />
         ) : null}

@@ -87,6 +87,11 @@
         "signInFirst": "Sign in with the address the invitation was sent to.",
         "failed": "The invitation could not be accepted. It may have expired, been revoked, or been sent to another address."
       }
+    },
+    "support": {
+      "title": "Support session",
+      "text": "Staff support is using this workspace as {{name}}. Every change is recorded with both identities. The session ends at {{time}}.",
+      "end": "End session"
     }
   },
   "records": {

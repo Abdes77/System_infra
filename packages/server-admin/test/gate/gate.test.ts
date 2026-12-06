@@ -13,6 +13,7 @@ import { adminTestApp } from '@erp/server-admin/testing';
 import { oc } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import { createAdminApp } from '../../src/app.ts';
+import { implemented } from '../../src/procedures/index.ts';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
 
@@ -44,6 +45,15 @@ const procedures = contractToJson(adminContract).procedures.map((p) => ({
   /** An input the procedure accepts, so it gets past validation to its handler. */
   input: sample(p.input as Schema | null),
 }));
+
+/** The dotted paths of the procedures that have a handler. */
+const handled = (tree: Record<string, unknown>, path: string[] = []): string[] =>
+  Object.entries(tree).flatMap(([key, child]) =>
+    child && typeof child === 'object' && !('~orpc' in child)
+      ? handled(child as Record<string, unknown>, [...path, key])
+      : [[...path, key].join('.')],
+  );
+const withHandler = new Set(handled(implemented));
 
 const session = (roleKey: string) => ({ staffId: 'staff-1', roleKey, secondFactor: true as const });
 
@@ -107,7 +117,8 @@ describe('the gate', () => {
 
   it('answers 501 for every procedure without a handler, owner included', async () => {
     const app = adminTestApp({ session: session('owner') });
-    for (const p of procedures.filter((x) => x.path !== 'staff.me')) {
+    expect([...withHandler].sort()).toEqual(['staff.me', 'support.start']);
+    for (const p of procedures.filter((x) => !withHandler.has(x.path))) {
       const res = await app.call(p.path, p.input);
       expect(res.status, p.path).toBe(501);
       expect(res.data).toMatchObject({ code: 'NOT_IMPLEMENTED' });

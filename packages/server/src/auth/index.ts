@@ -2,13 +2,13 @@
 // createAuth builds it; authRouter is the only way an outside request reaches it; getSession reads
 // the session of a request; provisionOrganization is the only creator of organizations.
 
-import { createClientAuth, instanceOf, provisioning } from './instance.ts';
+import { createClientAuth, instanceOf, provisioning, SUPPORT_SESSION_SECONDS } from './instance.ts';
 import { routerOver } from './router.ts';
 import type { AuthDeps, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
 export { AUTH_ALLOWED, AUTH_BASE_PATH, AUTH_BLOCKED, type AuthRoute } from './allow-list.ts';
-export { createHandoffSession, type HandoffSession } from './handoff.ts';
-export { CODE_SECONDS, SESSION_SECONDS } from './instance.ts';
+export { createHandoffSession, createSupportSession, type HandoffSession } from './handoff.ts';
+export { CODE_SECONDS, SESSION_SECONDS, SUPPORT_SESSION_SECONDS } from './instance.ts';
 export {
   countSeats,
   findMember,
@@ -44,7 +44,10 @@ export function authRouter(auth?: ClientAuth): AuthRouter {
   return routerOver(() => auth ?? sharedAuth());
 }
 
-/** The session of a request's cookie, or null. */
+/**
+ * The session of a request's cookie, or null. A support session ends one hour after it was
+ * created whatever its row says, so nothing that touched the row can make it last longer.
+ */
 export async function getSession(request: Request, auth?: ClientAuth): Promise<AuthSession | null> {
   const instance = instanceOf(auth ?? sharedAuth());
   const headers = new Headers(request.headers);
@@ -55,13 +58,20 @@ export async function getSession(request: Request, auth?: ClientAuth): Promise<A
     tenantId?: string | null;
     supportStaffId?: string | null;
   };
+  const supportStaffId = session.supportStaffId ?? null;
+  let expiresAt = new Date(session.expiresAt);
+  if (supportStaffId) {
+    const limit = new Date(session.createdAt).getTime() + SUPPORT_SESSION_SECONDS * 1000;
+    if (!(limit > Date.now())) return null;
+    if (expiresAt.getTime() > limit) expiresAt = new Date(limit);
+  }
   return {
     sessionId: session.id,
     userId: found.user.id,
     email: found.user.email,
     tenantId: session.tenantId ?? null,
-    expiresAt: new Date(session.expiresAt),
-    supportStaffId: session.supportStaffId ?? null,
+    expiresAt,
+    supportStaffId,
   };
 }
 

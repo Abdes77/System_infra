@@ -24,6 +24,8 @@ import type { AuthDeps, AuthEndpoint, ClientAuth } from './types.ts';
 const DAY = 24 * 60 * 60;
 export const SESSION_SECONDS = 30 * DAY;
 export const CODE_SECONDS = 10 * 60;
+/** A support sign-in lasts at most one hour from its redemption and is never extended. */
+export const SUPPORT_SESSION_SECONDS = 60 * 60;
 const CODE_ATTEMPTS = 3;
 const INVITATION_SECONDS = 7 * DAY;
 
@@ -152,7 +154,8 @@ function build(deps: AuthDeps) {
     // app.<domain>. The base URL is the request's own; server calls use app.<domain>.
     baseURL: { allowedHosts: ['*'], protocol: 'auto', fallback: originOf(undefined) },
     trustedOrigins: (request) => (request ? [new URL(request.url).origin] : []),
-    database: authAdapter({ schema: 'auth' }),
+    // Support sessions keep their expiry: the refresh below (`updateAge`) never extends them.
+    database: authAdapter({ schema: 'auth', supportSessions: true }),
     telemetry: { enabled: false },
     logger: { level: 'error' },
     emailAndPassword: { enabled: false },
