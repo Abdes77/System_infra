@@ -4,6 +4,5 @@
   "packages/server/test/contract/session-tenant.test.ts",
   "packages/server/test/contract/session-handoff.test.ts",
   "packages/config/test/contract/upgrade.test.ts",
-  "packages/server-admin/test/contract/templates.test.ts",
   "packages/server-admin/test/contract/apply-upgrade.test.ts"
 ]
