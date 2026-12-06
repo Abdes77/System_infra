@@ -53,13 +53,20 @@ type RawRow = Parameters<typeof toRow>[1];
 /**
  * Where the access policy meets a write: the type must allow the action. Conditions on a rule and
  * hidden or read-only fields are applied by step S023; until then the store refuses a policy that
- * has them instead of writing more than it allows.
+ * has them instead of writing more than it allows. A read condition counts: `update` and `remove`
+ * do not yet look for the stored row as `get` would (permissions.md §4.3), so with one they
+ * would change, and return, a record the caller may not read.
  */
 function checkPolicy(ctx: StoreContext, type: RecordTypeDef, action: Action): void {
   const rule: TypePolicy | undefined = ctx.policy.types[type.id] ?? ctx.policy.all;
   const grant = rule?.[action];
   if (!rule || !grant?.allow) throw new ForbiddenError();
-  if (grant.when !== undefined || rule.hidden.length > 0 || rule.readonly.length > 0) {
+  if (
+    grant.when !== undefined ||
+    rule.read?.when !== undefined ||
+    rule.hidden.length > 0 ||
+    rule.readonly.length > 0
+  ) {
     throw new Error('@erp/records: restricting write policies are applied from step S023');
   }
 }
