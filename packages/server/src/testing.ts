@@ -3,13 +3,16 @@
 import { FEATURE_KEYS } from '@erp/config';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { readFakeInbox } from './adapters/email.ts';
+import { type AppDeps, createApp } from './app.ts';
 import {
   AUTH_BASE_PATH,
   addOrganizationMember,
   authRouter,
+  createAuth,
   findOrCreateUser,
   provisionOrganization,
 } from './auth/index.ts';
+import { instanceOf } from './auth/instance.ts';
 
 export interface SeedTenantInput {
   /** Unique per call. */
@@ -51,10 +54,6 @@ export interface TestApp {
   as(session: { cookie: string } | null, host: string): TestClient;
 }
 
-function notBuilt(name: string, step: string): never {
-  throw new Error(`${name} is not built yet (step ${step})`);
-}
-
 /** The plan, created with every current feature key when it is missing. */
 async function ensurePlan(plan: string): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
@@ -83,6 +82,16 @@ async function ensurePlan(plan: string): Promise<void> {
   });
 }
 
+/**
+ * Seeded users have proven their address, as people who signed in before have. The sign-in
+ * library's first-time path for a user whose address is unproven reserves a verification row
+ * under a derived id that is not a uuid (see docs/DECISIONS.md, S039).
+ */
+async function markEmailVerified(userId: string): Promise<void> {
+  const context = await instanceOf(createAuth()).$context;
+  await context.internalAdapter.updateUser(userId, { emailVerified: true });
+}
+
 /** A tenant with its organization and members, ready to sign in to. */
 export async function seedTenant(input: SeedTenantInput): Promise<SeededTenant> {
   const [owner, ...others] = input.users;
@@ -90,7 +99,10 @@ export async function seedTenant(input: SeedTenantInput): Promise<SeededTenant> 
   await ensurePlan(input.plan);
   const tenant = await createTestTenant({ subdomain: input.subdomain, planKey: input.plan });
   const users: Record<string, string> = {};
-  for (const email of input.users) users[email] = await findOrCreateUser(email);
+  for (const email of input.users) {
+    users[email] = await findOrCreateUser(email);
+    await markEmailVerified(users[email] as string);
+  }
   await provisionOrganization(tenant.tenantId, `Tenant ${input.subdomain}`, users[owner] as string);
   for (const email of others) {
     await addOrganizationMember(tenant.tenantId, users[email] as string);
@@ -130,6 +142,34 @@ export async function signInAs(email: string, host: string): Promise<TestSession
 }
 
 /** The client API made by `createApp`, without a network. */
-export function testApp(): TestApp {
-  return notBuilt('testApp', 'S039');
+export function testApp(deps?: AppDeps): TestApp {
+  const app = createApp(deps);
+  const fetch = async (request: Request): Promise<Response> => app.fetch(request);
+  return {
+    fetch,
+    as(session, host) {
+      const headers = (extra: Record<string, string> = {}): Record<string, string> => ({
+        origin: `https://${host}`,
+        ...(session ? { cookie: session.cookie } : {}),
+        ...extra,
+      });
+      return {
+        async call(procedure, input) {
+          const path = procedure.split('.').join('/');
+          const res = await fetch(
+            new Request(`https://${host}/api/rpc/${path}`, {
+              method: 'POST',
+              headers: headers({ 'content-type': 'application/json' }),
+              body: JSON.stringify({ json: input }),
+            }),
+          );
+          const text = await res.text();
+          const body = text ? (JSON.parse(text) as { json?: unknown }) : {};
+          return { status: res.status, data: body.json };
+        },
+        get: (path) =>
+          fetch(new Request(`https://${host}${path}`, { headers: headers(), redirect: 'manual' })),
+      };
+    },
+  };
 }

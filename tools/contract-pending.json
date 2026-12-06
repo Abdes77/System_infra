@@ -1,4 +1,1 @@
-[
-  "packages/server/test/contract/session-tenant.test.ts",
-  "packages/server/test/contract/session-handoff.test.ts"
-]
+["packages/server/test/contract/session-handoff.test.ts"]

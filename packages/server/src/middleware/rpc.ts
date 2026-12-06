@@ -1,0 +1,94 @@
+// Items 5 to 8 of the request path for `/api/rpc/*`, driven by each procedure's `meta`:
+// scope, session and membership, tenant state (closed, locked), feature key and grant, then the
+// oRPC router with the base context. Every procedure of the contract passes through here whether
+// or not a handler exists yet, so a handler written later cannot skip a step.
+import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
+import { getTenantDb, type TenantRuntime } from '@erp/db';
+import type { Router } from '@orpc/server';
+import { RPCHandler } from '@orpc/server/fetch';
+import type { MiddlewareHandler } from 'hono';
+import type { ClientAuth } from '../auth/index.ts';
+import type { AppEnv, RequestContext } from './context.ts';
+import { fail } from './errors.ts';
+import { authenticate } from './session.ts';
+import type { RuntimeReader } from './tenant-state.ts';
+
+export const RPC_PREFIX = '/api/rpc';
+
+/** The meta of every procedure of the contract by its path (`records/list`). */
+const METAS: ReadonlyMap<string, ProcedureMeta> = new Map(
+  contractToJson(contract).procedures.map((p) => [
+    p.path.replaceAll('.', '/'),
+    p.meta as unknown as ProcedureMeta,
+  ]),
+);
+
+export interface RpcDeps {
+  router: Router<never, RequestContext>;
+  auth?: ClientAuth | undefined;
+  runtime: RuntimeReader;
+  /** Whether the user holds a grant; S040 supplies the policy. Without one nobody holds any. */
+  holdsGrant?: ((ctx: RequestContext, grant: string) => Promise<boolean>) | undefined;
+}
+
+/** The procedure path of a request: `/api/rpc/records/list` is `records/list`. */
+export function procedurePath(request: Request): string {
+  const { pathname } = new URL(request.url);
+  return pathname.slice(RPC_PREFIX.length).replace(/^\/+|\/+$/g, '');
+}
+
+export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
+  const handler = new RPCHandler(deps.router as Router<never, RequestContext>);
+  return async (c) => {
+    const meta = METAS.get(procedurePath(c.req.raw));
+    const host = c.get('host');
+    const requestId = c.get('requestId');
+    // An unknown path, and a procedure on the wrong kind of host, are both "not found".
+    if (!meta) return fail(c, 'NOT_FOUND');
+    if ((meta.scope === 'app') !== (host.scope === 'app')) return fail(c, 'NOT_FOUND');
+
+    let ctx: RequestContext = {
+      requestId,
+      scope: meta.scope,
+      host: host.hostname,
+      tenant: host.tenant,
+      user: null,
+      actor: { userId: null, staffId: null, requestId },
+      features: [],
+      limits: {},
+      db: null,
+      session: null,
+      runtime: null,
+    };
+
+    if (meta.scope !== 'public') {
+      const outcome = await authenticate(c.req.raw, host, requestId, deps.auth);
+      if (!outcome.ok) return fail(c, outcome.status);
+      ctx = { ...ctx, session: outcome.session, user: outcome.user, actor: outcome.actor };
+    }
+
+    if (host.tenant) {
+      const runtime: TenantRuntime | null = await deps.runtime.get(host.tenant.id);
+      if (runtime?.status !== 'active') return fail(c, 'NOT_FOUND');
+      if (runtime.locked && !meta.lockExempt) return fail(c, 'TENANT_LOCKED');
+      if (!runtime.features.includes(meta.feature)) return fail(c, 'NOT_FOUND');
+      ctx = {
+        ...ctx,
+        runtime,
+        features: runtime.features,
+        limits: runtime.limits,
+        db: getTenantDb(host.tenant.id),
+      };
+    }
+
+    if (meta.grant && !(await deps.holdsGrant?.(ctx, meta.grant))) return fail(c, 'FORBIDDEN');
+
+    const { matched, response } = await handler.handle(c.req.raw, {
+      prefix: RPC_PREFIX,
+      context: ctx,
+    });
+    if (!matched) return fail(c, 'NOT_FOUND');
+    response.headers.set('x-request-id', requestId);
+    return response;
+  };
+}

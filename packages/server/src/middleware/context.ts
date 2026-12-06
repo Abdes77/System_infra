@@ -1,0 +1,79 @@
+// The shapes the request path builds (docs/ARCHITECTURE.md section 4): what the middleware keeps
+// on the Hono context, and the context every procedure handler receives. S040 adds `config`,
+// `policy` and `store` to it.
+import type { ProcedureScope } from '@erp/api-contract';
+import type { Actor, Branding, TenantDb, TenantRuntime } from '@erp/db';
+import type { AuthSession } from '../auth/index.ts';
+
+export interface TenantInfo {
+  id: string;
+  name: string;
+  /** The first label of the host: the workspace's name in its address. */
+  subdomain: string;
+  /** The hostname the request came on. */
+  host: string;
+  databaseId: string;
+  region: string;
+  branding: Branding;
+}
+
+export interface UserInfo {
+  id: string;
+  email: string;
+  name: string;
+}
+
+/** What the host stage found: a tenant, or `app.<domain>` (no tenant). */
+export interface HostInfo {
+  hostname: string;
+  scope: 'tenant' | 'app';
+  tenant: TenantInfo | null;
+}
+
+/** The base context of a handler: `{ tenant, user, actor, features, limits, db }` and the rest. */
+export interface RequestContext {
+  requestId: string;
+  /** The scope of the procedure being called. */
+  scope: ProcedureScope;
+  host: string;
+  tenant: TenantInfo | null;
+  user: UserInfo | null;
+  actor: Actor;
+  /** The feature keys that are on for the tenant; empty without a tenant. */
+  features: readonly string[];
+  limits: Readonly<Record<string, number>>;
+  db: TenantDb | null;
+  session: AuthSession | null;
+  runtime: TenantRuntime | null;
+}
+
+/** The context of a procedure of scope `tenant`: a tenant, a member and a database. */
+export type TenantContext = RequestContext & {
+  tenant: TenantInfo;
+  user: UserInfo;
+  db: TenantDb;
+  session: AuthSession;
+  runtime: TenantRuntime;
+};
+
+/** Narrows the context of a `tenant` procedure; the request path guarantees the parts. */
+export function tenantContext(ctx: RequestContext): TenantContext {
+  if (!ctx.tenant || !ctx.user || !ctx.db || !ctx.session || !ctx.runtime) {
+    throw new Error('a tenant procedure was called without a tenant, member or session');
+  }
+  return ctx as TenantContext;
+}
+
+/** The variables of the Hono context. */
+export interface AppEnv {
+  Variables: {
+    requestId: string;
+    host: HostInfo;
+  };
+}
+
+/** The tenant of a request on a tenant host (also for a `public` procedure, which has no user). */
+export function tenantOf(ctx: RequestContext): TenantInfo {
+  if (!ctx.tenant) throw new Error('a tenant procedure was called on a host without a tenant');
+  return ctx.tenant;
+}

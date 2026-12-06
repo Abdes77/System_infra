@@ -13,9 +13,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@erp/api-contract": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/permissions": "workspace:*",
+    "@orpc/server": "catalog:",
     "better-auth": "catalog:",
+    "hono": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-email": "catalog:"
