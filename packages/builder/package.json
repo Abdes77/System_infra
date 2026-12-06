@@ -9,7 +9,20 @@
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@erp/blocks": "workspace:*",
+    "@erp/config": "workspace:*",
+    "@erp/i18n": "workspace:*",
+    "@erp/records": "workspace:*",
+    "@erp/ui": "workspace:*",
+    "react": "catalog:",
+    "react-querybuilder": "catalog:",
+    "zod": "catalog:"
+  },
   "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "react-dom": "catalog:",
     "typescript": "catalog:"
   }
 }

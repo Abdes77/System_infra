@@ -1,0 +1,473 @@
+// The settings form of a block, generated from its settings schema (docs/BLOCKS.md "Settings
+// with labels"): a widget per schema type, chosen by the `x-widget` hint where the type is not
+// enough, labelled by the catalog text of `x-label`. A new block type needs no editor code.
+import { type AnyBlockDefinition, settingsJsonSchema } from '@erp/blocks';
+import { useTranslation } from '@erp/i18n';
+import type { Expr } from '@erp/records/expr';
+import type { FieldTypeKey } from '@erp/records/model';
+import { Input, Switch } from '@erp/ui';
+import { type ReactNode, useId, useMemo } from 'react';
+import type { ZodError } from 'zod';
+import { ActionEditor } from './ActionEditor.tsx';
+import {
+  type ErrorMap,
+  ErrorsProvider,
+  FieldTypesProvider,
+  type FormLookups,
+  FormLookupsProvider,
+  TypeScopeProvider,
+  useErrors,
+  useFieldTypes,
+  useTypeScope,
+} from './context.tsx';
+import { ExprEditor } from './ExprEditor.tsx';
+import { ListEditor } from './ListEditor.tsx';
+import { LocalizedTextEditor } from './LocalizedTextEditor.tsx';
+import { type LiteralKind, OperandEditor, type OperandKindOption } from './OperandEditor.tsx';
+import { Group, Row, selectClass, useLabelOf } from './parts.tsx';
+import { FieldListPicker, FieldPicker, PagePicker, RecordTypePicker } from './pickers.tsx';
+import {
+  defaultValueOf,
+  itemsOf,
+  labelTail,
+  operandBranches,
+  type Path,
+  propertiesOf,
+  type Schema,
+  typeOf,
+  widgetOf,
+} from './schema.ts';
+
+/**
+ * The field types a field picker offers where the schema does not say (`x-field-types`), by the
+ * tail of the property's `x-label`: the standard blocks' board and measures.
+ */
+export const STANDARD_FIELD_TYPES: Readonly<Record<string, readonly FieldTypeKey[]>> = {
+  columnFieldId: ['choice'],
+  sumFieldId: ['money'],
+  measureField: ['number', 'money'],
+};
+
+export interface SettingsFormProps {
+  /** The block whose settings are edited; its Zod schema validates, its JSON Schema generates. */
+  def: AnyBlockDefinition;
+  /** The settings as they are now. */
+  value: Record<string, unknown>;
+  /**
+   * Every edit. `valid` says whether the block's schema accepts the settings as they stand; an
+   * invalid state is still handed on, so that the user can finish a change in several steps.
+   */
+  onChange(value: Record<string, unknown>, state: { valid: boolean }): void;
+  lookups: FormLookups;
+  /** Field types per property, by the tail of its `x-label` or the whole key; adds to `STANDARD_FIELD_TYPES`. */
+  fieldTypes?: Readonly<Record<string, readonly FieldTypeKey[]>>;
+}
+
+/** The messages of a Zod error by path (`columns.0.field`). */
+export function errorMap(error: ZodError | undefined): ErrorMap {
+  const map = new Map<string, string[]>();
+  for (const issue of error?.issues ?? []) {
+    const key = issue.path.join('.');
+    map.set(key, [...(map.get(key) ?? []), issue.message]);
+  }
+  return map;
+}
+
+interface NodeProps {
+  schema: Schema;
+  name: string;
+  path: Path;
+  value: unknown;
+  /** `undefined` removes the property. */
+  onChange(value: unknown): void;
+  required: boolean;
+  /** An item of a list has no label of its own beyond its parent's. */
+  bare?: boolean;
+}
+
+const asObject = (v: unknown): Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+function SelectNode({
+  schema,
+  value,
+  onChange,
+  required,
+  label,
+  id,
+  errors,
+}: NodeProps & { label: string; id: string; errors: readonly string[] }) {
+  const { t } = useTranslation('builder');
+  const options = schema.enum as string[];
+  const shown = (value as string | undefined) ?? (schema.default as string | undefined);
+  return (
+    <select
+      id={id}
+      aria-label={label}
+      aria-invalid={errors.length > 0 || undefined}
+      className={selectClass}
+      value={shown ?? ''}
+      onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}
+    >
+      {shown === undefined || !required ? <option value="">{t('forms.none')}</option> : null}
+      {options.map((o) => (
+        <option key={o} value={o}>
+          {t(`forms.option.${o}`, { defaultValue: o })}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** A schema type the form has no widget for: the value as JSON text, with a notice. */
+function JsonNode({
+  value,
+  onChange,
+  label,
+  id,
+  errors,
+}: {
+  value: unknown;
+  onChange(v: unknown): void;
+  label: string;
+  id: string;
+  errors: readonly string[];
+}) {
+  const { t } = useTranslation('builder');
+  const text = value === undefined ? '' : JSON.stringify(value, null, 2);
+  return (
+    <div data-slot="unsupported-schema" className="flex flex-col gap-1.5">
+      <p className="text-sm text-muted-foreground">{t('forms.unsupported')}</p>
+      <textarea
+        id={id}
+        aria-label={label}
+        aria-invalid={errors.length > 0 || undefined}
+        className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-sm"
+        defaultValue={text}
+        key={text}
+        onChange={(e) => {
+          if (e.target.value.trim() === '') return onChange(undefined);
+          try {
+            onChange(JSON.parse(e.target.value));
+          } catch {
+            // Not JSON yet: keep what was there until it is.
+          }
+        }}
+      />
+    </div>
+  );
+}
+
+function Node(props: NodeProps) {
+  const { schema, name, path, value, onChange, required } = props;
+  const labelOf = useLabelOf();
+  const label = labelOf(schema, name);
+  const id = useId();
+  const errors = useErrors(
+    path,
+    ['expression', 'operand', 'action'].includes(String(schema['x-widget'])),
+  );
+  const typeScope = useTypeScope();
+  const fieldTypes = useFieldTypes();
+  const widget = widgetOf(schema);
+  const errorId = `${id}-errors`;
+  const clear = (v: unknown) => onChange(v === '' && !required ? undefined : v);
+  const fieldTypesOf = (): readonly FieldTypeKey[] | undefined => {
+    const own = schema['x-field-types'];
+    if (Array.isArray(own)) return own as FieldTypeKey[];
+    const key = typeof schema['x-label'] === 'string' ? schema['x-label'] : '';
+    return fieldTypes[key] ?? fieldTypes[labelTail(schema) ?? ''];
+  };
+  // A field reference that is not an id may also name a system field.
+  const systemFields = (s: Schema) => !('pattern' in s);
+
+  let control: ReactNode;
+  let composite = false;
+  switch (widget) {
+    case 'text':
+      control = (
+        <Input
+          id={id}
+          aria-invalid={errors.length > 0 || undefined}
+          aria-describedby={errors.length > 0 ? errorId : undefined}
+          value={typeof value === 'string' ? value : ''}
+          {...(typeof schema.maxLength === 'number' ? { maxLength: schema.maxLength } : {})}
+          onChange={(e) => clear(e.target.value)}
+        />
+      );
+      break;
+    case 'number':
+      control = (
+        <Input
+          id={id}
+          type="number"
+          aria-invalid={errors.length > 0 || undefined}
+          aria-describedby={errors.length > 0 ? errorId : undefined}
+          {...(typeof schema.minimum === 'number' ? { min: schema.minimum } : {})}
+          {...(typeof schema.maximum === 'number' ? { max: schema.maximum } : {})}
+          {...(typeOf(schema) === 'integer' ? { step: 1 } : {})}
+          value={
+            typeof value === 'number'
+              ? value
+              : typeof schema.default === 'number' && value === undefined
+                ? schema.default
+                : ''
+          }
+          onChange={(e) =>
+            onChange(Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : undefined)
+          }
+        />
+      );
+      break;
+    case 'switch':
+      control = (
+        <Switch
+          id={id}
+          checked={typeof value === 'boolean' ? value : schema.default === true}
+          onCheckedChange={(on) => onChange(on)}
+        />
+      );
+      break;
+    case 'select':
+      control = <SelectNode {...props} label={label} id={id} errors={errors} />;
+      break;
+    case 'recordType':
+      control = (
+        <RecordTypePicker
+          id={id}
+          label={label}
+          errors={errors}
+          optional={!required}
+          value={typeof value === 'string' ? value : undefined}
+          onChange={onChange}
+        />
+      );
+      break;
+    case 'page':
+      control = (
+        <PagePicker
+          id={id}
+          label={label}
+          errors={errors}
+          optional={!required}
+          value={typeof value === 'string' ? value : undefined}
+          onChange={onChange}
+        />
+      );
+      break;
+    case 'field':
+      control = (
+        <FieldPicker
+          id={id}
+          label={label}
+          errors={errors}
+          optional={!required}
+          types={fieldTypesOf()}
+          system={systemFields(schema)}
+          value={typeof value === 'string' ? value : undefined}
+          onChange={onChange}
+        />
+      );
+      break;
+    case 'fieldList': {
+      composite = true;
+      const items =
+        widgetOf(schema) === 'fieldList' && typeOf(schema) === 'array'
+          ? itemsOf(schema)
+          : undefined;
+      control = (
+        <FieldListPicker
+          label={label}
+          errors={errors}
+          types={fieldTypesOf()}
+          system={items ? systemFields(items) : false}
+          value={Array.isArray(value) ? (value as string[]) : []}
+          onChange={onChange as (v: string[]) => void}
+          {...(typeof schema.minItems === 'number' ? { min: schema.minItems } : {})}
+          {...(typeof schema.maxItems === 'number' ? { max: schema.maxItems } : {})}
+        />
+      );
+      break;
+    }
+    case 'expression':
+      composite = true;
+      control = (
+        <ExprEditor
+          label={label}
+          errors={errors}
+          value={value as Expr | undefined}
+          onChange={onChange}
+        />
+      );
+      break;
+    case 'action':
+      composite = true;
+      control = (
+        <ActionEditor label={label} errors={errors} value={value as never} onChange={onChange} />
+      );
+      break;
+    case 'operand':
+      composite = true;
+      control = <OperandNode {...props} label={label} errors={errors} />;
+      break;
+    case 'localizedText':
+    case 'markdown':
+      composite = true;
+      control = (
+        <LocalizedTextEditor
+          label={label}
+          errors={errors}
+          markdown={widget === 'markdown'}
+          value={value as Record<string, string> | undefined}
+          onChange={onChange}
+        />
+      );
+      break;
+    case 'object': {
+      composite = true;
+      const own = asObject(value);
+      const scope = typeof own.typeId === 'string' ? own.typeId : typeScope;
+      control = (
+        <Group label={props.bare ? undefined : label} errors={errors}>
+          <TypeScopeProvider value={scope}>
+            {propertiesOf(schema).map((p) => (
+              <Node
+                key={p.name}
+                schema={p.schema}
+                name={p.name}
+                path={[...path, p.name]}
+                value={own[p.name]}
+                required={p.required}
+                onChange={(v) => {
+                  const next = { ...own };
+                  if (v === undefined) delete next[p.name];
+                  else next[p.name] = v;
+                  onChange(next);
+                }}
+              />
+            ))}
+          </TypeScopeProvider>
+        </Group>
+      );
+      break;
+    }
+    case 'list': {
+      composite = true;
+      const items = itemsOf(schema) as Schema;
+      control = (
+        <ListEditor
+          label={label}
+          errors={errors}
+          items={Array.isArray(value) ? value : []}
+          onChange={onChange}
+          makeItem={() => defaultValueOf(items)}
+          {...(typeof schema.minItems === 'number' ? { min: schema.minItems } : {})}
+          {...(typeof schema.maxItems === 'number' ? { max: schema.maxItems } : {})}
+          renderItem={(item, i, onItem) => (
+            <Node
+              schema={items}
+              name={name}
+              path={[...path, i]}
+              value={item}
+              required
+              bare
+              onChange={onItem}
+            />
+          )}
+        />
+      );
+      break;
+    }
+    default:
+      control = (
+        <JsonNode value={value} onChange={onChange} label={label} id={id} errors={errors} />
+      );
+  }
+
+  if (composite || props.bare) return <>{control}</>;
+  // The pickers show their own errors; the other editors get theirs from the row.
+  const own = widget === 'recordType' || widget === 'page' || widget === 'field';
+  return (
+    <Row label={label} htmlFor={id} errors={own ? [] : errors} errorId={errorId}>
+      {control}
+    </Row>
+  );
+}
+
+/** A union of single-property objects: each branch with its own label, one at a time. */
+function OperandNode({
+  schema,
+  value,
+  onChange,
+  label,
+  errors,
+}: NodeProps & { label: string; errors: readonly string[] }) {
+  const labelOf = useLabelOf();
+  const branches = operandBranches(schema) ?? [];
+  const kinds: OperandKindOption[] = branches.map((b) => {
+    const types = Array.isArray(b.schema.type) ? (b.schema.type as string[]) : [typeOf(b.schema)];
+    const literals: LiteralKind[] = [];
+    if (types.includes('string')) literals.push('text');
+    if (types.includes('number')) literals.push('number');
+    if (types.includes('boolean')) literals.push('boolean');
+    return {
+      kind: b.kind,
+      label: labelOf(b.schema, b.kind),
+      ...(b.kind === 'value' && literals.length > 0 ? { literals } : {}),
+    };
+  });
+  return (
+    <Row label={label} errors={[]}>
+      <OperandEditor
+        label={label}
+        kinds={kinds}
+        errors={errors}
+        value={
+          typeof value === 'object' && value !== null
+            ? (value as Record<string, unknown>)
+            : undefined
+        }
+        onChange={onChange}
+      />
+    </Row>
+  );
+}
+
+export function SettingsForm({ def, value, onChange, lookups, fieldTypes }: SettingsFormProps) {
+  const schema = useMemo(() => settingsJsonSchema(def) as Schema, [def]);
+  const errors = useMemo(() => errorMap(def.settings.safeParse(value).error), [def, value]);
+  const types = useMemo(() => ({ ...STANDARD_FIELD_TYPES, ...fieldTypes }), [fieldTypes]);
+  return (
+    <FormLookupsProvider lookups={lookups}>
+      <FieldTypesProvider value={types}>
+        <ErrorsProvider value={errors}>
+          <form
+            data-slot="settings-form"
+            data-block={def.type}
+            onSubmit={(e) => e.preventDefault()}
+            className="flex flex-col gap-3"
+          >
+            <TypeScopeProvider value={typeof value.typeId === 'string' ? value.typeId : undefined}>
+              {propertiesOf(schema).map((p) => (
+                <Node
+                  key={p.name}
+                  schema={p.schema}
+                  name={p.name}
+                  path={[p.name]}
+                  value={value[p.name]}
+                  required={p.required}
+                  onChange={(v) => {
+                    const next = { ...value };
+                    if (v === undefined) delete next[p.name];
+                    else next[p.name] = v;
+                    onChange(next, { valid: def.settings.safeParse(next).success });
+                  }}
+                />
+              ))}
+            </TypeScopeProvider>
+          </form>
+        </ErrorsProvider>
+      </FieldTypesProvider>
+    </FormLookupsProvider>
+  );
+}

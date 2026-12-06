@@ -237,7 +237,83 @@
   },
   "builder": {
     "publish": "Publish",
-    "preview": "Preview"
+    "preview": "Preview",
+    "forms": {
+      "add": "Add",
+      "up": "Up",
+      "down": "Down",
+      "removeShort": "Remove",
+      "moveUp": "Move item {{n}} up",
+      "moveDown": "Move item {{n}} down",
+      "remove": "Remove item {{n}}",
+      "none": "None",
+      "choose": "Choose…",
+      "unknownOption": "{{id}} (not found)",
+      "unsupported": "This setting has no editor yet. Edit it as JSON.",
+      "languageText": "Text in {{lang}}",
+      "addLanguage": "Add a language",
+      "removeLanguage": "Remove {{lang}}",
+      "expr": {
+        "asJson": "This condition cannot be shown as rules. Edit it as JSON.",
+        "json": "Condition as JSON"
+      },
+      "operand": {
+        "kind": "Kind",
+        "value": "Value",
+        "var": "Page variable",
+        "field": "Field"
+      },
+      "literal": {
+        "kind": "Type",
+        "text": "Text",
+        "number": "Number",
+        "boolean": "Yes or no",
+        "money": "Money",
+        "amount": "Amount in minor units",
+        "currency": "Currency"
+      },
+      "action": {
+        "do": "Action",
+        "openPage": "Open a page",
+        "openDrawer": "Open a page in a drawer",
+        "createRecord": "Create a record",
+        "updateRecord": "Update a record",
+        "setVariable": "Set a page variable",
+        "page": "Page",
+        "params": "Page parameters",
+        "paramName": "Parameter name",
+        "recordType": "Record type",
+        "recordId": "Record id",
+        "values": "Values",
+        "field": "Field",
+        "variable": "Variable",
+        "newValue": "New value"
+      },
+      "option": {
+        "primary": "Primary",
+        "secondary": "Secondary",
+        "outline": "Outline",
+        "ghost": "Ghost",
+        "destructive": "Destructive",
+        "count": "Count",
+        "sum": "Sum",
+        "avg": "Average",
+        "day": "Day",
+        "week": "Week",
+        "month": "Month",
+        "quarter": "Quarter",
+        "year": "Year",
+        "bar": "Bar",
+        "line": "Line",
+        "pie": "Pie",
+        "standard": "Standard",
+        "compact": "Compact",
+        "create": "Create",
+        "edit": "Edit",
+        "asc": "Ascending",
+        "desc": "Descending"
+      }
+    }
   },
   "billing": {
     "plan": "Plan",

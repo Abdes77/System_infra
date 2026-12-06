@@ -1,0 +1,71 @@
+// What the pickers choose from, and where the errors of the form go. The caller (the builder
+// page) fills the lookups from the configuration; the form never reads a server itself.
+import type { LocalizedText } from '@erp/i18n';
+import type { FieldTypeKey } from '@erp/records/model';
+import { createContext, type ReactNode, useContext } from 'react';
+import { type Path, pathKey } from './schema.ts';
+
+/** A field of a record type, as the field picker needs it (a `ResolvedField` fits). */
+export interface PickerField {
+  id: string;
+  type: FieldTypeKey;
+  name: LocalizedText;
+  options?: ReadonlyArray<{ id: string; label?: LocalizedText }> | undefined;
+}
+/** A record type with its fields (a `ResolvedRecordType` fits). */
+export interface PickerRecordType {
+  id: string;
+  name: LocalizedText;
+  fields: readonly PickerField[];
+}
+/** A page of the configuration (a `ResolvedPage` fits). */
+export interface PickerPage {
+  id: string;
+  title: LocalizedText;
+}
+export interface FormLookups {
+  recordTypes: readonly PickerRecordType[];
+  pages: readonly PickerPage[];
+  /** The languages a language map may get a text in; `['en']` when absent. */
+  languages?: readonly string[];
+}
+
+const EMPTY: FormLookups = { recordTypes: [], pages: [] };
+const LookupsContext = createContext<FormLookups>(EMPTY);
+
+export function FormLookupsProvider({
+  lookups,
+  children,
+}: {
+  lookups: FormLookups;
+  children: ReactNode;
+}) {
+  return <LookupsContext.Provider value={lookups}>{children}</LookupsContext.Provider>;
+}
+export const useLookups = (): FormLookups => useContext(LookupsContext);
+
+/** The record type the nearest object above chose (`typeId`): the fields to pick from. */
+const TypeScope = createContext<string | undefined>(undefined);
+export const TypeScopeProvider = TypeScope.Provider;
+export const useTypeScope = (): string | undefined => useContext(TypeScope);
+
+/** Which field types a field picker offers, by the tail of its `x-label` or the full key. */
+const FieldTypes = createContext<Readonly<Record<string, readonly FieldTypeKey[]>>>({});
+export const FieldTypesProvider = FieldTypes.Provider;
+export const useFieldTypes = () => useContext(FieldTypes);
+
+/** Validation messages by path. */
+export type ErrorMap = ReadonlyMap<string, readonly string[]>;
+const Errors = createContext<ErrorMap>(new Map());
+export const ErrorsProvider = Errors.Provider;
+
+/** The messages at `path`; with `nested`, also those below it (for editors that own a subtree). */
+export function useErrors(path: Path, nested = false): readonly string[] {
+  const map = useContext(Errors);
+  const key = pathKey(path);
+  const out: string[] = [];
+  for (const [k, messages] of map) {
+    if (k === key || (nested && (key === '' || k.startsWith(`${key}.`)))) out.push(...messages);
+  }
+  return out;
+}

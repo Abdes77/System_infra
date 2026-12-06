@@ -1,0 +1,451 @@
+// The settings form is generated from each block's schema: no editor code per block. For every
+// standard block the form renders without the unsupported-schema fallback and an edit yields
+// settings the block's schema accepts; labels, errors, lists, operands and pickers work.
+import {
+  type AnyBlockDefinition,
+  createRegistry,
+  defineBlock,
+  registerStandardBlocks,
+  settingsJsonSchema,
+} from '@erp/blocks';
+import { act, useState } from 'react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { SettingsForm } from '../../src';
+import {
+  button,
+  byLabel,
+  click,
+  labels,
+  lookups,
+  type Mounted,
+  mount,
+  PAGE,
+  PAGE_2,
+  PRICE,
+  QTY,
+  STATUS,
+  setValue,
+  TITLE,
+  TYPE,
+} from './helpers.tsx';
+
+const registry = createRegistry();
+registerStandardBlocks(registry);
+
+type Settings = Record<string, unknown>;
+const sections = [{ fields: [TITLE, QTY] }];
+const SAMPLES: Record<string, Settings> = {
+  list: {
+    typeId: TYPE,
+    columns: [{ field: TITLE }, { field: QTY, total: 'sum' }],
+    sort: [],
+    pageSize: 25,
+    userFilter: true,
+  },
+  form: { typeId: TYPE, mode: 'edit', recordId: { var: 'page.item' }, sections },
+  detail: { typeId: TYPE, recordId: { var: 'page.item' }, sections },
+  board: {
+    typeId: TYPE,
+    columnFieldId: STATUS,
+    titleFieldId: TITLE,
+    cardFieldIds: [QTY],
+    pageSize: 100,
+  },
+  figure: { typeId: TYPE, measure: { fn: 'count' }, format: 'standard' },
+  chart: {
+    typeId: TYPE,
+    groupBy: { field: STATUS },
+    measure: { fn: 'sum', field: PRICE },
+    kind: 'bar',
+  },
+  text: { text: { en: '# Hello' } },
+  tabs: {
+    tabs: [
+      { id: 'one', label: { en: 'One' } },
+      { id: 'two', label: { en: 'Two' } },
+    ],
+    variable: 'tab',
+  },
+  button: { label: { en: 'Go' }, style: 'primary' },
+};
+
+/** What a person does to one block's form, and the value the settings then hold. */
+const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unknown>> = {
+  list: async (h) => {
+    await setValue(byLabel(h, 'Rows per page'), '50');
+    return (s) => s.pageSize;
+  },
+  form: async (h) => {
+    await setValue(byLabel(h, 'Mode'), 'create');
+    return (s) => s.mode;
+  },
+  detail: async (h) => {
+    await setValue(byLabel(h, 'Page variable'), 'page.other');
+    return (s) => s.recordId;
+  },
+  board: async (h) => {
+    await setValue(byLabel(h, 'Cards per page'), '40');
+    return (s) => s.pageSize;
+  },
+  figure: async (h) => {
+    await setValue(byLabel(h, 'Number format'), 'compact');
+    return (s) => s.format;
+  },
+  chart: async (h) => {
+    await setValue(byLabel(h, 'Chart kind'), 'pie');
+    return (s) => s.kind;
+  },
+  text: async (h) => {
+    await setValue(byLabel(h, 'Text in en'), '## Changed');
+    return (s) => s.text;
+  },
+  tabs: async (h) => {
+    await setValue(byLabel(h, 'Variable'), 'active');
+    return (s) => s.variable;
+  },
+  button: async (h) => {
+    await setValue(byLabel(h, 'Style'), 'outline');
+    return (s) => s.style;
+  },
+};
+const EXPECTED: Record<string, unknown> = {
+  list: 50,
+  form: 'create',
+  detail: { var: 'page.other' },
+  board: 40,
+  figure: 'compact',
+  chart: 'pie',
+  text: { en: '## Changed' },
+  tabs: 'active',
+  button: 'outline',
+};
+
+interface Seen {
+  value: Settings;
+  valid: boolean;
+}
+
+/** The form with its state held by a parent, as the page editor holds it. */
+function Harness({
+  def,
+  initial,
+  seen,
+}: {
+  def: AnyBlockDefinition;
+  initial: Settings;
+  seen: Seen[];
+}) {
+  const [value, setValueState] = useState(initial);
+  return (
+    <SettingsForm
+      def={def}
+      value={value}
+      lookups={lookups}
+      onChange={(v, state) => {
+        seen.push({ value: v, valid: state.valid });
+        setValueState(v);
+      }}
+    />
+  );
+}
+
+let view: Mounted;
+afterEach(() => view?.unmount());
+
+async function show(def: AnyBlockDefinition, initial: Settings): Promise<Seen[]> {
+  const seen: Seen[] = [];
+  view = mount();
+  await view.render(<Harness def={def} initial={initial} seen={seen} />);
+  return seen;
+}
+
+/** A block of the test's own: only its settings schema matters to the form. */
+function demo(settings: z.ZodType, type = 'demo'): AnyBlockDefinition {
+  return defineBlock({
+    type,
+    version: 1,
+    feature: registry.get('list')?.feature as never,
+    settings,
+    migrate: (s) => s as never,
+    component: async () => ({ default: () => null }),
+  });
+}
+
+describe('the settings form of every standard block', () => {
+  for (const def of registry.list()) {
+    it(`${def.type}: renders every setting and an edit gives settings the schema accepts`, async () => {
+      const sample = SAMPLES[def.type] as Settings;
+      expect(def.settings.safeParse(sample).success, 'the sample is valid').toBe(true);
+      const seen = await show(def, sample);
+      const host = view.host;
+      expect(host.querySelector('[data-slot="unsupported-schema"]')).toBeNull();
+      expect(host.querySelector('[data-slot="settings-form"]')).not.toBeNull();
+
+      const read = await (EDITS[def.type] as (h: HTMLElement) => Promise<(s: Settings) => unknown>)(
+        host,
+      );
+      const last = seen.at(-1);
+      expect(last, 'the edit was handed on').toBeDefined();
+      expect(read((last as Seen).value)).toEqual(EXPECTED[def.type]);
+      expect((last as Seen).valid).toBe(true);
+      expect(def.settings.safeParse((last as Seen).value).success).toBe(true);
+    });
+  }
+
+  it('covers every block of registerStandardBlocks', () => {
+    expect(registry.list().map((d) => d.type)).toEqual(Object.keys(SAMPLES).sort());
+  });
+
+  it('labels every property of every block with its catalog text, never a raw key', async () => {
+    for (const def of registry.list()) {
+      await show(def, SAMPLES[def.type] as Settings);
+      const text = labels(view.host).join('|');
+      expect(text, def.type).not.toMatch(/settings\./);
+      view.unmount();
+    }
+  });
+});
+
+describe('labels', () => {
+  const schema = z.object({
+    known: z.string().meta({ title: 'Known title', 'x-label': 'records:list.settings.pageSize' }),
+    unknown: z.string().meta({ title: 'Own title', 'x-label': 'records:nothing.settings.here' }),
+    bare: z.string().meta({ title: 'Only a title' }),
+  });
+
+  it('shows the catalog text of x-label, and the title for a key the catalog does not have', async () => {
+    await show(demo(schema), { known: 'a', unknown: 'b', bare: 'c' });
+    expect(labels(view.host)).toEqual(['Rows per page', 'Own title', 'Only a title']);
+  });
+});
+
+describe('a schema type without a widget', () => {
+  it('renders a JSON text area and a visible notice', async () => {
+    const schema = z.object({
+      when: z.date().optional().meta({ title: 'When', 'x-label': 'records:demo.settings.when' }),
+      name: z.string().meta({ title: 'Name', 'x-label': 'records:demo.settings.name' }),
+    });
+    const json = settingsJsonSchema(demo(schema)) as { properties: Record<string, unknown> };
+    expect(json.properties.when).not.toHaveProperty('type');
+    const seen = await show(demo(schema), { name: 'x' });
+    const fallback = view.host.querySelector('[data-slot="unsupported-schema"]');
+    expect(fallback).not.toBeNull();
+    expect(fallback?.querySelector('p')?.textContent).toBe(
+      'This setting has no editor yet. Edit it as JSON.',
+    );
+    const area = fallback?.querySelector('textarea');
+    expect(area).not.toBeNull();
+    await setValue(area, '"2030-01-01"');
+    expect(seen.at(-1)?.value).toEqual({ name: 'x', when: '2030-01-01' });
+    // Text that is not JSON yet changes nothing.
+    const before = seen.length;
+    await setValue(area, '"2030');
+    expect(seen.length).toBe(before);
+  });
+});
+
+describe('validation', () => {
+  it('shows the block schema message next to the field and reports the state as invalid', async () => {
+    const list = registry.get('list') as AnyBlockDefinition;
+    const seen = await show(list, SAMPLES.list as Settings);
+    await setValue(byLabel(view.host, 'Rows per page'), '500');
+    expect(seen.at(-1)?.valid).toBe(false);
+    const row = byLabel(view.host, 'Rows per page')?.closest('[data-slot="settings-row"]');
+    expect(row?.querySelector('[data-slot="field-errors"]')?.textContent).toMatch(/200/);
+    // Others show none.
+    const other = byLabel(view.host, 'Users may filter')?.closest('[data-slot="settings-row"]');
+    expect(other?.querySelector('[data-slot="field-errors"]')).toBeNull();
+    await setValue(byLabel(view.host, 'Rows per page'), '20');
+    expect(seen.at(-1)?.valid).toBe(true);
+    expect(view.host.querySelector('[data-slot="field-errors"]')).toBeNull();
+  });
+
+  it('shows a refinement of the whole block where it belongs', async () => {
+    const form = registry.get('form') as AnyBlockDefinition;
+    await show(form, { typeId: TYPE, mode: 'edit', sections });
+    const row = view.host
+      .querySelector('[data-slot="operand-editor"]')
+      ?.closest('[data-slot="settings-row"]');
+    expect(row?.querySelector('[data-slot="field-errors"]')?.textContent).toMatch(/record id/);
+  });
+});
+
+describe('widgets', () => {
+  it('a switch edits a boolean, and shows the default of an unset one', async () => {
+    const list = registry.get('list') as AnyBlockDefinition;
+    const { userFilter: _u, ...rest } = SAMPLES.list as Settings;
+    const seen = await show(list, rest);
+    const sw = byLabel(view.host, 'Users may filter');
+    expect(sw?.getAttribute('aria-checked')).toBe('true');
+    await click(sw);
+    expect(seen.at(-1)?.value.userFilter).toBe(false);
+  });
+
+  it('a record type picker offers the types by name and keeps an unknown one visible', async () => {
+    const list = registry.get('list') as AnyBlockDefinition;
+    const gone = '0190a2c4-0000-7000-8000-0000000000ee';
+    const seen = await show(list, { ...(SAMPLES.list as Settings), typeId: gone });
+    const select = byLabel(view.host, 'Record type') as HTMLSelectElement;
+    const options = [...select.options].map((o) => o.textContent);
+    expect(options).toEqual([`${gone} (not found)`, 'Item', 'Contact']);
+    await setValue(select, TYPE);
+    expect(seen.at(-1)?.value.typeId).toBe(TYPE);
+  });
+
+  it('a field picker offers the fields of the chosen type, limited to field types where the block says so', async () => {
+    const board = registry.get('board') as AnyBlockDefinition;
+    await show(board, SAMPLES.board as Settings);
+    const column = byLabel(view.host, 'Column field (single choice)') as HTMLSelectElement;
+    expect([...column.options].map((o) => o.value)).toEqual([STATUS]);
+    const sum = byLabel(view.host, 'Sum per column (money field)') as HTMLSelectElement;
+    expect([...sum.options].map((o) => o.value)).toEqual(['', PRICE]);
+    const title = byLabel(view.host, 'Card title') as HTMLSelectElement;
+    expect([...title.options].map((o) => o.value)).toEqual([TITLE, QTY, PRICE, STATUS]);
+  });
+
+  it('a field picker of references offers the system fields as well, and a multiple one orders its fields', async () => {
+    const list = registry.get('list') as AnyBlockDefinition;
+    const seen = await show(list, SAMPLES.list as Settings);
+    const first = view.host.querySelectorAll<HTMLSelectElement>('select[aria-label="Field"]')[0];
+    expect([...(first as HTMLSelectElement).options].map((o) => o.value)).toEqual([
+      TITLE,
+      QTY,
+      PRICE,
+      STATUS,
+      'id',
+      'ownerId',
+      'createdAt',
+      'createdBy',
+      'updatedAt',
+      'updatedBy',
+      'version',
+    ]);
+    await setValue(first, 'createdAt');
+    expect(((seen.at(-1) as Seen).value.columns as { field: string }[])[0]?.field).toBe(
+      'createdAt',
+    );
+
+    const board = registry.get('board') as AnyBlockDefinition;
+    const seen2 = await show(board, SAMPLES.board as Settings);
+    await click(button(view.host, 'Add'));
+    expect(seen2.at(-1)?.value.cardFieldIds).toEqual([QTY, TITLE]);
+    await click(button(view.host, 'Move item 2 up'));
+    expect(seen2.at(-1)?.value.cardFieldIds).toEqual([TITLE, QTY]);
+  });
+
+  it('a list of objects adds, removes and reorders its items', async () => {
+    const list = registry.get('list') as AnyBlockDefinition;
+    const seen = await show(list, SAMPLES.list as Settings);
+    const columns = () =>
+      ((seen.at(-1) as Seen).value.columns as { field: string }[]).map((c) => c.field);
+    await click(button(view.host, 'Move item 1 down'));
+    expect(columns()).toEqual([QTY, TITLE]);
+    await click(button(view.host, 'Add'));
+    expect(columns()).toEqual([QTY, TITLE, '']);
+    await click(button(view.host, 'Remove item 3'));
+    expect(columns()).toEqual([QTY, TITLE]);
+    await click(button(view.host, 'Remove item 2'));
+    expect(columns()).toEqual([QTY]);
+    // At the least of one the last column stays.
+    expect((button(view.host, 'Remove item 1') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('an operand shows each branch of the union with its own label, and edits one at a time', async () => {
+    const detail = registry.get('detail') as AnyBlockDefinition;
+    const seen = await show(detail, SAMPLES.detail as Settings);
+    const kind = byLabel(view.host, 'Kind') as HTMLSelectElement;
+    expect([...kind.options].map((o) => o.textContent)).toEqual(['Record id', 'Page variable']);
+    expect(kind.value).toBe('var');
+    await setValue(kind, 'value');
+    expect(seen.at(-1)?.value.recordId).toEqual({ value: '' });
+    await setValue(view.host.querySelector('input[aria-label="Record id"]'), 'abc');
+    expect(seen.at(-1)?.value.recordId).toEqual({ value: 'abc' });
+  });
+
+  it('an expression hint opens the expression editor on the fields of the chosen type', async () => {
+    const list = registry.get('list') as AnyBlockDefinition;
+    const seen = await show(list, SAMPLES.list as Settings);
+    const editor = view.host.querySelector('[data-slot="expr-editor"]') as HTMLElement;
+    expect(editor.getAttribute('aria-label')).toBe('Filter');
+    await click(
+      [...editor.querySelectorAll('button')].find((b) => b.textContent === 'Add condition'),
+    );
+    await setValue(editor.querySelector('.rule-fields'), QTY);
+    await setValue(editor.querySelector('.rule-operators'), 'gt');
+    await setValue(editor.querySelector('.rule-value'), '5');
+    const last = seen.at(-1) as Seen;
+    expect(last.value.filter).toEqual({
+      v: 1,
+      root: { op: 'gt', left: { field: QTY }, right: { value: 5 } },
+    });
+    expect(last.valid).toBe(true);
+  });
+
+  it('a language map has a row per language and Markdown has a text area each', async () => {
+    const text = registry.get('text') as AnyBlockDefinition;
+    const seen = await show(text, { text: { en: 'Hello' } });
+    expect(view.host.querySelector('textarea[aria-label="Text in en"]')).not.toBeNull();
+    await setValue(byLabel(view.host, 'Add a language'), 'de');
+    expect(seen.at(-1)?.value.text).toEqual({ en: 'Hello', de: '' });
+    await setValue(byLabel(view.host, 'Text in de'), 'Hallo');
+    await click(button(view.host, 'Remove en'));
+    expect(seen.at(-1)?.value.text).toEqual({ de: 'Hallo' });
+    // The text of the button block is a one-line map.
+    const btn = registry.get('button') as AnyBlockDefinition;
+    await show(btn, { label: { en: 'Go' } });
+    expect(view.host.querySelector('input[aria-label="Text in en"]')).not.toBeNull();
+  });
+
+  it('a page picker follows the page hint, and a missing optional value is cleared', async () => {
+    const schema = z.object({
+      page: z.string().optional().meta({
+        title: 'Target page',
+        'x-label': 'records:demo.settings.page',
+        'x-widget': 'page',
+      }),
+      mode: z
+        .enum(['a', 'b'])
+        .optional()
+        .meta({ title: 'Mode', 'x-label': 'records:demo.settings.mode' }),
+    });
+    const seen = await show(demo(schema), {});
+    const select = byLabel(view.host, 'Target page') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Choose…', 'Items', 'Contacts']);
+    await setValue(select, PAGE_2);
+    expect(seen.at(-1)?.value).toEqual({ page: PAGE_2 });
+    await setValue(select, '');
+    expect(seen.at(-1)?.value).toEqual({});
+    await setValue(byLabel(view.host, 'Mode'), 'b');
+    expect(seen.at(-1)?.value).toEqual({ mode: 'b' });
+    expect(PAGE).not.toBe(PAGE_2);
+  });
+
+  it('every standard block type renders from its schema alone: a block of a new type needs no editor code', async () => {
+    const schema = z.object({
+      title: z.string().max(20).meta({ title: 'Title', 'x-label': 'records:demo.settings.title' }),
+      count: z
+        .number()
+        .int()
+        .min(1)
+        .default(3)
+        .meta({ title: 'Count', 'x-label': 'records:demo.settings.count' }),
+      items: z
+        .array(
+          z.object({
+            name: z.string().meta({ title: 'Name', 'x-label': 'records:demo.settings.name' }),
+          }),
+        )
+        .default([])
+        .meta({ title: 'Items', 'x-label': 'records:demo.settings.items' }),
+    });
+    const seen = await show(demo(schema), { title: 'x', items: [] });
+    expect(view.host.querySelector('[data-slot="unsupported-schema"]')).toBeNull();
+    expect((byLabel(view.host, 'Count') as HTMLInputElement).value).toBe('3');
+    await click(button(view.host, 'Add'));
+    expect(seen.at(-1)?.value.items).toEqual([{ name: '' }]);
+    await setValue(byLabel(view.host, 'Name'), 'first');
+    expect(seen.at(-1)?.value.items).toEqual([{ name: 'first' }]);
+    await act(async () => {});
+  });
+});
