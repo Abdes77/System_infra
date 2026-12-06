@@ -16,6 +16,7 @@ Object.assign(process.env, e2eEnv);
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.spec.ts',
+  testIgnore: 'pwa/**', // pnpm test:pwa: a production build, its own configuration
   globalSetup: './tools/e2e/reset.mjs',
   outputDir: '.tmp/test-results',
   workers: 1,

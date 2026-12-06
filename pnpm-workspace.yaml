@@ -75,3 +75,13 @@ onlyBuiltDependencies:
 patchedDependencies:
   better-auth@1.7.29: patches/better-auth@1.7.29.patch
   react-email@6.11.19: patches/react-email@6.11.19.patch
+
+# vite-plugin-pwa lists workbox-build as a peer. The service worker of apps/client (src/pwa/sw.ts)
+# is written without Workbox and its manifest is injected by vite.config.ts, so the peer is not
+# installed: workbox-build drags in browserslist and caniuse-lite (CC-BY-4.0), a licence outside
+# SPEC section 4.
+packageExtensions:
+  vite-plugin-pwa@2.0.0:
+    peerDependenciesMeta:
+      workbox-build:
+        optional: true

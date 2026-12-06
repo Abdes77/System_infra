@@ -5,6 +5,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { queryClient } from './api';
+import { registerServiceWorker, watchChunkErrors } from './pwa';
 import { router } from './router';
 
 const root = document.getElementById('root');
@@ -22,3 +23,6 @@ createRoot(root).render(
     </I18nextProvider>
   </StrictMode>,
 );
+
+watchChunkErrors();
+void registerServiceWorker();

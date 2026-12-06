@@ -1,11 +1,12 @@
 // The outermost layout: the tenant's colours, the refresh prompt and the way back to sign-in.
 import { useTranslation } from '@erp/i18n';
-import { Alert, AlertDescription, Button, ThemeProvider } from '@erp/ui';
+import { ThemeProvider } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { brandingQuery, onAppEvent, queryClient } from '../api';
 import { isAppHost } from '../host';
+import { RefreshPrompt } from '../pwa';
 
 /** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
 export function forgetSession(): void {
@@ -13,13 +14,17 @@ export function forgetSession(): void {
 }
 
 export function Root() {
-  const { t, i18n } = useTranslation('shell');
+  const { i18n } = useTranslation('shell');
   const router = useRouter();
   const appHost = isAppHost();
   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
-  const [refresh, setRefresh] = useState(false);
+  // The first answer (or failure) of the branding is awaited, so the page does not flash the
+  // default colours; a later refetch, or a failure while offline, never takes the shell away.
+  const [brandingSettled, setBrandingSettled] = useState(false);
+  useEffect(() => {
+    if (!branding.isPending) setBrandingSettled(true);
+  }, [branding.isPending]);
 
-  useEffect(() => onAppEvent('refresh-required', () => setRefresh(true)), []);
   useEffect(
     () =>
       onAppEvent('unauthenticated', () => {
@@ -29,19 +34,10 @@ export function Root() {
     [router],
   );
 
-  if (!appHost && branding.isPending) return null;
+  if (!appHost && branding.isPending && !brandingSettled) return null;
   return (
     <ThemeProvider colors={branding.data?.colors} lang={i18n.language}>
-      {refresh ? (
-        <Alert role="alert" className="rounded-none">
-          <AlertDescription className="flex items-center justify-between gap-4">
-            <span>{t('refreshRequired')}</span>
-            <Button size="sm" onClick={() => window.location.reload()}>
-              {t('refresh')}
-            </Button>
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      <RefreshPrompt />
       <Outlet />
     </ThemeProvider>
   );

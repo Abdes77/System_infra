@@ -3,6 +3,7 @@
 //   the Stripe stand-in 12111 (tools/stripe-mock: Checkout and portal pages, signed webhooks to
 //   the client API as app.<domain>).
 // Without --no-seed it first migrates and seeds the database of the target (default erp_dev).
+// With `--client preview` the client app is a production build (tools/build/preview-client.mjs).
 // Open http://acme.localhost:3000 (users admin@acme.test, sales@acme.test, ...; the sign-in code
 // arrives in the fake inbox, .tmp/inbox). Stops every process on Ctrl-C.
 import { spawn, spawnSync } from 'node:child_process';
@@ -13,6 +14,9 @@ const argv = process.argv.slice(2);
 const at = argv.indexOf('--target');
 const target = at >= 0 ? argv[at + 1] : 'dev';
 const seed = !argv.includes('--no-seed');
+// `--client preview`: serve a production build of the client app (service worker included)
+// instead of the development server; `pnpm test:pwa` runs on it.
+const preview = argv.includes('--client') && argv[argv.indexOf('--client') + 1] === 'preview';
 
 const env = {
   ...process.env,
@@ -116,12 +120,19 @@ try {
     String(PORTS.adminApi),
   ]);
   await ready(PORTS.adminApp, '/');
-  start('client app', 'node', [
-    'tools/dev/vite-app.mjs',
-    'client',
-    String(PORTS.clientApp),
-    String(PORTS.clientApi),
-  ]);
+  start(
+    'client app',
+    'node',
+    preview
+      ? [
+          'tools/build/preview-client.mjs',
+          '--port',
+          String(PORTS.clientApp),
+          '--api-port',
+          String(PORTS.clientApi),
+        ]
+      : ['tools/dev/vite-app.mjs', 'client', String(PORTS.clientApp), String(PORTS.clientApi)],
+  );
   await ready(PORTS.clientApp, '/api/health');
   console.log(
     `dev:stack ready (${target}): http://acme.localhost:${PORTS.clientApp}  admin http://localhost:${PORTS.adminApp}`,
