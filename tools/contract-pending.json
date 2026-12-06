@@ -3,7 +3,6 @@
   "packages/server/test/contract/auth-hooks.test.ts",
   "packages/server/test/contract/session-tenant.test.ts",
   "packages/server/test/contract/session-handoff.test.ts",
-  "packages/records/test/contract/store-read.test.ts",
   "packages/records/test/contract/store-totals.test.ts",
   "packages/records/test/contract/store-write.test.ts"
 ]

@@ -1,0 +1,38 @@
+// `labels` (docs/contracts/records.md §6.6): the label of each existing record among the ids.
+import { ValidationError } from '@erp/db';
+import { ExprError, LABEL_IDS_MAX } from '../contract.ts';
+import { readAccess, type StoreContext, tableOf, typeOf, UUID } from './get.ts';
+
+export async function labels(
+  ctx: StoreContext,
+  typeId: string,
+  ids: string[],
+): Promise<Record<string, string>> {
+  const type = typeOf(ctx, typeId);
+  const access = readAccess(ctx, type);
+  if (!Array.isArray(ids) || ids.length > LABEL_IDS_MAX) {
+    throw new ValidationError([{ path: 'ids', code: 'out_of_range' }]);
+  }
+  const wanted = [...new Set(ids.filter((id) => typeof id === 'string' && UUID.test(id)))];
+  if (wanted.length === 0) return {};
+
+  let label = `''`;
+  if (type.labelFieldId !== undefined) {
+    try {
+      label = `coalesce((${access.resolve(type.labelFieldId).sql})::text, '')`;
+    } catch (e) {
+      // A label field the type does not have (or the caller may not see) gives no label.
+      if (!(e instanceof ExprError)) throw e;
+    }
+  }
+  const params: unknown[] = [type.id, JSON.stringify(wanted)];
+  const where = [
+    'r.type_id = $1::uuid',
+    'r.id in (select jsonb_array_elements_text($2::jsonb)::uuid)',
+    'r.deleted_at is null',
+    ...access.conditions(params),
+  ];
+  const text = `select r.id::text as id, ${label} as label from ${tableOf(type)} r where ${where.join(' and ')}`;
+  const rows = await ctx.db.read((tx) => tx.query<{ id: string; label: string }>(text, params));
+  return Object.fromEntries(rows.map((r) => [r.id, r.label]));
+}

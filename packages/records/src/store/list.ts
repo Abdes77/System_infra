@@ -1,0 +1,241 @@
+// `list` (docs/contracts/records.md §6.2 to §6.5): server-side filter, sort and keyset paging.
+import { ValidationError } from '@erp/db';
+import {
+  type Expr,
+  ExprError,
+  FIELD_TYPES,
+  type FieldClass,
+  type FieldSql,
+  LIST_LIMIT_DEFAULT,
+  LIST_LIMIT_MAX,
+  type ListQuery,
+  type ListResult,
+  type RecordRow,
+  type Scope,
+  SORT_KEYS_MAX,
+  type Sort,
+  SYSTEM_FIELDS,
+  type SystemFieldName,
+} from '../contract.ts';
+import { fits, isMoney } from '../expr/check.ts';
+import { parseExpr } from '../expr/schema.ts';
+import { compileExpr } from '../sql/compile.ts';
+import { decodeCursor, encodeCursor, invalidCursor, queryFingerprint } from './cursor.ts';
+import {
+  type ReadAccess,
+  readAccess,
+  rowColumns,
+  type StoreContext,
+  selectRows,
+  tableOf,
+  toRow,
+  typeOf,
+} from './get.ts';
+
+/** One column of the order: a sort key is one, a money key two (currency, then amount). */
+interface Atom {
+  sql: string;
+  cast: string;
+  dir: 'asc' | 'desc';
+}
+interface SortKey extends Sort {
+  atoms: Atom[];
+  /** The atom values of a cursor's `k` entry; `undefined` when it is no stored value. */
+  cursorValues(k: unknown): unknown[] | undefined;
+  /** The `k` entry of a row: the stored value, null for no value. */
+  keyOf(row: RecordRow): unknown;
+}
+
+const CAST: Record<FieldClass, string> = {
+  text: 'text',
+  choice: 'int',
+  multiChoice: 'jsonb',
+  number: 'numeric',
+  date: 'date',
+  dateTime: 'timestamptz',
+  boolean: 'boolean',
+  id: 'uuid',
+  money: 'bigint',
+};
+
+const issue = (path: string, code: string) => new ValidationError([{ path, code }]);
+
+/** §6.5: 50 when absent, an integer from 1 to 200 otherwise. */
+function limitOf(limit: unknown): number {
+  if (limit === undefined) return LIST_LIMIT_DEFAULT;
+  if (
+    typeof limit !== 'number' ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > LIST_LIMIT_MAX
+  ) {
+    throw issue('limit', 'out_of_range');
+  }
+  return limit;
+}
+
+/** §6.3: checks the sort and turns each entry into the columns of the order. */
+function sortKeys(access: ReadAccess, sort: unknown, params: unknown[]): SortKey[] {
+  if (sort === undefined) return [];
+  if (!Array.isArray(sort) || sort.length > SORT_KEYS_MAX) throw issue('sort', 'invalid_sort');
+  const seen = new Set<string>();
+  return sort.map((entry: unknown): SortKey => {
+    const { field, dir } = (entry ?? {}) as { field?: unknown; dir?: unknown };
+    if (typeof entry !== 'object' || entry === null || Object.keys(entry).length !== 2) {
+      throw issue('sort', 'invalid_sort');
+    }
+    if (typeof field !== 'string' || (dir !== 'asc' && dir !== 'desc') || seen.has(field)) {
+      throw issue('sort', 'invalid_sort');
+    }
+    seen.add(field);
+    let f: FieldSql;
+    try {
+      f = access.resolve(field);
+    } catch (e) {
+      if (e instanceof ExprError) throw issue('sort', e.reason);
+      throw e;
+    }
+    if (!FIELD_TYPES[f.type].sortable && field !== 'id') throw issue('sort', 'not_sortable');
+    return sortKey(field, dir, f, params);
+  });
+}
+
+function sortKey(field: string, dir: 'asc' | 'desc', f: FieldSql, params: unknown[]): SortKey {
+  const cls = FIELD_TYPES[f.type].class;
+  const system = Object.hasOwn(SYSTEM_FIELDS, field);
+  const keyOf = (row: RecordRow): unknown =>
+    (system ? row[field as SystemFieldName] : row.values[field]) ?? null;
+  const plain = (sql: string, cast = CAST[cls]): SortKey => ({
+    field,
+    dir,
+    atoms: [{ sql, cast, dir }],
+    cursorValues: (k) => (k === null ? [null] : fits(cls, k) ? [k] : undefined),
+    keyOf,
+  });
+  switch (cls) {
+    case 'text':
+      return plain(`(${f.sql}) collate "und-x-icu"`);
+    case 'choice': {
+      // The position of the option; a value that is no option counts as no value.
+      const position: Record<string, number> = {};
+      for (const [i, option] of (f.field?.options ?? []).entries()) {
+        if (!Object.hasOwn(position, option.id)) position[option.id] = i + 1;
+      }
+      params.push(JSON.stringify(position));
+      const key = plain(`($${params.length}::jsonb ->> ${f.sql})::int`);
+      return {
+        ...key,
+        cursorValues: (k) => {
+          if (k === null) return [null];
+          if (typeof k !== 'string') return undefined;
+          return [Object.hasOwn(position, k) ? position[k] : null];
+        },
+      };
+    }
+    case 'money':
+      return {
+        field,
+        dir,
+        atoms: [
+          { sql: `(${f.currencySql}) collate "C"`, cast: 'text', dir },
+          { sql: f.sql, cast: 'bigint', dir },
+        ],
+        cursorValues: (k) => {
+          if (k === null) return [null, null];
+          return isMoney(k) ? [k.currency, k.amount] : undefined;
+        },
+        keyOf,
+      };
+    default:
+      return plain(f.sql);
+  }
+}
+
+/** The rows strictly after a cursor position in the order of the atoms, then `id` ascending. */
+function afterSql(atoms: Atom[], values: unknown[], id: string, params: unknown[]): string {
+  params.push(id);
+  let tail = `r.id > $${params.length}::uuid`;
+  for (let i = atoms.length - 1; i >= 0; i--) {
+    const { sql, cast, dir } = atoms[i] as Atom;
+    const value = values[i];
+    if (value === null || value === undefined) {
+      // No value sorts last in both directions: only rows without a value can follow.
+      tail = `(${sql} is null and ${tail})`;
+      continue;
+    }
+    params.push(value);
+    const p = `$${params.length}::${cast}`;
+    const beyond = dir === 'asc' ? '>' : '<';
+    tail = `(${sql} is null or ${sql} ${beyond} ${p} or (${sql} = ${p} and ${tail}))`;
+  }
+  return tail;
+}
+
+/** §6.2: the scope of the filter; a query may give only `today`, `page` and `vars`. */
+function scopeOf(ctx: StoreContext, q: ListQuery): Scope {
+  const given = q.scope ?? {};
+  return {
+    user: { id: ctx.actor.userId },
+    now: ctx.now().toISOString(),
+    ...(given.today !== undefined ? { today: given.today } : {}),
+    ...(given.page !== undefined ? { page: given.page } : {}),
+    ...(given.vars !== undefined ? { vars: given.vars } : {}),
+  };
+}
+
+/** records.md §6.2 to §6.5. */
+export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult> {
+  const type = typeOf(ctx, q?.typeId);
+  const access = readAccess(ctx, type);
+  const limit = limitOf(q.limit);
+
+  const params: unknown[] = [type.id];
+  const where = ['r.type_id = $1::uuid', 'r.deleted_at is null', ...access.conditions(params)];
+
+  let filter: Expr | null = null;
+  if (q.filter !== undefined) {
+    try {
+      filter = parseExpr(q.filter);
+      const compiled = compileExpr(filter, access.resolve, scopeOf(ctx, q), {
+        firstParam: params.length + 1,
+      });
+      params.push(...compiled.params);
+      where.push(compiled.sql);
+    } catch (e) {
+      if (e instanceof ExprError) {
+        throw new ValidationError([{ path: 'filter', code: e.reason, message: e.message }]);
+      }
+      throw e;
+    }
+  }
+
+  const keys = sortKeys(access, q.sort, params);
+  const atoms = keys.flatMap((k) => k.atoms);
+  const fingerprint = queryFingerprint(type.id, filter, keys);
+
+  if (q.cursor !== undefined) {
+    const at = decodeCursor(q.cursor, fingerprint, keys.length);
+    const values: unknown[] = [];
+    for (const [i, key] of keys.entries()) {
+      const v = key.cursorValues(at.k[i]);
+      if (v === undefined) throw invalidCursor();
+      values.push(...v);
+    }
+    where.push(afterSql(atoms, values, at.id, params));
+  }
+
+  const order = [...atoms.map((a) => `${a.sql} ${a.dir} nulls last`), 'r.id asc'].join(', ');
+  params.push(limit + 1);
+  const text =
+    `select ${rowColumns(type)} from ${tableOf(type)} r where ${where.join(' and ')} ` +
+    `order by ${order} limit $${params.length}`;
+  const raw = await selectRows(ctx, text, params);
+
+  const rows = raw.slice(0, limit).map((r) => toRow(type, r, access));
+  const last = rows.at(-1);
+  const nextCursor =
+    raw.length > limit && last
+      ? encodeCursor(fingerprint, { k: keys.map((k) => k.keyOf(last)), id: last.id })
+      : null;
+  return { rows, nextCursor };
+}
