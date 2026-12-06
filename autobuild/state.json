@@ -60,8 +60,12 @@
       "review": "applied"
     },
     "S102": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-06T01:50:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "S007": {
       "status": "todo",
