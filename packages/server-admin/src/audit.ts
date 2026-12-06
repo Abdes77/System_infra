@@ -4,7 +4,9 @@
 //   - a handler that writes in a transaction of its own calls `context.audit.record(tx)` inside it,
 //     so the row commits or rolls back with the change;
 //   - otherwise the app writes the row itself once the procedure has answered with success.
-// A refused or failed procedure (any answer but 2xx) leaves no row written by the app.
+// A refused or failed procedure (any answer but 2xx) leaves no row written by the app. The row of
+// a request has one id, and writing it again is a no-op: after a success the app writes it once
+// more, so a row recorded in a transaction that rolled back (a retry, a caught failure) is not lost.
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 
@@ -31,6 +33,8 @@ export const changesSomething = (procedure: string): boolean =>
   !READ_ONLY_PROCEDURES.has(procedure);
 
 export interface StaffAuditEntry {
+  /** The row id, one per request: writing the same id twice leaves one row. */
+  id: string;
   staffId: string;
   /** The dotted procedure path, stored as `action`. */
   procedure: string;
@@ -40,14 +44,18 @@ export interface StaffAuditEntry {
   requestId: string;
 }
 
-/** Writes one audit row on `conn` (default: the admin role's platform connection). */
+/**
+ * Writes one audit row on `conn` (default: the admin role's platform connection); a row with the
+ * same id already there is kept and nothing is written.
+ */
 export async function staffAudit(entry: StaffAuditEntry, conn?: SqlRunner): Promise<void> {
   const db = conn ?? authDb('admin');
   await db.query(
     `insert into platform.staff_audit (id, staff_id, action, target, detail)
-     values ($1, $2, $3, $4, $5::text::jsonb)`,
+     values ($1, $2, $3, $4, $5::text::jsonb)
+     on conflict (id) do nothing`,
     [
-      newId(),
+      entry.id,
       entry.staffId,
       entry.procedure,
       entry.target,
@@ -56,6 +64,7 @@ export async function staffAudit(entry: StaffAuditEntry, conn?: SqlRunner): Prom
   );
 }
 
+/** Writes an audit row; must write nothing when a row with `entry.id` exists (see `staffAudit`). */
 export type StaffAuditWriter = (entry: StaffAuditEntry, conn?: SqlRunner) => Promise<void>;
 
 const MAX_TEXT = 200;
@@ -106,11 +115,12 @@ export function targetOf(input: unknown): string | null {
 export interface StaffAuditScope {
   /** True when this procedure is audited. */
   readonly audited: boolean;
-  /** True once the row was written (by `record`). */
+  /** True once `record` wrote the row (in a transaction that may still roll back). */
   readonly recorded: boolean;
   /**
    * Writes this request's audit row on `conn`: inside the handler's own transaction, so it
-   * commits with the change. Once per request; a second call writes nothing.
+   * commits with the change. One row per request: every call writes the same row id, so a call
+   * in a retried transaction is safe and a second committed call writes nothing.
    */
   record(conn?: SqlRunner, extra?: { target?: string | null }): Promise<void>;
 }
@@ -120,6 +130,8 @@ export function staffAuditScope(
   write: StaffAuditWriter = staffAudit,
 ): StaffAuditScope {
   let recorded = false;
+  let target = targetOf(base.input);
+  const id = newId();
   const audited = changesSomething(base.procedure);
   return {
     audited,
@@ -127,12 +139,14 @@ export function staffAuditScope(
       return recorded;
     },
     async record(conn, extra) {
-      if (!audited || recorded) return;
+      if (!audited) return;
+      if (extra?.target !== undefined) target = extra.target;
       await write(
         {
+          id,
           staffId: base.staffId,
           procedure: base.procedure,
-          target: extra?.target !== undefined ? extra.target : targetOf(base.input),
+          target,
           input: summarizeInput(base.input),
           requestId: base.requestId,
         },

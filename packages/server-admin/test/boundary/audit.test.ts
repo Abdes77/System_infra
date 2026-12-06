@@ -40,6 +40,35 @@ const router = {
       throw errors.NOT_FOUND();
     }),
   },
+  tenantConfig: {
+    // Audits in a transaction that rolls back, then retries in a second one that commits.
+    draftDiscard: impl.tenantConfig.draftDiscard.handler(async ({ input, context }) => {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          await authDb('admin').transaction(async (tx) => {
+            await context.audit.record(tx);
+            if (attempt === 0) throw new Error('serialization failure');
+          });
+          break;
+        } catch (error) {
+          if (attempt > 0) throw error;
+        }
+      }
+      return { tenantId: input.tenantId };
+    }),
+  },
+  upgrades: {
+    // Audits in a transaction that rolls back, then answers success anyway.
+    rollback: impl.upgrades.rollback.handler(async ({ input, context }) => {
+      await authDb('admin')
+        .transaction(async (tx) => {
+          await context.audit.record(tx);
+          throw new Error('nothing to roll back');
+        })
+        .catch(() => undefined);
+      return { tenantId: input.tenantId };
+    }),
+  },
 } as unknown as Router<never, AdminContext>;
 
 const tenantId = () => crypto.randomUUID();
@@ -113,6 +142,24 @@ describe('the staff audit', () => {
     );
     expect(res.status).toBe(500);
     expect(await rows(owner.staffId, `tenant:${id}`)).toHaveLength(0);
+  });
+
+  it('a change recorded in a transaction that rolled back, then retried, leaves exactly one row', async () => {
+    const id = tenantId();
+    const res = await app.call('tenantConfig.draftDiscard', { tenantId: id }, owner.cookie);
+    expect(res.status).toBe(200);
+    const found = await rows(owner.staffId, `tenant:${id}`);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ action: 'tenantConfig.draftDiscard' });
+  });
+
+  it('a success whose own audit rolled back still leaves exactly one row', async () => {
+    const id = tenantId();
+    const res = await app.call('upgrades.rollback', { tenantId: id }, owner.cookie);
+    expect(res.status).toBe(200);
+    const found = await rows(owner.staffId, `tenant:${id}`);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ action: 'upgrades.rollback', target: `tenant:${id}` });
   });
 
   it('a failed procedure leaves none', async () => {

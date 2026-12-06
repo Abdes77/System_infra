@@ -143,8 +143,9 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         context,
       });
       if (!matched) return adminErrorResponse('NOT_FOUND', requestId);
-      // A change the handler did not audit in its own transaction is audited once it succeeded.
-      if (audit.audited && !audit.recorded && response.ok) await audit.record();
+      // A change is audited once it succeeded: the handler's row, when it recorded one in its own
+      // transaction and that committed, is kept (same id); otherwise the row is written here.
+      if (audit.audited && response.ok) await audit.record();
       return response;
     },
   );
