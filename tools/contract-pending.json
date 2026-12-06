@@ -1,7 +1,4 @@
 [
-  "packages/db/test/contract/rls-catalog.test.ts",
-  "packages/db/test/contract/client-role.test.ts",
-  "packages/db/test/contract/sql-isolation.test.ts",
   "packages/db/test/contract/tenant-context.test.ts",
   "packages/db/test/contract/resolve-tenant.test.ts",
   "packages/db/test/contract/write-path.test.ts",

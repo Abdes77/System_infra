@@ -8,6 +8,7 @@
 // are JSON; PostgreSQL casts each by its column type (`jsonb_populate_record`), so a uuid or a
 // timestamp is a string and a `bytea` is a string like '\\x0102'.
 import type { JsonObject } from '../src/contract.ts';
+import { newId } from '../src/id.ts';
 
 export interface TenantRows {
   row: JsonObject;
@@ -16,4 +17,30 @@ export interface TenantRows {
 }
 export type TenantRowFactory = (tenantId: string) => TenantRows;
 
-export const tenantRows: Record<string, TenantRowFactory> = {};
+export const tenantRows: Record<string, TenantRowFactory> = {
+  audit_log: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      action: 'test.create',
+      object_kind: 'test',
+      object_id: newId(),
+    },
+  }),
+  outbox: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), topic: 'test.created', payload: { n: 1 } },
+  }),
+  files: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      kind: 'test',
+      content_type: 'application/octet-stream',
+      size: 3,
+      bytes: '\\x010203',
+    },
+  }),
+  user_roles: (tenantId) => ({
+    row: { tenant_id: tenantId, user_id: newId(), role_id: newId() },
+  }),
+};
