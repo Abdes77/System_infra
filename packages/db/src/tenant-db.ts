@@ -2,7 +2,7 @@
 // per database URL; the database of a tenant comes from `platform.tenants.database_id` through
 // `tenant_runtime` and is cached for a short time.
 import postgres from 'postgres';
-import type { DbRole, Row, TenantDb, TenantReadTx } from './contract.ts';
+import type { DbRole, Row, TenantDb, TenantReadTx, TenantWriteTx } from './contract.ts';
 import { TenantNotFoundError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
@@ -57,6 +57,38 @@ async function databaseIdOf(tenantId: string, role: DbRole, env?: Env): Promise<
   return runtime.databaseId;
 }
 
+interface TenantContext {
+  role: DbRole;
+  env: Env | undefined;
+}
+/** How a `TenantDb` was made, for `runWriteTransaction`; nothing else can reach it. */
+const contexts = new WeakMap<TenantDb, TenantContext>();
+
+/** One transaction of the tenant, `read only` or `read write`, with `app.tenant_id` set. */
+async function inTenantTransaction<T>(
+  tenantId: string,
+  { role, env }: TenantContext,
+  mode: 'read only' | 'read write',
+  fn: (tx: TenantWriteTx) => Promise<T>,
+): Promise<T> {
+  const databaseId = await databaseIdOf(tenantId, role, env);
+  const sql = tenantPool(databaseId, role, env);
+  return (await sql.begin(mode, async (tx) => {
+    // The setting ends with the transaction, so the pooled connection keeps no tenant.
+    await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const runner: TenantWriteTx = {
+      tenantId,
+      async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
+        // Never the simple protocol: it would accept several statements in one text, and
+        // `commit; ...` would leave the transaction and its tenant.
+        const rows = await tx.unsafe(text, params as never[], { simple: false });
+        return rows.map((row) => ({ ...row })) as unknown as R[];
+      },
+    };
+    return fn(runner);
+  })) as T;
+}
+
 /**
  * Tenant data of one tenant. `env` is for the online-step runner, which names its own target;
  * application code uses `getTenantDb`.
@@ -65,27 +97,28 @@ export function tenantDbFor(tenantId: string, role: DbRole, env?: Env): TenantDb
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
     throw new TypeError('getTenantDb: the tenant id must be a UUID');
   }
-  return {
+  const context: TenantContext = { role, env };
+  const db: TenantDb = {
     tenantId,
-    async read<T>(fn: (tx: TenantReadTx) => Promise<T>): Promise<T> {
-      const databaseId = await databaseIdOf(tenantId, role, env);
-      const sql = tenantPool(databaseId, role, env);
-      return (await sql.begin('read only', async (tx) => {
-        // The setting ends with the transaction, so the pooled connection keeps no tenant.
-        await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-        const reader: TenantReadTx = {
-          tenantId,
-          async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
-            // Never the simple protocol: it would accept several statements in one text, and
-            // `commit; ...` would leave the read-only transaction and its tenant.
-            const rows = await tx.unsafe(text, params as never[], { simple: false });
-            return rows.map((row) => ({ ...row })) as unknown as R[];
-          },
-        };
-        return fn(reader);
-      })) as T;
+    read<T>(fn: (tx: TenantReadTx) => Promise<T>): Promise<T> {
+      return inTenantTransaction(tenantId, context, 'read only', fn);
     },
   };
+  contexts.set(db, context);
+  return db;
+}
+
+/**
+ * The one writable tenant transaction. Internal to this package and not exported from its entry
+ * points: only `commitChange` (write-path.ts) calls it.
+ */
+export async function runWriteTransaction<T>(
+  db: TenantDb,
+  fn: (tx: TenantWriteTx) => Promise<T>,
+): Promise<T> {
+  const context = contexts.get(db);
+  if (!context) throw new TypeError('commitChange: the database handle is not from getTenantDb');
+  return inTenantTransaction(db.tenantId, context, 'read write', fn);
 }
 
 /** The only way to tenant data: routes by `tenants.database_id`, cached. */
