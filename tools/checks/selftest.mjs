@@ -8,12 +8,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dir = dirname(fileURLToPath(import.meta.url));
-const names = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8')).filter(
-  (n) => n !== 'selftest',
-);
+// An entry is a script name, optionally followed by the arguments it is registered with.
+const entries = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8'))
+  .map((e) => e.split(/\s+/))
+  .filter(([n]) => n !== 'selftest');
+const names = entries.map(([n]) => n);
 const problems = [];
 let fixtures = 0;
-for (const name of names) {
+for (const [name, ...registered] of entries) {
   const base = join(dir, 'fixtures', name);
   const cases = existsSync(base)
     ? readdirSync(base).filter((n) => statSync(join(base, n)).isDirectory())
@@ -26,7 +28,7 @@ for (const name of names) {
     fixtures++;
     const r = spawnSync(
       'node',
-      [join(dir, `${name}.mjs`), join(base, c), '--no-build', '--dist=client-dist'],
+      [join(dir, `${name}.mjs`), join(base, c), '--no-build', '--dist=client-dist', ...registered],
       { encoding: 'utf8' },
     );
     const out = `${r.stdout}${r.stderr}`;

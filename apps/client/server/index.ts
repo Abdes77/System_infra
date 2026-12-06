@@ -21,11 +21,6 @@ const brandingColors: RouteModule = {
   },
 };
 
-// APP_DOMAIN names a domain; the host stage compares request hostnames, which carry no port, with
-// `app.<APP_DOMAIN>`. A local stack that sets `localhost:3000` would never recognise the shared
-// address, so the port is dropped here.
-if (process.env.APP_DOMAIN) process.env.APP_DOMAIN = process.env.APP_DOMAIN.replace(/:\d+$/, '');
-
 export const app = createApp({ routes: [...routes, brandingColors] });
 
 /** Refuses to run with a database role that could see across tenants (tenancy.md §4.3). */

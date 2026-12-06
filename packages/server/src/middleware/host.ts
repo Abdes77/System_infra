@@ -1,10 +1,9 @@
 // Item 3 of the request path: the hostname decides the tenant before anything else happens.
 import { resolveTenant } from '@erp/db';
 import type { MiddlewareHandler } from 'hono';
+import { appDomain } from '../domain.ts';
 import type { AppEnv, HostInfo, TenantInfo } from './context.ts';
 import { fail } from './errors.ts';
-
-const appDomain = (): string => (process.env.APP_DOMAIN ?? '').trim().toLowerCase();
 
 /** The hostname of a request: lower case, no port. */
 export function hostnameOf(request: Request): string {

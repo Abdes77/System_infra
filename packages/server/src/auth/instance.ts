@@ -11,6 +11,7 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { emailOTP, organization } from 'better-auth/plugins';
 import { adminAc, ownerAc } from 'better-auth/plugins/organization/access';
 import { sendEmail } from '../adapters/email.ts';
+import { appDomain as domainOf } from '../domain.ts';
 import { invitationMessage, signInCodeMessage } from '../emails/index.ts';
 import { authAdapter } from './adapter.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
@@ -52,7 +53,7 @@ interface HookContext {
   headers?: Headers | undefined;
 }
 
-const appDomain = (): string => process.env.APP_DOMAIN || 'localhost';
+const appDomain = (): string => domainOf('localhost');
 
 /** The environments that run only on a developer's machine or in CI, never hosted. */
 const LOCAL_ENVS = new Set(['development', 'test']);

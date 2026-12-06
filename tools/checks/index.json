@@ -13,5 +13,6 @@
   "ci-workflow",
   "env-example",
   "feature-keys",
+  "pending --none",
   "selftest"
 ]

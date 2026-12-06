@@ -121,7 +121,7 @@ async function main() {
 
   async function user(email) {
     const id = await server.findOrCreateUser(email);
-    // As a user who has signed in before: the first-time path of the library needs this.
+    // As a user who has signed in before (an ordinary sign-in, no first-time cleanup).
     const context = await instanceOf(server.createAuth()).$context;
     await context.internalAdapter.updateUser(id, { emailVerified: true });
     return id;

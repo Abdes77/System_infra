@@ -242,33 +242,58 @@ or blank counts as `production`); it then replaces the hostname with
 `<previewTenant>.<APP_DOMAIN>`, with no fall-back to the real hostname.
 
 Client API, one Hono app made by `createApp(deps)` in `packages/server/src/app.ts`, mounted at
-`/api` on every hostname. Order of middleware:
+`/api` on every hostname; `apps/client/server/index.ts` serves it (and refuses to start with an
+unsafe database role). Order of middleware:
 
 1. request id, error mapping, Sentry (only when `SENTRY_DSN` is set);
 2. build check: header `x-build-id` older than `MIN_CLIENT_BUILD` gets `409 REFRESH_REQUIRED`.
    A build id is `<UTC timestamp>-<short hash>`, for example `20261205T101500Z-ab12cd3`;
    ids are compared as strings; a request without the header passes;
-3. host: `resolveTenant`. `app.<domain>` has no tenant (scope `app`); an unknown host is `404`;
+3. host (`middleware/host.ts`): `resolveTenant`. `app.<domain>` has no tenant (scope `app`); an
+   unknown host and a closed tenant are `404`. `APP_DOMAIN` is compared without its port
+   (`appDomain()` in `src/domain.ts`), so the local `APP_DOMAIN=localhost:3000` makes
+   `app.localhost` the app host; the sign-in instance reads it the same way;
 4. `/api/auth/*`: only paths on the allow-list reach the sign-in library (§11);
-5. session from the host-only cookie. The session row carries the tenant it was issued for
-   (set at sign-in and at hand-off redeem); a session whose tenant differs from the host's
-   tenant is rejected, then membership of the resolved tenant is checked;
+5. session from the host-only cookie (`middleware/session.ts`). The session row carries the
+   tenant it was issued for (set at sign-in and at hand-off redeem); no session, or a session
+   whose tenant differs from the host's tenant, is `401 UNAUTHENTICATED`; then membership of the
+   resolved tenant is asked of the sign-in library, and a user who is not a member gets
+   `403 FORBIDDEN`. Procedures of scope `public` skip this item;
 6. tenant state from `tenant_runtime` (cached 30 s): a closed tenant is `404`; a locked one
    answers `402 TENANT_LOCKED` to every procedure not marked `lockExempt`;
-7. the oRPC router. Each procedure's `meta` is `{ feature, scope: 'tenant' | 'app' | 'public',
-   lockExempt?, grant? }`. A procedure whose feature the tenant lacks answers `404`, exactly
-   like an unknown path;
-8. per request the handler gets `ctx = { tenant, user, actor, features, limits, db, config,
-   policy, store }`: `config` is the resolved configuration (§8), `policy` the access policy
-   (§7), `store` the record store bound to both. Role assignments are cached 30 s per tenant
-   and user, the published configuration per tenant and version;
-9. usage: the counters of a request are written with one `usage_add` call when the request
-   ends (no timer, no flush at shutdown: the server may be a short-lived function).
+7. the oRPC router (`middleware/rpc.ts`). Each procedure's `meta` is `{ feature, scope:
+   'tenant' | 'app' | 'public', lockExempt?, grant? }`, read from the contract for every path
+   under `/api/rpc` before the handler is looked up, so items 5 to 8 run for a procedure whose
+   handler a later step adds. A procedure whose feature the tenant lacks answers `404`, exactly
+   like an unknown path, as does a procedure of scope `app` on a tenant host and one of scope
+   `tenant` or `public` on `app.<domain>`, and a contract procedure without a handler yet. A
+   `grant` is checked after item 8 against `config.grants` of the member's resolved
+   configuration (`holdsGrant` in `src/context.ts`); not held is `403`;
+8. per request the handler gets `ctx` (type `RequestContext` in `middleware/context.ts`):
+   `{ requestId, scope, host, tenant, user, actor, headers, auth, features, limits, db, session,
+   runtime, config, schema, policy, store, configVersion }`. `withAccess` in `src/context.ts`
+   fills `config` (the resolved configuration, §8), `schema`, `policy` (the access policy, §7)
+   and `store` (the record store bound to both) for a member of a tenant; a tenant with no
+   published configuration gets an empty access (no record type, no right, no grant,
+   `configVersion` 0). The header `x-config-preview: 1` reads the open draft, honoured only for
+   a tenant with the feature `builder` whose user holds `customize`. Role assignments are cached
+   30 s per tenant and user, the published configuration per tenant and version. Handlers reach
+   record data only through `ctx.store`;
+9. usage (`middleware/usage.ts`), mounted right after item 3: the counters of a request of a
+   tenant are written with one `usage_add` call when the request ends, awaited before the
+   answer leaves (no timer, no flush at shutdown: the server may be a short-lived function).
+   Requests without a tenant (app host, health, cron) and requests refused before item 3 are
+   not counted.
 
-Other routes of the client API: `GET /api/health`, `GET /api/files/:id` (logos, also before
-login), `GET /api/handoff/redeem`, `POST /api/internal/cron` (needs `CRON_SECRET`; runs the
-outbox processor and the daily usage sweep of seats and record counts over `sweep_tenants`). Static files and the start
-page are served by the host; `index.html` is never cached.
+Other routes of the client API are route modules listed in `packages/server/src/routes/index.ts`
+(`RouteModule`, stage `open`: mounted after item 2, before the host; stage `host`: after items 3
+and 9, without a session): `GET /api/health` and `POST /api/internal/cron` (open; needs
+`CRON_SECRET`; runs the outbox processor and the daily usage sweep of seats and record counts
+over `sweep_tenants`), `GET /api/files/:id` (host; logos of the host's tenant, also before
+login) and `GET /api/handoff/redeem` (host). `apps/client/server/index.ts` adds one host-stage
+module, `GET /api/branding/colors` (the colours of the host's tenant for the sign-in page,
+because `branding.get` carries none). Anything else under `/api` is `404`. Static files and the
+start page are served by the host; `index.html` is never cached.
 
 ## 5. Write path, audit, outbox
 
@@ -553,17 +578,28 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
 | --- | --- |
-| `me` | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `support`) |
-| `tenants` (scope `app`) | `mine`, `handoff` |
+| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `support`) |
+| `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
 | `signup` (scope `app`) | `start`, `status` |
-| `branding` (scope `public`) | `get` |
+| `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
 | `config` | `resolved` |
 | `records` | `list`, `get`, `totals`, `labels`, `create`, `update`, `remove` |
-| `members` | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
+| `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `builder` (feature `builder`, grant `customize`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
 | `billing` (lock-exempt) | `status`, `portal` |
 
-Compatibility: `pnpm contract:export` writes `contracts/<date>-<buildId>.json`;
+The contract is `packages/api-contract` (`contract`, `contractToJson`); every other procedure
+uses feature `core`. Handlers live in `packages/server/src/procedures/<group>.ts` and are
+listed in `procedures/index.ts`; today `me`, `tenants`, `branding`, `config`, `records` and
+`members` have them. `signup` (S065), `builder` (S059) and `billing` (S064) answer `404` until
+their steps add a handler. Each `records` handler is one call of `ctx.store`; the store's
+errors map to the contract's `CONFLICT`, `NOT_FOUND`, `FORBIDDEN` and `VALIDATION`.
+
+The client app calls the API with one oRPC client, `api` in `apps/client/src/api.ts`
+(TanStack Query on top): every request carries `x-build-id`, and the answers
+`REFRESH_REQUIRED` and `UNAUTHENTICATED` become app events the shell listens to.
+
+Compatibility (S078): `pnpm contract:export` writes `contracts/<date>-<buildId>.json`;
 `pnpm check:contract` fails when the current contract removes or renames a procedure or
 field, or adds a required input, relative to any export of the last 30 days.
 
@@ -575,13 +611,25 @@ field, or adds a required input, relative to any export of the last 30 days.
   `packages/server/src/emails/locales/en.json`. Sessions last 30 days, cookies are
   host-only, ids come from `newId()`. Users cannot create organizations; an organization is
   created only by provisioning. The member limit is the tenant's seat limit. Better Auth's own
-  roles are ignored: access comes from `tenant.user_roles`.
+  roles are ignored: access comes from `tenant.user_roles`. Users created by server code
+  (`findOrCreateUser`: provisioning, seeds) start with an unproven address; their first
+  sign-in by code makes the library reserve a `verification` row under a key it derives
+  itself, which the adapter (`auth/adapter.ts`) stores under `keyUuid(key)`, a version 8 uuid
+  of its SHA-256, because every id column is a uuid.
+- Sign-in from the browser: `POST /api/auth/email-otp/send-verification-otp` emails a six-digit
+  code (the fake inbox `FAKE_INBOX_DIR` when `RESEND_API_KEY` is unset), `POST
+  /api/auth/sign-in/email-otp` sets the session cookie of that host; the client's `/login`
+  page does both, and `POST /api/auth/sign-out` ends the session.
 - Containment: `packages/server/src/auth/allow-list.ts` names the reachable endpoints;
   everything else under `/api/auth` is `404`. A test lists every route the library registers
   and fails on one that is neither allowed nor explicitly blocked.
 - Hand-off between hostnames (signup to workspace, tenant picker to workspace): the app host
-  calls `handoff_create`, the browser opens `https://<tenant host>/api/handoff/redeem?token=`,
-  the tenant host redeems it once (valid 60 s) and sets its own session cookie.
+  calls `handoff_create` (`tenants.handoff`), the browser opens `https://<tenant
+  host>/api/handoff/redeem?token=`, the tenant host redeems it once (valid 60 s) and sets its
+  own session cookie. The hostname of a workspace is the one provisioning stored in the
+  organization's `metadata` (`{host}`), confirmed with `resolve_host`. The URL carries no port;
+  the local picker keeps the scheme and port of the page it runs on. A refused redemption
+  (also a token of another tenant) spends the token.
 - Staff instance (`packages/server-admin/src/auth`): separate tables (`staff`), secret
   `ADMIN_AUTH_SECRET`, cookie `erp_admin`, 12-hour sessions, email code followed by a
   mandatory authenticator-app code. The admin API accepts a session only if it comes from

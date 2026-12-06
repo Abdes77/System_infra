@@ -83,9 +83,9 @@ async function ensurePlan(plan: string): Promise<void> {
 }
 
 /**
- * Seeded users have proven their address, as people who signed in before have. The sign-in
- * library's first-time path for a user whose address is unproven reserves a verification row
- * under a derived id that is not a uuid (see docs/DECISIONS.md, S039).
+ * Seeded users have proven their address, as people who signed in before have, so their first
+ * sign-in in a test is an ordinary one (the first sign-in of an unproven address is tested in
+ * test/auth/unverified.test.ts).
  */
 async function markEmailVerified(userId: string): Promise<void> {
   const context = await instanceOf(createAuth()).$context;

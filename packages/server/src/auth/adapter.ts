@@ -2,7 +2,10 @@
 // schema (`auth` here; the staff instance can use it with `staff`), through `authDb()` of
 // @erp/db. Table and column names are the library's model and field names in snake case
 // (docs/contracts/tenancy.md §1.3). Every id column is a uuid: a value that is not a UUID can
-// match no row, so a malformed id from a request is "not found", never a database error.
+// match no row, so a malformed id from a request is "not found", never a database error. The one
+// exception is a key the library derives itself for a `verification` row (a reservation, such as
+// the lock taken when an unproven address first signs in by code): it is stored as `keyUuid(key)`.
+import { createHash } from 'node:crypto';
 import { type AuthDb, authDb, type SqlRunner } from '@erp/db';
 import type { BetterAuthOptions } from 'better-auth';
 import {
@@ -47,6 +50,43 @@ const likeEscape = (s: string): string => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 const isUuidColumn = (field: string): boolean => UUID_COLUMNS.has(snakeCase(field));
 const validFor = (field: string, value: unknown): boolean =>
   !isUuidColumn(field) || value === null || (typeof value === 'string' && UUID.test(value));
+
+/**
+ * The uuid a non-uuid `verification` id is stored under: a version 8 uuid made of the first 16
+ * bytes of the SHA-256 of the key. The same key always gives the same uuid, so a second
+ * reservation of a key still collides on the primary key, as the library expects; ids from
+ * `newId()` are version 7 and never equal one of these.
+ */
+export function keyUuid(key: string): string {
+  const bytes = createHash('sha256').update(key).digest().subarray(0, 16);
+  bytes[6] = ((bytes[6] as number) & 0x0f) | 0x80;
+  bytes[8] = ((bytes[8] as number) & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** A `verification` id as stored: a uuid unchanged, a key the library derived as `keyUuid`. */
+const verificationId = (value: unknown): unknown =>
+  typeof value === 'string' && !UUID.test(value) ? keyUuid(value) : value;
+
+/** The data of a row to insert, with a derived `verification` id stored as its uuid. */
+function dataFor(model: string, data: Data): Data {
+  if (model !== 'verification' || data.id === undefined) return data;
+  return { ...data, id: verificationId(data.id) };
+}
+
+/** The where clause, with derived `verification` ids compared as their uuids. */
+function whereFor(model: string, where: Clause[] | undefined): Clause[] | undefined {
+  if (model !== 'verification' || !where) return where;
+  return where.map((c) =>
+    c.field !== 'id'
+      ? c
+      : {
+          ...c,
+          value: Array.isArray(c.value) ? c.value.map(verificationId) : verificationId(c.value),
+        },
+  );
+}
 
 /** Builds one SQL statement's parameters; `$n` placeholders in order. */
 class Params {
@@ -161,12 +201,14 @@ export function authAdapter(opts: AuthAdapterOptions) {
             .join(', ');
         // One row of the where clause, locked, by id: the single-row operations act on it.
         const oneId = (model: string, where: Clause[], p: Params, lock = '') =>
-          `(select "id" from ${table(model)} where ${whereOf(where, p)} limit 1${lock})`;
+          `(select "id" from ${table(model)} where ${whereOf(whereFor(model, where), p)} limit 1${lock})`;
 
         return {
           async create({ model, data, select }) {
             const p = new Params();
-            const entries = Object.entries(data as Data).filter(([, v]) => v !== undefined);
+            const entries = Object.entries(dataFor(model, data as Data)).filter(
+              ([, v]) => v !== undefined,
+            );
             const cols = entries.map(([k]) => ident(k)).join(', ');
             const vals = entries.map(([, v]) => p.add(v)).join(', ');
             const rows = await run(
@@ -178,14 +220,14 @@ export function authAdapter(opts: AuthAdapterOptions) {
           async findOne({ model, where, select }) {
             const p = new Params();
             const rows = await run(
-              `select ${columnsOf(select)} from ${table(model)} where ${whereOf(where, p)} limit 1`,
+              `select ${columnsOf(select)} from ${table(model)} where ${whereOf(whereFor(model, where), p)} limit 1`,
               p,
             );
             return (rows[0] ?? null) as never;
           },
           async findMany({ model, where, limit, select, sortBy, offset }) {
             const p = new Params();
-            let text = `select ${columnsOf(select)} from ${table(model)} where ${whereOf(where, p)}`;
+            let text = `select ${columnsOf(select)} from ${table(model)} where ${whereOf(whereFor(model, where), p)}`;
             if (sortBy) {
               text += ` order by ${ident(sortBy.field)} ${sortBy.direction === 'desc' ? 'desc' : 'asc'}`;
             }
@@ -196,7 +238,7 @@ export function authAdapter(opts: AuthAdapterOptions) {
           async count({ model, where }) {
             const p = new Params();
             const rows = await run(
-              `select count(*)::int as n from ${table(model)} where ${whereOf(where, p)}`,
+              `select count(*)::int as n from ${table(model)} where ${whereOf(whereFor(model, where), p)}`,
               p,
             );
             return Number(rows[0]?.n ?? 0);
@@ -207,7 +249,7 @@ export function authAdapter(opts: AuthAdapterOptions) {
             const set = setList(update as Data, p);
             if (!set) {
               const rows = await run(
-                `select * from ${table(model)} where ${whereOf(where, p)} limit 1`,
+                `select * from ${table(model)} where ${whereOf(whereFor(model, where), p)} limit 1`,
                 p,
               );
               return (rows[0] ?? null) as never;
@@ -223,19 +265,19 @@ export function authAdapter(opts: AuthAdapterOptions) {
             const set = setList(update, p);
             if (!set) return 0;
             const rows = await run(
-              `update ${table(model)} set ${set} where ${whereOf(where, p)} returning 1 as n`,
+              `update ${table(model)} set ${set} where ${whereOf(whereFor(model, where), p)} returning 1 as n`,
               p,
             );
             return rows.length;
           },
           async delete({ model, where }) {
             const p = new Params();
-            await run(`delete from ${table(model)} where ${whereOf(where, p)}`, p);
+            await run(`delete from ${table(model)} where ${whereOf(whereFor(model, where), p)}`, p);
           },
           async deleteMany({ model, where }) {
             const p = new Params();
             const rows = await run(
-              `delete from ${table(model)} where ${whereOf(where, p)} returning 1 as n`,
+              `delete from ${table(model)} where ${whereOf(whereFor(model, where), p)} returning 1 as n`,
               p,
             );
             return rows.length;
@@ -259,7 +301,7 @@ export function authAdapter(opts: AuthAdapterOptions) {
             const target = oneId(model, where, p, ' for update');
             const rows = await run(
               `update ${table(model)} set ${parts.join(', ')}
-                where "id" = ${target} and ${whereOf(where, p)} returning *`,
+                where "id" = ${target} and ${whereOf(whereFor(model, where), p)} returning *`,
               p,
             );
             return (rows[0] ?? null) as never;
