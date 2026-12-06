@@ -6,10 +6,10 @@
     "detail": "not measured yet"
   },
   "K2": {
-    "value": null,
+    "value": 100,
     "target": "100% of >= 500 cases",
-    "pass": false,
-    "detail": "not measured yet"
+    "pass": true,
+    "detail": "737 of 737 matrix cases pass, 0 fail"
   },
   "K3": {
     "value": 646.5,

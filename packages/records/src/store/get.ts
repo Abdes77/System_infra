@@ -114,7 +114,11 @@ interface RawRow {
 }
 
 /** A selected row as a `RecordRow`, with the values the caller may see. */
-export function toRow(type: RecordTypeDef, raw: RawRow, access: ReadAccess): RecordRow {
+export function toRow(
+  type: RecordTypeDef,
+  raw: RawRow,
+  access: Pick<ReadAccess, 'values'>,
+): RecordRow {
   return {
     id: raw.id,
     typeId: type.id,
