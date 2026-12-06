@@ -1,0 +1,42 @@
+{
+  "common": {
+    "language": "Language",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "loading": "Loading…",
+    "greeting": "Hello, {{name}}",
+    "items_one": "{{count}} item",
+    "items_other": "{{count}} items"
+  },
+  "auth": {
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "email": "Email",
+    "password": "Password"
+  },
+  "shell": {
+    "search": "Search",
+    "refreshRequired": "A new version is available. Refresh to continue."
+  },
+  "records": {
+    "empty": "No records yet",
+    "newRecord": "New record"
+  },
+  "builder": {
+    "publish": "Publish",
+    "preview": "Preview"
+  },
+  "billing": {
+    "plan": "Plan",
+    "upgrade": "Upgrade"
+  },
+  "admin": {
+    "tenants": "Tenants"
+  },
+  "emails": {
+    "invite": {
+      "subject": "You are invited to {{workspace}}"
+    }
+  }
+}

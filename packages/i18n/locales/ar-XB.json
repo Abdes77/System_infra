@@ -1,0 +1,42 @@
+{
+  "common": {
+    "language": "⟦Ļáñĝüáĝé⟧",
+    "save": "⟦Šáṽé⟧",
+    "cancel": "⟦Çáñçéļ⟧",
+    "delete": "⟦Ðéļéţé⟧",
+    "loading": "⟦Ļöáðíñĝ…⟧",
+    "greeting": "⟦Ĥéļļö, {{name}}⟧",
+    "items_one": "⟦{{count}} íţéɱ⟧",
+    "items_other": "⟦{{count}} íţéɱš⟧"
+  },
+  "auth": {
+    "signIn": "⟦Šíĝñ íñ⟧",
+    "signOut": "⟦Šíĝñ öüţ⟧",
+    "email": "⟦Éɱáíļ⟧",
+    "password": "⟦Þáššŵöŕð⟧"
+  },
+  "shell": {
+    "search": "⟦Šéáŕçĥ⟧",
+    "refreshRequired": "⟦Å ñéŵ ṽéŕšíöñ íš áṽáíļáƀļé. Ŕéƒŕéšĥ ţö çöñţíñüé.⟧"
+  },
+  "records": {
+    "empty": "⟦Ñö ŕéçöŕðš ýéţ⟧",
+    "newRecord": "⟦Ñéŵ ŕéçöŕð⟧"
+  },
+  "builder": {
+    "publish": "⟦Þüƀļíšĥ⟧",
+    "preview": "⟦Þŕéṽíéŵ⟧"
+  },
+  "billing": {
+    "plan": "⟦Þļáñ⟧",
+    "upgrade": "⟦Ûþĝŕáðé⟧"
+  },
+  "admin": {
+    "tenants": "⟦Ţéñáñţš⟧"
+  },
+  "emails": {
+    "invite": {
+      "subject": "⟦Ýöü áŕé íñṽíţéð ţö {{workspace}}⟧"
+    }
+  }
+}

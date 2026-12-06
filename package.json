@@ -40,6 +40,7 @@
     "seed:templates": "tsx tools/seed/templates.mjs",
     "seed:platform": "tsx tools/seed/platform.mjs",
     "perf:seed": "tsx tools/perf/seed.ts",
+    "i18n:test-language": "tsx packages/i18n/scripts/test-language.ts",
     "test:live": "node tools/test/live.mjs"
   },
   "devDependencies": {
