@@ -1,0 +1,245 @@
+// platformApi(role?): one typed method per function of schema `platform_api`
+// (docs/contracts/tenancy.md §3). This is the only way the client role reaches platform data.
+// An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
+import postgres from 'postgres';
+import type {
+  Branding,
+  DbRole,
+  FunnelEvent,
+  Handoff,
+  HandoffTicket,
+  Json,
+  PlatformApi,
+  PlatformErrorCode,
+  Row,
+  Signup,
+  SignupInput,
+  TemplateVersion,
+  TenantRef,
+  TenantRuntime,
+  UsageItem,
+} from './contract.ts';
+import { PlatformApiError } from './contract.ts';
+import { commandEnv, loadDbEnv } from './env.ts';
+
+const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
+  'INVALID_SUBDOMAIN',
+  'RESERVED_SUBDOMAIN',
+  'SUBDOMAIN_TAKEN',
+  'UNKNOWN_PLAN',
+  'INVALID_SEATS',
+  'SIGNUP_NOT_FOUND',
+  'SIGNUP_NOT_PAID',
+  'INVALID_HOSTNAME',
+  'TENANT_NOT_FOUND',
+  'INVALID_BRANDING',
+  'INVALID_BATCH',
+  'UNKNOWN_EVENT',
+  'INVALID_LIMIT',
+]);
+
+type Sql = ReturnType<typeof postgres>;
+const pools = new Map<string, Sql>();
+
+/** One small pool per platform URL; the connections close themselves when idle. */
+function poolOf(role: DbRole): Sql {
+  const { platformUrl } = loadDbEnv(role, commandEnv(undefined));
+  let sql = pools.get(platformUrl);
+  if (!sql) {
+    sql = postgres(platformUrl, { max: 4, idle_timeout: 20, onnotice: () => {} });
+    pools.set(platformUrl, sql);
+  }
+  return sql;
+}
+
+const iso = (d: Date): string => d.toISOString();
+
+function toPlatformError(error: unknown): unknown {
+  const e = error as { code?: unknown; message?: unknown };
+  if (e && e.code === 'P0001' && typeof e.message === 'string' && CODES.has(e.message)) {
+    return new PlatformApiError(e.message as PlatformErrorCode);
+  }
+  return error;
+}
+
+const signupOf = (r: Row): Signup => ({
+  id: r.id as string,
+  email: r.email as string,
+  userId: r.user_id as string | null,
+  companyName: r.company_name as string,
+  subdomain: r.subdomain as string,
+  planKey: r.plan_key as string,
+  seats: r.seats as number,
+  status: r.status as Signup['status'],
+  tenantId: r.tenant_id as string | null,
+  createdAt: r.created_at as Date,
+});
+
+const templateOf = (r: Row): TemplateVersion => ({
+  templateId: r.template_id as string,
+  key: r.key as string,
+  version: r.version as number,
+  doc: r.doc as Json,
+  publishedAt: r.published_at as Date,
+});
+
+const signupArgs = (i: SignupInput): unknown[] => [
+  i.id,
+  i.email,
+  i.userId,
+  i.companyName,
+  i.subdomain,
+  i.planKey,
+  i.seats,
+];
+const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text, $7::int';
+
+/**
+ * The typed functions of `platform_api`, called as `role` (default `client`: the process role of
+ * `setDbRole` is wired in by the step that builds it). `signup_create_staff` needs `admin`.
+ */
+export function platformApi(role: DbRole = 'client'): PlatformApi {
+  async function rows(text: string, params: unknown[] = []): Promise<Row[]> {
+    try {
+      const result = await poolOf(role).unsafe(text, params as never[]);
+      return result.map((row) => ({ ...row }));
+    } catch (error) {
+      throw toPlatformError(error);
+    }
+  }
+  const first = async (text: string, params?: unknown[]): Promise<Row | null> =>
+    (await rows(text, params))[0] ?? null;
+  // A jsonb argument travels as text and is cast in SQL, so the driver never encodes it twice.
+  const jsonText = (value: unknown): string => JSON.stringify(value) ?? 'null';
+
+  return {
+    async resolve_host(host) {
+      const r = await first('select * from platform_api.resolve_host($1::text)', [host]);
+      if (!r) return null;
+      return {
+        tenantId: r.tenant_id as string,
+        status: r.status as TenantRef['status'],
+        databaseId: r.database_id as string,
+        region: r.region as string,
+        name: r.name as string,
+        branding: r.branding as Branding,
+      };
+    },
+    async tenant_runtime(tenantId) {
+      const r = await first('select * from platform_api.tenant_runtime($1::uuid)', [tenantId]);
+      if (!r) return null;
+      const runtime: TenantRuntime = {
+        status: r.status as TenantRuntime['status'],
+        databaseId: r.database_id as string,
+        planKey: r.plan_key as string,
+        features: r.features as string[],
+        limits: r.limits as Record<string, number>,
+        pastDueSince: r.past_due_since as Date | null,
+        graceUntil: r.grace_until as Date | null,
+        billingUserId: r.billing_user_id as string | null,
+        locked: r.locked as boolean,
+      };
+      return runtime;
+    },
+    async template_version(templateId, version) {
+      const r = await first('select * from platform_api.template_version($1::uuid, $2::int)', [
+        templateId,
+        version,
+      ]);
+      return r ? templateOf(r) : null;
+    },
+    async latest_template(key) {
+      const r = await first('select * from platform_api.latest_template($1::text)', [key]);
+      return r ? templateOf(r) : null;
+    },
+    async signup_create(input) {
+      const r = await first(
+        `select * from platform_api.signup_create(${SIGNUP_ARGS})`,
+        signupArgs(input),
+      );
+      return signupOf(r as Row);
+    },
+    async signup_create_staff(input) {
+      const r = await first(
+        `select * from platform_api.signup_create_staff(${SIGNUP_ARGS})`,
+        signupArgs(input),
+      );
+      return signupOf(r as Row);
+    },
+    async signup_get(id) {
+      const r = await first('select * from platform_api.signup_get($1::uuid)', [id]);
+      return r ? signupOf(r) : null;
+    },
+    async signup_mark_paid(id) {
+      const r = await first('select * from platform_api.signup_mark_paid($1::uuid)', [id]);
+      return signupOf(r as Row);
+    },
+    async provision_tenant(signupId, tenantId, ownerUserId, hostname) {
+      const r = await first(
+        'select platform_api.provision_tenant($1::uuid, $2::uuid, $3::uuid, $4::text) as id',
+        [signupId, tenantId, ownerUserId, hostname],
+      );
+      return (r as Row).id as string;
+    },
+    async billing_set_past_due(tenantId, since) {
+      await rows('select platform_api.billing_set_past_due($1::uuid, $2::timestamptz)', [
+        tenantId,
+        since === null ? null : iso(since),
+      ]);
+    },
+    async handoff_create(userId, tenantId) {
+      const r = (await first('select * from platform_api.handoff_create($1::uuid, $2::uuid)', [
+        userId,
+        tenantId,
+      ])) as Row;
+      const ticket: HandoffTicket = {
+        id: r.id as string,
+        token: r.token as string,
+        expiresAt: r.expires_at as Date,
+      };
+      return ticket;
+    },
+    async handoff_redeem(tokenHash) {
+      const r = await first('select * from platform_api.handoff_redeem($1::text)', [tokenHash]);
+      if (!r) return null;
+      const handoff: Handoff = {
+        id: r.id as string,
+        kind: r.kind as Handoff['kind'],
+        userId: r.user_id as string,
+        tenantId: r.tenant_id as string,
+        staffId: r.staff_id as string | null,
+      };
+      return handoff;
+    },
+    async branding_set(tenantId, branding) {
+      await rows('select platform_api.branding_set($1::uuid, $2::text::jsonb)', [
+        tenantId,
+        jsonText(branding),
+      ]);
+    },
+    async usage_add(batch: UsageItem[]) {
+      await rows('select platform_api.usage_add($1::text::jsonb)', [jsonText(batch)]);
+    },
+    async funnel_track(signupId, tenantId, event: FunnelEvent) {
+      const r = await first(
+        'select platform_api.funnel_track($1::uuid, $2::uuid, $3::text) as recorded',
+        [signupId, tenantId, event],
+      );
+      return (r as Row).recorded as boolean;
+    },
+    async sweep_tenants(after, limit) {
+      const result = await rows('select * from platform_api.sweep_tenants($1::uuid, $2::int)', [
+        after,
+        limit,
+      ]);
+      return result.map((r) => Object.values(r)[0] as string);
+    },
+    async job_cursor_get(name) {
+      const r = await first('select platform_api.job_cursor_get($1::text) as cursor', [name]);
+      return ((r as Row).cursor as string | null) ?? null;
+    },
+    async job_cursor_set(name, cursor) {
+      await rows('select platform_api.job_cursor_set($1::text, $2::text)', [name, cursor]);
+    },
+  };
+}

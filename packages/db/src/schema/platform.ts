@@ -1,0 +1,212 @@
+// Drizzle definitions of the tables of schema `platform` (docs/ARCHITECTURE.md section 3).
+// Used by the admin role only: the client role has no privilege on these tables and reaches
+// them through the functions of `platform_api` (`platformApi()`). The migrations in
+// packages/db/migrations/platform are the source of the real tables; this file only describes
+// them to the query builder.
+
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  check,
+  date,
+  integer,
+  jsonb,
+  pgSchema,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+export const platformSchema = pgSchema('platform');
+
+const at = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+
+export const databases = platformSchema.table('databases', {
+  id: text('id').primaryKey(),
+  region: text('region').notNull(),
+  note: text('note'),
+});
+
+export const features = platformSchema.table('features', {
+  key: text('key').primaryKey(),
+  description: text('description'),
+  createdAt: at('created_at').notNull().defaultNow(),
+});
+
+export const plans = platformSchema.table('plans', {
+  key: text('key').primaryKey(),
+  name: text('name').notNull(),
+  stripePriceId: text('stripe_price_id').unique(),
+  limits: jsonb('limits').notNull().default({}),
+});
+
+export const planFeatures = platformSchema.table(
+  'plan_features',
+  {
+    planKey: text('plan_key')
+      .notNull()
+      .references(() => plans.key),
+    featureKey: text('feature_key')
+      .notNull()
+      .references(() => features.key),
+  },
+  (t) => [primaryKey({ columns: [t.planKey, t.featureKey] })],
+);
+
+export const tenants = platformSchema.table(
+  'tenants',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    subdomain: text('subdomain').notNull(),
+    status: text('status', { enum: ['active', 'closed'] })
+      .notNull()
+      .default('active'),
+    region: text('region').notNull(),
+    databaseId: text('database_id')
+      .notNull()
+      .references(() => databases.id),
+    planKey: text('plan_key')
+      .notNull()
+      .references(() => plans.key),
+    branding: jsonb('branding').notNull().default({}),
+    createdAt: at('created_at').notNull().defaultNow(),
+    closedAt: at('closed_at'),
+  },
+  (t) => [
+    unique('tenants_subdomain_key').on(t.subdomain),
+    check('tenants_status_check', sql`${t.status} in ('active', 'closed')`),
+  ],
+);
+
+export const tenantDomains = platformSchema.table(
+  'tenant_domains',
+  {
+    hostname: text('hostname').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    kind: text('kind', { enum: ['subdomain', 'custom'] }).notNull(),
+    status: text('status', { enum: ['active', 'pending'] }).notNull(),
+    verifiedAt: at('verified_at'),
+  },
+  (t) => [check('tenant_domains_hostname_lower', sql`${t.hostname} = lower(${t.hostname})`)],
+);
+
+export const tenantOverrides = platformSchema.table('tenant_overrides', {
+  tenantId: uuid('tenant_id')
+    .primaryKey()
+    .references(() => tenants.id),
+  features: jsonb('features').notNull().default({}),
+  limits: jsonb('limits').notNull().default({}),
+  graceDays: integer('grace_days').notNull().default(14),
+  graceUntil: at('grace_until'),
+});
+
+export const tenantBilling = platformSchema.table('tenant_billing', {
+  tenantId: uuid('tenant_id')
+    .primaryKey()
+    .references(() => tenants.id),
+  billingUserId: uuid('billing_user_id'),
+  pastDueSince: at('past_due_since'),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+});
+
+export const signups = platformSchema.table('signups', {
+  id: uuid('id').primaryKey(),
+  email: text('email').notNull(),
+  userId: uuid('user_id'),
+  companyName: text('company_name').notNull(),
+  subdomain: text('subdomain').notNull(),
+  planKey: text('plan_key')
+    .notNull()
+    .references(() => plans.key),
+  seats: integer('seats').notNull(),
+  status: text('status', { enum: ['started', 'paid', 'provisioned'] })
+    .notNull()
+    .default('started'),
+  tenantId: uuid('tenant_id').references(() => tenants.id),
+  createdAt: at('created_at').notNull().defaultNow(),
+});
+
+export const funnelEvents = platformSchema.table(
+  'funnel_events',
+  {
+    id: uuid('id').primaryKey(),
+    signupId: uuid('signup_id')
+      .notNull()
+      .references(() => signups.id),
+    tenantId: uuid('tenant_id'),
+    event: text('event', {
+      enum: ['signup_started', 'payment_completed', 'workspace_first_opened'],
+    }).notNull(),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [unique('funnel_events_signup_event_key').on(t.signupId, t.event)],
+);
+
+export const handoffs = platformSchema.table('handoffs', {
+  id: uuid('id').primaryKey(),
+  tokenHash: text('token_hash').notNull().unique(),
+  kind: text('kind', { enum: ['self', 'support'] }).notNull(),
+  userId: uuid('user_id').notNull(),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  staffId: uuid('staff_id'),
+  expiresAt: at('expires_at').notNull(),
+  usedAt: at('used_at'),
+});
+
+export const usageDaily = platformSchema.table(
+  'usage_daily',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    day: date('day', { mode: 'string' }).notNull(),
+    metric: text('metric').notNull(),
+    value: bigint('value', { mode: 'number' }).notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.day, t.metric] })],
+);
+
+export const templates = platformSchema.table('templates', {
+  id: uuid('id').primaryKey(),
+  key: text('key').notNull().unique(),
+  name: text('name').notNull(),
+});
+
+export const templateVersions = platformSchema.table(
+  'template_versions',
+  {
+    templateId: uuid('template_id')
+      .notNull()
+      .references(() => templates.id),
+    version: integer('version').notNull(),
+    status: text('status', { enum: ['draft', 'published'] })
+      .notNull()
+      .default('draft'),
+    doc: jsonb('doc').notNull(),
+    publishedAt: at('published_at'),
+    publishedBy: uuid('published_by'),
+  },
+  (t) => [primaryKey({ columns: [t.templateId, t.version] })],
+);
+
+export const staffAudit = platformSchema.table('staff_audit', {
+  id: uuid('id').primaryKey(),
+  at: at('at').notNull().defaultNow(),
+  staffId: uuid('staff_id'),
+  action: text('action').notNull(),
+  target: text('target'),
+  detail: jsonb('detail'),
+});
+
+export const jobCursors = platformSchema.table('job_cursors', {
+  name: text('name').primaryKey(),
+  cursor: text('cursor'),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+});

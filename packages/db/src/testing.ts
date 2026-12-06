@@ -1,6 +1,6 @@
 // @erp/db/testing: what tests may use to reach the local databases (docs/contracts/tenancy.md
-// §9). Nothing outside tests imports this file. `createTestTenant` (S009), `poolProbe` and
-// `unsafeDbEnv` (S010) are stubs: each throws until the step named in its message replaces it.
+// §9). Nothing outside tests imports this file. `poolProbe` and `unsafeDbEnv` (S010)
+// are stubs: each throws until the step named in its message replaces it.
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import type {
@@ -13,6 +13,7 @@ import type {
   TestTenantOptions,
 } from './contract.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
+import { newId } from './id.ts';
 
 /** The connection URL of one role to one target, from the environment of the run. */
 function urlOf(role: DbRole, target: DbTarget): string {
@@ -87,9 +88,54 @@ export async function purgeTenant(tenantId: string): Promise<void> {
   }
 }
 
+/** The plan `createTestTenant` uses when the test names none; created when missing. */
+const TEST_PLAN = 'testing';
+
 /** A tenant with its platform rows (`tenants`, `tenant_domains`); no signup, no organization. */
-export function createTestTenant(_opts?: TestTenantOptions): Promise<TestTenant> {
-  return notBuilt('createTestTenant', 'S009');
+export async function createTestTenant(opts: TestTenantOptions = {}): Promise<TestTenant> {
+  const tenantId = newId();
+  const databaseId = (opts.database ?? 'main').toLowerCase();
+  const subdomain = opts.subdomain ?? `t${tenantId.replaceAll('-', '').slice(-14)}`;
+  const planKey = opts.planKey ?? TEST_PLAN;
+  const status = opts.status ?? 'active';
+  const host = `${subdomain}.${process.env.APP_DOMAIN ?? 'erp.test'}`;
+  await withConn('migrator', 'platform', async (conn) => {
+    await conn.query('begin');
+    try {
+      // A further database id is registered with the region of `main`.
+      await conn.query(
+        `insert into platform.databases (id, region, note)
+         select $1, region, 'created by createTestTenant' from platform.databases where id = 'main'
+         on conflict (id) do nothing`,
+        [databaseId],
+      );
+      if (!opts.planKey) {
+        await conn.query(
+          `insert into platform.plans (key, name) values ($1, 'Testing') on conflict (key) do nothing`,
+          [TEST_PLAN],
+        );
+      }
+      await conn.query(
+        `insert into platform.tenants
+           (id, name, subdomain, status, region, database_id, plan_key, created_at, closed_at)
+         select $1::uuid, $2, $3, $4, d.region, d.id, $5, now(),
+                case when $4 = 'closed' then now() end
+           from platform.databases d where d.id = $6`,
+        [tenantId, `Test ${subdomain}`, subdomain, status, planKey, databaseId],
+      );
+      await conn.query(
+        `insert into platform.tenant_domains (hostname, tenant_id, kind, status, verified_at)
+         values ($1, $2::uuid, 'subdomain', 'active', now())`,
+        [host, tenantId],
+      );
+      await conn.query('commit');
+    } catch (error) {
+      await conn.query('rollback');
+      throw error;
+    }
+  });
+  const target: DbTarget = databaseId === 'main' ? 'tenant' : `tenant:${databaseId}`;
+  return { tenantId, subdomain, host, databaseId, target };
 }
 
 /**

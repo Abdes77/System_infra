@@ -4,7 +4,6 @@
 import type {
   Change,
   DbRole,
-  PlatformApi,
   PreCommitCheck,
   ProcessOutboxOptions,
   ProcessOutboxResult,
@@ -37,10 +36,7 @@ export function resolveTenant(
   return notBuilt('resolveTenant', 'S010');
 }
 
-/** Typed wrappers of the functions of schema `platform_api`. */
-export function platformApi(_role?: DbRole): PlatformApi {
-  return notBuilt('platformApi', 'S009');
-}
+export { platformApi } from './platform-api.ts';
 
 /** Rejects with UnsafeDbRoleError when the connected role could see across tenants. */
 export function assertSafeDbRole(_kind: 'client' | 'admin'): Promise<void> {
