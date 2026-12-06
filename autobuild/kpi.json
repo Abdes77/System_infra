@@ -30,10 +30,13 @@
     "detail": "signup 3.08 s end to end, provisioning 0.66 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
-    "value": null,
+    "value": {
+      "navP95Ms": 396.6,
+      "shellKb": 259.05
+    },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": false,
-    "detail": "not measured yet"
+    "detail": "navigation p95 396.6 ms (visited 34.5 ms over 60, hovered 396.6 ms over 20, 7 pages); shell 259.05 kB gzip (production build)"
   },
   "K7": {
     "value": 100,

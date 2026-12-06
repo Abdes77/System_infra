@@ -51,7 +51,9 @@
     "test:e2e": "playwright test --trace off",
     "test:a11y": "playwright test e2e/a11y --trace off",
     "test:pwa": "playwright test --config playwright.pwa.config.ts --trace off",
-    "preview:client": "node tools/build/preview-client.mjs"
+    "test:perf": "playwright test --config playwright.perf.config.ts --trace off",
+    "preview:client": "node tools/build/preview-client.mjs",
+    "bundle:report": "node tools/bundle/report.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "catalog:",
