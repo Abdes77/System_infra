@@ -14,6 +14,7 @@
   "ci-workflow",
   "env-example",
   "feature-keys",
+  "contract",
   "pending --none",
   "selftest"
 ]

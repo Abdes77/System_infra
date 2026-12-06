@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "procedures": [
+    {
+      "path": "admin.tenants.list",
+      "meta": {
+        "feature": "core"
+      },
+      "input": null,
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "errors": {}
+    }
+  ]
+}

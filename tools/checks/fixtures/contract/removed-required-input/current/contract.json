@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "procedures": [
+    {
+      "path": "items.list",
+      "meta": {
+        "feature": "core"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "count",
+          "rows"
+        ],
+        "additionalProperties": false
+      },
+      "errors": {}
+    }
+  ]
+}
