@@ -120,6 +120,13 @@ describe('the gate', () => {
     expect([...withHandler].sort()).toEqual([
       'staff.me',
       'support.start',
+      'templates.create',
+      'templates.draftApply',
+      'templates.draftGet',
+      'templates.get',
+      'templates.list',
+      'templates.publish',
+      'templates.versions',
       'tenants.close',
       'tenants.create',
       'tenants.get',

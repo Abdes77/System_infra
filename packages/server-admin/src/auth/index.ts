@@ -22,6 +22,7 @@ export {
   secondFactorKey,
   staffInstanceOf,
 } from './instance.ts';
+export { staffNames } from './names.ts';
 export { adminAuthSecret, adminSecretProblem } from './secret.ts';
 export { base32Bytes, base32Text, newTotpSecret, totpCode, totpSecretOf } from './totp.ts';
 export type { StaffAuth, StaffAuthDeps, StaffAuthEndpoint, StaffAuthRouter } from './types.ts';

@@ -8,7 +8,7 @@ import { text, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
 import { Button } from '@erp/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useBuilder } from '../context.tsx';
+import { useBuilder, useKeyPrefix } from '../context.tsx';
 import {
   ExprEditor,
   FormLookupsProvider,
@@ -63,6 +63,7 @@ function typeViews(objects: readonly LiveObject[]): TypeView[] {
 export function RolesEditor() {
   const { t, i18n } = useTranslation('builder');
   const { store } = useBuilder();
+  const prefix = useKeyPrefix();
   const roles = useMemo(() => rolesOf(store.objects), [store.objects]);
   const types = useMemo(() => typeViews(store.objects), [store.objects]);
   const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
@@ -93,7 +94,7 @@ export function RolesEditor() {
             onCreate={async (name) => {
               const id = newId();
               const ok = await store.applyOps(
-                addRoleOps({ id, name }, new Set(roles.map((r) => r.key))),
+                addRoleOps({ id, name }, new Set(roles.map((r) => r.key)), prefix),
               );
               if (ok) setRoleId(id);
               return ok;

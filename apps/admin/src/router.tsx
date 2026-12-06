@@ -1,11 +1,14 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
-// `/tenants`, `/tenants/<id>`, `/templates` and `/upgrades`.
+// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit` and `/upgrades`.
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import { errorCode, meQuery, queryClient } from './api';
+import { TemplatePage } from './routes/templates/detail';
+import { EditPage } from './routes/templates/edit';
+import { LibraryPage } from './routes/templates/library';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { Root } from './views/root';
-import { TemplatesPage, UpgradesPage } from './views/sections';
+import { UpgradesPage } from './views/sections';
 import { StaffShell } from './views/shell';
 import { TenantPage } from './views/tenants/detail';
 import { TenantsPage } from './views/tenants/list';
@@ -67,7 +70,25 @@ const tenantRoute = createRoute({
 const templatesRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/templates',
-  component: TemplatesPage,
+  component: LibraryPage,
+});
+
+const templateRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/templates/$templateId',
+  component: function Template() {
+    const { templateId } = templateRoute.useParams();
+    return <TemplatePage templateId={templateId} />;
+  },
+});
+
+const templateEditRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/templates/$templateId/edit',
+  component: function TemplateEdit() {
+    const { templateId } = templateEditRoute.useParams();
+    return <EditPage templateId={templateId} />;
+  },
 });
 
 const upgradesRoute = createRoute({
@@ -79,7 +100,15 @@ const upgradesRoute = createRoute({
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     loginRoute,
-    authRoute.addChildren([indexRoute, tenantsRoute, tenantRoute, templatesRoute, upgradesRoute]),
+    authRoute.addChildren([
+      indexRoute,
+      tenantsRoute,
+      tenantRoute,
+      templatesRoute,
+      templateRoute,
+      templateEditRoute,
+      upgradesRoute,
+    ]),
   ]),
 });
 

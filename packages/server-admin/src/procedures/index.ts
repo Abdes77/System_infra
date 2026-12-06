@@ -6,6 +6,15 @@ import type { Router } from '@orpc/server';
 import { type AdminContext, impl } from './base.ts';
 import { staffMe } from './staff-me.ts';
 import { supportStart } from './support.ts';
+import {
+  templatesCreate,
+  templatesDraftApply,
+  templatesDraftGet,
+  templatesGet,
+  templatesList,
+  templatesPublish,
+  templatesVersions,
+} from './templates.ts';
 import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
 
 type Tree = { [key: string]: Tree | unknown };
@@ -19,6 +28,15 @@ export const implemented: Tree = {
     plans: tenantsPlans,
     create: tenantsCreate,
     close: tenantsClose,
+  },
+  templates: {
+    list: templatesList,
+    get: templatesGet,
+    create: templatesCreate,
+    draftGet: templatesDraftGet,
+    draftApply: templatesDraftApply,
+    publish: templatesPublish,
+    versions: templatesVersions,
   },
   support: { start: supportStart },
 };

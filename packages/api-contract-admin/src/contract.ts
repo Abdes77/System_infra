@@ -94,19 +94,59 @@ const tenants = {
 };
 
 const templateRef = z.object({ templateId: z.string() });
+const issue = z.object({ path: z.string(), code: z.string(), message: z.string().optional() });
+export const templateSummarySchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: z.string(),
+  /** The newest published version; null for a template without one. */
+  latestVersion: z.number().int().nullable(),
+  /** Whether a draft row is open. */
+  draftOpen: z.boolean(),
+});
+export const templateVersionSchema = z.object({
+  version: z.number().int(),
+  /** ISO, UTC. */
+  publishedAt: z.string().nullable(),
+  publishedBy: z.string().nullable(),
+  /** The name of the staff member who published it, when known. */
+  author: z.string().nullable(),
+  /** How many tenants have this version pinned in their published configuration. */
+  pinnedBy: z.number().int(),
+});
+/** `TemplateDraft` of the template store (configuration.md §9.3). */
+export const templateDraftSchema = z.object({
+  templateId: z.string(),
+  version: z.number().int(),
+  baseVersion: z.number().int().nullable(),
+  open: z.boolean(),
+  doc: opaque,
+  issues: z.array(issue),
+});
 const templates = {
-  list: adminProcedure('templates.read').output(opaque),
-  get: adminProcedure('templates.read').input(templateRef).output(opaque),
+  list: adminProcedure('templates.read').output(
+    z.object({ templates: z.array(templateSummarySchema) }),
+  ),
+  get: adminProcedure('templates.read').input(templateRef).output(templateSummarySchema),
   create: adminProcedure('templates.write')
     .input(z.object({ key: z.string(), name: z.string() }))
-    .output(opaque),
-  draftGet: adminProcedure('templates.read').input(templateRef).output(opaque),
+    .output(z.object({ id: z.string(), key: z.string(), name: z.string() })),
+  draftGet: adminProcedure('templates.read').input(templateRef).output(templateDraftSchema),
+  /** `draftRev` is accepted for the shape of the tenant call; templates have no revision. */
   draftApply: adminProcedure('templates.write')
     .input(z.object({ templateId: z.string(), ops: z.array(opaque), draftRev: z.number().int() }))
-    .output(opaque),
-  publish: adminProcedure('templates.write').input(templateRef).output(opaque),
-  versions: adminProcedure('templates.read').input(templateRef).output(opaque),
+    .output(templateDraftSchema),
+  publish: adminProcedure('templates.write')
+    .input(templateRef)
+    .output(z.object({ templateId: z.string(), version: z.number().int() })),
+  versions: adminProcedure('templates.read')
+    .input(templateRef)
+    .output(z.object({ versions: z.array(templateVersionSchema) })),
 };
+
+export type TemplateSummary = z.infer<typeof templateSummarySchema>;
+export type TemplateVersion = z.infer<typeof templateVersionSchema>;
+export type TemplateDraft = z.infer<typeof templateDraftSchema>;
 
 const upgrades = {
   plan: adminProcedure('upgrades.run')

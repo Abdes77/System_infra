@@ -115,7 +115,12 @@ export function rolesOf(objects: readonly LiveObject[]): RoleObject[] {
 }
 
 /** A key for a new role, from its name: free among the keys of the stack's roles. */
-export function roleKey(name: LocalizedText, id: string, taken: ReadonlySet<string>): string {
+export function roleKey(
+  name: LocalizedText,
+  id: string,
+  taken: ReadonlySet<string>,
+  prefix: string = TENANT_KEY_PREFIX,
+): string {
   const slug = (name.en ?? '')
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
@@ -123,17 +128,16 @@ export function roleKey(name: LocalizedText, id: string, taken: ReadonlySet<stri
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
   const stem = /^[a-z]/.test(slug) ? slug : slug ? `r_${slug}` : 'role';
-  const base = `${TENANT_KEY_PREFIX}${stem}`.slice(0, 34).replace(/_+$/, '');
+  const base = `${prefix}${stem}`.slice(0, 34).replace(/_+$/, '');
   const key = taken.has(base) ? `${base.slice(0, 29)}_${id.replaceAll('-', '').slice(-5)}` : base;
-  return KEY_PATTERN.test(key)
-    ? key
-    : `${TENANT_KEY_PREFIX}role_${id.replaceAll('-', '').slice(-8)}`;
+  return KEY_PATTERN.test(key) ? key : `${prefix}role_${id.replaceAll('-', '').slice(-8)}`;
 }
 
 /** A new role: no grants and no rules, until the editor gives it some. */
 export function addRoleOps(
   input: { id: string; name: LocalizedText },
   taken: ReadonlySet<string>,
+  prefix: string = TENANT_KEY_PREFIX,
 ): DraftOp[] {
   return [
     {
@@ -141,7 +145,7 @@ export function addRoleOps(
       object: {
         id: input.id,
         kind: 'role',
-        key: roleKey(input.name, input.id, taken),
+        key: roleKey(input.name, input.id, taken, prefix),
         body: { name: input.name, grants: {}, rules: {} },
       },
     },

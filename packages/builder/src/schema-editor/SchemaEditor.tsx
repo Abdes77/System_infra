@@ -5,7 +5,7 @@ import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { Button, Input, Label } from '@erp/ui';
 import { useId, useMemo, useState } from 'react';
-import { useBuilder } from '../context.tsx';
+import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { ErrorList } from '../forms/parts.tsx';
 import { FieldForm } from './FieldForm.tsx';
@@ -27,6 +27,7 @@ import {
 export function SchemaEditor() {
   const { t, i18n } = useTranslation('builder');
   const { store, registry } = useBuilder();
+  const prefix = useKeyPrefix();
   const [typeId, setTypeId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -50,7 +51,7 @@ export function SchemaEditor() {
     pluralName: Record<string, string>;
   }) {
     const id = newId();
-    const ok = await store.applyOps(addTypeOps({ id, ...input }, roles));
+    const ok = await store.applyOps(addTypeOps({ id, ...input }, roles, prefix));
     if (ok) {
       setCreating(false);
       setTypeId(id);
@@ -71,6 +72,7 @@ export function SchemaEditor() {
         { list: x.body.pluralName, form: title('data.newPageTitle', x.body.name) },
         { list: registry.get('list')?.version ?? 1, form: registry.get('form')?.version ?? 1 },
         takenPageKeys,
+        prefix,
       ),
     );
   }
@@ -222,7 +224,8 @@ export function SchemaEditor() {
                 targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
                 onCancel={() => setAdding(false)}
                 onSubmit={async (draft) => {
-                  if (await store.applyOps(addFieldOps(type, newId(), draft))) setAdding(false);
+                  if (await store.applyOps(addFieldOps(type, newId(), draft, prefix)))
+                    setAdding(false);
                 }}
               />
             ) : (
@@ -275,7 +278,8 @@ function TypeForm({
   const [pluralName, setPluralName] = useState<Record<string, string>>({ en: '' });
   const [shortKey, setShortKey] = useState('');
   const [keyTouched, setKeyTouched] = useState(false);
-  const issue = keyIssue(shortKey, taken);
+  const prefix = useKeyPrefix();
+  const issue = keyIssue(shortKey, taken, prefix);
   const valid = textValid(name) && textValid(pluralName) && !issue;
   return (
     <section data-slot="type-form" className="flex flex-col gap-3 rounded-md border p-3">
@@ -297,7 +301,7 @@ function TypeForm({
         <Label htmlFor={`${base}-key`}>{t('data.type_.key')}</Label>
         <div className="flex items-center gap-1">
           <span className="text-sm text-muted-foreground" aria-hidden="true">
-            {fullKey('')}
+            {fullKey('', prefix)}
           </span>
           <Input
             id={`${base}-key`}

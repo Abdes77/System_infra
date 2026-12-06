@@ -795,6 +795,56 @@
       "plan": "Plan changes are not available here yet.",
       "billing": "Billing changes are not available here yet.",
       "later": "This section arrives in a later release."
+    },
+    "templatesPage": {
+      "search": "Search templates",
+      "key": "Key",
+      "name": "Name",
+      "latest": "Latest version",
+      "draft": "Draft",
+      "draftOpen": "Open",
+      "draftNone": "None",
+      "noVersion": "None yet",
+      "none": "No templates found.",
+      "back": "All templates",
+      "notFound": "This template does not exist.",
+      "editDraft": "Edit draft",
+      "publish": "Publish",
+      "publishing": "Publishing…",
+      "published": "Version {{version}} is published. No tenant changed.",
+      "publishNeedsDraft": "There is no open draft to publish.",
+      "publishFailed": "The draft could not be published.",
+      "draftHint": "The draft becomes version {{version}} when published. Publishing changes no tenant; tenants move to a new version only through an upgrade.",
+      "versions": "Versions",
+      "version": "Version",
+      "date": "Published (UTC)",
+      "author": "Author",
+      "noAuthor": "System",
+      "pinned": "Tenants on it",
+      "noVersions": "This template has no published version.",
+      "issuesTitle": "The draft cannot be published yet:",
+      "create": {
+        "open": "Create template",
+        "title": "Create a template",
+        "description": "A template starts empty. Edit its draft, then publish version 1.",
+        "key": "Key",
+        "name": "Name",
+        "submit": "Create",
+        "failed": "The template could not be created. Try again.",
+        "issue": {
+          "invalid": "This value is not valid.",
+          "invalid_key": "Use lower-case letters, digits and underscores, starting with a letter (40 at most).",
+          "invalid_shape": "Enter a name of 1 to 200 characters.",
+          "duplicate_key": "A template with this key exists."
+        }
+      },
+      "edit": {
+        "title": "Edit the draft of {{name}}",
+        "forbidden": "Your role may not edit templates.",
+        "discardRefused": "A template draft cannot be discarded. Edit it, or publish it as a new version.",
+        "recordsRefused": "A template has no records.",
+        "builder": "Template builder"
+      }
     }
   },
   "emails": {

@@ -5,7 +5,7 @@ import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { Button, Label } from '@erp/ui';
 import { useId, useMemo, useState } from 'react';
-import { useBuilder } from '../context.tsx';
+import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { selectClass } from '../forms/parts.tsx';
 import {
@@ -37,6 +37,7 @@ export function labelValid(label: Record<string, string>): boolean {
 export function NavEditor() {
   const { t, i18n } = useTranslation('builder');
   const { store } = useBuilder();
+  const prefix = useKeyPrefix();
   const tree = useMemo(() => buildNav(store.objects), [store.objects]);
   const all = useMemo(() => flatten(tree), [tree]);
   const pages = useMemo(
@@ -191,7 +192,7 @@ export function NavEditor() {
       <AddItem
         parents={all.map((n) => ({ id: n.id, name: nameOf(n), level: levelOf(tree, n.id) }))}
         pages={pages}
-        onAdd={(item) => send(addOps(tree, item))}
+        onAdd={(item) => send(addOps(tree, item, prefix))}
       />
     </div>
   );

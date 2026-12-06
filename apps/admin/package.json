@@ -14,9 +14,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@erp/api-contract": "workspace:*",
     "@erp/api-contract-admin": "workspace:*",
     "@erp/blocks": "workspace:*",
     "@erp/blocks-staff": "workspace:*",
+    "@erp/builder": "workspace:*",
+    "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/server-admin": "workspace:*",

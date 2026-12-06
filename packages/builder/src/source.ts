@@ -43,6 +43,11 @@ export interface VersionEntry {
 }
 
 export interface DraftSource {
+  /**
+   * The start of the key of an object the editor adds. Absent: `x_`, which keys of a tenant's own
+   * objects start with; a template's keys never do (configuration.md §1.4), so its source says ''.
+   */
+  keyPrefix?: string;
   load(): Promise<DraftState>;
   /** Applies the operations to the state; resolves to the state after them. */
   apply(state: DraftState, ops: DraftOp[]): Promise<DraftState>;

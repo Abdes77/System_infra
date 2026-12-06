@@ -6,7 +6,13 @@ export {
   type AdminContract,
   adminContract,
   staffMeSchema,
+  type TemplateDraft,
+  type TemplateSummary,
+  type TemplateVersion,
   type TenantDetail,
+  templateDraftSchema,
+  templateSummarySchema,
+  templateVersionSchema,
   tenantDetailSchema,
   tenantSummarySchema,
 } from './contract.ts';

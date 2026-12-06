@@ -42,7 +42,8 @@ export type Issue =
   | 'optionLabel'
   | 'target';
 
-export const fullKey = (shortKey: string): string => `${TENANT_KEY_PREFIX}${shortKey}`;
+export const fullKey = (shortKey: string, prefix: string = TENANT_KEY_PREFIX): string =>
+  `${prefix}${shortKey}`;
 
 /** A key proposed for a label: lower case letters, digits and underscores. */
 export function slug(label: string, max = 30): string {
@@ -62,9 +63,13 @@ export function textValid(text: LocalizedText): boolean {
   );
 }
 
-export function keyIssue(shortKey: string, taken: ReadonlySet<string>): Issue | undefined {
-  if (!KEY_PATTERN.test(fullKey(shortKey)) || shortKey === '') return 'key';
-  return taken.has(fullKey(shortKey)) ? 'keyTaken' : undefined;
+export function keyIssue(
+  shortKey: string,
+  taken: ReadonlySet<string>,
+  prefix: string = TENANT_KEY_PREFIX,
+): Issue | undefined {
+  if (!KEY_PATTERN.test(fullKey(shortKey, prefix)) || shortKey === '') return 'key';
+  return taken.has(fullKey(shortKey, prefix)) ? 'keyTaken' : undefined;
 }
 
 /** Everything that keeps a field from being stored; `taken` is the keys of the type's fields. */
@@ -72,11 +77,12 @@ export function fieldIssues(
   draft: FieldDraft,
   mode: 'add' | 'edit',
   taken: ReadonlySet<string>,
+  prefix: string = TENANT_KEY_PREFIX,
 ): Issue[] {
   const out: Issue[] = [];
   if (!textValid(draft.name)) out.push('name');
   if (mode === 'add') {
-    const k = keyIssue(draft.shortKey, taken);
+    const k = keyIssue(draft.shortKey, taken, prefix);
     if (k) out.push(k);
   }
   if (OPTION_TYPES.includes(draft.type)) {
@@ -171,6 +177,7 @@ const ALLOW_ALL = {
 export function addTypeOps(
   input: { id: string; shortKey: string; name: LocalizedText; pluralName: LocalizedText },
   roles: readonly LiveObject[],
+  prefix: string = TENANT_KEY_PREFIX,
 ): DraftOp[] {
   const ops: DraftOp[] = [
     {
@@ -178,7 +185,7 @@ export function addTypeOps(
       object: {
         id: input.id,
         kind: 'record_type',
-        key: fullKey(input.shortKey),
+        key: fullKey(input.shortKey, prefix),
         body: { name: input.name, pluralName: input.pluralName, storage: 'json' },
       },
     },
@@ -194,7 +201,12 @@ export function addTypeOps(
   return ops;
 }
 
-export function addFieldOps(type: TypeView, fieldId: string, draft: FieldDraft): DraftOp[] {
+export function addFieldOps(
+  type: TypeView,
+  fieldId: string,
+  draft: FieldDraft,
+  prefix: string = TENANT_KEY_PREFIX,
+): DraftOp[] {
   const order = (type.fields.at(-1)?.body.order ?? 0) + 10;
   const ops: DraftOp[] = [
     {
@@ -202,7 +214,7 @@ export function addFieldOps(type: TypeView, fieldId: string, draft: FieldDraft):
       object: {
         id: fieldId,
         kind: 'field',
-        key: fullKey(draft.shortKey),
+        key: fullKey(draft.shortKey, prefix),
         body: fieldBody(type.id, draft, order),
       },
     },
@@ -253,10 +265,9 @@ export function typePagesOps(
   titles: PageLabels,
   versions: { list: number; form: number },
   takenKeys: ReadonlySet<string>,
+  prefix: string = TENANT_KEY_PREFIX,
 ): DraftOp[] {
-  const base = type.key.startsWith(TENANT_KEY_PREFIX)
-    ? type.key
-    : `${TENANT_KEY_PREFIX}${type.key}`;
+  const base = type.key.startsWith(prefix) ? type.key : `${prefix}${type.key}`;
   const fieldIds = type.fields.slice(0, 30).map((f) => f.id);
   const open = (pageId: string): Action => ({ do: 'openPage', pageId });
   return [

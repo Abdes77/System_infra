@@ -1,6 +1,12 @@
 // The navigation tree as the editor works on it: built from the live `nav_item` objects, and every
 // change is a list of `DraftOp`s (an update of the items whose place changed). Pure.
-import { type DraftOp, type LiveObject, NAV_DEPTH_MAX, type NavItemBody } from '@erp/config';
+import {
+  type DraftOp,
+  type LiveObject,
+  NAV_DEPTH_MAX,
+  type NavItemBody,
+  TENANT_KEY_PREFIX,
+} from '@erp/config';
 
 export interface NavNode {
   id: string;
@@ -168,14 +174,15 @@ export function updateOp(node: NavNode, patch: Partial<NavItemBody>): DraftOp {
 }
 
 /** The key of a new item: the tenant prefix and the end of its id, which is never taken twice. */
-export function navKey(id: string): string {
-  return `x_nav_${id.replaceAll('-', '').slice(-12)}`;
+export function navKey(id: string, prefix: string = TENANT_KEY_PREFIX): string {
+  return `${prefix}nav_${id.replaceAll('-', '').slice(-12)}`;
 }
 
 /** An `add` that puts a new item at the end of its parent's children. */
 export function addOps(
   tree: readonly NavNode[],
   item: { id: string; label: NavItemBody['label']; parentId?: string; pageId?: string },
+  prefix: string = TENANT_KEY_PREFIX,
 ): DraftOp[] | undefined {
   const parent = item.parentId ? findNav(tree, item.parentId) : undefined;
   if (item.parentId && (!parent || levelOf(tree, parent.id) + 1 > NAV_DEPTH_MAX)) return undefined;
@@ -187,7 +194,7 @@ export function addOps(
       object: {
         id: item.id,
         kind: 'nav_item',
-        key: navKey(item.id),
+        key: navKey(item.id, prefix),
         body: {
           label: item.label,
           order,

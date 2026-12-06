@@ -223,6 +223,9 @@ importers:
 
   apps/admin:
     dependencies:
+      '@erp/api-contract':
+        specifier: workspace:*
+        version: link:../../packages/api-contract
       '@erp/api-contract-admin':
         specifier: workspace:*
         version: link:../../packages/api-contract-admin
@@ -232,6 +235,12 @@ importers:
       '@erp/blocks-staff':
         specifier: workspace:*
         version: link:../../packages/blocks-staff
+      '@erp/builder':
+        specifier: workspace:*
+        version: link:../../packages/builder
+      '@erp/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@erp/db':
         specifier: workspace:*
         version: link:../../packages/db

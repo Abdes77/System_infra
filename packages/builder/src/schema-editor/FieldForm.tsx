@@ -5,6 +5,7 @@ import { useTranslation } from '@erp/i18n';
 import { FIELD_TYPE_KEYS, type FieldTypeKey } from '@erp/records/model';
 import { Button, Input, Label } from '@erp/ui';
 import { useId, useMemo, useState } from 'react';
+import { useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
 import {
@@ -30,12 +31,16 @@ export interface FieldFormProps {
 
 export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }: FieldFormProps) {
   const { t } = useTranslation('builder');
+  const prefix = useKeyPrefix();
   const base = useId();
   const [draft, setDraft] = useState<FieldDraft>(initial ?? emptyDraft());
   // The key follows the label until the person types in the key itself.
   const [keyTouched, setKeyTouched] = useState(false);
   const set = (patch: Partial<FieldDraft>) => setDraft((d) => ({ ...d, ...patch }));
-  const issues = useMemo(() => fieldIssues(draft, mode, taken), [draft, mode, taken]);
+  const issues = useMemo(
+    () => fieldIssues(draft, mode, taken, prefix),
+    [draft, mode, taken, prefix],
+  );
   const known = new Set(issues);
   const hasOptions = OPTION_TYPES.includes(draft.type);
   const existing = new Set((initial?.options ?? []).map((o) => o.id));
@@ -66,7 +71,7 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
             <Label htmlFor={`${base}-key`}>{t('data.field.key')}</Label>
             <div className="flex items-center gap-1">
               <span className="text-sm text-muted-foreground" aria-hidden="true">
-                {fullKey('')}
+                {fullKey('', prefix)}
               </span>
               <Input
                 id={`${base}-key`}
