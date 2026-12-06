@@ -12,10 +12,10 @@
     "detail": "not measured yet"
   },
   "K3": {
-    "value": null,
+    "value": 715.9,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": false,
-    "detail": "not measured yet"
+    "detail": "list p95 715.9 ms, grouped total 6914.9 ms (2000000 records, page 50; WITHOUT the read condition; page 1 p95 704.5 ms; page 21 p95 715.9 ms; count and money sum by status 6914.9 ms; count by month 2062.2 ms)"
   },
   "K4": {
     "value": null,
