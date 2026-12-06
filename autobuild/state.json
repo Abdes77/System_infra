@@ -360,8 +360,12 @@
       "review": "applied"
     },
     "S107": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-06T08:15:56Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "S040": {
       "status": "todo",

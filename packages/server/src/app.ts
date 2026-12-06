@@ -3,6 +3,7 @@
 //   1 request id, error mapping, Sentry    2 build check            3 host (tenant by hostname)
 //   4 /api/auth/* (allow-list)             5 session + membership   6 tenant state (closed, locked)
 //   7 the oRPC router, feature keys and grants per procedure `meta`
+//   9 usage: one usage_add call when a request of a tenant ends (after the host stage)
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
@@ -14,8 +15,10 @@ import { hostStage } from './middleware/host.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import { rpcStage } from './middleware/rpc.ts';
 import { runtimeReader } from './middleware/tenant-state.ts';
+import { usageStage } from './middleware/usage.ts';
 import { procedures } from './procedures/index.ts';
 import { type RouteModule, routes } from './routes/index.ts';
+import { defaultUsageWriter, type UsageWriter } from './usage.ts';
 
 export interface AppDeps {
   /** The sign-in instance; default: the shared one. */
@@ -28,6 +31,8 @@ export interface AppDeps {
   holdsGrant?: (ctx: RequestContext, grant: string) => Promise<boolean>;
   /** Called for an error no handler answered; default: Sentry when SENTRY_DSN is set. */
   reportError?: ErrorReporter;
+  /** Writes the usage of a request (one call per request); default: `usage_add`. */
+  usage?: UsageWriter;
   /** The clock of the tenant-state cache. */
   now?: () => number;
 }
@@ -61,6 +66,9 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
 
   // 3. host.
   app.use('/api/*', hostStage());
+
+  // Usage (item 9): one `usage_add` call when the request ends, for requests of a tenant.
+  app.use('/api/*', usageStage(deps.usage ?? defaultUsageWriter));
 
   for (const m of modules) if (m.stage === 'host') m.mount(app);
 
