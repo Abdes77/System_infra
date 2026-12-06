@@ -179,7 +179,7 @@ export function applyOps(target: DraftTarget, ops: readonly DraftOp[]): ConfigDo
 }
 
 /** Structural equality of two JSON values, whatever the order of the members. */
-function same(a: unknown, b: unknown): boolean {
+export function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (Array.isArray(a)) {
     return Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i]));
