@@ -1,4 +1,5 @@
 // `me.get`: who is signed in, where, with what.
+import { platformApi } from '@erp/db';
 import { permissionsVersion } from '../context.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -6,12 +7,27 @@ import { impl } from './base.ts';
 /** Days a payment may be overdue before the workspace locks, when the tenant has no override. */
 const DEFAULT_GRACE_DAYS = 14;
 
+/** Tenants whose first opening this process has already recorded (`funnel_track` records it once). */
+const opened = new Set<string>();
+
+/** Records `workspace_first_opened` the first time a tenant's `me.get` is called. */
+async function trackFirstOpen(tenantId: string): Promise<void> {
+  if (opened.has(tenantId)) return;
+  try {
+    await platformApi().funnel_track(null, tenantId, 'workspace_first_opened');
+    opened.add(tenantId);
+  } catch {
+    // A failed funnel record must not fail the call; the next call tries again.
+  }
+}
+
 const iso = (d: Date): string => d.toISOString();
 
 export const me = {
-  get: impl.me.get.handler(({ context }) => {
+  get: impl.me.get.handler(async ({ context }) => {
     const { tenant, user, session, runtime, features, config, configVersion } =
       tenantContext(context);
+    await trackFirstOpen(tenant.id);
     let billingAlert: { pastDueSince: string; lockAt: string | null } | null = null;
     if (runtime.pastDueSince && runtime.billingUserId === user.id) {
       const lockAt =

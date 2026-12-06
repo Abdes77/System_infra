@@ -6,7 +6,18 @@ import { config } from './config.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { records } from './records.ts';
+import { signup } from './signup.ts';
 import { tenants } from './tenants.ts';
 
 export { impl } from './base.ts';
-export const procedures = { me, billing, branding, builder, config, records, members, tenants };
+export const procedures = {
+  me,
+  billing,
+  branding,
+  builder,
+  config,
+  records,
+  members,
+  signup,
+  tenants,
+};

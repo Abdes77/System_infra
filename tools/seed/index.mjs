@@ -4,8 +4,9 @@
 //                 (for tests that change roles) and branding (logo and two colours)
 //   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
 //   multi@demo.test belongs to acme and globex
-// Tenants are made the way provisioning does it: a paid signup, `provision_tenant`, the
-// organization, the members, the first configuration version and the role assignments.
+// Tenants are made by `provision` (packages/server/src/provision.ts) from a paid signup: the
+// tenant, the organization, the first configuration version and the owner's role; the seed then
+// adds the other members and their roles.
 import { fileURLToPath } from 'node:url';
 import { commandEnv, localDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 
@@ -86,6 +87,7 @@ async function main() {
   const { storeFile } = await import('../../packages/server/src/adapters/files.ts');
   const cfg = await import('../../packages/config/src/server/index.ts');
   const { applyUpgrade } = await import('../../packages/server-admin/src/config/index.ts');
+  const { provision } = await import('../../packages/server/src/provision.ts');
   const { setUserRoles } = await import('../../packages/permissions/src/server/index.ts');
   const { createRecordStore } = await import('../../packages/records/src/index.ts');
   const { galleryOps, readPageFiles } = await import('./gallery.mjs');
@@ -140,8 +142,7 @@ async function main() {
       planKey: PLAN,
       seats: SEATS,
     });
-    await platform.signup_mark_paid(signup.id);
-    return platform.provision_tenant(signup.id, newId(), ownerId, host);
+    return (await provision(signup.id, { domain: DOMAIN })).tenantId;
   }
 
   async function ensureConfig(tenantId, ownerId) {

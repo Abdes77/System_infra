@@ -1,6 +1,8 @@
-// The hook the billing events call when a signup has paid. Provisioning (step S065) fills it
-// with `provision(signupId)`; until then a paid signup stays `paid` and no workspace is made.
-// It must be safe to call twice for the same signup.
+// The hook the billing events call when a signup has paid: it provisions the workspace
+// (`provision(signupId)`, step S065). It is safe to call twice for the same signup.
+import { provision } from '../provision.ts';
 
 /** Called once the Checkout session of a signup completed and the signup is marked paid. */
-export async function onPaid(_signupId: string): Promise<void> {}
+export async function onPaid(signupId: string): Promise<void> {
+  await provision(signupId);
+}

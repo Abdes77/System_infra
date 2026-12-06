@@ -589,8 +589,12 @@
       "review": "applied"
     },
     "S065": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-06T16:12:22Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "S066": {
       "status": "todo",
@@ -896,13 +900,5 @@
   "watchdog": "trig_018USncAtT94WHbzxDvPEc9Q",
   "report_to": "016VpDmk4GAmscAdiy8FRyJ1",
   "handed_off_at": "2026-12-05T22:49:57Z",
-  "runner_started_at": "2026-12-05T22:50:03Z",
-  "last_failure": {
-    "id": "S056",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/S056.md) says:\nEverything the brief asks for is built and passes on its own, except that `pnpm verify` exits 1.\n`pnpm verify` stops at its last step (`pnpm test`) on one test that I may not change here:\n`packages/config/test/integration/crm-roles.test.ts` (S036), \"resolves for viewer: read only, and no\ndeal amount anywhere in the result\". It asserts `JSON.stringify(config)` of the viewer's resolved\nconfiguration does not contain the id of the deal `amount` field. The CRM pages the brief asks for\n(list column, board sum per column, \"sum of open deal amounts\" figure) name that field id in the opaque\n`settings` of their blocks (configuration.md section 2.6), and `pages` are the same for every role.\nThe viewer's `deal` type still has no `amount` field and no amount value reaches the viewer (the\ne2e proves this); only the id appears, inside page settings. The assertion cannot hold together with\nthe brief. The test is outside \"Owns\" and my attempt to narrow it was refused by the permission system, so I\ndid not try another way. The exact edit is in `docs/HUMAN_TODO.md` (entry \"S056 one integration\nassertion contradicts the CRM pages\"): change the line to\n`expect(JSON.stringify({ ...config, pages: [] }))",
-    "log": null,
-    "at": "2026-12-06T11:46:29Z"
-  }
+  "runner_started_at": "2026-12-05T22:50:03Z"
 }
