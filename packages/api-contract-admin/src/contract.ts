@@ -148,14 +148,82 @@ export type TemplateSummary = z.infer<typeof templateSummarySchema>;
 export type TemplateVersion = z.infer<typeof templateVersionSchema>;
 export type TemplateDraft = z.infer<typeof templateDraftSchema>;
 
+const pin = z.object({ templateId: z.string(), version: z.number().int() });
+const upgradeTarget = pin;
+const upgradeInput = z.object({ tenantIds: z.array(z.string()), target: upgradeTarget });
+/** One row of the change list (configuration.md §10.2): what the upgrade does to one object. */
+export const changeItemSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  key: z.string(),
+  change: z.enum(['added', 'changed', 'removed', 'kept']),
+  /** Only with `kept`: the tenant changed it (`overridden`), hid it (`hidden`) or relies on it (`extended`). */
+  reason: z.enum(['overridden', 'hidden', 'extended']).optional(),
+  fromRev: z.number().int().optional(),
+  toRev: z.number().int().optional(),
+  /** With an open draft: it keeps its own entry, or will show the template's. */
+  draft: z.enum(['kept', 'restored']).optional(),
+});
+const upgradeFailure = z.object({
+  tenantId: z.string(),
+  ok: z.literal(false),
+  code: z.string(),
+  message: z.string(),
+  issues: z.array(issue).optional(),
+});
+/** The change list of one tenant; `issues` are what would refuse the upgrade for it. */
+export const upgradePlanResultSchema = z.union([
+  z.object({
+    tenantId: z.string(),
+    ok: z.literal(true),
+    from: pin,
+    to: pin,
+    items: z.array(changeItemSchema),
+    issues: z.array(issue),
+    hasDraft: z.boolean(),
+    draftIssues: z.array(issue),
+  }),
+  upgradeFailure,
+]);
+export const upgradeApplyResultSchema = z.union([
+  z.object({
+    tenantId: z.string(),
+    ok: z.literal(true),
+    version: z.number().int(),
+    from: pin,
+    to: pin,
+    items: z.array(changeItemSchema),
+  }),
+  upgradeFailure,
+]);
+/** An active tenant that has the template pinned. */
+export const upgradeCandidateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  subdomain: z.string(),
+  /** The template version the tenant runs. */
+  version: z.number().int(),
+});
+export type ChangeItem = z.infer<typeof changeItemSchema>;
+export type UpgradePlanResult = z.infer<typeof upgradePlanResultSchema>;
+export type UpgradeApplyResult = z.infer<typeof upgradeApplyResultSchema>;
+export type UpgradeCandidate = z.infer<typeof upgradeCandidateSchema>;
+
 const upgrades = {
+  /** The active tenants that run an older version than `version` of the template. */
+  candidates: adminProcedure('upgrades.run')
+    .input(z.object({ templateId: z.string(), version: z.number().int() }))
+    .output(z.object({ tenants: z.array(upgradeCandidateSchema) })),
   plan: adminProcedure('upgrades.run')
-    .input(z.object({ tenantIds: z.array(z.string()), target: z.number().int() }))
-    .output(opaque),
+    .input(upgradeInput)
+    .output(z.object({ results: z.array(upgradePlanResultSchema) })),
   apply: adminProcedure('upgrades.run')
-    .input(z.object({ tenantIds: z.array(z.string()), target: z.number().int() }))
-    .output(opaque),
-  rollback: adminProcedure('upgrades.run').input(tenantId).output(opaque),
+    .input(upgradeInput)
+    .output(z.object({ results: z.array(upgradeApplyResultSchema) })),
+  /** Undoes the newest upgrade of one tenant: a new version with the pins and document from before. */
+  rollback: adminProcedure('upgrades.run')
+    .input(tenantId)
+    .output(z.object({ tenantId: z.string(), version: z.number().int(), pins: z.array(pin) })),
 };
 
 /** The tenant `builder` procedures, for one chosen tenant with a staff actor. */

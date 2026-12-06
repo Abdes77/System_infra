@@ -5,6 +5,8 @@ export { permissionProblems } from './check.ts';
 export {
   type AdminContract,
   adminContract,
+  type ChangeItem,
+  changeItemSchema,
   staffMeSchema,
   type TemplateDraft,
   type TemplateSummary,
@@ -15,6 +17,12 @@ export {
   templateVersionSchema,
   tenantDetailSchema,
   tenantSummarySchema,
+  type UpgradeApplyResult,
+  type UpgradeCandidate,
+  type UpgradePlanResult,
+  upgradeApplyResultSchema,
+  upgradeCandidateSchema,
+  upgradePlanResultSchema,
 } from './contract.ts';
 export { STAFF_ONLY_MARKER } from './marker';
 export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';

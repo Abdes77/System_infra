@@ -54,7 +54,7 @@ const router = {
           if (attempt > 0) throw error;
         }
       }
-      return { tenantId: input.tenantId };
+      return { tenantId: input.tenantId, version: 1, pins: [] };
     }),
   },
   upgrades: {
@@ -66,7 +66,7 @@ const router = {
           throw new Error('nothing to roll back');
         })
         .catch(() => undefined);
-      return { tenantId: input.tenantId };
+      return { tenantId: input.tenantId, version: 1, pins: [] };
     }),
   },
 } as unknown as Router<never, AdminContext>;

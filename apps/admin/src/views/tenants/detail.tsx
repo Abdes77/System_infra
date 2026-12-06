@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { meQuery, tenantQuery } from '../../api';
+import { RollbackUpgrade } from '../../routes/upgrades/rollback';
 import { EmptyState } from '../shell';
 import { StatusBadge } from './list';
 import { MembersTab } from './members';
@@ -62,7 +63,12 @@ export function TenantPage({ tenantId }: { tenantId: string }) {
           />
         </TabsContent>
         <TabsContent value="configuration">
-          <EmptyState title={t('empty.configuration')} text={t('empty.later')} />
+          <div className="flex flex-col gap-6">
+            {permissions.includes('upgrades.run') && data.status === 'active' ? (
+              <RollbackUpgrade tenantId={data.id} />
+            ) : null}
+            <EmptyState title={t('empty.configuration')} text={t('empty.later')} />
+          </div>
         </TabsContent>
         <TabsContent value="plan">
           <EmptyState title={t('empty.plan')} text={t('empty.later')} />

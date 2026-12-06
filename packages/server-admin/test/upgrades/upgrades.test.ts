@@ -1,0 +1,342 @@
+// `upgrades.*` of the staff API (step S073, configuration.md §10, R17): the change list of each
+// tenant, the upgrade of several tenants at once, and the rollback of one. The scenario of R17: the
+// tenant added a field to companies and edited the dashboard; the next template version adds a field
+// to companies and changes the dashboard. After the upgrade both fields exist and the dashboard is
+// the tenant's, listed as kept. The template is made here, so the shared CRM template is not touched.
+import { effectiveConfig } from '@erp/config';
+import {
+  applyDraftOps,
+  commitVersion,
+  getPublished,
+  listVersions,
+  publish,
+} from '@erp/config/server';
+import { getTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+
+const app = staffApp();
+const unique = (prefix: string): string =>
+  `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
+
+const TYPE = newId();
+const NAME = newId();
+const INDUSTRY = newId();
+const PAGE = newId();
+const staffUser = { userId: null, staffId: null, requestId: 'upgrades-test' };
+const userActor = { userId: newId(), staffId: null, requestId: 'upgrades-test' };
+
+const dashboard = (title: string) => ({
+  title: { en: title },
+  params: [],
+  vars: [],
+  root: { id: newId(), type: 'text', v: 1, settings: { text: { en: title } } },
+});
+const add = (id: string, kind: string, key: string, body: unknown) => ({
+  op: 'add',
+  object: { id, kind, key, body },
+});
+const field = (typeId: string, name: string, order: number) => ({
+  typeId,
+  name: { en: name },
+  type: 'text',
+  order,
+});
+
+interface Item {
+  id: string;
+  kind: string;
+  key: string;
+  change: string;
+  reason?: string;
+}
+interface PlanResult {
+  tenantId: string;
+  ok: boolean;
+  code?: string;
+  from?: { version: number };
+  to?: { version: number };
+  items?: Item[];
+  issues?: unknown[];
+  hasDraft?: boolean;
+}
+
+describe('upgrades', () => {
+  let owner: StaffTestSession;
+  let support: StaffTestSession;
+  let templateId = '';
+  const tenants: string[] = [];
+
+  const call = (name: string, input: unknown, session = owner) =>
+    app.call(`upgrades.${name}`, input, session.cookie);
+  const target = (version: number) => ({ templateId, version });
+  const audit = (action: string, target: string) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query('select action from platform.staff_audit where action = $1 and target = $2', [
+        action,
+        target,
+      ]),
+    );
+
+  /** A tenant on version 1 of the template with an empty document of its own. */
+  async function provisioned() {
+    const { tenantId } = await createTestTenant();
+    tenants.push(tenantId);
+    const db = getTenantDb(tenantId);
+    await commitVersion(db, staffUser, {
+      source: 'provision',
+      expectedVersion: null,
+      pins: [{ templateId, version: 1 }],
+      doc: { schemaVersion: 1, objects: [] },
+    });
+    return { tenantId, db };
+  }
+
+  beforeAll(async () => {
+    owner = await signInStaff('owner');
+    support = await signInStaff('support');
+    const key = unique('up_').slice(0, 20);
+    const made = await app.call('templates.create', { key, name: `Template ${key}` }, owner.cookie);
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    templateId = (made.data as { id: string }).id;
+    const first = await app.call(
+      'templates.draftApply',
+      {
+        templateId,
+        draftRev: 0,
+        ops: [
+          add(TYPE, 'record_type', 'company', {
+            name: { en: 'Company' },
+            pluralName: { en: 'Companies' },
+            storage: 'json',
+          }),
+          add(NAME, 'field', 'name', field(TYPE, 'Name', 10)),
+          add(PAGE, 'page', 'dashboard', dashboard('Dashboard')),
+        ],
+      },
+      owner.cookie,
+    );
+    expect(first.status, JSON.stringify(first.data)).toBe(200);
+    const v1 = await app.call('templates.publish', { templateId }, owner.cookie);
+    expect(v1.status, JSON.stringify(v1.data)).toBe(200);
+    // Version 2 adds a field to companies and changes the dashboard.
+    const second = await app.call(
+      'templates.draftApply',
+      {
+        templateId,
+        draftRev: 1,
+        ops: [
+          add(INDUSTRY, 'field', 'industry', field(TYPE, 'Industry', 20)),
+          { op: 'update', id: PAGE, body: dashboard('Dashboard, new version') },
+        ],
+      },
+      owner.cookie,
+    );
+    expect(second.status, JSON.stringify(second.data)).toBe(200);
+    const v2 = await app.call('templates.publish', { templateId }, owner.cookie);
+    expect(v2.status, JSON.stringify(v2.data)).toBe(200);
+  });
+
+  afterAll(async () => {
+    for (const id of tenants) await purgeTenant(id);
+  });
+
+  /** The tenant adds a field to companies and edits the dashboard, and publishes it (version 2). */
+  async function customize(db: ReturnType<typeof getTenantDb>): Promise<string> {
+    const own = newId();
+    const draft = await applyDraftOps(db, userActor, {
+      expectedRev: 0,
+      ops: [
+        add(own, 'field', 'x_region', field(TYPE, 'Region', 90)),
+        { op: 'update', id: PAGE, body: dashboard('Our dashboard') },
+      ] as never,
+    });
+    await publish(db, userActor, { baseVersion: 1, expectedRev: draft.rev });
+    return own;
+  }
+
+  it('R17: plan lists what changes and what is kept, apply keeps the tenant’s work, rollback restores the pins', async () => {
+    const { tenantId, db } = await provisioned();
+    const own = await customize(db);
+    const before = await getPublished(db);
+    expect(before).toMatchObject({ version: 2, pins: [{ templateId, version: 1 }] });
+
+    // The tenant is offered as one that runs an older version.
+    const offered = await call('candidates', { templateId, version: 2 });
+    expect(offered.status, JSON.stringify(offered.data)).toBe(200);
+    expect(
+      (offered.data as { tenants: { id: string; version: number }[] }).tenants.find(
+        (t) => t.id === tenantId,
+      ),
+    ).toMatchObject({ version: 1 });
+    const none = await call('candidates', { templateId, version: 1 });
+    expect((none.data as { tenants: { id: string }[] }).tenants.map((t) => t.id)).not.toContain(
+      tenantId,
+    );
+
+    // The change list: the new field is added, the dashboard stays the tenant's.
+    const planned = await call('plan', { tenantIds: [tenantId], target: target(2) });
+    expect(planned.status, JSON.stringify(planned.data)).toBe(200);
+    const [plan] = (planned.data as { results: PlanResult[] }).results;
+    expect(plan).toMatchObject({
+      tenantId,
+      ok: true,
+      from: { version: 1 },
+      to: { version: 2 },
+      issues: [],
+      hasDraft: false,
+    });
+    expect(plan?.items).toEqual([
+      { id: INDUSTRY, kind: 'field', key: 'industry', change: 'added', toRev: 1 },
+      {
+        id: PAGE,
+        kind: 'page',
+        key: 'dashboard',
+        change: 'kept',
+        reason: 'overridden',
+        fromRev: 1,
+        toRev: 2,
+      },
+    ]);
+    // Planning wrote nothing and left no audit row.
+    expect((await listVersions(db)).map((v) => v.version)).toEqual([2, 1]);
+    expect(await audit('upgrades.plan', `tenants:${tenantId}`)).toEqual([]);
+
+    const applied = await call('apply', { tenantIds: [tenantId], target: target(2) });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    const [result] = (applied.data as { results: (PlanResult & { version?: number })[] }).results;
+    expect(result).toMatchObject({ tenantId, ok: true, version: 3, to: { version: 2 } });
+    expect(result?.items?.map((i) => [i.key, i.change])).toEqual([
+      ['industry', 'added'],
+      ['dashboard', 'kept'],
+    ]);
+    const upgraded = await getPublished(db);
+    expect(upgraded).toMatchObject({ version: 3, source: 'upgrade', pins: [target(2)] });
+    const live = effectiveConfig({
+      layers: [await layerOf(2)],
+      doc: upgraded?.doc,
+    }).objects;
+    const keys = live.filter((o) => o.kind === 'field').map((o) => o.key);
+    expect(keys).toEqual(expect.arrayContaining(['name', 'industry', 'x_region']));
+    expect(live.find((o) => o.id === own)).toBeTruthy();
+    const page = live.find((o) => o.id === PAGE) as unknown as { body: { title: { en: string } } };
+    expect(page.body.title.en).toBe('Our dashboard');
+    expect(await audit('upgrades.apply', `tenants:${tenantId}`)).toHaveLength(1);
+
+    // Rolled back: the pins and the tenant's document of version 2 are current again.
+    const back = await call('rollback', { tenantId });
+    expect(back.status, JSON.stringify(back.data)).toBe(200);
+    expect(back.data).toEqual({ tenantId, version: 4, pins: [target(1)] });
+    expect(await getPublished(db)).toMatchObject({
+      version: 4,
+      source: 'rollback',
+      pins: [target(1)],
+      doc: before?.doc,
+    });
+    expect(await audit('upgrades.rollback', `tenant:${tenantId}`)).toHaveLength(1);
+
+    // Nothing left to undo: the newest version is a rollback.
+    const again = await call('rollback', { tenantId });
+    expect(again.status).toBe(409);
+    expect(JSON.stringify(again.data)).toContain('not_upgraded');
+    expect((await listVersions(db)).map((v) => v.version)).toEqual([4, 3, 2, 1]);
+  });
+
+  /** The layer of one published version of the template, as the tenant's stack has it. */
+  async function layerOf(version: number) {
+    const rows = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        'select doc from platform.template_versions where template_id = $1 and version = $2',
+        [templateId, version],
+      ),
+    );
+    const doc = rows[0]?.doc;
+    return { templateId, version, doc: typeof doc === 'string' ? JSON.parse(doc) : doc };
+  }
+
+  it('upgrades several tenants at once; one that fails is reported and stops nobody', async () => {
+    const a = await provisioned();
+    const b = await provisioned();
+    await customize(a.db);
+    const bare = await createTestTenant();
+    tenants.push(bare.tenantId);
+    const missing = newId();
+
+    const ids = [a.tenantId, bare.tenantId, b.tenantId, missing, 'not-an-id', a.tenantId];
+    const planned = await call('plan', { tenantIds: ids, target: target(2) });
+    const results = (planned.data as { results: PlanResult[] }).results;
+    expect(results.map((r) => [r.tenantId, r.ok ? 'ok' : r.code])).toEqual([
+      [a.tenantId, 'ok'],
+      [bare.tenantId, 'CONFLICT'],
+      [b.tenantId, 'ok'],
+      [missing, 'TENANT_NOT_FOUND'],
+      ['not-an-id', 'ERROR'],
+    ]);
+    // `b` changed nothing: both template changes come as they are.
+    expect(results[2]?.items?.map((i) => [i.key, i.change])).toEqual([
+      ['industry', 'added'],
+      ['dashboard', 'changed'],
+    ]);
+
+    const applied = await call('apply', { tenantIds: ids, target: target(2) });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    const outcomes = (applied.data as { results: (PlanResult & { version?: number })[] }).results;
+    expect(outcomes.map((r) => [r.tenantId, r.ok ? r.version : r.code])).toEqual([
+      [a.tenantId, 3],
+      [bare.tenantId, 'CONFLICT'],
+      [b.tenantId, 2],
+      [missing, 'TENANT_NOT_FOUND'],
+      ['not-an-id', 'ERROR'],
+    ]);
+    expect(await getPublished(b.db)).toMatchObject({ version: 2, pins: [target(2)] });
+    expect(await getPublished(getTenantDb(bare.tenantId))).toBeNull();
+
+    // Tenants on the target are no longer offered.
+    const offered = await call('candidates', { templateId, version: 2 });
+    const listed = (offered.data as { tenants: { id: string }[] }).tenants.map((t) => t.id);
+    expect(listed).not.toContain(a.tenantId);
+    expect(listed).not.toContain(b.tenantId);
+
+    // Planning again says the target is not newer, for each tenant.
+    const stale = await call('plan', { tenantIds: [b.tenantId], target: target(2) });
+    expect((stale.data as { results: PlanResult[] }).results).toMatchObject([
+      { tenantId: b.tenantId, ok: false, code: 'CONFIG_FORMAT' },
+    ]);
+  });
+
+  it('refuses a bad list, an unknown target and a bad tenant id as a whole', async () => {
+    const empty = await call('plan', { tenantIds: [], target: target(2) });
+    expect(empty.status).toBe(422);
+    expect(JSON.stringify(empty.data)).toContain('out_of_range');
+    const many = await call('apply', {
+      tenantIds: Array.from({ length: 101 }, () => newId()),
+      target: target(2),
+    });
+    expect(many.status).toBe(422);
+    const unknown = await call('apply', { tenantIds: [newId()], target: target(99) });
+    expect(unknown.status).toBe(422);
+    expect(JSON.stringify(unknown.data)).toContain('unknown_template_version');
+    expect((await call('rollback', { tenantId: 'x' })).status).toBe(422);
+    expect((await call('rollback', { tenantId: newId() })).status).toBe(404);
+    const bare = await createTestTenant();
+    tenants.push(bare.tenantId);
+    const none = await call('rollback', { tenantId: bare.tenantId });
+    expect(none.status).toBe(409);
+    expect(JSON.stringify(none.data)).toContain('not_provisioned');
+    expect((await call('candidates', { templateId: 'x', version: 2 })).status).toBe(422);
+  });
+
+  it('is for staff who may run upgrades: support is refused every procedure', async () => {
+    const input = { tenantIds: [newId()], target: target(2) };
+    for (const [name, body] of [
+      ['candidates', { templateId, version: 2 }],
+      ['plan', input],
+      ['apply', input],
+      ['rollback', { tenantId: newId() }],
+    ] as const) {
+      expect((await call(name, body, support)).status, name).toBe(403);
+    }
+  });
+});

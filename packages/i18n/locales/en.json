@@ -845,6 +845,70 @@
         "recordsRefused": "A template has no records.",
         "builder": "Template builder"
       }
+    },
+    "upgradesPage": {
+      "notAllowed": "Your role may not run upgrades.",
+      "template": "Template",
+      "pickTemplate": "Choose a template",
+      "target": "Upgrade to",
+      "versionN": "Version {{version}}",
+      "tenants": "Tenants on an older version",
+      "tenant": "Tenant",
+      "subdomain": "Subdomain",
+      "runs": "Runs",
+      "selectAll": "Select all tenants",
+      "select": "Select {{name}}",
+      "noTenants": "No tenant runs an older version of this template.",
+      "showChanges": "Show changes",
+      "planFailed": "The change lists could not be made. Try again.",
+      "changes": "What each upgrade does",
+      "fromTo": "version {{from}} to version {{to}}",
+      "cannotPlan": "This tenant cannot be upgraded ({{code}}).",
+      "refused": "This upgrade is refused for the tenant:",
+      "noChanges": "The template has no change that reaches this tenant.",
+      "groupNone": "None",
+      "hasDraft": "The tenant has an open draft; it is moved onto the new version and stays open.",
+      "group": {
+        "changed": "Changed",
+        "added": "Added",
+        "removed": "Removed",
+        "kept": "Kept, the tenant changed it"
+      },
+      "kind": {
+        "record_type": "Record type",
+        "field": "Field",
+        "nav_item": "Navigation item",
+        "page": "Page",
+        "role": "Role"
+      },
+      "reason": {
+        "overridden": "the tenant's own version stays",
+        "hidden": "the tenant hid it",
+        "extended": "the tenant relies on it, so it is kept"
+      },
+      "draft": {
+        "kept": "the draft keeps its own",
+        "restored": "the draft will show the template's"
+      },
+      "apply_one": "Upgrade 1 tenant",
+      "apply_other": "Upgrade {{count}} tenants",
+      "progress": "Upgrading: {{done}} of {{total}} done",
+      "finished": "Finished: {{done}} of {{total}} done",
+      "upgraded": "Upgraded to template version {{version}} (configuration version {{config}}).",
+      "notUpgraded": "Not upgraded ({{code}}): {{message}}",
+      "failed": "The upgrade could not be made. Try again."
+    },
+    "rollback": {
+      "title": "Template upgrade",
+      "description": "Undo the newest upgrade of this tenant: its template version and configuration go back to what they were before.",
+      "open": "Roll back the last upgrade",
+      "confirmTitle": "Roll back the last upgrade?",
+      "confirmDescription": "A new configuration version is written with the template version and the changes from before the upgrade.",
+      "cancel": "Cancel",
+      "confirm": "Roll back",
+      "done": "Rolled back. The configuration is now version {{version}}.",
+      "nothing": "The newest version of this tenant is not an upgrade, so there is nothing to roll back.",
+      "failed": "The rollback could not be made. Try again."
     }
   },
   "emails": {

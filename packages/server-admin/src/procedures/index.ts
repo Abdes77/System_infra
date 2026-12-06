@@ -16,6 +16,7 @@ import {
   templatesVersions,
 } from './templates.ts';
 import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
+import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 
 type Tree = { [key: string]: Tree | unknown };
 
@@ -37,6 +38,12 @@ export const implemented: Tree = {
     draftApply: templatesDraftApply,
     publish: templatesPublish,
     versions: templatesVersions,
+  },
+  upgrades: {
+    candidates: upgradesCandidates,
+    plan: upgradesPlan,
+    apply: upgradesApply,
+    rollback: upgradesRollback,
   },
   support: { start: supportStart },
 };
