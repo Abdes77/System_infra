@@ -1,6 +1,6 @@
-// Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, then the
-// authenticated layout with `/` and `/p/<pageId>`. On `app.<domain>`: `/login` and `/`, the
-// tenant picker.
+// Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
+// (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
+// `/builder` and `/settings/members`. On `app.<domain>`: `/login` and `/`, the tenant picker.
 import { PageView } from '@erp/runtime';
 import {
   createRootRoute,
@@ -17,6 +17,8 @@ import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
+import { AcceptInvitationPage } from './views/settings/accept-invitation';
+import { MembersPage } from './views/settings/members';
 import { TenantShell, Welcome } from './views/shell';
 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
@@ -76,10 +78,30 @@ const builderRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <BuilderPage />),
 });
 
+const membersRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/members',
+  component: () => (isAppHost() ? <NotFound /> : <MembersPage />),
+});
+
+// The link of an invitation email; the visitor may not be signed in yet.
+const acceptInvitationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/accept-invitation',
+  validateSearch: (search: Record<string, unknown>): { id: string } => ({
+    id: typeof search.id === 'string' ? search.id : '',
+  }),
+  component: function AcceptInvitation() {
+    const { id } = acceptInvitationRoute.useSearch();
+    return isAppHost() ? <NotFound /> : <AcceptInvitationPage invitationId={id} />;
+  },
+});
+
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     loginRoute,
-    authRoute.addChildren([indexRoute, pageRoute, builderRoute]),
+    acceptInvitationRoute,
+    authRoute.addChildren([indexRoute, pageRoute, builderRoute, membersRoute]),
   ]),
   defaultNotFoundComponent: NotFound,
   defaultErrorComponent: ErrorView,

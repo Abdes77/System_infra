@@ -1,0 +1,124 @@
+// `/accept-invitation?id=`: where the link of an invitation email lands. A visitor without a
+// session signs in with the emailed code first (the library creates the user on the first
+// sign-in); then the invitation is accepted and the visitor arrives in the workspace with the
+// roles the invitation carries.
+import { useTranslation } from '@erp/i18n';
+import { AuthLayout, Button, Input, Label } from '@erp/ui';
+import { useQuery } from '@tanstack/react-query';
+import { useRouter } from '@tanstack/react-router';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { brandingQuery, sendCode, verifyCode } from '../../api';
+import { forgetSession } from '../root';
+
+type Phase = 'working' | 'email' | 'code' | 'failed';
+
+/** Accepts the invitation as the signed-in user: 'ok', 'signed-out' or 'refused'. */
+async function accept(invitationId: string): Promise<'ok' | 'signed-out' | 'refused'> {
+  const res = await fetch('/api/auth/organization/accept-invitation', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-build-id': __BUILD_ID__ },
+    body: JSON.stringify({ invitationId }),
+  });
+  if (res.ok) return 'ok';
+  return res.status === 401 ? 'signed-out' : 'refused';
+}
+
+export function AcceptInvitationPage({ invitationId }: { invitationId: string }) {
+  const { t } = useTranslation(['shell', 'auth']);
+  const router = useRouter();
+  const branding = useQuery(brandingQuery());
+  const [phase, setPhase] = useState<Phase>(invitationId ? 'working' : 'failed');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [problem, setProblem] = useState<'sendFailed' | 'codeRefused' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const started = useRef(false);
+
+  async function run(): Promise<void> {
+    const result = await accept(invitationId);
+    if (result === 'ok') {
+      forgetSession();
+      await router.navigate({ to: '/' });
+    } else {
+      setPhase(result === 'signed-out' && phase !== 'code' ? 'email' : 'failed');
+    }
+  }
+
+  useEffect(() => {
+    if (started.current || !invitationId) return;
+    started.current = true;
+    void run().catch(() => setPhase('failed'));
+    // biome-ignore lint/correctness/useExhaustiveDependencies: runs once on arrival
+  }, []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (phase === 'email') {
+        if (await sendCode(email.trim())) setPhase('code');
+        else setProblem('sendFailed');
+      } else if (await verifyCode(email.trim(), code.trim())) {
+        await run();
+      } else {
+        setProblem('codeRefused');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const name = branding.data?.name;
+  return (
+    <AuthLayout title={name ?? t('shell:members.accept.title')}>
+      {phase === 'working' ? (
+        <p className="text-sm text-muted-foreground">{t('shell:members.accept.working')}</p>
+      ) : null}
+      {phase === 'failed' ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t('shell:members.accept.failed')}
+        </p>
+      ) : null}
+      {phase === 'email' || phase === 'code' ? (
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <p className="text-sm text-muted-foreground">{t('shell:members.accept.signInFirst')}</p>
+          {phase === 'email' ? (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="email">{t('auth:email')}</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm text-muted-foreground">{t('auth:codeSentTo', { email })}</p>
+              <Label htmlFor="code">{t('auth:code')}</Label>
+              <Input
+                id="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                required
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </div>
+          )}
+          {problem ? (
+            <p role="alert" className="text-sm text-destructive">
+              {t(`auth:${problem}`)}
+            </p>
+          ) : null}
+          <Button type="submit" disabled={busy}>
+            {phase === 'email' ? t('auth:sendCode') : t('auth:signIn')}
+          </Button>
+        </form>
+      ) : null}
+    </AuthLayout>
+  );
+}

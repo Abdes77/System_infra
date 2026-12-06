@@ -54,6 +54,15 @@ export function TenantShell() {
                 },
               ]
             : []),
+          ...(me.data.grants.manageMembers === true
+            ? [
+                {
+                  key: 'members',
+                  label: t('shell:members.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/members' }),
+                },
+              ]
+            : []),
           {
             key: 'sign-out',
             label: t('auth:signOut'),
