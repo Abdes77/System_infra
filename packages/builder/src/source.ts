@@ -8,7 +8,7 @@ import type { ContractRouterClient } from '@orpc/contract';
 type TenantApi = ContractRouterClient<TenantContract>;
 
 /** The part of the tenant API the builder calls. */
-export type BuilderApi = Pick<TenantApi, 'me' | 'builder'>;
+export type BuilderApi = Pick<TenantApi, 'me' | 'builder'> & Partial<Pick<TenantApi, 'members'>>;
 
 export interface DraftIssue {
   path: string;
@@ -29,6 +29,19 @@ export interface DraftState {
   issues: DraftIssue[];
 }
 
+/** A published version of the workspace's configuration, as the version history lists it. */
+export interface VersionEntry {
+  version: number;
+  source: 'provision' | 'publish' | 'rollback' | 'upgrade';
+  note: string | null;
+  /** ISO time in UTC. */
+  createdAt: string;
+  /** The user id of the author; null for the system or staff. */
+  createdBy: string | null;
+  /** The name of the author when it is known (the members list says it), else null. */
+  author: string | null;
+}
+
 export interface DraftSource {
   load(): Promise<DraftState>;
   /** Applies the operations to the state; resolves to the state after them. */
@@ -37,10 +50,14 @@ export interface DraftSource {
   discard(state: DraftState): Promise<DraftState>;
   /** Publishes the draft; the caller loads again after. */
   publish(state: DraftState, note?: string): Promise<void>;
+  /** The published versions, newest first. Absent for a document without versions (a template). */
+  versions?(): Promise<VersionEntry[]>;
+  /** Writes a new version that copies `toVersion`; an open draft is rebased onto it. */
+  rollback?(toVersion: number, note?: string): Promise<void>;
 }
 
 /** The tenant's draft through the API (`builder.draftGet`, `draftApply`, `draftDiscard`, `publish`). */
-export function tenantSource(api: Pick<BuilderApi, 'builder'>): DraftSource {
+export function tenantSource(api: Pick<BuilderApi, 'builder' | 'members'>): DraftSource {
   const view = (
     d: {
       open: boolean;
@@ -78,6 +95,28 @@ export function tenantSource(api: Pick<BuilderApi, 'builder'>): DraftSource {
         expectedRev: state.rev,
         ...(note ? { note } : {}),
       });
+    },
+    async versions() {
+      const { versions } = await api.builder.versions();
+      // The members list names the authors; it needs a grant the builder's user may lack.
+      const names = new Map<string, string>();
+      try {
+        const listing = await api.members?.list();
+        for (const m of listing?.members ?? []) names.set(m.userId, m.name || m.email);
+      } catch {
+        /* authors then show without a name */
+      }
+      return versions.map((v) => ({
+        version: v.version,
+        source: v.source,
+        note: v.note,
+        createdAt: v.createdAt,
+        createdBy: v.createdBy,
+        author: v.createdBy ? (names.get(v.createdBy) ?? null) : null,
+      }));
+    },
+    async rollback(toVersion, note) {
+      await api.builder.rollback({ toVersion, ...(note ? { note } : {}) });
     },
   };
 }

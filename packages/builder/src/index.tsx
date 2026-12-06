@@ -6,6 +6,7 @@ export { type BuilderContextValue, useBuilder } from './context.tsx';
 export * from './forms/index.ts';
 export * from './nav-editor/index.ts';
 export { Preview, type PreviewApi, type PreviewProps } from './preview/Preview.tsx';
+export * from './roles-editor/index.ts';
 export * from './schema-editor/index.ts';
 export { type BuilderSection, defaultSections } from './sections.ts';
 export {
@@ -14,5 +15,7 @@ export {
   type DraftSource,
   type DraftState,
   tenantSource,
+  type VersionEntry,
 } from './source.ts';
 export { type DraftStore, describeError, type EditOptions, useDraftStore } from './store.ts';
+export * from './versions/index.ts';

@@ -380,7 +380,9 @@
       "label": "Sections",
       "pages": "Pages",
       "navigation": "Navigation",
-      "data": "Data"
+      "data": "Data",
+      "roles": "Roles",
+      "versions": "Versions"
     },
     "previewBanner": "Preview of your draft. Others see the published version until you publish.",
     "previewLoading": "Loading the preview…",
@@ -546,6 +548,74 @@
         "remove": "Remove option {{n}}",
         "add": "Add an option"
       }
+    },
+    "roles": {
+      "title": "Roles",
+      "list": "Roles",
+      "choose": "Choose a role to edit its rules, or create a new one.",
+      "new": "New role",
+      "name": "Role name",
+      "create": "Create role",
+      "cancel": "Cancel",
+      "grants": "What the role may do in the builder and the workspace",
+      "grant": {
+        "customize": "Customize",
+        "manageMembers": "Manage members"
+      },
+      "grantHint": {
+        "customize": "Opens the builder and the preview.",
+        "manageMembers": "Invite people, change their roles, remove them."
+      },
+      "rules": "Rules per record type",
+      "rulesHint": "A record type without a rule is not allowed at all. A field is visible unless you hide it or make it read-only.",
+      "action": {
+        "read": "Read",
+        "create": "Create",
+        "update": "Update",
+        "delete": "Delete"
+      },
+      "actionLabel": "{{action}}: {{type}}",
+      "mode": {
+        "none": "Not allowed",
+        "all": "Every record",
+        "own": "Own records only",
+        "condition": "Records that match a condition"
+      },
+      "condition": "Condition for {{action}} on {{type}}",
+      "fields": "Fields ({{limited}} limited)",
+      "noFields": "This record type has no fields.",
+      "fieldAccess": "{{field}} in {{type}}",
+      "access": {
+        "visible": "Visible",
+        "readonly": "Read-only",
+        "hidden": "Hidden"
+      }
+    },
+    "versions": {
+      "title": "Published versions",
+      "hint": "Every publish writes a new version. Rolling back writes a new version that copies an earlier one; nothing is deleted.",
+      "unsupported": "This document has no version history here.",
+      "version": "Version",
+      "date": "Date (UTC)",
+      "author": "Author",
+      "source": "Source",
+      "note": "Note",
+      "actions": "Actions",
+      "current": "Published",
+      "sources": {
+        "provision": "Set up",
+        "publish": "Publish",
+        "rollback": "Rollback",
+        "upgrade": "Upgrade"
+      },
+      "rollback": "Roll back",
+      "rollbackTo": "Roll back to version {{version}}",
+      "confirmTitle": "Roll back to version {{version}}?",
+      "confirmText": "The workspace gets a new version that copies version {{version}}. An open draft stays open and is rebased onto it.",
+      "noteLabel": "Note for the new version (optional)",
+      "confirm": "Confirm rollback to version {{version}}",
+      "cancel": "Cancel",
+      "rolledBack": "Rolled back: the workspace now has a new version that copies version {{version}}."
     }
   },
   "billing": {

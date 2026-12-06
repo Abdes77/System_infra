@@ -66,7 +66,7 @@ export function Builder({
   }
 
   return (
-    <BuilderProvider value={{ store, registry, features, pageId, setPageId }}>
+    <BuilderProvider value={{ store, source: own, registry, features, pageId, setPageId }}>
       <div data-slot="builder" className="flex flex-col gap-4">
         <header className="flex flex-wrap items-center gap-3">
           <h1 className="m-0 me-auto text-xl font-semibold">{t('title')}</h1>

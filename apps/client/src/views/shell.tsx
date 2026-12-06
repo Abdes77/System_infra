@@ -6,19 +6,33 @@ import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AppRuntime, RuntimeShell } from '@erp/runtime';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter, useRouterState } from '@tanstack/react-router';
-import { useCallback } from 'react';
-import { api, brandingQuery, configQuery, meQuery, signOut } from '../api';
+import { useCallback, useEffect, useRef } from 'react';
+import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
 import { showSwitch } from './login';
 
 /** The client's block registry: the standard blocks. */
 export const registry = createRegistry();
 registerStandardBlocks(registry);
 
+/** How often the shell asks who the user is and what they may do (permissions.md §7.5). */
+const ME_POLL_MS = 30_000;
+
 export function TenantShell() {
   const { t } = useTranslation(['shell', 'auth']);
   const router = useRouter();
-  const me = useQuery(meQuery());
+  const me = useQuery({ ...meQuery(), refetchInterval: ME_POLL_MS });
   const config = useQuery(configQuery());
+  // A new `permissionsVersion` (another role, another published version) changes what the user
+  // may do: the resolved configuration is read again, so buttons and fields follow within a poll.
+  const permissionsVersion = me.data?.permissionsVersion;
+  const seenVersion = useRef(permissionsVersion);
+  useEffect(() => {
+    if (permissionsVersion === undefined) return;
+    if (seenVersion.current !== undefined && seenVersion.current !== permissionsVersion) {
+      void queryClient.invalidateQueries({ queryKey: configQuery().queryKey });
+    }
+    seenVersion.current = permissionsVersion;
+  }, [permissionsVersion]);
   const branding = useQuery(brandingQuery());
   const href = useRouterState({ select: (s) => s.location.href });
   const navigate = useCallback((to: string) => router.history.push(to), [router]);
