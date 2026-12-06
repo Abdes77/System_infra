@@ -377,6 +377,9 @@ importers:
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions
+      '@erp/records':
+        specifier: workspace:*
+        version: link:../records
       '@orpc/server':
         specifier: 'catalog:'
         version: 1.17.3(@opentelemetry/api@1.10.0)(ws@8.23.1)

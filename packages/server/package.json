@@ -17,6 +17,7 @@
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/permissions": "workspace:*",
+    "@erp/records": "workspace:*",
     "@orpc/server": "catalog:",
     "better-auth": "catalog:",
     "hono": "catalog:",

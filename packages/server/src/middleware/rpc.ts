@@ -1,13 +1,16 @@
 // Items 5 to 8 of the request path for `/api/rpc/*`, driven by each procedure's `meta`:
-// scope, session and membership, tenant state (closed, locked), feature key and grant, then the
+// scope, session and membership, tenant state (closed, locked), feature key, the access of the
+// member (configuration, policy, record store) and grant, then the
 // oRPC router with the base context. Every procedure of the contract passes through here whether
 // or not a handler exists yet, so a handler written later cannot skip a step.
 import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
 import { getTenantDb, type TenantRuntime } from '@erp/db';
+import type { RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
 import type { ClientAuth } from '../auth/index.ts';
+import { holdsGrant, withAccess } from '../context.ts';
 import type { AppEnv, RequestContext } from './context.ts';
 import { fail } from './errors.ts';
 import { authenticate } from './session.ts';
@@ -27,8 +30,10 @@ export interface RpcDeps {
   router: Router<never, RequestContext>;
   auth?: ClientAuth | undefined;
   runtime: RuntimeReader;
-  /** Whether the user holds a grant; S040 supplies the policy. Without one nobody holds any. */
+  /** Whether the user holds a grant; default: the grants of the user's roles. */
   holdsGrant?: ((ctx: RequestContext, grant: string) => Promise<boolean>) | undefined;
+  /** The cache of role assignments; default the loader's shared one (30 s). */
+  roles?: RoleCache | undefined;
 }
 
 /** The procedure path of a request: `/api/rpc/records/list` is `records/list`. */
@@ -59,6 +64,11 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       db: null,
       session: null,
       runtime: null,
+      config: null,
+      schema: null,
+      policy: null,
+      store: null,
+      configVersion: 0,
     };
 
     if (meta.scope !== 'public') {
@@ -81,7 +91,12 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       };
     }
 
-    if (meta.grant && !(await deps.holdsGrant?.(ctx, meta.grant))) return fail(c, 'FORBIDDEN');
+    // Item 8: configuration, schema, policy and record store of the member.
+    ctx = await withAccess(ctx, c.req.raw, { roles: deps.roles });
+
+    if (meta.grant && !(await (deps.holdsGrant ?? holdsGrant)(ctx, meta.grant))) {
+      return fail(c, 'FORBIDDEN');
+    }
 
     const { matched, response } = await handler.handle(c.req.raw, {
       prefix: RPC_PREFIX,

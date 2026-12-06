@@ -1,8 +1,10 @@
 // The shapes the request path builds (docs/ARCHITECTURE.md section 4): what the middleware keeps
-// on the Hono context, and the context every procedure handler receives. S040 adds `config`,
-// `policy` and `store` to it.
+// on the Hono context, and the context every procedure handler receives, with the access parts
+// (`config`, `schema`, `policy`, `store`) that `../context.ts` adds for a member of a tenant.
 import type { ProcedureScope } from '@erp/api-contract';
+import type { ResolvedConfig } from '@erp/config';
 import type { Actor, Branding, TenantDb, TenantRuntime } from '@erp/db';
+import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
 import type { AuthSession } from '../auth/index.ts';
 
 export interface TenantInfo {
@@ -45,6 +47,16 @@ export interface RequestContext {
   db: TenantDb | null;
   session: AuthSession | null;
   runtime: TenantRuntime | null;
+  /** What the signed-in member sees (configuration.md §5); null outside a tenant procedure. */
+  config: ResolvedConfig | null;
+  /** Every record type and field, as the record store takes them. */
+  schema: SchemaView | null;
+  /** What the member may do, by record type. */
+  policy: AccessPolicy | null;
+  /** The record store bound to the schema, the policy and the actor. */
+  store: RecordStore | null;
+  /** The configuration version the access was resolved from; 0 for a tenant without one. */
+  configVersion: number;
 }
 
 /** The context of a procedure of scope `tenant`: a tenant, a member and a database. */
@@ -54,12 +66,26 @@ export type TenantContext = RequestContext & {
   db: TenantDb;
   session: AuthSession;
   runtime: TenantRuntime;
+  config: ResolvedConfig;
+  schema: SchemaView;
+  policy: AccessPolicy;
+  store: RecordStore;
 };
 
 /** Narrows the context of a `tenant` procedure; the request path guarantees the parts. */
 export function tenantContext(ctx: RequestContext): TenantContext {
-  if (!ctx.tenant || !ctx.user || !ctx.db || !ctx.session || !ctx.runtime) {
-    throw new Error('a tenant procedure was called without a tenant, member or session');
+  if (
+    !ctx.tenant ||
+    !ctx.user ||
+    !ctx.db ||
+    !ctx.session ||
+    !ctx.runtime ||
+    !ctx.config ||
+    !ctx.schema ||
+    !ctx.policy ||
+    !ctx.store
+  ) {
+    throw new Error('a tenant procedure was called without a tenant, member, session or access');
   }
   return ctx as TenantContext;
 }

@@ -5,6 +5,7 @@
 //   7 the oRPC router, feature keys and grants per procedure `meta`
 //   9 usage: one usage_add call when a request of a tenant ends (after the host stage)
 import { newId } from '@erp/db/id';
+import type { RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
 import { authRouter, type ClientAuth } from './auth/index.ts';
@@ -27,7 +28,9 @@ export interface AppDeps {
   routes?: readonly RouteModule[];
   /** The handlers of the oRPC router; default: `procedures`. */
   router?: Router<never, RequestContext>;
-  /** Whether the user holds a grant of a procedure's `meta`; S040 supplies it. */
+  /** The cache of role assignments; default the shared one of the loader (30 s). */
+  roles?: RoleCache;
+  /** Whether the user holds a grant of a procedure's `meta`; default: the grants of their roles. */
   holdsGrant?: (ctx: RequestContext, grant: string) => Promise<boolean>;
   /** Called for an error no handler answered; default: Sentry when SENTRY_DSN is set. */
   reportError?: ErrorReporter;
@@ -84,6 +87,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
       auth,
       runtime: runtimeReader(deps.now),
       holdsGrant: deps.holdsGrant,
+      roles: deps.roles,
     }),
   );
   app.all('/api/*', (c) => fail(c, 'NOT_FOUND'));
