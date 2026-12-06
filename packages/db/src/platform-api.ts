@@ -98,12 +98,13 @@ const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text,
 /**
  * The typed functions of `platform_api`, called as `role` (default: the process role, `client`
  * until `setDbRole` is called). `signup_create_staff` needs `admin`. `env` names the connections
- * explicitly (the online-step runner); the default is the process environment.
+ * explicitly (the online-step runner); the default is the process environment. Without `role`
+ * the process role is read at each call, so an object made before `setDbRole` follows it.
  */
-export function platformApi(role: DbRole = currentDbRole(), env?: Env): PlatformApi {
+export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   async function rows(text: string, params: unknown[] = []): Promise<Row[]> {
     try {
-      const result = await poolOf(role, env).unsafe(text, params as never[]);
+      const result = await poolOf(role ?? currentDbRole(), env).unsafe(text, params as never[]);
       return result.map((row) => ({ ...row }));
     } catch (error) {
       throw toPlatformError(error);

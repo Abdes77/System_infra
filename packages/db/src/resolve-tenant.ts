@@ -6,10 +6,13 @@ import { platformApi } from './platform-api.ts';
 const normalise = (hostname: string): string =>
   hostname.trim().toLowerCase().replace(/:\d*$/, '').replace(/\.$/, '');
 
-/** Preview names are honoured only when APP_ENV is set and is not `production`. */
+/**
+ * Preview names are honoured only when APP_ENV is set and is not `production`. Case and
+ * surrounding spaces do not count, so a value such as `Production` stays production.
+ */
 function previewAllowed(): boolean {
-  const env = process.env.APP_ENV;
-  return env !== undefined && env !== '' && env !== 'production';
+  const env = (process.env.APP_ENV ?? '').trim().toLowerCase();
+  return env !== '' && env !== 'production';
 }
 
 function isReserved(host: string, domain: string | undefined): boolean {

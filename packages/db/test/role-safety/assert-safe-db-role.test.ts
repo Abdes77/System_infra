@@ -83,6 +83,28 @@ describe('assertSafeDbRole', () => {
     },
   );
 
+  // The health route calls it per request: a burst must not open connections per request.
+  it('calls that arrive while a check runs share it, and the next call checks again', async () => {
+    const first = assertSafeDbRole('client');
+    expect(assertSafeDbRole('client')).toBe(first);
+    const admin = assertSafeDbRole('admin');
+    expect(admin).not.toBe(first);
+    await Promise.all([first, admin]);
+    const later = assertSafeDbRole('client');
+    expect(later).not.toBe(first);
+    await later;
+  });
+
+  it('a running check does not answer for other connections', async () => {
+    const safe = reasonOf('client');
+    stub(unsafeDbEnv('superuser'));
+    const unsafe = reasonOf('client');
+    expect(await Promise.all([safe, unsafe])).toEqual(['safe', 'superuser']);
+    // A refusal is not remembered either: with the safe connections back, the role passes.
+    vi.unstubAllEnvs();
+    expect(await reasonOf('client')).toBe('safe');
+  });
+
   it('refuses a client with a privilege on a platform table, but not an admin', async () => {
     stub(urlsFor(scratch.reader, PASSWORD));
     expect(await reasonOf('client')).toBe('platform-privilege');

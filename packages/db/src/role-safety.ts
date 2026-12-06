@@ -44,20 +44,43 @@ async function unsafeReason(
   }
 }
 
-/**
- * Rejects with UnsafeDbRoleError when the role of `kind` connects as a superuser, has
- * `BYPASSRLS`, owns a table of schema `tenant`, or (client) holds a privilege on a table of
- * `platform` or `staff`. Checks the platform connection and every tenant connection; the
- * environment is read at call time.
- */
-export async function assertSafeDbRole(kind: 'client' | 'admin'): Promise<void> {
-  const { platformUrl, tenantUrls } = loadDbEnv(kind, commandEnv(undefined));
+// Checks that are running, by kind and connection URLs. Callers that arrive while one runs
+// share it, so a burst of health requests opens one set of connections, not one per request.
+const running = new Map<string, Promise<void>>();
+
+async function check(kind: 'client' | 'admin', urls: string[]): Promise<void> {
   const found = new Set<UnsafeDbRoleReason>();
-  for (const url of new Set([platformUrl, ...Object.values(tenantUrls)])) {
+  for (const url of urls) {
     const reason = await unsafeReason(url, kind);
     if (reason) found.add(reason);
   }
   // The same reason whichever database is checked first: the most serious one wins.
   const reason = ORDER.find((r) => found.has(r));
   if (reason) throw new UnsafeDbRoleError(reason);
+}
+
+/**
+ * Rejects with UnsafeDbRoleError when the role of `kind` connects as a superuser, has
+ * `BYPASSRLS`, owns a table of schema `tenant`, or (client) holds a privilege on a table of
+ * `platform` or `staff`. Checks the platform connection and every tenant connection; the
+ * environment is read at call time. Nothing is remembered once a check has finished.
+ */
+export function assertSafeDbRole(kind: 'client' | 'admin'): Promise<void> {
+  let urls: string[];
+  try {
+    const { platformUrl, tenantUrls } = loadDbEnv(kind, commandEnv(undefined));
+    urls = [...new Set([platformUrl, ...Object.values(tenantUrls)])];
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  const key = [kind, ...urls].join('\n');
+  let pending = running.get(key);
+  if (!pending) {
+    const started = check(kind, urls).finally(() => {
+      if (running.get(key) === started) running.delete(key);
+    });
+    running.set(key, started);
+    pending = started;
+  }
+  return pending;
 }

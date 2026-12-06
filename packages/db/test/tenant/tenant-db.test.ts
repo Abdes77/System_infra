@@ -1,0 +1,89 @@
+// getTenantDb beyond the frozen contract test (docs/contracts/tenancy.md §4.1): one statement
+// per query inside `read`, and the process role of `setDbRole` as the default role.
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { SignupInput, TestTenant } from '../../src/contract.ts';
+import { newId } from '../../src/id.ts';
+import { getTenantDb, platformApi, setDbRole } from '../../src/index.ts';
+import {
+  createTestTenant,
+  newTenantId,
+  poolProbe,
+  purgeTenant,
+  withConn,
+} from '../../src/testing.ts';
+
+const PROBE = `select current_setting('app.tenant_id', true) as tenant`;
+const ROLE = 'select current_user::text as role';
+
+describe('getTenantDb', () => {
+  let tenant: TestTenant;
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+  });
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+  afterEach(() => setDbRole('client'));
+
+  // `commit; ...` in one text would end the read-only transaction and run the rest outside it,
+  // where a session-wide tenant could be left on the pooled connection.
+  it.each([
+    ['without parameters', []],
+    ['with parameters', ['x']],
+  ])('read refuses several statements in one query, %s (§4.1)', async (_what, params) => {
+    const other = newTenantId();
+    const text = `commit; select set_config('app.tenant_id', '${other}', false)${
+      params.length > 0 ? ', $1::text' : ''
+    }`;
+    const done = getTenantDb(tenant.tenantId).read((tx) => tx.query(text, params));
+    expect(
+      await done.then(
+        () => 'accepted',
+        (e: { code?: string }) => e.code,
+      ),
+    ).toBe('42601');
+    const idle = (
+      await Promise.all(Array.from({ length: 16 }, () => poolProbe(tenant.databaseId, PROBE)))
+    ).flat();
+    expect(idle.filter((r) => r.tenant)).toEqual([]);
+  });
+
+  it('a call that names no role uses the process role of setDbRole, read at each call (§4.1)', async () => {
+    const who = (role?: 'client' | 'admin') =>
+      getTenantDb(tenant.tenantId, role).read((tx) => tx.query(ROLE));
+    const api = platformApi(); // made before the role is set, as a module would at import
+    expect(await who()).toEqual([{ role: 'erp_client' }]);
+    expect(await poolProbe(tenant.databaseId, ROLE)).toEqual([{ role: 'erp_client' }]);
+
+    setDbRole('admin');
+    expect(await who()).toEqual([{ role: 'erp_admin' }]);
+    expect(await who('client')).toEqual([{ role: 'erp_client' }]); // a named role wins
+    expect(await poolProbe(tenant.databaseId, ROLE)).toEqual([{ role: 'erp_admin' }]);
+    // signup_create_staff is for erp_admin only: the object made earlier follows the role.
+    const signup: SignupInput = {
+      id: newId(),
+      email: 'staff-made@example.test',
+      userId: null,
+      companyName: 'Process role',
+      subdomain: `s${newId().replaceAll('-', '').slice(-14)}`,
+      planKey: 'testing',
+      seats: 1,
+    };
+    try {
+      expect((await api.signup_create_staff(signup)).status).toBe('paid');
+    } finally {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.signups where id = $1::uuid', [signup.id]),
+      );
+    }
+
+    setDbRole('client');
+    expect(await who()).toEqual([{ role: 'erp_client' }]);
+    expect(
+      await api.signup_create_staff({ ...signup, id: newId() }).then(
+        () => 'accepted',
+        (e: { code?: string }) => e.code,
+      ),
+    ).toBe('42501');
+  });
+});

@@ -76,7 +76,9 @@ export function tenantDbFor(tenantId: string, role: DbRole, env?: Env): TenantDb
         const reader: TenantReadTx = {
           tenantId,
           async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
-            const rows = await tx.unsafe(text, params as never[]);
+            // Never the simple protocol: it would accept several statements in one text, and
+            // `commit; ...` would leave the read-only transaction and its tenant.
+            const rows = await tx.unsafe(text, params as never[], { simple: false });
             return rows.map((row) => ({ ...row })) as unknown as R[];
           },
         };

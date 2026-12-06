@@ -11,6 +11,7 @@ import type {
   TestTenant,
   TestTenantOptions,
 } from './contract.ts';
+import { currentDbRole } from './db-role.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
 import { newId } from './id.ts';
 import { tenantPool } from './tenant-db.ts';
@@ -141,9 +142,10 @@ export async function createTestTenant(opts: TestTenantOptions = {}): Promise<Te
 export async function poolProbe<R extends Row = Row>(
   databaseId: string,
   text: string,
-  role: DbRole = 'client',
+  role?: DbRole,
 ): Promise<R[]> {
-  const rows = await tenantPool(databaseId, role).unsafe(text);
+  // The same default as `getTenantDb`: the process role.
+  const rows = await tenantPool(databaseId, role ?? currentDbRole()).unsafe(text);
   return rows.map((row) => ({ ...row })) as unknown as R[];
 }
 
