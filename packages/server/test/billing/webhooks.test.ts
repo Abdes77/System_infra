@@ -161,6 +161,33 @@ describe('each webhook fixture', () => {
     expect((await platformApi().signup_get(signup.id))?.status).toBe('provisioned');
   });
 
+  it('checkout.session.completed without payment yet (a delayed method) marks nothing paid', async () => {
+    const signup = await startSignup();
+    const event = fixture('checkout.session.completed');
+    event.id = `evt_${crypto.randomUUID()}`;
+    Object.assign(event.data.object, {
+      client_reference_id: signup.id,
+      metadata: { signupId: signup.id },
+      subscription: null,
+      payment_status: 'unpaid',
+    });
+    const res = await rig.post(event);
+    expect(res.status).toBe(200);
+    expect(rig.paid).not.toContain(signup.id);
+    expect((await platformApi().signup_get(signup.id))?.status).toBe('started');
+    // The delayed payment arrives: Stripe sends checkout.session.async_payment_succeeded.
+    const succeeded = {
+      ...event,
+      id: `evt_${crypto.randomUUID()}`,
+      type: 'checkout.session.async_payment_succeeded',
+      data: { object: { ...event.data.object, payment_status: 'paid' } },
+    };
+    const after = await rig.post(succeeded);
+    expect([after.status, await after.json()]).toEqual([200, { received: true, processed: true }]);
+    expect(rig.paid).toContain(signup.id);
+    expect((await platformApi().signup_get(signup.id))?.status).toBe('provisioned');
+  });
+
   it('invoice.payment_failed starts the non-payment clock at the event time', async () => {
     const { tenantId, sub } = await paidSignup();
     const event = fixture('invoice.payment_failed');

@@ -33,6 +33,6 @@ key exists. For real payments (later, with S068): create the product and its mon
 with the lookup key `standard` (the server finds the price by that key, because the client database
 role cannot read `platform.plans`), store the same price id in `platform.plans.stripe_price_id` of
 plan `standard`, register the webhook `https://app.<domain>/api/auth/stripe/webhook` for
-`checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`,
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `invoice.payment_failed`,
 `customer.subscription.updated` and `customer.subscription.deleted`, and set its signing secret as
 `STRIPE_WEBHOOK_SECRET`.

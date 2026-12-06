@@ -2,7 +2,10 @@
 // Each event id is processed once (`platform_api.billing_event_once`); a repeated delivery
 // returns at once. The events and the platform functions they call:
 //   checkout.session.completed      signup_mark_paid, then the `onPaid(signupId)` hook (which
-//                                   provisions), then the subscription is kept for the tenant
+//                                   provisions), then the subscription is kept for the tenant;
+//                                   nothing while its payment_status is `unpaid` (a delayed
+//                                   payment method such as a bank debit)
+//   checkout.session.async_payment_succeeded   the same, once that delayed payment arrived
 //   invoice.payment_failed          billing_set_past_due(tenant, when the event happened)
 //   invoice.paid                    billing_set_past_due(tenant, null)
 //   customer.subscription.updated   the subscription's status and seat quantity (the seat limit)
@@ -22,6 +25,7 @@ import type { BillingDeps } from './types.ts';
 
 export const HANDLED_EVENTS: ReadonlySet<string> = new Set([
   'checkout.session.completed',
+  'checkout.session.async_payment_succeeded',
   'invoice.payment_failed',
   'invoice.paid',
   'customer.subscription.updated',
@@ -110,6 +114,8 @@ async function checkoutCompleted(
   session: Stripe.Checkout.Session,
 ): Promise<void> {
   if (session.mode !== 'subscription') return;
+  // A session completed with a delayed payment method is not paid yet.
+  if (session.payment_status === 'unpaid') return;
   const signupId = session.client_reference_id ?? signupOf(session.metadata);
   if (!signupId) return;
   const marked = await unless(['SIGNUP_NOT_FOUND'], () => api.signup_mark_paid(signupId));
@@ -183,6 +189,7 @@ export async function onBillingEvent(
   if (!(await api.billing_event_once(event.id))) return false;
   switch (event.type) {
     case 'checkout.session.completed':
+    case 'checkout.session.async_payment_succeeded':
       await checkoutCompleted(api, deps, event.data.object);
       break;
     case 'invoice.payment_failed':
