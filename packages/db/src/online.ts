@@ -14,6 +14,8 @@ import {
   quoteIdent,
   withAdvisoryLock,
 } from './migrate.ts';
+import { platformApi } from './platform-api.ts';
+import { tenantDbFor } from './tenant-db.ts';
 
 export interface OnlineOptions {
   env?: Env;
@@ -94,8 +96,22 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
             );
             ctx.state = state;
           },
-          forEachTenant() {
-            return Promise.reject(new Error('ctx.forEachTenant is added by step S010'));
+          async forEachTenant(fn) {
+            // The last finished tenant is kept as a job cursor of the platform database, apart
+            // from the state of the step; an empty cursor means the pass is complete.
+            const api = platformApi('migrator', env);
+            const cursor = `online:${schema}:${step.id}`;
+            let after = (await api.job_cursor_get(cursor)) || null;
+            for (;;) {
+              const ids = await api.sweep_tenants(after, 100);
+              if (ids.length === 0) break;
+              for (const id of ids) {
+                await fn(tenantDbFor(id, 'migrator', env), id);
+                after = id;
+                await api.job_cursor_set(cursor, id);
+              }
+            }
+            await api.job_cursor_set(cursor, '');
           },
         };
         log(`online: running ${step.id}${ctx.state === null ? '' : ' (continuing)'}`);

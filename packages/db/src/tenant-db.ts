@@ -1,0 +1,92 @@
+// getTenantDb: the only way to tenant data (docs/contracts/tenancy.md §4.1). One connection pool
+// per database URL; the database of a tenant comes from `platform.tenants.database_id` through
+// `tenant_runtime` and is cached for a short time.
+import postgres from 'postgres';
+import type { DbRole, Row, TenantDb, TenantReadTx } from './contract.ts';
+import { TenantNotFoundError } from './contract.ts';
+import { currentDbRole } from './db-role.ts';
+import { commandEnv, type Env, loadDbEnv } from './env.ts';
+import { platformApi } from './platform-api.ts';
+
+export type Sql = ReturnType<typeof postgres>;
+
+const asJsonText = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x));
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const POOL_SIZE = 10;
+const DATABASE_CACHE_MS = 60_000;
+
+const pools = new Map<string, Sql>();
+
+/** The pool of one connection URL, created on first use; idle connections close themselves. */
+function poolOfUrl(url: string): Sql {
+  let sql = pools.get(url);
+  if (!sql) {
+    sql = postgres(url, {
+      max: POOL_SIZE,
+      idle_timeout: 20,
+      onnotice: () => {},
+      // Parameters are sent as they are: a string for a json parameter is the JSON text.
+      types: {
+        json: { to: 114, from: [114, 3802], serialize: asJsonText, parse: JSON.parse },
+        jsonb: { to: 3802, from: [], serialize: asJsonText, parse: JSON.parse },
+      },
+    });
+    pools.set(url, sql);
+  }
+  return sql;
+}
+
+/** The pool for one tenant database id and role; internal (also used by the test seam). */
+export function tenantPool(databaseId: string, role: DbRole, env?: Env): Sql {
+  const { tenantUrls } = loadDbEnv(role, commandEnv(undefined, env));
+  const url = tenantUrls[databaseId.toLowerCase()];
+  if (!url) throw new Error(`no tenant database "${databaseId}" is configured`);
+  return poolOfUrl(url);
+}
+
+const databaseIds = new Map<string, { databaseId: string; at: number }>();
+
+async function databaseIdOf(tenantId: string, role: DbRole, env?: Env): Promise<string> {
+  const { platformUrl } = loadDbEnv(role, commandEnv(undefined, env));
+  const key = `${platformUrl}|${tenantId}`;
+  const cached = databaseIds.get(key);
+  if (cached && Date.now() - cached.at < DATABASE_CACHE_MS) return cached.databaseId;
+  const runtime = await platformApi(role, env).tenant_runtime(tenantId);
+  if (!runtime) throw new TenantNotFoundError(tenantId);
+  databaseIds.set(key, { databaseId: runtime.databaseId, at: Date.now() });
+  return runtime.databaseId;
+}
+
+/**
+ * Tenant data of one tenant. `env` is for the online-step runner, which names its own target;
+ * application code uses `getTenantDb`.
+ */
+export function tenantDbFor(tenantId: string, role: DbRole, env?: Env): TenantDb {
+  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
+    throw new TypeError('getTenantDb: the tenant id must be a UUID');
+  }
+  return {
+    tenantId,
+    async read<T>(fn: (tx: TenantReadTx) => Promise<T>): Promise<T> {
+      const databaseId = await databaseIdOf(tenantId, role, env);
+      const sql = tenantPool(databaseId, role, env);
+      return (await sql.begin('read only', async (tx) => {
+        // The setting ends with the transaction, so the pooled connection keeps no tenant.
+        await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+        const reader: TenantReadTx = {
+          tenantId,
+          async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
+            const rows = await tx.unsafe(text, params as never[]);
+            return rows.map((row) => ({ ...row })) as unknown as R[];
+          },
+        };
+        return fn(reader);
+      })) as T;
+    },
+  };
+}
+
+/** The only way to tenant data: routes by `tenants.database_id`, cached. */
+export function getTenantDb(tenantId: string, role?: DbRole): TenantDb {
+  return tenantDbFor(tenantId, role ?? currentDbRole());
+}

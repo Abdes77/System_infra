@@ -12,6 +12,7 @@
     "lint": "biome check .",
     "check": "node tools/checks/run.mjs",
     "test": "vitest run",
+    "test:split": "ERP_TEST_ENV=split vitest run",
     "test:contract": "ERP_CONTRACT=1 vitest run",
     "test:collect": "node tools/test/collect.mjs",
     "db:setup": "node tools/db/setup.mjs",

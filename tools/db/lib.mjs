@@ -12,6 +12,10 @@ export const roles = {
   erp_admin: 'erp_admin_local',
 };
 
+// A login superuser for the tests of the role checks (assertSafeDbRole); no app code uses it.
+// Its name does not start with `erp_`, so queries over the roles of the application skip it.
+export const superuser = { name: 'local_superuser', password: 'local_superuser_pw' };
+
 export const databases = [
   'erp_dev',
   'erp_test',
@@ -63,7 +67,7 @@ export function missing() {
   const haveRoles = psql('select rolname from pg_roles').split('\n');
   const haveDbs = psql('select datname from pg_database').split('\n');
   return [
-    ...Object.keys(roles)
+    ...[...Object.keys(roles), superuser.name]
       .filter((r) => !haveRoles.includes(r))
       .map((r) => `role ${r}`),
     ...databases.filter((d) => !haveDbs.includes(d)).map((d) => `database ${d}`),

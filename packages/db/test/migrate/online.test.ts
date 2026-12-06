@@ -108,13 +108,4 @@ describe('db:online', () => {
     expect(steps.map((x) => x.id)).toEqual([...steps.map((x) => x.id)].sort());
     expect(steps[0]?.id).toBe('0001_example');
   });
-
-  it('says that forEachTenant is not built yet', async () => {
-    current = scratch();
-    const step: OnlineStep = {
-      id: '0001_tenants',
-      run: (ctx) => ctx.forEachTenant(async () => {}),
-    };
-    await expect(runOnline(options(current, [step]))).rejects.toThrow(/S010/);
-  });
 });

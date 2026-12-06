@@ -1,0 +1,34 @@
+// Hostname to tenant (docs/contracts/tenancy.md §4.2): the one function that does it.
+import type { ResolveTenantOptions, TenantRef } from './contract.ts';
+import { RESERVED_SUBDOMAINS } from './contract.ts';
+import { platformApi } from './platform-api.ts';
+
+const normalise = (hostname: string): string =>
+  hostname.trim().toLowerCase().replace(/:\d*$/, '').replace(/\.$/, '');
+
+/** Preview names are honoured only when APP_ENV is set and is not `production`. */
+function previewAllowed(): boolean {
+  const env = process.env.APP_ENV;
+  return env !== undefined && env !== '' && env !== 'production';
+}
+
+function isReserved(host: string, domain: string | undefined): boolean {
+  if (!domain || !host.endsWith(`.${domain}`)) return false;
+  const label = host.slice(0, -(domain.length + 1));
+  return (RESERVED_SUBDOMAINS as readonly string[]).includes(label);
+}
+
+/** Hostname to tenant through `platform_api.resolve_host`; null when there is none. */
+export async function resolveTenant(
+  hostname: string,
+  opts: ResolveTenantOptions = {},
+): Promise<TenantRef | null> {
+  const domain = process.env.APP_DOMAIN ? normalise(process.env.APP_DOMAIN) : undefined;
+  let host = normalise(hostname);
+  if (opts.previewTenant && previewAllowed()) {
+    if (!domain) throw new Error('resolveTenant: APP_DOMAIN is not set');
+    host = `${opts.previewTenant.trim().toLowerCase()}.${domain}`;
+  }
+  if (!host || isReserved(host, domain)) return null;
+  return platformApi().resolve_host(host);
+}

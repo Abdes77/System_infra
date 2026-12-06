@@ -20,7 +20,8 @@ import type {
   UsageItem,
 } from './contract.ts';
 import { PlatformApiError } from './contract.ts';
-import { commandEnv, loadDbEnv } from './env.ts';
+import { currentDbRole } from './db-role.ts';
+import { commandEnv, type Env, loadDbEnv } from './env.ts';
 
 const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_SUBDOMAIN',
@@ -42,8 +43,8 @@ type Sql = ReturnType<typeof postgres>;
 const pools = new Map<string, Sql>();
 
 /** One small pool per platform URL; the connections close themselves when idle. */
-function poolOf(role: DbRole): Sql {
-  const { platformUrl } = loadDbEnv(role, commandEnv(undefined));
+function poolOf(role: DbRole, env?: Env): Sql {
+  const { platformUrl } = loadDbEnv(role, commandEnv(undefined, env));
   let sql = pools.get(platformUrl);
   if (!sql) {
     sql = postgres(platformUrl, { max: 4, idle_timeout: 20, onnotice: () => {} });
@@ -95,13 +96,14 @@ const signupArgs = (i: SignupInput): unknown[] => [
 const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text, $7::int';
 
 /**
- * The typed functions of `platform_api`, called as `role` (default `client`: the process role of
- * `setDbRole` is wired in by the step that builds it). `signup_create_staff` needs `admin`.
+ * The typed functions of `platform_api`, called as `role` (default: the process role, `client`
+ * until `setDbRole` is called). `signup_create_staff` needs `admin`. `env` names the connections
+ * explicitly (the online-step runner); the default is the process environment.
  */
-export function platformApi(role: DbRole = 'client'): PlatformApi {
+export function platformApi(role: DbRole = currentDbRole(), env?: Env): PlatformApi {
   async function rows(text: string, params: unknown[] = []): Promise<Row[]> {
     try {
-      const result = await poolOf(role).unsafe(text, params as never[]);
+      const result = await poolOf(role, env).unsafe(text, params as never[]);
       return result.map((row) => ({ ...row }));
     } catch (error) {
       throw toPlatformError(error);

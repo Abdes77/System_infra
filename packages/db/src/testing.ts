@@ -1,6 +1,5 @@
 // @erp/db/testing: what tests may use to reach the local databases (docs/contracts/tenancy.md
-// §9). Nothing outside tests imports this file. `poolProbe` and `unsafeDbEnv` (S010)
-// are stubs: each throws until the step named in its message replaces it.
+// §9). Nothing outside tests imports this file.
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import type {
@@ -14,6 +13,7 @@ import type {
 } from './contract.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
 import { newId } from './id.ts';
+import { tenantPool } from './tenant-db.ts';
 
 /** The connection URL of one role to one target, from the environment of the run. */
 function urlOf(role: DbRole, target: DbTarget): string {
@@ -26,10 +26,6 @@ function urlOf(role: DbRole, target: DbTarget): string {
 }
 
 const asJsonText = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x));
-
-function notBuilt(name: string, step: string): never {
-  throw new Error(`${name} is not built yet (step ${step})`);
-}
 
 /** A fresh tenant id with no platform row behind it: enough for SQL-level tests. */
 export function newTenantId(): string {
@@ -142,15 +138,43 @@ export async function createTestTenant(opts: TestTenantOptions = {}): Promise<Te
  * Test seam: runs one statement on a connection taken from the pool `getTenantDb` uses for
  * that tenant database and role, outside any transaction and without setting a tenant.
  */
-export function poolProbe<R extends Row = Row>(
-  _databaseId: string,
-  _text: string,
-  _role?: DbRole,
+export async function poolProbe<R extends Row = Row>(
+  databaseId: string,
+  text: string,
+  role: DbRole = 'client',
 ): Promise<R[]> {
-  return notBuilt('poolProbe', 'S010');
+  const rows = await tenantPool(databaseId, role).unsafe(text);
+  return rows.map((row) => ({ ...row })) as unknown as R[];
 }
 
-/** Environment that makes an API entry connect as the local superuser or as the table owner. */
-export function unsafeDbEnv(_kind: 'superuser' | 'owner'): Record<string, string> {
-  return notBuilt('unsafeDbEnv', 'S010');
+/** The local superuser that `pnpm db:setup` creates; only for tests of the role checks. */
+export const LOCAL_SUPERUSER = { name: 'local_superuser', password: 'local_superuser_pw' };
+
+/**
+ * Environment that makes an API entry connect as the local superuser or as the table owner
+ * (`erp_migrator`): the role-prefixed URLs of the client and the admin point at the databases
+ * of the current run with the other credentials. Merge it over the environment of the entry.
+ */
+export function unsafeDbEnv(kind: 'superuser' | 'owner'): Record<string, string> {
+  const { platformUrl, tenantUrls } = loadDbEnv('migrator', commandEnv(undefined));
+  const as = (url: string): string => {
+    const u = new URL(url);
+    if (kind === 'superuser') {
+      u.username = LOCAL_SUPERUSER.name;
+      u.password = LOCAL_SUPERUSER.password;
+    }
+    return u.toString();
+  };
+  const out: Record<string, string> = {};
+  for (const prefix of ['CLIENT', 'ADMIN']) {
+    out[`${prefix}_PLATFORM_DATABASE_URL`] = as(platformUrl);
+    for (const [id, url] of Object.entries(tenantUrls)) {
+      out[
+        id === 'main'
+          ? `${prefix}_TENANT_DATABASE_URL`
+          : `${prefix}_TENANT_DATABASE_URL_${id.toUpperCase()}`
+      ] = as(url);
+    }
+  }
+  return out;
 }

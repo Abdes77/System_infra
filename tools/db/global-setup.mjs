@@ -1,4 +1,4 @@
-// Vitest global setup: database check, then migrations of the test target.
+// Vitest global setup: database check, then migrations of the test target (`split` under pnpm test:split).
 import { spawnSync } from 'node:child_process';
 import { root } from './lib.mjs';
 
@@ -9,5 +9,6 @@ function run(cmd, args) {
 
 export default function setup() {
   run('node', ['tools/db/ensure.mjs']);
-  run('pnpm', ['db:migrate', '--target', 'test']);
+  const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
+  run('pnpm', ['db:migrate', '--target', target]);
 }

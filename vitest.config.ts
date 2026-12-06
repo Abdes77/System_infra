@@ -14,7 +14,9 @@ const skipPending = process.env.ERP_CONTRACT === '1' ? [] : pending.flatMap((p) 
 const exclude = [...configDefaults.exclude, ...skipPending];
 
 // Connection URLs and the rest of the local test environment.
-const env = parseEnv(readFileSync('.env.test', 'utf8'));
+// `pnpm test:split` (ERP_TEST_ENV=split) uses three databases: .env.test.split.
+const split = process.env.ERP_TEST_ENV === 'split';
+const env = parseEnv(readFileSync(split ? '.env.test.split' : '.env.test', 'utf8'));
 const globalSetup = ['tools/db/global-setup.mjs'];
 
 export default defineConfig({
