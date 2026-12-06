@@ -2,5 +2,9 @@
   "packages/server/test/contract/auth-routes.test.ts",
   "packages/server/test/contract/auth-hooks.test.ts",
   "packages/server/test/contract/session-tenant.test.ts",
-  "packages/server/test/contract/session-handoff.test.ts"
+  "packages/server/test/contract/session-handoff.test.ts",
+  "packages/records/test/contract/expr-browser.test.ts",
+  "packages/records/test/contract/expr-sql.test.ts",
+  "packages/records/test/contract/field-types.test.ts",
+  "packages/records/test/contract/storage-layout.test.ts"
 ]
