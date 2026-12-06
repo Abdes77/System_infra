@@ -19,16 +19,12 @@
       "S020",
       "S028"
     ],
-    "threat_model": [
-      "S088"
-    ],
+    "threat_model": [],
     "reviews": [
       "S008",
       "S010",
       "S022",
-      "S023",
-      "S069",
-      "S070"
+      "S023"
     ]
   },
   "requirements": {
@@ -2701,7 +2697,7 @@
         "packages/blocks/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -2737,7 +2733,7 @@
         "packages/blocks/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -3352,7 +3348,7 @@
       "title": "Threat model",
       "milestone": "M10",
       "kind": "harden",
-      "model": "fable",
+      "model": "opus",
       "effort": "high",
       "why": "Finding what is missing across the whole system is judgment that no command can check and that every fix after it depends on; the step is short, reads one inventory and two contracts, writes a document and a findings file and no code, and cheaper steps do the fixes.",
       "depends_on": [
