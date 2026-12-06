@@ -11,14 +11,15 @@ const DOMAIN = `insert into platform.tenant_domains (hostname, tenant_id, kind, 
   on conflict (hostname) do update set tenant_id = excluded.tenant_id, status = excluded.status`;
 
 // [case, hostname, preview parameter, APP_ENV, the tenant expected]. In a hostname and in the
-// preview parameter `one` and `two` stand for the subdomains of the two tenants, `{domain}`
-// for APP_DOMAIN; `shop` is an active and `soon` a pending custom domain of tenant one.
+// preview parameter `{one}` and `{two}` stand for the subdomains of the two tenants (`{ONE}`
+// upper case), `{domain}` for APP_DOMAIN; `shop` is an active and `soon` a pending custom
+// domain of tenant one.
 const CASES: [string, string, string, string, 'one' | 'two' | null][] = [
-  ['its subdomain host', 'one.{domain}', '', 'test', 'one'],
-  ['upper case and a port', 'ONE.{domain}:8443', '', 'test', 'one'],
-  ['an active custom domain', 'shop-one.example.test', '', 'production', 'one'],
-  ['a pending custom domain', 'soon-one.example.test', '', 'test', null],
-  ['an unknown host', 'nobody-one.{domain}', '', 'test', null],
+  ['its subdomain host', '{one}.{domain}', '', 'test', 'one'],
+  ['upper case and a port', '{ONE}.{domain}:8443', '', 'test', 'one'],
+  ['an active custom domain', 'shop-{one}.example.test', '', 'production', 'one'],
+  ['a pending custom domain', 'soon-{one}.example.test', '', 'test', null],
+  ['an unknown host', 'nobody-{one}.{domain}', '', 'test', null],
   ...RESERVED_SUBDOMAINS.map((name): (typeof CASES)[number] => [
     `${name}: reserved`,
     `${name}.{domain}`,
@@ -26,31 +27,33 @@ const CASES: [string, string, string, string, 'one' | 'two' | null][] = [
     'test',
     null,
   ]),
-  ['the preview parameter in preview', 'branch-7.preview.example', 'two', 'preview', 'two'],
-  ['the preview parameter over a tenant host', 'one.{domain}', 'two', 'development', 'two'],
-  ['an unknown preview tenant', 'one.{domain}', 'nobody-two', 'preview', null],
-  ['a reserved preview tenant', 'one.{domain}', 'www', 'preview', null],
-  ['the preview parameter in production: ignored', 'one.{domain}', 'two', 'production', 'one'],
-  ['the same on an unknown host', 'branch-7.preview.example', 'two', 'production', null],
-  ['the preview parameter with APP_ENV unset: ignored', 'one.{domain}', 'two', '', 'one'],
+  ['the preview parameter in preview', 'branch-7.preview.example', '{two}', 'preview', 'two'],
+  ['the preview parameter over a tenant host', '{one}.{domain}', '{two}', 'development', 'two'],
+  ['an unknown preview tenant', '{one}.{domain}', 'nobody-{two}', 'preview', null],
+  ['a reserved preview tenant', '{one}.{domain}', 'www', 'preview', null],
+  ['the preview parameter in production: ignored', '{one}.{domain}', '{two}', 'production', 'one'],
+  ['the same on an unknown host', 'branch-7.preview.example', '{two}', 'production', null],
+  ['the preview parameter with APP_ENV unset: ignored', '{one}.{domain}', '{two}', '', 'one'],
 ];
 
 describe('resolveTenant', () => {
   const tenants: Record<string, TestTenant> = {};
   const added: string[] = [];
+  // Placeholders only: a subdomain that happens to contain `one` or `two` stays intact.
   const fill = (text: string): string =>
     text
-      .replace(/one/i, (m) => (m === 'ONE' ? one().subdomain.toUpperCase() : one().subdomain))
-      .replace('two', tenants.two?.subdomain ?? '')
-      .replace('{domain}', one().host.slice(one().subdomain.length + 1));
+      .replaceAll('{one}', one().subdomain)
+      .replaceAll('{ONE}', one().subdomain.toUpperCase())
+      .replaceAll('{two}', tenants.two?.subdomain ?? '')
+      .replaceAll('{domain}', one().host.slice(one().subdomain.length + 1));
   const one = () => tenants.one as TestTenant;
   beforeAll(async () => {
     tenants.one = await createTestTenant();
     tenants.two = await createTestTenant();
     // Rows that must not help: a pending domain, and a domain row for every reserved name.
     const rows = [
-      ['shop-one.example.test', 'active'],
-      ['soon-one.example.test', 'pending'],
+      ['shop-{one}.example.test', 'active'],
+      ['soon-{one}.example.test', 'pending'],
     ];
     rows.push(...RESERVED_SUBDOMAINS.map((name) => [`${name}.{domain}`, 'active']));
     await withConn('migrator', 'platform', async (c) => {
