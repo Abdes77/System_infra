@@ -1,0 +1,59 @@
+// Server-side types of docs/contracts/configuration.md §7. Only files under `src/server` may
+// import `@erp/db`, so the tenant store's types are not in `../contract.ts`.
+import type { ConfigDoc, ConfigIssue, DraftOp, Pin, VersionSource } from '../contract.ts';
+
+/** A row of `tenant.config_versions` without its document. */
+export interface VersionInfo {
+  version: number;
+  source: VersionSource;
+  note: string | null;
+  pins: Pin[];
+  /** `actor.userId` of the write; null for a staff or system write. */
+  createdBy: string | null;
+  /** ISO, UTC, ending in `Z`. */
+  createdAt: string;
+}
+export interface PublishedConfig extends VersionInfo {
+  doc: ConfigDoc;
+}
+/** The working draft; with `open: false` it shows the published version unchanged. */
+export interface DraftView {
+  open: boolean;
+  /** The version the draft is based on. */
+  baseVersion: number;
+  /** The pins of that version. */
+  pins: Pin[];
+  doc: ConfigDoc;
+  /** `draft_rev`: what the next write must name as `expectedRev`. */
+  rev: number;
+  updatedBy: string | null;
+  updatedAt: string | null;
+  /** The stack issues of `doc` on `pins` and its change issues against the published stack. */
+  issues: ConfigIssue[];
+}
+export interface ApplyDraftOpsInput {
+  expectedRev: number;
+  ops: readonly DraftOp[];
+}
+export interface DiscardDraftInput {
+  expectedRev: number;
+}
+export interface PublishInput {
+  /** The version the caller saw the draft based on. */
+  baseVersion: number;
+  expectedRev: number;
+  note?: string;
+}
+export interface RollbackInput {
+  toVersion: number;
+  note?: string;
+}
+/** Writes a version with given pins: the first one of a tenant, or a template upgrade. */
+export interface CommitVersionInput {
+  source: 'provision' | 'upgrade';
+  /** The published version the caller saw; null exactly with `provision`. */
+  expectedVersion: number | null;
+  pins: readonly Pin[];
+  doc: unknown;
+  note?: string;
+}

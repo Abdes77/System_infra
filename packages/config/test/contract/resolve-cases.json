@@ -1,0 +1,1943 @@
+{
+  "about": [
+    "Frozen. The cases of docs/contracts/configuration.md §3 and §5 (R38), run by resolve.test.ts through resolveConfig.",
+    "A case is { name, clause, layers, doc, features, roles, user, expected }: `layers` names entries of `layers` below, lowest first; `doc` names the tenant document in `docs`; `roles` are the role ids assigned to the user and `user` is the user id, or null for nobody; `clause` cites the clauses and requirements the case pins.",
+    "Each member of `expected` is compared, the others are not looked at. `types`: one string per record type of the result, in order, `<key>: <field keys in order>`, a read-only field followed by `!`. `nav`: the navigation tree, sibling keys in order, the children of an item in brackets. `pages` and `roles`: the keys in order. `held`: heldRoleIds. `grants`: the grants. `pick`: path to value, a path segment naming a member or the element of an array with that `key`; null stands for a member that is absent. `full`: the whole result. `error`: the one issue of the ConfigFormatError the call throws.",
+    "The template `crm1` has the roles admin (everything), sales (own deals), viewer (the deal amount hidden) and auditor (the amount hidden and an update rule that names it). The documents `acme`, `ordered`, `nested` and `orphans` are sound tenant documents on it; `broken` has issues of §4.2 and must still resolve."
+  ],
+  "layers": {
+    "crm1": {
+      "templateId": "0190e000-0000-7000-8000-000000007001",
+      "version": 1,
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000101",
+            "kind": "record_type",
+            "key": "company",
+            "rev": 1,
+            "body": {
+              "name": { "en": "Company" },
+              "pluralName": { "en": "Companies" },
+              "storage": "json",
+              "labelFieldId": "0190e000-0000-7000-8000-000000000206"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000102",
+            "kind": "record_type",
+            "key": "deal",
+            "rev": 1,
+            "body": {
+              "name": { "en": "Deal" },
+              "pluralName": { "en": "Deals" },
+              "storage": "json",
+              "labelFieldId": "0190e000-0000-7000-8000-000000000202"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000201",
+            "kind": "field",
+            "key": "notes",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000102",
+              "type": "longText",
+              "name": { "en": "Notes" },
+              "order": 50
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000202",
+            "kind": "field",
+            "key": "name",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": { "en": "Name" },
+              "order": 10,
+              "required": true
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000203",
+            "kind": "field",
+            "key": "amount",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000102",
+              "type": "money",
+              "name": { "en": "Amount" },
+              "order": 20
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000204",
+            "kind": "field",
+            "key": "company",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000102",
+              "type": "reference",
+              "name": { "en": "Company" },
+              "order": 30,
+              "targetTypeId": "0190e000-0000-7000-8000-000000000101"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000205",
+            "kind": "field",
+            "key": "stage",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000102",
+              "type": "choice",
+              "name": { "en": "Stage" },
+              "order": 30,
+              "options": [
+                { "id": "lead", "label": { "en": "Lead" } },
+                { "id": "won", "label": { "en": "Won" } }
+              ]
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000206",
+            "kind": "field",
+            "key": "name",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000101",
+              "type": "text",
+              "name": { "en": "Name" },
+              "order": 10,
+              "required": true
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000301",
+            "kind": "nav_item",
+            "key": "home",
+            "rev": 1,
+            "body": {
+              "label": { "en": "Home" },
+              "order": 10,
+              "icon": "home",
+              "pageId": "0190e000-0000-7000-8000-000000000401"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000302",
+            "kind": "nav_item",
+            "key": "sales",
+            "rev": 1,
+            "body": { "label": { "en": "Sales" }, "order": 20 }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000303",
+            "kind": "nav_item",
+            "key": "deals",
+            "rev": 1,
+            "body": {
+              "label": { "en": "Deals" },
+              "order": 10,
+              "parentId": "0190e000-0000-7000-8000-000000000302",
+              "pageId": "0190e000-0000-7000-8000-000000000402"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000304",
+            "kind": "nav_item",
+            "key": "pipeline",
+            "rev": 1,
+            "body": {
+              "label": { "en": "Pipeline" },
+              "order": 5,
+              "parentId": "0190e000-0000-7000-8000-000000000302",
+              "pageId": "0190e000-0000-7000-8000-000000000402",
+              "roles": [
+                "0190e000-0000-7000-8000-000000000502",
+                "0190e000-0000-7000-8000-000000000501"
+              ]
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000305",
+            "kind": "nav_item",
+            "key": "admin",
+            "rev": 1,
+            "body": { "label": { "en": "Admin" }, "order": 30 }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000306",
+            "kind": "nav_item",
+            "key": "settings",
+            "rev": 1,
+            "body": {
+              "label": { "en": "Settings" },
+              "order": 10,
+              "parentId": "0190e000-0000-7000-8000-000000000305",
+              "pageId": "0190e000-0000-7000-8000-000000000404"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000307",
+            "kind": "nav_item",
+            "key": "insights",
+            "rev": 1,
+            "body": { "label": { "en": "Insights" }, "order": 40 }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000308",
+            "kind": "nav_item",
+            "key": "reports",
+            "rev": 1,
+            "body": {
+              "label": { "en": "Reports" },
+              "order": 10,
+              "parentId": "0190e000-0000-7000-8000-000000000307",
+              "pageId": "0190e000-0000-7000-8000-000000000405"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000309",
+            "kind": "nav_item",
+            "key": "help",
+            "rev": 1,
+            "body": {
+              "label": { "en": "Help" },
+              "order": 20,
+              "pageId": "0190e000-0000-7000-8000-000000000401"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000401",
+            "kind": "page",
+            "key": "home",
+            "rev": 1,
+            "body": {
+              "title": { "en": "Home" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000604",
+                "type": "text",
+                "v": 1,
+                "settings": { "text": { "en": "Welcome" } }
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "body": {
+              "title": { "en": "Deals" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000605",
+                "type": "list",
+                "v": 1,
+                "settings": {
+                  "typeId": "0190e000-0000-7000-8000-000000000102",
+                  "columns": [
+                    "0190e000-0000-7000-8000-000000000202",
+                    "0190e000-0000-7000-8000-000000000203",
+                    "0190e000-0000-7000-8000-000000000205"
+                  ]
+                },
+                "on": {
+                  "rowClick": {
+                    "do": "openDrawer",
+                    "pageId": "0190e000-0000-7000-8000-000000000403",
+                    "params": { "id": { "field": "id" } }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000403",
+            "kind": "page",
+            "key": "deal_detail",
+            "rev": 1,
+            "body": {
+              "title": { "en": "Deal" },
+              "params": [{ "name": "id", "type": "id", "required": true }],
+              "vars": [{ "name": "tab", "type": "text", "initial": "main" }],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000601",
+                "type": "container",
+                "v": 1,
+                "settings": { "layout": "stack" },
+                "children": [
+                  {
+                    "id": "0190e000-0000-7000-8000-000000000602",
+                    "type": "record_detail",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190e000-0000-7000-8000-000000000102",
+                      "fields": [
+                        "0190e000-0000-7000-8000-000000000202",
+                        "0190e000-0000-7000-8000-000000000203"
+                      ]
+                    }
+                  },
+                  {
+                    "id": "0190e000-0000-7000-8000-000000000603",
+                    "type": "button",
+                    "v": 1,
+                    "settings": { "label": { "en": "History" } },
+                    "on": {
+                      "click": {
+                        "do": "setVariable",
+                        "name": "tab",
+                        "value": { "value": "history" }
+                      }
+                    },
+                    "visibleWhen": {
+                      "v": 1,
+                      "root": {
+                        "op": "eq",
+                        "left": { "var": "vars.tab" },
+                        "right": { "value": "main" }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000404",
+            "kind": "page",
+            "key": "settings",
+            "rev": 1,
+            "body": {
+              "title": { "en": "Settings" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000606",
+                "type": "text",
+                "v": 1,
+                "settings": {}
+              },
+              "roles": ["0190e000-0000-7000-8000-000000000501"]
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000405",
+            "kind": "page",
+            "key": "reports",
+            "rev": 1,
+            "body": {
+              "title": { "en": "Reports" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000607",
+                "type": "chart",
+                "v": 1,
+                "settings": {}
+              },
+              "feature": "reports"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000501",
+            "kind": "role",
+            "key": "admin",
+            "rev": 1,
+            "body": {
+              "name": { "en": "Admin" },
+              "grants": { "customize": true, "manageMembers": true },
+              "rules": {
+                "0190e000-0000-7000-8000-000000000101": {
+                  "read": { "allow": true },
+                  "create": { "allow": true },
+                  "update": { "allow": true },
+                  "delete": { "allow": true }
+                },
+                "0190e000-0000-7000-8000-000000000102": {
+                  "read": { "allow": true },
+                  "create": { "allow": true },
+                  "update": { "allow": true },
+                  "delete": { "allow": true }
+                }
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000502",
+            "kind": "role",
+            "key": "sales",
+            "rev": 1,
+            "body": {
+              "name": { "en": "Sales" },
+              "grants": {},
+              "rules": {
+                "0190e000-0000-7000-8000-000000000101": {
+                  "read": { "allow": true },
+                  "create": { "allow": true }
+                },
+                "0190e000-0000-7000-8000-000000000102": {
+                  "read": { "allow": true },
+                  "create": { "allow": true },
+                  "update": {
+                    "allow": true,
+                    "when": {
+                      "v": 1,
+                      "root": {
+                        "op": "eq",
+                        "left": { "field": "ownerId" },
+                        "right": { "var": "user.id" }
+                      }
+                    }
+                  },
+                  "delete": {
+                    "allow": true,
+                    "when": {
+                      "v": 1,
+                      "root": {
+                        "op": "eq",
+                        "left": { "field": "ownerId" },
+                        "right": { "var": "user.id" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000503",
+            "kind": "role",
+            "key": "viewer",
+            "rev": 1,
+            "body": {
+              "name": { "en": "Viewer" },
+              "grants": {},
+              "rules": {
+                "0190e000-0000-7000-8000-000000000101": { "read": { "allow": true } },
+                "0190e000-0000-7000-8000-000000000102": {
+                  "read": { "allow": true },
+                  "fields": { "0190e000-0000-7000-8000-000000000203": "hidden" }
+                }
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000504",
+            "kind": "role",
+            "key": "auditor",
+            "rev": 1,
+            "body": {
+              "name": { "en": "Auditor" },
+              "grants": {},
+              "rules": {
+                "0190e000-0000-7000-8000-000000000101": { "read": { "allow": false } },
+                "0190e000-0000-7000-8000-000000000102": {
+                  "read": { "allow": true },
+                  "update": {
+                    "allow": true,
+                    "when": {
+                      "v": 1,
+                      "root": {
+                        "op": "gte",
+                        "left": { "field": "0190e000-0000-7000-8000-000000000203" },
+                        "right": { "value": { "amount": 100000, "currency": "EUR" } }
+                      }
+                    }
+                  },
+                  "fields": { "0190e000-0000-7000-8000-000000000203": "hidden" }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "addon1": {
+      "templateId": "0190e000-0000-7000-8000-000000007002",
+      "version": 3,
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000103",
+            "kind": "record_type",
+            "key": "ticket",
+            "rev": 1,
+            "body": {
+              "name": { "en": "Ticket" },
+              "pluralName": { "en": "Tickets" },
+              "storage": "json"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000207",
+            "kind": "field",
+            "key": "title",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000103",
+              "type": "text",
+              "name": { "en": "Title" },
+              "order": 10
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000309",
+            "kind": "nav_item",
+            "key": "help",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007001", "rev": 1 },
+            "removed": true
+          },
+          {
+            "id": "0190e000-0000-7000-8000-00000000030a",
+            "kind": "nav_item",
+            "key": "tickets",
+            "rev": 1,
+            "body": {
+              "label": { "en": "Tickets" },
+              "order": 7,
+              "parentId": "0190e000-0000-7000-8000-000000000302",
+              "pageId": "0190e000-0000-7000-8000-000000000406"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000401",
+            "kind": "page",
+            "key": "home",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007001", "rev": 1 },
+            "body": {
+              "title": { "en": "Start" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-00000000060c",
+                "type": "text",
+                "v": 1,
+                "settings": { "text": { "en": "Start here" } }
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000406",
+            "kind": "page",
+            "key": "tickets",
+            "rev": 1,
+            "body": {
+              "title": { "en": "Tickets" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-00000000060b",
+                "type": "list",
+                "v": 1,
+                "settings": { "typeId": "0190e000-0000-7000-8000-000000000103" }
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000505",
+            "kind": "role",
+            "key": "support",
+            "rev": 1,
+            "body": {
+              "name": { "en": "Support" },
+              "grants": {},
+              "rules": {
+                "0190e000-0000-7000-8000-000000000103": {
+                  "read": { "allow": true },
+                  "create": { "allow": true },
+                  "update": { "allow": true },
+                  "delete": { "allow": true }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "mini1": {
+      "templateId": "0190e000-0000-7000-8000-000000007003",
+      "version": 1,
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000110",
+            "kind": "record_type",
+            "key": "task",
+            "rev": 1,
+            "body": {
+              "name": { "en": "Task", "de": "Aufgabe" },
+              "pluralName": { "en": "Tasks" },
+              "storage": "json",
+              "labelFieldId": "0190e000-0000-7000-8000-000000000210"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000210",
+            "kind": "field",
+            "key": "title",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000110",
+              "type": "text",
+              "name": { "en": "Title" },
+              "order": 1,
+              "required": true
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000211",
+            "kind": "field",
+            "key": "done",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000110",
+              "type": "boolean",
+              "name": { "en": "Done" },
+              "order": 2
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000212",
+            "kind": "field",
+            "key": "secret",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000110",
+              "type": "text",
+              "name": { "en": "Secret" },
+              "order": 3
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000310",
+            "kind": "nav_item",
+            "key": "tasks",
+            "rev": 1,
+            "body": {
+              "label": { "en": "Tasks" },
+              "order": 1,
+              "icon": "check",
+              "pageId": "0190e000-0000-7000-8000-000000000410"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000410",
+            "kind": "page",
+            "key": "tasks",
+            "rev": 1,
+            "body": {
+              "title": { "en": "Tasks", "de": "Aufgaben" },
+              "params": [{ "name": "status", "type": "text" }],
+              "vars": [
+                { "name": "tab", "type": "text", "initial": "open" },
+                { "name": "count", "type": "number" }
+              ],
+              "root": {
+                "id": "0190e000-0000-7000-8000-0000000006f1",
+                "type": "container",
+                "v": 2,
+                "settings": {
+                  "layout": "tabs",
+                  "tabs": [{ "label": { "en": "Open" }, "value": "open" }],
+                  "nothing": null,
+                  "nested": { "deep": [1, "two", false] }
+                },
+                "slots": {
+                  "main": [
+                    {
+                      "id": "0190e000-0000-7000-8000-0000000006f2",
+                      "type": "list",
+                      "v": 1,
+                      "settings": {
+                        "typeId": "0190e000-0000-7000-8000-000000000110",
+                        "columns": [
+                          "0190e000-0000-7000-8000-000000000210",
+                          "0190e000-0000-7000-8000-000000000212"
+                        ]
+                      },
+                      "on": {
+                        "rowClick": {
+                          "do": "openDrawer",
+                          "pageId": "0190e000-0000-7000-8000-000000000410",
+                          "params": {
+                            "status": { "field": "0190e000-0000-7000-8000-000000000210" }
+                          }
+                        }
+                      },
+                      "visibleWhen": {
+                        "v": 1,
+                        "root": {
+                          "op": "eq",
+                          "left": { "var": "vars.tab" },
+                          "right": { "value": "open" }
+                        }
+                      }
+                    },
+                    {
+                      "id": "0190e000-0000-7000-8000-0000000006f3",
+                      "type": "button",
+                      "v": 1,
+                      "settings": { "label": { "en": "Add" } },
+                      "on": {
+                        "click": {
+                          "do": "createRecord",
+                          "typeId": "0190e000-0000-7000-8000-000000000110",
+                          "values": { "0190e000-0000-7000-8000-000000000210": { "value": "New" } }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000510",
+            "kind": "role",
+            "key": "member",
+            "rev": 1,
+            "body": {
+              "name": { "en": "Member" },
+              "grants": { "manageMembers": true },
+              "rules": {
+                "0190e000-0000-7000-8000-000000000110": {
+                  "read": { "allow": true },
+                  "create": { "allow": true },
+                  "update": {
+                    "allow": true,
+                    "when": {
+                      "v": 1,
+                      "root": {
+                        "op": "eq",
+                        "left": { "field": "ownerId" },
+                        "right": { "var": "user.id" }
+                      }
+                    }
+                  },
+                  "fields": {
+                    "0190e000-0000-7000-8000-000000000211": "readonly",
+                    "0190e000-0000-7000-8000-000000000212": "hidden"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "badkey": {
+      "templateId": "0190e000-0000-7000-8000-000000007001",
+      "version": 1,
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000f01",
+            "kind": "page",
+            "key": "Bad Key",
+            "rev": 1,
+            "body": {
+              "title": { "en": "Bad" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-00000000060f",
+                "type": "text",
+                "v": 1,
+                "settings": {}
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "docs": {
+    "empty": { "schemaVersion": 1, "objects": [] },
+    "acme": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000201",
+          "kind": "field",
+          "key": "notes",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007001", "rev": 1 },
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "longText",
+            "name": { "en": "Remarks" },
+            "order": 5
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000202",
+          "kind": "field",
+          "key": "name",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007001", "rev": 1 },
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "text",
+            "name": { "en": "Title" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000301",
+          "kind": "nav_item",
+          "key": "home",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007001", "rev": 1 },
+          "removed": true
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000402",
+          "kind": "page",
+          "key": "deal_list",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007001", "rev": 1 },
+          "body": {
+            "title": { "en": "Our deals" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000608",
+              "type": "list",
+              "v": 1,
+              "settings": {
+                "typeId": "0190e000-0000-7000-8000-000000000102",
+                "columns": [
+                  "0190e000-0000-7000-8000-000000000202",
+                  "0190e000-0000-7000-8000-000000000a01"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000a01",
+          "kind": "field",
+          "key": "x_priority",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "choice",
+            "name": { "en": "X_priority" },
+            "order": 25,
+            "options": [
+              { "id": "low", "label": { "en": "Low" } },
+              { "id": "high", "label": { "en": "High" } }
+            ]
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000a02",
+          "kind": "page",
+          "key": "x_board",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Board" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000609",
+              "type": "board",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+            },
+            "roles": ["0190e000-0000-7000-8000-000000000a05"]
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000a03",
+          "kind": "nav_item",
+          "key": "x_board",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_board" },
+            "order": 15,
+            "parentId": "0190e000-0000-7000-8000-000000000302",
+            "pageId": "0190e000-0000-7000-8000-000000000a02"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000a04",
+          "kind": "nav_item",
+          "key": "x_more",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_more" },
+            "order": 10,
+            "parentId": "0190e000-0000-7000-8000-000000000303",
+            "pageId": "0190e000-0000-7000-8000-000000000401"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000a05",
+          "kind": "role",
+          "key": "x_intern",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Intern" },
+            "grants": {},
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "update": { "allow": true },
+                "fields": {
+                  "0190e000-0000-7000-8000-000000000202": "hidden",
+                  "0190e000-0000-7000-8000-000000000205": "readonly"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "acme2": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000406",
+          "kind": "page",
+          "key": "tickets",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007002", "rev": 1 },
+          "body": {
+            "title": { "en": "Our tickets" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-00000000060d",
+              "type": "list",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000103" }
+            }
+          }
+        }
+      ]
+    },
+    "orphans": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000b01",
+          "kind": "page",
+          "key": "legacy",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007001", "rev": 2 },
+          "body": {
+            "title": { "en": "Legacy" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-00000000060a",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000b02",
+          "kind": "nav_item",
+          "key": "old",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007001", "rev": 1 },
+          "removed": true
+        }
+      ]
+    },
+    "ordered": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000d01",
+          "kind": "field",
+          "key": "x_b",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000101",
+            "type": "text",
+            "name": { "en": "X_b" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000d02",
+          "kind": "field",
+          "key": "x_z",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000101",
+            "type": "text",
+            "name": { "en": "X_z" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000d03",
+          "kind": "nav_item",
+          "key": "x_tie",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_tie" },
+            "order": 20,
+            "pageId": "0190e000-0000-7000-8000-000000000401"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000d04",
+          "kind": "nav_item",
+          "key": "x_neg",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_neg" },
+            "order": -1,
+            "pageId": "0190e000-0000-7000-8000-000000000401"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000d05",
+          "kind": "nav_item",
+          "key": "x_mid",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_mid" },
+            "order": 10.5,
+            "pageId": "0190e000-0000-7000-8000-000000000401"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000d06",
+          "kind": "record_type",
+          "key": "x_asset",
+          "rev": 1,
+          "body": { "name": { "en": "Asset" }, "pluralName": { "en": "Assets" }, "storage": "json" }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000d07",
+          "kind": "field",
+          "key": "x_label",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000d06",
+            "type": "text",
+            "name": { "en": "X_label" },
+            "order": 1
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000d08",
+          "kind": "role",
+          "key": "x_all",
+          "rev": 1,
+          "body": {
+            "name": { "en": "All assets" },
+            "grants": {},
+            "rules": {
+              "0190e000-0000-7000-8000-000000000d06": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "nested": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000e01",
+          "kind": "nav_item",
+          "key": "x_outer",
+          "rev": 1,
+          "body": { "label": { "en": "X_outer" }, "order": 50 }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000e02",
+          "kind": "nav_item",
+          "key": "x_inner",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_inner" },
+            "order": 1,
+            "parentId": "0190e000-0000-7000-8000-000000000e01"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000e03",
+          "kind": "nav_item",
+          "key": "x_leaf",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_leaf" },
+            "order": 1,
+            "parentId": "0190e000-0000-7000-8000-000000000e02",
+            "pageId": "0190e000-0000-7000-8000-000000000401",
+            "roles": ["0190e000-0000-7000-8000-000000000501"]
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000e04",
+          "kind": "nav_item",
+          "key": "x_parent",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_parent" },
+            "order": 60,
+            "pageId": "0190e000-0000-7000-8000-000000000404"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000e05",
+          "kind": "nav_item",
+          "key": "x_child",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_child" },
+            "order": 1,
+            "parentId": "0190e000-0000-7000-8000-000000000e04",
+            "pageId": "0190e000-0000-7000-8000-000000000401"
+          }
+        }
+      ]
+    },
+    "broken": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000102",
+          "kind": "record_type",
+          "key": "deal",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007001", "rev": 1 },
+          "body": {
+            "name": { "en": "Deal" },
+            "pluralName": { "en": "Deals" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000cf5"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000c01",
+          "kind": "field",
+          "key": "x_lost",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000cf1",
+            "type": "text",
+            "name": { "en": "X_lost" },
+            "order": 1
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000c02",
+          "kind": "nav_item",
+          "key": "x_dangling",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_dangling" },
+            "order": 1,
+            "parentId": "0190e000-0000-7000-8000-000000000cf2",
+            "pageId": "0190e000-0000-7000-8000-000000000401"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000c03",
+          "kind": "nav_item",
+          "key": "x_loop_a",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_loop_a" },
+            "order": 1,
+            "parentId": "0190e000-0000-7000-8000-000000000c04",
+            "pageId": "0190e000-0000-7000-8000-000000000401"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000c04",
+          "kind": "nav_item",
+          "key": "x_loop_b",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_loop_b" },
+            "order": 2,
+            "parentId": "0190e000-0000-7000-8000-000000000c03",
+            "pageId": "0190e000-0000-7000-8000-000000000401"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000c05",
+          "kind": "nav_item",
+          "key": "x_nopage",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_nopage" },
+            "order": 1,
+            "pageId": "0190e000-0000-7000-8000-000000000cf3"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000c06",
+          "kind": "page",
+          "key": "x_p",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Nobody" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-00000000060e",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            },
+            "roles": ["0190e000-0000-7000-8000-000000000cf4"]
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000c07",
+          "kind": "role",
+          "key": "x_r",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Lost" },
+            "grants": {},
+            "rules": { "0190e000-0000-7000-8000-000000000cf6": { "read": { "allow": true } } }
+          }
+        }
+      ]
+    },
+    "future": { "schemaVersion": 2, "objects": [] },
+    "unversioned": { "objects": [] }
+  },
+  "cases": [
+    {
+      "name": "a template on its own, for a role that may do everything",
+      "clause": "§3.2 §5.3 R38",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "types": ["company: name", "deal: name amount company stage notes"],
+        "nav": "home sales[pipeline deals] help admin[settings]",
+        "pages": "deal_detail deal_list home settings",
+        "roles": "admin auditor sales viewer",
+        "held": ["0190e000-0000-7000-8000-000000000501"],
+        "grants": { "customize": true, "manageMembers": true }
+      }
+    },
+    {
+      "name": "a field the tenant added is its own object and shows in the template's record type",
+      "clause": "§3.3 §5.8 R38",
+      "layers": ["crm1"],
+      "doc": "acme",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "types": ["company: name", "deal: notes name amount x_priority company stage"],
+        "pick": {
+          "recordTypes.deal.fields.x_priority.typeId": "0190e000-0000-7000-8000-000000000102"
+        }
+      }
+    },
+    {
+      "name": "an override replaces the object of the template whole",
+      "clause": "§3.2 §3.3 R38",
+      "layers": ["crm1"],
+      "doc": "acme",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "pick": {
+          "pages.deal_list.title": { "en": "Our deals" },
+          "pages.deal_list.root": {
+            "id": "0190e000-0000-7000-8000-000000000608",
+            "type": "list",
+            "v": 1,
+            "settings": {
+              "typeId": "0190e000-0000-7000-8000-000000000102",
+              "columns": [
+                "0190e000-0000-7000-8000-000000000202",
+                "0190e000-0000-7000-8000-000000000a01"
+              ]
+            }
+          },
+          "recordTypes.deal.fields.notes.name": { "en": "Remarks" },
+          "recordTypes.deal.fields.notes.order": 5,
+          "recordTypes.deal.fields.name.name": { "en": "Title" },
+          "recordTypes.deal.fields.name.required": null
+        }
+      }
+    },
+    {
+      "name": "a tombstone hides the template's navigation item",
+      "clause": "§3.2 §3.3 R38",
+      "layers": ["crm1"],
+      "doc": "acme",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000502"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": { "nav": "sales[pipeline deals[x_more]] help" }
+    },
+    {
+      "name": "the tenant's own page, navigation items and role beside the template's",
+      "clause": "§3.3 §5.7 R12 R38",
+      "layers": ["crm1"],
+      "doc": "acme",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000a05", "0190e000-0000-7000-8000-000000000501"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "types": ["company: name", "deal: notes name amount x_priority company stage"],
+        "nav": "sales[pipeline deals[x_more] x_board] help admin[settings]",
+        "pages": "deal_detail deal_list home settings x_board",
+        "roles": "admin auditor sales viewer x_intern",
+        "held": ["0190e000-0000-7000-8000-000000000501", "0190e000-0000-7000-8000-000000000a05"]
+      }
+    },
+    {
+      "name": "an orphan override counts as an own object and an orphan tombstone hides nothing",
+      "clause": "§3.3",
+      "layers": ["crm1"],
+      "doc": "orphans",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "nav": "home sales[pipeline deals] help admin[settings]",
+        "pages": "deal_detail deal_list home legacy settings",
+        "pick": { "pages.legacy.title": { "en": "Legacy" } }
+      }
+    },
+    {
+      "name": "two layers: the upper one adds, overrides and hides, and the tenant overrides the upper one",
+      "clause": "§3.1 §3.2 R38",
+      "layers": ["crm1", "addon1"],
+      "doc": "acme2",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501", "0190e000-0000-7000-8000-000000000505"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "types": ["company: name", "deal: name amount company stage notes", "ticket: title"],
+        "nav": "home sales[pipeline tickets deals] admin[settings]",
+        "pages": "deal_detail deal_list home settings tickets",
+        "roles": "admin auditor sales support viewer",
+        "pick": {
+          "pages.home.title": { "en": "Start" },
+          "pages.tickets.title": { "en": "Our tickets" }
+        }
+      }
+    },
+    {
+      "name": "a page of a feature the tenant lacks is dropped, with its navigation item and the group left empty",
+      "clause": "§5.4 §5.7 R18",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": [],
+      "roles": ["0190e000-0000-7000-8000-000000000501"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "nav": "home sales[pipeline deals] help admin[settings]",
+        "pages": "deal_detail deal_list home settings"
+      }
+    },
+    {
+      "name": "with the feature, the page and its navigation are there",
+      "clause": "§5.4 R18",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": ["reports", "core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "nav": "home sales[pipeline deals] help admin[settings] insights[reports]",
+        "pages": "deal_detail deal_list home reports settings"
+      }
+    },
+    {
+      "name": "a page limited to a role is dropped for another role, with its navigation item and the group left empty",
+      "clause": "§5.6 §5.7 R12",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000502"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "nav": "home sales[pipeline deals] help",
+        "pages": "deal_detail deal_list home",
+        "grants": { "customize": false, "manageMembers": false }
+      }
+    },
+    {
+      "name": "a navigation item limited to roles is dropped for another role",
+      "clause": "§5.7 R12",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000503"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": { "nav": "home sales[deals] help", "pages": "deal_detail deal_list home" }
+    },
+    {
+      "name": "no grant overrides a role limit: the customizer does not see a page of another role",
+      "clause": "§5.6 R12",
+      "layers": ["crm1"],
+      "doc": "acme",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "nav": "sales[pipeline deals[x_more]] help admin[settings]",
+        "pages": "deal_detail deal_list home settings",
+        "grants": { "customize": true, "manageMembers": true }
+      }
+    },
+    {
+      "name": "a page limited to the tenant's own role, for that role",
+      "clause": "§5.6 §5.7 R12",
+      "layers": ["crm1"],
+      "doc": "acme",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000a05"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "nav": "sales[deals[x_more] x_board] help",
+        "pages": "deal_detail deal_list home x_board"
+      }
+    },
+    {
+      "name": "a subpage: an item with a page under an item with a page",
+      "clause": "§2.4 §5.7 R12",
+      "layers": ["crm1"],
+      "doc": "acme",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000503"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "nav": "sales[deals[x_more]] help",
+        "pick": {
+          "navigation.sales.children.deals.children.x_more.pageId": "0190e000-0000-7000-8000-000000000401"
+        }
+      }
+    },
+    {
+      "name": "nested groups are kept while a leaf is left",
+      "clause": "§5.7 R12",
+      "layers": ["crm1"],
+      "doc": "nested",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "nav": "home sales[pipeline deals] help admin[settings] x_outer[x_inner[x_leaf]] x_parent[x_child]"
+      }
+    },
+    {
+      "name": "a group that holds only an empty group is dropped too, and a dropped item takes its children along",
+      "clause": "§5.7 R12",
+      "layers": ["crm1"],
+      "doc": "nested",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000502"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": { "nav": "home sales[pipeline deals] help" }
+    },
+    {
+      "name": "a field hidden from the user is absent",
+      "clause": "§5.8 R10",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000503"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "types": ["company: name", "deal: name company stage notes"],
+        "pick": { "recordTypes.deal.labelFieldId": "0190e000-0000-7000-8000-000000000202" }
+      }
+    },
+    {
+      "name": "a field that one reading role shows is visible",
+      "clause": "§5.5 §5.8 R10",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000503", "0190e000-0000-7000-8000-000000000502"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "types": ["company: name", "deal: name amount company stage notes"],
+        "nav": "home sales[pipeline deals] help",
+        "held": ["0190e000-0000-7000-8000-000000000502", "0190e000-0000-7000-8000-000000000503"],
+        "pick": {
+          "recordTypes.deal.access": {
+            "read": { "allow": true },
+            "create": { "allow": true },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "field": "ownerId" },
+                  "right": { "var": "user.id" }
+                }
+              }
+            },
+            "delete": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "field": "ownerId" },
+                  "right": { "var": "user.id" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "a read-only field is marked and a hidden label field is left out",
+      "clause": "§5.8 R10",
+      "layers": ["crm1"],
+      "doc": "acme",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000a05"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "types": ["deal: notes amount x_priority company stage!"],
+        "pick": {
+          "recordTypes.deal.labelFieldId": null,
+          "recordTypes.deal.access": {
+            "read": { "allow": true },
+            "create": { "allow": false },
+            "update": { "allow": true },
+            "delete": { "allow": false }
+          }
+        }
+      }
+    },
+    {
+      "name": "a record type on which no rule allows the user anything is dropped; a reference to it keeps its target",
+      "clause": "§5.8",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000504"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "types": ["deal: name company stage notes"],
+        "pick": {
+          "recordTypes.deal.fields.company.targetTypeId": "0190e000-0000-7000-8000-000000000101"
+        }
+      }
+    },
+    {
+      "name": "a condition that names a hidden field is opaque",
+      "clause": "§5.8 R10",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000504"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "pick": {
+          "recordTypes.deal.access": {
+            "read": { "allow": true },
+            "create": { "allow": false },
+            "update": { "allow": true, "opaque": true },
+            "delete": { "allow": false }
+          }
+        }
+      }
+    },
+    {
+      "name": "a condition is sent when the fields it names are visible to the user",
+      "clause": "§5.8",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000504", "0190e000-0000-7000-8000-000000000502"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "types": ["company: name", "deal: name amount company stage notes"],
+        "pick": {
+          "recordTypes.deal.access.update": {
+            "allow": true,
+            "when": {
+              "v": 1,
+              "root": {
+                "op": "or",
+                "args": [
+                  { "op": "eq", "left": { "field": "ownerId" }, "right": { "var": "user.id" } },
+                  {
+                    "op": "gte",
+                    "left": { "field": "0190e000-0000-7000-8000-000000000203" },
+                    "right": { "value": { "amount": 100000, "currency": "EUR" } }
+                  }
+                ]
+              }
+            }
+          },
+          "recordTypes.deal.access.delete": {
+            "allow": true,
+            "when": {
+              "v": 1,
+              "root": { "op": "eq", "left": { "field": "ownerId" }, "right": { "var": "user.id" } }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "without a role: no record type, and the pages and navigation that are limited to no role",
+      "clause": "§5.5 §5.8",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": [],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "types": [],
+        "nav": "home sales[deals] help",
+        "pages": "deal_detail deal_list home",
+        "roles": "admin auditor sales viewer",
+        "held": [],
+        "grants": { "customize": false, "manageMembers": false }
+      }
+    },
+    {
+      "name": "nobody signed in holds no role",
+      "clause": "§5.5",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501"],
+      "user": null,
+      "expected": {
+        "types": [],
+        "nav": "home sales[deals] help",
+        "pages": "deal_detail deal_list home",
+        "held": [],
+        "grants": { "customize": false, "manageMembers": false }
+      }
+    },
+    {
+      "name": "a role id that names no role is ignored and a repeated one counts once",
+      "clause": "§5.5",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": [
+        "0190e000-0000-7000-8000-000000000501",
+        "0190e000-0000-7000-8000-0000000005ff",
+        "0190e000-0000-7000-8000-000000000501"
+      ],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "types": ["company: name", "deal: name amount company stage notes"],
+        "nav": "home sales[pipeline deals] help admin[settings]",
+        "held": ["0190e000-0000-7000-8000-000000000501"],
+        "grants": { "customize": true, "manageMembers": true }
+      }
+    },
+    {
+      "name": "order: record types, pages and roles by key; fields and navigation by order, then id",
+      "clause": "§5.7 §5.8 §5.9",
+      "layers": ["crm1"],
+      "doc": "ordered",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501", "0190e000-0000-7000-8000-000000000d08"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "types": [
+          "company: name x_b x_z",
+          "deal: name amount company stage notes",
+          "x_asset: x_label"
+        ],
+        "nav": "x_neg home x_mid sales[pipeline deals] help x_tie admin[settings]",
+        "pages": "deal_detail deal_list home settings",
+        "roles": "admin auditor sales viewer x_all",
+        "held": ["0190e000-0000-7000-8000-000000000501", "0190e000-0000-7000-8000-000000000d08"]
+      }
+    },
+    {
+      "name": "a stack with issues still resolves: what points nowhere is dropped",
+      "clause": "§5.2 §5.7 §5.8",
+      "layers": ["crm1"],
+      "doc": "broken",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501", "0190e000-0000-7000-8000-000000000c07"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "types": ["company: name", "deal: name amount company stage notes"],
+        "nav": "home sales[pipeline deals] help admin[settings]",
+        "pages": "deal_detail deal_list home settings",
+        "roles": "admin auditor sales viewer x_r",
+        "held": ["0190e000-0000-7000-8000-000000000501", "0190e000-0000-7000-8000-000000000c07"],
+        "pick": { "recordTypes.deal.labelFieldId": null }
+      }
+    },
+    {
+      "name": "blocks, settings, events and conditions of a page are handed on exactly as stored",
+      "clause": "§2.6 §5.9 R40",
+      "layers": ["crm1"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000503"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "pick": {
+          "pages.deal_detail": {
+            "id": "0190e000-0000-7000-8000-000000000403",
+            "key": "deal_detail",
+            "title": { "en": "Deal" },
+            "params": [{ "name": "id", "type": "id", "required": true }],
+            "vars": [{ "name": "tab", "type": "text", "initial": "main" }],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000601",
+              "type": "container",
+              "v": 1,
+              "settings": { "layout": "stack" },
+              "children": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000602",
+                  "type": "record_detail",
+                  "v": 1,
+                  "settings": {
+                    "typeId": "0190e000-0000-7000-8000-000000000102",
+                    "fields": [
+                      "0190e000-0000-7000-8000-000000000202",
+                      "0190e000-0000-7000-8000-000000000203"
+                    ]
+                  }
+                },
+                {
+                  "id": "0190e000-0000-7000-8000-000000000603",
+                  "type": "button",
+                  "v": 1,
+                  "settings": { "label": { "en": "History" } },
+                  "on": {
+                    "click": { "do": "setVariable", "name": "tab", "value": { "value": "history" } }
+                  },
+                  "visibleWhen": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "var": "vars.tab" },
+                      "right": { "value": "main" }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "the whole result of one small stack",
+      "clause": "§5.8 §5.9 §5.10 R10 R38",
+      "layers": ["mini1"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000510"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "full": {
+          "recordTypes": [
+            {
+              "id": "0190e000-0000-7000-8000-000000000110",
+              "key": "task",
+              "name": { "en": "Task", "de": "Aufgabe" },
+              "pluralName": { "en": "Tasks" },
+              "storage": "json",
+              "labelFieldId": "0190e000-0000-7000-8000-000000000210",
+              "fields": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000210",
+                  "key": "title",
+                  "typeId": "0190e000-0000-7000-8000-000000000110",
+                  "type": "text",
+                  "name": { "en": "Title" },
+                  "order": 1,
+                  "required": true,
+                  "readonly": false
+                },
+                {
+                  "id": "0190e000-0000-7000-8000-000000000211",
+                  "key": "done",
+                  "typeId": "0190e000-0000-7000-8000-000000000110",
+                  "type": "boolean",
+                  "name": { "en": "Done" },
+                  "order": 2,
+                  "readonly": true
+                }
+              ],
+              "access": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": {
+                  "allow": true,
+                  "when": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "field": "ownerId" },
+                      "right": { "var": "user.id" }
+                    }
+                  }
+                },
+                "delete": { "allow": false }
+              }
+            }
+          ],
+          "navigation": [
+            {
+              "id": "0190e000-0000-7000-8000-000000000310",
+              "key": "tasks",
+              "label": { "en": "Tasks" },
+              "icon": "check",
+              "pageId": "0190e000-0000-7000-8000-000000000410",
+              "children": []
+            }
+          ],
+          "pages": [
+            {
+              "id": "0190e000-0000-7000-8000-000000000410",
+              "key": "tasks",
+              "title": { "en": "Tasks", "de": "Aufgaben" },
+              "params": [{ "name": "status", "type": "text" }],
+              "vars": [
+                { "name": "tab", "type": "text", "initial": "open" },
+                { "name": "count", "type": "number" }
+              ],
+              "root": {
+                "id": "0190e000-0000-7000-8000-0000000006f1",
+                "type": "container",
+                "v": 2,
+                "settings": {
+                  "layout": "tabs",
+                  "tabs": [{ "label": { "en": "Open" }, "value": "open" }],
+                  "nothing": null,
+                  "nested": { "deep": [1, "two", false] }
+                },
+                "slots": {
+                  "main": [
+                    {
+                      "id": "0190e000-0000-7000-8000-0000000006f2",
+                      "type": "list",
+                      "v": 1,
+                      "settings": {
+                        "typeId": "0190e000-0000-7000-8000-000000000110",
+                        "columns": [
+                          "0190e000-0000-7000-8000-000000000210",
+                          "0190e000-0000-7000-8000-000000000212"
+                        ]
+                      },
+                      "on": {
+                        "rowClick": {
+                          "do": "openDrawer",
+                          "pageId": "0190e000-0000-7000-8000-000000000410",
+                          "params": {
+                            "status": { "field": "0190e000-0000-7000-8000-000000000210" }
+                          }
+                        }
+                      },
+                      "visibleWhen": {
+                        "v": 1,
+                        "root": {
+                          "op": "eq",
+                          "left": { "var": "vars.tab" },
+                          "right": { "value": "open" }
+                        }
+                      }
+                    },
+                    {
+                      "id": "0190e000-0000-7000-8000-0000000006f3",
+                      "type": "button",
+                      "v": 1,
+                      "settings": { "label": { "en": "Add" } },
+                      "on": {
+                        "click": {
+                          "do": "createRecord",
+                          "typeId": "0190e000-0000-7000-8000-000000000110",
+                          "values": { "0190e000-0000-7000-8000-000000000210": { "value": "New" } }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "roles": [
+            {
+              "id": "0190e000-0000-7000-8000-000000000510",
+              "key": "member",
+              "name": { "en": "Member" }
+            }
+          ],
+          "heldRoleIds": ["0190e000-0000-7000-8000-000000000510"],
+          "grants": { "customize": false, "manageMembers": true }
+        }
+      }
+    },
+    {
+      "name": "a document of an unknown schemaVersion is refused, never read on a best effort",
+      "clause": "§5.2 §11.2 R39",
+      "layers": ["crm1"],
+      "doc": "future",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": { "error": { "path": "schemaVersion", "code": "unsupported_version" } }
+    },
+    {
+      "name": "a document without a schemaVersion is refused",
+      "clause": "§5.2 §4.1 R39",
+      "layers": ["crm1"],
+      "doc": "unversioned",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": { "error": { "path": "schemaVersion", "code": "invalid_shape" } }
+    },
+    {
+      "name": "a layer that fails the format rules is refused",
+      "clause": "§5.2 §4.1 R39",
+      "layers": ["badkey"],
+      "doc": "empty",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "error": { "path": "objects.0190e000-0000-7000-8000-000000000f01", "code": "invalid_key" }
+      }
+    }
+  ]
+}

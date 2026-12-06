@@ -1,0 +1,3839 @@
+{
+  "about": [
+    "Frozen. The cases of docs/contracts/configuration.md §10.1 to §10.6 (R17), run by upgrade.test.ts through planUpgrade.",
+    "A case is { name, clause, current, target, expected }. `current` is what the tenant runs: `template` names a document of `templates`, pinned as `version` of the template `templateId` of this table, `doc` names the published tenant document in `docs` and `draft`, when present, the document of the open draft. `target` is the version to upgrade to: `template`, `version`, and `templateId` when it is another template. `clause` cites the clauses and requirements the case pins, and `row<n>` the rows of the table of §10.2.",
+    "`expected` is the whole plan: `items` in order; `doc` and `draft` name documents of `docs` (`draft` absent: null); `issues` and `draftIssues` as { path, code }, absent: empty; `from`, `to` and `pins` follow from `current` and `target`. `live` lists entries that must be live in the upgraded stack exactly as given and `gone` ids that must not be; `error` is the one issue of the ConfigFormatError the call throws.",
+    "Template `v1` has the record types deal and note with two fields each, a navigation item and a page for each, the pages home and note_form, and the roles admin and sales. `v2` adds the field stage to deal and changes the page deal_list; `v3` also changes the role sales and removes the navigation item and both pages of notes; `v4` removes everything of notes; `v5` replaces the field amount by a new object with the same key; `v6` changes the navigation item deals and removes the item notes; `v7` adds the page promo; `v8` is v2 without the page deal_list and the navigation item deals; `v9` changes the page home without raising its rev."
+  ],
+  "templateId": "0190e000-0000-7000-8000-000000007101",
+  "templates": {
+    "v1": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000102",
+          "kind": "record_type",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Deal" },
+            "pluralName": { "en": "Deals" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000202"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000104",
+          "kind": "record_type",
+          "key": "note",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Note" },
+            "pluralName": { "en": "Notes" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000220"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000202",
+          "kind": "field",
+          "key": "name",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "text",
+            "name": { "en": "Name" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000203",
+          "kind": "field",
+          "key": "amount",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "money",
+            "name": { "en": "Amount" },
+            "order": 20
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000220",
+          "kind": "field",
+          "key": "body",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "Body" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000221",
+          "kind": "field",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "reference",
+            "name": { "en": "Deal" },
+            "order": 20,
+            "targetTypeId": "0190e000-0000-7000-8000-000000000102"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000303",
+          "kind": "nav_item",
+          "key": "deals",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Deals" },
+            "order": 10,
+            "pageId": "0190e000-0000-7000-8000-000000000402"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-00000000030b",
+          "kind": "nav_item",
+          "key": "notes",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Notes" },
+            "order": 20,
+            "pageId": "0190e000-0000-7000-8000-000000000407"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000401",
+          "kind": "page",
+          "key": "home",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Home" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000701",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000402",
+          "kind": "page",
+          "key": "deal_list",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Deals" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000702",
+              "type": "list",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000407",
+          "kind": "page",
+          "key": "note_list",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Notes" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000703",
+              "type": "button",
+              "v": 1,
+              "settings": { "label": { "en": "New note" } },
+              "on": {
+                "click": { "do": "openDrawer", "pageId": "0190e000-0000-7000-8000-000000000408" }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000408",
+          "kind": "page",
+          "key": "note_form",
+          "rev": 1,
+          "body": {
+            "title": { "en": "New note" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000704",
+              "type": "record_form",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000104" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000501",
+          "kind": "role",
+          "key": "admin",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Admin" },
+            "grants": { "customize": true, "manageMembers": true },
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000502",
+          "kind": "role",
+          "key": "sales",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Sales" },
+            "grants": {},
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": {
+                  "allow": true,
+                  "when": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "field": "ownerId" },
+                      "right": { "var": "user.id" }
+                    }
+                  }
+                }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "v2": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000102",
+          "kind": "record_type",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Deal" },
+            "pluralName": { "en": "Deals" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000202"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000104",
+          "kind": "record_type",
+          "key": "note",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Note" },
+            "pluralName": { "en": "Notes" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000220"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000202",
+          "kind": "field",
+          "key": "name",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "text",
+            "name": { "en": "Name" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000203",
+          "kind": "field",
+          "key": "amount",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "money",
+            "name": { "en": "Amount" },
+            "order": 20
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000205",
+          "kind": "field",
+          "key": "stage",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "choice",
+            "name": { "en": "Stage" },
+            "order": 30,
+            "options": [{ "id": "lead", "label": { "en": "Lead" } }]
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000220",
+          "kind": "field",
+          "key": "body",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "Body" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000221",
+          "kind": "field",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "reference",
+            "name": { "en": "Deal" },
+            "order": 20,
+            "targetTypeId": "0190e000-0000-7000-8000-000000000102"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000303",
+          "kind": "nav_item",
+          "key": "deals",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Deals" },
+            "order": 10,
+            "pageId": "0190e000-0000-7000-8000-000000000402"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-00000000030b",
+          "kind": "nav_item",
+          "key": "notes",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Notes" },
+            "order": 20,
+            "pageId": "0190e000-0000-7000-8000-000000000407"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000401",
+          "kind": "page",
+          "key": "home",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Home" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000701",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000402",
+          "kind": "page",
+          "key": "deal_list",
+          "rev": 2,
+          "body": {
+            "title": { "en": "All deals" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000702",
+              "type": "list",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000407",
+          "kind": "page",
+          "key": "note_list",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Notes" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000703",
+              "type": "button",
+              "v": 1,
+              "settings": { "label": { "en": "New note" } },
+              "on": {
+                "click": { "do": "openDrawer", "pageId": "0190e000-0000-7000-8000-000000000408" }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000408",
+          "kind": "page",
+          "key": "note_form",
+          "rev": 1,
+          "body": {
+            "title": { "en": "New note" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000704",
+              "type": "record_form",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000104" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000501",
+          "kind": "role",
+          "key": "admin",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Admin" },
+            "grants": { "customize": true, "manageMembers": true },
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000502",
+          "kind": "role",
+          "key": "sales",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Sales" },
+            "grants": {},
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": {
+                  "allow": true,
+                  "when": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "field": "ownerId" },
+                      "right": { "var": "user.id" }
+                    }
+                  }
+                }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "v3": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000102",
+          "kind": "record_type",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Deal" },
+            "pluralName": { "en": "Deals" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000202"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000104",
+          "kind": "record_type",
+          "key": "note",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Note" },
+            "pluralName": { "en": "Notes" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000220"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000202",
+          "kind": "field",
+          "key": "name",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "text",
+            "name": { "en": "Name" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000203",
+          "kind": "field",
+          "key": "amount",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "money",
+            "name": { "en": "Amount" },
+            "order": 20
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000205",
+          "kind": "field",
+          "key": "stage",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "choice",
+            "name": { "en": "Stage" },
+            "order": 30,
+            "options": [{ "id": "lead", "label": { "en": "Lead" } }]
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000220",
+          "kind": "field",
+          "key": "body",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "Body" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000221",
+          "kind": "field",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "reference",
+            "name": { "en": "Deal" },
+            "order": 20,
+            "targetTypeId": "0190e000-0000-7000-8000-000000000102"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000303",
+          "kind": "nav_item",
+          "key": "deals",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Deals" },
+            "order": 10,
+            "pageId": "0190e000-0000-7000-8000-000000000402"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000401",
+          "kind": "page",
+          "key": "home",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Home" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000701",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000402",
+          "kind": "page",
+          "key": "deal_list",
+          "rev": 2,
+          "body": {
+            "title": { "en": "All deals" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000702",
+              "type": "list",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000501",
+          "kind": "role",
+          "key": "admin",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Admin" },
+            "grants": { "customize": true, "manageMembers": true },
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000502",
+          "kind": "role",
+          "key": "sales",
+          "rev": 2,
+          "body": {
+            "name": { "en": "Sales" },
+            "grants": {},
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": {
+                  "allow": true,
+                  "when": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "field": "ownerId" },
+                      "right": { "var": "user.id" }
+                    }
+                  }
+                },
+                "delete": {
+                  "allow": true,
+                  "when": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "field": "ownerId" },
+                      "right": { "var": "user.id" }
+                    }
+                  }
+                }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "v4": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000102",
+          "kind": "record_type",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Deal" },
+            "pluralName": { "en": "Deals" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000202"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000202",
+          "kind": "field",
+          "key": "name",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "text",
+            "name": { "en": "Name" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000203",
+          "kind": "field",
+          "key": "amount",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "money",
+            "name": { "en": "Amount" },
+            "order": 20
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000303",
+          "kind": "nav_item",
+          "key": "deals",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Deals" },
+            "order": 10,
+            "pageId": "0190e000-0000-7000-8000-000000000402"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000401",
+          "kind": "page",
+          "key": "home",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Home" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000701",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000402",
+          "kind": "page",
+          "key": "deal_list",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Deals" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000702",
+              "type": "list",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000501",
+          "kind": "role",
+          "key": "admin",
+          "rev": 2,
+          "body": {
+            "name": { "en": "Admin" },
+            "grants": { "customize": true, "manageMembers": true },
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000502",
+          "kind": "role",
+          "key": "sales",
+          "rev": 2,
+          "body": {
+            "name": { "en": "Sales" },
+            "grants": {},
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": {
+                  "allow": true,
+                  "when": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "field": "ownerId" },
+                      "right": { "var": "user.id" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "v5": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000102",
+          "kind": "record_type",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Deal" },
+            "pluralName": { "en": "Deals" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000202"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000104",
+          "kind": "record_type",
+          "key": "note",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Note" },
+            "pluralName": { "en": "Notes" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000220"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000202",
+          "kind": "field",
+          "key": "name",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "text",
+            "name": { "en": "Name" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000220",
+          "kind": "field",
+          "key": "body",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "Body" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000221",
+          "kind": "field",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "reference",
+            "name": { "en": "Deal" },
+            "order": 20,
+            "targetTypeId": "0190e000-0000-7000-8000-000000000102"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000230",
+          "kind": "field",
+          "key": "amount",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "number",
+            "name": { "en": "Amount" },
+            "order": 20
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000303",
+          "kind": "nav_item",
+          "key": "deals",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Deals" },
+            "order": 10,
+            "pageId": "0190e000-0000-7000-8000-000000000402"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-00000000030b",
+          "kind": "nav_item",
+          "key": "notes",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Notes" },
+            "order": 20,
+            "pageId": "0190e000-0000-7000-8000-000000000407"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000401",
+          "kind": "page",
+          "key": "home",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Home" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000701",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000402",
+          "kind": "page",
+          "key": "deal_list",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Deals" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000702",
+              "type": "list",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000407",
+          "kind": "page",
+          "key": "note_list",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Notes" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000703",
+              "type": "button",
+              "v": 1,
+              "settings": { "label": { "en": "New note" } },
+              "on": {
+                "click": { "do": "openDrawer", "pageId": "0190e000-0000-7000-8000-000000000408" }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000408",
+          "kind": "page",
+          "key": "note_form",
+          "rev": 1,
+          "body": {
+            "title": { "en": "New note" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000704",
+              "type": "record_form",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000104" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000501",
+          "kind": "role",
+          "key": "admin",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Admin" },
+            "grants": { "customize": true, "manageMembers": true },
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000502",
+          "kind": "role",
+          "key": "sales",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Sales" },
+            "grants": {},
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": {
+                  "allow": true,
+                  "when": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "field": "ownerId" },
+                      "right": { "var": "user.id" }
+                    }
+                  }
+                }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "v6": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000102",
+          "kind": "record_type",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Deal" },
+            "pluralName": { "en": "Deals" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000202"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000104",
+          "kind": "record_type",
+          "key": "note",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Note" },
+            "pluralName": { "en": "Notes" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000220"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000202",
+          "kind": "field",
+          "key": "name",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "text",
+            "name": { "en": "Name" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000203",
+          "kind": "field",
+          "key": "amount",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "money",
+            "name": { "en": "Amount" },
+            "order": 20
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000220",
+          "kind": "field",
+          "key": "body",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "Body" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000221",
+          "kind": "field",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "reference",
+            "name": { "en": "Deal" },
+            "order": 20,
+            "targetTypeId": "0190e000-0000-7000-8000-000000000102"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000303",
+          "kind": "nav_item",
+          "key": "deals",
+          "rev": 2,
+          "body": {
+            "label": { "en": "All deals" },
+            "order": 10,
+            "pageId": "0190e000-0000-7000-8000-000000000402"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000401",
+          "kind": "page",
+          "key": "home",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Home" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000701",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000402",
+          "kind": "page",
+          "key": "deal_list",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Deals" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000702",
+              "type": "list",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000407",
+          "kind": "page",
+          "key": "note_list",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Notes" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000703",
+              "type": "button",
+              "v": 1,
+              "settings": { "label": { "en": "New note" } },
+              "on": {
+                "click": { "do": "openDrawer", "pageId": "0190e000-0000-7000-8000-000000000408" }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000408",
+          "kind": "page",
+          "key": "note_form",
+          "rev": 1,
+          "body": {
+            "title": { "en": "New note" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000704",
+              "type": "record_form",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000104" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000501",
+          "kind": "role",
+          "key": "admin",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Admin" },
+            "grants": { "customize": true, "manageMembers": true },
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000502",
+          "kind": "role",
+          "key": "sales",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Sales" },
+            "grants": {},
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": {
+                  "allow": true,
+                  "when": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "field": "ownerId" },
+                      "right": { "var": "user.id" }
+                    }
+                  }
+                }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "v7": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000102",
+          "kind": "record_type",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Deal" },
+            "pluralName": { "en": "Deals" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000202"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000104",
+          "kind": "record_type",
+          "key": "note",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Note" },
+            "pluralName": { "en": "Notes" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000220"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000202",
+          "kind": "field",
+          "key": "name",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "text",
+            "name": { "en": "Name" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000203",
+          "kind": "field",
+          "key": "amount",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "money",
+            "name": { "en": "Amount" },
+            "order": 20
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000220",
+          "kind": "field",
+          "key": "body",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "Body" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000221",
+          "kind": "field",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "reference",
+            "name": { "en": "Deal" },
+            "order": 20,
+            "targetTypeId": "0190e000-0000-7000-8000-000000000102"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000303",
+          "kind": "nav_item",
+          "key": "deals",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Deals" },
+            "order": 10,
+            "pageId": "0190e000-0000-7000-8000-000000000402"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-00000000030b",
+          "kind": "nav_item",
+          "key": "notes",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Notes" },
+            "order": 20,
+            "pageId": "0190e000-0000-7000-8000-000000000407"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000401",
+          "kind": "page",
+          "key": "home",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Home" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000701",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000402",
+          "kind": "page",
+          "key": "deal_list",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Deals" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000702",
+              "type": "list",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000407",
+          "kind": "page",
+          "key": "note_list",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Notes" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000703",
+              "type": "button",
+              "v": 1,
+              "settings": { "label": { "en": "New note" } },
+              "on": {
+                "click": { "do": "openDrawer", "pageId": "0190e000-0000-7000-8000-000000000408" }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000408",
+          "kind": "page",
+          "key": "note_form",
+          "rev": 1,
+          "body": {
+            "title": { "en": "New note" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000704",
+              "type": "record_form",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000104" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000409",
+          "kind": "page",
+          "key": "promo",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Promo" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000705",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000501",
+          "kind": "role",
+          "key": "admin",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Admin" },
+            "grants": { "customize": true, "manageMembers": true },
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000502",
+          "kind": "role",
+          "key": "sales",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Sales" },
+            "grants": {},
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": {
+                  "allow": true,
+                  "when": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "field": "ownerId" },
+                      "right": { "var": "user.id" }
+                    }
+                  }
+                }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "v8": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000102",
+          "kind": "record_type",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Deal" },
+            "pluralName": { "en": "Deals" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000202"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000104",
+          "kind": "record_type",
+          "key": "note",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Note" },
+            "pluralName": { "en": "Notes" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000220"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000202",
+          "kind": "field",
+          "key": "name",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "text",
+            "name": { "en": "Name" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000203",
+          "kind": "field",
+          "key": "amount",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "money",
+            "name": { "en": "Amount" },
+            "order": 20
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000205",
+          "kind": "field",
+          "key": "stage",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "choice",
+            "name": { "en": "Stage" },
+            "order": 30,
+            "options": [{ "id": "lead", "label": { "en": "Lead" } }]
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000220",
+          "kind": "field",
+          "key": "body",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "Body" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000221",
+          "kind": "field",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "reference",
+            "name": { "en": "Deal" },
+            "order": 20,
+            "targetTypeId": "0190e000-0000-7000-8000-000000000102"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-00000000030b",
+          "kind": "nav_item",
+          "key": "notes",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Notes" },
+            "order": 20,
+            "pageId": "0190e000-0000-7000-8000-000000000407"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000401",
+          "kind": "page",
+          "key": "home",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Home" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000701",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000407",
+          "kind": "page",
+          "key": "note_list",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Notes" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000703",
+              "type": "button",
+              "v": 1,
+              "settings": { "label": { "en": "New note" } },
+              "on": {
+                "click": { "do": "openDrawer", "pageId": "0190e000-0000-7000-8000-000000000408" }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000408",
+          "kind": "page",
+          "key": "note_form",
+          "rev": 1,
+          "body": {
+            "title": { "en": "New note" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000704",
+              "type": "record_form",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000104" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000501",
+          "kind": "role",
+          "key": "admin",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Admin" },
+            "grants": { "customize": true, "manageMembers": true },
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000502",
+          "kind": "role",
+          "key": "sales",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Sales" },
+            "grants": {},
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": {
+                  "allow": true,
+                  "when": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "field": "ownerId" },
+                      "right": { "var": "user.id" }
+                    }
+                  }
+                }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "v9": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000102",
+          "kind": "record_type",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Deal" },
+            "pluralName": { "en": "Deals" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000202"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000104",
+          "kind": "record_type",
+          "key": "note",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Note" },
+            "pluralName": { "en": "Notes" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000220"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000202",
+          "kind": "field",
+          "key": "name",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "text",
+            "name": { "en": "Name" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000203",
+          "kind": "field",
+          "key": "amount",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "money",
+            "name": { "en": "Amount" },
+            "order": 20
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000220",
+          "kind": "field",
+          "key": "body",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "Body" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000221",
+          "kind": "field",
+          "key": "deal",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "reference",
+            "name": { "en": "Deal" },
+            "order": 20,
+            "targetTypeId": "0190e000-0000-7000-8000-000000000102"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000303",
+          "kind": "nav_item",
+          "key": "deals",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Deals" },
+            "order": 10,
+            "pageId": "0190e000-0000-7000-8000-000000000402"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-00000000030b",
+          "kind": "nav_item",
+          "key": "notes",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Notes" },
+            "order": 20,
+            "pageId": "0190e000-0000-7000-8000-000000000407"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000401",
+          "kind": "page",
+          "key": "home",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Start" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000701",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000402",
+          "kind": "page",
+          "key": "deal_list",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Deals" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000702",
+              "type": "list",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000407",
+          "kind": "page",
+          "key": "note_list",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Notes" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000703",
+              "type": "button",
+              "v": 1,
+              "settings": { "label": { "en": "New note" } },
+              "on": {
+                "click": { "do": "openDrawer", "pageId": "0190e000-0000-7000-8000-000000000408" }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000408",
+          "kind": "page",
+          "key": "note_form",
+          "rev": 1,
+          "body": {
+            "title": { "en": "New note" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000704",
+              "type": "record_form",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000104" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000501",
+          "kind": "role",
+          "key": "admin",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Admin" },
+            "grants": { "customize": true, "manageMembers": true },
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": { "allow": true },
+                "delete": { "allow": true }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000502",
+          "kind": "role",
+          "key": "sales",
+          "rev": 1,
+          "body": {
+            "name": { "en": "Sales" },
+            "grants": {},
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": {
+                  "allow": true,
+                  "when": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "field": "ownerId" },
+                      "right": { "var": "user.id" }
+                    }
+                  }
+                }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "docs": {
+    "empty": { "schemaVersion": 1, "objects": [] },
+    "r17": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000402",
+          "kind": "page",
+          "key": "deal_list",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "title": { "en": "Our deals" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000711",
+              "type": "board",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000a01",
+          "kind": "field",
+          "key": "x_priority",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "choice",
+            "name": { "en": "X_priority" },
+            "order": 25,
+            "options": [{ "id": "high", "label": { "en": "High" } }]
+          }
+        }
+      ]
+    },
+    "hidden": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000303",
+          "kind": "nav_item",
+          "key": "deals",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "removed": true
+        },
+        {
+          "id": "0190e000-0000-7000-8000-00000000030b",
+          "kind": "nav_item",
+          "key": "notes",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "removed": true
+        }
+      ]
+    },
+    "overrides": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000401",
+          "kind": "page",
+          "key": "home",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "title": { "en": "Welcome" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000713",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000407",
+          "kind": "page",
+          "key": "note_list",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "title": { "en": "Our notes" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000712",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        }
+      ]
+    },
+    "extends": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000a06",
+          "kind": "field",
+          "key": "x_tag",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "X_tag" },
+            "order": 30
+          }
+        }
+      ]
+    },
+    "extends_after": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000104",
+          "kind": "record_type",
+          "key": "note",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "name": { "en": "Note" },
+            "pluralName": { "en": "Notes" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000220"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000220",
+          "kind": "field",
+          "key": "body",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "Body" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000221",
+          "kind": "field",
+          "key": "deal",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "reference",
+            "name": { "en": "Deal" },
+            "order": 20,
+            "targetTypeId": "0190e000-0000-7000-8000-000000000102"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000a06",
+          "kind": "field",
+          "key": "x_tag",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "X_tag" },
+            "order": 30
+          }
+        }
+      ]
+    },
+    "nav": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000a07",
+          "kind": "nav_item",
+          "key": "x_notes",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_notes" },
+            "order": 30,
+            "pageId": "0190e000-0000-7000-8000-000000000407"
+          }
+        }
+      ]
+    },
+    "nav_after": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000407",
+          "kind": "page",
+          "key": "note_list",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "title": { "en": "Notes" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000703",
+              "type": "button",
+              "v": 1,
+              "settings": { "label": { "en": "New note" } },
+              "on": {
+                "click": { "do": "openDrawer", "pageId": "0190e000-0000-7000-8000-000000000408" }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000408",
+          "kind": "page",
+          "key": "note_form",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "title": { "en": "New note" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000704",
+              "type": "record_form",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000104" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000a07",
+          "kind": "nav_item",
+          "key": "x_notes",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_notes" },
+            "order": 30,
+            "pageId": "0190e000-0000-7000-8000-000000000407"
+          }
+        }
+      ]
+    },
+    "nav2": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000401",
+          "kind": "page",
+          "key": "home",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "title": { "en": "Welcome" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000713",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000a09",
+          "kind": "nav_item",
+          "key": "x_deals",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_deals" },
+            "order": 5,
+            "pageId": "0190e000-0000-7000-8000-000000000402"
+          }
+        }
+      ]
+    },
+    "nav2_after": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000401",
+          "kind": "page",
+          "key": "home",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "title": { "en": "Welcome" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000713",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000402",
+          "kind": "page",
+          "key": "deal_list",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 2 },
+          "body": {
+            "title": { "en": "All deals" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000702",
+              "type": "list",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000a09",
+          "kind": "nav_item",
+          "key": "x_deals",
+          "rev": 1,
+          "body": {
+            "label": { "en": "X_deals" },
+            "order": 5,
+            "pageId": "0190e000-0000-7000-8000-000000000402"
+          }
+        }
+      ]
+    },
+    "role": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000502",
+          "kind": "role",
+          "key": "sales",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "name": { "en": "Sales" },
+            "grants": {},
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": {
+                  "allow": true,
+                  "when": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "field": "ownerId" },
+                      "right": { "var": "user.id" }
+                    }
+                  }
+                }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "delete": { "allow": true }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "role_after": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000104",
+          "kind": "record_type",
+          "key": "note",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "name": { "en": "Note" },
+            "pluralName": { "en": "Notes" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000220"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000220",
+          "kind": "field",
+          "key": "body",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "Body" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000221",
+          "kind": "field",
+          "key": "deal",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "reference",
+            "name": { "en": "Deal" },
+            "order": 20,
+            "targetTypeId": "0190e000-0000-7000-8000-000000000102"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000502",
+          "kind": "role",
+          "key": "sales",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "name": { "en": "Sales" },
+            "grants": {},
+            "rules": {
+              "0190e000-0000-7000-8000-000000000102": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "update": {
+                  "allow": true,
+                  "when": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": { "field": "ownerId" },
+                      "right": { "var": "user.id" }
+                    }
+                  }
+                }
+              },
+              "0190e000-0000-7000-8000-000000000104": {
+                "read": { "allow": true },
+                "create": { "allow": true },
+                "delete": { "allow": true }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "amount": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000203",
+          "kind": "field",
+          "key": "amount",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000102",
+            "type": "money",
+            "name": { "en": "Value" },
+            "order": 20
+          }
+        }
+      ]
+    },
+    "promo": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000409",
+          "kind": "page",
+          "key": "promo",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "title": { "en": "Our promo" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000714",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        }
+      ]
+    },
+    "page": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000402",
+          "kind": "page",
+          "key": "deal_list",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "title": { "en": "Our deals" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000711",
+              "type": "board",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+            }
+          }
+        }
+      ]
+    },
+    "page_plus": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000402",
+          "kind": "page",
+          "key": "deal_list",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "title": { "en": "Our deals" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000711",
+              "type": "board",
+              "v": 1,
+              "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000a08",
+          "kind": "page",
+          "key": "x_new",
+          "rev": 1,
+          "body": {
+            "title": { "en": "New" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000715",
+              "type": "text",
+              "v": 1,
+              "settings": {}
+            }
+          }
+        }
+      ]
+    },
+    "draft_gone": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-00000000030b",
+          "kind": "nav_item",
+          "key": "notes",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "label": { "en": "Memos" },
+            "order": 20,
+            "pageId": "0190e000-0000-7000-8000-000000000407"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000a06",
+          "kind": "field",
+          "key": "x_tag",
+          "rev": 1,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "X_tag" },
+            "order": 30
+          }
+        }
+      ]
+    },
+    "draft_tag": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000a06",
+          "kind": "field",
+          "key": "x_tag",
+          "rev": 2,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "Label" },
+            "order": 30
+          }
+        }
+      ]
+    },
+    "draft_tag_after": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000104",
+          "kind": "record_type",
+          "key": "note",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "name": { "en": "Note" },
+            "pluralName": { "en": "Notes" },
+            "storage": "json",
+            "labelFieldId": "0190e000-0000-7000-8000-000000000220"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000220",
+          "kind": "field",
+          "key": "body",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "Body" },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000221",
+          "kind": "field",
+          "key": "deal",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "reference",
+            "name": { "en": "Deal" },
+            "order": 20,
+            "targetTypeId": "0190e000-0000-7000-8000-000000000102"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000a06",
+          "kind": "field",
+          "key": "x_tag",
+          "rev": 2,
+          "body": {
+            "typeId": "0190e000-0000-7000-8000-000000000104",
+            "type": "text",
+            "name": { "en": "Label" },
+            "order": 30
+          }
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "the scenario of R17: a field the tenant added and a page the tenant edited survive, even when the new template version adds a field to the same record type and changes the same page",
+      "clause": "§10.6 §10.2 row1 row4 R17 R38",
+      "current": { "template": "v1", "version": 1, "doc": "r17" },
+      "target": { "template": "v2", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000205",
+            "kind": "field",
+            "key": "stage",
+            "change": "added",
+            "toRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "change": "kept",
+            "reason": "overridden",
+            "fromRev": 1,
+            "toRev": 2
+          }
+        ],
+        "doc": "r17",
+        "live": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000a01",
+            "kind": "field",
+            "key": "x_priority",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000102",
+              "type": "choice",
+              "name": { "en": "X_priority" },
+              "order": 25,
+              "options": [{ "id": "high", "label": { "en": "High" } }]
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "title": { "en": "Our deals" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000711",
+                "type": "board",
+                "v": 1,
+                "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000205",
+            "kind": "field",
+            "key": "stage",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000102",
+              "type": "choice",
+              "name": { "en": "Stage" },
+              "order": 30,
+              "options": [{ "id": "lead", "label": { "en": "Lead" } }]
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000203",
+            "kind": "field",
+            "key": "amount",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000102",
+              "type": "money",
+              "name": { "en": "Amount" },
+              "order": 20
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a tenant that changed nothing: added, changed and removed objects, in the order of the list",
+      "clause": "§10.2 row1 row2 row3 R17",
+      "current": { "template": "v1", "version": 1, "doc": "empty" },
+      "target": { "template": "v3", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000205",
+            "kind": "field",
+            "key": "stage",
+            "change": "added",
+            "toRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-00000000030b",
+            "kind": "nav_item",
+            "key": "notes",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000408",
+            "kind": "page",
+            "key": "note_form",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000407",
+            "kind": "page",
+            "key": "note_list",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000502",
+            "kind": "role",
+            "key": "sales",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          }
+        ],
+        "doc": "empty",
+        "live": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000205",
+            "kind": "field",
+            "key": "stage",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000102",
+              "type": "choice",
+              "name": { "en": "Stage" },
+              "order": 30,
+              "options": [{ "id": "lead", "label": { "en": "Lead" } }]
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 2,
+            "body": {
+              "title": { "en": "All deals" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000702",
+                "type": "list",
+                "v": 1,
+                "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000502",
+            "kind": "role",
+            "key": "sales",
+            "rev": 2,
+            "body": {
+              "name": { "en": "Sales" },
+              "grants": {},
+              "rules": {
+                "0190e000-0000-7000-8000-000000000102": {
+                  "read": { "allow": true },
+                  "create": { "allow": true },
+                  "update": {
+                    "allow": true,
+                    "when": {
+                      "v": 1,
+                      "root": {
+                        "op": "eq",
+                        "left": { "field": "ownerId" },
+                        "right": { "var": "user.id" }
+                      }
+                    }
+                  },
+                  "delete": {
+                    "allow": true,
+                    "when": {
+                      "v": 1,
+                      "root": {
+                        "op": "eq",
+                        "left": { "field": "ownerId" },
+                        "right": { "var": "user.id" }
+                      }
+                    }
+                  }
+                },
+                "0190e000-0000-7000-8000-000000000104": {
+                  "read": { "allow": true },
+                  "create": { "allow": true }
+                }
+              }
+            }
+          }
+        ],
+        "gone": [
+          "0190e000-0000-7000-8000-00000000030b",
+          "0190e000-0000-7000-8000-000000000407",
+          "0190e000-0000-7000-8000-000000000408"
+        ]
+      }
+    },
+    {
+      "name": "an object the tenant hid stays hidden when the template changes it, and nothing is listed when the template removes it",
+      "clause": "§10.2 row5 row8 R17",
+      "current": { "template": "v1", "version": 1, "doc": "hidden" },
+      "target": { "template": "v6", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000303",
+            "kind": "nav_item",
+            "key": "deals",
+            "change": "kept",
+            "reason": "hidden",
+            "fromRev": 1,
+            "toRev": 2
+          }
+        ],
+        "doc": "hidden",
+        "gone": ["0190e000-0000-7000-8000-000000000303", "0190e000-0000-7000-8000-00000000030b"]
+      }
+    },
+    {
+      "name": "the template removes a page the tenant overrode: it stays as an orphan; an override of an unchanged object is not listed",
+      "clause": "§10.2 row6 R17",
+      "current": { "template": "v1", "version": 1, "doc": "overrides" },
+      "target": { "template": "v3", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000205",
+            "kind": "field",
+            "key": "stage",
+            "change": "added",
+            "toRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-00000000030b",
+            "kind": "nav_item",
+            "key": "notes",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000408",
+            "kind": "page",
+            "key": "note_form",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000407",
+            "kind": "page",
+            "key": "note_list",
+            "change": "kept",
+            "reason": "overridden",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000502",
+            "kind": "role",
+            "key": "sales",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          }
+        ],
+        "doc": "overrides",
+        "live": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000407",
+            "kind": "page",
+            "key": "note_list",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "title": { "en": "Our notes" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000712",
+                "type": "text",
+                "v": 1,
+                "settings": {}
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000401",
+            "kind": "page",
+            "key": "home",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "title": { "en": "Welcome" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000713",
+                "type": "text",
+                "v": 1,
+                "settings": {}
+              }
+            }
+          }
+        ],
+        "gone": ["0190e000-0000-7000-8000-00000000030b", "0190e000-0000-7000-8000-000000000408"]
+      }
+    },
+    {
+      "name": "the template removes a record type the tenant added a field to: the type and its fields are adopted",
+      "clause": "§10.3 §10.2 row7 R17 R38",
+      "current": { "template": "v1", "version": 1, "doc": "extends" },
+      "target": { "template": "v4", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000104",
+            "kind": "record_type",
+            "key": "note",
+            "change": "kept",
+            "reason": "extended",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000220",
+            "kind": "field",
+            "key": "body",
+            "change": "kept",
+            "reason": "extended",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000221",
+            "kind": "field",
+            "key": "deal",
+            "change": "kept",
+            "reason": "extended",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-00000000030b",
+            "kind": "nav_item",
+            "key": "notes",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000408",
+            "kind": "page",
+            "key": "note_form",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000407",
+            "kind": "page",
+            "key": "note_list",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000501",
+            "kind": "role",
+            "key": "admin",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000502",
+            "kind": "role",
+            "key": "sales",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          }
+        ],
+        "doc": "extends_after",
+        "live": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000a06",
+            "kind": "field",
+            "key": "x_tag",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000104",
+              "type": "text",
+              "name": { "en": "X_tag" },
+              "order": 30
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000104",
+            "kind": "record_type",
+            "key": "note",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "name": { "en": "Note" },
+              "pluralName": { "en": "Notes" },
+              "storage": "json",
+              "labelFieldId": "0190e000-0000-7000-8000-000000000220"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000220",
+            "kind": "field",
+            "key": "body",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000104",
+              "type": "text",
+              "name": { "en": "Body" },
+              "order": 10
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000221",
+            "kind": "field",
+            "key": "deal",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000104",
+              "type": "reference",
+              "name": { "en": "Deal" },
+              "order": 20,
+              "targetTypeId": "0190e000-0000-7000-8000-000000000102"
+            }
+          }
+        ],
+        "gone": [
+          "0190e000-0000-7000-8000-00000000030b",
+          "0190e000-0000-7000-8000-000000000407",
+          "0190e000-0000-7000-8000-000000000408"
+        ]
+      }
+    },
+    {
+      "name": "the template removes a page the tenant's navigation item opens: the page is adopted, and the page it names in turn",
+      "clause": "§10.3 §10.2 row7 R17",
+      "current": { "template": "v1", "version": 1, "doc": "nav" },
+      "target": { "template": "v3", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000205",
+            "kind": "field",
+            "key": "stage",
+            "change": "added",
+            "toRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-00000000030b",
+            "kind": "nav_item",
+            "key": "notes",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000408",
+            "kind": "page",
+            "key": "note_form",
+            "change": "kept",
+            "reason": "extended",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000407",
+            "kind": "page",
+            "key": "note_list",
+            "change": "kept",
+            "reason": "extended",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000502",
+            "kind": "role",
+            "key": "sales",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          }
+        ],
+        "doc": "nav_after",
+        "live": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000a07",
+            "kind": "nav_item",
+            "key": "x_notes",
+            "rev": 1,
+            "body": {
+              "label": { "en": "X_notes" },
+              "order": 30,
+              "pageId": "0190e000-0000-7000-8000-000000000407"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000407",
+            "kind": "page",
+            "key": "note_list",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "title": { "en": "Notes" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000703",
+                "type": "button",
+                "v": 1,
+                "settings": { "label": { "en": "New note" } },
+                "on": {
+                  "click": { "do": "openDrawer", "pageId": "0190e000-0000-7000-8000-000000000408" }
+                }
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000408",
+            "kind": "page",
+            "key": "note_form",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "title": { "en": "New note" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000704",
+                "type": "record_form",
+                "v": 1,
+                "settings": { "typeId": "0190e000-0000-7000-8000-000000000104" }
+              }
+            }
+          }
+        ],
+        "gone": ["0190e000-0000-7000-8000-00000000030b"]
+      }
+    },
+    {
+      "name": "an override keeps alive what the inherited part of its body names: the overridden role still has a rule for the removed record type",
+      "clause": "§10.3 §10.2 row7 row4 R17",
+      "current": { "template": "v1", "version": 1, "doc": "role" },
+      "target": { "template": "v4", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000104",
+            "kind": "record_type",
+            "key": "note",
+            "change": "kept",
+            "reason": "extended",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000220",
+            "kind": "field",
+            "key": "body",
+            "change": "kept",
+            "reason": "extended",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000221",
+            "kind": "field",
+            "key": "deal",
+            "change": "kept",
+            "reason": "extended",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-00000000030b",
+            "kind": "nav_item",
+            "key": "notes",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000408",
+            "kind": "page",
+            "key": "note_form",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000407",
+            "kind": "page",
+            "key": "note_list",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000501",
+            "kind": "role",
+            "key": "admin",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000502",
+            "kind": "role",
+            "key": "sales",
+            "change": "kept",
+            "reason": "overridden",
+            "fromRev": 1,
+            "toRev": 2
+          }
+        ],
+        "doc": "role_after",
+        "live": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000502",
+            "kind": "role",
+            "key": "sales",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "name": { "en": "Sales" },
+              "grants": {},
+              "rules": {
+                "0190e000-0000-7000-8000-000000000102": {
+                  "read": { "allow": true },
+                  "create": { "allow": true },
+                  "update": {
+                    "allow": true,
+                    "when": {
+                      "v": 1,
+                      "root": {
+                        "op": "eq",
+                        "left": { "field": "ownerId" },
+                        "right": { "var": "user.id" }
+                      }
+                    }
+                  }
+                },
+                "0190e000-0000-7000-8000-000000000104": {
+                  "read": { "allow": true },
+                  "create": { "allow": true },
+                  "delete": { "allow": true }
+                }
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000104",
+            "kind": "record_type",
+            "key": "note",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "name": { "en": "Note" },
+              "pluralName": { "en": "Notes" },
+              "storage": "json",
+              "labelFieldId": "0190e000-0000-7000-8000-000000000220"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000220",
+            "kind": "field",
+            "key": "body",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000104",
+              "type": "text",
+              "name": { "en": "Body" },
+              "order": 10
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000221",
+            "kind": "field",
+            "key": "deal",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000104",
+              "type": "reference",
+              "name": { "en": "Deal" },
+              "order": 20,
+              "targetTypeId": "0190e000-0000-7000-8000-000000000102"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "an adopted entry starts at rev 1 and records the rev the template object had; the document stays in id order",
+      "clause": "§10.3 §10.4 row7 row3",
+      "current": { "template": "v2", "version": 2, "doc": "nav2" },
+      "target": { "template": "v8", "version": 3 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000303",
+            "kind": "nav_item",
+            "key": "deals",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "change": "kept",
+            "reason": "extended",
+            "fromRev": 2
+          }
+        ],
+        "doc": "nav2_after",
+        "live": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000a09",
+            "kind": "nav_item",
+            "key": "x_deals",
+            "rev": 1,
+            "body": {
+              "label": { "en": "X_deals" },
+              "order": 5,
+              "pageId": "0190e000-0000-7000-8000-000000000402"
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000401",
+            "kind": "page",
+            "key": "home",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "title": { "en": "Welcome" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000713",
+                "type": "text",
+                "v": 1,
+                "settings": {}
+              }
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 2 },
+            "body": {
+              "title": { "en": "All deals" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000702",
+                "type": "list",
+                "v": 1,
+                "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+              }
+            }
+          }
+        ],
+        "gone": ["0190e000-0000-7000-8000-000000000303"]
+      }
+    },
+    {
+      "name": "an object that differs is listed as changed even when its rev was not raised",
+      "clause": "§10.2 row2",
+      "current": { "template": "v1", "version": 1, "doc": "empty" },
+      "target": { "template": "v9", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000401",
+            "kind": "page",
+            "key": "home",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 1
+          }
+        ],
+        "doc": "empty"
+      }
+    },
+    {
+      "name": "the template brings an object under an id the tenant already holds an entry for: the entry is kept",
+      "clause": "§10.2 row4",
+      "current": { "template": "v1", "version": 1, "doc": "promo" },
+      "target": { "template": "v7", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000409",
+            "kind": "page",
+            "key": "promo",
+            "change": "kept",
+            "reason": "overridden",
+            "toRev": 1
+          }
+        ],
+        "doc": "promo",
+        "live": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000409",
+            "kind": "page",
+            "key": "promo",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "title": { "en": "Our promo" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000714",
+                "type": "text",
+                "v": 1,
+                "settings": {}
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a plan with issues: the kept field and a new field of the template have one key",
+      "clause": "§10.4 §10.2 row1 row6",
+      "current": { "template": "v1", "version": 1, "doc": "amount" },
+      "target": { "template": "v5", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000203",
+            "kind": "field",
+            "key": "amount",
+            "change": "kept",
+            "reason": "overridden",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000230",
+            "kind": "field",
+            "key": "amount",
+            "change": "added",
+            "toRev": 1
+          }
+        ],
+        "doc": "amount",
+        "issues": [
+          { "path": "objects.0190e000-0000-7000-8000-000000000230", "code": "duplicate_key" }
+        ]
+      }
+    },
+    {
+      "name": "a target with the same objects changes nothing",
+      "clause": "§10.2",
+      "current": { "template": "v1", "version": 1, "doc": "r17" },
+      "target": { "template": "v1", "version": 2 },
+      "expected": {
+        "items": [],
+        "doc": "r17",
+        "live": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000a01",
+            "kind": "field",
+            "key": "x_priority",
+            "rev": 1,
+            "body": {
+              "typeId": "0190e000-0000-7000-8000-000000000102",
+              "type": "choice",
+              "name": { "en": "X_priority" },
+              "order": 25,
+              "options": [{ "id": "high", "label": { "en": "High" } }]
+            }
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": { "layer": "0190e000-0000-7000-8000-000000007101", "rev": 1 },
+            "body": {
+              "title": { "en": "Our deals" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000711",
+                "type": "board",
+                "v": 1,
+                "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a later version is planned from the version the tenant runs, whatever lies between",
+      "clause": "§10.1 §10.2 row1 row4",
+      "current": { "template": "v2", "version": 4, "doc": "r17" },
+      "target": { "template": "v3", "version": 9 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-00000000030b",
+            "kind": "nav_item",
+            "key": "notes",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000408",
+            "kind": "page",
+            "key": "note_form",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000407",
+            "kind": "page",
+            "key": "note_list",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000502",
+            "kind": "role",
+            "key": "sales",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          }
+        ],
+        "doc": "r17"
+      }
+    },
+    {
+      "name": "an open draft that overrides a page the template changes keeps its own version",
+      "clause": "§10.5 §10.2 row2 R17",
+      "current": { "template": "v1", "version": 1, "doc": "empty", "draft": "page" },
+      "target": { "template": "v2", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000205",
+            "kind": "field",
+            "key": "stage",
+            "change": "added",
+            "toRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2,
+            "draft": "kept"
+          }
+        ],
+        "doc": "empty",
+        "draft": "page",
+        "live": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 2,
+            "body": {
+              "title": { "en": "All deals" },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190e000-0000-7000-8000-000000000702",
+                "type": "list",
+                "v": 1,
+                "settings": { "typeId": "0190e000-0000-7000-8000-000000000102" }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "an open draft that dropped the published override will show the template again",
+      "clause": "§10.5 §10.2 row4",
+      "current": { "template": "v1", "version": 1, "doc": "page", "draft": "empty" },
+      "target": { "template": "v2", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000205",
+            "kind": "field",
+            "key": "stage",
+            "change": "added",
+            "toRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "change": "kept",
+            "reason": "overridden",
+            "fromRev": 1,
+            "toRev": 2,
+            "draft": "restored"
+          }
+        ],
+        "doc": "page",
+        "draft": "empty"
+      }
+    },
+    {
+      "name": "an open draft that left the published entry as it is gets no mark and keeps what it added",
+      "clause": "§10.5 §7.8",
+      "current": { "template": "v1", "version": 1, "doc": "page", "draft": "page_plus" },
+      "target": { "template": "v2", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000205",
+            "kind": "field",
+            "key": "stage",
+            "change": "added",
+            "toRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "change": "kept",
+            "reason": "overridden",
+            "fromRev": 1,
+            "toRev": 2
+          }
+        ],
+        "doc": "page",
+        "draft": "page_plus"
+      }
+    },
+    {
+      "name": "an open draft whose objects no longer exist: its entries stay and show as the draft's issues",
+      "clause": "§10.5 §7.9 §10.2 row3",
+      "current": { "template": "v1", "version": 1, "doc": "empty", "draft": "draft_gone" },
+      "target": { "template": "v4", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000104",
+            "kind": "record_type",
+            "key": "note",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000220",
+            "kind": "field",
+            "key": "body",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000221",
+            "kind": "field",
+            "key": "deal",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-00000000030b",
+            "kind": "nav_item",
+            "key": "notes",
+            "change": "removed",
+            "fromRev": 1,
+            "draft": "kept"
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000408",
+            "kind": "page",
+            "key": "note_form",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000407",
+            "kind": "page",
+            "key": "note_list",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000501",
+            "kind": "role",
+            "key": "admin",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000502",
+            "kind": "role",
+            "key": "sales",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          }
+        ],
+        "doc": "empty",
+        "draft": "draft_gone",
+        "draftIssues": [
+          { "path": "objects.0190e000-0000-7000-8000-00000000030b", "code": "missing_ref" },
+          { "path": "objects.0190e000-0000-7000-8000-000000000a06", "code": "missing_ref" }
+        ],
+        "gone": [
+          "0190e000-0000-7000-8000-000000000104",
+          "0190e000-0000-7000-8000-000000000220",
+          "0190e000-0000-7000-8000-000000000221"
+        ]
+      }
+    },
+    {
+      "name": "a rebased draft keeps what it changed and follows the new version in everything else",
+      "clause": "§10.5 §7.8 §10.3 row7",
+      "current": { "template": "v1", "version": 1, "doc": "extends", "draft": "draft_tag" },
+      "target": { "template": "v4", "version": 2 },
+      "expected": {
+        "items": [
+          {
+            "id": "0190e000-0000-7000-8000-000000000104",
+            "kind": "record_type",
+            "key": "note",
+            "change": "kept",
+            "reason": "extended",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000220",
+            "kind": "field",
+            "key": "body",
+            "change": "kept",
+            "reason": "extended",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000221",
+            "kind": "field",
+            "key": "deal",
+            "change": "kept",
+            "reason": "extended",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-00000000030b",
+            "kind": "nav_item",
+            "key": "notes",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000408",
+            "kind": "page",
+            "key": "note_form",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000407",
+            "kind": "page",
+            "key": "note_list",
+            "change": "removed",
+            "fromRev": 1
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000501",
+            "kind": "role",
+            "key": "admin",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          },
+          {
+            "id": "0190e000-0000-7000-8000-000000000502",
+            "kind": "role",
+            "key": "sales",
+            "change": "changed",
+            "fromRev": 1,
+            "toRev": 2
+          }
+        ],
+        "doc": "extends_after",
+        "draft": "draft_tag_after"
+      }
+    },
+    {
+      "name": "a template the tenant does not pin is refused",
+      "clause": "§10.1",
+      "current": { "template": "v1", "version": 1, "doc": "empty" },
+      "target": {
+        "template": "v2",
+        "version": 2,
+        "templateId": "0190e000-0000-7000-8000-000000007102"
+      },
+      "expected": { "error": { "path": "target", "code": "not_pinned" } }
+    },
+    {
+      "name": "the version the tenant already runs is refused",
+      "clause": "§10.1",
+      "current": { "template": "v1", "version": 2, "doc": "empty" },
+      "target": { "template": "v2", "version": 2 },
+      "expected": { "error": { "path": "target", "code": "not_newer" } }
+    },
+    {
+      "name": "an older version is refused: going back is a rollback",
+      "clause": "§10.1 §7.15",
+      "current": { "template": "v2", "version": 3, "doc": "empty" },
+      "target": { "template": "v1", "version": 2 },
+      "expected": { "error": { "path": "target", "code": "not_newer" } }
+    }
+  ]
+}

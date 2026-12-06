@@ -252,6 +252,16 @@ importers:
         version: 7.0.2
 
   packages/config:
+    dependencies:
+      '@erp/db':
+        specifier: workspace:*
+        version: link:../db
+      '@erp/permissions':
+        specifier: workspace:*
+        version: link:../permissions
+      '@erp/records':
+        specifier: workspace:*
+        version: link:../records
     devDependencies:
       typescript:
         specifier: 'catalog:'

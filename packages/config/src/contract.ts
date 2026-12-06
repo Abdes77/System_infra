@@ -1,0 +1,403 @@
+// Types, constants and error classes of docs/contracts/configuration.md. The document is the
+// specification; this file is its TypeScript form. Implementing steps may add members, never
+// rename or remove one. Safe for the browser: it imports types only, and nothing of `@erp/db`
+// (the server-side types are in `server/contract.ts`).
+import type { Grants, RoleGrants, RoleRules, RuleAction } from '@erp/permissions';
+import type { Expr, Operand } from '@erp/records/expr';
+import type { FieldTypeKey, StorageKind } from '@erp/records/model';
+
+// ---------- documents and objects (configuration.md §1) ----------
+
+/** The format every document is written in; older ones are migrated when read (§11). */
+export const CONFIG_SCHEMA_VERSION = 1;
+export const OBJECT_KINDS = ['record_type', 'field', 'nav_item', 'page', 'role'] as const;
+export type ObjectKind = (typeof OBJECT_KINDS)[number];
+
+/** Ids of objects, block nodes and references: a lower-case UUID. */
+export const ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Short keys of objects. */
+export const KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+/** Keys that start with it belong to tenants; a template object never has one (§1.4). */
+export const TENANT_KEY_PREFIX = 'x_';
+/** Page parameters and variables: the names of `page.<name>` and `vars.<name>` (records.md §4.2). */
+export const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+/** Language tags of a `LocalizedText`. */
+export const LANGUAGE_PATTERN = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+export const BLOCK_TYPE_PATTERN = /^[a-z][A-Za-z0-9_.-]{0,63}$/;
+export const EVENT_PATTERN = /^[a-z][A-Za-z0-9]{0,39}$/;
+export const SLOT_PATTERN = /^[a-z][A-Za-z0-9_-]{0,39}$/;
+export const ICON_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
+export const FEATURE_PATTERN = /^[a-z][a-z0-9_.]{0,39}$/;
+
+export const CONFIG_OBJECTS_MAX = 2000;
+export const TEXT_MAX = 200;
+export const ROLE_LIST_MAX = 20;
+export const PAGE_PARAMS_MAX = 20;
+export const PAGE_VARS_MAX = 50;
+export const PAGE_NODES_MAX = 500;
+export const PAGE_DEPTH_MAX = 12;
+export const NAV_DEPTH_MAX = 4;
+export const PINS_MAX = 1;
+export const DRAFT_OPS_MAX = 200;
+export const NOTE_MAX = 500;
+
+export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+export type JsonObject = { [key: string]: Json };
+
+/** Language to text; `en` is always present (§2.1). */
+export type LocalizedText = Record<string, string>;
+
+// ---------- bodies (configuration.md §2) ----------
+
+export interface RecordTypeBody {
+  name: LocalizedText;
+  pluralName: LocalizedText;
+  storage: StorageKind;
+  /** `table` storage only. */
+  table?: string;
+  /** A field of this type whose value labels a record. */
+  labelFieldId?: string;
+}
+export interface FieldOption {
+  id: string;
+  label: LocalizedText;
+}
+export interface FieldBody {
+  /** The record type the field belongs to; never changes. */
+  typeId: string;
+  /** Never changes. */
+  type: FieldTypeKey;
+  name: LocalizedText;
+  /** Fields of a type are listed by `order`, then by id. */
+  order: number;
+  required?: boolean;
+  indexed?: boolean;
+  /** `table` storage only. */
+  column?: string;
+  /** `choice` and `multiChoice`: the options in their order. */
+  options?: FieldOption[];
+  /** `reference`: the record type the value points to. */
+  targetTypeId?: string;
+}
+export interface NavItemBody {
+  label: LocalizedText;
+  /** Siblings are listed by `order`, then by id. */
+  order: number;
+  icon?: string;
+  /** The item this one sits under; absent at the top level. */
+  parentId?: string;
+  /** The page the item opens; absent on a group. */
+  pageId?: string;
+  /** Limited to these roles; absent: for everyone. */
+  roles?: string[];
+}
+
+export const PARAM_TYPES = ['text', 'number', 'boolean', 'date', 'id'] as const;
+export type ParamType = (typeof PARAM_TYPES)[number];
+/** Arrives in the query string; `page.<name>` in expressions. */
+export interface PageParam {
+  name: string;
+  type: ParamType;
+  required?: boolean;
+}
+/** State of an open page; `vars.<name>` in expressions. */
+export interface PageVariable {
+  name: string;
+  type: ParamType;
+  /** A value of `type`; without it the variable starts as null. */
+  initial?: string | number | boolean;
+}
+
+export const ACTION_KINDS = [
+  'openPage',
+  'openDrawer',
+  'createRecord',
+  'updateRecord',
+  'setVariable',
+] as const;
+export type ActionKind = (typeof ACTION_KINDS)[number];
+/** What an event of a block does (R40): one of five, never code. */
+export type Action =
+  | { do: 'openPage'; pageId: string; params?: Record<string, Operand> }
+  | { do: 'openDrawer'; pageId: string; params?: Record<string, Operand> }
+  | { do: 'createRecord'; typeId: string; values: Record<string, Operand> }
+  | { do: 'updateRecord'; typeId: string; id: Operand; values: Record<string, Operand> }
+  | { do: 'setVariable'; name: string; value: Operand };
+
+export interface BlockNode {
+  /** Unique within the page. */
+  id: string;
+  /** A block type; not checked against any registry here. */
+  type: string;
+  /** The version of the block type the settings were written for. */
+  v: number;
+  /** Opaque: kept as it is, never read, compared or migrated by `@erp/config`. */
+  settings: JsonObject;
+  /** Event name to action. */
+  on?: Record<string, Action>;
+  /** Display condition; only its shape is checked (`parseExpr`). */
+  visibleWhen?: Expr;
+  children?: BlockNode[];
+  slots?: Record<string, BlockNode[]>;
+}
+export interface PageBody {
+  title: LocalizedText;
+  params: PageParam[];
+  vars: PageVariable[];
+  root: BlockNode;
+  /** Limited to these roles; absent: for everyone. */
+  roles?: string[];
+  /** A feature key; a tenant without the feature does not have the page. */
+  feature?: string;
+}
+/** `{ id: <object id>, grants, rules }` is the `RoleDef` of permissions.md §1.1. */
+export interface RoleBody {
+  name: LocalizedText;
+  grants: RoleGrants;
+  rules: RoleRules;
+}
+
+export interface ObjectBodies {
+  record_type: RecordTypeBody;
+  field: FieldBody;
+  nav_item: NavItemBody;
+  page: PageBody;
+  role: RoleBody;
+}
+export type ObjectBody = ObjectBodies[ObjectKind];
+
+/** On an override or tombstone: the template object it replaces and that object's `rev` then. */
+export interface BaseRef {
+  /** The `templateId` of the layer. */
+  layer: string;
+  rev: number;
+}
+export type LiveObject<K extends ObjectKind = ObjectKind> = {
+  [P in K]: {
+    id: string;
+    kind: P;
+    key: string;
+    rev: number;
+    base?: BaseRef;
+    removed?: never;
+    body: ObjectBodies[P];
+  };
+}[K];
+/** Hides the object of a lower layer; it has no body. */
+export interface Tombstone {
+  id: string;
+  kind: ObjectKind;
+  key: string;
+  rev: number;
+  base: BaseRef;
+  removed: true;
+  body?: never;
+}
+export type ConfigObject = LiveObject | Tombstone;
+export interface ConfigDoc {
+  schemaVersion: number;
+  objects: ConfigObject[];
+}
+
+// ---------- layers (configuration.md §3) ----------
+
+export interface Pin {
+  templateId: string;
+  version: number;
+}
+/** A pinned template version with its document as stored (any known `schemaVersion`). */
+export interface ConfigLayer extends Pin {
+  doc: unknown;
+}
+/** The layers lowest first and the tenant's document as stored; a template alone has an empty one. */
+export interface ConfigStack {
+  layers: readonly ConfigLayer[];
+  doc: unknown;
+}
+export interface ConfigInput extends ConfigStack {
+  /** The feature keys that are on for the tenant. */
+  features: readonly string[];
+}
+/** What the layers give, the same for every user: the live objects by kind, then by id (§3.5). */
+export interface EffectiveConfig {
+  objects: LiveObject[];
+}
+
+// ---------- issues and errors (configuration.md §4) ----------
+
+export const CONFIG_ISSUE_CODES = [
+  // one document (§4.1)
+  'invalid_shape',
+  'unsupported_version',
+  'invalid_id',
+  'duplicate_id',
+  'invalid_key',
+  'invalid_condition',
+  'too_large',
+  // a stack (§4.2), with the codes of records.md §3.2 and §3.3
+  'invalid_base',
+  'reserved_key',
+  'duplicate_key',
+  'missing_ref',
+  'invalid_nesting',
+  'invalid_storage',
+  'invalid_column',
+  'invalid_options',
+  'invalid_target',
+  'invalid_label',
+  'kind_changed',
+  'key_changed',
+  'type_changed',
+  'storage_changed',
+  // operations and store inputs (§6, §7, §9, §10)
+  'not_found',
+  'out_of_range',
+  'too_long',
+  'unknown_version',
+  'unknown_template_version',
+  'not_pinned',
+  'not_newer',
+] as const;
+export type ConfigIssueCode = (typeof CONFIG_ISSUE_CODES)[number];
+/** The same shape as `ValidationIssue` of `@erp/db`; the stores pass them on in a `ValidationError`. */
+export interface ConfigIssue {
+  path: string;
+  code: ConfigIssueCode;
+  message?: string;
+}
+/** Thrown by the pure functions; the browser cannot load the classes of `@erp/db`. */
+export class ConfigFormatError extends Error {
+  readonly code = 'CONFIG_FORMAT';
+  constructor(
+    readonly issues: ConfigIssue[],
+    message = 'invalid configuration',
+  ) {
+    super(message);
+    this.name = 'ConfigFormatError';
+  }
+}
+export type ConfigConflictReason = 'draft_rev' | 'stale_base' | 'no_draft' | 'not_provisioned';
+/** A write that was based on a state that is no longer the current one (§7). */
+export class ConfigConflictError extends Error {
+  readonly code = 'CONFLICT';
+  constructor(
+    readonly reason: ConfigConflictReason,
+    message = `configuration conflict: ${reason}`,
+  ) {
+    super(message);
+    this.name = 'ConfigConflictError';
+  }
+}
+
+// ---------- resolveConfig (configuration.md §5) ----------
+
+/** `opaque`: allowed under a condition that names a field hidden from this user; the server decides. */
+export type ResolvedAccess = { allow: false } | { allow: true; when?: Expr; opaque?: true };
+/** Assignable to `FieldDef` of `@erp/records/model`. */
+export type ResolvedField = FieldBody & { id: string; key: string; readonly: boolean };
+/** Assignable to `RecordTypeDef` of `@erp/records/model`. */
+export type ResolvedRecordType = RecordTypeBody & {
+  id: string;
+  key: string;
+  fields: ResolvedField[];
+  access: Record<RuleAction, ResolvedAccess>;
+};
+export interface ResolvedNavItem {
+  id: string;
+  key: string;
+  label: LocalizedText;
+  icon?: string;
+  pageId?: string;
+  children: ResolvedNavItem[];
+}
+export interface ResolvedPage {
+  id: string;
+  key: string;
+  title: LocalizedText;
+  params: PageParam[];
+  vars: PageVariable[];
+  root: BlockNode;
+}
+export interface ResolvedRole {
+  id: string;
+  key: string;
+  name: LocalizedText;
+}
+/** What one user sees; the only form of a configuration the server sends to the browser. */
+export interface ResolvedConfig {
+  recordTypes: ResolvedRecordType[];
+  /** The top-level items; each holds its children. */
+  navigation: ResolvedNavItem[];
+  pages: ResolvedPage[];
+  /** Every role of the tenant, without its rules. */
+  roles: ResolvedRole[];
+  /** The ids of the roles the user holds, ascending. */
+  heldRoleIds: string[];
+  grants: Grants;
+}
+
+// ---------- draft operations (configuration.md §6) ----------
+
+export type NewObject = {
+  [K in ObjectKind]: { id: string; kind: K; key: string; body: ObjectBodies[K] };
+}[ObjectKind];
+export type DraftOp =
+  | { op: 'add'; object: NewObject }
+  | { op: 'update'; id: string; body: ObjectBody }
+  | { op: 'remove'; id: string }
+  | { op: 'restore'; id: string };
+/** The document a list of operations is applied to. */
+export interface DraftTarget {
+  /** `tenant`: the document on top of `layers`. `template`: a template document, `layers` empty. */
+  owner: 'tenant' | 'template';
+  layers: readonly ConfigLayer[];
+  /** The document of the version the draft is based on; the empty document when there is none. */
+  base: unknown;
+  /** The draft as it is before the operations. */
+  doc: unknown;
+}
+
+// ---------- versions (configuration.md §7) ----------
+
+export const VERSION_SOURCES = ['provision', 'publish', 'rollback', 'upgrade'] as const;
+export type VersionSource = (typeof VERSION_SOURCES)[number];
+
+// ---------- upgrade (configuration.md §10) ----------
+
+/** What a tenant runs now. */
+export interface UpgradeCurrent extends ConfigStack {
+  /** The document of the open draft, when one is open. */
+  draft?: unknown;
+}
+export type ChangeKind = 'added' | 'changed' | 'removed' | 'kept';
+export type KeptReason = 'overridden' | 'hidden' | 'extended';
+/** One row of the change list: one object of the current or the target template version. */
+export interface ChangeItem {
+  id: string;
+  kind: ObjectKind;
+  key: string;
+  change: ChangeKind;
+  /** With `kept`, and only then. */
+  reason?: KeptReason;
+  /** The object's `rev` in the current template version; absent when it is new. */
+  fromRev?: number;
+  /** Its `rev` in the target; absent when the target no longer has it. */
+  toRev?: number;
+  /** With an open draft: it holds its own entry for the object, or dropped the published one. */
+  draft?: 'kept' | 'restored';
+}
+export interface UpgradePlan {
+  from: Pin;
+  to: Pin;
+  /** The tenant's pins after the upgrade. */
+  pins: Pin[];
+  items: ChangeItem[];
+  /** The tenant's document after the upgrade. */
+  doc: ConfigDoc;
+  /** Empty, or the upgrade is refused for this tenant. */
+  issues: ConfigIssue[];
+  /** The open draft rebased onto the upgraded version; null without an open draft. */
+  draft: ConfigDoc | null;
+  /** The issues the rebased draft will show; they refuse nothing. */
+  draftIssues: ConfigIssue[];
+}
