@@ -1,0 +1,97 @@
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { commitChange, getTenantDb, ValidationError } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  enqueueJob,
+  MAX_FILE_BYTES,
+  readFakeInbox,
+  readFile,
+  sendEmail,
+  storeFile,
+} from '../../src/adapters/index.ts';
+
+const actor = () => ({ userId: null, staffId: newId(), requestId: newId() });
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
+describe('email', () => {
+  it('round-trips through the fake inbox', async () => {
+    delete process.env.RESEND_API_KEY;
+    process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-'));
+    const to = `${newId()}@example.test`;
+    await sendEmail({ to, subject: 'Code', html: '<b>123456</b>', text: '123456' });
+    await sendEmail({ to: 'other@example.test', subject: 'x', html: 'x', text: 'x' });
+    const box = await readFakeInbox(to);
+    expect(box).toHaveLength(1);
+    expect(box[0]).toMatchObject({ to, subject: 'Code', html: '<b>123456</b>', text: '123456' });
+  });
+});
+
+describe('files and jobs', () => {
+  let t: TestTenant;
+  beforeAll(async () => {
+    t = await createTestTenant();
+  });
+  afterAll(async () => {
+    await purgeTenant(t.tenantId);
+  });
+
+  it('stores and reads a PNG', async () => {
+    const db = getTenantDb(t.tenantId);
+    const id = await storeFile(db, actor(), { kind: 'logo', contentType: 'image/png', bytes: PNG });
+    const file = await readFile(db, id);
+    expect(file).toMatchObject({ id, kind: 'logo', contentType: 'image/png', size: PNG.length });
+    expect([...(file?.bytes ?? [])]).toEqual([...PNG]);
+    expect(await readFile(db, newId())).toBeNull();
+  });
+
+  it('rejects other types, wrong content and files over 512 kB', async () => {
+    const db = getTenantDb(t.tenantId);
+    const store = (contentType: string, bytes: Uint8Array) =>
+      storeFile(db, actor(), { kind: 'logo', contentType, bytes });
+    await expect(store('image/gif', PNG)).rejects.toBeInstanceOf(ValidationError);
+    await expect(store('image/jpeg', PNG)).rejects.toBeInstanceOf(ValidationError);
+    const big = new Uint8Array(MAX_FILE_BYTES + 1);
+    big.set(PNG);
+    await expect(store('image/png', big)).rejects.toBeInstanceOf(ValidationError);
+    const max = new Uint8Array(MAX_FILE_BYTES);
+    max.set(PNG);
+    await expect(store('image/png', max)).resolves.toBeTypeOf('string');
+  });
+
+  const jobRows = (name: string) =>
+    withConn('admin', t.target, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+      const rows = await c.query(`select payload from tenant.outbox where topic = $1`, [
+        `job.${name}`,
+      ]);
+      await c.query('rollback');
+      return rows;
+    });
+
+  it('writes the job row in the caller transaction', async () => {
+    const name = `j${newId().replaceAll('-', '')}`;
+    const db = getTenantDb(t.tenantId);
+    const change = (fail: boolean) => ({
+      actor: actor(),
+      action: 'test.job',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx: Parameters<typeof enqueueJob>[0]) => {
+        await enqueueJob(tx, name, { n: 1 });
+        if (fail) throw new Error('rollback');
+      },
+      audit: () => ({}),
+      events: () => [{ topic: 'test.job', payload: {} }],
+    });
+    await expect(commitChange(db, change(true))).rejects.toThrow('rollback');
+    expect(await jobRows(name)).toHaveLength(0);
+    await commitChange(db, change(false));
+    expect(await jobRows(name)).toEqual([{ payload: { n: 1 } }]);
+  });
+});

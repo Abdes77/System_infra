@@ -34,7 +34,8 @@
     "kpi:k4": "node tools/kpi/k4.mjs",
     "kpi:k5": "node tools/kpi/k5.mjs",
     "kpi:k6": "node tools/kpi/k6.mjs",
-    "kpi:k7": "node tools/kpi/k7.mjs"
+    "kpi:k7": "node tools/kpi/k7.mjs",
+    "test:live": "node tools/test/live.mjs"
   },
   "devDependencies": {
     "@better-auth/stripe": "catalog:",

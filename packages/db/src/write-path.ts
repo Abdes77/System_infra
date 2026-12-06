@@ -83,3 +83,14 @@ export function commitChange<T>(db: TenantDb, change: Change<T>): Promise<T> {
     return result;
   });
 }
+
+/**
+ * The transaction of the outbox processor (outbox.ts): it claims and marks outbox rows of one
+ * tenant and changes nothing else. Internal; not exported from the package entry point.
+ */
+export function runOutboxTransaction<T>(
+  db: TenantDb,
+  fn: (tx: TenantWriteTx) => Promise<T>,
+): Promise<T> {
+  return runWriteTransaction(db, fn);
+}

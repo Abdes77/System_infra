@@ -108,8 +108,21 @@
       "review": "none"
     },
     "S012": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live email",
+          "missing": [
+            "RESEND_API_KEY",
+            "LIVE_EMAIL_TO"
+          ]
+        }
+      ],
+      "done_at": "2026-12-06T02:31:34Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "S013": {
       "status": "todo",
