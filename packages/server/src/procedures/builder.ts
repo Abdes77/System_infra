@@ -2,17 +2,24 @@
 // request path has already checked the feature `builder` (else NOT_FOUND) and the grant
 // `customize` (else FORBIDDEN) from each procedure's `meta`; the handlers only call the store of
 // `@erp/config/server` and map what it refuses to the codes of `@erp/api-contract`.
-import { ConfigConflictError, ConfigFormatError, parseConfigDoc } from '@erp/config';
+import {
+  ConfigConflictError,
+  type ConfigDoc,
+  ConfigFormatError,
+  parseConfigDoc,
+} from '@erp/config';
 import {
   applyDraftOps,
+  type DraftView,
   discardDraft,
   getDraft,
+  type LoadedConfig,
   listVersions,
   loadConfigInput,
   publish,
   rollback,
 } from '@erp/config/server';
-import { ValidationError } from '@erp/db';
+import { type TenantDb, ValidationError } from '@erp/db';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
@@ -34,21 +41,54 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The two reads `draftGet` is built from; a parameter so a test can interleave a change. */
+export interface DraftReads {
+  getDraft: (db: TenantDb) => Promise<DraftView | null>;
+  loadConfigInput: (tenantId: string, options: { preview: true }) => Promise<LoadedConfig>;
+}
+const storeReads: DraftReads = { getDraft, loadConfigInput };
+const LAYER_READS_MAX = 3;
+
+/**
+ * The draft and the documents of the template layers under it, in the order of its pins. The
+ * loader gives the layers of the preview stack, whose pins are the draft's; a configuration
+ * written between the two reads (a publish or new pins) makes them disagree, so both are read
+ * again. Null for a tenant without a configuration.
+ */
+export async function draftWithLayers(
+  db: TenantDb,
+  reads: DraftReads = storeReads,
+): Promise<{
+  draft: DraftView;
+  layers: { templateId: string; version: number; doc: ConfigDoc }[];
+} | null> {
+  for (let attempt = 0; attempt < LAYER_READS_MAX; attempt += 1) {
+    const draft = await reads.getDraft(db);
+    if (!draft) return null;
+    const loaded = await reads.loadConfigInput(db.tenantId, { preview: true });
+    const layers = draft.pins.map((p) =>
+      loaded.layers.find((l) => l.templateId === p.templateId && l.version === p.version),
+    );
+    if (layers.every((l) => l !== undefined)) {
+      return {
+        draft,
+        layers: layers.map((l) => ({
+          templateId: l.templateId,
+          version: l.version,
+          doc: parseConfigDoc(l.doc),
+        })),
+      };
+    }
+  }
+  throw new Error('the configuration kept changing while its draft was read');
+}
+
 export const builder = {
   draftGet: impl.builder.draftGet.handler(({ context, errors }) =>
     mapped(errors, async () => {
-      const t = tenantContext(context);
-      const draft = await getDraft(t.db);
-      if (!draft) throw (errors as Raise).NOT_FOUND?.();
-      // The documents of the template layers under the draft: its pins are the pins of a
-      // preview, and the loader keeps published template versions.
-      const loaded = await loadConfigInput(t.tenant.id, { preview: true });
-      const layers = loaded.layers
-        .filter((l) =>
-          draft.pins.some((p) => p.templateId === l.templateId && p.version === l.version),
-        )
-        .map((l) => ({ templateId: l.templateId, version: l.version, doc: parseConfigDoc(l.doc) }));
-      return { draft, layers };
+      const found = await draftWithLayers(tenantContext(context).db);
+      if (!found) throw (errors as Raise).NOT_FOUND?.();
+      return found;
     }),
   ),
 

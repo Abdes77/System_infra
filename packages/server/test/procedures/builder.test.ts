@@ -1,9 +1,12 @@
 // `builder.*` (step S059): the gates, a draft that changes nothing for other users, the preview
 // for the editor only, publish and rollback, one winner of two editors on one `draft_rev`, and the
 // audit rows of the writes.
+import type { DraftView, LoadedConfig } from '@erp/config/server';
+import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type DraftReads, draftWithLayers } from '../../src/procedures/builder.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, DEAL, type Member, type Workspace } from './support.ts';
@@ -249,5 +252,53 @@ describe('publish and rollback', () => {
     expect(rows.map((r) => r.user_id)).toEqual([admin().userId, admin().userId]);
     expect(JSON.parse(String(rows[0]?.detail))).toMatchObject({ version: 2, baseVersion: 1 });
     expect(JSON.parse(String(rows[1]?.detail))).toMatchObject({ version: 3, toVersion: 1 });
+  });
+});
+
+describe('the layers of draftGet', () => {
+  const tenantDb = { tenantId: newId() } as TenantDb;
+  const pinA = { templateId: newId(), version: 1 };
+  const pinB = { templateId: newId(), version: 2 };
+  const doc = { schemaVersion: 1, objects: [] };
+  const view = (pins: { templateId: string; version: number }[]) =>
+    ({
+      open: true,
+      baseVersion: 1,
+      pins,
+      doc,
+      rev: 1,
+      updatedBy: null,
+      updatedAt: null,
+      issues: [],
+    }) as unknown as DraftView;
+  const stack = (pins: { templateId: string; version: number }[]) =>
+    ({
+      version: 1,
+      pins,
+      draft: true,
+      doc,
+      layers: pins.map((p) => ({ ...p, doc })),
+    }) as unknown as LoadedConfig;
+
+  it('reads again when the configuration changed between its two reads', async () => {
+    let reads = 0;
+    const changing: DraftReads = {
+      getDraft: async () => view([pinB, pinA]),
+      loadConfigInput: async () => {
+        reads += 1;
+        return stack(reads === 1 ? [pinA] : [pinA, pinB]);
+      },
+    };
+    const found = await draftWithLayers(tenantDb, changing);
+    expect(reads).toBe(2);
+    expect(found?.layers.map((l) => l.templateId)).toEqual([pinB.templateId, pinA.templateId]);
+  });
+
+  it('never answers with fewer layers than the draft has pins', async () => {
+    const stale: DraftReads = {
+      getDraft: async () => view([pinA, pinB]),
+      loadConfigInput: async () => stack([pinA]),
+    };
+    await expect(draftWithLayers(tenantDb, stale)).rejects.toThrow(/kept changing/);
   });
 });
