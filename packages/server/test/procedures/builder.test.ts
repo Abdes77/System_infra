@@ -1,0 +1,253 @@
+// `builder.*` (step S059): the gates, a draft that changes nothing for other users, the preview
+// for the editor only, publish and rollback, one winner of two editors on one `draft_rev`, and the
+// audit rows of the writes.
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
+import { seedPlan, unique } from '../request-path/support.ts';
+import { answer, crmWorkspace, DEAL, type Member, type Workspace } from './support.ts';
+
+interface View {
+  open: boolean;
+  baseVersion: number;
+  rev: number;
+  doc: { objects: { id: string; key: string }[] };
+  issues: unknown[];
+}
+interface Info {
+  version: number;
+  source: string;
+  note: string | null;
+}
+interface Resolved {
+  version: number;
+  config: { recordTypes: { id: string; fields: { key: string }[] }[] };
+}
+
+let ws: Workspace;
+const app = testApp();
+const as = (m: Member) => app.as(m.session, ws.host);
+const admin = () => ws.members.admin;
+
+const addField = (key: string) => ({
+  op: 'add' as const,
+  object: {
+    id: newId(),
+    kind: 'field' as const,
+    key,
+    body: { typeId: DEAL, type: 'text', name: { en: key }, order: 100 },
+  },
+});
+
+/** `config.resolved` as a member, with or without the preview header. */
+async function resolved(m: Member, preview = false) {
+  const res = await app.fetch(
+    new Request(`https://${ws.host}/api/rpc/config/resolved`, {
+      method: 'POST',
+      headers: {
+        origin: `https://${ws.host}`,
+        cookie: m.session.cookie,
+        'content-type': 'application/json',
+        ...(preview ? { 'x-config-preview': '1' } : {}),
+      },
+      body: JSON.stringify({ json: {} }),
+    }),
+  );
+  const body = (await res.json()) as { json: Resolved };
+  return {
+    status: res.status,
+    version: body.json.version,
+    keys: body.json.config.recordTypes.find((t) => t.id === DEAL)?.fields.map((f) => f.key) ?? [],
+  };
+}
+
+const draft = async () =>
+  (await answer<{ draft: View }>(as(admin()).call('builder.draftGet'))).data.draft;
+const configVersionOf = async (m: Member) =>
+  (await answer<{ configVersion: number }>(as(m).call('me.get'))).data.configVersion;
+
+async function apply(...ops: ReturnType<typeof addField>[]) {
+  const d = await draft();
+  return answer<View>(as(admin()).call('builder.draftApply', { expectedRev: d.rev, ops }));
+}
+async function discardIfOpen() {
+  const d = await draft();
+  if (d.open) await as(admin()).call('builder.draftDiscard', { expectedRev: d.rev });
+}
+
+beforeAll(async () => {
+  ws = await crmWorkspace();
+});
+afterAll(discardIfOpen);
+
+describe('the gates', () => {
+  it('answers 404 without the feature builder and 403 without the grant customize', async () => {
+    const plan = await seedPlan(['core']);
+    const email = `${unique('nob')}@example.test`;
+    const tenant = await seedTenant({ subdomain: unique('nob'), plan, users: [email] });
+    const client = app.as(await signInAs(email, tenant.host), tenant.host);
+    for (const name of ['builder.draftGet', 'builder.versions']) {
+      expect((await client.call(name)).status, name).toBe(404);
+    }
+    expect((await client.call('builder.draftDiscard', { expectedRev: 0 })).status).toBe(404);
+
+    for (const role of ['sales', 'viewer', 'limited'] as const) {
+      const c = as(ws.members[role]);
+      expect((await c.call('builder.draftGet')).status, role).toBe(403);
+      expect((await c.call('builder.versions')).status, role).toBe(403);
+      expect(
+        (await c.call('builder.draftApply', { expectedRev: 0, ops: [addField('x_no')] })).status,
+        role,
+      ).toBe(403);
+      expect((await c.call('builder.draftDiscard', { expectedRev: 0 })).status, role).toBe(403);
+      expect(
+        (await c.call('builder.publish', { baseVersion: 1, expectedRev: 0 })).status,
+        role,
+      ).toBe(403);
+      expect((await c.call('builder.rollback', { toVersion: 1 })).status, role).toBe(403);
+    }
+    expect((await as(admin()).call('builder.draftGet')).status).toBe(200);
+  });
+});
+
+describe('a draft and its preview', () => {
+  const key = 'x_drafted';
+  afterAll(discardIfOpen);
+
+  it('opens from the published version and carries the layers under it', async () => {
+    const res = await answer<{ draft: View; layers: { templateId: string }[] }>(
+      as(admin()).call('builder.draftGet'),
+    );
+    expect(res.status).toBe(200);
+    expect(res.data.draft).toMatchObject({ open: false, baseVersion: 1 });
+    expect(res.data.layers.map((l) => l.templateId)).toEqual([ws.pin.templateId]);
+  });
+
+  it('changes nothing for other users and shows only to its editor', async () => {
+    const before = await configVersionOf(ws.members.sales);
+    const res = await apply(addField(key));
+    expect(res.status).toBe(200);
+    expect(res.data).toMatchObject({ open: true, baseVersion: 1, issues: [] });
+
+    for (const role of ['admin', 'sales', 'viewer', 'limited'] as const) {
+      expect((await resolved(ws.members[role])).keys, role).not.toContain(key);
+    }
+    expect((await resolved(admin(), true)).keys).toContain(key);
+    for (const role of ['sales', 'viewer', 'limited'] as const) {
+      const r = await resolved(ws.members[role], true);
+      expect(r.status, role).toBe(200);
+      expect(r.keys, role).not.toContain(key);
+    }
+    expect(await configVersionOf(ws.members.sales)).toBe(before);
+    const versions = await answer<{ versions: Info[] }>(as(admin()).call('builder.versions'));
+    expect(versions.data.versions.map((v) => v.version)).toEqual([1]);
+  });
+
+  it('is discarded without a trace in what others see', async () => {
+    const d = await draft();
+    const res = await answer<View>(
+      as(admin()).call('builder.draftDiscard', { expectedRev: d.rev }),
+    );
+    expect(res.data.open).toBe(false);
+    expect((await resolved(admin(), true)).keys).not.toContain(key);
+  });
+
+  it('refuses a bad operation with VALIDATION and a stale revision with CONFLICT', async () => {
+    const bad = await as(admin()).call('builder.draftApply', {
+      expectedRev: (await draft()).rev,
+      ops: [{ op: 'remove', id: newId() }],
+    });
+    expect(bad.status).toBe(422);
+    const stale = await as(admin()).call('builder.draftApply', {
+      expectedRev: (await draft()).rev + 5,
+      ops: [addField('x_stale')],
+    });
+    expect(stale.status).toBe(409);
+    expect(stale.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'draft_rev' } });
+    const none = await as(admin()).call('builder.publish', {
+      baseVersion: 1,
+      expectedRev: (await draft()).rev,
+    });
+    expect(none.status).toBe(409);
+    expect(none.data).toMatchObject({ data: { reason: 'no_draft' } });
+  });
+
+  it('gives one CONFLICT to two editors on the same draft_rev', async () => {
+    const rev = (await draft()).rev;
+    const call = (k: string) =>
+      as(admin()).call('builder.draftApply', { expectedRev: rev, ops: [addField(k)] });
+    const results = await Promise.all([call('x_first'), call('x_second')]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const loser = results.find((r) => r.status === 409);
+    expect(loser?.data).toMatchObject({ data: { reason: 'draft_rev' } });
+    await discardIfOpen();
+  });
+});
+
+describe('publish and rollback', () => {
+  it('publishes for everyone, then a rollback restores the earlier configuration', async () => {
+    const key = 'x_published';
+    const earlier = await resolved(ws.members.sales);
+    expect(earlier.keys).not.toContain(key);
+    const metaBefore = await configVersionOf(ws.members.sales);
+
+    const opened = await apply(addField(key));
+    expect(opened.status).toBe(200);
+    const published = await answer<Info>(
+      as(admin()).call('builder.publish', {
+        baseVersion: 1,
+        expectedRev: opened.data.rev,
+        note: 'add a field',
+      }),
+    );
+    expect(published.status).toBe(200);
+    expect(published.data).toMatchObject({ version: 2, source: 'publish', note: 'add a field' });
+    expect((await draft()).open).toBe(false);
+
+    for (const role of ['sales', 'viewer', 'admin'] as const) {
+      const r = await resolved(ws.members[role]);
+      expect(r.keys, role).toContain(key);
+      expect(r.version).toBe(2);
+    }
+    const metaAfter = await configVersionOf(ws.members.sales);
+    expect(metaAfter).not.toBe(metaBefore);
+
+    const back = await answer<Info>(
+      as(admin()).call('builder.rollback', { toVersion: 1, note: 'undo' }),
+    );
+    expect(back.data).toMatchObject({ version: 3, source: 'rollback', note: 'undo' });
+    const restored = await resolved(ws.members.sales);
+    expect(restored.keys).toEqual(earlier.keys);
+    expect(restored.version).toBe(3);
+    expect(await configVersionOf(ws.members.sales)).not.toBe(metaAfter);
+
+    const versions = await answer<{ versions: Info[] }>(as(admin()).call('builder.versions'));
+    expect(versions.data.versions.map((v) => [v.version, v.source])).toEqual([
+      [3, 'rollback'],
+      [2, 'publish'],
+      [1, 'provision'],
+    ]);
+
+    const bad = await as(admin()).call('builder.rollback', { toVersion: 3 });
+    expect(bad.status).toBe(422);
+    const rows = await withConn('admin', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      const found = await c.query(
+        `select action, actor_user_id::text as user_id, detail::text as detail
+           from tenant.audit_log
+          where object_kind = 'config' and object_id = $1
+            and action in ('config.publish', 'config.rollback')
+          order by at, id`,
+        [ws.tenantId],
+      );
+      await c.query('commit');
+      return found;
+    });
+    expect(rows.map((r) => r.action)).toEqual(['config.publish', 'config.rollback']);
+    expect(rows.map((r) => r.user_id)).toEqual([admin().userId, admin().userId]);
+    expect(JSON.parse(String(rows[0]?.detail))).toMatchObject({ version: 2, baseVersion: 1 });
+    expect(JSON.parse(String(rows[1]?.detail))).toMatchObject({ version: 3, toVersion: 1 });
+  });
+});
