@@ -1658,13 +1658,13 @@
       "review": null
     },
     {
-      "id": "S042",
+      "id": "S042a",
       "title": "Design system: shadcn/ui, theme, right-to-left, app shell",
       "milestone": "M4",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Installing and arranging an existing component set by its own CLI, with a render test in both directions, so sonnet at medium.",
+      "why": "Installing and arranging an existing component set by its own CLI, with a render test in both directions, so sonnet at medium. Replanned after attempt 1: the brief now allows adding the shadcn/ui companion libraries to the companion table of tools/checks/pins.mjs.",
       "depends_on": [
         "S003"
       ],
@@ -1760,7 +1760,7 @@
       "why": "Screens built from the existing component set against a typed API, each proven by a browser test; the integrate step reviews the diff, so sonnet without a review.",
       "depends_on": [
         "S044",
-        "S042",
+        "S042a",
         "S043",
         "S107"
       ],
