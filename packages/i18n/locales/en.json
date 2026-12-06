@@ -13,11 +13,26 @@
     "signIn": "Sign in",
     "signOut": "Sign out",
     "email": "Email",
-    "password": "Password"
+    "password": "Password",
+    "sendCode": "Send code",
+    "code": "Code",
+    "codeSentTo": "We sent a code to {{email}}.",
+    "sendFailed": "The code could not be sent. Try again.",
+    "codeRefused": "That code was not accepted. Check it or ask for a new one.",
+    "useAnotherEmail": "Use another email"
   },
   "shell": {
     "search": "Search",
-    "refreshRequired": "A new version is available. Refresh to continue."
+    "refreshRequired": "A new version is available. Refresh to continue.",
+    "refresh": "Refresh",
+    "toggleSidebar": "Toggle sidebar",
+    "notFoundTitle": "Page not found",
+    "notFoundText": "This page does not exist, or you cannot open it.",
+    "chooseWorkspace": "Choose a workspace",
+    "noWorkspaces": "You do not belong to a workspace yet.",
+    "workspaceOpenFailed": "The workspace could not be opened. Try again.",
+    "welcome": "Welcome to {{name}}",
+    "error": "Something went wrong"
   },
   "records": {
     "empty": "No records yet",

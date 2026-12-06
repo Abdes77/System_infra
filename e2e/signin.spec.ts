@@ -1,0 +1,111 @@
+import { expect, type Page, test } from '@playwright/test';
+import { call, signIn } from './helpers';
+import { signInOnPage } from './ui';
+
+const ACME = 'acme.localhost:3000';
+const GLOBEX = 'globex.localhost:3000';
+const GALLERY = 'gallery.localhost:3000';
+
+const sidebar = (page: Page) => page.locator('[data-slot="sidebar"]').first();
+
+test('a visitor without a session is sent to the sign-in page', async ({ page }) => {
+  await page.goto(`http://${ACME}/`);
+  await expect(page).toHaveURL(`http://${ACME}/login`);
+  await page.goto(`http://${ACME}/p/anything`);
+  await expect(page).toHaveURL(`http://${ACME}/login`);
+});
+
+test('acme shows its name, logo and colours, and signing in lands in the shell', async ({
+  page,
+}) => {
+  await page.goto(`http://${ACME}/login`);
+  const branding = await call(page, ACME, 'branding.get');
+  expect(branding.status).toBe(200);
+  await page.goto(`http://${ACME}/login`);
+
+  await expect(page.getByText(branding.data.name, { exact: true })).toBeVisible();
+  const logo = page.getByRole('img', { name: branding.data.name });
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute('src', branding.data.logoUrl);
+  await expect
+    .poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  const variable = (name: string) =>
+    page.evaluate((n) => document.documentElement.style.getPropertyValue(n).trim(), name);
+  expect(await variable('--primary')).toBe('#0f766e');
+  expect(await variable('--accent')).toBe('#f59e0b');
+
+  await signInOnPage(page, ACME, 'admin@acme.test');
+  await expect(page).toHaveURL(`http://${ACME}/`);
+  await expect(sidebar(page).getByText(branding.data.name)).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: `Welcome to ${branding.data.name}` }),
+  ).toBeVisible();
+  expect(await variable('--primary')).toBe('#0f766e');
+
+  // The user menu signs out; the session is gone afterwards.
+  await page.locator('[data-slot="user-menu"]').click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(`http://${ACME}/login`);
+  await page.goto(`http://${ACME}/`);
+  await expect(page).toHaveURL(`http://${ACME}/login`);
+  expect((await call(page, ACME, 'me.get')).status).toBe(401);
+});
+
+test('a wrong code is refused and the page stays', async ({ page }) => {
+  await page.goto(`http://${ACME}/login`);
+  await page.getByLabel('Email').fill('viewer@acme.test');
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('Code').fill('000000');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('not accepted');
+  await expect(page).toHaveURL(`http://${ACME}/login`);
+});
+
+test('the navigation follows the roles', async ({ browser }) => {
+  const adminContext = await browser.newContext();
+  const admin = await adminContext.newPage();
+  await signIn(admin, 'admin@gallery.test', GALLERY);
+  await admin.goto(`http://${GALLERY}/`);
+  await expect(sidebar(admin).getByRole('link', { name: 'Home' })).toBeVisible();
+  await expect(sidebar(admin).getByText('Admin area')).toBeVisible();
+
+  const resolved = await call(admin, GALLERY, 'config.resolved');
+  const notes = resolved.data.config.pages.find((p: { key: string }) => p.key === 'x_admin_notes');
+  expect(notes).toBeTruthy();
+  // The group opens and links to its page.
+  await sidebar(admin).getByText('Admin area').click();
+  await expect(sidebar(admin).locator(`a[href="/p/${notes.id}"]`)).toBeVisible();
+  await admin.goto(`http://${GALLERY}/p/${notes.id}`);
+  await expect(admin.getByRole('heading', { level: 1 })).toHaveText(notes.title.en);
+  await adminContext.close();
+
+  const memberContext = await browser.newContext();
+  const member = await memberContext.newPage();
+  await signIn(member, 'member@gallery.test', GALLERY);
+  await member.goto(`http://${GALLERY}/`);
+  await expect(sidebar(member).getByRole('link', { name: 'Home' })).toBeVisible();
+  await expect(sidebar(member).getByText('Admin area')).toHaveCount(0);
+  await expect(sidebar(member).getByRole('link')).toHaveCount(1);
+
+  await member.goto(`http://${GALLERY}/p/${notes.id}`);
+  await expect(member.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+
+  const home = (await call(member, GALLERY, 'config.resolved')).data.config.pages.find(
+    (p: { key: string }) => p.key === 'x_home',
+  );
+  await member.goto(`http://${GALLERY}/p/${home.id}`);
+  await expect(member.getByRole('heading', { level: 1 })).toHaveText(home.title.en);
+  await memberContext.close();
+});
+
+test('a session on acme is not a session on globex', async ({ page }) => {
+  await signIn(page, 'admin@acme.test', ACME);
+  await page.goto(`http://${ACME}/`);
+  await expect(page).toHaveURL(`http://${ACME}/`);
+
+  await page.goto(`http://${GLOBEX}/`);
+  await expect(page).toHaveURL(`http://${GLOBEX}/login`);
+  expect((await call(page, GLOBEX, 'me.get')).status).toBe(401);
+  expect((await call(page, ACME, 'me.get')).status).toBe(200);
+});
