@@ -53,3 +53,12 @@ catalog:
 
 onlyBuiltDependencies:
   - esbuild
+
+# Manifest-only patches (patches/*.patch): production packages must not carry development tools
+# or their licences (pnpm check:licences). better-auth names vitest as an optional peer for its
+# test utilities, which made vitest, vite and lightningcss (MPL-2.0) production dependencies of
+# packages/server; react-email lists css-tree (data package mdn-data, CC0) for its preview CLI,
+# which the product never runs. No code of either package is changed.
+patchedDependencies:
+  better-auth@1.7.29: patches/better-auth@1.7.29.patch
+  react-email@6.11.19: patches/react-email@6.11.19.patch

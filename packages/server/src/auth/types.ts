@@ -1,0 +1,46 @@
+// The types of the client sign-in instance (docs/contracts/tenancy.md §6 and §7).
+
+/** One endpoint of the library: callable from server code; `path` is absent when it has no route. */
+export interface AuthEndpoint {
+  // biome-ignore lint/suspicious/noExplicitAny: the library's endpoints take and return their own shapes
+  (input?: any): Promise<any>;
+  path?: string;
+  options?: { method?: string | string[] };
+}
+
+/** The library instance, as far as the product and the frozen tests rely on it. */
+export interface ClientAuth {
+  /** Answers a request below AUTH_BASE_PATH. Only `authRouter` may call it for outside requests. */
+  handler(request: Request): Promise<Response>;
+  /** Every endpoint the instance registers, by function name. */
+  api: Record<string, AuthEndpoint>;
+}
+
+export interface AuthDeps {
+  /** Delivers a sign-in code; default: the sign-in email through `sendEmail`. */
+  sendCode?(message: { email: string; code: string; tenantId: string | null }): Promise<void>;
+  /** Delivers an invitation; default: the invitation email through `sendEmail`. */
+  sendInvitation?(message: {
+    email: string;
+    invitationId: string;
+    tenantId: string;
+    inviterUserId: string;
+  }): Promise<void>;
+  /** The member limit of a tenant; default: no limit until the seat limit is wired in. */
+  seatLimit?(tenantId: string): Promise<number>;
+}
+
+export interface AuthRouter {
+  fetch(request: Request): Response | Promise<Response>;
+}
+
+/** What `getSession` returns: the session row with the tenant it was issued for. */
+export interface AuthSession {
+  sessionId: string;
+  userId: string;
+  email: string;
+  /** Null for a session issued on `app.<domain>`. */
+  tenantId: string | null;
+  expiresAt: Date;
+  supportStaffId: string | null;
+}

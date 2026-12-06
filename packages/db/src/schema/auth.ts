@@ -1,0 +1,130 @@
+// Drizzle definitions of the tables of schema `auth`: the client sign-in instance
+// (docs/contracts/tenancy.md §1.3, docs/ARCHITECTURE.md section 3). The migrations in
+// packages/db/migrations/platform are the source of the real tables; this file only describes
+// them. Only packages/db/src/schema, packages/server/src/auth, packages/server/src/billing and
+// packages/server-admin/src/auth may import it (`pnpm check`, auth-imports).
+
+import { boolean, index, pgSchema, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+
+export const authSchema = pgSchema('auth');
+
+const at = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+
+export const user = authSchema.table('user', {
+  id: uuid('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  image: text('image'),
+  createdAt: at('created_at').notNull().defaultNow(),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+});
+
+export const session = authSchema.table(
+  'session',
+  {
+    id: uuid('id').primaryKey(),
+    expiresAt: at('expires_at').notNull(),
+    token: text('token').notNull().unique(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull(),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    activeOrganizationId: uuid('active_organization_id'),
+    /** The tenant the session was issued for; null on `app.<domain>` (§6.1). */
+    tenantId: uuid('tenant_id'),
+    supportStaffId: uuid('support_staff_id'),
+    handoffId: uuid('handoff_id'),
+  },
+  (t) => [index('session_user_id_idx').on(t.userId)],
+);
+
+export const account = authSchema.table(
+  'account',
+  {
+    id: uuid('id').primaryKey(),
+    accountId: text('account_id').notNull(),
+    providerId: text('provider_id').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    accessToken: text('access_token'),
+    refreshToken: text('refresh_token'),
+    idToken: text('id_token'),
+    accessTokenExpiresAt: at('access_token_expires_at'),
+    refreshTokenExpiresAt: at('refresh_token_expires_at'),
+    scope: text('scope'),
+    password: text('password'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (t) => [index('account_user_id_idx').on(t.userId)],
+);
+
+export const verification = authSchema.table(
+  'verification',
+  {
+    id: uuid('id').primaryKey(),
+    identifier: text('identifier').notNull(),
+    /** The hash of a sign-in code, never the code. */
+    value: text('value').notNull(),
+    expiresAt: at('expires_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('verification_identifier_idx').on(t.identifier)],
+);
+
+export const organization = authSchema.table('organization', {
+  /** The tenant id. */
+  id: uuid('id').primaryKey(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  logo: text('logo'),
+  createdAt: at('created_at').notNull(),
+  metadata: text('metadata'),
+});
+
+export const member = authSchema.table(
+  'member',
+  {
+    id: uuid('id').primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organization.id),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => user.id),
+    role: text('role').notNull().default('member'),
+    createdAt: at('created_at').notNull(),
+  },
+  (t) => [
+    unique('member_organization_user_key').on(t.organizationId, t.userId),
+    index('member_user_id_idx').on(t.userId),
+  ],
+);
+
+export const invitation = authSchema.table(
+  'invitation',
+  {
+    id: uuid('id').primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organization.id),
+    email: text('email').notNull(),
+    role: text('role'),
+    status: text('status').notNull().default('pending'),
+    expiresAt: at('expires_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    inviterId: uuid('inviter_id')
+      .notNull()
+      .references(() => user.id),
+  },
+  (t) => [
+    index('invitation_organization_id_idx').on(t.organizationId),
+    index('invitation_email_idx').on(t.email),
+  ],
+);

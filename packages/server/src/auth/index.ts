@@ -1,78 +1,94 @@
-// The client sign-in instance, contained (docs/contracts/tenancy.md §6 and §7). Stubs: every
-// function throws until S038 replaces it. Keep the names and signatures.
+// The client sign-in instance, contained (docs/contracts/tenancy.md §6 and §7).
+// createAuth builds it; authRouter is the only way an outside request reaches it; getSession reads
+// the session of a request; provisionOrganization is the only creator of organizations.
+
+import { createClientAuth, instanceOf, provisioning } from './instance.ts';
+import { routerOver } from './router.ts';
+import type { AuthDeps, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
 export { AUTH_ALLOWED, AUTH_BASE_PATH, AUTH_BLOCKED, type AuthRoute } from './allow-list.ts';
+export { CODE_SECONDS, SESSION_SECONDS } from './instance.ts';
+export type { AuthDeps, AuthEndpoint, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
-/** One endpoint of the library: callable from server code; `path` is absent when it has no route. */
-export interface AuthEndpoint {
-  // biome-ignore lint/suspicious/noExplicitAny: the library's endpoints take and return their own shapes
-  (input?: any): Promise<any>;
-  path?: string;
-  options?: { method?: string | string[] };
-}
-
-/** The library instance, as far as the product and the frozen tests rely on it. */
-export interface ClientAuth {
-  /** Answers a request below AUTH_BASE_PATH. Only `authRouter` may call it for outside requests. */
-  handler(request: Request): Promise<Response>;
-  /** Every endpoint the instance registers, by function name. */
-  api: Record<string, AuthEndpoint>;
-}
-
-export interface AuthDeps {
-  /** Delivers a sign-in code; default: the sign-in email through `sendEmail`. */
-  sendCode?(message: { email: string; code: string; tenantId: string | null }): Promise<void>;
-  /** Delivers an invitation; default: the invitation email through `sendEmail`. */
-  sendInvitation?(message: {
-    email: string;
-    invitationId: string;
-    tenantId: string;
-    inviterUserId: string;
-  }): Promise<void>;
-  /** The member limit of a tenant; default: no limit until the seat limit is wired in. */
-  seatLimit?(tenantId: string): Promise<number>;
-}
-
-export interface AuthRouter {
-  fetch(request: Request): Response | Promise<Response>;
-}
-
-/** What `getSession` returns: the session row with the tenant it was issued for. */
-export interface AuthSession {
-  sessionId: string;
-  userId: string;
-  email: string;
-  /** Null for a session issued on `app.<domain>`. */
-  tenantId: string | null;
-  expiresAt: Date;
-  supportStaffId: string | null;
-}
-
-function notBuilt(name: string): never {
-  throw new Error(`${name} is not built yet (step S038)`);
-}
+let shared: ClientAuth | undefined;
+const sharedAuth = (): ClientAuth => {
+  shared ??= createClientAuth();
+  return shared;
+};
 
 /** Builds the client instance. Without arguments the other functions share one instance. */
-export function createAuth(_deps?: AuthDeps): ClientAuth {
-  return notBuilt('createAuth');
+export function createAuth(deps?: AuthDeps): ClientAuth {
+  if (deps === undefined) return sharedAuth();
+  return createClientAuth(deps);
 }
 
 /** The router mounted at /api/auth: allow-listed routes reach the library, the rest get 404. */
-export function authRouter(_auth?: ClientAuth): AuthRouter {
-  return notBuilt('authRouter');
+export function authRouter(auth?: ClientAuth): AuthRouter {
+  return routerOver(() => auth ?? sharedAuth());
 }
 
 /** The session of a request's cookie, or null. */
-export function getSession(_request: Request, _auth?: ClientAuth): Promise<AuthSession | null> {
-  return notBuilt('getSession');
+export async function getSession(request: Request, auth?: ClientAuth): Promise<AuthSession | null> {
+  const instance = instanceOf(auth ?? sharedAuth());
+  const headers = new Headers(request.headers);
+  headers.set('host', new URL(request.url).host);
+  const found = await instance.api.getSession({ headers });
+  if (!found) return null;
+  const session = found.session as typeof found.session & {
+    tenantId?: string | null;
+    supportStaffId?: string | null;
+  };
+  return {
+    sessionId: session.id,
+    userId: found.user.id,
+    email: found.user.email,
+    tenantId: session.tenantId ?? null,
+    expiresAt: new Date(session.expiresAt),
+    supportStaffId: session.supportStaffId ?? null,
+  };
 }
 
 /** The only way an organization is created: id = tenant id, with its first member. */
-export function provisionOrganization(
-  _tenantId: string,
-  _name: string,
-  _ownerUserId: string,
-  _auth?: ClientAuth,
+export async function provisionOrganization(
+  tenantId: string,
+  name: string,
+  ownerUserId: string,
+  auth?: ClientAuth,
 ): Promise<void> {
-  return notBuilt('provisionOrganization');
+  const instance = instanceOf(auth ?? sharedAuth());
+  const context = await instance.$context;
+  const existing = await context.adapter.findOne({
+    model: 'organization',
+    where: [{ field: 'id', value: tenantId }],
+  });
+  if (existing) return;
+  await provisioning.run({ tenantId }, () =>
+    instance.api.createOrganization({ body: { name, slug: tenantId, userId: ownerUserId } }),
+  );
+}
+
+/**
+ * The user id of an email address, creating the user when the address is new (as a first
+ * sign-in would). Server code only: provisioning and seeds.
+ */
+export async function findOrCreateUser(email: string, auth?: ClientAuth): Promise<string> {
+  const context = await instanceOf(auth ?? sharedAuth()).$context;
+  const address = email.trim().toLowerCase();
+  const found = await context.internalAdapter.findUserByEmail(address);
+  if (found) return found.user.id;
+  const created = await context.internalAdapter.createUser(
+    { email: address, name: '', emailVerified: false },
+    { method: 'provisioning' },
+  );
+  return created.id;
+}
+
+/** Adds a user to a tenant's organization as a member (audited as `member.add`). */
+export async function addOrganizationMember(
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+): Promise<void> {
+  const instance = instanceOf(auth ?? sharedAuth());
+  await instance.api.addMember({ body: { userId, organizationId: tenantId, role: 'member' } });
 }

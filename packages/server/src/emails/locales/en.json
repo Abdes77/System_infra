@@ -1,0 +1,18 @@
+{
+  "signInCode": {
+    "subject": "Your sign-in code: {{code}}",
+    "preview": "Your sign-in code is {{code}}",
+    "heading": "Sign in",
+    "intro": "Enter this code to sign in. It is valid for {{minutes}} minutes.",
+    "ignore": "If you did not ask to sign in, you can ignore this email."
+  },
+  "invitation": {
+    "subject": "{{inviter}} invited you to {{organization}}",
+    "preview": "Join {{organization}}",
+    "heading": "You are invited to {{organization}}",
+    "intro": "{{inviter}} invited you to work together in {{organization}}.",
+    "button": "Accept the invitation",
+    "linkHint": "Or open this link: {{link}}",
+    "ignore": "If you do not know {{inviter}}, you can ignore this email."
+  }
+}

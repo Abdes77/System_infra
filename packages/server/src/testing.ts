@@ -1,6 +1,15 @@
-// @erp/server/testing: helpers of the server tests (docs/contracts/tenancy.md §9). Stubs: every
-// function throws until the step named in its message replaces it. Nothing outside tests
-// imports this file.
+// @erp/server/testing: helpers of the server tests (docs/contracts/tenancy.md §9). A stub throws
+// until the step named in its message replaces it. Nothing outside tests imports this file.
+import { FEATURE_KEYS } from '@erp/config';
+import { createTestTenant, withConn } from '@erp/db/testing';
+import { readFakeInbox } from './adapters/email.ts';
+import {
+  AUTH_BASE_PATH,
+  addOrganizationMember,
+  authRouter,
+  findOrCreateUser,
+  provisionOrganization,
+} from './auth/index.ts';
 
 export interface SeedTenantInput {
   /** Unique per call. */
@@ -46,14 +55,78 @@ function notBuilt(name: string, step: string): never {
   throw new Error(`${name} is not built yet (step ${step})`);
 }
 
+/** The plan, created with every current feature key when it is missing. */
+async function ensurePlan(plan: string): Promise<void> {
+  await withConn('migrator', 'platform', async (c) => {
+    const [found] = await c.query('select 1 from platform.plans where key = $1', [plan]);
+    if (found) return;
+    await c.query('begin');
+    try {
+      await c.query(
+        'insert into platform.plans (key, name) values ($1, $1) on conflict do nothing',
+        [plan],
+      );
+      for (const key of FEATURE_KEYS) {
+        await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+          key,
+        ]);
+        await c.query(
+          'insert into platform.plan_features (plan_key, feature_key) values ($1, $2) on conflict do nothing',
+          [plan, key],
+        );
+      }
+      await c.query('commit');
+    } catch (error) {
+      await c.query('rollback');
+      throw error;
+    }
+  });
+}
+
 /** A tenant with its organization and members, ready to sign in to. */
-export function seedTenant(_input: SeedTenantInput): Promise<SeededTenant> {
-  return notBuilt('seedTenant', 'S038');
+export async function seedTenant(input: SeedTenantInput): Promise<SeededTenant> {
+  const [owner, ...others] = input.users;
+  if (!owner) throw new Error('seedTenant: at least one user (the owner) is needed');
+  await ensurePlan(input.plan);
+  const tenant = await createTestTenant({ subdomain: input.subdomain, planKey: input.plan });
+  const users: Record<string, string> = {};
+  for (const email of input.users) users[email] = await findOrCreateUser(email);
+  await provisionOrganization(tenant.tenantId, `Tenant ${input.subdomain}`, users[owner] as string);
+  for (const email of others) {
+    await addOrganizationMember(tenant.tenantId, users[email] as string);
+  }
+  return { tenantId: tenant.tenantId, subdomain: tenant.subdomain, host: tenant.host, users };
+}
+
+const SIGN_IN_CODE = /\b(\d{6})\b/;
+
+function authRequest(host: string, path: string, body: unknown): Request {
+  return new Request(`https://${host}${AUTH_BASE_PATH}${path}`, {
+    method: 'POST',
+    headers: { origin: `https://${host}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
 
 /** Signs in by email code on a hostname, through `authRouter()` and the fake inbox. */
-export function signInAs(_email: string, _host: string): Promise<TestSession> {
-  return notBuilt('signInAs', 'S038');
+export async function signInAs(email: string, host: string): Promise<TestSession> {
+  const router = authRouter();
+  const before = (await readFakeInbox(email)).length;
+  const send = await router.fetch(
+    authRequest(host, '/email-otp/send-verification-otp', { email, type: 'sign-in' }),
+  );
+  if (send.status !== 200) throw new Error(`signInAs: sending a code answered ${send.status}`);
+  const message = (await readFakeInbox(email)).slice(before).at(-1);
+  const otp = message?.subject.match(SIGN_IN_CODE)?.[1];
+  if (!otp) throw new Error(`signInAs: no sign-in code arrived for ${email}`);
+  const res = await router.fetch(authRequest(host, '/sign-in/email-otp', { email, otp }));
+  if (res.status !== 200) throw new Error(`signInAs: signing in answered ${res.status}`);
+  const { user } = (await res.json()) as { user: { id: string } };
+  const cookie = res.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ');
+  return { cookie, userId: user.id, host };
 }
 
 /** The client API made by `createApp`, without a network. */

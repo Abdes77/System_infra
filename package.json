@@ -23,6 +23,7 @@
     "check:licences": "node tools/checks/licences.mjs",
     "check:imports": "node tools/checks/imports.mjs",
     "check:db-access": "node tools/checks/db-access.mjs",
+    "check:auth-imports": "node tools/checks/auth-imports.mjs",
     "check:markers": "node tools/checks/markers.mjs",
     "check:no-eval": "node tools/checks/no-eval.mjs",
     "check:logical-css": "node tools/checks/logical-css.mjs",

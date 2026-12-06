@@ -14,6 +14,7 @@ import type {
   Row,
   Signup,
   SignupInput,
+  SqlRunner,
   TemplateVersion,
   TenantRef,
   TenantRuntime,
@@ -243,6 +244,40 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async job_cursor_set(name, cursor) {
       await rows('select platform_api.job_cursor_set($1::text, $2::text)', [name, cursor]);
+    },
+  };
+}
+
+// ---------- sign-in tables (schemas `auth` and `staff`) ----------
+
+/** SQL on the sign-in tables, with transactions; see `authDb`. */
+export interface AuthDb extends SqlRunner {
+  /** Runs `fn` in one transaction on one connection; a throw rolls it back. */
+  transaction<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T>;
+}
+
+function sqlRunner(sql: Sql | postgres.TransactionSql): SqlRunner {
+  return {
+    async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
+      // Never the simple protocol: one text is one statement.
+      const rows = await sql.unsafe(text, params as never[], { simple: false });
+      return rows.map((row) => ({ ...row })) as unknown as R[];
+    },
+  };
+}
+
+/**
+ * The platform connection of the process role (or `role`) for the adapters of the sign-in
+ * library only: packages/server/src/auth and packages/server-admin/src/auth. `pnpm check`
+ * (auth-imports) keeps SQL that names `auth.` or `staff.` tables out of every other folder, and
+ * the client role holds only the verbs of docs/contracts/tenancy.md §1.3 there.
+ */
+export function authDb(role?: DbRole, env?: Env): AuthDb {
+  const pick = (): Sql => poolOf(role ?? currentDbRole(), env);
+  return {
+    query: (text, params) => sqlRunner(pick()).query(text, params),
+    async transaction<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> {
+      return (await pick().begin((tx) => fn(sqlRunner(tx)))) as T;
     },
   };
 }

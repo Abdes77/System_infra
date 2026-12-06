@@ -23,6 +23,7 @@ const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
 // Every function the entry point exports today.
 const ENTRY_FUNCTIONS = [
   'assertSafeDbRole',
+  'authDb',
   'commitChange',
   'getTenantDb',
   'platformApi',
