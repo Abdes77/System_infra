@@ -6,3 +6,5 @@ dist/
 .turbo/
 *.tsbuildinfo
 .tmp/
+test-results/
+playwright-report/

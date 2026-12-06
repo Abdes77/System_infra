@@ -1,0 +1,76 @@
+// Shared by tools/dev and tools/e2e: the repository root, the environment of a target and the
+// ports of the local stack.
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
+
+export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/** client app, admin app, client API, admin API */
+export const PORTS = { clientApp: 3000, adminApp: 3001, clientApi: 3100, adminApi: 3101 };
+
+/** The variables of `.env.e2e` (the e2e target) or none (dev uses the local database defaults). */
+export function envFile(target) {
+  const file = join(root, `.env.${target}`);
+  return existsSync(file) ? parseEnv(readFileSync(file, 'utf8')) : {};
+}
+
+/** The process ids that listen on a TCP port. */
+export function listeners(port) {
+  const r = spawnSync('lsof', ['-t', `-iTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' });
+  return (r.stdout ?? '')
+    .split('\n')
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isInteger(n) && n > 0);
+}
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Ends whatever listens on the ports: a polite stop first, then a kill. */
+export async function freePorts(ports) {
+  for (const signal of ['SIGTERM', 'SIGKILL']) {
+    let any = false;
+    for (const port of ports) {
+      for (const pid of listeners(port)) {
+        any = true;
+        try {
+          process.kill(pid, signal);
+        } catch {
+          // already gone
+        }
+      }
+    }
+    if (!any) return;
+    for (let i = 0; i < 20; i++) {
+      if (ports.every((p) => listeners(p).length === 0)) return;
+      await sleep(250);
+    }
+  }
+  const busy = ports.filter((p) => listeners(p).length > 0);
+  if (busy.length > 0) throw new Error(`could not free port ${busy.join(', ')}`);
+}
+
+const PASSWORDS = {
+  client: 'erp_client_local',
+  admin: 'erp_admin_local',
+  migrator: 'erp_migrator_local',
+};
+
+/**
+ * The connection URLs of the local database of a target (`dev` is erp_dev, `e2e` is erp_e2e), as
+ * packages/db/src/env.ts `localDbEnv` makes them; plain Node cannot import that file.
+ */
+export function dbEnv(target) {
+  const name = { dev: 'erp_dev', e2e: 'erp_e2e' }[target];
+  if (!name) throw new Error(`unknown target "${target}"; use dev or e2e`);
+  const out = {};
+  for (const [role, password] of Object.entries(PASSWORDS)) {
+    const prefix = role.toUpperCase();
+    const url = `postgres://erp_${role}:${password}@localhost:5432/${name}`;
+    out[`${prefix}_PLATFORM_DATABASE_URL`] = url;
+    out[`${prefix}_TENANT_DATABASE_URL`] = url;
+  }
+  return out;
+}

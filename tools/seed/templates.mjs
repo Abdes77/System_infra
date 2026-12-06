@@ -6,13 +6,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseConfigDoc } from '../../packages/config/src/index.ts';
 import { commandEnv, loadDbEnv } from '../../packages/db/src/env.ts';
-import { connect } from '../../packages/db/src/migrate.ts';
 import {
   createTemplate,
   getTemplateDraft,
   publishTemplateVersion,
   saveTemplateDraft,
 } from '../../packages/server-admin/src/config/index.ts';
+import { connectSeed } from './connect.mjs';
 
 export const templatesDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'templates');
 
@@ -101,7 +101,7 @@ export async function seedTemplate(conn, actor, folder) {
 
 async function main() {
   const { platformUrl } = loadDbEnv('admin', commandEnv(undefined));
-  const sql = connect(platformUrl);
+  const sql = connectSeed(platformUrl);
   const conn = {
     query: async (text, params = []) => (await sql.unsafe(text, params)).map((r) => ({ ...r })),
   };

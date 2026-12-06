@@ -1,0 +1,298 @@
+// pnpm seed [--target dev|e2e]: platform data, templates and the demo tenants. Safe to run again.
+//   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
+//                 of that name, ten records per record type; acme also has sales2@acme.test
+//                 (for tests that change roles) and branding (logo and two colours)
+//   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
+//   multi@demo.test belongs to acme and globex
+// Tenants are made the way provisioning does it: a paid signup, `provision_tenant`, the
+// organization, the members, the first configuration version and the role assignments.
+import { fileURLToPath } from 'node:url';
+import { commandEnv, localDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+
+const DOMAIN = 'localhost';
+const PORT = 3000;
+const SEATS = 50;
+const PLAN = 'standard';
+const TEMPLATE = 'crm';
+const RECORDS_PER_TYPE = 10;
+const GALLERY_ITEMS = 30;
+
+// A 1x1 PNG, the logo of acme.
+const LOGO_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
+  'base64',
+);
+const ACME_COLORS = { primary: '#0f766e', accent: '#f59e0b' };
+
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
+/** A value for a field of a seeded record; null where none is made. */
+export function valueFor(field, type, i, ctx) {
+  const n = i + 1;
+  switch (field.type) {
+    case 'text':
+      return field.id === ctx.labelFieldId
+        ? `${cap(type.key.replace(/^x_/, ''))} ${n}`
+        : `${field.key.replace(/^x_/, '')} ${n}`;
+    case 'longText':
+      return `Seeded ${type.key.replace(/^x_/, '')} ${n}`;
+    case 'number':
+      return n;
+    case 'money':
+      return { amount: n * 10000, currency: 'EUR' };
+    case 'date':
+      return `2030-01-${pad(n)}`;
+    case 'dateTime':
+      return `2030-01-01T10:${pad(i)}:00Z`;
+    case 'boolean':
+      return i % 2 === 0;
+    case 'choice':
+      return field.options?.length ? field.options[i % field.options.length].id : null;
+    case 'multiChoice':
+      return field.options?.length ? [field.options[i % field.options.length].id] : null;
+    case 'reference': {
+      const pool = ctx.created.get(field.targetTypeId) ?? [];
+      return pool.length > 0 ? pool[i % pool.length] : null;
+    }
+    case 'user':
+      return ctx.ownerId;
+    case 'email':
+      return `${field.key.replace(/^x_/, '')}${n}@example.test`;
+    case 'phone':
+      return `+1415555${pad(n, 4)}`;
+    case 'url':
+      return `https://example.test/${field.key.replace(/^x_/, '')}/${n}`;
+    default:
+      return null;
+  }
+}
+
+async function main() {
+  const target = targetFromArgs(process.argv.slice(2)) ?? 'dev';
+  commandEnv(target); // refuses an unknown target
+  Object.assign(process.env, localDbEnv(target));
+  process.env.APP_DOMAIN = `${DOMAIN}:${PORT}`;
+  process.env.APP_ENV ??= 'development';
+
+  const { connectSeed } = await import('./connect.mjs');
+  const { loadDbEnv } = await import('../../packages/db/src/env.ts');
+  const db = await import('../../packages/db/src/index.ts');
+  const { newId } = await import('../../packages/db/src/id.ts');
+  const { seedPlatform } = await import('./platform.mjs');
+  const { seedTemplate, templateFolders } = await import('./templates.mjs');
+  const server = await import('../../packages/server/src/auth/index.ts');
+  const { instanceOf } = await import('../../packages/server/src/auth/instance.ts');
+  const { storeFile } = await import('../../packages/server/src/adapters/files.ts');
+  const cfg = await import('../../packages/config/src/server/index.ts');
+  const { applyUpgrade } = await import('../../packages/server-admin/src/config/index.ts');
+  const { setUserRoles } = await import('../../packages/permissions/src/server/index.ts');
+  const { createRecordStore } = await import('../../packages/records/src/index.ts');
+  const { galleryOps, readPageFiles } = await import('./gallery.mjs');
+
+  // ---- platform and templates (as erp_admin) ----
+  const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+  try {
+    const r = await seedPlatform(sql);
+    console.log(`seed: ${r.features} features, plan ${r.plan}`);
+    const conn = {
+      query: async (text, params = []) => (await sql.unsafe(text, params)).map((x) => ({ ...x })),
+    };
+    const actor = { userId: null, staffId: null, requestId: 'seed-templates' };
+    for (const folder of templateFolders()) {
+      const t = await seedTemplate(conn, actor, folder);
+      console.log(`seed: template ${t.key} version ${t.version}`);
+    }
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+
+  const platform = db.platformApi();
+  const crm = await platform.latest_template(TEMPLATE);
+  if (!crm) throw new Error(`seed: template ${TEMPLATE} is not published`);
+  const crmPin = { templateId: crm.templateId, version: crm.version };
+  const crmDoc = typeof crm.doc === 'string' ? JSON.parse(crm.doc) : crm.doc;
+  const crmObjects = crmDoc.objects;
+  const roleOf = (key) => crmObjects.find((o) => o.kind === 'role' && o.key === key);
+  const templateByKey = new Map(crmObjects.map((o) => [o.key, o]));
+
+  const actorOf = (userId) => ({ userId, staffId: null, requestId: 'seed' });
+  const hostOf = (name) => `${name}.${DOMAIN}`;
+
+  async function user(email) {
+    const id = await server.findOrCreateUser(email);
+    // As a user who has signed in before: the first-time path of the library needs this.
+    const context = await instanceOf(server.createAuth()).$context;
+    await context.internalAdapter.updateUser(id, { emailVerified: true });
+    return id;
+  }
+
+  async function ensureTenant(name, ownerId) {
+    const host = hostOf(name);
+    const found = await platform.resolve_host(host);
+    if (found) return found.tenantId;
+    const signup = await platform.signup_create({
+      id: newId(),
+      email: `admin@${name}.test`,
+      userId: ownerId,
+      companyName: cap(name),
+      subdomain: name,
+      planKey: PLAN,
+      seats: SEATS,
+    });
+    await platform.signup_mark_paid(signup.id);
+    return platform.provision_tenant(signup.id, newId(), ownerId, host);
+  }
+
+  async function ensureConfig(tenantId, ownerId) {
+    const tdb = db.getTenantDb(tenantId);
+    const published = await cfg.getPublished(tdb);
+    if (!published) {
+      await cfg.commitVersion(tdb, actorOf(ownerId), {
+        source: 'provision',
+        expectedVersion: null,
+        pins: [crmPin],
+        doc: { schemaVersion: 1, objects: [] },
+      });
+      return;
+    }
+    const pinned = published.pins.find((p) => p.templateId === crmPin.templateId);
+    if (pinned && pinned.version < crmPin.version) {
+      const [outcome] = await applyUpgrade([tenantId], crmPin, actorOf(null));
+      if (!outcome?.ok) throw new Error(`seed: upgrading ${tenantId} failed: ${outcome?.message}`);
+    }
+  }
+
+  async function ensureMember(tenantId, userId, roleIds) {
+    if (!(await server.isMember(tenantId, userId))) {
+      await server.addOrganizationMember(tenantId, userId);
+    }
+    await setUserRoles(db.getTenantDb(tenantId), actorOf(userId), userId, roleIds);
+  }
+
+  async function seedRecords(tenantId, adminId, perType, onlyTypeKey) {
+    const runtime = await platform.tenant_runtime(tenantId);
+    cfg.resetLoaderCaches();
+    const access = await cfg.loadAccess({
+      tenantId,
+      user: { id: adminId },
+      features: runtime?.features ?? [],
+    });
+    const tdb = db.getTenantDb(tenantId);
+    const store = createRecordStore({
+      db: tdb,
+      schema: access.schema,
+      policy: access.policy,
+      actor: actorOf(adminId),
+    });
+    const created = new Map();
+    const types = [...access.schema.types].sort((a, b) => (a.id < b.id ? -1 : 1));
+    for (const type of types) {
+      if (onlyTypeKey && type.key !== onlyTypeKey) continue;
+      const have = await store.list({ typeId: type.id, limit: 200 });
+      created.set(
+        type.id,
+        have.rows.map((r) => r.id),
+      );
+    }
+    let made = 0;
+    for (const type of types) {
+      if (onlyTypeKey && type.key !== onlyTypeKey) continue;
+      const ids = created.get(type.id);
+      const ctx = { created, ownerId: adminId, labelFieldId: type.labelFieldId };
+      for (let i = ids.length; i < perType; i++) {
+        const values = {};
+        for (const field of type.fields) {
+          const v = valueFor(field, type, i, ctx);
+          if (v !== null) values[field.id] = v;
+        }
+        const row = await store.create(type.id, { values });
+        ids.push(row.id);
+        made++;
+      }
+    }
+    return made;
+  }
+
+  async function seedCrmTenant(name, extraUsers) {
+    const ownerId = await user(`admin@${name}.test`);
+    const tenantId = await ensureTenant(name, ownerId);
+    await server.provisionOrganization(tenantId, cap(name), ownerId, undefined, hostOf(name));
+    await ensureConfig(tenantId, ownerId);
+    const people = [
+      ['admin', ownerId],
+      ['sales', await user(`sales@${name}.test`)],
+      ['viewer', await user(`viewer@${name}.test`)],
+    ];
+    for (const [role, id] of people) await ensureMember(tenantId, id, [roleOf(role).id]);
+    for (const [email, role] of extraUsers) {
+      await ensureMember(tenantId, await user(email), [roleOf(role).id]);
+    }
+    const made = await seedRecords(tenantId, ownerId, RECORDS_PER_TYPE);
+    console.log(`seed: ${name} ready (${made} records made)`);
+    return { tenantId, ownerId };
+  }
+
+  const acme = await seedCrmTenant('acme', [['sales2@acme.test', 'sales']]);
+  const globex = await seedCrmTenant('globex', []);
+
+  // acme's branding: a logo stored through storeFile and two colours, as branding.get reads them.
+  const acmeRef = await platform.resolve_host(hostOf('acme'));
+  if (!acmeRef?.branding?.logoFileId) {
+    const logoFileId = await storeFile(db.getTenantDb(acme.tenantId), actorOf(acme.ownerId), {
+      kind: 'logo',
+      contentType: 'image/png',
+      bytes: new Uint8Array(LOGO_PNG),
+    });
+    await platform.branding_set(acme.tenantId, { logoFileId, colors: ACME_COLORS });
+    console.log('seed: acme branding set');
+  }
+
+  // multi@demo.test: a member of both workspaces.
+  const multiId = await user('multi@demo.test');
+  for (const t of [acme, globex]) await ensureMember(t.tenantId, multiId, [roleOf('viewer').id]);
+
+  // ---- gallery ----
+  {
+    const ownerId = await user('admin@gallery.test');
+    const tenantId = await ensureTenant('gallery', ownerId);
+    await server.provisionOrganization(tenantId, 'Gallery', ownerId, undefined, hostOf('gallery'));
+    await ensureConfig(tenantId, ownerId);
+    const tdb = db.getTenantDb(tenantId);
+    const actor = actorOf(ownerId);
+    const published = await cfg.getPublished(tdb);
+    const { ops, memberRoleId } = galleryOps({
+      existing: published.doc.objects,
+      template: templateByKey,
+      pages: readPageFiles(),
+    });
+    const memberId = memberRoleId;
+    if (ops.length > 0) {
+      let view = await cfg.getDraft(tdb);
+      for (let i = 0; i < ops.length; i += 200) {
+        view = await cfg.applyDraftOps(tdb, actor, {
+          expectedRev: view.rev,
+          ops: ops.slice(i, i + 200),
+        });
+      }
+      await cfg.publish(tdb, actor, {
+        baseVersion: view.baseVersion,
+        expectedRev: view.rev,
+        note: 'seed: gallery',
+      });
+    }
+    await ensureMember(tenantId, ownerId, [roleOf('admin').id]);
+    await ensureMember(tenantId, await user('member@gallery.test'), [memberId]);
+    const made = await seedRecords(tenantId, ownerId, GALLERY_ITEMS, 'x_item');
+    console.log(`seed: gallery ready (${made} items made)`);
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main()
+    .then(() => process.exit(0))
+    .catch((e) => {
+      console.error(e);
+      process.exit(1);
+    });
+}
