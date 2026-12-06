@@ -155,3 +155,16 @@ Listed in `tools/contract-pending.json` until the implementing step removes its 
 | `…/auth-hooks.test.ts` | §7.3 (R33, R34) | S038 |
 | `…/session-tenant.test.ts` | §6.1, §6.2 (R29, R31) | S039 |
 | `…/session-handoff.test.ts` | §6.1, §6.3 (R29, R31) | S041 |
+
+## Deviations
+
+Appended by S013 (integration of the tenancy milestone). The clauses above stand; this is what the code does differently and why.
+
+- **§5.1, the only writable transaction.** `processOutbox` (§5.4) must set `processed_at` and `attempts` on outbox rows, which is a write outside `commitChange`. It uses the internal `runOutboxTransaction` of `packages/db/src/write-path.ts`, which only `outbox.ts` calls; it is exported from no entry point of the package, touches only outbox rows and hands the handlers no connection. `packages/db/test/write-path/exports.test.ts` keeps it that way. Handlers run inside the claiming transaction, so delivery is at least once.
+- **§4.1, the Drizzle handle.** `tx` carries `tenantId` and `query` only; no Drizzle handle is added. Drizzle's postgres-js driver changes the parsers of the client it is given, which here is a shared pool, and sends a query without parameters over the simple protocol, which would accept `commit; ...` inside a read (see the S010 review). The Drizzle files under `packages/db/src/schema/` describe the tables and are checked against the migrations; queries are SQL text with parameters.
+- **§3, ids made in SQL.** `handoff_create` and `funnel_track` take no id argument, so the ids of `platform.handoffs` and `platform.funnel_events` come from `gen_random_uuid()` in SQL, not from `newId()`.
+- **§3, function arguments.** The SQL arguments are named `p_<name>` (a plain name would shadow a column) and are passed by position; the order is that of the table. `signup_create` and `signup_create_staff` share the helper `platform.signup_insert` in schema `platform`, which no app role may execute, so `platform_api` holds only the listed functions.
+- **§4.2, `APP_ENV`.** The value is compared trimmed and in lower case, and a blank value counts as unset, so `Production` or ` production ` stays production. With the preview honoured and `APP_DOMAIN` unset, `resolveTenant` throws instead of guessing a domain.
+- **§4.3, how the role is checked.** `assertSafeDbRole` opens short-lived connections to the platform URL and every tenant URL of the role (not the shared pools), reports the most serious reason found, and shares a check that is already running for the same kind and URLs.
+- **§8, where the resume point lives.** `forEachTenant` keeps the last finished tenant as the platform job cursor `online:<schema>:<step id>` (empty once a pass completes), apart from `ctx.state`.
+- **§9, local superuser.** `pnpm db:setup` also creates the login superuser `local_superuser` for local tests (`unsafeDbEnv('superuser')`); its name does not start with `erp_`.

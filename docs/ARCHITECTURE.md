@@ -92,7 +92,7 @@ No SQL statement names tables of both a platform schema and `tenant`. Code never
 | Role | Purpose | Rights |
 | --- | --- | --- |
 | `erp_migrator` | owns every schema, table and function; runs migrations | owner; no `BYPASSRLS`, not superuser |
-| `erp_client` | the client app | `auth`: exact verbs per table as the sign-in library needs them, listed in `docs/contracts/tenancy.md` (no `TRUNCATE`; no `DELETE` on `user`, `organization`, `subscription`). `platform`, `staff`: none. `platform_api`: `EXECUTE` on the functions below. `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `INSERT` only on `audit_log`; no `DELETE` on `config_versions`. |
+| `erp_client` | the client app | `auth`: exact verbs per table as the sign-in library needs them, listed in `docs/contracts/tenancy.md` (no `TRUNCATE`; no `DELETE` on `user`, `organization`, `subscription`). `platform`, `staff`: none. `platform_api`: `EXECUTE` on the functions below. `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `INSERT` only on `audit_log`; `SELECT, INSERT` only on `config_versions`. |
 | `erp_admin` | the admin app | `staff`, `platform`, `auth`: table privileges. `tenant`: as `erp_client`, plus `SELECT` on `audit_log`. `tenant_fn.purge_tenant`: `EXECUTE`. No `UPDATE` or `DELETE` on `audit_log`, `platform.staff_audit`. |
 
 Neither app role can create objects, and neither bypasses row-level security: the admin app
@@ -100,7 +100,17 @@ reaches tenant data by setting one tenant at a time, exactly like the client. Bo
 entries call `assertSafeDbRole(kind)` from `@erp/db` at start and in `/api/health` (tests get an
 unsafe connection from `unsafeDbEnv(kind)` of `@erp/db/testing`): they
 refuse to serve when `current_user` is a superuser, has `BYPASSRLS`, owns a tenant table,
-or (client only) holds any privilege on schema `platform`.
+or (client only) holds any privilege on a table of `platform` or `staff`. The check opens
+short-lived connections to the platform URL and every tenant URL of the role, reports the most
+serious reason found, and shares a check that is already running for the same URLs.
+
+Grants: the first migration of each kind revokes the default `EXECUTE` on functions from
+`PUBLIC`; functions are granted by name. Default privileges give both app roles
+`SELECT, INSERT, UPDATE, DELETE` on new tables of `tenant` and `erp_admin` the same on new
+tables of `auth`, `staff` and `platform`; a narrower table (`audit_log`, `config_versions`,
+`staff_audit`) revokes and grants again in its own migration. `pnpm db:setup` also creates a
+login superuser `local_superuser` for local tests only (`unsafeDbEnv('superuser')` and the
+role-safety tests); no application URL names it.
 
 ### Platform tables
 
@@ -114,12 +124,12 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 
 | Table | Columns (key first) |
 | --- | --- |
-| `databases` | `id text`, `region`, `note` |
+| `databases` | `id text`, `region`, `note`; the migration inserts the row `main` |
 | `tenants` | `id uuid`, `name`, `subdomain` unique, `status` (`active`, `closed`), `region`, `database_id`, `plan_key`, `branding jsonb` (`logoFileId`, `colors`), `created_at`, `closed_at` |
 | `tenant_domains` | `hostname text`, `tenant_id`, `kind` (`subdomain`, `custom`), `status` (`active`, `pending`), `verified_at` |
 | `features` | `key text`, `description`, `created_at` |
 | `plans`, `plan_features` | `key`, `name`, `stripe_price_id`, `limits jsonb`; (`plan_key`, `feature_key`) |
-| `tenant_overrides` | `tenant_id`, `features jsonb` (key to boolean), `limits jsonb`, `grace_days`, `grace_until` |
+| `tenant_overrides` | `tenant_id`, `features jsonb` (key to boolean), `limits jsonb`, `grace_days` (default 14), `grace_until` |
 | `tenant_billing` | `tenant_id`, `billing_user_id`, `past_due_since`, `updated_at` |
 | `signups` | `id`, `email`, `user_id`, `company_name`, `subdomain`, `plan_key`, `seats`, `status` (`started`, `paid`, `provisioned`), `tenant_id`, `created_at` |
 | `funnel_events` | `id`, `signup_id`, `tenant_id`, `event`, `at`; unique (`signup_id`, `event`) |
@@ -129,9 +139,17 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 | `staff_audit` | `id`, `at`, `staff_id`, `action`, `target`, `detail jsonb`; append-only |
 | `job_cursors` | `name`, `cursor`, `updated_at` |
 
+Foreign keys tie `tenants` to `databases` and `plans`, and the tenant-owned platform tables to
+`tenants`. Migrations: `packages/db/migrations/platform/0001` to `0003` (schemas and grants,
+these tables, the functions below); Drizzle definitions in `packages/db/src/schema/platform.ts`.
+
 ### Narrow functions (`platform_api`, `SECURITY DEFINER`, fixed `search_path`)
 
-The whole list the client role may execute. A test compares the role's real privileges with
+The whole list the client role may execute. Arguments are named `p_<name>` in SQL (a plain
+name would shadow a column) and passed by position; `platformApi()` maps camelCase fields to
+them. `signup_create` and `signup_create_staff` share the helper `platform.signup_insert`, which
+no app role may execute. Ids of hand-offs and funnel events are made in SQL with
+`gen_random_uuid()`, as the functions take no id argument for them. A test compares the role's real privileges with
 `packages/db/test/contract/client-role.allow.json` plus `packages/db/test/client-role.extras.json`
 (empty; extended only by a step whose brief says so).
 
@@ -141,7 +159,7 @@ The whole list the client role may execute. A test compares the role's real priv
 | `tenant_runtime(tenant_id)` | status, database id, plan key, effective features and limits (plan plus overrides), billing state (`past_due_since`, `grace_until`, `billing_user_id`), `locked` |
 | `template_version(template_id, version)`, `latest_template(key)` | a published template document; the newest published version of a template |
 | `signup_create(...)`, `signup_get(id)`, `signup_mark_paid(id)` | signup rows. `signup_create_staff(...)` (for `erp_admin` only) creates one already marked paid |
-| `provision_tenant(signup_id, tenant_id, owner_user_id)` | creates `tenants`, `tenant_domains`, `tenant_billing`; idempotent per signup |
+| `provision_tenant(signup_id, tenant_id, owner_user_id, hostname)` | creates `tenants`, `tenant_domains` (the given hostname), `tenant_billing`; idempotent per signup |
 | `billing_set_past_due(tenant_id, since)` | sets or clears (`NULL`) the non-payment clock |
 | `handoff_create(user_id, tenant_id)`, `handoff_redeem(token_hash)` | a `self` hand-off; one-time redeem of either kind |
 | `branding_set(tenant_id, branding)` | logo and colours |
@@ -159,6 +177,12 @@ and forced, and one policy from the helper `tenant_fn.protect(table)`:
 setting is an empty string, not null. An unset tenant yields no rows. `packages/db/test/contract/rls-catalog.test.ts` reads the
 catalog and fails on any table in `tenant` that differs.
 
+`audit_log`, `outbox`, `files` and `user_roles` exist since the tenancy milestone
+(`packages/db/migrations/tenant/0001` to `0003`, Drizzle definitions in
+`packages/db/src/schema/tenant.ts`); `records`, `rt_sample`, `config_versions` and
+`config_state` are added by the records and configuration steps, each protected in its own
+migration file.
+
 | Table | Columns after `tenant_id` |
 | --- | --- |
 | `records` | `id`, `type_id`, `owner_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version int`, `deleted_at`, `data jsonb` |
@@ -168,9 +192,12 @@ catalog and fails on any table in `tenant` that differs.
 | `user_roles` | `user_id`, `role_id` |
 | `audit_log` | `id`, `at`, `actor_user_id`, `actor_staff_id`, `action`, `object_kind`, `object_id`, `detail jsonb`, `request_id` |
 | `outbox` | `id`, `topic`, `payload jsonb`, `created_at`, `available_at`, `attempts`, `processed_at` |
-| `files` | `id`, `kind`, `content_type`, `size`, `bytes bytea` (at most 512 kB), `created_at` |
+| `files` | `id`, `kind`, `content_type`, `size`, `bytes bytea` (at most 524288 bytes, a check constraint), `created_at` |
 
 `tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it.
+It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced policy binds the
+owner too) and deletes table by table in repeated passes, so tables that reference each other
+are emptied whatever their order.
 
 ### IDs, money, time
 
@@ -181,24 +208,38 @@ are `timestamptz` in UTC, serialized as ISO strings ending in `Z`. Dates are `YY
 ## 4. Tenant context and request path
 
 ```ts
-// @erp/db
-getTenantDb(tenantId: string): TenantDb          // routes by tenants.database_id, cached
+// @erp/db (types in packages/db/src/contract.ts)
+getTenantDb(tenantId: string, role?: DbRole): TenantDb   // routes by tenants.database_id, cached 60 s
+setDbRole(role: 'client' | 'admin' | 'migrator'): void  // the process role; `client` until called
 interface TenantDb {
   tenantId: string
   read<T>(fn: (tx: TenantReadTx) => Promise<T>): Promise<T>   // BEGIN READ ONLY + SET LOCAL
 }
+interface TenantReadTx { tenantId: string; query(text, params?): Promise<Row[]> }
 resolveTenant(hostname: string, opts?: { previewTenant?: string }): Promise<TenantRef | null>
-platformApi(): PlatformApi                        // typed wrappers of the functions in §3
+platformApi(role?: DbRole): PlatformApi           // typed wrappers of the functions in §3
+assertSafeDbRole(kind: 'client' | 'admin'): Promise<void>
 ```
 
-`read` opens a transaction, runs `select set_config('app.tenant_id', $1, true)` (the
-`SET LOCAL` form, safe with pooled connections) and marks it read-only. Writes exist only
-inside `commitChange` (§5). No other export of `@erp/db` hands out a tenant connection.
+`getTenantDb` throws `TypeError` at once for an id that is not a UUID; `read` rejects with
+`TenantNotFoundError` for a tenant `tenant_runtime` does not know. The database of a tenant is
+looked up through `tenant_runtime` and cached for 60 seconds; each tenant database URL of the
+role has one pool (`packages/db/src/tenant-db.ts`). `read` opens a transaction, runs
+`select set_config('app.tenant_id', $1, true)` (the `SET LOCAL` form, safe with pooled
+connections) and marks it read-only. `tx.query` always uses the extended protocol, so one text
+is one statement and `commit; ...` cannot leave the transaction. There is no Drizzle handle on
+`tx`; the Drizzle files under `packages/db/src/schema/` describe the tables only. Writes exist
+only inside `commitChange` (§5) and the outbox processor. No other export of `@erp/db` hands out
+a tenant connection; the online-step runner reaches tenants through an internal form of
+`getTenantDb` with role `migrator`. Without a role, `getTenantDb`, `platformApi` and
+`poolProbe` read the process role at each call.
 
 `resolveTenant` lower-cases the host, strips the port, and calls `resolve_host`. The labels
 `admin`, `app`, `api`, `www`, `staging` under `APP_DOMAIN` never resolve to a tenant and cannot
 be registered. `previewTenant` (query `__tenant` or header `x-tenant`) is used only when
-`APP_ENV` is not `production`.
+`APP_ENV`, read at call time, trimmed and in lower case, is set and is not `production` (unset
+or blank counts as `production`); it then replaces the hostname with
+`<previewTenant>.<APP_DOMAIN>`, with no fall-back to the real hostname.
 
 Client API, one Hono app made by `createApp(deps)` in `packages/server/src/app.ts`, mounted at
 `/api` on every hostname. Order of middleware:
@@ -244,22 +285,38 @@ interface Change<T> {
   events(result: T): { topic: string; payload: Json }[]   // at least one
 }
 commitChange<T>(db: TenantDb, change: Change<T>): Promise<T>
-registerPreCommitCheck(check: (change, tx) => Promise<void>): void   // list is empty today
+registerPreCommitCheck(check: (change, tx) => Promise<void>): () => void   // returns its removal; list is empty today
+processOutbox(opts: { handlers, batchSize?: number, tenantId?: string }): Promise<{ processed, failed }>
 ```
 
 `commitChange` is the only code that opens a writable tenant transaction. Inside one
 transaction it runs: authorize, the pre-commit checks, validate, apply, one `audit_log` row,
-the `outbox` rows. Any throw rolls everything back. Records, configuration, role assignments,
+the `outbox` rows. Any throw rolls everything back and reaches the caller as it was thrown; a
+change whose `events` returns no event is refused with `InvalidChangeError`. Records, configuration, role assignments,
 files and the sign-in library's hooks (member, invitation and organization changes) all write
 through it. Staff actions on platform data write `platform.staff_audit` in the same
 transaction as the change.
 
-`processOutbox({ handlers, batchSize })` in `@erp/db` claims rows with `FOR UPDATE SKIP LOCKED`,
-calls the handler for the topic, and sets `processed_at`; a failed row gets `attempts + 1` and
-a later `available_at`. Handlers must be repeatable: each receives the outbox row id as its
-idempotency key. Adapters live in `packages/server/src/adapters`: `sendEmail` (Resend when
-`RESEND_API_KEY` is set, otherwise the fake inbox, JSON files under `FAKE_INBOX_DIR`),
-`enqueueJob` (an outbox row with topic `job.<name>`), `storeFile` (`tenant.files`).
+`processOutbox({ handlers, batchSize = 50, tenantId? })` in `@erp/db` works per tenant (the
+given one, or every active tenant from `sweep_tenants`). In one tenant transaction it claims up
+to `batchSize` due rows (`processed_at` null, `available_at` reached, fewer than 10 attempts)
+with `FOR UPDATE SKIP LOCKED`, calls `handlers[topic]`, else the longest `<prefix>.*` handler,
+and sets `processed_at` (also when no handler exists); a failed row gets `attempts + 1` and
+`available_at = now() + least(2 ^ attempts, 1440)` minutes. Handlers run inside the claiming
+transaction, so a crash leaves the row unprocessed: delivery is at least once, and handlers
+must be repeatable: each receives the outbox row id as its idempotency key. This transaction is
+the one writable tenant transaction besides `commitChange`; it is internal to `@erp/db`
+(`runOutboxTransaction` in `write-path.ts`), touches only outbox rows and gives the handlers no
+connection.
+
+Adapters live in `packages/server/src/adapters` (`@erp/server/adapters`):
+`sendEmail(message)` (Resend when `RESEND_API_KEY` is set, sender `EMAIL_FROM`; otherwise the
+fake inbox, JSON files under `FAKE_INBOX_DIR`, read by `readFakeInbox(to)` in tests);
+`enqueueJob(tx, name, payload)` (an outbox row with topic `job.<name>`, written with the `tx`
+of the caller's `commitChange`); `storeFile(db, actor, { kind, contentType, bytes })` (PNG, JPEG
+or WebP, the first bytes must match the type, at most 512 kB; one `commitChange` with action
+`file.store` and event `file.stored`; its `authorize` is empty, so the calling procedure checks
+permission first) and `readFile(db, id)` (through `read`).
 
 ## 6. Records and expressions
 
