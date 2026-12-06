@@ -36,9 +36,9 @@
     "detail": "not measured yet"
   },
   "K7": {
-    "value": null,
+    "value": 100,
     "target": "100% of fixtures",
-    "pass": false,
-    "detail": "not measured yet"
+    "pass": true,
+    "detail": "13 of 13 fixture cases open, 0 fail"
   }
 }

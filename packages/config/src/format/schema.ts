@@ -1,0 +1,228 @@
+// Zod schemas of the configuration format (docs/contracts/configuration.md §1, §2): the document,
+// each object kind, its entry, pages and block nodes. Browser-safe. Nothing here reads
+// `settings`: it is opaque (§2.6). Conditions (`when`, `visibleWhen`) are only required to be
+// objects here; `parseExpr` judges them in `document.ts`.
+
+import { GRANT_KEYS } from '@erp/permissions';
+import { FIELD_TYPE_KEYS } from '@erp/records/model';
+import { z } from 'zod';
+import {
+  CONFIG_OBJECTS_MAX,
+  EVENT_PATTERN,
+  FEATURE_PATTERN,
+  ICON_PATTERN,
+  ID_PATTERN,
+  LANGUAGE_PATTERN,
+  NAME_PATTERN,
+  OBJECT_KINDS,
+  PAGE_PARAMS_MAX,
+  PAGE_VARS_MAX,
+  ROLE_LIST_MAX,
+  TEXT_MAX,
+} from '../contract.ts';
+
+const isPlain = (x: unknown): x is Record<string, unknown> =>
+  typeof x === 'object' && x !== null && !Array.isArray(x);
+
+/** A lower-case UUID (§1.3). */
+export const idSchema = z.string().regex(ID_PATTERN);
+const positiveInt = z.number().int().positive();
+
+/** §2.1: language to text; `en` is always there; 1 to 200 characters each. */
+export const localizedTextSchema = z
+  .record(z.string(), z.string())
+  .refine(
+    (t) =>
+      Object.hasOwn(t, 'en') &&
+      Object.entries(t).every(
+        ([lang, text]) =>
+          LANGUAGE_PATTERN.test(lang) && text.length > 0 && [...text].length <= TEXT_MAX,
+      ),
+  );
+
+const roleList = z
+  .array(idSchema)
+  .min(1)
+  .max(ROLE_LIST_MAX)
+  .refine((l) => new Set(l).size === l.length);
+
+// ---------- operands and actions (§2.7) ----------
+
+const VAR_NAME = /^(user\.id|now|today|(page|vars)\.[A-Za-z][A-Za-z0-9_]{0,63})$/;
+const money = z.strictObject({
+  amount: z.number().refine(Number.isSafeInteger),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+});
+/** An operand of records.md §4.2. */
+export const operandSchema = z.union([
+  z.strictObject({ field: z.string() }),
+  z.strictObject({ value: z.union([z.string(), z.number(), z.boolean(), money]) }),
+  z.strictObject({ var: z.string().regex(VAR_NAME) }),
+]);
+const paramKey = z.string().regex(NAME_PATTERN);
+const operands = <K extends z.ZodType<string>>(keys: K) => z.record(keys, operandSchema);
+
+/** One of the five actions; `setVariable` is checked against the page's variables elsewhere. */
+export const actionSchema = z.discriminatedUnion('do', [
+  z.strictObject({
+    do: z.literal('openPage'),
+    pageId: idSchema,
+    params: operands(paramKey).optional(),
+  }),
+  z.strictObject({
+    do: z.literal('openDrawer'),
+    pageId: idSchema,
+    params: operands(paramKey).optional(),
+  }),
+  z.strictObject({
+    do: z.literal('createRecord'),
+    typeId: idSchema,
+    values: operands(idSchema),
+  }),
+  z.strictObject({
+    do: z.literal('updateRecord'),
+    typeId: idSchema,
+    id: operandSchema,
+    values: operands(idSchema),
+  }),
+  z.strictObject({ do: z.literal('setVariable'), name: z.string(), value: operandSchema }),
+]);
+
+export const eventNameSchema = z.string().regex(EVENT_PATTERN);
+
+// ---------- bodies (§2.2 to §2.8) ----------
+
+export const recordTypeBodySchema = z.strictObject({
+  name: localizedTextSchema,
+  pluralName: localizedTextSchema,
+  storage: z.enum(['json', 'table']),
+  table: z.string().optional(),
+  labelFieldId: idSchema.optional(),
+});
+
+export const fieldBodySchema = z.strictObject({
+  typeId: idSchema,
+  type: z.enum(FIELD_TYPE_KEYS),
+  name: localizedTextSchema,
+  order: z.number(),
+  required: z.boolean().optional(),
+  indexed: z.boolean().optional(),
+  column: z.string().optional(),
+  options: z.array(z.strictObject({ id: z.string(), label: localizedTextSchema })).optional(),
+  targetTypeId: idSchema.optional(),
+});
+
+export const navItemBodySchema = z.strictObject({
+  label: localizedTextSchema,
+  order: z.number(),
+  icon: z.string().regex(ICON_PATTERN).optional(),
+  parentId: idSchema.optional(),
+  pageId: idSchema.optional(),
+  roles: roleList.optional(),
+});
+
+const isRealDate = (s: string): boolean => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = new Date(Date.UTC(2000, mo - 1, d));
+  t.setUTCFullYear(y);
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d;
+};
+/** Whether `v` is a value of the page parameter type (§2.5). */
+export function fitsParamType(type: string, v: unknown): boolean {
+  switch (type) {
+    case 'text':
+      return typeof v === 'string';
+    case 'number':
+      return typeof v === 'number' && Number.isFinite(v);
+    case 'boolean':
+      return typeof v === 'boolean';
+    case 'date':
+      return typeof v === 'string' && isRealDate(v);
+    case 'id':
+      return typeof v === 'string' && ID_PATTERN.test(v);
+    default:
+      return false;
+  }
+}
+
+const paramType = z.enum(['text', 'number', 'boolean', 'date', 'id']);
+const uniqueNames = (list: { name: string }[]) =>
+  new Set(list.map((x) => x.name)).size === list.length;
+
+/** The members of a page body other than `root`, whose tree `document.ts` walks. */
+export const pageHeadSchema = z.strictObject({
+  title: localizedTextSchema,
+  params: z
+    .array(
+      z.strictObject({
+        name: z.string().regex(NAME_PATTERN),
+        type: paramType,
+        required: z.boolean().optional(),
+      }),
+    )
+    .max(PAGE_PARAMS_MAX)
+    .refine(uniqueNames),
+  vars: z
+    .array(
+      z
+        .strictObject({
+          name: z.string().regex(NAME_PATTERN),
+          type: paramType,
+          initial: z.union([z.string(), z.number(), z.boolean()]).optional(),
+        })
+        .refine((v) => v.initial === undefined || fitsParamType(v.type, v.initial)),
+    )
+    .max(PAGE_VARS_MAX)
+    .refine(uniqueNames),
+  root: z.unknown(),
+  roles: roleList.optional(),
+  feature: z.string().regex(FEATURE_PATTERN).optional(),
+});
+
+const accessRule = z.strictObject({
+  allow: z.boolean(),
+  when: z.custom<Record<string, unknown>>(isPlain).optional(),
+});
+const typeRule = z.strictObject({
+  read: accessRule.optional(),
+  create: accessRule.optional(),
+  update: accessRule.optional(),
+  delete: accessRule.optional(),
+  fields: z.record(idSchema, z.enum(['hidden', 'readonly'])).optional(),
+});
+export const roleBodySchema = z.strictObject({
+  name: localizedTextSchema,
+  grants: z.strictObject(Object.fromEntries(GRANT_KEYS.map((k) => [k, z.boolean().optional()]))),
+  rules: z.record(idSchema, typeRule),
+});
+
+/** The bodies of the kinds that are checked by one schema alone; a page also walks its tree. */
+export const bodySchemas = {
+  record_type: recordTypeBodySchema,
+  field: fieldBodySchema,
+  nav_item: navItemBodySchema,
+  role: roleBodySchema,
+} as const;
+
+// ---------- the entry and the document (§1.1, §1.2) ----------
+
+export const baseRefSchema = z.strictObject({ layer: idSchema, rev: positiveInt });
+
+/** The members of an entry of any kind; the body is checked by its kind. */
+export const entryHeadSchema = z.strictObject({
+  id: idSchema,
+  kind: z.enum(OBJECT_KINDS),
+  key: z.string(),
+  rev: positiveInt,
+  base: baseRefSchema.optional(),
+  removed: z.literal(true).optional(),
+  body: z.unknown().optional(),
+});
+
+/** The members of a document, before its entries are read one by one. */
+export const configDocShape = z.strictObject({
+  schemaVersion: z.number().int(),
+  objects: z.array(z.unknown()).max(CONFIG_OBJECTS_MAX),
+});

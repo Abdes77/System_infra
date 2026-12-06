@@ -1,0 +1,299 @@
+// Layers, the live objects of a stack and the rules on a stack (configuration.md §3.2 to §3.6,
+// §4.2, §4.4). Pure and browser-safe.
+import { type RoleDef, RULE_ACTIONS } from '@erp/permissions';
+import { ExprError, evaluate, type Scope } from '@erp/records/expr';
+import {
+  type FieldDef,
+  type RecordTypeDef,
+  type SchemaView,
+  schemaIssues,
+} from '@erp/records/model';
+import {
+  type ConfigDoc,
+  type ConfigIssue,
+  type ConfigIssueCode,
+  type ConfigObject,
+  type ConfigStack,
+  type EffectiveConfig,
+  type FieldBody,
+  type LiveObject,
+  NAV_DEPTH_MAX,
+  OBJECT_KINDS,
+  type ObjectKind,
+  type RecordTypeBody,
+  type RoleBody,
+  TENANT_KEY_PREFIX,
+} from '../contract.ts';
+import { parseConfigDoc } from './document.ts';
+import { byCodeUnit, IssueList } from './issues.ts';
+import { refsOf } from './refs.ts';
+
+const isLive = (o: ConfigObject): o is LiveObject => o.removed !== true;
+
+/** An object that is live in a stack and the layer its entry came from; null: the tenant document. */
+interface Placed {
+  object: LiveObject;
+  layer: string | null;
+}
+interface ReadDoc {
+  layer: string | null;
+  doc: ConfigDoc;
+}
+
+/** §3.5: every document of a stack through `parseConfigDoc`, lowest layer first, tenant last. */
+function readDocs(stack: ConfigStack): ReadDoc[] {
+  const docs: ReadDoc[] = stack.layers.map((l) => ({
+    layer: l.templateId,
+    doc: parseConfigDoc(l.doc),
+  }));
+  docs.push({ layer: null, doc: parseConfigDoc(stack.doc) });
+  return docs;
+}
+
+/** §3.2: lay one document over the live objects below it. */
+function lay(below: Map<string, Placed>, { layer, doc }: ReadDoc): void {
+  for (const entry of doc.objects) {
+    if (isLive(entry)) below.set(entry.id, { object: entry, layer });
+    else below.delete(entry.id);
+  }
+}
+
+const kindRank = (kind: ObjectKind): number => OBJECT_KINDS.indexOf(kind);
+const byKindThenId = (a: LiveObject, b: LiveObject): number =>
+  kindRank(a.kind) - kindRank(b.kind) || byCodeUnit(a.id, b.id);
+
+function liveOf(docs: ReadDoc[]): Map<string, Placed> {
+  const live = new Map<string, Placed>();
+  for (const doc of docs) lay(live, doc);
+  return live;
+}
+
+const sortedLive = (live: Map<string, Placed>): LiveObject[] =>
+  [...live.values()].map((p) => p.object).sort(byKindThenId);
+
+/** configuration.md §3.5: the live objects of a stack. */
+export function effectiveConfig(stack: ConfigStack): EffectiveConfig {
+  return { objects: sortedLive(liveOf(readDocs(stack))) };
+}
+
+// ---------- readers (§3.6) ----------
+
+const ofKind = <K extends ObjectKind>(
+  effective: EffectiveConfig,
+  kind: K,
+): Extract<LiveObject, { kind: K }>[] =>
+  effective.objects.filter((o): o is Extract<LiveObject, { kind: K }> => o.kind === kind);
+
+const byOrderThenId = (
+  a: { id: string; body: { order: number } },
+  b: { id: string; body: { order: number } },
+): number => a.body.order - b.body.order || byCodeUnit(a.id, b.id);
+
+function fieldDef(object: Extract<LiveObject, { kind: 'field' }>): FieldDef {
+  const b: FieldBody = object.body;
+  return {
+    id: object.id,
+    key: object.key,
+    type: b.type,
+    ...(b.required === undefined ? {} : { required: b.required }),
+    ...(b.indexed === undefined ? {} : { indexed: b.indexed }),
+    ...(b.column === undefined ? {} : { column: b.column }),
+    ...(b.options === undefined ? {} : { options: b.options.map((o) => ({ id: o.id })) }),
+    ...(b.targetTypeId === undefined ? {} : { targetTypeId: b.targetTypeId }),
+  };
+}
+
+/** configuration.md §3.6: the record types and fields as the record store takes them. */
+export function toSchemaView(effective: EffectiveConfig): SchemaView {
+  const fields = ofKind(effective, 'field').sort(byOrderThenId);
+  const types = ofKind(effective, 'record_type').sort(
+    (a, b) => byCodeUnit(a.key, b.key) || byCodeUnit(a.id, b.id),
+  );
+  return {
+    types: types.map((t): RecordTypeDef => {
+      const b: RecordTypeBody = t.body;
+      return {
+        id: t.id,
+        key: t.key,
+        storage: b.storage,
+        ...(b.table === undefined ? {} : { table: b.table }),
+        ...(b.labelFieldId === undefined ? {} : { labelFieldId: b.labelFieldId }),
+        fields: fields.filter((f) => f.body.typeId === t.id).map(fieldDef),
+      };
+    }),
+  };
+}
+
+/** configuration.md §3.6: the roles with these ids as `buildAccessPolicy` takes them. */
+export function rolesOf(effective: EffectiveConfig, roleIds: readonly string[]): RoleDef[] {
+  const wanted = new Set(roleIds);
+  return ofKind(effective, 'role')
+    .filter((r) => wanted.has(r.id))
+    .sort((a, b) => byCodeUnit(a.id, b.id))
+    .map((r) => {
+      const body: RoleBody = r.body;
+      return { id: r.id, grants: body.grants, rules: body.rules };
+    });
+}
+
+// ---------- permanence (§4.4) ----------
+
+/** The permanent things in which two entries under one id differ; only `kind_changed` when the kind does. */
+function permanentChanges(
+  before: { kind: ObjectKind; key: string; body?: unknown },
+  after: { kind: ObjectKind; key: string; body?: unknown },
+): ConfigIssueCode[] {
+  if (before.kind !== after.kind) return ['kind_changed'];
+  const codes: ConfigIssueCode[] = [];
+  if (before.key !== after.key) codes.push('key_changed');
+  if (before.body === undefined || after.body === undefined) return codes;
+  if (before.kind === 'field') {
+    const [a, b] = [before.body as FieldBody, after.body as FieldBody];
+    if (a.type !== b.type || a.typeId !== b.typeId) codes.push('type_changed');
+    if (a.column !== b.column) codes.push('storage_changed');
+  } else if (before.kind === 'record_type') {
+    const [a, b] = [before.body as RecordTypeBody, after.body as RecordTypeBody];
+    if (a.storage !== b.storage || a.table !== b.table) codes.push('storage_changed');
+  }
+  return codes;
+}
+
+/** configuration.md §4.4: what a new stack changes that is permanent. */
+export function changeIssues(before: ConfigStack, after: ConfigStack): ConfigIssue[] {
+  const was = new Map(effectiveConfig(before).objects.map((o) => [o.id, o]));
+  const issues = new IssueList();
+  for (const now of effectiveConfig(after).objects) {
+    const old = was.get(now.id);
+    if (!old) continue;
+    for (const code of permanentChanges(old, now)) issues.add(`objects.${now.id}`, code);
+  }
+  return issues.toArray();
+}
+
+// ---------- soundness (§4.2) ----------
+
+/** The scope of a rule check: the result of a check never depends on it (§4.2). */
+const CHECK_SCOPE: Scope = { user: { id: null }, now: '1970-01-01T00:00:00.000Z' };
+
+function entryIssues(docs: ReadDoc[], issues: IssueList): void {
+  const below = new Map<string, Placed>();
+  const names: string[] = [];
+  for (const doc of docs) {
+    const tenant = doc.layer === null;
+    for (const entry of doc.doc.objects) {
+      const path = `objects.${entry.id}`;
+      const l = below.get(entry.id);
+      const base = entry.base;
+      if (l && (!base || base.layer !== l.layer)) issues.add(path, 'invalid_base');
+      if (base && !names.includes(base.layer)) issues.add(path, 'invalid_base');
+      if (l && base) {
+        for (const code of permanentChanges(l.object, entry)) issues.add(path, code);
+      }
+      const reserved = entry.key.startsWith(TENANT_KEY_PREFIX);
+      if (!tenant ? reserved : !base && !reserved) issues.add(path, 'reserved_key');
+    }
+    lay(below, doc);
+    if (doc.layer !== null) names.push(doc.layer);
+  }
+}
+
+function duplicateKeys(live: LiveObject[], issues: IssueList): void {
+  const groups = new Map<string, string[]>();
+  for (const o of live) {
+    const scope = o.kind === 'field' ? o.body.typeId : '';
+    const key = JSON.stringify([o.kind, scope, o.key]);
+    groups.set(key, [...(groups.get(key) ?? []), o.id]);
+  }
+  for (const ids of groups.values()) {
+    for (const id of ids.sort(byCodeUnit).slice(1)) issues.add(`objects.${id}`, 'duplicate_key');
+  }
+}
+
+const SCHEMA_CODES = new Set<string>([
+  'invalid_storage',
+  'invalid_column',
+  'invalid_options',
+  'invalid_target',
+  'invalid_label',
+]);
+
+function schemaRules(schema: SchemaView, issues: IssueList): void {
+  for (const issue of schemaIssues(schema)) {
+    if (!SCHEMA_CODES.has(issue.code)) continue;
+    const parts = issue.path.split('.');
+    const id = parts[parts.length - 1] as string;
+    issues.add(`objects.${id}`, issue.code as ConfigIssueCode);
+  }
+}
+
+function referenceRules(live: LiveObject[], issues: IssueList): void {
+  const byId = new Map(live.map((o) => [o.id, o]));
+  for (const o of live) {
+    const { refs } = refsOf(o);
+    for (const ref of refs) {
+      const target = byId.get(ref.id);
+      const ok =
+        target?.kind === ref.kind &&
+        (ref.inType === undefined ||
+          (target.kind === 'field' && target.body.typeId === ref.inType));
+      if (!ok) issues.add(`objects.${o.id}`, 'missing_ref');
+    }
+  }
+}
+
+function nestingRules(live: LiveObject[], issues: IssueList): void {
+  const items = new Map<string, string | undefined>();
+  for (const o of live) if (o.kind === 'nav_item') items.set(o.id, o.body.parentId);
+  for (const id of items.keys()) {
+    const seen = new Set<string>([id]);
+    let depth = 1;
+    let at = items.get(id);
+    while (at !== undefined && items.has(at)) {
+      if (at === id) {
+        issues.add(`objects.${id}`, 'invalid_nesting');
+        break;
+      }
+      if (seen.has(at)) break;
+      seen.add(at);
+      depth += 1;
+      at = items.get(at);
+    }
+    if (depth > NAV_DEPTH_MAX) issues.add(`objects.${id}`, 'invalid_nesting');
+  }
+}
+
+function conditionRules(live: LiveObject[], schema: SchemaView, issues: IssueList): void {
+  const types = new Map(schema.types.map((t) => [t.id, t]));
+  for (const o of live) {
+    if (o.kind !== 'role') continue;
+    for (const [typeId, rule] of Object.entries(o.body.rules)) {
+      const type = types.get(typeId);
+      if (!type) continue;
+      for (const action of RULE_ACTIONS) {
+        const when = rule[action]?.when;
+        if (!when) continue;
+        try {
+          evaluate(when, { type, row: { values: {} } }, CHECK_SCOPE);
+        } catch (error) {
+          if (!(error instanceof ExprError)) throw error;
+          issues.add(`objects.${o.id}`, 'invalid_condition');
+        }
+      }
+    }
+  }
+}
+
+/** configuration.md §4.2: what is wrong with a stack; empty for a sound one. */
+export function stackIssues(stack: ConfigStack): ConfigIssue[] {
+  const docs = readDocs(stack);
+  const issues = new IssueList();
+  entryIssues(docs, issues);
+  const live = sortedLive(liveOf(docs));
+  const schema = toSchemaView({ objects: live });
+  duplicateKeys(live, issues);
+  schemaRules(schema, issues);
+  referenceRules(live, issues);
+  nestingRules(live, issues);
+  conditionRules(live, schema, issues);
+  return issues.toArray();
+}

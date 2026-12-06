@@ -13,7 +13,8 @@
   "dependencies": {
     "@erp/db": "workspace:*",
     "@erp/permissions": "workspace:*",
-    "@erp/records": "workspace:*"
+    "@erp/records": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:"

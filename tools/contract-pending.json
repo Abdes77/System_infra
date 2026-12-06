@@ -5,8 +5,6 @@
   "packages/server/test/contract/session-handoff.test.ts",
   "packages/config/test/contract/resolve.test.ts",
   "packages/config/test/contract/upgrade.test.ts",
-  "packages/config/test/contract/format.test.ts",
-  "packages/config/test/contract/fixtures.test.ts",
   "packages/config/test/contract/lifecycle.test.ts",
   "packages/server-admin/test/contract/templates.test.ts",
   "packages/server-admin/test/contract/apply-upgrade.test.ts"
