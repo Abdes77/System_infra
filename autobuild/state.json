@@ -445,8 +445,12 @@
       "review": "none"
     },
     "S049": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-06T10:30:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "S050": {
       "status": "todo",

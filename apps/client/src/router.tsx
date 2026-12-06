@@ -1,6 +1,7 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, then the
 // authenticated layout with `/` and `/p/<pageId>`. On `app.<domain>`: `/login` and `/`, the
 // tenant picker.
+import { PageView } from '@erp/runtime';
 import {
   createRootRoute,
   createRoute,
@@ -15,7 +16,7 @@ import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
-import { PageView, TenantShell, Welcome } from './views/shell';
+import { TenantShell, Welcome } from './views/shell';
 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
@@ -64,6 +65,7 @@ const indexRoute = createRoute({
 const pageRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/p/$pageId',
+  // The runtime's page: the page id from the address, its parameters from the query string.
   component: () => (isAppHost() ? <NotFound /> : <PageView />),
 });
 

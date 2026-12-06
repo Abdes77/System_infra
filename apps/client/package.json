@@ -15,8 +15,10 @@
   },
   "dependencies": {
     "@erp/api-contract": "workspace:*",
+    "@erp/blocks": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/i18n": "workspace:*",
+    "@erp/runtime": "workspace:*",
     "@erp/server": "workspace:*",
     "@erp/ui": "workspace:*",
     "@hono/node-server": "catalog:",

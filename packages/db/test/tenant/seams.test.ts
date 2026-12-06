@@ -13,6 +13,24 @@ import { createTestTenant, purgeTenant, tenantDatabases, withConn } from '../../
 const REPO = fileURLToPath(new URL('../../../../', import.meta.url));
 const MIGRATIONS = join(REPO, 'packages', 'db', 'migrations');
 
+/**
+ * Every file under `root` as a path relative to it, without descending into `node_modules`
+ * (walking the linked dependencies only to filter them out afterwards took seconds).
+ */
+function sourceFiles(root: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string, rel: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules') continue;
+      const path = rel ? join(rel, entry.name) : entry.name;
+      if (entry.isDirectory()) walk(join(dir, entry.name), path);
+      else out.push(path);
+    }
+  };
+  walk(root, '');
+  return out;
+}
+
 describe('the tenancy parts used together, in every tenant database', () => {
   const databases = tenantDatabases();
   const tenants = new Map<string, TestTenant>();
@@ -161,9 +179,7 @@ describe('static rules of the tenancy milestone', () => {
     const roots = ['packages', 'apps'].map((d) => join(REPO, d)).filter(existsSync);
     const offenders: string[] = [];
     for (const root of roots) {
-      const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(
-        (f) => /\.(ts|tsx|mts|js|mjs)$/.test(f) && !f.split(sep).includes('node_modules'),
-      );
+      const files = sourceFiles(root).filter((f) => /\.(ts|tsx|mts|js|mjs)$/.test(f));
       for (const f of files) {
         const path = relative(REPO, join(root, f)).split(sep).join('/');
         const isTestCode =
@@ -184,9 +200,7 @@ describe('static rules of the tenancy milestone', () => {
     const roots = ['packages', 'apps'].map((d) => join(REPO, d)).filter(existsSync);
     const offenders: string[] = [];
     for (const root of roots) {
-      const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(
-        (f) => /\.(ts|tsx)$/.test(f) && !f.split(sep).includes('node_modules'),
-      );
+      const files = sourceFiles(root).filter((f) => /\.(ts|tsx)$/.test(f));
       for (const f of files) {
         const path = relative(REPO, join(root, f)).split(sep).join('/');
         if (path.startsWith('packages/db/') || /(^|\/)(test|e2e)\//.test(path)) continue;

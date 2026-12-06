@@ -13,13 +13,17 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "react-dom": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "zod": "catalog:"
   },
   "dependencies": {
     "@erp/api-contract": "workspace:*",
     "@erp/blocks": "workspace:*",
+    "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/i18n": "workspace:*",
     "@erp/records": "workspace:*",
+    "@erp/ui": "workspace:*",
     "@orpc/contract": "catalog:",
     "@tanstack/react-query": "catalog:",
     "react": "catalog:"
