@@ -45,4 +45,14 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   }),
   records: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
   rt_sample: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
+  config_versions: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      version: 1,
+      doc: { schemaVersion: 1, objects: [] },
+      pins: [],
+      source: 'provision',
+    },
+  }),
+  config_state: (tenantId) => ({ row: { tenant_id: tenantId, published_version: 1 } }),
 };

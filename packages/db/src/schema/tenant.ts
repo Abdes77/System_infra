@@ -142,3 +142,51 @@ export const rtSample = tenantSchema.table(
       .where(sql`${t.deletedAt} is null`),
   ],
 );
+
+/** Immutable configuration versions (docs/contracts/configuration.md §7.1); no update, no delete. */
+export const configVersions = tenantSchema.table(
+  'config_versions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    version: integer('version').notNull(),
+    doc: jsonb('doc').notNull(),
+    pins: jsonb('pins').notNull(),
+    source: text('source').notNull(),
+    note: text('note'),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.version] }),
+    check('config_versions_version_min', sql`${t.version} >= 1`),
+    check(
+      'config_versions_source_check',
+      sql`${t.source} in ('provision', 'publish', 'rollback', 'upgrade')`,
+    ),
+    check('config_versions_doc_object', sql`jsonb_typeof(${t.doc}) = 'object'`),
+    check('config_versions_pins_array', sql`jsonb_typeof(${t.pins}) = 'array'`),
+  ],
+);
+
+/** The published version and the one open draft of a tenant (configuration.md §7.2). */
+export const configState = tenantSchema.table(
+  'config_state',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    publishedVersion: integer('published_version').notNull(),
+    draft: jsonb('draft'),
+    draftPins: jsonb('draft_pins'),
+    draftBaseVersion: integer('draft_base_version'),
+    draftRev: integer('draft_rev').notNull().default(0),
+    draftUpdatedBy: uuid('draft_updated_by'),
+    draftUpdatedAt: at('draft_updated_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check(
+      'config_state_draft_whole',
+      sql`(${t.draft} is null) = (${t.draftPins} is null) and (${t.draft} is null) = (${t.draftBaseVersion} is null)`,
+    ),
+    check('config_state_rev_min', sql`${t.draftRev} >= 0`),
+  ],
+);
