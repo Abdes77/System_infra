@@ -1,4 +1,5 @@
 // The standard block types every app registers. Each block step adds its line here.
+import { boardBlock } from './blocks/board/definition.ts';
 import { detailBlock } from './blocks/detail/definition.ts';
 import { formBlock } from './blocks/form/definition.ts';
 import { listBlock } from './blocks/list/definition.ts';
@@ -9,4 +10,5 @@ export function registerStandardBlocks(registry: BlockRegistry): void {
   registry.register(listBlock);
   registry.register(formBlock);
   registry.register(detailBlock);
+  registry.register(boardBlock);
 }

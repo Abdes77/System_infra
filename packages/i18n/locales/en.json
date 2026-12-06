@@ -116,6 +116,28 @@
         "notEmpty": "is not empty"
       }
     },
+    "board": {
+      "unavailable": "This board is not available.",
+      "noCards": "No records match.",
+      "noValue": "No value",
+      "untitled": "Untitled",
+      "moveFailed": "{{name}} could not be moved to {{column}}; it is back where it was.",
+      "moveConflict": "{{name}} was changed by someone else and was not moved.",
+      "instructions": "Press Space to lift the card, the left and right arrow keys to choose a column, Space to drop it and Escape to cancel.",
+      "lifted": "Lifted {{name}}.",
+      "over": "{{name}} is over {{column}}.",
+      "dropped": "{{name}} was dropped on {{column}}.",
+      "cancelled": "Moving {{name}} was cancelled.",
+      "settings": {
+        "typeId": "Record type",
+        "columnFieldId": "Column field (single choice)",
+        "titleFieldId": "Card title",
+        "cardFieldIds": "Card fields",
+        "filter": "Default filter",
+        "sumFieldId": "Sum per column (money field)",
+        "pageSize": "Cards per page"
+      }
+    },
     "form": {
       "unavailable": "This form is not available.",
       "noRecord": "No record is chosen.",

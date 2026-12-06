@@ -65,6 +65,7 @@ const allowedMajor = {
   sonner: '2',
   cmdk: '1',
   'react-day-picker': '10',
+  '@dnd-kit/core': '6',
   'react-hook-form': '7',
   'date-fns': '4',
   'tw-animate-css': '1',

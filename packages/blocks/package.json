@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@dnd-kit/core": "catalog:",
     "@erp/config": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/records": "workspace:*",

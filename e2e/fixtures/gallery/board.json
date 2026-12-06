@@ -1,0 +1,25 @@
+{
+  "title": { "en": "Board" },
+  "params": [],
+  "vars": [],
+  "root": {
+    "id": "01a24b08-f08c-767d-90d6-b5a91a0f99b6",
+    "type": "board",
+    "v": 1,
+    "settings": {
+      "typeId": "$id:x_item",
+      "columnFieldId": "$id:x_status",
+      "titleFieldId": "$id:x_title",
+      "cardFieldIds": ["$id:x_quantity", "$id:x_price", "$id:x_due"],
+      "sumFieldId": "$id:x_price",
+      "pageSize": 200
+    },
+    "on": {
+      "cardClick": {
+        "do": "openDrawer",
+        "pageId": "$id:x_list",
+        "params": { "item": { "field": "id" } }
+      }
+    }
+  }
+}
