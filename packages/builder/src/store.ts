@@ -41,6 +41,12 @@ export interface DraftStore {
   invalid: ReadonlySet<string>;
   saving: boolean;
   editPage(id: string, change: (body: PageBody) => PageBody | undefined, o?: EditOptions): void;
+  /**
+   * Sends operations on any object (navigation, record types, fields, roles, new pages) in one
+   * `draftApply`, after the page edits that wait. Resolves to false when the draft refused them;
+   * the draft is shown as it is then.
+   */
+  applyOps(ops: DraftOp[]): Promise<boolean>;
   /** Marks a cause of invalid input (or clears it) without an edit. */
   setInvalid(source: string, invalid: boolean): void;
   flush(): Promise<void>;
@@ -169,6 +175,36 @@ export function useDraftStore(source: DraftSource): DraftStore {
     return run;
   }, [adopt, dropEdits]);
 
+  const applyOps = useCallback(
+    async (ops: DraftOp[]): Promise<boolean> => {
+      if (ops.length === 0) return true;
+      await flush();
+      const run = chain.current.then(async () => {
+        const now = stateRef.current;
+        if (!now) return false;
+        setSaving(true);
+        try {
+          adopt(await sourceRef.current.apply(now, ops));
+          setError(null);
+          return true;
+        } catch (e) {
+          setError(describeError(e));
+          try {
+            adopt(await sourceRef.current.load());
+          } catch {
+            /* the error above stays */
+          }
+          return false;
+        } finally {
+          setSaving(false);
+        }
+      });
+      chain.current = run.catch(() => undefined);
+      return run;
+    },
+    [adopt, flush],
+  );
+
   const setInvalid = useCallback((cause: string, flag: boolean) => {
     const set = invalidRef.current;
     if (flag === set.has(cause)) return;
@@ -257,6 +293,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
     invalid,
     saving,
     editPage,
+    applyOps,
     setInvalid,
     flush,
     publish,

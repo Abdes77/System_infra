@@ -328,7 +328,9 @@
     "notAllowed": "Your workspace does not have the builder, or you may not change its configuration.",
     "sections": {
       "label": "Sections",
-      "pages": "Pages"
+      "pages": "Pages",
+      "navigation": "Navigation",
+      "data": "Data"
     },
     "previewBanner": "Preview of your draft. Others see the published version until you publish.",
     "previewLoading": "Loading the preview…",
@@ -395,6 +397,105 @@
         "button": "Button"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep."
+    },
+    "nav": {
+      "title": "Navigation",
+      "none": "The navigation is empty.",
+      "refused": "That change is not possible: items go at most {{depth}} levels deep.",
+      "group": "Group",
+      "missingPage": "Page not found",
+      "moveUp": "Move {{name}} up",
+      "moveDown": "Move {{name}} down",
+      "nest": "Move {{name}} into the item above",
+      "unnest": "Move {{name}} out of its group",
+      "rename": "Change {{name}}",
+      "remove": "Remove {{name}}",
+      "confirmRemove": "Remove {{name}} and the {{count}} items below it?",
+      "up": "Up",
+      "down": "Down",
+      "nestShort": "Into",
+      "unnestShort": "Out",
+      "renameShort": "Change",
+      "removeShort": "Remove",
+      "label": "Label",
+      "page": "Page",
+      "roles": "Only for these roles",
+      "rolesHint": "No role chosen: everyone sees the item.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "add": "Add to the navigation",
+      "kind": "What to add",
+      "kindPage": "A link to a page",
+      "kindGroup": "A group",
+      "parent": "Put it under",
+      "topLevel": "Top level",
+      "addItem": "Add item"
+    },
+    "data": {
+      "types": "Record types",
+      "newType": "New record type",
+      "choose": "Choose a record type to edit its fields.",
+      "typeKey": "Short key",
+      "noFields": "This record type has no fields yet.",
+      "createPages": "Create list and form pages",
+      "createPagesHint": "The pages show every field of the record type. Add them to the navigation in the Navigation tab.",
+      "newPageTitle": "New {{name}}",
+      "cancel": "Cancel",
+      "keyHint": "Letters, digits and underscores. It is chosen once and cannot be changed later.",
+      "storageHint": "The records are stored as JSON.",
+      "createType": "Create record type",
+      "issue": {
+        "name": "Give the label a text.",
+        "key": "The short key needs a letter first, then letters, digits or underscores (40 characters at most).",
+        "keyTaken": "This short key is already used.",
+        "options": "Add at least one option.",
+        "optionId": "An option id uses letters, digits, hyphens and underscores (64 characters at most).",
+        "optionIdTaken": "Two options have the same id.",
+        "optionLabel": "Every option needs a label.",
+        "target": "Choose the record type the field points to."
+      },
+      "type": {
+        "text": "Text",
+        "longText": "Long text",
+        "number": "Number",
+        "money": "Money",
+        "date": "Date",
+        "dateTime": "Date and time",
+        "boolean": "Yes or no",
+        "choice": "Choice",
+        "multiChoice": "Multiple choice",
+        "reference": "Reference to a record",
+        "user": "User",
+        "email": "Email",
+        "phone": "Phone",
+        "url": "Web address"
+      },
+      "type_": {
+        "name": "Name",
+        "pluralName": "Plural name",
+        "key": "Short key"
+      },
+      "field": {
+        "label": "Label",
+        "key": "Short key",
+        "type": "Type",
+        "target": "Points to",
+        "options": "Options",
+        "required": "Required",
+        "addSubmit": "Add field",
+        "save": "Save field",
+        "edit": "Change field {{name}}",
+        "editShort": "Change",
+        "remove": "Remove field {{name}}",
+        "confirmRemove": "Remove the field {{name}}? Values already saved are kept but no longer shown.",
+        "add": "Add a field"
+      },
+      "option": {
+        "label": "Label of option {{n}}",
+        "id": "Id of option {{n}}",
+        "remove": "Remove option {{n}}",
+        "add": "Add an option"
+      }
     }
   },
   "billing": {

@@ -4,7 +4,9 @@
 export { Builder, type BuilderProps } from './Builder.tsx';
 export { type BuilderContextValue, useBuilder } from './context.tsx';
 export * from './forms/index.ts';
+export * from './nav-editor/index.ts';
 export { Preview, type PreviewApi, type PreviewProps } from './preview/Preview.tsx';
+export * from './schema-editor/index.ts';
 export { type BuilderSection, defaultSections } from './sections.ts';
 export {
   type BuilderApi,
