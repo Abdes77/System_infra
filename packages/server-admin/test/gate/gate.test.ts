@@ -118,6 +118,11 @@ describe('the gate', () => {
   it('answers 501 for every procedure without a handler, owner included', async () => {
     const app = adminTestApp({ session: session('owner') });
     expect([...withHandler].sort()).toEqual([
+      'overrides.get',
+      'overrides.setFeature',
+      'overrides.setGrace',
+      'overrides.setLimit',
+      'overrides.setPlan',
       'staff.me',
       'support.start',
       'templates.create',
@@ -127,6 +132,12 @@ describe('the gate', () => {
       'templates.list',
       'templates.publish',
       'templates.versions',
+      'tenantConfig.draftApply',
+      'tenantConfig.draftDiscard',
+      'tenantConfig.draftGet',
+      'tenantConfig.publish',
+      'tenantConfig.rollback',
+      'tenantConfig.versions',
       'tenants.close',
       'tenants.create',
       'tenants.get',

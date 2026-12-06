@@ -1,16 +1,17 @@
-// `/tenants/<id>`: the tenant with tabs. Overview and Members hold what the API gives today; the
-// Configuration, Plan and Billing tabs are filled by later steps and show an empty state.
+// `/tenants/<id>`: the tenant with tabs: overview, members, configuration (the builder on this
+// tenant's draft), plan and features, and billing (the non-payment clock).
 import { useTranslation } from '@erp/i18n';
 import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { meQuery, tenantQuery } from '../../api';
-import { RollbackUpgrade } from '../../routes/upgrades/rollback';
-import { EmptyState } from '../shell';
+import { BillingTab } from './billing';
+import { ConfigurationTab } from './configuration';
 import { StatusBadge } from './list';
 import { MembersTab } from './members';
 import { OverviewTab } from './overview';
+import { PlanTab } from './plan';
 
 const TABS = ['overview', 'members', 'configuration', 'plan', 'billing'] as const;
 type Tab = (typeof TABS)[number];
@@ -63,18 +64,17 @@ export function TenantPage({ tenantId }: { tenantId: string }) {
           />
         </TabsContent>
         <TabsContent value="configuration">
-          <div className="flex flex-col gap-6">
-            {permissions.includes('upgrades.run') && data.status === 'active' ? (
-              <RollbackUpgrade tenantId={data.id} />
-            ) : null}
-            <EmptyState title={t('empty.configuration')} text={t('empty.later')} />
-          </div>
+          <ConfigurationTab
+            tenantId={data.id}
+            canEdit={permissions.includes('config.edit')}
+            canUpgrade={permissions.includes('upgrades.run') && data.status === 'active'}
+          />
         </TabsContent>
         <TabsContent value="plan">
-          <EmptyState title={t('empty.plan')} text={t('empty.later')} />
+          <PlanTab tenantId={data.id} canWrite={permissions.includes('plans.write')} />
         </TabsContent>
         <TabsContent value="billing">
-          <EmptyState title={t('empty.billing')} text={t('empty.later')} />
+          <BillingTab tenantId={data.id} canWrite={permissions.includes('billing.override')} />
         </TabsContent>
       </Tabs>
     </div>

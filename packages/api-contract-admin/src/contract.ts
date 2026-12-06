@@ -2,6 +2,7 @@
 // procedure names the feature `admin.core` and one staff permission (`adminProcedure`). Handlers
 // live in packages/server-admin; a procedure without one answers 501. No procedure returns record
 // data, except `tenants.export`.
+import { schemas } from '@erp/api-contract';
 import { z } from 'zod';
 import { adminProcedure } from './meta.ts';
 
@@ -226,31 +227,107 @@ const upgrades = {
     .output(z.object({ tenantId: z.string(), version: z.number().int(), pins: z.array(pin) })),
 };
 
-/** The tenant `builder` procedures, for one chosen tenant with a staff actor. */
+/**
+ * The tenant `builder` procedures, for one chosen tenant with a staff actor: the inputs of the
+ * tenant contract plus `tenantId` (the `expectedRev` and `baseVersion` of a write are the ones the
+ * staff member's editor saw, as for a tenant's user). The answers are those of the tenant API.
+ */
 const tenantConfig = {
   draftGet: adminProcedure('config.edit').input(tenantId).output(opaque),
   draftApply: adminProcedure('config.edit')
-    .input(z.object({ tenantId: z.string(), ops: z.array(opaque), draftRev: z.number().int() }))
+    .input(
+      z.object({
+        tenantId: z.string(),
+        expectedRev: z.number().int(),
+        ops: z.array(schemas.draftOpSchema),
+      }),
+    )
     .output(opaque),
-  draftDiscard: adminProcedure('config.edit').input(tenantId).output(opaque),
-  publish: adminProcedure('config.edit').input(tenantId).output(opaque),
+  draftDiscard: adminProcedure('config.edit')
+    .input(z.object({ tenantId: z.string(), expectedRev: z.number().int() }))
+    .output(opaque),
+  publish: adminProcedure('config.edit')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        baseVersion: z.number().int(),
+        expectedRev: z.number().int(),
+        note: z.string().optional(),
+      }),
+    )
+    .output(opaque),
   versions: adminProcedure('config.edit').input(tenantId).output(opaque),
   rollback: adminProcedure('config.edit')
-    .input(z.object({ tenantId: z.string(), version: z.number().int() }))
+    .input(
+      z.object({ tenantId: z.string(), toVersion: z.number().int(), note: z.string().optional() }),
+    )
     .output(opaque),
 };
 
+/** Where a feature of a tenant comes from: its plan, or a staff override on or off. */
+export const featureSourceSchema = z.enum(['plan', 'override_on', 'override_off']);
+/** The state of a tenant's payments. */
+export const billingStateSchema = z.enum(['ok', 'grace', 'locked']);
+
+/** What the plan and billing tabs show, computed on the admin server. */
+export const overridesSchema = z.object({
+  tenantId: z.string(),
+  planKey: z.string(),
+  planName: z.string(),
+  /** Every tenant feature (never `admin.core`) with whether it is on and why. */
+  features: z.array(
+    z.object({
+      key: z.string(),
+      description: z.string().nullable(),
+      /** The plan has it. */
+      inPlan: z.boolean(),
+      /** The override: true on, false off, null none. */
+      override: z.boolean().nullable(),
+      /** The result for the tenant. */
+      enabled: z.boolean(),
+      source: featureSourceSchema,
+    }),
+  ),
+  /** The plan's limits and the overrides, by key. */
+  limits: z.array(
+    z.object({
+      key: z.string(),
+      plan: z.number().nullable(),
+      override: z.number().nullable(),
+      effective: z.number(),
+    }),
+  ),
+  billing: z.object({
+    state: billingStateSchema,
+    pastDueSince: z.string().nullable(),
+    /** The `grace_days` override, else the default (14). */
+    graceDays: z.number().int(),
+    /** The `grace_until` override. */
+    graceUntil: z.string().nullable(),
+    /** When the workspace locks (`lockAtOf`); null while nothing is overdue. */
+    lockAt: z.string().nullable(),
+    /** Whole days left until `lockAt` (`daysLeft`), 0 once locked; null while nothing is overdue. */
+    daysLeft: z.number().int().nullable(),
+    locked: z.boolean(),
+  }),
+});
+export type Overrides = z.infer<typeof overridesSchema>;
+
+/** The setters answer with what `get` answers after the change (`Overrides`). */
 const overrides = {
-  get: adminProcedure('tenants.read').input(tenantId).output(opaque),
+  get: adminProcedure('tenants.read').input(tenantId).output(overridesSchema),
   setPlan: adminProcedure('plans.write')
     .input(z.object({ tenantId: z.string(), planKey: z.string() }))
     .output(opaque),
+  /** `enabled` true or false overrides the plan, null removes the override. */
   setFeature: adminProcedure('plans.write')
     .input(z.object({ tenantId: z.string(), key: z.string(), enabled: z.boolean().nullable() }))
     .output(opaque),
+  /** `value` null removes the override of the limit. */
   setLimit: adminProcedure('plans.write')
     .input(z.object({ tenantId: z.string(), key: z.string(), value: z.number().int().nullable() }))
     .output(opaque),
+  /** At least one of `graceDays` and `graceUntil` (null removes it); the other stays as it is. */
   setGrace: adminProcedure('billing.override')
     .input(
       z.object({

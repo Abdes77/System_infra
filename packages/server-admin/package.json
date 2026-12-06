@@ -16,6 +16,8 @@
     "@erp/api-contract-admin": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/permissions": "workspace:*",
+    "@erp/records": "workspace:*",
     "@erp/server": "workspace:*",
     "@orpc/contract": "catalog:",
     "@orpc/server": "catalog:",

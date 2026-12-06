@@ -146,7 +146,11 @@ describe('the staff audit', () => {
 
   it('a change recorded in a transaction that rolled back, then retried, leaves exactly one row', async () => {
     const id = tenantId();
-    const res = await app.call('tenantConfig.draftDiscard', { tenantId: id }, owner.cookie);
+    const res = await app.call(
+      'tenantConfig.draftDiscard',
+      { tenantId: id, expectedRev: 0 },
+      owner.cookie,
+    );
     expect(res.status).toBe(200);
     const found = await rows(owner.staffId, `tenant:${id}`);
     expect(found).toHaveLength(1);

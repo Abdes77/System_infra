@@ -7,6 +7,8 @@ export {
   adminContract,
   type ChangeItem,
   changeItemSchema,
+  type Overrides,
+  overridesSchema,
   staffMeSchema,
   type TemplateDraft,
   type TemplateSummary,

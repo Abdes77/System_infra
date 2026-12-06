@@ -669,8 +669,15 @@
       "review": "none"
     },
     "S074": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-06T21:37:30Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "S075": {
       "status": "todo",

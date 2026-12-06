@@ -4,6 +4,13 @@ import { adminContract } from '@erp/api-contract-admin';
 import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import { type AdminContext, impl } from './base.ts';
+import {
+  overridesGet,
+  overridesSetFeature,
+  overridesSetGrace,
+  overridesSetLimit,
+  overridesSetPlan,
+} from './overrides.ts';
 import { staffMe } from './staff-me.ts';
 import { supportStart } from './support.ts';
 import {
@@ -15,6 +22,14 @@ import {
   templatesPublish,
   templatesVersions,
 } from './templates.ts';
+import {
+  tenantConfigDraftApply,
+  tenantConfigDraftDiscard,
+  tenantConfigDraftGet,
+  tenantConfigPublish,
+  tenantConfigRollback,
+  tenantConfigVersions,
+} from './tenant-config.ts';
 import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 
@@ -44,6 +59,21 @@ export const implemented: Tree = {
     plan: upgradesPlan,
     apply: upgradesApply,
     rollback: upgradesRollback,
+  },
+  tenantConfig: {
+    draftGet: tenantConfigDraftGet,
+    draftApply: tenantConfigDraftApply,
+    draftDiscard: tenantConfigDraftDiscard,
+    publish: tenantConfigPublish,
+    versions: tenantConfigVersions,
+    rollback: tenantConfigRollback,
+  },
+  overrides: {
+    get: overridesGet,
+    setPlan: overridesSetPlan,
+    setFeature: overridesSetFeature,
+    setLimit: overridesSetLimit,
+    setGrace: overridesSetGrace,
   },
   support: { start: supportStart },
 };

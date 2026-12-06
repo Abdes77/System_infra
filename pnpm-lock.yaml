@@ -732,6 +732,12 @@ importers:
       '@erp/db':
         specifier: workspace:*
         version: link:../db
+      '@erp/permissions':
+        specifier: workspace:*
+        version: link:../permissions
+      '@erp/records':
+        specifier: workspace:*
+        version: link:../records
       '@erp/server':
         specifier: workspace:*
         version: link:../server

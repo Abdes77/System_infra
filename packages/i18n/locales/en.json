@@ -790,11 +790,7 @@
     },
     "empty": {
       "templates": "No templates to show yet.",
-      "upgrades": "No upgrades to show yet.",
-      "configuration": "Configuration is not available here yet.",
-      "plan": "Plan changes are not available here yet.",
-      "billing": "Billing changes are not available here yet.",
-      "later": "This section arrives in a later release."
+      "upgrades": "No upgrades to show yet."
     },
     "templatesPage": {
       "search": "Search templates",
@@ -909,6 +905,63 @@
       "done": "Rolled back. The configuration is now version {{version}}.",
       "nothing": "The newest version of this tenant is not an upgrade, so there is nothing to roll back.",
       "failed": "The rollback could not be made. Try again."
+    },
+    "configTab": {
+      "forbidden": "Your role may not edit the configuration of a tenant.",
+      "recordsRefused": "The preview of a tenant's configuration shows no records."
+    },
+    "planTab": {
+      "plan": "Plan",
+      "current": "Plan: {{plan}}",
+      "change": "Change plan",
+      "save": "Change plan",
+      "features": "Features",
+      "feature": "Feature",
+      "state": "State",
+      "sourceHead": "Source",
+      "on": "On",
+      "off": "Off",
+      "source": {
+        "plan": "Plan",
+        "override_on": "Override on",
+        "override_off": "Override off"
+      },
+      "forceOn": "Switch on",
+      "forceOff": "Switch off",
+      "usePlan": "Use the plan",
+      "limits": "Limits",
+      "noLimits": "This tenant has no limits.",
+      "limit": "Limit",
+      "planValue": "Plan",
+      "overrideValue": "Override",
+      "effective": "In force",
+      "removeLimit": "Remove override",
+      "limitKey": "Limit name",
+      "limitValue": "Value",
+      "setLimit": "Set limit",
+      "failed": "The change could not be made. Try again.",
+      "delay": "A change reaches the workspace within 30 seconds."
+    },
+    "billingTab": {
+      "state": "State",
+      "states": {
+        "ok": "Paid",
+        "grace": "Overdue, in the grace period",
+        "locked": "Locked"
+      },
+      "pastDueSince": "Overdue since",
+      "lockAt": "Lock date",
+      "daysLeft": "Days left",
+      "graceDays": "Grace period (days)",
+      "graceUntil": "Fixed lock date",
+      "extendBy": "Days to add (negative to shorten)",
+      "extend": "Extend",
+      "clearUntil": "Remove the fixed date",
+      "nothingOverdue": "No payment is overdue, so there is no lock date to move. The grace period below applies when one is.",
+      "graceDaysInput": "Grace period (days)",
+      "saveDays": "Save the grace period",
+      "failed": "The change could not be made. Try again.",
+      "delay": "A change reaches the workspace within 30 seconds."
     }
   },
   "emails": {

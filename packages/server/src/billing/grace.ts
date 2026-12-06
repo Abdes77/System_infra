@@ -7,16 +7,18 @@ export const DEFAULT_GRACE_DAYS = 14;
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * When the workspace locks: the tenant's `grace_until` when staff set one, else the default
- * grace period after `past_due_since`. `null` while nothing is overdue. (`tenant_runtime` does
- * the real comparison and answers `locked`; a staff `grace_days` override moves that lock but is
- * not part of the runtime row, so this date is the default one then.)
+ * When the workspace locks: the tenant's `grace_until` when staff set one, else `graceDays` (the
+ * default grace period unless the caller passes the tenant's `grace_days` override) after
+ * `past_due_since`. `null` while nothing is overdue. (`tenant_runtime` does the real comparison
+ * and answers `locked`; it carries no `grace_days`, so the callers of the client server leave
+ * `graceDays` out and get the default date; the staff `overrides.get` passes the override.)
  */
-export function lockAtOf(runtime: Pick<TenantRuntime, 'pastDueSince' | 'graceUntil'>): Date | null {
+export function lockAtOf(
+  runtime: Pick<TenantRuntime, 'pastDueSince' | 'graceUntil'>,
+  graceDays: number = DEFAULT_GRACE_DAYS,
+): Date | null {
   if (!runtime.pastDueSince) return null;
-  return (
-    runtime.graceUntil ?? new Date(runtime.pastDueSince.getTime() + DEFAULT_GRACE_DAYS * DAY_MS)
-  );
+  return runtime.graceUntil ?? new Date(runtime.pastDueSince.getTime() + graceDays * DAY_MS);
 }
 
 /** Whole days left until `lockAt`, rounded up and never below 0. */
