@@ -11,5 +11,6 @@
   "claude-md",
   "ci-workflow",
   "env-example",
+  "feature-keys",
   "selftest"
 ]

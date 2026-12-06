@@ -1,0 +1,294 @@
+// Zod forms of the configuration types of `@erp/config` and `@erp/permissions`
+// (docs/contracts/configuration.md §1, §2, §5 to §7). Shapes only: `applyOps` and the stores judge
+// the content and answer with their own issues. `test/types.ts` proves at compile time that each
+// one matches its TypeScript type.
+import {
+  ACTION_KINDS,
+  type BlockNode,
+  type Json,
+  OBJECT_KINDS,
+  PARAM_TYPES,
+  type ResolvedNavItem,
+  VERSION_SOURCES,
+} from '@erp/config';
+import { GRANT_KEYS } from '@erp/permissions';
+import { z } from 'zod';
+import {
+  accessRuleSchema,
+  exprSchema,
+  fieldTypeKeySchema,
+  operandSchema,
+  storageKindSchema,
+} from './records.ts';
+
+/** Language to text; `en` is always present. */
+export const localizedTextSchema = z.record(z.string(), z.string());
+
+export const jsonSchema: z.ZodType<Json, Json> = z.lazy(() =>
+  z.union([
+    z.string(),
+    z.number(),
+    z.boolean(),
+    z.null(),
+    z.array(jsonSchema),
+    z.record(z.string(), jsonSchema),
+  ]),
+);
+export const jsonObjectSchema = z.record(z.string(), jsonSchema);
+
+// ---------- permissions ----------
+
+export const grantKeySchema = z.enum(GRANT_KEYS);
+/** The grants of a user: every key. */
+export const grantsSchema = z.record(grantKeySchema, z.boolean());
+/** The grants of a role: only `true` ones need a key. */
+export const roleGrantsSchema = z.partialRecord(grantKeySchema, z.boolean());
+export const typeRuleSchema = z.object({
+  read: accessRuleSchema.optional(),
+  create: accessRuleSchema.optional(),
+  update: accessRuleSchema.optional(),
+  delete: accessRuleSchema.optional(),
+  fields: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
+});
+export const roleRulesSchema = z.record(z.string(), typeRuleSchema);
+
+// ---------- bodies (configuration.md §2) ----------
+
+export const recordTypeBodySchema = z.object({
+  name: localizedTextSchema,
+  pluralName: localizedTextSchema,
+  storage: storageKindSchema,
+  table: z.string().optional(),
+  labelFieldId: z.string().optional(),
+});
+export const fieldOptionSchema = z.object({ id: z.string(), label: localizedTextSchema });
+export const fieldBodySchema = z.object({
+  typeId: z.string(),
+  type: fieldTypeKeySchema,
+  name: localizedTextSchema,
+  order: z.number(),
+  required: z.boolean().optional(),
+  indexed: z.boolean().optional(),
+  column: z.string().optional(),
+  options: z.array(fieldOptionSchema).optional(),
+  targetTypeId: z.string().optional(),
+});
+export const navItemBodySchema = z.object({
+  label: localizedTextSchema,
+  order: z.number(),
+  icon: z.string().optional(),
+  parentId: z.string().optional(),
+  pageId: z.string().optional(),
+  roles: z.array(z.string()).optional(),
+});
+export const paramTypeSchema = z.enum(PARAM_TYPES);
+export const pageParamSchema = z.object({
+  name: z.string(),
+  type: paramTypeSchema,
+  required: z.boolean().optional(),
+});
+export const pageVariableSchema = z.object({
+  name: z.string(),
+  type: paramTypeSchema,
+  initial: z.union([z.string(), z.number(), z.boolean()]).optional(),
+});
+
+const operandMap = z.record(z.string(), operandSchema);
+export const actionKindSchema = z.enum(ACTION_KINDS);
+export const actionSchema = z.union([
+  z.object({ do: z.literal('openPage'), pageId: z.string(), params: operandMap.optional() }),
+  z.object({ do: z.literal('openDrawer'), pageId: z.string(), params: operandMap.optional() }),
+  z.object({ do: z.literal('createRecord'), typeId: z.string(), values: operandMap }),
+  z.object({
+    do: z.literal('updateRecord'),
+    typeId: z.string(),
+    id: operandSchema,
+    values: operandMap,
+  }),
+  z.object({ do: z.literal('setVariable'), name: z.string(), value: operandSchema }),
+]);
+
+export const blockNodeSchema: z.ZodType<BlockNode, BlockNode> = z.lazy(() =>
+  z.object({
+    id: z.string(),
+    type: z.string(),
+    v: z.number(),
+    settings: jsonObjectSchema,
+    on: z.record(z.string(), actionSchema).optional(),
+    visibleWhen: exprSchema.optional(),
+    children: z.array(blockNodeSchema).optional(),
+    slots: z.record(z.string(), z.array(blockNodeSchema)).optional(),
+  }),
+);
+export const pageBodySchema = z.object({
+  title: localizedTextSchema,
+  params: z.array(pageParamSchema),
+  vars: z.array(pageVariableSchema),
+  root: blockNodeSchema,
+  roles: z.array(z.string()).optional(),
+  feature: z.string().optional(),
+});
+export const roleBodySchema = z.object({
+  name: localizedTextSchema,
+  grants: roleGrantsSchema,
+  rules: roleRulesSchema,
+});
+export const objectBodySchema = z.union([
+  recordTypeBodySchema,
+  fieldBodySchema,
+  navItemBodySchema,
+  pageBodySchema,
+  roleBodySchema,
+]);
+
+// ---------- documents (configuration.md §1) ----------
+
+export const objectKindSchema = z.enum(OBJECT_KINDS);
+export const baseRefSchema = z.object({ layer: z.string(), rev: z.number().int() });
+
+const kinds = {
+  record_type: recordTypeBodySchema,
+  field: fieldBodySchema,
+  nav_item: navItemBodySchema,
+  page: pageBodySchema,
+  role: roleBodySchema,
+} as const;
+const live = <K extends keyof typeof kinds>(kind: K) =>
+  z.object({
+    id: z.string(),
+    kind: z.literal(kind),
+    key: z.string(),
+    rev: z.number().int(),
+    base: baseRefSchema.optional(),
+    body: kinds[kind],
+  });
+const fresh = <K extends keyof typeof kinds>(kind: K) =>
+  z.object({ id: z.string(), kind: z.literal(kind), key: z.string(), body: kinds[kind] });
+
+export const liveObjectSchema = z.discriminatedUnion('kind', [
+  live('record_type'),
+  live('field'),
+  live('nav_item'),
+  live('page'),
+  live('role'),
+]);
+export const tombstoneSchema = z.object({
+  id: z.string(),
+  kind: objectKindSchema,
+  key: z.string(),
+  rev: z.number().int(),
+  base: baseRefSchema,
+  removed: z.literal(true),
+});
+export const configObjectSchema = z.union([tombstoneSchema, liveObjectSchema]);
+export const configDocSchema = z.object({
+  schemaVersion: z.number().int(),
+  objects: z.array(configObjectSchema),
+});
+export const pinSchema = z.object({ templateId: z.string(), version: z.number().int() });
+
+// ---------- draft operations (configuration.md §6) ----------
+
+export const newObjectSchema = z.discriminatedUnion('kind', [
+  fresh('record_type'),
+  fresh('field'),
+  fresh('nav_item'),
+  fresh('page'),
+  fresh('role'),
+]);
+export const draftOpSchema = z.union([
+  z.object({ op: z.literal('add'), object: newObjectSchema }),
+  z.object({ op: z.literal('update'), id: z.string(), body: objectBodySchema }),
+  z.object({ op: z.literal('remove'), id: z.string() }),
+  z.object({ op: z.literal('restore'), id: z.string() }),
+]);
+
+// ---------- issues ----------
+
+/** `ValidationIssue` of `@erp/db` and `ConfigIssue`: `path` and `code` say what was refused. */
+export const issueSchema = z.object({
+  path: z.string(),
+  code: z.string(),
+  message: z.string().optional(),
+});
+
+// ---------- resolveConfig (configuration.md §5) ----------
+
+export const resolvedAccessSchema = z.union([
+  z.object({ allow: z.literal(false) }),
+  z.object({
+    allow: z.literal(true),
+    when: exprSchema.optional(),
+    opaque: z.literal(true).optional(),
+  }),
+]);
+export const resolvedFieldSchema = fieldBodySchema.extend({
+  id: z.string(),
+  key: z.string(),
+  readonly: z.boolean(),
+});
+export const resolvedRecordTypeSchema = recordTypeBodySchema.extend({
+  id: z.string(),
+  key: z.string(),
+  fields: z.array(resolvedFieldSchema),
+  access: z.object({
+    read: resolvedAccessSchema,
+    create: resolvedAccessSchema,
+    update: resolvedAccessSchema,
+    delete: resolvedAccessSchema,
+  }),
+});
+export const resolvedNavItemSchema: z.ZodType<ResolvedNavItem, ResolvedNavItem> = z.lazy(() =>
+  z.object({
+    id: z.string(),
+    key: z.string(),
+    label: localizedTextSchema,
+    icon: z.string().optional(),
+    pageId: z.string().optional(),
+    children: z.array(resolvedNavItemSchema),
+  }),
+);
+export const resolvedPageSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  title: localizedTextSchema,
+  params: z.array(pageParamSchema),
+  vars: z.array(pageVariableSchema),
+  root: blockNodeSchema,
+});
+export const resolvedRoleSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: localizedTextSchema,
+});
+export const resolvedConfigSchema = z.object({
+  recordTypes: z.array(resolvedRecordTypeSchema),
+  navigation: z.array(resolvedNavItemSchema),
+  pages: z.array(resolvedPageSchema),
+  roles: z.array(resolvedRoleSchema),
+  heldRoleIds: z.array(z.string()),
+  grants: grantsSchema,
+});
+
+// ---------- versions and the draft (configuration.md §7) ----------
+
+export const versionInfoSchema = z.object({
+  version: z.number().int(),
+  source: z.enum(VERSION_SOURCES),
+  note: z.string().nullable(),
+  pins: z.array(pinSchema),
+  createdBy: z.string().nullable(),
+  createdAt: z.string(),
+});
+export const draftViewSchema = z.object({
+  open: z.boolean(),
+  baseVersion: z.number().int(),
+  pins: z.array(pinSchema),
+  doc: configDocSchema,
+  rev: z.number().int(),
+  updatedBy: z.string().nullable(),
+  updatedAt: z.string().nullable(),
+  issues: z.array(issueSchema),
+});
+/** A pinned template version with its document, for the builder (configuration.md §7.11). */
+export const configLayerSchema = pinSchema.extend({ doc: configDocSchema });

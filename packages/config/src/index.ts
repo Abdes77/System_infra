@@ -5,6 +5,7 @@
 
 export * from './contract.ts';
 export { planUpgrade } from './diff.ts';
+export * from './features.ts';
 export {
   changeIssues,
   effectiveConfig,

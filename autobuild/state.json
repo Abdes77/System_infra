@@ -333,8 +333,12 @@
       "review": "none"
     },
     "S037": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-06T07:18:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "S038": {
       "status": "todo",
