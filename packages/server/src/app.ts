@@ -9,13 +9,14 @@ import type { RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
 import { authRouter, type ClientAuth } from './auth/index.ts';
+import { billingChanges } from './billing/index.ts';
 import { buildCheck } from './middleware/build-check.ts';
 import type { AppEnv, RequestContext } from './middleware/context.ts';
 import { errorResponse, fail, internalError } from './middleware/errors.ts';
 import { hostStage } from './middleware/host.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import { rpcStage } from './middleware/rpc.ts';
-import { runtimeReader } from './middleware/tenant-state.ts';
+import { type RuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
 import { usageStage } from './middleware/usage.ts';
 import { procedures } from './procedures/index.ts';
 import { type RouteModule, routes } from './routes/index.ts';
@@ -85,11 +86,29 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     rpcStage({
       router: deps.router ?? (procedures as unknown as Router<never, RequestContext>),
       auth,
-      runtime: runtimeReader(deps.now),
+      runtime: paymentAwareReader(deps.now),
       holdsGrant: deps.holdsGrant,
       roles: deps.roles,
     }),
   );
   app.all('/api/*', (c) => fail(c, 'NOT_FOUND'));
   return app;
+}
+
+/**
+ * The tenant-state reader of one app. Its 30 s cache starts afresh whenever a payment event
+ * changed a non-payment clock in this process, so a paid invoice unlocks the workspace at once.
+ */
+function paymentAwareReader(now?: () => number): RuntimeReader {
+  let reader = runtimeReader(now);
+  let seen = billingChanges();
+  return {
+    get(tenantId) {
+      if (billingChanges() !== seen) {
+        seen = billingChanges();
+        reader = runtimeReader(now);
+      }
+      return reader.get(tenantId);
+    },
+  };
 }

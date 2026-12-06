@@ -1,11 +1,9 @@
 // `me.get`: who is signed in, where, with what.
 import { platformApi } from '@erp/db';
+import { daysLeft, lockAtOf } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
-
-/** Days a payment may be overdue before the workspace locks, when the tenant has no override. */
-const DEFAULT_GRACE_DAYS = 14;
 
 /** Tenants whose first opening this process has already recorded (`funnel_track` records it once). */
 const opened = new Set<string>();
@@ -28,12 +26,15 @@ export const me = {
     const { tenant, user, session, runtime, features, config, configVersion } =
       tenantContext(context);
     await trackFirstOpen(tenant.id);
-    let billingAlert: { pastDueSince: string; lockAt: string | null } | null = null;
-    if (runtime.pastDueSince && runtime.billingUserId === user.id) {
-      const lockAt =
-        runtime.graceUntil ??
-        new Date(runtime.pastDueSince.getTime() + DEFAULT_GRACE_DAYS * 24 * 60 * 60 * 1000);
-      billingAlert = { pastDueSince: iso(runtime.pastDueSince), lockAt: iso(lockAt) };
+    let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null =
+      null;
+    const lockAt = lockAtOf(runtime);
+    if (runtime.pastDueSince && lockAt && runtime.billingUserId === user.id) {
+      billingAlert = {
+        pastDueSince: iso(runtime.pastDueSince),
+        lockAt: iso(lockAt),
+        daysLeft: runtime.locked ? 0 : daysLeft(lockAt),
+      };
     }
     return {
       user: { id: user.id, email: user.email, name: user.name },

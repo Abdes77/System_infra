@@ -14,6 +14,8 @@ export const billingStatusSchema = z.object({
   locked: z.boolean(),
   /** The user is the tenant's billing user and may open the portal. */
   billingUser: z.boolean(),
+  /** Who to ask to pay; given to everyone but the billing user, and only when it is known. */
+  payer: z.object({ name: z.string(), email: z.string() }).nullable().optional(),
 });
 
 export const billing = {

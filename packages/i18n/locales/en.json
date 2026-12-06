@@ -644,6 +644,29 @@
       "settingUp": "Your workspace is being set up. This takes a few seconds…",
       "statusFailed": "We could not check your signup. Go back and try again.",
       "backToSignup": "Back to signup"
+    },
+    "alert": {
+      "title": "Your last payment failed",
+      "text_one": "Update your payment details within {{count}} day, or this workspace will be locked.",
+      "text_other": "Update your payment details within {{count}} days, or this workspace will be locked.",
+      "textLastDay": "Update your payment details today, or this workspace will be locked.",
+      "action": "Go to billing",
+      "dismiss": "Dismiss"
+    },
+    "page": {
+      "title": "Billing",
+      "loading": "Loading billing…",
+      "loadFailed": "The billing details could not be loaded. Try again.",
+      "plan": "Plan: {{plan}}",
+      "seats": "Seats used: {{used}} of {{limit}}",
+      "seatsUnlimited": "Seats used: {{used}}",
+      "stateOk": "Your subscription is paid up.",
+      "stateOverdue": "A payment has been overdue since {{since}}. The workspace locks on {{lockAt}}.",
+      "stateLocked": "This workspace is locked because a payment has been overdue since {{since}}. Pay to open it again.",
+      "portal": "Open the payment page",
+      "portalFailed": "The payment page could not be opened. Try again.",
+      "payer": "Ask {{name}} ({{email}}) to update the payment details.",
+      "payerUnknown": "Ask the person who manages billing for this workspace to update the payment details."
     }
   },
   "admin": {

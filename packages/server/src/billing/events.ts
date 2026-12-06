@@ -12,6 +12,7 @@
 //   customer.subscription.deleted   the same: a cancelled subscription holds no seats
 import { type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
 import type Stripe from 'stripe';
+import { noteBillingChange } from './grace.ts';
 import { onPaid as defaultOnPaid } from './hooks.ts';
 import {
   findSubscription,
@@ -159,6 +160,7 @@ async function invoiceEvent(
   );
   if (!tenantId) return;
   await unless(['TENANT_NOT_FOUND'], () => api.billing_set_past_due(tenantId, since));
+  noteBillingChange();
 }
 
 async function subscriptionChanged(

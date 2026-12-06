@@ -15,6 +15,14 @@ export {
   priceOf,
 } from './checkout.ts';
 export { HANDLED_EVENTS, onBillingEvent, subscriptionFields } from './events.ts';
+export {
+  billingChanges,
+  DAY_MS,
+  DEFAULT_GRACE_DAYS,
+  daysLeft,
+  lockAtOf,
+  noteBillingChange,
+} from './grace.ts';
 export { onPaid } from './hooks.ts';
 export { billingPlugin, PLAN_KEY } from './plugin.ts';
 export { customerOfTenant, subscriptionSeats } from './store.ts';

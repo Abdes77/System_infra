@@ -1,14 +1,10 @@
 // `billing`: the subscription of the workspace. Both procedures are lock-exempt (contract), so a
 // locked workspace can still see why and pay. `portal` is only for the tenant's billing user.
 
-import { countSeats } from '../auth/index.ts';
-import { BillingError, createPortalLink } from '../billing/index.ts';
+import { countSeats, findMember } from '../auth/index.ts';
+import { BillingError, createPortalLink, lockAtOf } from '../billing/index.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
-
-/** Days a payment may be overdue before the workspace locks, when the tenant has no override. */
-const DEFAULT_GRACE_DAYS = 14;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const iso = (d: Date): string => d.toISOString();
 
@@ -23,10 +19,17 @@ export const billing = {
   status: impl.billing.status.handler(async ({ context }) => {
     const t = tenantContext(context);
     const { runtime } = t;
-    const lockAt = runtime.pastDueSince
-      ? (runtime.graceUntil ??
-        new Date(runtime.pastDueSince.getTime() + DEFAULT_GRACE_DAYS * DAY_MS))
-      : null;
+    const lockAt = lockAtOf(runtime);
+    const billingUser = runtime.billingUserId === t.user.id;
+    let payer: { name: string; email: string } | null = null;
+    if (!billingUser && runtime.billingUserId) {
+      try {
+        const found = await findMember(t.headers, t.tenant.id, runtime.billingUserId, t.auth);
+        if (found) payer = { name: found.name, email: found.email };
+      } catch {
+        // Who to ask is a convenience: the state of the payment is shown without it.
+      }
+    }
     return {
       // Plan names are kept by staff in `platform.plans`, which the client role cannot read;
       // the key names the plan.
@@ -35,7 +38,8 @@ export const billing = {
       pastDueSince: runtime.pastDueSince ? iso(runtime.pastDueSince) : null,
       lockAt: lockAt ? iso(lockAt) : null,
       locked: runtime.locked,
-      billingUser: runtime.billingUserId === t.user.id,
+      billingUser,
+      ...(billingUser ? {} : { payer }),
     };
   }),
 

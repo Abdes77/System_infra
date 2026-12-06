@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder` and `/settings/members`. On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView } from '@erp/runtime';
 import {
   createRootRoute,
@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-router';
 import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
 import { isAppHost } from './host';
+import { BillingPage } from './views/billing/billing';
 import { BuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
 import { LoginPage } from './views/login';
@@ -51,10 +52,15 @@ const loginRoute = createRoute({
 const authRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'auth',
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     if (!(await hasSession())) throw redirect({ to: '/login' });
-    // The configuration is needed by every page of a workspace.
     if (!isAppHost()) {
+      // A locked workspace opens only the payment page, and needs no configuration for it.
+      if ((await queryClient.fetchQuery(meQuery())).locked) {
+        if (location.pathname !== '/billing') throw redirect({ to: '/billing' });
+        return;
+      }
+      // The configuration is needed by every page of a workspace.
       await queryClient.fetchQuery(configQuery());
     }
   },
@@ -84,6 +90,12 @@ const membersRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/members',
   component: () => (isAppHost() ? <NotFound /> : <MembersPage />),
+});
+
+const billingRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/billing',
+  component: () => (isAppHost() ? <NotFound /> : <BillingPage />),
 });
 
 // The link of an invitation email; the visitor may not be signed in yet.
@@ -131,7 +143,7 @@ export const router = createRouter({
     acceptInvitationRoute,
     signupRoute,
     signupDoneRoute,
-    authRoute.addChildren([indexRoute, pageRoute, builderRoute, membersRoute]),
+    authRoute.addChildren([indexRoute, pageRoute, builderRoute, membersRoute, billingRoute]),
   ]),
   defaultNotFoundComponent: NotFound,
   defaultErrorComponent: ErrorView,
