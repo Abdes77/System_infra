@@ -3,7 +3,6 @@
   "packages/server/test/contract/auth-hooks.test.ts",
   "packages/server/test/contract/session-tenant.test.ts",
   "packages/server/test/contract/session-handoff.test.ts",
-  "packages/config/test/contract/resolve.test.ts",
   "packages/config/test/contract/upgrade.test.ts",
   "packages/config/test/contract/lifecycle.test.ts",
   "packages/server-admin/test/contract/templates.test.ts",
