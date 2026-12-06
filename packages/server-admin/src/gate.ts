@@ -105,7 +105,7 @@ export function gateStage(deps: GateDeps): MiddlewareHandler<AdminEnv> {
     const requestId = c.get('requestId');
     if (!meta) return adminErrorResponse('NOT_FOUND', requestId);
     const session = await deps.getStaffSession(c.req.raw);
-    if (!session || session.secondFactor !== true) {
+    if (session?.secondFactor !== true) {
       return adminErrorResponse('UNAUTHENTICATED', requestId);
     }
     c.set('staff', session);

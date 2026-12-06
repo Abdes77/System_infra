@@ -1,18 +1,30 @@
 // No staff procedure returns the records of a tenant (docs/ARCHITECTURE.md section 13). A tenant
-// holds one record whose every text value contains a sentinel string; every staff procedure
-// implemented so far is called for that tenant and the sentinel appears in no answer, whatever the
-// status. `tenants.export` (added in S075) and `tenants.delete` are the ones left out, by name;
-// S076 extends this test to the whole staff contract.
+// holds one record whose every text value contains a sentinel string; every procedure of the staff
+// contract is called for that tenant and the sentinel appears in no answer, whatever the status.
+// The one exception is `tenants.export`, whose archive holds the tenant's records by design: it is
+// called too, and must contain the sentinel, which shows that the sentinel would be seen. The
+// tenant is closed and deleted last. Every call that changed something left its
+// `platform.staff_audit` row, and no read left one.
+import { gunzipSync } from 'node:zlib';
 import { adminContract, procedurePaths } from '@erp/api-contract-admin';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { testApp } from '@erp/server/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { changesSomething } from '../../src/audit.ts';
+import {
+  ADMIN_TEST_HOST,
+  type StaffTestSession,
+  signInStaff,
+  staffApp,
+} from '../../src/testing.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
 
 const SENTINEL = 'zq9sentinel7x4k';
-/** Not called here: `tenants.export` returns record data by design (S075); `tenants.delete` ends the tenant (S075). */
-const LEFT_OUT = new Set(['tenants.export', 'tenants.delete']);
+/** Returns record data by design (S075): its archive must hold the sentinel. */
+const EXPORT = 'tenants.export';
+/** Called after every other procedure, in this order: they end the tenant. */
+const LAST = ['tenants.close', 'tenants.delete'];
 
 const staff = staffApp();
 let ws: Workspace;
@@ -43,7 +55,7 @@ describe('no record data in a staff answer', () => {
     expect(JSON.stringify(listed.data)).toContain(SENTINEL);
   });
 
-  it('every implemented staff procedure answers without the sentinel', async () => {
+  it('every staff procedure but the export answers without the sentinel', async () => {
     const tenantId = ws.tenantId;
     const crm = (await staff.call('templates.list', {}, owner.cookie)).data as {
       templates: { id: string; key: string; latestVersion: number }[];
@@ -62,7 +74,8 @@ describe('no record data in a staff answer', () => {
       'tenants.get': { tenantId },
       'tenants.plans': undefined,
       'tenants.create': { name: 'Other', planKey: 'standard', ...other },
-      'tenants.close': { tenantId: newId() },
+      'tenants.close': { tenantId },
+      'tenants.delete': { tenantId, confirmSubdomain: ws.host.split('.')[0] },
       'templates.list': undefined,
       'templates.get': { templateId },
       'templates.create': { key: unique('k').slice(0, 16), name: 'Throwaway' },
@@ -87,15 +100,58 @@ describe('no record data in a staff answer', () => {
       'overrides.setGrace': { tenantId, graceDays: 14 },
       'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
     };
-    // A procedure added to the contract must be listed here or left out by name.
-    const paths = procedurePaths(adminContract).filter((p) => !LEFT_OUT.has(p));
+    // A procedure added to the contract must be listed here.
+    const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);
     expect(Object.keys(inputs).sort()).toEqual([...paths].sort());
 
-    for (const [name, input] of Object.entries(inputs)) {
-      const res = await staff.call(name, input, owner.cookie);
+    const succeeded: string[] = [];
+    const callOne = async (name: string) => {
+      const res = await staff.call(name, inputs[name], owner.cookie);
       expect(res.status, `${name}: ${JSON.stringify(res.data)}`).toBeLessThan(500);
       expect(res.status, name).not.toBe(501);
       expect(JSON.stringify(res.data).toLowerCase(), name).not.toContain(SENTINEL);
+      if (res.status === 200) succeeded.push(name);
+    };
+    for (const name of Object.keys(inputs).filter((n) => !LAST.includes(n))) await callOne(name);
+
+    // The export is the one answer with record data: the archive holds the sentinel.
+    const exported = await staff.fetch(
+      new Request(`https://${ADMIN_TEST_HOST}/api/rpc/tenants/export`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: `https://${ADMIN_TEST_HOST}`,
+          cookie: owner.cookie,
+        },
+        body: JSON.stringify({ json: { tenantId } }),
+      }),
+    );
+    expect(exported.status).toBe(200);
+    const archive = gunzipSync(Buffer.from(await exported.arrayBuffer())).toString('utf8');
+    expect(archive).toContain(SENTINEL);
+    succeeded.push(EXPORT);
+
+    for (const name of LAST) await callOne(name);
+    expect(succeeded).toEqual(expect.arrayContaining(['tenants.close', 'tenants.delete']));
+
+    // Every success that changed something left its audit row; no read left one.
+    const actions = new Set(
+      (
+        await withConn('migrator', 'platform', (c) =>
+          c.query<{ action: string }>(
+            'select action from platform.staff_audit where staff_id = $1',
+            [owner.staffId],
+          ),
+        )
+      ).map((r) => r.action),
+    );
+    for (const name of succeeded) {
+      expect(actions.has(name), name).toBe(changesSomething(name));
+    }
+    // The rows named after a procedure of the contract are all changes (the template store adds
+    // rows of its own, `template.*`).
+    for (const name of [...actions].filter((a) => procedurePaths(adminContract).includes(a))) {
+      expect(changesSomething(name), name).toBe(true);
     }
   });
 });

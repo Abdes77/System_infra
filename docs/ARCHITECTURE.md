@@ -727,18 +727,65 @@ field, or adds a required input, relative to any export of the last 30 days.
 
 ## 13. Admin boundary
 
-`apps/admin` serves `admin.<domain>` with its own Node entry, database role `erp_admin` and
-the staff sign-in instance. `packages/server-admin` exposes the staff contract: tenants
-(list, create, close, export, delete), templates and versions, upgrades (plan, apply,
-rollback), tenant configuration (the tenant `builder` procedures re-mounted for a chosen
-tenant with a staff actor), plan and feature overrides, non-payment overrides, support
-sign-in. Every staff procedure names a staff permission; `staff.roles` holds `owner` (all)
-and `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`,
-`usage.read`, `billing.override`). The builder works on exactly one configuration document
-at a time, given to `Builder` of `@erp/builder` as a `DraftSource`: a tenant's draft
-(`tenantSource(api)`, the default), or in the admin app a template draft through a source of
-its own (without `versions` and `rollback` the version history says it has none; without
-`previewApi` there is no preview). The admin preview shows no tenant records, and no staff procedure except export returns record data.
+`apps/admin` serves `admin.<domain>`: a static app and its own Node entry
+(`apps/admin/server/index.ts`, `createAdminApp` of `@erp/server-admin` at `/api`), which sets the
+process database role to `erp_admin` (`setDbRole('admin')`) and refuses to start with an unsafe
+role or without its own `ADMIN_AUTH_SECRET`. Staff sign in through the staff instance at
+`/api/auth` (email code, then an authenticator code; R21).
+
+The staff contract (`adminContract` of `@erp/api-contract-admin`, under `/api/rpc`) has one
+handler per procedure in `packages/server-admin/src/procedures/`; every procedure names the
+feature `admin.core` and one staff permission (`adminProcedure`):
+
+| Procedures | Permission |
+| --- | --- |
+| `staff.me`; `tenants.list`, `get`, `plans`; `overrides.get` | `tenants.read` |
+| `tenants.create`, `close`, `export`, `delete` | `tenants.write` |
+| `templates.list`, `get`, `draftGet`, `versions` | `templates.read` |
+| `templates.create`, `draftApply`, `publish` | `templates.write` |
+| `upgrades.candidates`, `plan`, `apply`, `rollback` | `upgrades.run` |
+| `tenantConfig.draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` | `config.edit` |
+| `overrides.setPlan`, `setFeature`, `setLimit` | `plans.write` |
+| `overrides.setGrace` | `billing.override` |
+| `support.start` | `support.signin` |
+
+`staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
+`support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,
+`billing.override`); the gate reads them from `STAFF_ROLES`, the list the seed writes. The gate
+answers 401 without a staff session with its second factor and 403 when the role lacks the
+procedure's permission. Every procedure not in `READ_ONLY_PROCEDURES` (`server-admin/src/audit.ts`)
+leaves one `platform.staff_audit` row, written in the handler's own transaction or by the app
+after a successful answer; a refused or failed call leaves none.
+
+- **Tenants**: platform tables on the admin role; members through `@erp/server/auth`. `create`
+  is a paid signup made by staff (`signup_create_staff`, then `provision`). `export` streams a
+  `.tar.gz` of every row of the tenant (tenant tables through `getTenantDb(id, 'admin')`,
+  platform and sign-in rows), answered by `createAdminApp` on the procedure's path because an
+  oRPC answer cannot carry a stream. `delete` takes only a closed tenant and its typed subdomain,
+  runs `purgeTenantData`, removes its platform and sign-in rows and records the Stripe ids in the
+  audit row; cancelling at Stripe is a human action.
+- **Templates and upgrades**: the template store of `server-admin/src/config/`; `upgrades.plan`
+  writes nothing, `apply` runs `applyUpgrade` per tenant, `rollback` undoes only the newest
+  upgrade of one tenant.
+- **Tenant configuration**: the tenant `builder` handlers of `@erp/server`, called for the chosen
+  tenant with a staff actor and nobody's access (no role, so no record type and no right).
+- **Overrides**: plan, single feature (never `admin.core`) and limit overrides and the grace
+  period, in `platform.tenants` and `platform.tenant_overrides`; the client server sees a change
+  within its 30 s cache.
+- **Support sign-in**: `support.start` makes a one-time hand-off into the tenant's workspace.
+
+The builder works on exactly one configuration document at a time, given to `Builder` of
+`@erp/builder` as a `DraftSource`: a tenant's draft (`tenantSource(api)`, the default), or in the
+admin app a template draft through a source of its own (keys without the `x_` prefix; without
+`versions` and `rollback` the version history says it has none; without `previewApi` there is no
+preview). The admin preview shows no tenant records, and no staff procedure except
+`tenants.export` returns record data.
+
+The boundary is proved by: `check:imports` (`apps/client` reaches no staff package),
+`check:markers` (no staff marker in `apps/client/dist`), `server-admin/test/coverage.test.ts`
+(every procedure has a handler; `support` is refused each procedure outside its permissions),
+`server-admin/test/overrides/no-record-data.test.ts` (the whole contract is called on a tenant
+whose record holds a sentinel; only the export archive contains it) and `e2e/admin/`.
 
 ## 14. Client platform
 
