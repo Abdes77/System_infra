@@ -132,6 +132,8 @@ Only tests import them. `@erp/db/testing` (`packages/db/src/testing.ts`):
 | `poolProbe(databaseId, text, role?)` | S010 | Test seam: one statement on a connection from the pool `getTenantDb` uses, outside a transaction, no tenant set. |
 | `unsafeDbEnv(kind)` | S010 | Environment that connects an API entry as the superuser or the owner. |
 
+The test global setup (`tools/db/global-setup.mjs`) closes the active tenants older than five minutes in the test platform database (`erp_test`, or `erp_test_platform` under `pnpm test:split`), so tests that walk every active tenant stay fast; `purgeTenant` and `createTestTenant` are unchanged.
+
 `@erp/server/testing` (`packages/server/src/testing.ts`):
 
 - `seedTenant({ subdomain, plan, users }): Promise<{ tenantId, subdomain, host, users }>` (S038): a tenant on that plan (the plan is created with every current feature key when missing), its organization, and one member per email address, the first being the owner. An address seen before is the same user, so one user can be a member of two tenants. `users` maps each address to its user id. It signs nobody in: it creates no session row.
