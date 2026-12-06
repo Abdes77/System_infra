@@ -125,3 +125,18 @@ export async function runWriteTransaction<T>(
 export function getTenantDb(tenantId: string, role?: DbRole): TenantDb {
   return tenantDbFor(tenantId, role ?? currentDbRole());
 }
+
+/**
+ * Deletes every row of one tenant in its database: `tenant_fn.purge_tenant` on the admin role,
+ * which only the staff API's tenant deletion calls. Nothing is written to the audit log or the
+ * outbox, since those rows go too.
+ */
+export async function purgeTenantData(tenantId: string): Promise<void> {
+  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
+    throw new TypeError('purgeTenantData: the tenant id must be a UUID');
+  }
+  const databaseId = await databaseIdOf(tenantId, 'admin', undefined);
+  await tenantPool(databaseId, 'admin').unsafe('select tenant_fn.purge_tenant($1::uuid)', [
+    tenantId,
+  ]);
+}

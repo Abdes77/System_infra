@@ -44,6 +44,8 @@ export interface StaffAuditEntry {
   /** The summary of the input (`summarizeInput`). */
   input: Record<string, unknown> | null;
   requestId: string;
+  /** More fields of `detail` (the Stripe ids of a deleted tenant); left out when absent. */
+  detail?: Record<string, unknown>;
 }
 
 /**
@@ -61,7 +63,7 @@ export async function staffAudit(entry: StaffAuditEntry, conn?: SqlRunner): Prom
       entry.staffId,
       entry.procedure,
       entry.target,
-      JSON.stringify({ input: entry.input, requestId: entry.requestId }),
+      JSON.stringify({ input: entry.input, requestId: entry.requestId, ...entry.detail }),
     ],
   );
 }
@@ -124,7 +126,10 @@ export interface StaffAuditScope {
    * commits with the change. One row per request: every call writes the same row id, so a call
    * in a retried transaction is safe and a second committed call writes nothing.
    */
-  record(conn?: SqlRunner, extra?: { target?: string | null }): Promise<void>;
+  record(
+    conn?: SqlRunner,
+    extra?: { target?: string | null; detail?: Record<string, unknown> },
+  ): Promise<void>;
 }
 
 export function staffAuditScope(
@@ -133,6 +138,7 @@ export function staffAuditScope(
 ): StaffAuditScope {
   let recorded = false;
   let target = targetOf(base.input);
+  let detail: Record<string, unknown> | undefined;
   const id = newId();
   const audited = changesSomething(base.procedure);
   return {
@@ -143,6 +149,7 @@ export function staffAuditScope(
     async record(conn, extra) {
       if (!audited) return;
       if (extra?.target !== undefined) target = extra.target;
+      if (extra?.detail !== undefined) detail = extra.detail;
       await write(
         {
           id,
@@ -151,6 +158,7 @@ export function staffAuditScope(
           target,
           input: summarizeInput(base.input),
           requestId: base.requestId,
+          ...(detail ? { detail } : {}),
         },
         conn,
       );

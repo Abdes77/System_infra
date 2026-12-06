@@ -1,0 +1,85 @@
+// `tenants.delete` (docs/ARCHITECTURE.md section 13): ends a closed tenant for good. It runs
+// `tenant_fn.purge_tenant` in the tenant's database, then in one platform transaction removes the
+// tenant's platform rows and its sign-in rows (`../auth/tenant-data.ts`; users who belong to other
+// tenants keep their account) and writes the `staff_audit` row, whose detail names the
+// organization's `stripe_customer_id` and the `stripe_subscription_id` of every deleted
+// subscription row. Nothing is cancelled at Stripe: that is a human action (docs/HUMAN_TODO.md).
+import { authDb, purgeTenantData, type SqlRunner } from '@erp/db';
+import { deleteAuthRows } from '../auth/tenant-data.ts';
+import { impl } from './base.ts';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface DeletedTenant {
+  /** The Stripe customer of the organization, for the staff who cancel by hand. */
+  stripeCustomerId: string | null;
+  /** The Stripe subscription of every deleted `auth.subscription` row. */
+  stripeSubscriptionIds: string[];
+}
+
+/**
+ * Deletes one tenant completely: its rows in its tenant database, its platform rows and its
+ * sign-in rows. It does not look at the tenant's status: the staff procedure refuses an active
+ * tenant before it calls this. `beforeCommit` runs inside the platform transaction, after the
+ * rows are gone, with the Stripe ids; a throw there leaves the platform and sign-in rows in place.
+ * Safe to run again after a failure: the purge deletes what is left.
+ */
+export async function deleteTenant(
+  tenantId: string,
+  beforeCommit?: (tx: SqlRunner, deleted: DeletedTenant) => Promise<void>,
+): Promise<DeletedTenant> {
+  if (!UUID.test(tenantId)) throw new TypeError('deleteTenant: the tenant id must be a UUID');
+  await purgeTenantData(tenantId);
+  return authDb('admin').transaction(async (tx) => {
+    // Signups of the tenant go first: they name its users, and funnel events name them.
+    await tx.query(
+      `delete from platform.funnel_events
+        where tenant_id = $1::uuid
+           or signup_id in (select id from platform.signups where tenant_id = $1::uuid)`,
+      [tenantId],
+    );
+    await tx.query('delete from platform.signups where tenant_id = $1::uuid', [tenantId]);
+    const removed = await deleteAuthRows(tx, tenantId);
+    for (const table of ['handoffs', 'usage_daily', 'tenant_billing', 'tenant_overrides']) {
+      await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
+    }
+    await tx.query('delete from platform.tenant_domains where tenant_id = $1::uuid', [tenantId]);
+    await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
+    const deleted: DeletedTenant = {
+      stripeCustomerId: removed.stripeCustomerId,
+      stripeSubscriptionIds: removed.stripeSubscriptionIds,
+    };
+    await beforeCommit?.(tx, deleted);
+    return deleted;
+  });
+}
+
+export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context, errors }) => {
+  if (!UUID.test(input.tenantId)) {
+    throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
+  }
+  const [tenant] = await authDb('admin').query<{ status: string; subdomain: string }>(
+    'select status, subdomain from platform.tenants where id = $1::uuid',
+    [input.tenantId],
+  );
+  if (!tenant) throw errors.NOT_FOUND();
+  if (tenant.status !== 'closed') {
+    throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'not_closed' }] } });
+  }
+  if (input.confirmSubdomain.trim().toLowerCase() !== tenant.subdomain) {
+    throw errors.VALIDATION({
+      data: { issues: [{ path: 'confirmSubdomain', code: 'subdomain_mismatch' }] },
+    });
+  }
+  await deleteTenant(input.tenantId, (tx, deleted) =>
+    context.audit.record(tx, {
+      target: `tenant:${input.tenantId}`,
+      detail: {
+        subdomain: tenant.subdomain,
+        stripeCustomerId: deleted.stripeCustomerId,
+        stripeSubscriptionIds: deleted.stripeSubscriptionIds,
+      },
+    }),
+  );
+  return { deleted: true };
+});

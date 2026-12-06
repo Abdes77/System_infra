@@ -31,4 +31,6 @@ export {
 } from './gate.ts';
 export { STAFF_ONLY_MARKER } from './marker';
 export type { AdminContext } from './procedures/base.ts';
+export { type DeletedTenant, deleteTenant } from './procedures/delete.ts';
+export { exportTenant } from './procedures/export.ts';
 export { procedures } from './procedures/index.ts';

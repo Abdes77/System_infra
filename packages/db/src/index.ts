@@ -8,5 +8,5 @@ export { processOutbox } from './outbox.ts';
 export { type AuthDb, authDb, platformApi } from './platform-api.ts';
 export { resolveTenant } from './resolve-tenant.ts';
 export { assertSafeDbRole } from './role-safety.ts';
-export { getTenantDb } from './tenant-db.ts';
+export { getTenantDb, purgeTenantData } from './tenant-db.ts';
 export { commitChange, registerPreCommitCheck } from './write-path.ts';

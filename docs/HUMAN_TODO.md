@@ -66,3 +66,12 @@ and set it as `ADMIN_AUTH_SECRET` in the admin project's environment only. Staff
 without an authenticator is asked to enrol one at the first sign-in. The seeded users
 `owner@staff.test` and `support@staff.test` and their known test secrets are for local and test
 databases only: never run `pnpm seed` against a hosted database.
+
+## S075 cancel the Stripe subscription of a deleted tenant
+
+Deleting a tenant (`tenants.delete`) removes its data and its sign-in rows but cancels nothing at
+Stripe. Each time a tenant is deleted, cancel its subscription (and delete or keep its customer, as
+the accounts team decides) in the Stripe dashboard. The ids are in the archive the staff exported
+first (`auth/organization.jsonl` holds `stripe_customer_id`, `auth/subscriptions.jsonl` holds each
+`stripe_subscription_id`) and in the `platform.staff_audit` row of the deletion
+(`action = 'tenants.delete'`, `detail.stripeCustomerId` and `detail.stripeSubscriptionIds`).

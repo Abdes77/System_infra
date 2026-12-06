@@ -140,6 +140,8 @@ describe('the gate', () => {
       'tenantConfig.versions',
       'tenants.close',
       'tenants.create',
+      'tenants.delete',
+      'tenants.export',
       'tenants.get',
       'tenants.list',
       'tenants.plans',

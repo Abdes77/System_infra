@@ -28,6 +28,7 @@ const ENTRY_FUNCTIONS = [
   'getTenantDb',
   'platformApi',
   'processOutbox',
+  'purgeTenantData',
   'registerPreCommitCheck',
   'resolveTenant',
   'setDbRole',

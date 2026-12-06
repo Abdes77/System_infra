@@ -192,10 +192,13 @@ describe('the staff audit', () => {
     expect(any).toHaveLength(0);
   });
 
-  it('a procedure without a handler (501) leaves none, and a read leaves none', async () => {
+  it('a procedure that is refused as invalid leaves none, and a read leaves none', async () => {
     const plain = staffApp();
     const id = tenantId();
-    expect((await plain.call('tenants.export', { tenantId: id }, owner.cookie)).status).toBe(501);
+    // Every procedure has a handler now, so the refusal is the input's: not a tenant id (422), an
+    // unknown tenant (404).
+    expect((await plain.call('tenants.export', { tenantId: 'x' }, owner.cookie)).status).toBe(422);
+    expect((await plain.call('tenants.export', { tenantId: id }, owner.cookie)).status).toBe(404);
     expect((await plain.call('staff.me', undefined, owner.cookie)).status).toBe(200);
     expect(await rows(owner.staffId, `tenant:${id}`)).toHaveLength(0);
     const me = await rows(owner.staffId);

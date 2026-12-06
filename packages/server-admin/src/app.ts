@@ -28,6 +28,7 @@ import {
   seededRolePermissions,
 } from './gate.ts';
 import type { AdminContext } from './procedures/base.ts';
+import { exportResponse } from './procedures/export.ts';
 import { procedures } from './procedures/index.ts';
 
 export interface AdminDeps {
@@ -138,6 +139,10 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         permissions: c.get('permissions'),
         audit,
       };
+      // The archive of `tenants.export` is a stream, which the oRPC answer cannot carry.
+      if (procedure === 'tenants.export' && !deps.router) {
+        return exportResponse(input, context, (code) => adminErrorResponse(code, requestId));
+      }
       const { matched, response } = await handler.handle(c.req.raw, {
         prefix: RPC_PREFIX,
         context,

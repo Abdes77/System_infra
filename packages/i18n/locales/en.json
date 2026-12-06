@@ -776,6 +776,21 @@
       "cancel": "Cancel",
       "confirm": "Close tenant"
     },
+    "export": {
+      "open": "Export",
+      "failed": "The export failed."
+    },
+    "delete": {
+      "open": "Delete",
+      "title": "Delete {{name}}?",
+      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Nothing is cancelled at Stripe: cancel the subscription there.",
+      "closedFirst": "Close the tenant before it can be deleted.",
+      "confirmLabel": "Type the subdomain {{subdomain}} to confirm",
+      "cancel": "Cancel",
+      "confirm": "Delete tenant",
+      "mismatch": "The subdomain does not match.",
+      "failed": "The tenant was not deleted."
+    },
     "members": {
       "none": "This tenant has no members.",
       "name": "Name",

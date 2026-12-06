@@ -4,6 +4,8 @@ import { adminContract } from '@erp/api-contract-admin';
 import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import { type AdminContext, impl } from './base.ts';
+import { tenantsDelete } from './delete.ts';
+import { tenantsExport } from './export.ts';
 import {
   overridesGet,
   overridesSetFeature,
@@ -44,6 +46,8 @@ export const implemented: Tree = {
     plans: tenantsPlans,
     create: tenantsCreate,
     close: tenantsClose,
+    export: tenantsExport,
+    delete: tenantsDelete,
   },
   templates: {
     list: templatesList,
