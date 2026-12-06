@@ -1,0 +1,203 @@
+import { ChevronRightIcon, ChevronsUpDownIcon } from 'lucide-react';
+import type { ComponentType, ReactNode } from 'react';
+import { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu';
+import { Separator } from '../components/ui/separator';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+} from '../components/ui/sidebar';
+import { type Dir, directionOf } from '../theme/theme-provider';
+
+export type NavItem = {
+  key: string;
+  label: string;
+  href?: string;
+  icon?: ComponentType<{ className?: string }>;
+  active?: boolean;
+  /** Nested entries; the item becomes a collapsible group. */
+  children?: NavItem[];
+};
+
+export type NavGroup = { key: string; label?: string; items: NavItem[] };
+
+export type ShellUser = { name: string; email?: string; avatarUrl?: string };
+
+export type UserMenuItem = { key: string; label: string; onSelect: () => void };
+
+export type AppShellProps = {
+  nav: NavGroup[];
+  /** Logo and name at the top of the sidebar. */
+  brand?: ReactNode;
+  user: ShellUser;
+  userMenu?: UserMenuItem[];
+  /** Label of the sidebar toggle (already translated). */
+  toggleLabel?: string;
+  /** Extra header content, such as breadcrumbs, shown next to the toggle. */
+  headerStart?: ReactNode;
+  dir?: Dir;
+  lang?: string;
+  children?: ReactNode;
+};
+
+function initials(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => [...w][0] ?? '')
+      .join('')
+      .toUpperCase() || '?'
+  );
+}
+
+function NavLeaf({ item }: { item: NavItem }) {
+  const Icon = item.icon;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild isActive={item.active} tooltip={item.label}>
+        <a href={item.href ?? '#'}>
+          {Icon ? <Icon /> : null}
+          <span>{item.label}</span>
+        </a>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
+function NavBranch({ item }: { item: NavItem }) {
+  const Icon = item.icon;
+  const open = item.active || item.children?.some((c) => c.active);
+  return (
+    <Collapsible asChild defaultOpen={open} className="group/collapsible">
+      <SidebarMenuItem>
+        <CollapsibleTrigger asChild>
+          <SidebarMenuButton tooltip={item.label}>
+            {Icon ? <Icon /> : null}
+            <span>{item.label}</span>
+            <ChevronRightIcon className="ms-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90 rtl:rotate-180 rtl:group-data-[state=open]/collapsible:rotate-90" />
+          </SidebarMenuButton>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <SidebarMenuSub>
+            {item.children?.map((child) => (
+              <SidebarMenuSubItem key={child.key}>
+                {child.children?.length ? (
+                  <NavBranch item={child} />
+                ) : (
+                  <SidebarMenuSubButton asChild isActive={child.active}>
+                    <a href={child.href ?? '#'}>
+                      <span>{child.label}</span>
+                    </a>
+                  </SidebarMenuSubButton>
+                )}
+              </SidebarMenuSubItem>
+            ))}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </SidebarMenuItem>
+    </Collapsible>
+  );
+}
+
+function UserMenu({ user, items }: { user: ShellUser; items: UserMenuItem[] }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        data-slot="user-menu"
+        className="ms-auto flex items-center gap-2 rounded-md p-1 outline-hidden hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Avatar className="size-8">
+          {user.avatarUrl ? <AvatarImage src={user.avatarUrl} alt="" /> : null}
+          <AvatarFallback>{initials(user.name)}</AvatarFallback>
+        </Avatar>
+        <span className="hidden text-start text-sm font-medium sm:block">{user.name}</span>
+        <ChevronsUpDownIcon className="size-4 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-56">
+        <DropdownMenuLabel className="font-normal">
+          <div className="text-sm font-medium">{user.name}</div>
+          {user.email ? <div className="text-xs text-muted-foreground">{user.email}</div> : null}
+        </DropdownMenuLabel>
+        {items.length ? <DropdownMenuSeparator /> : null}
+        {items.map((item) => (
+          <DropdownMenuItem key={item.key} onSelect={item.onSelect}>
+            {item.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Sidebar with nested groups, header with the user menu, and the content area. */
+export function AppShell({
+  nav,
+  brand,
+  user,
+  userMenu = [],
+  toggleLabel,
+  headerStart,
+  dir,
+  lang,
+  children,
+}: AppShellProps) {
+  const activeDir = dir ?? (lang ? directionOf(lang) : 'ltr');
+  return (
+    <div data-slot="app-shell" dir={activeDir} lang={lang} className="contents">
+      <SidebarProvider>
+        <Sidebar collapsible="icon" side="start">
+          {brand ? <SidebarHeader>{brand}</SidebarHeader> : null}
+          <SidebarContent>
+            {nav.map((group) => (
+              <SidebarGroup key={group.key}>
+                {group.label ? <SidebarGroupLabel>{group.label}</SidebarGroupLabel> : null}
+                <SidebarMenu>
+                  {group.items.map((item) =>
+                    item.children?.length ? (
+                      <NavBranch key={item.key} item={item} />
+                    ) : (
+                      <NavLeaf key={item.key} item={item} />
+                    ),
+                  )}
+                </SidebarMenu>
+              </SidebarGroup>
+            ))}
+          </SidebarContent>
+          <SidebarRail />
+        </Sidebar>
+        <SidebarInset>
+          <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+            <SidebarTrigger aria-label={toggleLabel} />
+            <Separator orientation="vertical" className="h-4" />
+            {headerStart}
+            <UserMenu user={user} items={userMenu} />
+          </header>
+          <main className="flex-1 p-4">{children}</main>
+        </SidebarInset>
+      </SidebarProvider>
+    </div>
+  );
+}

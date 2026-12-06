@@ -57,6 +57,17 @@ const allowedMajor = {
   '@types/react-dom': '19',
   tsx: '4',
   'happy-dom': '21',
+  'radix-ui': '1',
+  'lucide-react': '1',
+  'class-variance-authority': '0.7',
+  clsx: '2',
+  'tailwind-merge': '3',
+  sonner: '2',
+  cmdk: '1',
+  'react-day-picker': '10',
+  'react-hook-form': '7',
+  'date-fns': '4',
+  'tw-animate-css': '1',
 };
 
 const errors = [];
