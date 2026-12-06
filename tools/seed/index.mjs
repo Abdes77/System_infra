@@ -4,11 +4,17 @@
 //                 (for tests that change roles) and branding (logo and two colours)
 //   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
 //   multi@demo.test belongs to acme and globex
+//   staff         owner@staff.test and support@staff.test (roles owner and support) for the admin
+//                 app, each with an enrolled authenticator whose known Base32 test secret is in
+//                 SEEDED_STAFF (packages/server-admin/src/auth/users.ts): add it to an
+//                 authenticator app, or compute the code with totpCode(). Signed with
+//                 ADMIN_AUTH_SECRET, the local one of tools/dev/lib.mjs when it is unset.
 // Tenants are made by `provision` (packages/server/src/provision.ts) from a paid signup: the
 // tenant, the organization, the first configuration version and the owner's role; the seed then
 // adds the other members and their roles.
 import { fileURLToPath } from 'node:url';
 import { commandEnv, localDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import { LOCAL_ADMIN_AUTH_SECRET } from '../dev/lib.mjs';
 
 const DOMAIN = 'localhost';
 const PORT = 3000;
@@ -75,6 +81,7 @@ async function main() {
   Object.assign(process.env, localDbEnv(target));
   process.env.APP_DOMAIN = `${DOMAIN}:${PORT}`;
   process.env.APP_ENV ??= 'development';
+  process.env.ADMIN_AUTH_SECRET ||= LOCAL_ADMIN_AUTH_SECRET;
 
   const { connectSeed } = await import('./connect.mjs');
   const { loadDbEnv } = await import('../../packages/db/src/env.ts');
@@ -91,6 +98,7 @@ async function main() {
   const { setUserRoles } = await import('../../packages/permissions/src/server/index.ts');
   const { createRecordStore } = await import('../../packages/records/src/index.ts');
   const { galleryOps, readPageFiles } = await import('./gallery.mjs');
+  const staffAuth = await import('../../packages/server-admin/src/auth/index.ts');
 
   // ---- platform and templates (as erp_admin) ----
   const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
@@ -107,6 +115,12 @@ async function main() {
     }
   } finally {
     await sql.end({ timeout: 5 });
+  }
+
+  // ---- staff users of the admin app (as erp_admin) ----
+  for (const staff of staffAuth.SEEDED_STAFF) {
+    await staffAuth.ensureStaffUser(staff);
+    console.log(`seed: staff ${staff.email} (${staff.roleKey}) with its test authenticator`);
   }
 
   const platform = db.platformApi();

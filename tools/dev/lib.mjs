@@ -17,6 +17,13 @@ export const PORTS = {
   stripeMock: 12111,
 };
 
+/**
+ * The staff instance's signing secret of a local stack and `pnpm seed` when ADMIN_AUTH_SECRET is
+ * unset. Public and local only: a hosted environment sets its own (the admin entry refuses to
+ * start without one).
+ */
+export const LOCAL_ADMIN_AUTH_SECRET = 'local-only-admin-auth-secret-for-dev-0123456789abcdef';
+
 /** The variables of `.env.e2e` (the e2e target) or none (dev uses the local database defaults). */
 export function envFile(target) {
   const file = join(root, `.env.${target}`);

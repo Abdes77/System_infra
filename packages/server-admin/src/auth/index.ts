@@ -1,0 +1,56 @@
+// The staff sign-in instance, contained (docs/ARCHITECTURE.md sections 11 and 13, R21).
+// createStaffAuth builds it; staffAuthRouter is the only way an outside request reaches it;
+// getStaffSession reads the session the admin API accepts; ensureStaffUser makes staff users.
+
+import type { StaffSession } from '../gate.ts';
+import { createStaffAuthInstance } from './instance.ts';
+import { staffRouterOver } from './router.ts';
+import { readStaffSession } from './session.ts';
+import type { StaffAuth, StaffAuthDeps, StaffAuthRouter } from './types.ts';
+import { ensureStaffUser as ensureUser, type StaffUserInput } from './users.ts';
+
+export {
+  STAFF_AUTH_ALLOWED,
+  STAFF_AUTH_BASE_PATH,
+  STAFF_AUTH_BLOCKED,
+  type StaffAuthRoute,
+} from './allow-list.ts';
+export {
+  STAFF_CODE_SECONDS,
+  STAFF_COOKIE_PREFIX,
+  STAFF_SESSION_SECONDS,
+  secondFactorKey,
+  staffInstanceOf,
+} from './instance.ts';
+export { adminAuthSecret, adminSecretProblem } from './secret.ts';
+export { base32Bytes, base32Text, newTotpSecret, totpCode, totpSecretOf } from './totp.ts';
+export type { StaffAuth, StaffAuthDeps, StaffAuthEndpoint, StaffAuthRouter } from './types.ts';
+export { SEEDED_STAFF, type StaffUserInput } from './users.ts';
+
+let shared: StaffAuth | undefined;
+const sharedStaffAuth = (): StaffAuth => {
+  shared ??= createStaffAuthInstance();
+  return shared;
+};
+
+/** Builds the staff instance. Without arguments the other functions share one instance. */
+export function createStaffAuth(deps?: StaffAuthDeps): StaffAuth {
+  if (deps === undefined) return sharedStaffAuth();
+  return createStaffAuthInstance(deps);
+}
+
+/** The router mounted at /api/auth of the admin host: allow-listed routes only, the rest 404. */
+export function staffAuthRouter(auth?: StaffAuth): StaffAuthRouter {
+  return staffRouterOver(() => auth ?? sharedStaffAuth());
+}
+
+/** The staff session of a request (R21), or null; the admin app's session provider. */
+export function getStaffSession(request: Request, auth?: StaffAuth): Promise<StaffSession | null> {
+  if (!request.headers.get('cookie')) return Promise.resolve(null);
+  return readStaffSession(request, auth ?? sharedStaffAuth());
+}
+
+/** Creates or updates a staff user (server code only: the seed and tests); returns its id. */
+export function ensureStaffUser(input: StaffUserInput, auth?: StaffAuth): Promise<string> {
+  return ensureUser(input, auth ?? sharedStaffAuth());
+}

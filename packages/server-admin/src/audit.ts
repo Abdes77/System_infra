@@ -1,0 +1,144 @@
+// staffAudit (docs/ARCHITECTURE.md section 13, R21): every staff procedure that changes something
+// leaves one `platform.staff_audit` row: the staff id, the procedure (`action`), its target and a
+// summary of its input. `createAdminApp` gives every handler an audit scope (`context.audit`):
+//   - a handler that writes in a transaction of its own calls `context.audit.record(tx)` inside it,
+//     so the row commits or rolls back with the change;
+//   - otherwise the app writes the row itself once the procedure has answered with success.
+// A refused or failed procedure (any answer but 2xx) leaves no row written by the app.
+import { authDb, type SqlRunner } from '@erp/db';
+import { newId } from '@erp/db/id';
+
+/**
+ * The procedures of the staff contract that change nothing. Every other procedure is audited, so a
+ * procedure added to the contract is audited until it is listed here.
+ */
+export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
+  'staff.me',
+  'tenants.list',
+  'tenants.get',
+  'templates.list',
+  'templates.get',
+  'templates.draftGet',
+  'templates.versions',
+  'upgrades.plan',
+  'tenantConfig.draftGet',
+  'tenantConfig.versions',
+  'overrides.get',
+]);
+
+/** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
+export const changesSomething = (procedure: string): boolean =>
+  !READ_ONLY_PROCEDURES.has(procedure);
+
+export interface StaffAuditEntry {
+  staffId: string;
+  /** The dotted procedure path, stored as `action`. */
+  procedure: string;
+  target: string | null;
+  /** The summary of the input (`summarizeInput`). */
+  input: Record<string, unknown> | null;
+  requestId: string;
+}
+
+/** Writes one audit row on `conn` (default: the admin role's platform connection). */
+export async function staffAudit(entry: StaffAuditEntry, conn?: SqlRunner): Promise<void> {
+  const db = conn ?? authDb('admin');
+  await db.query(
+    `insert into platform.staff_audit (id, staff_id, action, target, detail)
+     values ($1, $2, $3, $4, $5::text::jsonb)`,
+    [
+      newId(),
+      entry.staffId,
+      entry.procedure,
+      entry.target,
+      JSON.stringify({ input: entry.input, requestId: entry.requestId }),
+    ],
+  );
+}
+
+export type StaffAuditWriter = (entry: StaffAuditEntry, conn?: SqlRunner) => Promise<void>;
+
+const MAX_TEXT = 200;
+const MAX_LIST = 20;
+
+function summarizeValue(value: unknown): unknown {
+  if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    return value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}…` : value;
+  }
+  if (Array.isArray(value)) {
+    const scalars = value.every(
+      (v) => v === null || ['string', 'number', 'boolean'].includes(typeof v),
+    );
+    if (scalars && value.length <= MAX_LIST) return value.map(summarizeValue);
+    return `[${value.length} items]`;
+  }
+  if (typeof value === 'object') return '{…}';
+  return null;
+}
+
+/**
+ * The input as the audit row keeps it: top-level fields, long texts cut, long or nested lists and
+ * objects replaced by their size. Record data never travels in a staff procedure's input.
+ */
+export function summarizeInput(input: unknown): Record<string, unknown> | null {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) return null;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (value !== undefined) out[key] = summarizeValue(value);
+  }
+  return out;
+}
+
+/** What a procedure acts on, from its input: `tenant:<id>`, `template:<id>`, `tenants:<a,b>`. */
+export function targetOf(input: unknown): string | null {
+  if (input === null || typeof input !== 'object') return null;
+  const i = input as Record<string, unknown>;
+  if (typeof i.tenantId === 'string') return `tenant:${i.tenantId}`;
+  if (typeof i.templateId === 'string') return `template:${i.templateId}`;
+  if (Array.isArray(i.tenantIds)) return `tenants:${i.tenantIds.map(String).join(',')}`;
+  if (typeof i.subdomain === 'string') return `subdomain:${i.subdomain}`;
+  if (typeof i.key === 'string') return `key:${i.key}`;
+  return null;
+}
+
+/** The audit of one request, as handlers see it in `context.audit`. */
+export interface StaffAuditScope {
+  /** True when this procedure is audited. */
+  readonly audited: boolean;
+  /** True once the row was written (by `record`). */
+  readonly recorded: boolean;
+  /**
+   * Writes this request's audit row on `conn`: inside the handler's own transaction, so it
+   * commits with the change. Once per request; a second call writes nothing.
+   */
+  record(conn?: SqlRunner, extra?: { target?: string | null }): Promise<void>;
+}
+
+export function staffAuditScope(
+  base: { staffId: string; procedure: string; input: unknown; requestId: string },
+  write: StaffAuditWriter = staffAudit,
+): StaffAuditScope {
+  let recorded = false;
+  const audited = changesSomething(base.procedure);
+  return {
+    audited,
+    get recorded() {
+      return recorded;
+    },
+    async record(conn, extra) {
+      if (!audited || recorded) return;
+      await write(
+        {
+          staffId: base.staffId,
+          procedure: base.procedure,
+          target: extra?.target !== undefined ? extra.target : targetOf(base.input),
+          input: summarizeInput(base.input),
+          requestId: base.requestId,
+        },
+        conn,
+      );
+      recorded = true;
+    },
+  };
+}

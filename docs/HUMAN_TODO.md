@@ -56,3 +56,13 @@ stand-in (`tools/stripe-mock`). To take real payments:
    archives its own product and price). Then one manual signup in test mode with the card
    `4242 4242 4242 4242`: the workspace opens, `/settings/members` shows the seats bought, and
    `pnpm test:e2e e2e/seats.spec.ts` covers the same path against the stand-in.
+
+## S069 staff sign-in secret
+
+The admin API refuses to start without `ADMIN_AUTH_SECRET`, or with it equal to `AUTH_SECRET`.
+For every hosted admin environment, generate a fresh value (for example `openssl rand -base64 48`)
+and set it as `ADMIN_AUTH_SECRET` in the admin project's environment only. Staff then sign in at
+`https://admin.<domain>` with an email code followed by an authenticator-app code; a staff user
+without an authenticator is asked to enrol one at the first sign-in. The seeded users
+`owner@staff.test` and `support@staff.test` and their known test secrets are for local and test
+databases only: never run `pnpm seed` against a hosted database.

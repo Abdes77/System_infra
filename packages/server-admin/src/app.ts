@@ -1,18 +1,27 @@
 // createAdminApp(deps): the staff API, one Hono app mounted at /api of the admin host. Order:
 //   1 request id and error mapping    2 health (the database role is safe)
-//   3 the staff session and the permission gate (gate.ts)    4 the oRPC router (procedures/)
-// Sign-in itself (S069) supplies `getStaffSession`; until then nobody has a session and every
-// procedure answers 401.
+//   3 staff sign-in at /api/auth (auth/, allow-listed routes only)
+//   4 the staff session (getStaffSession) and the permission gate (gate.ts)
+//   5 the oRPC router (procedures/), with the staff audit of every procedure that changes
+//     something (audit.ts)
 import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { Hono } from 'hono';
+import { changesSomething, type StaffAuditWriter, staffAudit, staffAuditScope } from './audit.ts';
+import {
+  getStaffSession,
+  STAFF_AUTH_BASE_PATH,
+  type StaffAuth,
+  staffAuthRouter,
+} from './auth/index.ts';
 import {
   type AdminEnv,
   adminErrorResponse,
   adminInternalError,
   gateStage,
+  procedurePath,
   type RolePermissionReader,
   RPC_PREFIX,
   type StaffSessionReader,
@@ -22,8 +31,12 @@ import type { AdminContext } from './procedures/base.ts';
 import { procedures } from './procedures/index.ts';
 
 export interface AdminDeps {
-  /** The staff session of a request; default: none, so every procedure answers 401. */
+  /** The staff session of a request; default: `getStaffSession` of the staff instance. */
   getStaffSession?: StaffSessionReader;
+  /** The staff sign-in instance behind /api/auth and the default session; default: the shared one. */
+  staffAuth?: StaffAuth;
+  /** Writes an audit row; default: `staffAudit` (platform.staff_audit). */
+  audit?: StaffAuditWriter;
   /** The permissions of a role; default: the seeded roles of `@erp/api-contract-admin`. */
   rolePermissions?: RolePermissionReader;
   /** The handlers of the oRPC router; default: `procedures`. */
@@ -33,6 +46,17 @@ export interface AdminDeps {
 }
 
 export const HEALTH_TTL_MS = 60_000;
+
+/** The input of an oRPC request (`{ json: input }`), read from a copy of its body. */
+async function inputOf(request: Request): Promise<unknown> {
+  if (request.method === 'GET' || request.method === 'HEAD') return undefined;
+  try {
+    const body = (await request.clone().json()) as { json?: unknown } | null;
+    return body?.json;
+  } catch {
+    return undefined;
+  }
+}
 const REQUEST_ID = /^[\w.-]{8,64}$/;
 
 type Outcome = { ok: true } | { ok: false; reason: string };
@@ -87,25 +111,40 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     return c.json(cached.outcome, cached.outcome.ok ? 200 : 503);
   });
 
-  // 3 and 4. the gate, then the oRPC router.
+  // 3. staff sign-in: only the allow-listed routes reach the library, the rest answer 404.
+  const signIn = staffAuthRouter(deps.staffAuth);
+  app.all(`${STAFF_AUTH_BASE_PATH}/*`, (c) => signIn.fetch(c.req.raw));
+
+  // 4 and 5. the gate, then the oRPC router with the staff audit.
   const handler = new RPCHandler(deps.router ?? procedures);
+  const readSession: StaffSessionReader =
+    deps.getStaffSession ?? ((request) => getStaffSession(request, deps.staffAuth));
+  const write = deps.audit ?? staffAudit;
   app.all(
     `${RPC_PREFIX}/*`,
     gateStage({
-      getStaffSession: deps.getStaffSession ?? (() => null),
+      getStaffSession: readSession,
       rolePermissions: deps.rolePermissions ?? seededRolePermissions,
     }),
     async (c) => {
+      const requestId = c.get('requestId');
+      const staff = c.get('staff');
+      const procedure = procedurePath(c.req.raw).replaceAll('/', '.');
+      const input = changesSomething(procedure) ? await inputOf(c.req.raw) : undefined;
+      const audit = staffAuditScope({ staffId: staff.staffId, procedure, input, requestId }, write);
       const context: AdminContext = {
-        requestId: c.get('requestId'),
-        staff: c.get('staff'),
+        requestId,
+        staff,
         permissions: c.get('permissions'),
+        audit,
       };
       const { matched, response } = await handler.handle(c.req.raw, {
         prefix: RPC_PREFIX,
         context,
       });
-      if (!matched) return adminErrorResponse('NOT_FOUND', c.get('requestId'));
+      if (!matched) return adminErrorResponse('NOT_FOUND', requestId);
+      // A change the handler did not audit in its own transaction is audited once it succeeded.
+      if (audit.audited && !audit.recorded && response.ok) await audit.record();
       return response;
     },
   );

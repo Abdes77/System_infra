@@ -7,7 +7,9 @@
     ".": "./src/index.ts",
     "./auth": "./src/auth/index.ts",
     "./testing": "./src/testing.ts",
-    "./adapters": "./src/adapters/index.ts"
+    "./adapters": "./src/adapters/index.ts",
+    "./auth/adapter": "./src/auth/adapter.ts",
+    "./emails": "./src/emails/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

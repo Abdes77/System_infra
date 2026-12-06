@@ -1,14 +1,22 @@
 import { pathToFileURL } from 'node:url';
 import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
-import { createAdminApp } from '@erp/server-admin';
+import { adminSecretProblem, createAdminApp } from '@erp/server-admin';
 import { serve } from '@hono/node-server';
 
-// The staff API at /api (`GET /api/health` included). Sign-in (S069) passes `getStaffSession`;
-// until then no request has a session and every procedure answers 401.
+// The staff API at /api (`GET /api/health` included), staff sign-in at /api/auth, and the staff
+// session of `getStaffSession` (R21).
 export const app = createAdminApp();
 
-/** Refuses to run with a database role that could see across tenants (tenancy.md §4.3). */
+/**
+ * Refuses to run without its own signing secret (ADMIN_AUTH_SECRET unset or equal to AUTH_SECRET)
+ * or with a database role that could see across tenants (tenancy.md §4.3).
+ */
 export async function start(port: number): Promise<void> {
+  const secretProblem = adminSecretProblem();
+  if (secretProblem) {
+    console.error(`admin API refuses to start: ${secretProblem}`);
+    process.exit(1);
+  }
   try {
     await assertSafeDbRole('admin');
   } catch (error) {

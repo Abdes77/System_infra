@@ -7,7 +7,7 @@
 // arrives in the fake inbox, .tmp/inbox). Stops every process on Ctrl-C.
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { dbEnv, envFile, PORTS, root, sleep } from './lib.mjs';
+import { dbEnv, envFile, LOCAL_ADMIN_AUTH_SECRET, PORTS, root, sleep } from './lib.mjs';
 
 const argv = process.argv.slice(2);
 const at = argv.indexOf('--target');
@@ -22,6 +22,8 @@ const env = {
   RESEND_API_KEY: '', // the fake inbox, never a real mailbox
   STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock
   STRIPE_MOCK_URL: `http://127.0.0.1:${PORTS.stripeMock}`,
+  // The admin API refuses to start without its own signing secret.
+  ADMIN_AUTH_SECRET: process.env.ADMIN_AUTH_SECRET || LOCAL_ADMIN_AUTH_SECRET,
   ...envFile(target),
 };
 
