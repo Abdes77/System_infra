@@ -1,0 +1,337 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000002001",
+      "kind": "role",
+      "key": "admin",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Admin"
+        },
+        "grants": {
+          "customize": true,
+          "manageMembers": true
+        },
+        "rules": {
+          "0190f200-0000-7000-8000-000000000101": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          },
+          "0190f200-0000-7000-8000-000000000102": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          },
+          "0190f200-0000-7000-8000-000000000103": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          },
+          "0190f200-0000-7000-8000-000000000104": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          },
+          "0190f200-0000-7000-8000-000000000105": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000002002",
+      "kind": "role",
+      "key": "sales",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Sales"
+        },
+        "grants": {},
+        "rules": {
+          "0190f200-0000-7000-8000-000000000101": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            },
+            "delete": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            }
+          },
+          "0190f200-0000-7000-8000-000000000102": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            },
+            "delete": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            }
+          },
+          "0190f200-0000-7000-8000-000000000103": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            },
+            "delete": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            }
+          },
+          "0190f200-0000-7000-8000-000000000104": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            },
+            "delete": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            }
+          },
+          "0190f200-0000-7000-8000-000000000105": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            },
+            "delete": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000002003",
+      "kind": "role",
+      "key": "viewer",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Viewer"
+        },
+        "grants": {},
+        "rules": {
+          "0190f200-0000-7000-8000-000000000101": {
+            "read": {
+              "allow": true
+            }
+          },
+          "0190f200-0000-7000-8000-000000000102": {
+            "read": {
+              "allow": true
+            }
+          },
+          "0190f200-0000-7000-8000-000000000103": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "0190f200-0000-7000-8000-000000011304": "hidden"
+            }
+          },
+          "0190f200-0000-7000-8000-000000000104": {
+            "read": {
+              "allow": true
+            }
+          },
+          "0190f200-0000-7000-8000-000000000105": {
+            "read": {
+              "allow": true
+            }
+          }
+        }
+      }
+    }
+  ]
+}

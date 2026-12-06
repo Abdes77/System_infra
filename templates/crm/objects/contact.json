@@ -1,0 +1,180 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000000102",
+      "kind": "record_type",
+      "key": "contact",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Contact"
+        },
+        "pluralName": {
+          "en": "Contacts"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000011202"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011201",
+      "kind": "field",
+      "key": "first_name",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000102",
+        "type": "text",
+        "name": {
+          "en": "First name"
+        },
+        "order": 10
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011202",
+      "kind": "field",
+      "key": "last_name",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000102",
+        "type": "text",
+        "name": {
+          "en": "Last name"
+        },
+        "order": 20,
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011203",
+      "kind": "field",
+      "key": "email",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000102",
+        "type": "email",
+        "name": {
+          "en": "Email"
+        },
+        "order": 30
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011204",
+      "kind": "field",
+      "key": "phone",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000102",
+        "type": "phone",
+        "name": {
+          "en": "Phone"
+        },
+        "order": 40
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011205",
+      "kind": "field",
+      "key": "job_title",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000102",
+        "type": "text",
+        "name": {
+          "en": "Job title"
+        },
+        "order": 50
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011206",
+      "kind": "field",
+      "key": "company",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000102",
+        "type": "reference",
+        "name": {
+          "en": "Company"
+        },
+        "order": 60,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000101"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011207",
+      "kind": "field",
+      "key": "owner",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000102",
+        "type": "user",
+        "name": {
+          "en": "Owner"
+        },
+        "order": 70
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011208",
+      "kind": "field",
+      "key": "tags",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000102",
+        "type": "multiChoice",
+        "name": {
+          "en": "Tags"
+        },
+        "order": 80,
+        "options": [
+          {
+            "id": "customer",
+            "label": {
+              "en": "Customer"
+            }
+          },
+          {
+            "id": "partner",
+            "label": {
+              "en": "Partner"
+            }
+          },
+          {
+            "id": "vip",
+            "label": {
+              "en": "VIP"
+            }
+          },
+          {
+            "id": "newsletter",
+            "label": {
+              "en": "Newsletter"
+            }
+          },
+          {
+            "id": "cold",
+            "label": {
+              "en": "Cold"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011209",
+      "kind": "field",
+      "key": "last_contacted",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000102",
+        "type": "dateTime",
+        "name": {
+          "en": "Last contacted"
+        },
+        "order": 90
+      }
+    }
+  ]
+}
