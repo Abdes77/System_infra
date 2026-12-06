@@ -1,7 +1,5 @@
-// Vitest global setup: database check, then migrations once `pnpm db:migrate` exists.
+// Vitest global setup: database check, then migrations of the test target.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { root } from './lib.mjs';
 
 function run(cmd, args) {
@@ -11,6 +9,5 @@ function run(cmd, args) {
 
 export default function setup() {
   run('node', ['tools/db/ensure.mjs']);
-  const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {};
-  if ('db:migrate' in scripts) run('pnpm', ['db:migrate', '--target', 'test']);
+  run('pnpm', ['db:migrate', '--target', 'test']);
 }

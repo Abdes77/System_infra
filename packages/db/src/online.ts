@@ -1,0 +1,125 @@
+// pnpm db:online [--target dev|test|split|e2e|perf]: runs the steps of packages/db/online in
+// order. A step saves its progress with ctx.saveState; progress lives in meta.online_steps of
+// the platform database, so a step that stops halfway continues from its saved state.
+import { readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tsImport } from 'tsx/esm/api';
+import type { Json, OnlineStep, OnlineStepContext } from './contract.ts';
+import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
+import {
+  connect,
+  databaseName,
+  ensureMetaTables,
+  quoteIdent,
+  withAdvisoryLock,
+} from './migrate.ts';
+
+export interface OnlineOptions {
+  env?: Env;
+  target?: string;
+  /** Folder of the step files; default `packages/db/online`. */
+  stepsDir?: string;
+  /** Steps to run instead of the files of `stepsDir` (tests). */
+  steps?: OnlineStep[];
+  /** Schema of the bookkeeping tables; `meta` except in tests. */
+  schema?: string;
+  log?: (line: string) => void;
+}
+
+export interface OnlineResult {
+  ran: string[];
+  skipped: string[];
+}
+
+export const defaultStepsDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'online');
+const stepFile = /^(\d{4}_[a-z0-9_]+)\.ts$/;
+
+/** Reads the step files of a folder in file order. */
+export async function loadSteps(dir: string = defaultStepsDir): Promise<OnlineStep[]> {
+  const names = readdirSync(dir)
+    .filter((n) => n.endsWith('.ts'))
+    .sort();
+  const steps: OnlineStep[] = [];
+  for (const name of names) {
+    const m = stepFile.exec(name);
+    if (!m?.[1])
+      throw new Error(`online step ${name}: the name must look like 0001_what_it_does.ts`);
+    // The step files are code of this repository, not data; tsImport loads TypeScript.
+    const mod = (await tsImport(join(dir, name), import.meta.url)) as Partial<OnlineStep> & {
+      default?: Partial<OnlineStep>;
+    };
+    const exported = typeof mod.run === 'function' ? mod : (mod.default ?? {});
+    if (typeof exported.run !== 'function' || typeof exported.id !== 'string') {
+      throw new Error(`online step ${name}: it must export { id, run(ctx) }`);
+    }
+    if (exported.id !== m[1]) {
+      throw new Error(`online step ${name}: its id "${exported.id}" must be "${m[1]}"`);
+    }
+    steps.push({ id: exported.id, run: exported.run });
+  }
+  return steps;
+}
+
+export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResult> {
+  const env = commandEnv(options.target, options.env);
+  const { platformUrl } = loadDbEnv('migrator', env);
+  const schema = options.schema ?? 'meta';
+  const log = options.log ?? ((line) => console.log(line));
+  const steps = options.steps ?? (await loadSteps(options.stepsDir));
+  const table = `${quoteIdent(schema)}.online_steps`;
+
+  const sql = connect(platformUrl);
+  const result: OnlineResult = { ran: [], skipped: [] };
+  try {
+    await withAdvisoryLock(sql, `erp:online:${schema}`, async () => {
+      await ensureMetaTables(sql, schema);
+      for (const step of steps) {
+        await sql.unsafe(`insert into ${table} (id) values ($1) on conflict (id) do nothing`, [
+          step.id,
+        ]);
+        const [row] = await sql.unsafe(`select status, state from ${table} where id = $1`, [
+          step.id,
+        ]);
+        if (row?.status === 'done') {
+          result.skipped.push(step.id);
+          continue;
+        }
+        const ctx: OnlineStepContext = {
+          state: (row?.state ?? null) as Json | null,
+          async saveState(state) {
+            await sql.unsafe(
+              `update ${table} set state = $2::jsonb, updated_at = now() where id = $1`,
+              [step.id, sql.json(state)],
+            );
+            ctx.state = state;
+          },
+          forEachTenant() {
+            return Promise.reject(new Error('ctx.forEachTenant is added by step S010'));
+          },
+        };
+        log(`online: running ${step.id}${ctx.state === null ? '' : ' (continuing)'}`);
+        await step.run(ctx);
+        await sql.unsafe(`update ${table} set status = 'done', updated_at = now() where id = $1`, [
+          step.id,
+        ]);
+        result.ran.push(step.id);
+      }
+    });
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  log(
+    `online: ok on ${databaseName(platformUrl)}, ${result.ran.length} step(s) run, ${result.skipped.length} already done`,
+  );
+  return result;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    await runOnline({ target: targetFromArgs(process.argv.slice(2)) });
+  } catch (e) {
+    console.error(`online: ${(e as Error).message}`);
+    process.exit(1);
+  }
+}

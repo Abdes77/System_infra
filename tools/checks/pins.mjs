@@ -46,6 +46,8 @@ const allowedMajor = {
   '@swc/core': '1',
   '@puckeditor/core': '0.24',
   ai: '7',
+  // The PostgreSQL driver of packages/db (Unlicense; S007, docs/DECISIONS.md).
+  postgres: '4',
   '@react-pdf/renderer': '4',
   // Not named in SPEC section 4: companions of the stack, kept on the major their host needs.
   '@vitejs/plugin-react': '6',

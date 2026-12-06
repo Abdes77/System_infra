@@ -4,6 +4,7 @@
   "licences",
   "imports",
   "db-access",
+  "migrations",
   "markers",
   "no-eval",
   "logical-css",

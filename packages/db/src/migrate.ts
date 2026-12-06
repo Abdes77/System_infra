@@ -1,0 +1,288 @@
+// pnpm db:migrate [--target dev|test|split|e2e|perf]: applies packages/db/migrations/platform
+// to the platform database and packages/db/migrations/tenant to every tenant database, as
+// erp_migrator, in file order, each file in one transaction. See docs/ARCHITECTURE.md §15.
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import postgres from 'postgres';
+import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
+
+export type MigrationKind = 'platform' | 'tenant';
+
+export interface MigrateOptions {
+  /** Variables to read the URLs from; default: the process environment, else target `dev`. */
+  env?: Env;
+  /** `dev`, `test`, `split`, `e2e` or `perf`: the local databases of that target. */
+  target?: string;
+  /** Folder holding `platform/` and `tenant/`; default `packages/db/migrations`. */
+  migrationsDir?: string;
+  /** Schema of the bookkeeping tables; `meta` except in tests. */
+  schema?: string;
+  /** `lock_timeout` of each file, in milliseconds. */
+  lockTimeoutMs?: number;
+  /** How often a failed file is tried again. */
+  retries?: number;
+  /** First pause before a retry; it grows with every retry. */
+  retryPauseMs?: number;
+  log?: (line: string) => void;
+}
+
+export interface MigrateResult {
+  applied: { database: string; kind: MigrationKind; name: string }[];
+  /** Number of retries over all files. */
+  retries: number;
+}
+
+export class PoolerUrlError extends Error {
+  constructor(host: string, why: string) {
+    super(
+      `refusing to run against ${host}: ${why}. Migrations and online steps take session ` +
+        'advisory locks and per-file transactions, which a pooler breaks; use the direct database URL.',
+    );
+    this.name = 'PoolerUrlError';
+  }
+}
+
+export class MigrationChangedError extends Error {
+  constructor(kind: string, name: string) {
+    super(`migration ${kind}/${name} was applied before and its file has changed since`);
+    this.name = 'MigrationChangedError';
+  }
+}
+
+export const defaultMigrationsDir = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'migrations',
+);
+
+/** Throws PoolerUrlError for a pooler host (`-pooler` in the name) or `pgbouncer=true`. */
+export function assertDirectUrl(url: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error('a database URL is not a valid URL');
+  }
+  if (parsed.hostname.includes('-pooler')) {
+    throw new PoolerUrlError(parsed.hostname, 'the host name contains "-pooler"');
+  }
+  if (parsed.searchParams.get('pgbouncer') === 'true') {
+    throw new PoolerUrlError(parsed.hostname, 'the URL says pgbouncer=true');
+  }
+}
+
+export const databaseName = (url: string): string => new URL(url).pathname.replace(/^\//, '');
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+export function quoteIdent(name: string): string {
+  if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error(`not a plain identifier: ${name}`);
+  return `"${name}"`;
+}
+
+/** Opens the one connection a runner uses (the advisory lock belongs to this session). */
+export function connect(url: string): postgres.Sql {
+  assertDirectUrl(url);
+  return postgres(url, { max: 1, max_lifetime: null, onnotice: () => {} });
+}
+
+/** Holds a session advisory lock named `name` on `sql` while `fn` runs. */
+export async function withAdvisoryLock<T>(
+  sql: postgres.Sql,
+  name: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  await sql.unsafe('select pg_advisory_lock(hashtextextended($1, 0))', [name]);
+  try {
+    return await fn();
+  } finally {
+    await sql.unsafe('select pg_advisory_unlock(hashtextextended($1, 0))', [name]);
+  }
+}
+
+// lock_not_available, serialization_failure, deadlock_detected, query_canceled, and the
+// connection classes: a later attempt can succeed. A syntax error or a missing table cannot.
+const transientCodes = new Set(['55P03', '40001', '40P01', '57014']);
+export function isTransient(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return (
+    typeof code === 'string' &&
+    (transientCodes.has(code) || code.startsWith('08') || code === 'CONNECTION_CLOSED')
+  );
+}
+
+interface MigrationFile {
+  kind: MigrationKind;
+  name: string;
+  sql: string;
+  checksum: string;
+  /** First line `-- erp:no-transaction`: one statement, run outside a transaction. */
+  noTransaction: boolean;
+}
+
+const fileName = /^\d{4}_[a-z0-9_]+\.sql$/;
+const noTransactionMarker = /^\s*-- erp:no-transaction\s*$/m;
+
+export function readMigrationFiles(dir: string, kind: MigrationKind): MigrationFile[] {
+  let names: string[];
+  try {
+    names = readdirSync(join(dir, kind)).filter((n) => n.endsWith('.sql'));
+  } catch (e) {
+    if ((e as { code?: string }).code === 'ENOENT') return [];
+    throw e;
+  }
+  names.sort();
+  return names.map((name) => {
+    if (!fileName.test(name)) {
+      throw new Error(`migration ${kind}/${name}: the name must look like 0001_what_it_does.sql`);
+    }
+    const sql = readFileSync(join(dir, kind, name), 'utf8');
+    const noTransaction = noTransactionMarker.test(sql.split('\n').slice(0, 5).join('\n'));
+    if (noTransaction) {
+      const code = sql
+        .replace(/--[^\n]*/g, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .trim();
+      if (code.replace(/;\s*$/, '').includes(';')) {
+        throw new Error(`migration ${kind}/${name}: a no-transaction file holds one statement`);
+      }
+    }
+    const checksum = createHash('sha256').update(sql).digest('hex');
+    return { kind, name, sql, checksum, noTransaction };
+  });
+}
+
+export async function ensureMetaTables(sql: postgres.Sql, schema: string): Promise<void> {
+  const s = quoteIdent(schema);
+  await sql.unsafe(`create schema if not exists ${s}`);
+  await sql.unsafe(`create table if not exists ${s}.schema_migrations (
+    kind text not null check (kind in ('platform', 'tenant')),
+    name text not null,
+    checksum text not null,
+    applied_at timestamptz not null default now(),
+    primary key (kind, name)
+  )`);
+  await sql.unsafe(`create table if not exists ${s}.online_steps (
+    id text primary key,
+    status text not null default 'running' check (status in ('running', 'done')),
+    state jsonb,
+    started_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+  )`);
+}
+
+interface Settings {
+  schema: string;
+  lockTimeoutMs: number;
+  retries: number;
+  retryPauseMs: number;
+  log: (line: string) => void;
+}
+
+async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): Promise<void> {
+  const record = `insert into ${quoteIdent(s.schema)}.schema_migrations (kind, name, checksum)
+    values ($1, $2, $3)`;
+  const params = [file.kind, file.name, file.checksum];
+  if (file.noTransaction) {
+    await sql.unsafe(`set lock_timeout = ${Math.trunc(s.lockTimeoutMs)}`).simple();
+    try {
+      await sql.unsafe(file.sql).simple();
+    } finally {
+      await sql.unsafe('reset lock_timeout').simple();
+    }
+    await sql.unsafe(record, params);
+    return;
+  }
+  await sql.begin(async (tx) => {
+    await tx.unsafe(`set local lock_timeout = ${Math.trunc(s.lockTimeoutMs)}`).simple();
+    await tx.unsafe(file.sql).simple();
+    await tx.unsafe(record, params);
+  });
+}
+
+async function migrateDatabase(
+  url: string,
+  groups: { kind: MigrationKind; files: MigrationFile[] }[],
+  s: Settings,
+  result: MigrateResult,
+): Promise<void> {
+  const database = databaseName(url);
+  const sql = connect(url);
+  try {
+    // The lock comes first: a second runner waits here, then finds every file recorded.
+    await withAdvisoryLock(sql, `erp:migrate:${s.schema}`, async () => {
+      await ensureMetaTables(sql, s.schema);
+      const rows = await sql.unsafe(
+        `select kind, name, checksum from ${quoteIdent(s.schema)}.schema_migrations`,
+      );
+      const done = new Map(rows.map((r) => [`${r.kind}/${r.name}`, String(r.checksum)]));
+      for (const { files } of groups) {
+        for (const file of files) {
+          const key = `${file.kind}/${file.name}`;
+          const before = done.get(key);
+          if (before !== undefined) {
+            if (before !== file.checksum) throw new MigrationChangedError(file.kind, file.name);
+            continue;
+          }
+          for (let attempt = 0; ; attempt++) {
+            try {
+              await applyFile(sql, file, s);
+              break;
+            } catch (e) {
+              if (attempt >= s.retries || !isTransient(e)) throw e;
+              result.retries++;
+              const pause = s.retryPauseMs * (attempt + 1);
+              s.log(`migrate: ${key} failed (${(e as Error).message}); retrying in ${pause} ms`);
+              await sleep(pause);
+            }
+          }
+          result.applied.push({ database, kind: file.kind, name: file.name });
+          s.log(`migrate: applied ${key} to ${database}`);
+        }
+      }
+    });
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+export async function migrate(options: MigrateOptions = {}): Promise<MigrateResult> {
+  const env = commandEnv(options.target, options.env);
+  const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
+  const dir = options.migrationsDir ?? defaultMigrationsDir;
+  const s: Settings = {
+    schema: options.schema ?? 'meta',
+    lockTimeoutMs: options.lockTimeoutMs ?? 5000,
+    retries: options.retries ?? 5,
+    retryPauseMs: options.retryPauseMs ?? 500,
+    log: options.log ?? ((line) => console.log(line)),
+  };
+  // Refuse before any connection is made.
+  for (const url of [platformUrl, ...Object.values(tenantUrls)]) assertDirectUrl(url);
+
+  const platform = readMigrationFiles(dir, 'platform');
+  const tenant = readMigrationFiles(dir, 'tenant');
+  // One database may serve several targets (the default); it is then migrated once, platform first.
+  const plan = new Map<string, { kind: MigrationKind; files: MigrationFile[] }[]>();
+  plan.set(platformUrl, [{ kind: 'platform', files: platform }]);
+  for (const url of Object.values(tenantUrls)) {
+    const groups = plan.get(url) ?? [];
+    if (!groups.some((g) => g.kind === 'tenant')) groups.push({ kind: 'tenant', files: tenant });
+    plan.set(url, groups);
+  }
+  const result: MigrateResult = { applied: [], retries: 0 };
+  for (const [url, groups] of plan) await migrateDatabase(url, groups, s, result);
+  s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
+  return result;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    await migrate({ target: targetFromArgs(process.argv.slice(2)) });
+  } catch (e) {
+    console.error(`migrate: ${(e as Error).message}`);
+    process.exit(1);
+  }
+}
