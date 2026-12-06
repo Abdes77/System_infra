@@ -437,8 +437,12 @@
       "review": "none"
     },
     "S048": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-06T10:14:02Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "S049": {
       "status": "todo",
@@ -798,13 +802,5 @@
   "watchdog": "trig_018USncAtT94WHbzxDvPEc9Q",
   "report_to": "016VpDmk4GAmscAdiy8FRyJ1",
   "handed_off_at": "2026-12-05T22:49:57Z",
-  "runner_started_at": "2026-12-05T22:50:03Z",
-  "last_failure": {
-    "id": "S042",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/S042.md) says:\nThe design system is built and its tests pass. `pnpm check` (and so `pnpm verify`) still fails on one check, `pins`, and I cannot fix it. `tools/checks/pins.mjs` is frozen for this step.\n\nThe blocker: `tools/checks/pins.mjs` accepts a catalog entry only if its name is in the hard-coded `allowedMajor` table. The table has no entry for `radix-ui`, `lucide-react`, `class-variance-authority`, `clsx`, `tailwind-merge`, `sonner`, `cmdk`, `react-day-picker`, `react-hook-form`, `date-fns` or `tw-animate-css`. The shadcn/ui components need all of these, and the check also requires every package dependency to come from the catalog. `pnpm check` therefore reports:\n`catalog <name>: not in the SPEC section 4 list` for those eleven names.\n\nFix needed outside this step: add those eleven names to `allowedMajor` in `tools/checks/pins.mjs`, using the majors in `pnpm-workspace.yaml`:\n- radix-ui 1\n- lucide-react 1\n- class-variance-authority 0.7\n- clsx 2\n- tailwind-merge 3\n- sonner 2\n- cmdk 1\n- react-day-picker 10\n- react-hook-form 7\n- date-fns 4\n- tw-animate-css 1\n\nThen rerun `pnpm check` and `pnpm verify`. No other change in the working tree should need redoing.\n\nDone when:\n- `pnpm verify`: fails at ",
-    "log": null,
-    "at": "2026-12-06T08:51:40Z"
-  }
+  "runner_started_at": "2026-12-05T22:50:03Z"
 }

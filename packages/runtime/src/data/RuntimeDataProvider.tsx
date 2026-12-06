@@ -1,0 +1,422 @@
+// The data layer of the runtime (docs/ARCHITECTURE.md section 9): `RuntimeDataProvider` supplies
+// `BlockRuntimeContext` and implements `useRecords`, `useRecord`, `useTotals` and `useLabels` on
+// TanStack Query, and the record changes of `useAction` (`createRecord`, `updateRecord`,
+// `removeRecord`) with an optimistic cache update. Everything lives in memory.
+
+import type { TenantContract } from '@erp/api-contract';
+import {
+  type ActionRunner,
+  type BlockRuntime,
+  BlockRuntimeContext,
+  type LabelsState,
+  type PageScope,
+  type RecordState,
+  type RecordsQuery,
+  type RecordsState,
+  type TotalsQuery,
+  type TotalsState,
+} from '@erp/blocks';
+import { newId } from '@erp/db/id';
+import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
+import type { ContractRouterClient } from '@orpc/contract';
+import {
+  type QueryClient,
+  QueryClientProvider,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { clearClient, createRuntimeQueryClient, POLL_MS, registerRuntimeClient } from './cache.ts';
+import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
+import { labelsKey, listKey, ME_KEY, recordKey, totalsKey, typeKey } from './keys.ts';
+import {
+  applyPatch,
+  changeRow,
+  dropRow,
+  insertRow,
+  type ListData,
+  type ListPage,
+  replaceRow,
+  restore,
+  type Snapshot,
+  snapshotType,
+} from './optimistic.ts';
+
+/** The part of the tenant API the data layer calls. */
+export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'records'>;
+
+/** What the page runtime (S049) adds: the actions and the page scope. */
+export interface RuntimeExtension {
+  /** Builds the action runner; gets the record changes of the data layer. */
+  useAction?(changes: RecordChanges): ActionRunner;
+  usePageScope?(): PageScope;
+}
+
+export interface RecordChanges {
+  createRecord(typeId: string, values: Values): Promise<RecordRow>;
+  updateRecord(
+    typeId: string,
+    id: string,
+    expectedVersion: number,
+    values: ValuesPatch,
+  ): Promise<RecordRow>;
+  removeRecord(typeId: string, id: string, expectedVersion: number): Promise<void>;
+}
+
+export interface RuntimeDataProviderProps {
+  api: RuntimeApi;
+  children: ReactNode;
+  /** Shown until `me.get` has answered once. */
+  fallback?: ReactNode;
+  /** The page runtime's actions and page scope. */
+  extension?: RuntimeExtension;
+  /** A client to use instead of a fresh one (tests read the cache through it). */
+  queryClient?: QueryClient;
+}
+
+interface DataContext {
+  api: RuntimeApi;
+  tenantId: string;
+  userId: string;
+}
+const DataCtx = createContext<DataContext | null>(null);
+
+function useData(): DataContext {
+  const ctx = useContext(DataCtx);
+  if (!ctx) throw new Error('RuntimeDataProvider is missing above this component');
+  return ctx;
+}
+
+const mapStatus = (s: 'pending' | 'success' | 'error') => s;
+
+// ---------- reads ----------
+
+function useRecordsImpl(query: RecordsQuery): RecordsState {
+  const { api, tenantId } = useData();
+  const q = useInfiniteQuery({
+    queryKey: listKey(tenantId, query),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }): Promise<ListPage> =>
+      api.records.list({
+        typeId: query.typeId,
+        ...(query.filter ? { filter: query.filter } : {}),
+        ...(query.sort ? { sort: query.sort } : {}),
+        ...(query.limit !== undefined ? { limit: query.limit } : {}),
+        ...(pageParam ? { cursor: pageParam } : {}),
+      }) as Promise<ListPage>,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+  const data = q.data as ListData | undefined;
+  const rows = useMemo(() => data?.pages.flatMap((p) => p.rows) ?? [], [data]);
+  const { fetchNextPage, refetch, hasNextPage, isFetchingNextPage } = q;
+  return {
+    status: mapStatus(q.status),
+    rows,
+    error: q.error ? toDataError(q.error) : null,
+    hasMore: hasNextPage,
+    loadMore: () => {
+      if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+    },
+    refetch: () => void refetch(),
+  };
+}
+
+function useRecordImpl(typeId: string, id: string | null): RecordState {
+  const { api, tenantId } = useData();
+  const q = useQuery({
+    queryKey: recordKey(tenantId, typeId, id ?? ''),
+    queryFn: async (): Promise<RecordRow | null> =>
+      (await api.records.get({ typeId, id: id ?? '' })) as RecordRow | null,
+    enabled: id !== null,
+  });
+  return {
+    status: id === null ? 'success' : mapStatus(q.status),
+    row: id === null ? null : (q.data ?? null),
+    error: q.error ? toDataError(q.error) : null,
+    refetch: () => void q.refetch(),
+  };
+}
+
+function useTotalsImpl(query: TotalsQuery): TotalsState {
+  const { api, tenantId } = useData();
+  const q = useQuery({
+    queryKey: totalsKey(tenantId, query),
+    queryFn: () =>
+      api.records.totals({
+        typeId: query.typeId,
+        ...(query.filter ? { filter: query.filter } : {}),
+        ...(query.groupBy ? { groupBy: query.groupBy } : {}),
+        measures: query.measures,
+      }),
+  });
+  return {
+    status: mapStatus(q.status),
+    groups: q.data?.groups ?? [],
+    truncated: q.data?.truncated ?? false,
+    error: q.error ? toDataError(q.error) : null,
+  };
+}
+
+function useLabelsImpl(typeId: string, ids: readonly string[]): LabelsState {
+  const { api, tenantId } = useData();
+  const q = useQuery({
+    queryKey: labelsKey(tenantId, typeId, ids),
+    queryFn: () => api.records.labels({ typeId, ids: [...new Set(ids)] }),
+    enabled: ids.length > 0,
+  });
+  return {
+    status: ids.length === 0 ? 'success' : mapStatus(q.status),
+    labels: q.data ?? {},
+  };
+}
+
+// ---------- changes ----------
+
+interface MutationContext {
+  snapshot: Snapshot;
+}
+
+/** Puts the server's current row back after a `CONFLICT`, or takes the rollback as it is. */
+function applyConflict(client: QueryClient, tenantId: string, error: unknown): void {
+  const e = toDataError(error);
+  if (e.code === 'CONFLICT' && e.current) replaceRow(client, tenantId, e.current);
+}
+
+/** Record changes with an optimistic cache update; rolls back when the server refuses. */
+export function useRecordChanges(): RecordChanges {
+  const { api, tenantId, userId } = useData();
+  const client = useQueryClient();
+
+  const settle = (typeId: string) =>
+    void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
+  const begin = async (typeId: string): Promise<MutationContext> => {
+    await client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
+    return { snapshot: snapshotType(client, tenantId, typeId) };
+  };
+  const fail = (error: unknown, context: MutationContext | undefined) => {
+    if (context) restore(client, context.snapshot);
+    applyConflict(client, tenantId, error);
+  };
+
+  const create = useMutation<
+    RecordRow,
+    unknown,
+    { typeId: string; id: string; values: Values },
+    MutationContext
+  >({
+    mutationFn: (v) => api.records.create(v) as Promise<RecordRow>,
+    onMutate: async (v) => {
+      const context = await begin(v.typeId);
+      const now = new Date().toISOString();
+      insertRow(client, tenantId, {
+        id: v.id,
+        typeId: v.typeId,
+        ownerId: userId,
+        createdAt: now,
+        createdBy: userId,
+        updatedAt: now,
+        updatedBy: userId,
+        version: 1,
+        values: v.values,
+      });
+      return context;
+    },
+    onError: (error, _v, context) => fail(error, context),
+    onSuccess: (row) => replaceRow(client, tenantId, row),
+    onSettled: (_row, _error, v) => settle(v.typeId),
+  });
+
+  const update = useMutation<
+    RecordRow,
+    unknown,
+    { typeId: string; id: string; expectedVersion: number; values: ValuesPatch },
+    MutationContext
+  >({
+    mutationFn: (v) => api.records.update(v) as Promise<RecordRow>,
+    onMutate: async (v) => {
+      const context = await begin(v.typeId);
+      const now = new Date().toISOString();
+      changeRow(client, tenantId, v.typeId, v.id, (row) => ({
+        ...row,
+        values: applyPatch(row.values, v.values),
+        version: v.expectedVersion + 1,
+        updatedAt: now,
+        updatedBy: userId,
+      }));
+      return context;
+    },
+    onError: (error, _v, context) => fail(error, context),
+    onSuccess: (row) => replaceRow(client, tenantId, row),
+    onSettled: (_row, _error, v) => settle(v.typeId),
+  });
+
+  const remove = useMutation<
+    { id: string },
+    unknown,
+    { typeId: string; id: string; expectedVersion: number },
+    MutationContext
+  >({
+    mutationFn: (v) => api.records.remove(v),
+    onMutate: async (v) => {
+      const context = await begin(v.typeId);
+      dropRow(client, tenantId, v.typeId, v.id);
+      return context;
+    },
+    onError: (error, _v, context) => fail(error, context),
+    onSettled: (_r, _error, v) => settle(v.typeId),
+  });
+
+  const { mutateAsync: createAsync } = create;
+  const { mutateAsync: updateAsync } = update;
+  const { mutateAsync: removeAsync } = remove;
+  return useMemo(
+    () => ({
+      createRecord: async (typeId, values) => {
+        try {
+          return await createAsync({ typeId, id: newId(), values });
+        } catch (error) {
+          throw toDataError(error);
+        }
+      },
+      updateRecord: async (typeId, id, expectedVersion, values) => {
+        try {
+          return await updateAsync({ typeId, id, expectedVersion, values });
+        } catch (error) {
+          throw toDataError(error);
+        }
+      },
+      removeRecord: async (typeId, id, expectedVersion) => {
+        try {
+          await removeAsync({ typeId, id, expectedVersion });
+        } catch (error) {
+          throw toDataError(error);
+        }
+      },
+    }),
+    [createAsync, updateAsync, removeAsync],
+  );
+}
+
+function notProvided(what: string): never {
+  throw new Error(`${what} is not provided: pass it in the extension of RuntimeDataProvider`);
+}
+
+// ---------- the provider ----------
+
+/**
+ * Supplies `BlockRuntimeContext`. It reads `me.get` first (every 30 s, and on focus): the tenant
+ * and user it names key the cache, the feature keys it lists go to the blocks, and a new tenant or
+ * `permissionsVersion` empties the cache.
+ */
+export function RuntimeDataProvider({
+  api,
+  children,
+  fallback = null,
+  extension,
+  queryClient,
+}: RuntimeDataProviderProps) {
+  const [owned] = useState(() => queryClient ?? createRuntimeQueryClient());
+  useEffect(() => {
+    // The cache lives and dies with the provider's client; nothing is kept elsewhere.
+    return registerRuntimeClient(owned);
+  }, [owned]);
+  return (
+    <QueryClientProvider client={owned}>
+      <MeGate api={api} fallback={fallback} extension={extension}>
+        {children}
+      </MeGate>
+    </QueryClientProvider>
+  );
+}
+
+function MeGate({
+  api,
+  children,
+  fallback,
+  extension,
+}: {
+  api: RuntimeApi;
+  children: ReactNode;
+  fallback: ReactNode;
+  extension: RuntimeExtension | undefined;
+}) {
+  const client = useQueryClient();
+  const me = useQuery({
+    queryKey: ME_KEY,
+    queryFn: () => api.me.get(),
+    refetchInterval: POLL_MS,
+  });
+
+  const tenantId = me.data?.tenant.id;
+  const permissionsVersion = me.data?.permissionsVersion;
+  const seen = useRef<{ tenantId: string; permissionsVersion: number } | null>(null);
+  useEffect(() => {
+    if (tenantId === undefined || permissionsVersion === undefined) return;
+    const before = seen.current;
+    seen.current = { tenantId, permissionsVersion };
+    if (
+      before &&
+      (before.tenantId !== tenantId || before.permissionsVersion !== permissionsVersion)
+    ) {
+      clearClient(client, true);
+    }
+  }, [client, tenantId, permissionsVersion]);
+
+  // A refused session: nothing fetched for it may stay.
+  const errorStamp = me.errorUpdatedAt;
+  const unauthenticated = errorCodeOf(me.error) === 'UNAUTHENTICATED';
+  useEffect(() => {
+    if (unauthenticated && errorStamp) clearClient(client, true);
+  }, [client, unauthenticated, errorStamp]);
+
+  const userId = me.data?.user.id;
+  const features = me.data?.features;
+  const data = useMemo(
+    () => (tenantId && userId ? { api, tenantId, userId } : null),
+    [api, tenantId, userId],
+  );
+  const runtime = useMemo<BlockRuntime | null>(
+    () =>
+      features
+        ? {
+            features,
+            useRecords: useRecordsImpl,
+            useRecord: useRecordImpl,
+            useTotals: useTotalsImpl,
+            useLabels: useLabelsImpl,
+            useAction() {
+              const changes = useRecordChanges();
+              if (extension?.useAction) return extension.useAction(changes);
+              return {
+                ...changes,
+                run: () => notProvided('useAction().run'),
+              };
+            },
+            usePageScope() {
+              if (extension?.usePageScope) return extension.usePageScope();
+              return notProvided('usePageScope');
+            },
+          }
+        : null,
+    [features, extension],
+  );
+
+  if (!data || !runtime) return <>{fallback}</>;
+  return (
+    <DataCtx.Provider value={data}>
+      <BlockRuntimeContext.Provider value={runtime}>{children}</BlockRuntimeContext.Provider>
+    </DataCtx.Provider>
+  );
+}
+
+export { RuntimeDataError };

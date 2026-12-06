@@ -1,0 +1,180 @@
+import type { BlockRuntime } from '@erp/blocks';
+import { useAction, useLabels, useRecord, useRecords, useTotals } from '@erp/blocks';
+import type { RecordRow } from '@erp/records/model';
+import type { QueryClient } from '@tanstack/react-query';
+import { act, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { vi } from 'vitest';
+import { createRuntimeQueryClient, type RuntimeApi, RuntimeDataProvider } from '../../src/index.ts';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+export const row = (id: string, values: RecordRow['values'] = {}, version = 1): RecordRow => ({
+  id,
+  typeId: 'task',
+  ownerId: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  createdBy: 'u1',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  updatedBy: 'u1',
+  version,
+  values,
+});
+
+export function meOf(over: { tenant?: string; version?: number; user?: string } = {}) {
+  return {
+    user: { id: over.user ?? 'u1', email: 'a@b.c', name: 'A' },
+    tenant: { id: over.tenant ?? 't1', name: 'T', subdomain: 't' },
+    roles: [],
+    grants: {},
+    features: ['core'],
+    permissionsVersion: over.version ?? 1,
+    configVersion: 1,
+    billingAlert: null,
+    locked: false,
+    support: null,
+  };
+}
+
+export interface Deferred<T> {
+  promise: Promise<T>;
+  resolve(value: T): void;
+  reject(error: unknown): void;
+}
+export function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+/** An API error as oRPC delivers it: a `code`, a message and `data`. */
+export class FakeApiError extends Error {
+  constructor(
+    readonly code: string,
+    readonly data?: unknown,
+  ) {
+    super(code);
+  }
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: a fake is loosely typed
+export type Fn = ReturnType<typeof vi.fn<(...args: any[]) => any>>;
+export interface FakeApi {
+  api: RuntimeApi;
+  me: Fn;
+  list: Fn;
+  get: Fn;
+  totals: Fn;
+  labels: Fn;
+  create: Fn;
+  update: Fn;
+  remove: Fn;
+}
+
+export function fakeApi(rows: RecordRow[] = [row('a', { title: 'A' }), row('b', { title: 'B' })]) {
+  const me = vi.fn(async () => meOf());
+  // biome-ignore lint/suspicious/noExplicitAny: a fake is loosely typed
+  const list = vi.fn<(input?: any) => Promise<{ rows: RecordRow[]; nextCursor: string | null }>>(
+    async () => ({ rows, nextCursor: null }),
+  );
+  const get = vi.fn(async (input: { id: string }) => rows.find((r) => r.id === input.id) ?? null);
+  const totals = vi.fn(async () => ({
+    groups: [{ key: null, values: [rows.length] }],
+    truncated: false,
+  }));
+  const labels = vi.fn(async () => ({}));
+  const create = vi.fn(
+    async (input: { id: string; typeId: string; values: RecordRow['values'] }) => ({
+      ...row(input.id, input.values),
+      typeId: input.typeId,
+    }),
+  );
+  const update = vi.fn(async (input: { id: string }) => row(input.id, {}, 2));
+  const remove = vi.fn(async (input: { id: string }) => ({ id: input.id }));
+  const api = {
+    me: { get: me },
+    records: { list, get, totals, labels, create, update, remove },
+  } as unknown as RuntimeApi;
+  return { api, me, list, get, totals, labels, create, update, remove } satisfies FakeApi;
+}
+
+export const flush = () => tick(1);
+export const tick = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+export interface Mounted {
+  client: QueryClient;
+  unmount(): Promise<void>;
+}
+
+/** Mounts `node` inside the provider; fake timers must be on. */
+export async function mountRuntime(api: RuntimeApi, node: ReactNode): Promise<Mounted> {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const client = createRuntimeQueryClient();
+  await act(async () => {
+    root.render(
+      <RuntimeDataProvider api={api} queryClient={client} fallback={<p>loading me</p>}>
+        {node}
+      </RuntimeDataProvider>,
+    );
+  });
+  await flush();
+  return {
+    client,
+    unmount: async () => {
+      await act(async () => root.unmount());
+      host.remove();
+    },
+  };
+}
+
+/** What the probe component last saw. */
+export const seen: {
+  records?: ReturnType<typeof useRecords>;
+  record?: ReturnType<typeof useRecord>;
+  totals?: ReturnType<typeof useTotals>;
+  labels?: ReturnType<typeof useLabels>;
+  action?: ReturnType<typeof useAction>;
+  runtime?: BlockRuntime;
+} = {};
+
+export function Probe({
+  recordId = null,
+  sort,
+}: {
+  recordId?: string | null;
+  sort?: { field: string; dir: 'asc' | 'desc' }[];
+}) {
+  seen.records = useRecords({ typeId: 'task', ...(sort ? { sort } : {}) });
+  seen.record = useRecord('task', recordId);
+  seen.action = useAction();
+  return (
+    <ul>
+      {seen.records.rows.map((r) => (
+        <li key={r.id}>{String(r.values.title ?? '')}</li>
+      ))}
+    </ul>
+  );
+}
+
+export function TotalsProbe() {
+  seen.totals = useTotals({ typeId: 'task', measures: [{ fn: 'count' }] });
+  seen.labels = useLabels('task', ['a']);
+  return null;
+}
+
+/** The action runner the probe saw; fails the test when there is none. */
+export function actions(): ReturnType<typeof useAction> {
+  if (!seen.action) throw new Error('the probe has not rendered');
+  return seen.action;
+}
+
+export const titles = () => [...document.querySelectorAll('li')].map((li) => li.textContent);
