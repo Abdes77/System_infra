@@ -44,6 +44,24 @@ const text = (en) => ({ en });
 const choice = (...ids) =>
   ids.map((id) => ({ id, label: text(id[0].toUpperCase() + id.slice(1)) }));
 
+const REF = /^\$id:([a-z][a-z0-9_]{0,39})$/;
+
+/**
+ * The body with every string `$id:<key>` replaced by the id of the object with that key: page
+ * files are written before the ids exist (they are made with `newId()` on the first seed).
+ */
+export function resolveRefs(value, idOfKey) {
+  if (typeof value === 'string') {
+    const m = REF.exec(value);
+    return m ? idOfKey(m[1]) : value;
+  }
+  if (Array.isArray(value)) return value.map((v) => resolveRefs(v, idOfKey));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolveRefs(v, idOfKey)]));
+  }
+  return value;
+}
+
 /** The fields of `item`: key, field type and what else the body needs. */
 export const ITEM_FIELDS = [
   { key: 'x_title', type: 'text', name: 'Title', required: true },
@@ -69,7 +87,12 @@ export const ITEM_FIELDS = [
  */
 export function galleryOps({ existing, template, pages }) {
   const byKey = new Map(existing.filter((o) => o.body).map((o) => [o.key, o]));
-  const idOf = (key) => byKey.get(key)?.id ?? newId();
+  // One id per key for the whole run, so a page file can name an object by `$id:<key>`.
+  const ids = new Map();
+  const idOf = (key) => {
+    if (!ids.has(key)) ids.set(key, byKey.get(key)?.id ?? newId());
+    return ids.get(key);
+  };
   const wanted = [];
   const want = (key, kind, body, id = idOf(key)) => {
     wanted.push({ id, key, kind, body });
@@ -120,10 +143,27 @@ export function galleryOps({ existing, template, pages }) {
     overrides.push({ id: admin.id, body: { ...admin.body, rules } });
   }
 
+  // The keys a page file may name with `$id:<key>`: the gallery's own objects and the template's.
+  const known = new Set([
+    'x_item',
+    'x_member',
+    ...ITEM_FIELDS.map((f) => f.key),
+    ...pages.map((p) => p.key),
+  ]);
+  const refOf = (key, file) => {
+    if (known.has(key)) return idOf(key);
+    const fromTemplate = template.get(key)?.id;
+    if (fromTemplate) return fromTemplate;
+    throw new Error(`gallery page ${file}: "$id:${key}" names no object of the gallery`);
+  };
   const pageIds = [];
   const adminPages = [];
   for (const p of pages) {
-    const id = want(p.key, 'page', p.body);
+    const id = want(
+      p.key,
+      'page',
+      resolveRefs(p.body, (key) => refOf(key, `${p.name}.json`)),
+    );
     pageIds.push({ ...p, id });
     if (p.name.startsWith('admin-')) adminPages.push({ ...p, id });
   }

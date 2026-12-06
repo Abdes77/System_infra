@@ -1,0 +1,189 @@
+// The list block's definition: registered as a standard block, settings with defaults and labels
+// for the generated form, the data it declares, and the helpers that build its queries.
+import { parseExpr } from '@erp/records/expr';
+import { describe, expect, it } from 'vitest';
+import {
+  createRegistry,
+  defineBlock,
+  migrateNode,
+  registerStandardBlocks,
+  settingsJsonSchema,
+} from '../../src';
+import { listBlock } from '../../src/blocks/list/definition.ts';
+import { andExpr, bindScope, fieldOf, nextSort, totalsQuery } from '../../src/blocks/list/query.ts';
+import { itemType, PRICE, QTY, STATUS, TITLE, TYPE } from './helpers.tsx';
+
+const minimal = { typeId: TYPE, columns: [{ field: TITLE }] };
+const scope = { user: { id: null }, now: '2030-01-01T00:00:00.000Z' };
+const pageItem = {
+  v: 1 as const,
+  root: {
+    op: 'or' as const,
+    args: [
+      { op: 'empty' as const, arg: { var: 'page.item' as const } },
+      { op: 'eq' as const, left: { field: 'id' }, right: { var: 'page.item' as const } },
+    ],
+  },
+};
+
+describe('list block definition', () => {
+  it('is a standard block of the feature core with the events rowClick and create', () => {
+    const registry = createRegistry();
+    registerStandardBlocks(registry);
+    expect(registry.get('list')).toBe(listBlock);
+    expect(defineBlock(listBlock)).toBe(listBlock);
+    expect(listBlock.feature).toBe('core');
+    expect(listBlock.events).toEqual(['rowClick', 'create']);
+  });
+
+  it('fills defaults and refuses settings it cannot show', () => {
+    expect(listBlock.settings.parse(minimal)).toEqual({
+      ...minimal,
+      sort: [],
+      pageSize: 25,
+      userFilter: true,
+    });
+    const refused = [
+      { ...minimal, typeId: 'x_item' },
+      { ...minimal, columns: [] },
+      { ...minimal, columns: [{ field: TITLE }, { field: TITLE }] },
+      { ...minimal, columns: [{ field: QTY, total: 'max' }] },
+      { ...minimal, pageSize: 201 },
+      { ...minimal, sort: [{ field: QTY, dir: 'up' }] },
+      { ...minimal, filter: { v: 1, root: { op: 'eq', left: { field: QTY } } } },
+      { ...minimal, filter: 'quantity > 2' },
+    ];
+    for (const s of refused) expect(listBlock.settings.safeParse(s).success).toBe(false);
+    expect(listBlock.settings.safeParse({ ...minimal, filter: pageItem }).success).toBe(true);
+  });
+
+  it('labels every setting for the generated form', () => {
+    const schema = settingsJsonSchema(listBlock) as {
+      properties: Record<string, Record<string, unknown>>;
+    };
+    for (const [key, prop] of Object.entries(schema.properties)) {
+      expect(prop['x-label'], key).toBe(`records:list.settings.${key}`);
+      expect(typeof prop.title, key).toBe('string');
+    }
+    expect(schema.properties.typeId?.['x-widget']).toBe('recordType');
+    expect(schema.properties.filter?.['x-widget']).toBe('expression');
+  });
+
+  it('migrates a stored version 1 node by validating it', () => {
+    const node = { id: TITLE, type: 'list', v: 1, settings: minimal };
+    expect(migrateNode(listBlock, node).settings.pageSize).toBe(25);
+  });
+
+  it('declares the page it reads and the totals, with the page state bound', () => {
+    const settings = listBlock.settings.parse({
+      typeId: TYPE,
+      columns: [{ field: TITLE, total: 'count' }, { field: QTY, total: 'sum' }, { field: STATUS }],
+      filter: pageItem,
+      sort: [{ field: QTY, dir: 'desc' }],
+      pageSize: 10,
+    });
+    const id = '0190a2c4-0000-7000-8000-000000000007';
+    const needs = listBlock.data?.(settings, { ...scope, page: { item: id } }) ?? [];
+    const bound = {
+      v: 1,
+      root: {
+        op: 'or',
+        args: [
+          { op: 'empty', arg: { value: id } },
+          { op: 'eq', left: { field: 'id' }, right: { value: id } },
+        ],
+      },
+    };
+    expect(needs).toEqual([
+      {
+        source: 'records',
+        kind: 'list',
+        typeId: TYPE,
+        filter: bound,
+        sort: [{ field: QTY, dir: 'desc' }],
+        limit: 10,
+      },
+      {
+        source: 'records',
+        kind: 'totals',
+        typeId: TYPE,
+        filter: bound,
+        measures: [{ fn: 'count' }, { fn: 'sum', field: QTY }],
+      },
+    ]);
+    const plain = listBlock.data?.(listBlock.settings.parse(minimal), scope) ?? [];
+    expect(plain).toEqual([{ source: 'records', kind: 'list', typeId: TYPE, sort: [], limit: 25 }]);
+  });
+});
+
+describe('list block queries', () => {
+  it('binds page and variable values and leaves missing ones as variables', () => {
+    expect(bindScope(pageItem, scope)).toEqual(pageItem);
+    const bound = bindScope(pageItem, { ...scope, page: { item: 'abc' } });
+    expect(bound?.root).toEqual({
+      op: 'or',
+      args: [
+        { op: 'empty', arg: { value: 'abc' } },
+        { op: 'eq', left: { field: 'id' }, right: { value: 'abc' } },
+      ],
+    });
+    const withVars = parseExpr({
+      v: 1,
+      root: { op: 'in', left: { field: QTY }, right: [{ var: 'vars.n' }, { value: 3 }] },
+    });
+    expect(bindScope(withVars, { ...scope, vars: { n: 2 } })?.root).toEqual({
+      op: 'in',
+      left: { field: QTY },
+      right: [{ value: 2 }, { value: 3 }],
+    });
+    expect(bindScope(undefined, scope)).toBeUndefined();
+  });
+
+  it('joins the block filter and the user filter with one flat and', () => {
+    const a = {
+      v: 1 as const,
+      root: { op: 'gt' as const, left: { field: QTY }, right: { value: 1 } },
+    };
+    const b = {
+      v: 1 as const,
+      root: { op: 'lt' as const, left: { field: QTY }, right: { value: 9 } },
+    };
+    expect(andExpr(a, undefined)).toBe(a);
+    expect(andExpr(undefined, b)).toBe(b);
+    const both = andExpr(andExpr(a, b), a);
+    expect(both).toEqual({ v: 1, root: { op: 'and', args: [a.root, b.root, a.root] } });
+    expect(() => parseExpr(both)).not.toThrow();
+  });
+
+  it('sorts ascending first and then flips the direction', () => {
+    expect(nextSort([], QTY)).toEqual({ field: QTY, dir: 'asc' });
+    expect(nextSort([{ field: QTY, dir: 'asc' }], QTY)).toEqual({ field: QTY, dir: 'desc' });
+    expect(nextSort([{ field: QTY, dir: 'desc' }], QTY)).toEqual({ field: QTY, dir: 'asc' });
+    expect(nextSort([{ field: QTY, dir: 'desc' }], TITLE)).toEqual({ field: TITLE, dir: 'asc' });
+  });
+
+  it('totals only what the store can total and skips hidden fields', () => {
+    const type = itemType();
+    const cols = [
+      { field: TITLE, total: 'sum' as const },
+      { field: QTY, total: 'avg' as const },
+      { field: PRICE, total: 'sum' as const },
+      { field: STATUS, total: 'count' as const },
+      { field: TITLE },
+    ].map((column) => ({ column, field: fieldOf(type, column.field) }));
+    const totals = totalsQuery(TYPE, undefined, cols);
+    expect(totals?.query.measures).toEqual([
+      { fn: 'avg', field: QTY },
+      { fn: 'sum', field: PRICE },
+      { fn: 'count' },
+    ]);
+    expect([...(totals?.index ?? [])]).toEqual([
+      [QTY, 0],
+      [PRICE, 1],
+      [STATUS, 2],
+    ]);
+    expect(totalsQuery(TYPE, undefined, [{ column: { field: TITLE } }])).toBeUndefined();
+    expect(fieldOf(type, '0190a2c4-0000-7000-8000-000000000015')).toBeUndefined();
+    expect(fieldOf(type, 'createdAt')?.field.type).toBe('dateTime');
+  });
+});

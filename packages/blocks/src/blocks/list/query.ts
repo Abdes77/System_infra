@@ -1,0 +1,142 @@
+// Pure helpers of the list block: what it asks the record store for, computed from its settings,
+// the page scope and what the user chose (sort, filter). No React here.
+import type { ResolvedField, ResolvedRecordType } from '@erp/config';
+import type { Expr, ExprNode, Operand, Scope, ScopeValue } from '@erp/records/expr';
+import { FIELD_TYPES, SYSTEM_FIELDS } from '@erp/records/model';
+import type { DataNeed, RecordMeasure, RecordSort, TotalsQuery } from '../../contract.ts';
+import type { WidgetField } from '../../fields/index.ts';
+import type { ListColumn, ListSettings } from './settings.ts';
+
+type SystemName = keyof typeof SYSTEM_FIELDS;
+const isSystem = (ref: string): ref is SystemName => Object.hasOwn(SYSTEM_FIELDS, ref);
+
+/** A field the list can show: a custom field of the type, or a system field. */
+export interface ListField {
+  ref: string;
+  field: WidgetField;
+  /** Undefined for a system field: its label comes from the catalog. */
+  name?: Readonly<Record<string, string>>;
+  system: boolean;
+}
+
+/** The field a column names, or `undefined` when the type has no such field (or hides it). */
+export function fieldOf(type: ResolvedRecordType, ref: string): ListField | undefined {
+  if (isSystem(ref)) {
+    return { ref, system: true, field: { id: ref, key: ref, type: SYSTEM_FIELDS[ref].type } };
+  }
+  const f: ResolvedField | undefined = type.fields.find((x) => x.id === ref);
+  if (!f) return undefined;
+  return { ref, system: false, name: f.name, field: f };
+}
+
+/** The fields the user may filter on: every field of the type the user sees. */
+export function filterableFields(type: ResolvedRecordType): ListField[] {
+  return type.fields.map((f) => ({ ref: f.id, system: false, name: f.name, field: f }));
+}
+
+export function isSortable(field: ListField): boolean {
+  return field.ref === 'id' || FIELD_TYPES[field.field.type].sortable;
+}
+
+/**
+ * The expression with every `page.<name>` and `vars.<name>` variable that has a value in the
+ * scope replaced by that value: the record store only knows the user and the time, so the page
+ * state is bound in the browser. A variable without a value stays a variable and reads as null
+ * on the server too.
+ */
+export function bindScope(expr: Expr | undefined, scope: Scope): Expr | undefined {
+  if (!expr) return undefined;
+  const scopeValue = (name: string): ScopeValue | undefined => {
+    if (name.startsWith('page.')) return scope.page?.[name.slice(5)];
+    if (name.startsWith('vars.')) return scope.vars?.[name.slice(5)];
+    return undefined;
+  };
+  const operand = (o: Operand): Operand => {
+    if ('var' in o) {
+      const v = scopeValue(o.var);
+      if (v !== undefined && v !== null) return { value: v };
+    }
+    return o;
+  };
+  const node = (n: ExprNode): ExprNode => {
+    switch (n.op) {
+      case 'and':
+      case 'or':
+        return { op: n.op, args: n.args.map(node) };
+      case 'not':
+        return { op: 'not', arg: node(n.arg) };
+      case 'empty':
+        return { op: 'empty', arg: operand(n.arg) };
+      case 'in':
+      case 'hasAny':
+      case 'hasAll':
+        return { op: n.op, left: operand(n.left), right: n.right.map(operand) };
+      default:
+        return { op: n.op, left: operand(n.left), right: operand(n.right) };
+    }
+  };
+  return { v: expr.v, root: node(expr.root) };
+}
+
+/** Both conditions: the block's own filter and the user's. `and` lists are joined flat. */
+export function andExpr(a: Expr | undefined, b: Expr | undefined): Expr | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  const args = (e: Expr): ExprNode[] => (e.root.op === 'and' ? e.root.args : [e.root]);
+  return { v: 1, root: { op: 'and', args: [...args(a), ...args(b)] } };
+}
+
+/** The measure of a column's total, or `undefined` when the column has none it can compute. */
+export function measureOf(column: ListColumn, field?: ListField): RecordMeasure | undefined {
+  if (!column.total) return undefined;
+  if (column.total === 'count') return { fn: 'count' };
+  if (field && !FIELD_TYPES[field.field.type].totalable) return undefined;
+  return { fn: column.total, field: column.field };
+}
+
+/** The totals query of the columns with a total; `undefined` when no column has one. */
+export function totalsQuery(
+  typeId: string,
+  filter: Expr | undefined,
+  columns: readonly { column: ListColumn; field?: ListField }[],
+): { query: TotalsQuery; index: Map<string, number> } | undefined {
+  const measures: RecordMeasure[] = [];
+  const index = new Map<string, number>();
+  for (const { column, field } of columns) {
+    const m = measureOf(column, field);
+    if (!m) continue;
+    index.set(column.field, measures.length);
+    measures.push(m);
+  }
+  if (measures.length === 0) return undefined;
+  return { query: { typeId, ...(filter ? { filter } : {}), measures }, index };
+}
+
+/** What the list reads before the user changes anything (`BlockDefinition.data`). */
+export function listNeeds(settings: ListSettings, scope: Scope): DataNeed[] {
+  const filter = bindScope(settings.filter, scope);
+  const needs: DataNeed[] = [
+    {
+      source: 'records',
+      kind: 'list',
+      typeId: settings.typeId,
+      ...(filter ? { filter } : {}),
+      sort: settings.sort,
+      limit: settings.pageSize,
+    },
+  ];
+  const totals = totalsQuery(
+    settings.typeId,
+    filter,
+    settings.columns.map((column) => ({ column })),
+  );
+  if (totals) needs.push({ source: 'records', kind: 'totals', ...totals.query });
+  return needs;
+}
+
+/** The sort after a click on a column header: ascending first, then the other direction. */
+export function nextSort(current: readonly RecordSort[], field: string): RecordSort {
+  const first = current[0];
+  if (first?.field === field) return { field, dir: first.dir === 'asc' ? 'desc' : 'asc' };
+  return { field, dir: 'asc' };
+}

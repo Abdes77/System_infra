@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { call, signIn } from './helpers';
 import { signInOnPage } from './ui';
@@ -7,6 +9,10 @@ const GLOBEX = 'globex.localhost:3000';
 const GALLERY = 'gallery.localhost:3000';
 
 const sidebar = (page: Page) => page.locator('[data-slot="sidebar"]').first();
+/** The gallery pages outside the admin group: one per page file not named `admin-*`. */
+const memberPages = readdirSync(join(import.meta.dirname, 'fixtures', 'gallery')).filter(
+  (f) => f.endsWith('.json') && !f.startsWith('admin-'),
+).length;
 
 test('a visitor without a session is sent to the sign-in page', async ({ page }) => {
   await page.goto(`http://${ACME}/`);
@@ -86,7 +92,7 @@ test('the navigation follows the roles', async ({ browser }) => {
   await member.goto(`http://${GALLERY}/`);
   await expect(sidebar(member).getByRole('link', { name: 'Home' })).toBeVisible();
   await expect(sidebar(member).getByText('Admin area')).toHaveCount(0);
-  await expect(sidebar(member).getByRole('link')).toHaveCount(1);
+  await expect(sidebar(member).getByRole('link')).toHaveCount(memberPages);
 
   await member.goto(`http://${GALLERY}/p/${notes.id}`);
   await expect(member.getByRole('heading', { name: 'Page not found' })).toBeVisible();

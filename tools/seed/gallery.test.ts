@@ -2,7 +2,7 @@
 // item per page file, and the files named `admin-*` in the group "Admin area".
 import { describe, expect, it } from 'vitest';
 import { FIELD_TYPE_KEYS } from '../../packages/records/src/contract.ts';
-import { ADMIN_GROUP, galleryOps, readPageFiles } from './gallery.mjs';
+import { ADMIN_GROUP, galleryOps, readPageFiles, resolveRefs } from './gallery.mjs';
 import { valueFor } from './index.mjs';
 
 const admin = {
@@ -47,6 +47,34 @@ describe('seed gallery', () => {
     };
     existing.push({ id: override.id, kind: 'role', key: 'admin', rev: 1, body: override.body });
     expect(run(existing).ops).toEqual([]);
+  });
+});
+
+describe('seed gallery references', () => {
+  it('replaces $id:<key> in page files by the id of the object with that key', () => {
+    const { ops, typeId } = run();
+    const added = ops
+      .filter((o: { op: string }) => o.op === 'add')
+      .map((o: { object: { id: string; key: string; body: Record<string, unknown> } }) => o.object);
+    const list = added.find((o: { key: string }) => o.key === 'x_list');
+    if (!list) throw new Error('no page x_list');
+    const root = list.body.root as {
+      settings: { typeId: string };
+      on: { rowClick: { pageId: string } };
+    };
+    expect(root.settings.typeId).toBe(typeId);
+    expect(root.on.rowClick.pageId).toBe(list.id);
+    expect(JSON.stringify(list.body)).not.toContain('$id:');
+  });
+
+  it('refuses a key that names no object', () => {
+    const page = { name: 'broken', key: 'x_broken', body: { title: { en: 'B' }, x: '$id:x_nope' } };
+    expect(() =>
+      galleryOps({ existing: [], template: new Map([['admin', admin]]), pages: [page] }),
+    ).toThrow(/x_nope/);
+    expect(resolveRefs({ a: ['$id:k', 'plain', 1] }, () => 'ID')).toEqual({
+      a: ['ID', 'plain', 1],
+    });
   });
 });
 

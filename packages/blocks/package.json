@@ -13,7 +13,10 @@
     "@erp/config": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/records": "workspace:*",
+    "@erp/ui": "workspace:*",
+    "@tanstack/react-table": "catalog:",
     "react": "catalog:",
+    "react-querybuilder": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

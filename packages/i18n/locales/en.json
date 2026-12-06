@@ -57,6 +57,64 @@
       "too_long": "This value is too long.",
       "out_of_range": "This value is out of range.",
       "unknown_option": "Choose one of the listed options."
+    },
+    "list": {
+      "loadMore": "Load more",
+      "loading": "Loading…",
+      "noMatches": "No records match.",
+      "loadFailed": "The records could not be loaded.",
+      "unavailable": "This list is not available.",
+      "filter": "Filter",
+      "clearFilter": "Clear filter",
+      "total": "Total",
+      "sortBy": "Sort by {{name}}",
+      "settings": {
+        "typeId": "Record type",
+        "columns": "Columns",
+        "field": "Field",
+        "total": "Total",
+        "filter": "Filter",
+        "sort": "Sort",
+        "dir": "Direction",
+        "pageSize": "Rows per page",
+        "userFilter": "Users may filter"
+      },
+      "system": {
+        "id": "Id",
+        "ownerId": "Owner",
+        "createdAt": "Created",
+        "createdBy": "Created by",
+        "updatedAt": "Updated",
+        "updatedBy": "Updated by",
+        "version": "Version"
+      },
+      "editor": {
+        "addRule": "Add condition",
+        "addGroup": "Add group",
+        "removeRule": "Remove condition",
+        "removeGroup": "Remove group",
+        "fields": "Field",
+        "operators": "Operator",
+        "value": "Value",
+        "combinators": "Combine with",
+        "and": "and",
+        "or": "or",
+        "not": "Not"
+      },
+      "op": {
+        "eq": "is",
+        "ne": "is not",
+        "lt": "less than",
+        "lte": "at most",
+        "gt": "greater than",
+        "gte": "at least",
+        "contains": "contains",
+        "startsWith": "starts with",
+        "hasAny": "has any of",
+        "hasAll": "has all of",
+        "empty": "is empty",
+        "notEmpty": "is not empty"
+      }
     }
   },
   "builder": {

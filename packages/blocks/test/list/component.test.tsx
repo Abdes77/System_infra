@@ -1,0 +1,212 @@
+// The list block on a page: columns, server-side sort, the user's filter, load more, the totals
+// row, and the events rowClick and create. The runtime is a fake that records every query.
+import type { BlockNode } from '@erp/config';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  BlockBoundary,
+  type BlockRegistry,
+  BlockRuntimeContext,
+  createRegistry,
+  type EventPayload,
+  registerStandardBlocks,
+} from '../../src';
+import { listBlock } from '../../src/blocks/list/definition.ts';
+import { FILTER_DELAY_MS } from '../../src/blocks/list/FilterEditor.tsx';
+import { type Mounted, mount } from '../contract/helpers.tsx';
+import {
+  click,
+  itemType,
+  type ListRuntime,
+  listRuntime,
+  PRICE,
+  QTY,
+  row,
+  SECRET,
+  STATUS,
+  setValue,
+  TITLE,
+  TYPE,
+  wait,
+} from './helpers.tsx';
+
+const NODE_ID = '0190a2c4-0000-7000-8000-0000000000b1';
+const node = (settings: Record<string, unknown>): BlockNode =>
+  ({ id: NODE_ID, type: 'list', v: 1, settings }) as BlockNode;
+const settings = {
+  typeId: TYPE,
+  columns: [
+    { field: TITLE, total: 'count' },
+    { field: QTY, total: 'sum' },
+    { field: PRICE, total: 'sum' },
+    { field: STATUS },
+    { field: SECRET },
+  ],
+  sort: [{ field: QTY, dir: 'asc' }],
+  pageSize: 10,
+};
+
+let view: Mounted;
+let registry: BlockRegistry;
+let rt: ListRuntime;
+let emit: ReturnType<typeof vi.fn<(event: string, payload?: EventPayload) => void>>;
+
+beforeAll(async () => {
+  await listBlock.component();
+});
+beforeEach(() => {
+  view = mount();
+  registry = createRegistry();
+  registerStandardBlocks(registry);
+  rt = listRuntime();
+  emit = vi.fn();
+});
+afterEach(() => {
+  view.unmount();
+  vi.restoreAllMocks();
+});
+
+async function show(s: Record<string, unknown> = settings, runtime = rt) {
+  await view.render(
+    <BlockRuntimeContext.Provider value={runtime.runtime}>
+      <BlockBoundary registry={registry} node={node(s)} emit={emit} />
+    </BlockRuntimeContext.Provider>,
+  );
+  // The component is a lazy chunk: wait until it has rendered.
+  for (let i = 0; i < 100 && !q('[data-slot="list-block"]'); i++) await wait(10);
+}
+const q = (sel: string) => view.host.querySelector(sel);
+const all = (sel: string) => [...view.host.querySelectorAll(sel)];
+const texts = (sel: string) => all(sel).map((e) => e.textContent?.trim());
+const button = (name: string) =>
+  all('button').find((b) => b.textContent?.trim() === name) as HTMLButtonElement | undefined;
+const lastRecords = () => rt.records.at(-1);
+
+describe('list block', () => {
+  it('shows the visible columns with their labels and a row per record', async () => {
+    await show();
+    expect(texts('thead th')).toEqual(['Title', 'Quantity↑', 'Price', 'Status']);
+    expect(all('tbody tr')).toHaveLength(3);
+    expect(texts(`tbody tr td[data-column="${TITLE}"]`)).toEqual(['Item 1', 'Item 2', 'Item 3']);
+    expect(texts(`tbody tr td[data-column="${STATUS}"]`)).toEqual(['Open', 'Closed', 'Open']);
+    expect(lastRecords()).toEqual({
+      typeId: TYPE,
+      sort: [{ field: QTY, dir: 'asc' }],
+      limit: 10,
+    });
+    expect(q(`th[data-column="${QTY}"]`)?.getAttribute('aria-sort')).toBe('ascending');
+  });
+
+  it('sorts on the server by a click on a column header', async () => {
+    await show();
+    await click(q(`th[data-column="${QTY}"] button`));
+    expect(lastRecords()?.sort).toEqual([{ field: QTY, dir: 'desc' }]);
+    expect(q(`th[data-column="${QTY}"]`)?.getAttribute('aria-sort')).toBe('descending');
+    await click(q(`th[data-column="${TITLE}"] button`));
+    expect(lastRecords()?.sort).toEqual([{ field: TITLE, dir: 'asc' }]);
+    expect(q(`th[data-column="${QTY}"]`)?.getAttribute('aria-sort')).toBeNull();
+  });
+
+  it('loads the next page with load more and hides it on the last page', async () => {
+    await show();
+    await click(button('Load more'));
+    expect(rt.loadMore).toHaveBeenCalledTimes(1);
+    rt.state.hasMore = false;
+    rt.state.rows = [1, 2, 3, 4, 5].map(row);
+    await show({ ...settings, pageSize: 11 });
+    expect(button('Load more')).toBeUndefined();
+    expect(all('tbody tr')).toHaveLength(5);
+  });
+
+  it('closes the table with the totals computed on the server', async () => {
+    await show();
+    expect(rt.totals.at(-1)).toEqual({
+      typeId: TYPE,
+      measures: [{ fn: 'count' }, { fn: 'sum', field: QTY }, { fn: 'sum', field: PRICE }],
+    });
+    const cell = (f: string) => q(`tfoot td[data-column="${f}"]`)?.textContent;
+    expect(cell(TITLE)).toBe('30');
+    expect(cell(QTY)).toBe('465');
+    expect(cell(PRICE)).toBe('€46,500.00');
+    expect(cell(STATUS)).toBe('Total');
+  });
+
+  it('has no totals row when no column has a total', async () => {
+    await show({ ...settings, columns: [{ field: TITLE }, { field: QTY }] });
+    expect(q('tfoot')).toBeNull();
+    expect(rt.totals).toHaveLength(0);
+  });
+
+  it('emits rowClick with the id, version and values of the row, by click and by Enter', async () => {
+    await show();
+    await click(all('tbody tr')[1]);
+    expect(emit).toHaveBeenCalledWith('rowClick', {
+      id: row(2).id,
+      version: 3,
+      [TITLE]: 'Item 2',
+      [QTY]: 2,
+      [STATUS]: 'closed',
+    });
+    emit.mockClear();
+    const first = all('tbody tr')[0] as HTMLElement;
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(emit).toHaveBeenCalledWith('rowClick', expect.objectContaining({ id: row(1).id }));
+  });
+
+  it('emits create from the toolbar when the user may create records of the type', async () => {
+    await show();
+    await click(button('New record'));
+    expect(emit).toHaveBeenCalledWith('create');
+    view.unmount();
+    view = mount();
+    rt = listRuntime({ type: itemType(false) });
+    await show(settings, rt);
+    expect(button('New record')).toBeUndefined();
+  });
+
+  it('filters on the server with the expression the filter editor builds', async () => {
+    const pageItem = {
+      v: 1,
+      root: { op: 'empty', arg: { var: 'page.item' } },
+    };
+    await show({ ...settings, filter: pageItem });
+    expect(lastRecords()?.filter).toEqual(pageItem);
+    await click(button('Filter'));
+    await click(button('Add condition'));
+    await setValue(q('.rule-fields'), QTY);
+    await setValue(q('.rule-operators'), 'gt');
+    await setValue(q('.rule-value'), '25');
+    await wait(FILTER_DELAY_MS + 50);
+    const expected = {
+      v: 1,
+      root: {
+        op: 'and',
+        args: [pageItem.root, { op: 'gt', left: { field: QTY }, right: { value: 25 } }],
+      },
+    };
+    expect(lastRecords()?.filter).toEqual(expected);
+    expect(rt.totals.at(-1)?.filter).toEqual(expected);
+    // Only the fields the user sees are offered.
+    const offered = all('.rule-fields option').map((o) => (o as HTMLOptionElement).value);
+    expect(offered).toEqual([TITLE, QTY, PRICE, STATUS]);
+    await click(button('Clear filter'));
+    await wait(FILTER_DELAY_MS + 50);
+    expect(lastRecords()?.filter).toEqual(pageItem);
+  });
+
+  it('hides the filter editor when users may not filter', async () => {
+    await show({ ...settings, userFilter: false });
+    expect(button('Filter')).toBeUndefined();
+  });
+
+  it('says so when there is nothing, when loading fails and when the type is not visible', async () => {
+    rt.state.rows = [];
+    rt.state.hasMore = false;
+    await show();
+    expect(q('[data-slot="list-empty"]')?.textContent).toBe('No records match.');
+    rt.state.status = 'error';
+    await show({ ...settings, pageSize: 12 });
+    expect(q('[role="alert"]')?.textContent).toBe('The records could not be loaded.');
+    await show({ ...settings, typeId: '0190a2c4-0000-7000-8000-0000000000c1' });
+    expect(q('[data-slot="list-block"]')?.textContent).toBe('This list is not available.');
+  });
+});

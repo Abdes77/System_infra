@@ -1,0 +1,317 @@
+// The list block in the page: a TanStack Table over `useRecords`, sorted by a click on a column
+// header, filtered with the filter editor, paged with "load more" (the keyset cursor lives in the
+// runtime) and closed by a totals row from `useTotals`. Everything is computed on the server.
+import type { ResolvedRecordType } from '@erp/config';
+import { text as pickText, useTranslation } from '@erp/i18n';
+import type { Expr, ScopeValue } from '@erp/records/expr';
+import type { RecordRow, FieldValue as StoredValue } from '@erp/records/model';
+import {
+  Button,
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@erp/ui';
+import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
+import { type KeyboardEvent, useMemo, useState } from 'react';
+import type { BlockProps, RecordSort } from '../../contract.ts';
+import { formatMoney, formatNumber } from '../../fields/format.ts';
+import { FieldValue } from '../../fields/index.ts';
+import { type MeasureMoney, usePageScope, useRecords, useTotals } from '../../hooks.ts';
+import { FilterEditor } from './FilterEditor.tsx';
+import {
+  andExpr,
+  bindScope,
+  fieldOf,
+  filterableFields,
+  isSortable,
+  type ListField,
+  nextSort,
+  totalsQuery,
+} from './query.ts';
+import type { ListColumn, ListSettings } from './settings.ts';
+
+const features = tableFeatures({});
+const helper = createColumnHelper<typeof features, RecordRow>();
+
+interface Shown {
+  column: ListColumn;
+  field: ListField;
+}
+
+/** The payload of `rowClick`: the row's id and version and its plain values by field id. */
+function payloadOf(row: RecordRow): Record<string, ScopeValue> {
+  const out: Record<string, ScopeValue> = { id: row.id, version: row.version };
+  for (const [key, value] of Object.entries(row.values)) {
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+/** A system value of the row, or the stored value of a custom field. */
+function cellValue(row: RecordRow, field: ListField): StoredValue | undefined {
+  if (!field.system) return row.values[field.ref];
+  const v = (row as unknown as Record<string, unknown>)[field.ref];
+  return typeof v === 'string' || typeof v === 'number' ? v : undefined;
+}
+
+export default function ListBlock(props: BlockProps<ListSettings>) {
+  const { t } = useTranslation('records');
+  const { recordTypes } = usePageScope();
+  const type = recordTypes.find((x) => x.id === props.settings.typeId);
+  if (!type) {
+    return (
+      <section data-slot="list-block" data-block-id={props.id} className="text-muted-foreground">
+        {t('list.unavailable')}
+      </section>
+    );
+  }
+  return <ListView {...props} type={type} />;
+}
+
+function ListView({
+  id,
+  settings,
+  emit,
+  type,
+}: BlockProps<ListSettings> & { type: ResolvedRecordType }) {
+  const { t, i18n } = useTranslation('records');
+  const lang = i18n.language;
+  const { scope } = usePageScope();
+  const [userSort, setUserSort] = useState<RecordSort | null>(null);
+  const [userFilter, setUserFilter] = useState<Expr | undefined>(undefined);
+  const [filterOpen, setFilterOpen] = useState(false);
+
+  const shown: Shown[] = useMemo(
+    () =>
+      settings.columns.flatMap((column) => {
+        const field = fieldOf(type, column.field);
+        return field ? [{ column, field }] : [];
+      }),
+    [settings.columns, type],
+  );
+  const sort: RecordSort[] = useMemo(
+    () =>
+      userSort ? [userSort] : settings.sort.filter((s) => fieldOf(type, s.field) !== undefined),
+    [userSort, settings.sort, type],
+  );
+  const filter = andExpr(bindScope(settings.filter, scope), userFilter);
+  const records = useRecords({
+    typeId: type.id,
+    ...(filter ? { filter } : {}),
+    sort,
+    limit: settings.pageSize,
+  });
+  const totals = totalsQuery(type.id, filter, shown);
+
+  const columns = useMemo(
+    () =>
+      shown.map(({ field }) =>
+        helper.display({
+          id: field.ref,
+          header: () => {
+            const label = field.system
+              ? t(`list.system.${field.ref}`)
+              : pickText(field.name ?? {}, lang) || field.ref;
+            if (!isSortable(field)) return <span>{label}</span>;
+            const dir = sort[0]?.field === field.ref ? sort[0].dir : undefined;
+            return (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 font-medium"
+                title={t('list.sortBy', { name: label })}
+                onClick={() => setUserSort(nextSort(sort, field.ref))}
+              >
+                {label}
+                {dir ? <span aria-hidden="true">{dir === 'asc' ? '↑' : '↓'}</span> : null}
+              </button>
+            );
+          },
+          cell: ({ row }) => (
+            <FieldValue field={field.field} value={cellValue(row.original, field)} />
+          ),
+        }),
+      ),
+    [shown, sort, lang, t],
+  );
+  const table = useTable({
+    features,
+    columns,
+    data: records.rows,
+    getRowId: (row: RecordRow) => row.id,
+  });
+
+  const open = (row: RecordRow) => emit('rowClick', payloadOf(row));
+  const onKey = (e: KeyboardEvent, row: RecordRow) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      open(row);
+    }
+  };
+  const canCreate = type.access.create.allow;
+  const filterFields = useMemo(() => filterableFields(type), [type]);
+
+  return (
+    <section data-slot="list-block" data-block-id={id} className="flex flex-col gap-2">
+      {settings.userFilter || canCreate ? (
+        <div data-slot="list-toolbar" className="flex items-center gap-2">
+          {settings.userFilter ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-expanded={filterOpen}
+              onClick={() => setFilterOpen((o) => !o)}
+            >
+              {t('list.filter')}
+              {userFilter ? <span aria-hidden="true">•</span> : null}
+            </Button>
+          ) : null}
+          {canCreate ? (
+            <Button type="button" size="sm" className="ms-auto" onClick={() => emit('create')}>
+              {t('newRecord')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {settings.userFilter && filterOpen ? (
+        <FilterEditor fields={filterFields} onChange={setUserFilter} />
+      ) : null}
+      <Table>
+        <TableHeader>
+          {table.getHeaderGroups().map((group) => (
+            <TableRow key={group.id}>
+              {group.headers.map((header) => {
+                const dir = sort[0]?.field === header.column.id ? sort[0].dir : undefined;
+                return (
+                  <TableHead
+                    key={header.id}
+                    data-column={header.column.id}
+                    aria-sort={dir ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                  >
+                    <table.FlexRender header={header} />
+                  </TableHead>
+                );
+              })}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows.map((row) => (
+            <TableRow
+              key={row.id}
+              data-row-id={row.id}
+              tabIndex={0}
+              className="cursor-pointer"
+              onClick={() => open(row.original)}
+              onKeyDown={(e) => onKey(e, row.original)}
+            >
+              {row.getAllCells().map((cell) => (
+                <TableCell key={cell.id} data-column={cell.column.id}>
+                  <table.FlexRender cell={cell} />
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+        {totals ? (
+          <TotalsRow
+            query={totals.query}
+            index={totals.index}
+            shown={shown}
+            label={t('list.total')}
+          />
+        ) : null}
+      </Table>
+      <ListStatus status={records.status} count={records.rows.length} error={records.error} />
+      {records.hasMore ? (
+        <div>
+          <Button type="button" variant="outline" size="sm" onClick={records.loadMore}>
+            {t('list.loadMore')}
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function ListStatus({
+  status,
+  count,
+  error,
+}: {
+  status: 'pending' | 'success' | 'error';
+  count: number;
+  error: { message: string } | null;
+}) {
+  const { t } = useTranslation('records');
+  if (status === 'pending') {
+    return <p className="text-muted-foreground text-sm">{t('list.loading')}</p>;
+  }
+  if (status === 'error' || error) {
+    return (
+      <p role="alert" className="text-destructive text-sm">
+        {t('list.loadFailed')}
+      </p>
+    );
+  }
+  if (count === 0) {
+    return (
+      <p data-slot="list-empty" className="text-muted-foreground text-sm">
+        {t('list.noMatches')}
+      </p>
+    );
+  }
+  return null;
+}
+
+function TotalsRow({
+  query,
+  index,
+  shown,
+  label,
+}: {
+  query: Parameters<typeof useTotals>[0];
+  index: ReadonlyMap<string, number>;
+  shown: readonly Shown[];
+  label: string;
+}) {
+  const { i18n } = useTranslation();
+  const lang = i18n.language;
+  const totals = useTotals(query);
+  const values = totals.groups[0]?.values ?? [];
+  const show = (v: number | null | MeasureMoney[] | undefined): string => {
+    if (v === null || v === undefined) return '—';
+    if (Array.isArray(v))
+      return v.length === 0 ? '—' : v.map((m) => formatMoney(m, lang)).join(', ');
+    return formatNumber(v, lang);
+  };
+  const firstWithout = shown.findIndex(({ column }) => !index.has(column.field));
+  return (
+    <TableFooter>
+      <TableRow data-slot="list-totals">
+        {shown.map(({ column }, i) => {
+          const at = index.get(column.field);
+          return (
+            <TableCell key={column.field} data-column={column.field}>
+              {at === undefined ? (
+                i === firstWithout ? (
+                  <span className="text-muted-foreground">{label}</span>
+                ) : null
+              ) : totals.status === 'success' ? (
+                show(values[at])
+              ) : (
+                '…'
+              )}
+            </TableCell>
+          );
+        })}
+      </TableRow>
+    </TableFooter>
+  );
+}
