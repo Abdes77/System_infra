@@ -6,7 +6,13 @@ export { Builder, type BuilderProps } from './Builder.tsx';
 export { type BuilderContextValue, useBuilder } from './context.tsx';
 export * from './forms/index.ts';
 export * from './nav-editor/index.ts';
-export { Preview, type PreviewApi, type PreviewProps } from './preview/Preview.tsx';
+export {
+  Preview,
+  type PreviewApi,
+  type PreviewApiFor,
+  type PreviewProps,
+  type PreviewRequest,
+} from './preview/Preview.tsx';
 export * from './roles-editor/index.ts';
 export * from './schema-editor/index.ts';
 export { type BuilderSection, defaultSections } from './sections.ts';

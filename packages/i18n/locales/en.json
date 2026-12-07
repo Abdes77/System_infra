@@ -508,6 +508,9 @@
     "previewBanner": "Preview of your draft. Others see the published version until you publish.",
     "previewLoading": "Loading the preview…",
     "previewFailed": "The preview could not be loaded.",
+    "previewReadOnly": "Read-only: saving, changing or deleting a record is refused.",
+    "previewLive": "Live actions",
+    "previewLiveMark": "Live actions: what you save here is stored for real.",
     "pages": {
       "list": "Pages",
       "none": "This workspace has no pages.",

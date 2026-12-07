@@ -20,6 +20,7 @@ import {
   type LoadedConfig,
   listVersions,
   loadConfigInput,
+  type PreviewOptions,
   publish,
   rollback,
 } from '@erp/config/server';
@@ -130,7 +131,10 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
 /** The two reads `draftGet` is built from; a parameter so a test can interleave a change. */
 export interface DraftReads {
   getDraft: (db: TenantDb) => Promise<DraftView | null>;
-  loadConfigInput: (tenantId: string, options: { preview: true }) => Promise<LoadedConfig>;
+  loadConfigInput: (
+    tenantId: string,
+    options: { preview: PreviewOptions },
+  ) => Promise<LoadedConfig>;
 }
 const storeReads: DraftReads = { getDraft, loadConfigInput };
 const LAYER_READS_MAX = 3;
@@ -151,7 +155,9 @@ export async function draftWithLayers(
   for (let attempt = 0; attempt < LAYER_READS_MAX; attempt += 1) {
     const draft = await reads.getDraft(db);
     if (!draft) return null;
-    const loaded = await reads.loadConfigInput(db.tenantId, { preview: true });
+    const loaded = await reads.loadConfigInput(db.tenantId, {
+      preview: { stack: 'full', readOnly: true },
+    });
     const layers = draft.pins.map((p) =>
       loaded.layers.find((l) => l.templateId === p.templateId && l.version === p.version),
     );

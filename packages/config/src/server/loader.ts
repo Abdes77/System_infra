@@ -4,7 +4,7 @@
 // configuration is usable at once: the schema is derived from the configuration, never stored.
 // Server only.
 import { getTenantDb, type TenantDb } from '@erp/db';
-import { buildAccessPolicy, type PolicyUser } from '@erp/permissions';
+import { buildAccessPolicy, type PolicyUser, readOnlyPolicy } from '@erp/permissions';
 import { createRoleCache, type RoleCache } from '@erp/permissions/server';
 import type { AccessPolicy, SchemaView } from '@erp/records/model';
 import {
@@ -16,6 +16,8 @@ import {
   type EffectiveConfig,
   effectiveConfig,
   type Pin,
+  parseConfigDoc,
+  previewDoc,
   type ResolvedConfig,
   resolveConfig,
   rolesOf,
@@ -25,18 +27,28 @@ import { getDraft, getPublished, layersOf } from './tenant-store.ts';
 
 export { rolesOf, toSchemaView };
 
-/** The stack a request is answered from: the published version, or the draft in a preview. */
+/**
+ * How a preview is answered (configuration.md §8.3): `full`, the whole open draft (a holder of
+ * `config.publish`); `pages`, the published version with the draft's pages, navigation items and
+ * theme laid over its document (`previewDoc`). `readOnly`: the access policy refuses every write.
+ */
+export interface PreviewOptions {
+  stack: 'full' | 'pages';
+  readOnly: boolean;
+}
+
+/** The stack a request is answered from: the published version, or a preview of the draft. */
 export interface LoadedConfig extends ConfigStack {
-  /** The published version; with a preview of an open draft, the version the draft is based on. */
+  /** The published version; with a `full` preview of an open draft, the version it is based on. */
   version: number;
-  /** The pins of that version or draft. */
+  /** The pins of that version or draft; a `pages` preview has the published pins. */
   pins: readonly Pin[];
-  /** True when the stack is an open draft. */
+  /** True when the stack holds entries of an open draft. */
   draft: boolean;
 }
 export interface LoadConfigOptions {
   /** Answer from the open draft; with no open draft the published version answers (§8.3). */
-  preview?: boolean;
+  preview?: PreviewOptions | undefined;
 }
 
 /** The published inputs kept per tenant and version; only the newest version of a tenant is kept. */
@@ -83,18 +95,20 @@ async function loadPublished(db: TenantDb): Promise<LoadedConfig> {
 
 /**
  * The stack of the tenant: the published version, whose template documents are fetched once
- * per process and whose input is kept per tenant and version; or, with `preview`, the open
- * draft. Throws `ConfigConflictError` `not_provisioned` for a tenant without a configuration.
+ * per process and whose input is kept per tenant and version; or, with `preview` and an open
+ * draft, the stack of that preview (`full` or `pages`, see `PreviewOptions`). Throws
+ * `ConfigConflictError` `not_provisioned` for a tenant without a configuration.
  */
 export async function loadConfigInput(
   tenantId: string,
   options: LoadConfigOptions = {},
 ): Promise<LoadedConfig> {
   const db = getTenantDb(tenantId);
-  if (options.preview === true) {
+  const preview = options.preview;
+  if (preview !== undefined) {
     const view = await getDraft(db);
     if (!view) throw notProvisioned();
-    if (view.open) {
+    if (view.open && preview.stack === 'full') {
       const layers: ConfigLayer[] = await layersOf(view.pins);
       return {
         version: view.baseVersion,
@@ -102,6 +116,18 @@ export async function loadConfigInput(
         draft: true,
         layers,
         doc: view.doc,
+      };
+    }
+    if (view.open) {
+      // `pages`: the published layers and pins; of the draft only its pages, navigation items
+      // and theme, so roles, record types and fields are the published ones.
+      const base = await loadPublished(db);
+      return {
+        version: base.version,
+        pins: base.pins,
+        draft: true,
+        layers: base.layers,
+        doc: previewDoc(parseConfigDoc(base.doc), parseConfigDoc(view.doc)),
       };
     }
   }
@@ -122,7 +148,8 @@ export interface LoadAccessInput {
   user: PolicyUser;
   /** The feature keys that are on for the tenant. */
   features: readonly string[];
-  preview?: boolean;
+  /** A preview (§8.3); absent: the published version. */
+  preview?: PreviewOptions | undefined;
   /** The cache of role assignments; default one shared by the process (30 s, R11). */
   roles?: RoleCache;
 }
@@ -137,19 +164,23 @@ export interface Access {
 
 const sharedRoles = createRoleCache();
 
-/** The configuration, the schema and the access policy of one user of one tenant. */
+/**
+ * The configuration, the schema and the access policy of one user of one tenant. With a
+ * read-only preview the policy is `readOnlyPolicy` of the user's policy on the preview stack.
+ */
 export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const { tenantId, user, features } = input;
   const db = getTenantDb(tenantId);
-  const loaded = await loadConfigInput(tenantId, { preview: input.preview === true });
+  const loaded = await loadConfigInput(tenantId, { preview: input.preview });
   const roleIds = user.id === null ? [] : await (input.roles ?? sharedRoles).get(db, user.id);
   const configInput: ConfigInput = { layers: loaded.layers, doc: loaded.doc, features };
   const config = resolveConfig(configInput, roleIds, user);
   const effective = effectiveOf(loaded);
+  const policy = buildAccessPolicy(user.id === null ? [] : rolesOf(effective, roleIds), user);
   return {
     config,
     schema: toSchemaView(effective),
-    policy: buildAccessPolicy(user.id === null ? [] : rolesOf(effective, roleIds), user),
+    policy: input.preview?.readOnly === true ? readOnlyPolicy(policy) : policy,
   };
 }
 

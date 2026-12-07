@@ -135,3 +135,23 @@ export function grantsOf(roles: readonly RoleDef[]): Grants {
   }
   return grants;
 }
+
+/**
+ * permissions.md §2.9. The policy with every write refused: `create`, `update` and `delete` are
+ * `{ allow: false }` for every type and for `all` when the policy has it; `read`, `hidden` and
+ * `readonly` are kept. The argument is not changed.
+ */
+export function readOnlyPolicy(policy: AccessPolicy): AccessPolicy {
+  const readOnly = (p: TypePolicy): TypePolicy => ({
+    read: { ...p.read },
+    create: { allow: false },
+    update: { allow: false },
+    delete: { allow: false },
+    hidden: [...p.hidden],
+    readonly: [...p.readonly],
+  });
+  const types: Record<string, TypePolicy> = Object.fromEntries(
+    Object.entries(policy.types).map(([typeId, p]) => [typeId, readOnly(p)]),
+  );
+  return policy.all === undefined ? { types } : { types, all: readOnly(policy.all) };
+}

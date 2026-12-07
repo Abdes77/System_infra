@@ -47,15 +47,39 @@ const link = new RPCLink({
   interceptors,
 });
 
-/** The same API with `x-config-preview: 1`: the server answers from the user's draft (§8). */
-const previewLink = new RPCLink({
-  url: () => `${window.location.origin}/api/rpc`,
-  headers: () => ({ 'x-build-id': __BUILD_ID__, 'x-config-preview': '1' }),
-  interceptors,
-});
-
 export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
-export const previewApi: ContractRouterClient<TenantContract> = createORPCClient(previewLink);
+
+/** What a preview client asks for (configuration.md §8.3). */
+export interface PreviewRequest {
+  /** Live actions: `x-config-preview: live`; the server honours it only for `config.publish`. */
+  live?: boolean;
+  /** Preview as these roles; sent from T04S04 on, accepted and not sent yet. */
+  roles?: readonly string[];
+}
+
+const previewClients = new Map<string, ContractRouterClient<TenantContract>>();
+
+/**
+ * The same API with `x-config-preview: 1` (read-only) or `live`: the server answers from the
+ * user's draft (§8). One client per kind, so a component that depends on it draws once.
+ */
+export function previewApiFor({ live }: PreviewRequest): ContractRouterClient<TenantContract> {
+  const value = live === true ? 'live' : '1';
+  let client = previewClients.get(value);
+  if (!client) {
+    const previewLink = new RPCLink({
+      url: () => `${window.location.origin}/api/rpc`,
+      headers: () => ({ 'x-build-id': __BUILD_ID__, 'x-config-preview': value }),
+      interceptors,
+    });
+    client = createORPCClient(previewLink) as ContractRouterClient<TenantContract>;
+    previewClients.set(value, client);
+  }
+  return client;
+}
+
+/** The read-only preview client: `previewApiFor({})`. */
+export const previewApi: ContractRouterClient<TenantContract> = previewApiFor({});
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },

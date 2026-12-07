@@ -17,6 +17,7 @@ export type {
   LoadAccessInput,
   LoadConfigOptions,
   LoadedConfig,
+  PreviewOptions,
 } from './loader.ts';
 export { loadAccess, loadConfigInput, resetLoaderCaches, rolesOf, toSchemaView } from './loader.ts';
 export {

@@ -8,7 +8,7 @@ import { Button } from '@erp/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { holdsAny, canPublish as mayPublish } from './access.ts';
 import { BuilderProvider } from './context.tsx';
-import { Preview, type PreviewApi } from './preview/Preview.tsx';
+import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
 import { type BuilderSection, defaultSections } from './sections.ts';
 import { type BuilderApi, type DraftSource, tenantSource } from './source.ts';
 import { useDraftStore } from './store.ts';
@@ -20,6 +20,12 @@ export interface BuilderProps {
   source?: DraftSource;
   /** The client whose requests carry `x-config-preview: 1`; without it there is no preview. */
   previewApi?: PreviewApi;
+  /**
+   * The preview client of a request (`live`: `x-config-preview: live`). With it the preview
+   * offers "Live actions" to a holder of `config.publish`; it also gives the read-only client
+   * when `previewApi` is not passed.
+   */
+  previewApiFor?: PreviewApiFor;
   /** The tabs; by default `defaultSections`. */
   sections?: readonly BuilderSection[];
 }
@@ -28,7 +34,8 @@ export function Builder({
   api,
   registry,
   source,
-  previewApi,
+  previewApi: givenPreviewApi,
+  previewApiFor,
   sections = defaultSections,
 }: BuilderProps) {
   const { t } = useTranslation('builder');
@@ -38,6 +45,10 @@ export function Builder({
   const [pageId, setPageId] = useState<string | null>(null);
   const [sectionKey, setSectionKey] = useState(sections[0]?.key ?? '');
   const [previewing, setPreviewing] = useState(false);
+  const previewApi = useMemo(
+    () => givenPreviewApi ?? previewApiFor?.({}),
+    [givenPreviewApi, previewApiFor],
+  );
 
   useEffect(() => {
     let current = true;
@@ -168,7 +179,14 @@ export function Builder({
         ) : null}
 
         {previewing && previewApi ? (
-          <Preview api={previewApi} registry={registry} pageId={pageId} rev={state.rev} />
+          <Preview
+            api={previewApi}
+            apiFor={previewApiFor}
+            canGoLive={publishes}
+            registry={registry}
+            pageId={pageId}
+            rev={state.rev}
+          />
         ) : section ? (
           <section.Component />
         ) : null}

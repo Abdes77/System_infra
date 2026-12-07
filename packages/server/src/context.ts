@@ -1,17 +1,50 @@
 // The access part of the request context (docs/ARCHITECTURE.md section 4, item 8): for a member
 // of a tenant, `config`, `schema`, `policy` and `store` come from `loadAccess`; role assignments
 // are cached 30 s per tenant and user by the role cache, the published configuration per tenant
-// and version by the loader. Also the grant check of a procedure's `meta` and `permissionsVersion`.
+// and version by the loader. Also the preview rules (configuration.md §8.2, §8.3), the grant check
+// of a procedure's `meta` and `permissionsVersion`.
 import { createHash } from 'node:crypto';
 import { ConfigConflictError, effectiveConfig, resolveConfig, toSchemaView } from '@erp/config';
-import { type Access, loadAccess, loadConfigInput } from '@erp/config/server';
-import { buildAccessPolicy, GRANT_KEYS, type GrantKey, type Grants } from '@erp/permissions';
+import { type Access, loadAccess, loadConfigInput, type PreviewOptions } from '@erp/config/server';
+import {
+  buildAccessPolicy,
+  CONFIG_GRANT_KEYS,
+  GRANT_KEYS,
+  type GrantKey,
+  type Grants,
+} from '@erp/permissions';
 import type { RoleCache } from '@erp/permissions/server';
 import { createRecordStore } from '@erp/records';
 import { noGrants, type RequestContext } from './middleware/context.ts';
 
 /** The request header that asks for the answer to come from the open draft (§8). */
 export const PREVIEW_HEADER = 'x-config-preview';
+/** The values of `PREVIEW_HEADER`: a read-only preview, and one with live actions (§8.3). */
+export const PREVIEW_VALUES = { readOnly: '1', live: 'live' } as const;
+
+/**
+ * configuration.md §8.2, §8.3: whether a request is a preview and how it is answered, from the
+ * header, the tenant's features and the user's grants in the **published** configuration.
+ * Null (the header ignored, no error) unless the header is `1` or `live`, the tenant has the
+ * feature `builder` and the user holds one of the five `config.*` grants. A holder of
+ * `config.publish` previews the whole draft, anyone else the published configuration with the
+ * draft's pages, navigation items and theme; every preview is read-only unless the header is
+ * `live` and the user holds `config.publish`.
+ */
+export function previewOptions(
+  header: string | null,
+  features: readonly string[],
+  grants: Grants,
+): PreviewOptions | null {
+  if (header !== PREVIEW_VALUES.readOnly && header !== PREVIEW_VALUES.live) return null;
+  if (!features.includes('builder')) return null;
+  if (!CONFIG_GRANT_KEYS.some((key) => grants[key] === true)) return null;
+  const publisher = grants['config.publish'] === true;
+  return {
+    stack: publisher ? 'full' : 'pages',
+    readOnly: !(publisher && header === PREVIEW_VALUES.live),
+  };
+}
 
 /** The access of a tenant that has no configuration yet: no record type, no right, no grant. */
 function emptyAccess(user: { id: string }, features: readonly string[]): Access {
@@ -46,8 +79,10 @@ export interface AccessOptions {
  * The context with its access parts. Without a tenant, a member and a database (an `app` or
  * `public` procedure) it is returned unchanged. `grants` are always the user's own grants of the
  * access loaded without preview: the published configuration (all `false` for a tenant without
- * one), whatever the preview header asks. The preview header is honoured only for a tenant with
- * the feature `builder` whose user holds `customize` in the published configuration.
+ * one), whatever the preview header asks. Whether the request is a preview, and which stack and
+ * policy answer it, is decided from those grants only (`previewOptions`); the record store of
+ * the request is built from the policy `loadAccess` returned for that stack, so a read-only
+ * preview refuses every record write.
  */
 export async function withAccess(
   ctx: RequestContext,
@@ -62,7 +97,6 @@ export async function withAccess(
     features: ctx.features,
     ...(options.roles ? { roles: options.roles } : {}),
   };
-  let preview = false;
   let access: Access;
   let configVersion = 0;
   let grants: Grants = noGrants();
@@ -70,15 +104,9 @@ export async function withAccess(
     access = await loadAccess(base);
     // Read once, from the published configuration, before a preview can replace `access`.
     grants = { ...access.config.grants };
-    if (
-      request.headers.get(PREVIEW_HEADER) === '1' &&
-      ctx.features.includes('builder') &&
-      grants.customize === true
-    ) {
-      preview = true;
-      access = await loadAccess({ ...base, preview });
-    }
-    configVersion = (await loadConfigInput(tenant.id, { preview })).version;
+    const preview = previewOptions(request.headers.get(PREVIEW_HEADER), ctx.features, grants);
+    if (preview) access = await loadAccess({ ...base, preview });
+    configVersion = (await loadConfigInput(tenant.id, preview ? { preview } : {})).version;
   } catch (error) {
     if (!isNotProvisioned(error)) throw error;
     access = emptyAccess(base.user, ctx.features);

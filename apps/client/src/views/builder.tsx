@@ -5,7 +5,7 @@ import type { Builder as BuilderComponent } from '@erp/builder';
 import { useTranslation } from '@erp/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense } from 'react';
-import { api, meQuery, previewApi } from '../api';
+import { api, meQuery, previewApi, previewApiFor } from '../api';
 import { canOpenBuilder } from './builder-access';
 import { NotFound } from './not-found';
 import { registry } from './shell';
@@ -26,7 +26,12 @@ export function BuilderPage() {
   }
   return (
     <Suspense fallback={<p className="text-sm text-muted-foreground">{t('loading')}</p>}>
-      <LazyBuilder api={api} registry={registry} previewApi={previewApi} />
+      <LazyBuilder
+        api={api}
+        registry={registry}
+        previewApi={previewApi}
+        previewApiFor={previewApiFor}
+      />
     </Suspense>
   );
 }
