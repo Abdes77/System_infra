@@ -3,9 +3,66 @@
   "status": "running",
   "started_at": "2026-12-07T20:45:17Z",
   "runner": "016VpDmnpaytmWTaCv9btUtN",
-  "lean": false,
+  "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "P00S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T20:53:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "P00S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "P00S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "P00S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "P00S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "P00S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "P00S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "P00S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "P00S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "P00S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "P00S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "P00S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "P00S13": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "P00S01",
     "P00S02",
