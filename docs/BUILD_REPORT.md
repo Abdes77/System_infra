@@ -8,6 +8,11 @@ of step S110 (the final acceptance run after the extras, 7 December 2026):
 so every suite of the extras has a reading. `node tools/checks/report.mjs`
 checks that this file matches the readings.
 
+Since 7 December 2026 the files of this finished run are kept under `autobuild/archive/mvp/`
+(`state.json`, `plan.json`, `steps/`, `reports/`, `failed/`); where this report says
+`autobuild/state.json` or `autobuild/reports/`, read that folder. `autobuild/kpi.json` stays where
+it is.
+
 ## In short
 
 - The core is built: 101 steps are done, none is left blocked. Three steps were blocked once and

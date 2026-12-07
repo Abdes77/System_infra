@@ -140,6 +140,19 @@ describe('isBuilt', () => {
     expect(isBuilt('S02', root)).toBe(false);
   });
 
+  it('is true for a step done in a finished run kept under autobuild/archive', () => {
+    writeState({ P01S01: { status: 'done' } });
+    mkdirSync(join(root, 'autobuild', 'archive', 'mvp'), { recursive: true });
+    writeFileSync(
+      join(root, 'autobuild', 'archive', 'mvp', 'state.json'),
+      JSON.stringify({ steps: { S010: { status: 'done' }, S011: { status: 'blocked' } } }),
+    );
+    mkdirSync(join(root, 'autobuild', 'archive', 'empty'), { recursive: true });
+    expect(isBuilt('S010', root)).toBe(true);
+    expect(isBuilt('S011', root)).toBe(false);
+    expect(isBuilt('P01S01', root)).toBe(true);
+  });
+
   it('is false for a blocked rescue and when there is no state file', () => {
     writeState({ S025a: { status: 'blocked' } });
     expect(isBuilt('S025', root)).toBe(false);

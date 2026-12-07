@@ -915,7 +915,8 @@ Each command merges its reading into `autobuild/kpi.json` as
 `{ "K1": { "value": 0, "target": "0", "pass": true } }` and exits 0 whenever it measured.
 `node tools/kpi/validate.mjs` has `--has <id>`, `--pass <id>` (the reading exists and
 passes), `--complete`, and `--reported [id]` (a null reading is allowed only when it carries
-`notBuilt: "<step id>"`). Whether a step is built is read from `autobuild/state.json`
+`notBuilt: "<step id>"`). Whether a step is built is read from `autobuild/state.json` (the run in
+progress) and from `autobuild/archive/<run>/state.json` (each finished run)
 (`steps[id].status === "done"`, or a done rescue replacement `<id>` plus lowercase letters),
 never from a report; `node tools/kpi/if-built.mjs <KPI> <step>` measures or records "not
 built", and `pnpm accept:run` uses the same rule.
