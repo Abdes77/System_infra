@@ -4,16 +4,7 @@
   "started_at": "2026-12-07T21:07:12Z",
   "runner": "016VpDmkHWPj5cc48GyDobLS",
   "lean": true,
-  "current": {
-    "id": "T01CS02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "75e50227842796fe788f4b516dea1763d76fe0f3",
-    "issued": false,
-    "issued_at": "2026-12-07T23:02:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T01CS01": {
       "status": "done",
@@ -24,7 +15,7 @@
       "review": "applied"
     },
     "T01CS02": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "skipped_checks": [
         {
@@ -33,7 +24,11 @@
             "STRIPE_SECRET_KEY"
           ]
         }
-      ]
+      ],
+      "done_at": "2026-12-07T23:22:25Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T01CS03": {
       "status": "todo",

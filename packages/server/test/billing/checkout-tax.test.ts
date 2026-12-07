@@ -128,6 +128,7 @@ describe('the stand-in refuses what Stripe refuses', () => {
     const customer = await rig.stripe.customers.create({ email: 'a@example.test' });
     const error = await refusedWith(await params({ customer: customer.id }));
     expect(error.message).toMatch(/address/i);
+    expect(error.param).toBe('customer');
   });
 
   it('accepts the same customer with customer_update[address]=auto', async () => {
@@ -155,11 +156,15 @@ describe('the stand-in refuses what Stripe refuses', () => {
 
   it('refuses customer together with customer_email', async () => {
     const customer = await rig.stripe.customers.create({ address: swedishAddress });
-    await refusedWith(await params({ customer: customer.id, customer_email: 'x@example.test' }));
+    const error = await refusedWith(
+      await params({ customer: customer.id, customer_email: 'x@example.test' }),
+    );
+    expect(error.param).toBe('customer_email');
   });
 
   it('refuses customer_update without customer', async () => {
-    await refusedWith(await params({ customer_update: { address: 'auto' } }));
+    const error = await refusedWith(await params({ customer_update: { address: 'auto' } }));
+    expect(error.param).toBe('customer_update');
   });
 
   it('refuses a customer that does not exist', async () => {
