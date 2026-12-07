@@ -79,9 +79,13 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       'insert into tenant.outbox',
       'insert into jobs.due',
       'insert into jobs.due',
+      'select 1 from',
       'insert into tenant.jobs_done',
       'update tenant.outbox o',
     ]);
+    // The one statement that reads: the row lock on the event itself, before it is recorded.
+    expect(sent[3]?.text).toMatch(/^select 1 from tenant\.outbox o\s[^;]*\sfor update$/);
+    expect(sent[3]?.params).toEqual([tenantId, outboxId]);
     for (const { text, params } of sent) {
       expect(text).not.toMatch(/returning|begin|commit|;/i);
       expect(params[0]).toBe(tenantId);

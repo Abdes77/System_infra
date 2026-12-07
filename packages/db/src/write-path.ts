@@ -150,6 +150,13 @@ export function runOutboxTransaction<T>(
 
 const INSERT_DONE = `insert into tenant.jobs_done (tenant_id, outbox_id, job)
   values ($1::uuid, $2::uuid, $3) on conflict do nothing`;
+// Two jobs that finish the same event in transactions open at the same time cannot see each
+// other's `jobs_done` row, so each would find a subscriber missing and the event would stay
+// unprocessed for ever. Whoever records with a list therefore takes the event's row lock first:
+// the second waits for the first to end, and its later statements see what the first committed.
+const LOCK_EVENT = `select 1 from tenant.outbox o
+  where o.tenant_id = $1::uuid and o.id = $2::uuid and o.processed_at is null
+  for update`;
 // Every name of the list (an empty list holds none, a repeated name counts once) has its row.
 const PROCESS_WHEN_ALL_DONE = `update tenant.outbox o set processed_at = now()
   where o.tenant_id = $1::uuid and o.id = $2::uuid and o.processed_at is null
@@ -179,6 +186,8 @@ function subscriberList(subscribers: unknown): string | null {
  * Records in the caller's write transaction that `job` has finished the event `outboxId` of the
  * transaction's tenant. With a list of `subscribers`, sets the event's `processed_at` once every
  * name in the list is recorded (an empty list: at once); `null` only records (a staff discard).
+ * With a list it holds the event's row lock until the transaction ends, so jobs that finish the
+ * same event at once record one after the other and the last of them closes the event.
  */
 export async function recordEventDone(
   tx: TenantWriteTx,
@@ -191,6 +200,7 @@ export async function recordEventDone(
     throw new TypeError('recordEventDone: the job must be a non-empty string');
   }
   const names = subscriberList(subscribers);
+  if (names !== null) await tx.query(LOCK_EVENT, [tx.tenantId, id]);
   await tx.query(INSERT_DONE, [tx.tenantId, id, job]);
   if (names !== null) await tx.query(PROCESS_WHEN_ALL_DONE, [tx.tenantId, id, names]);
 }

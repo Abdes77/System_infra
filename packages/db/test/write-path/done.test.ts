@@ -117,6 +117,40 @@ describe('markEventDone, settleEvents and failEvent', () => {
     expect(await event(id)).toEqual({ processed: true, attempts: 0, done: 1 });
   });
 
+  it('two jobs that finish the same event at the same moment still close it', async () => {
+    const id = await newEvent();
+    const db = getTenantDb(tenant.tenantId);
+    const subscribers = ['on.a', 'on.b'];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let recorded = () => {};
+    const firstRecorded = new Promise<void>((resolve) => {
+      recorded = resolve;
+    });
+    // The first job records inside a change whose transaction stays open.
+    const first = commitChange(
+      db,
+      testChange(newTenantId(), {
+        apply: async (tx) => {
+          await recordEventDone(tx, id, 'on.a', subscribers);
+          recorded();
+          await held;
+          return 'x';
+        },
+      }),
+    );
+    await firstRecorded;
+    // The second job records meanwhile. It cannot see the uncommitted `on.a`, so it must wait
+    // for the first transaction instead of deciding that a subscriber is still missing.
+    const second = markEventDone(db, id, 'on.b', subscribers);
+    await Promise.race([second, new Promise((resolve) => setTimeout(resolve, 300))]);
+    release();
+    await Promise.all([first, second]);
+    expect(await event(id)).toEqual({ processed: true, attempts: 0, done: 2 });
+  });
+
   it("does not close another tenant's event with that tenant's id", async () => {
     const theirs = await newEvent(other);
     await markEventDone(getTenantDb(tenant.tenantId), theirs, 'on.a', ['on.a']);
