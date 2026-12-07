@@ -1,7 +1,7 @@
 # Design of part 03: records, second pass
 
 Track T03, work groups F1 and F2 of `docs/plan/ROADMAP.md`. Requirements: `autobuild/specs/T03/SPEC.md`
-(Q3.1 to Q3.31). Steps are `T03S01` and so on. Migration and online-step numbers: `0300` to `0399`.
+(Q3.1 to Q3.33). Steps are `T03S01` and so on. Migration and online-step numbers: `0300` to `0399`.
 
 ## 1. What this part delivers
 
@@ -191,7 +191,8 @@ the caller may see. Rejected: attachments outside the record value (a second per
 model).
 
 **D15. Logos are small, public and validated by their first bytes; they are not scanned.**
-`storeFile` keeps its signature. Where an object store is available, a new logo goes there
+`storeFile` keeps its signature and takes any `kind` it is given (today `logo`; part 4 adds
+`app_icon`); what follows holds for every kind stored through it. Where an object store is available, a new logo goes there
 with a `file_objects` row of status `clean`; where none is (production without a bucket), it
 goes to `tenant.files` as today. `readFile` looks in `file_objects` first, then in
 `tenant.files`, so every existing logo URL keeps working. Moving old logos is a command, not
@@ -205,9 +206,10 @@ Putting the bought domain in front needs a CDN with its own signing; that is an 
 a small change inside the adapter (`signDownload`), listed in section 8. Nothing outside the
 adapter depends on the host.
 
-**D17. New field options and types are added to configuration format version 1.** They are
+**D17. New field options and types need no new configuration format version.** They are
 optional members and two more values of `type`; every existing document stays valid. Track T04
-(F9) may introduce version 2 at the same time; a version bump here would collide with it.
+(F9) introduces format 2 at the same time (`docs/design/part-04.md`, 2.2: it only adds
+optional members too); a version bump here would collide with it.
 
 **D18. Extra permission-matrix cases live outside the frozen folder.** The frozen matrix
 (`packages/permissions/test/contract/matrix.test.ts`, 737 cases) is not edited. New cases go to
@@ -402,7 +404,9 @@ Rules the builder of these files must keep:
   `{ db, schema, now }` and no policy. Each does one narrow thing (empty one link field, set
   `deleted_at`, set one number, write keys) through its own `Change` and `commitChange`, with
   actor `{ userId: null, staffId: null, requestId: '<job name>:<delivery id>' }`. They write
-  history, audit and event rows like a user's write. They do not import
+  history, audit and event rows like a user's write, and keep the search index and, once
+  part 1 is merged, the record index (`maintainIndex`) exactly as `update` and `remove` do:
+  the system writes call the same after-write helpers, they do not repeat them. They do not import
   `packages/records/src/system.ts`: the list of permissions.md §6 does not grow.
 - **Unique keys.** Canonical form before hashing: `text`, `email`, `phone`, `url`: the stored
   value, Unicode NFC, lower-cased; `number`: `String(value)`; `date` and `reference`: the
@@ -458,6 +462,12 @@ New procedures (all `scope: 'tenant'`):
 | `files.pending` | `files.attachments` | `{ fileIds }` (at most 20) | `{ files: FileInfo[] }`: only files the caller uploaded and that are not attached |
 | `files.info` | `files.attachments` | `{ typeId, recordId, fieldId }` | `{ files: FileInfo[] }` for the ids in the field value the caller may see |
 | `files.download` | `files.attachments` | `{ typeId, recordId, fieldId, fileId, inline? }` | `{ url, expiresAt }` |
+
+Part 1 (track T01) adds `effect` to a procedure's meta, and a procedure without it is refused
+while a tenant is in the read-only stage. When the meta has that member at the start of the
+track, the new procedures set it: `read` for `records.history`, `records.uniqueStatus`,
+`files.pending`, `files.info` and `files.download`; `change` for `records.uniqueRecheck`,
+`files.uploadStart` and `files.uploadComplete`.
 
 `FileInfo = { id, name, size, contentType, status, createdAt }`. Handlers of `files.*` are in
 the new `packages/server/src/procedures/files.ts`, added to `procedures/index.ts`.
@@ -618,7 +628,7 @@ the core record store; they have no key. The last four do nothing until a builde
 
 Sign-in does not change.
 
-**What changes for isolation.** Six new tenant tables. A new way for bytes to enter and leave
+**What changes for isolation.** Seven new tenant tables. A new way for bytes to enter and leave
 (signed links). Jobs that write records without a user. A table (`command_log`) whose rows
 decide what a repeated request gets back.
 
@@ -696,7 +706,7 @@ false, none} × field mode {visible, hidden, read-only} × operation):
 7. `object-store.ts`, `files-local.ts`: keys are built from the tenant id of the request
    context only; what the signature covers; expiry; the headers of decision 021; the stand-in
    cannot be active in production.
-8. The grants of the six tables against section 3, and that `record_versions` cannot be
+8. The grants of the seven tables against section 3, and that `record_versions` cannot be
    updated or deleted by the app roles.
 9. Every changed frozen clause of section 6 against the code.
 
@@ -748,7 +758,7 @@ fails, it stops and reports; it does not edit the test.
 - Nothing else changes until someone acts: the three feature keys start off; unique fields,
   automatic numbers, links to several records and delete rules exist only where a builder sets
   them.
-- Kept small by: six new empty tables, so no existing table is locked or rewritten; online
+- Kept small by: seven new empty tables, so no existing table is locked or rewritten; online
   steps that run in pages beside normal use; browser tabs with the old client keep working
   (`commandId` is optional, extra members of an error are ignored, and the server merges their
   saves too); no forced refresh.
@@ -808,7 +818,7 @@ Suites (none frozen):
 | `packages/permissions/test/matrix/part-03.test.ts` | section 5, K2 |
 | `e2e/records-merge.spec.ts`, `records-history.spec.ts`, `records-relations.spec.ts`, `files-attachments.spec.ts` | two browsers saving one record; the history panel; a related list and a delete rule; upload, scan, open, and a blocked EICAR file |
 
-KPIs: K1 (0 leaks, six more tables and eight more procedures covered); K2 (100 % of the frozen
+KPIs: K1 (0 leaks, seven more tables and eight more procedures covered); K2 (100 % of the frozen
 cases plus at least 120 new ones); K4 (`pnpm rehearse:upgrade` with the two online steps); K3
 and K6 must not get worse (a save now writes more rows, and the shell must not grow by the new
 widgets); K5 and K7 are not touched but are measured if a step changes what they measure.
@@ -861,8 +871,17 @@ starts only after T02A is merged, so the planner reads the real interface then)
   and a record keeps the system values of records.md §1.6. This part adds no column, index or
   trigger to `tenant.records` or `tenant.rt_*`.
 
-**Assumed about part 1**: `tenant.record_index` (item 1.3) is kept by the store in the same
-way as the search index; this part adds only calls next to it in `write.ts`.
+**Taken from the designs of parts 1 and 4** (both existed when this was finished)
+
+- Part 1: `maintainIndex(tx, view, record)` in `packages/records/src/store/index-entries.ts`
+  is called by create, update and remove in their transaction; this part's writes, merged and
+  system writes included, call it where they call `syncSearchIndex`. `multiReference` and
+  `attachment` are not index types. Procedures carry `effect` (4.4).
+- Part 4: configuration format 2 only adds optional members and reads every format-1 document
+  unchanged, so the field options and types of this part are members of the one field body
+  that both versions share. Part 4 stores files of the kinds `logo` and `app_icon` through
+  `storeFile` and `readFile` only (D15). Part 4 also makes `tools/kpi/k2.mjs` run a suite of
+  its own beside the frozen one; both additions are kept when the tracks merge.
 
 **Not done here and left to the named owner**: the three side tables of F1 are plain tables.
 DATA_MODEL wants links and unique keys in 32 hash parts like the split records table. They can
