@@ -31,8 +31,12 @@
       "review": "none"
     },
     "P00S04": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T21:34:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "P00S05": {
       "status": "todo",
