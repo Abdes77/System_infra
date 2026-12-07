@@ -98,8 +98,9 @@ unlocks at once if the new date is in the future. The change is recorded in the 
 
 ## When the scheduled job stops
 
-The scheduled job calls `POST /api/internal/cron` on the client project once a day (and more
-often for the outbox). It sends queued email and counts seats and records for usage. Signs of a
+The scheduled job calls `GET /api/internal/cron` on the client project every minute (the route
+also accepts `POST`). Each call sends queued email; once a day it also counts seats and records
+for usage. Signs of a
 stop: emails are not sent, usage numbers stop at an old date.
 
 1. In Vercel, open the client project, then Settings, then Cron Jobs, and look at the last run

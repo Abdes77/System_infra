@@ -82,8 +82,12 @@ Create each account with your company email and turn on two-factor sign-in for e
 2.1 **Hosting: Vercel** (vercel.com). Connect it to the GitHub repository of this project.
    - Confirm: the repository shows under "Import Git Repository".
 2.2 **Database: Neon** (neon.tech, or another PostgreSQL 16 host) with a project in Frankfurt,
-   region `aws-eu-central-1`.
-   - Confirm: the project page shows the region "Frankfurt".
+   region `aws-eu-central-1`, and **PostgreSQL version 16** chosen when the project is created
+   (Neon offers a newer version by default, and the version cannot be changed later without a new
+   project). Move to the Scale plan before the first paying customer: it carries the uptime
+   commitment and the 30-day restore history that the reliability targets need
+   (`docs/plan/STACK.md`).
+   - Confirm: the project page shows the region "Frankfurt" and PostgreSQL 16.
 2.3 **Payment: Stripe** (stripe.com). Fill in the business details; stay in test mode until
    item 12.1.
    - Confirm: the Dashboard opens with the "Test mode" switch on.
