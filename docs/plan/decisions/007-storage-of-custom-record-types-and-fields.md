@@ -37,7 +37,7 @@ Both kinds are described by the same metadata (record type, fields, relations) a
 
 ### The table is split into 32 parts from the first day
 
-`record` and its side tables `record_link` and `record_unique_key` are split into 32 physical parts by a hash of `tenant_id` (decision 006). A tenant's rows always sit in one part, so each part's indexes are about one thirty-second of the size, routine database maintenance works on parts in parallel, and nobody ever has to split a terabyte-sized table while customers are working. The combination of the 32 parts, row-level security and the connection pooler is measured on the real host in S1.
+`record` and its side tables `record_link` and `record_unique_key` are to be split into 32 physical parts by a hash of `tenant_id` (decision 006; not built in the MVP, now S1). A tenant's rows always sit in one part, so each part's indexes are about one thirty-second of the size, routine database maintenance works on parts in parallel, and nobody ever has to split a terabyte-sized table while customers are working. The combination of the 32 parts, row-level security and the connection pooler is measured on the real host in S1.
 
 ### Making custom fields fast: slots
 
