@@ -1,0 +1,34 @@
+# Open questions for the owner
+
+First written 5 December 2026; rewritten 7 December 2026 after the owner answered the brief's assumptions, the launch-checklist decisions and every question of sections B, C and D.
+
+## Summary in plain language
+
+This file lists only what is **not** decided yet, each with a default that applies until it is. Answered questions have moved out: product answers into `docs/REQUIREMENTS.md` (section 14 lists each answered number and where its answer is), launch-checklist answers into the `OWNER:` lines of `docs/DECISIONS.md`. Numbers are never reused, so other documents can still cite an answered question by its number.
+
+Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
+
+**Two owner questions are open**: C10 and D10 below. Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+
+---
+
+## Questions for the owner
+
+| # | Question | Why it matters | Default until answered | Before |
+| --- | --- | --- | --- | --- |
+| C10 | **The launch price in figures.** C1 is answered (one paid plan, priced per seat), but no amount is written anywhere, so `docs/plan/COSTS.md` cannot compare cost with revenue. What is the price per seat and month, and in which currency? | The Stripe price (checklist item 5.3) and the cost model need it. | The owner types the amount into Stripe at checklist item 5.3, and Claude writes it into `docs/plan/COSTS.md` afterwards. | Checklist item 5.3 |
+| D10 | **Where the standby copy of the databases lives.** The owner decided on 7 December 2026 that the standby in a second region, which meets the 4-hour target when the whole Frankfurt region is lost, is a later improvement, not a launch item (`docs/REQUIREMENTS.md` section 8). The database host has no second region inside the EU. Options: (1) the same host in London, simplest, but a copy of EU tenants' data sits in the UK (legal under the EU's adequacy decision for the UK, stated in the privacy notice); (2) another PostgreSQL host in an EU region, for example AWS in Stockholm, which also covers the loss of the database host or the account; (3) a second EU region at the same host, if it opens one. Cost: `docs/plan/COSTS.md`. | Until the standby exists, losing the whole Frankfurt region means about a day to come back, from the nightly copies (checklist item 1.12). | None chosen: decided when the standby is scheduled. | When the standby is built (`docs/plan/BUILD_ORDER.md`) |
+
+---
+
+## E. Things to confirm with vendors before relying on them
+
+The platform keeps the stack the MVP was built on (`docs/plan/STACK.md`). These checks come before the work that depends on them.
+
+| # | Item | Default if not confirmed | Before |
+| --- | --- | --- | --- |
+| E1 | The sign-in library (Better Auth): passkeys, Google and Microsoft sign-in, company single sign-on (SAML and OIDC) and SCIM provisioning at the quality enterprise buyers expect. | A hosted sign-in vendor (WorkOS) behind the existing sign-in adapter for single sign-on and provisioning only. | F11, F12 |
+| E2 | The email provider (Resend): sending from thousands of tenant domains with each tenant's reputation kept apart. Checked 7 December 2026: the Scale plan holds 1,000 domains, plus $20 a month per 100 more (`docs/plan/COSTS.md`); still to confirm: reputation isolation per domain. | Amazon SES behind the existing `sendEmail` adapter. | F15 |
+| E3 | The database host (Neon): more than 1,000 projects when dedicated databases approach that number. Checked 7 December 2026: the Scale plan commits to 99.95 % uptime, and US regions exist (`docs/plan/STACK.md`). | Place further dedicated databases at another PostgreSQL host. | S6, S7 |
+| E4 | The hosting provider (Vercel): whether traffic can be kept inside the EU (accepted for now, B1). Checked 7 December 2026: the Pro plan runs the every-minute cron, and a project takes up to 100,000 custom domains (a soft limit) (`docs/plan/STACK.md`). | Put a front door (for example Cloudflare) in front of the hosting provider. | When a customer requires EU-only traffic |
+| E5 | The AI provider: can prompts and answers be excluded from retention entirely ("zero data retention") on the plan used? Checked 7 December 2026: it is arranged through Anthropic's sales team, content flagged by its safety systems may be kept up to 2 years, and requests are not processed inside the EU (`docs/plan/STACK.md`). Claude Fable 5.2, which the owner wants where a task needs it (`docs/REQUIREMENTS.md` section 10), requires Anthropic's 30-day retention and is not available under zero data retention unless Anthropic expressly authorizes it. | Assume the standard retention period and say so in the data-processing agreement. | Before AI chat is switched on |

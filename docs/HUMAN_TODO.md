@@ -1,107 +1,126 @@
 # Launch checklist
 
 One ordered list for the owner. Work through it from top to bottom: each item says what to do,
-where, and how to see that it worked. Items marked "developer" need someone who can run commands
-in a copy of this repository; everything else is done in a web browser. Nothing has been
-deployed or bought by the build. `docs/BUILD_REPORT.md` says what was built and measured;
+where, and how to see that it worked. Items marked "Claude Code", and every command shown below,
+are run by Claude Code in a copy of this repository (the owner decided that no human developer is
+involved, `docs/REQUIREMENTS.md` section 1). The rest is the owner's own work: answers, accounts,
+payments and settings in a web browser. Nothing has been deployed or bought by the build. `docs/BUILD_REPORT.md` says what was built and measured;
 `docs/RUNBOOK.md` covers day-to-day operations after launch.
 
-Words used below: `<domain>` is your own domain name (for example `example.com`). The "client
-project" is the hosting project of the app your customers use; the "admin project" is the one
-for your staff app at `admin.<domain>`.
+Words used below: `<domain>` is your main domain, `vanyretechnologies.com`, and
+`<tenant-domain>` is the domain of the customers' workspaces, `vanyreapp.com`
+(`docs/REQUIREMENTS.md` section 3). The "client project" is the hosting project of the app your
+customers use; the "admin project" is the one for your staff app at `admin.<domain>`.
 
 Each entry an earlier build step added is kept here, marked "(from S0xx)".
 
-## 1. Decisions for the owner to confirm (first: the R30 decision)
+## 1. Work from the owner's decisions (first: the R30 fix)
 
-Read each one and write down yes or no. Items 1.1 and 1.2 change frozen contract files, so a
-developer may only make those changes after your written yes.
+The owner answered the decisions behind items 1.1 to 1.7 on 7 December 2026; the answers are the
+`OWNER:` lines at the end of `docs/DECISIONS.md`. Items 1.8 to 1.13 follow from
+`docs/REQUIREMENTS.md`. What follows is the work, done by Claude Code before launch, in this
+order. Several items change frozen contract files: the owner gave standing consent (D11, the
+`OWNER:` lines), so the work never stops to ask; each such change is recorded in
+`docs/DECISIONS.md` and gets an independent Claude review.
 
-1.1 **R30 decision: accept the sign-in library's direct table access, or have it closed.**
-   SPEC R30 asks that the client app's database role reaches platform data only through a short
-   list of narrow functions. That is true for every platform table except the sign-in library's
-   own tables in schema `auth` (users, sessions, codes, organizations, members, invitations,
-   subscriptions): the library reads and writes them directly as the client role. The build
-   reports R30 as "met with exception". The controls in place:
-   - the allowed verbs per table are pinned by a frozen test
-     (`packages/db/test/contract/client-role.test.ts`), which fails on any other privilege;
-   - only `packages/server/src/auth/**`, `packages/server/src/billing/**` and
-     `packages/server-admin/src/auth/**` may name those tables, enforced by the registered check
-     `pnpm check:auth-imports` inside `pnpm verify`;
-   - the isolation suite (K1) attacks another tenant's member, invitation and subscription ids.
-
-   The risk if accepted: a bug or injected SQL in the client app could read every email address
-   or forge a session for any tenant (security finding F-01, high). The alternative (developer):
-   the fix in F-01 of `docs/security/findings.json` (narrow `platform_api` functions for exactly
-   what the sign-in adapter does, and no table grant on `auth` for `erp_client`).
-   - Where: your decision, written into `docs/DECISIONS.md` as one line starting `OWNER:`.
-   - Confirm: if you choose the fix, after it is built
-     `pnpm test packages/db/test/contract/client-role.test.ts` passes, `pnpm kpi:k1` passes and
-     sign-in still works (`pnpm test:e2e e2e/signin.spec.ts`).
-
-1.2 **F-02: take the branding function away from the client role** (from S088). `erp_client` may
-   call `platform_api.branding_set` for any tenant, although no client code uses it. Recommended:
-   yes. Developer: a new migration
-   `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`, remove
-   the entry from `packages/db/test/contract/client-role.allow.json` and name it in
+1.1 **R30: close the sign-in library's direct table access (F-01, high).** Replace the client
+   role's table grants on schema `auth` with narrow `platform_api` functions for exactly what the
+   sign-in adapter does (fix of F-01 in `docs/security/findings.json`), update
+   `packages/db/test/contract/client-role.allow.json` and `docs/contracts/tenancy.md` §1.3, and
+   change the R30 row of `docs/BUILD_REPORT.md` from "met with exception" to "met" together with
+   the check in `tools/checks/report.mjs` that expects the old wording.
+   - Confirm: `pnpm test packages/db/test/contract/client-role.test.ts`, `pnpm kpi:k1` and
+     `pnpm test:e2e e2e/signin.spec.ts` pass.
+1.2 **F-02: take the branding function away from the client role.** A new migration
+   `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`; remove
+   the entry from `packages/db/test/contract/client-role.allow.json`; name it in
    `docs/contracts/tenancy.md` §1.4.
-   - Confirm: `pnpm test packages/db/test/contract/client-role.test.ts` and `pnpm seed` (local)
-     still set the acme logo.
-
-   The S088 note in full: F-01 (high): `packages/db/test/contract/client-role.allow.json` and
-   `docs/contracts/tenancy.md` §1.3 must drop the client role's table grants on schema `auth` in
-   favour of narrow functions, because SPEC R30 puts users and sessions behind such functions.
-   F-02 (low): the same file and tenancy.md §1.4 must stop granting `platform_api.branding_set`
-   to `erp_client`, because no client code calls it and it trusts any tenant id. Fix and test of
-   both: `docs/security/findings.json`.
-
-1.3 **Accept two low findings about the support hand-off link (F-06, F-13).** The one-time link
-   that opens a workspace is redeemed by a normal link click (GET) and carries its token in the
-   address. It works once, for 60 seconds, on one tenant's address only. Recommended: accept.
-   - Confirm: nothing to run; record the yes in `docs/DECISIONS.md`.
-
-1.4 **K3 speed target missed: accept or fund an index.** A filtered, sorted list of one record
-   type with 2,000,000 records answers in 570 ms at p95; the target is 300 ms. Totals meet their
-   target. Smaller tenants are not affected. Choose: accept for launch (recommended unless a
-   customer brings millions of records), or have a developer add the shared index table for
-   filtered fields that SPEC section 3 names.
-   - Confirm (after an index is built): `pnpm kpi:k3` prints a list p95 at or below 300 ms.
-
-1.5 **The `staff` entitlement of tenant number one.** SPEC section 5 says your own company is an
-   ordinary tenant with a `staff` entitlement. No such feature exists in this build (the
-   features are `core`, `builder` and `admin.core`), and nothing in the product needs it yet.
-   Choose: run tenant number one without it (recommended for launch), or have a developer add a
-   feature key `staff` (it starts switched off) and switch it on for tenant number one only in
-   item 8.
-   - Confirm: `pnpm check:feature-keys` passes after the developer's change.
-
-1.6 **Which extras the plan includes, and two readings that got worse** (from S100). The plan
-   includes seven extras (R57 to R63), all built and off for every tenant until you switch their
-   feature key on (Tenants, the tenant, Overrides): `editor.visual` (drag-and-drop page editor),
-   `admin.core` (the staff API; the audit and usage screens of the admin app), `records.csv`, `ai.chat`, `domains.custom`,
-   `records.pdf` and `records.search`. Choose which to sell: each is a feature in a plan or an
-   override per tenant. `ai.chat` costs money per question (item 5.5) and `domains.custom` needs
-   the hosting token (item 5.5); leave both off until those are set. Also, the final acceptance
-   run after the extras found two things for a developer to look at before launch: four
-   accessibility scans of the client app fail (`pnpm test:a11y`, R27; it passed before the
-   extras), and `pnpm kpi:k3` stops on a statement timeout and records no new reading (the K3
-   miss of item 1.4 stands).
-   - Confirm: `pnpm test:a11y` passes and `pnpm kpi:k3` prints a reading; the feature switches
-     you chose show as overrides on the tenant.
+   - Confirm: `pnpm test packages/db/test/contract/client-role.test.ts` passes and `pnpm seed`
+     (local) still sets the acme logo.
+1.3 **K3: add the shared index table for filtered fields** that SPEC section 3 names, so a
+   filtered, sorted list of one record type with 2,000,000 records answers within 300 ms at p95
+   (it was 570 ms). Also find why `pnpm kpi:k3` now stops on a statement timeout.
+   - Confirm: `pnpm kpi:k3` prints a list p95 at or below 300 ms.
+1.4 **Accessibility scans fail after the extras (R27).** Four scans of the client app fail
+   `pnpm test:a11y`; WCAG 2.2 AA is a requirement (`docs/REQUIREMENTS.md` section 8).
+   - Confirm: `pnpm test:a11y` passes.
+1.5 **The `staff` entitlement of tenant number one.** Add the feature key `staff` (off by
+   default); it is switched on for tenant number one only in item 8.2.
+   - Confirm: `pnpm check` passes (it runs the feature-key check).
+1.6 **The six tenant extras belong to the paid plan.** Add `editor.visual`, `records.csv`,
+   `ai.chat`, `domains.custom`, `records.pdf` and `records.search` to the features of plan
+   `standard` in the platform seed (`tools/seed/platform.mjs`, run by `pnpm seed:platform` in
+   item 6.2). `admin.core` is not one of them: it is the staff API's key, and no tenant ever has
+   it. `ai.chat` and `domains.custom` only work once their variables are set (item 5.5).
+   - Confirm: a new tenant created in item 8.1 shows CSV import, PDF and search without any
+     override.
+1.7 **Nothing to do for F-06 and F-13** (the one-time support link): accepted as they are.
+1.8 **A read-only stage before the full lock when a customer has not paid**
+   (`docs/REQUIREMENTS.md` section 9). Today a workspace locks completely 14 days after a failed
+   payment, except the payment page (SPEC R19). Add a second date per tenant: from day 14
+   (default) everyone can still open, read, search and export their data, and every change is
+   refused; from day 30 (default) the workspace is shut except the payment page for the person
+   responsible for payment. Both dates follow the existing per-tenant grace setting and staff
+   extension. Data is kept throughout.
+   - Confirm: a browser test shows a tenant past day 14 reading but not saving, and past day 30
+     seeing only the payment page.
+1.9 **Stripe Tax on your own sales.** Your company is in Sweden and sells the subscriptions itself,
+   so VAT is due from the first sale, but the built Checkout does not ask Stripe to calculate tax
+   (`packages/server/src/billing/checkout.ts`). Turn on automatic tax in Checkout, collect
+   business VAT numbers so reverse charge applies to EU businesses, and set the price's tax
+   behaviour. The settings in Stripe itself are item 12.2.
+   - Confirm: a test Checkout shows the expected VAT line (item 12.2).
+1.10 **Custom-domain safety** (`docs/plan/decisions/015-hostnames-custom-domains-tls.md`).
+   Custom domains are in the paid plan, but three safety rules of the design are not built. Add:
+   a pending request holds a name against every other tenant until it is verified or expires
+   after 7 days, at most 10 custom domains per tenant; an hourly check of every connected domain; deactivation, with every session on that
+   name ended, after about 48 hours of failure. Also set `HOSTING_CNAME_TARGET` (item 5.5) to a
+   name under your main domain that points to Vercel, so tenants never see Vercel's own name
+   (changing it later would mean every tenant edits its DNS again).
+   - Confirm: `pnpm test:live hosting` (item 9.7) passes, and the new tests for the three rules pass.
+1.11 **Customer workspaces on their own domain** (`docs/REQUIREMENTS.md` section 3, D6). Today
+   every address lives under one domain. Move tenant subdomains to `<tenant-domain>`
+   (`acme.vanyreapp.com`), with a setting of its own beside `APP_DOMAIN`, and keep the platform's
+   own addresses (`app.`, `admin.`) on `<domain>`. Update `docs/plan/decisions/015-hostnames-custom-domains-tls.md`,
+   `docs/ARCHITECTURE.md`, `.env.example` and items 4.2, 5.1 and 8 of this list with the
+   setting's name.
+   - Confirm: `pnpm test:e2e` passes with tenants on the second domain, and the sign-in on
+     `app.<domain>` hands the user to `<name>.<tenant-domain>`.
+1.12 **Nightly copies of every database to a second provider** (`docs/REQUIREMENTS.md` section 8,
+   D10). Every night each database is copied to write-once storage at the provider named in
+   `docs/plan/STACK.md` for backup copies, in another EU region, outside the database host; 30
+   daily and 3 monthly copies are kept; a monthly job restores the latest copy and checks it.
+   Until the standby region exists, this is how the platform comes back if the whole Frankfurt
+   region, the database host or its account is lost: within about a day, losing at most one day.
+   - Confirm: a copy appears every night, and one restore from it is timed and written into
+     `docs/KPI_LOG.md`.
+1.13 **Tenants see staff access to their data** (`docs/REQUIREMENTS.md` section 9, B5). When a
+   support sign-in starts, the tenant's admins get an email naming the staff member, the user
+   entered and the time; in the client app they can read the list of every staff access to their
+   tenant. Today the access is only in the staff audit log.
+   - Confirm: a browser test starts a support sign-in and finds the email and the list entry.
 
 ## 2. Accounts
 
-Create each account with your company email and turn on two-factor sign-in for each.
+Create each account with your company email and turn on two-factor sign-in for each. Keep every
+password, recovery code and secret (item 5) in a password manager, and keep a printed copy of the
+recovery codes in a safe place: if you lose your phone, that copy is how you get back in.
 
-2.1 **Hosting: Vercel** (vercel.com). Connect it to the GitHub repository of this project.
+2.1 **Hosting: Vercel** (vercel.com), on the Pro plan: the every-minute scheduled job (item 5.4)
+   needs it. Connect it to the GitHub repository of this project.
    - Confirm: the repository shows under "Import Git Repository".
 2.2 **Database: Neon** (neon.tech, or another PostgreSQL 16 host) with a project in Frankfurt,
-   region `aws-eu-central-1`.
-   - Confirm: the project page shows the region "Frankfurt".
+   region `aws-eu-central-1`, and **PostgreSQL version 16** chosen when the project is created
+   (Neon offers a newer version by default, and the version cannot be changed later without a new
+   project). Move to the Scale plan before the first paying customer: it carries the uptime
+   commitment and the 30-day restore history that the reliability targets need
+   (`docs/plan/STACK.md`).
+   - Confirm: the project page shows the region "Frankfurt" and PostgreSQL 16.
 2.3 **Payment: Stripe** (stripe.com). Fill in the business details; stay in test mode until
    item 12.1.
    - Confirm: the Dashboard opens with the "Test mode" switch on.
-2.4 **Email: Resend** (resend.com). Add your domain under Domains (it shows DNS records to add in
+2.4 **Email: Resend** (resend.com). Add the domain you send from under Domains (the main domain,
+   or the separate email domain if you bought one in item 4.1; it shows DNS records to add in
    item 4) and create an API key under API Keys.
    - Confirm: the domain shows "Verified" after item 4.
 2.5 **Error reporting: Sentry** (sentry.io), one project of type "Node.js" (or "Browser JavaScript")
@@ -109,6 +128,11 @@ Create each account with your company email and turn on two-factor sign-in for e
    - Confirm: the project shows "Waiting for events".
 2.6 **GitHub**: the repository with this code, with Actions switched on.
    - Confirm: the Actions tab lists the workflow `ci`.
+2.7 **Backup storage: Amazon Web Services** (aws.amazon.com), an account of your company's own,
+   for the nightly copies of item 1.12 (`docs/plan/STACK.md`): Claude Code sets up an S3 bucket
+   in Stockholm (`eu-north-1`) with write-once storage (Object Lock) and the nightly copy job.
+   You create the account and turn on two-factor sign-in for its root user.
+   - Confirm: the bucket exists in Stockholm and refuses to delete a test file.
 
 ## 3. Database roles and the direct URL for migrations
 
@@ -127,15 +151,21 @@ Create each account with your company email and turn on two-factor sign-in for e
 
 ## 4. Domain, wildcard subdomain and nameservers
 
-4.1 Buy or pick `<domain>` at a registrar. If you want Vercel to manage DNS, set the domain's
-   nameservers at the registrar to the ones Vercel shows (Domains, the domain, "Nameservers");
-   otherwise keep your DNS provider.
-   - Confirm: `dig NS <domain>` (or any online "NS lookup") shows the nameservers you chose.
+4.1 Buy four names at a registrar (`docs/REQUIREMENTS.md` section 3): `vanyretechnologies.com`,
+   `vanyreapp.com`, and one name each for fallback email and for file downloads (your choice,
+   for example `vanyremail.com` and `vanyrefiles.com`; any free names you like). Only the first
+   two are set up below; the other two wait until the work that uses them. If you want Vercel to
+   manage DNS, set the nameservers of the first two at the registrar to the ones Vercel shows
+   (Domains, the domain, "Nameservers"); otherwise keep your DNS provider.
+   - Confirm: `dig NS <domain>` and `dig NS <tenant-domain>` (or any online "NS lookup") show
+     the nameservers you chose.
 4.2 (from S085) Add the addresses to the projects (Project, Settings, Domains):
-   `app.<domain>` and the wildcard `*.<domain>` to the client project, `admin.<domain>` to the
-   admin project. Every workspace lives at `<name>.<domain>`, so the wildcard is required.
-4.3 At your DNS provider add the records the host shows: an `A` or `CNAME` for `app` and `admin`,
-   and the wildcard `CNAME` for `*`. Add Resend's records from item 2.4 as well.
+   `app.<domain>` and the wildcard `*.<tenant-domain>` to the client project, `admin.<domain>`
+   to the admin project. Every workspace lives at `<name>.<tenant-domain>` (item 1.11), so the
+   wildcard is required.
+4.3 At your DNS provider add the records the host shows: an `A` or `CNAME` for `app` and `admin`
+   under `<domain>`, and the wildcard `CNAME` for `*` under `<tenant-domain>`. Add Resend's records from item 2.4 as well, and a `CNAME`
+   from the name chosen for `HOSTING_CNAME_TARGET` (items 1.10 and 5.5) to `cname.vercel-dns.com`.
    - Confirm: each domain shows "Valid Configuration" in Vercel, and Resend shows "Verified".
 
 ## 5. Environment variables per hosting project
@@ -145,7 +175,8 @@ explains each one in one line. Make each secret fresh, for example with
 `openssl rand -base64 48`; never reuse a local value.
 
 5.1 **Client project**: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (both the pooled
-   `erp_client` URL), `APP_DOMAIN=<domain>`, `APP_ENV=production`, `AUTH_SECRET`, `CRON_SECRET`,
+   `erp_client` URL), `APP_DOMAIN=<domain>`, the tenant-domain setting of item 1.11
+   (`<tenant-domain>`), `APP_ENV=production`, `AUTH_SECRET`, `CRON_SECRET`,
    `RESEND_API_KEY`, `EMAIL_FROM` (an address on your verified domain), `STRIPE_SECRET_KEY`,
    `STRIPE_WEBHOOK_SECRET` (item 5.3), `MIN_CLIENT_BUILD` (leave `0` until a release needs it),
    `SENTRY_DSN` (optional), `TENANT_STATEMENT_TIMEOUT_MS` (optional, default 10000).
@@ -183,26 +214,27 @@ explains each one in one line. Make each secret fresh, for example with
 5.4 (from S085) **Cron secret.** Vercel sends `Authorization: Bearer <CRON_SECRET>` on its own
    when the project variable `CRON_SECRET` is set; the route accepts that form (and
    `x-cron-secret`) and Vercel's `GET`. Only the client project has the every-minute cron; a
-   once-per-minute schedule needs a Vercel plan that allows it.
+   once-per-minute schedule needs the Pro plan (item 2.1).
    - Confirm (after item 6): Settings, Cron Jobs of the client project lists `/api/internal/cron`
      and its last run succeeded.
 
 5.5 (from S096, S097, S100) **Variables of the extras**, set only if you switch the extra on:
    - `ANTHROPIC_API_KEY` and `AI_MODEL` in the client project, for the `ai.chat` feature (key from
-     console.anthropic.com; `AI_MODEL` is the id of a model your account may use that supports
-     tool calling; there is no default in code).
+     console.anthropic.com). `AI_MODEL=claude-opus-5-5`: the best model, as the owner decided
+     (`docs/REQUIREMENTS.md` section 10, C2); there is no default in code.
    - `HOSTING_API_TOKEN`, `HOSTING_PROJECT_ID` (and `HOSTING_TEAM_ID` for a team project) in the
      client project, for the `domains.custom` feature: a Vercel API token with access to that
-     project.
+     project. Also `HOSTING_CNAME_TARGET`, the name under your main domain that tenants point
+     their DNS at (item 1.10).
    - Confirm: the live checks of items 9.6 and 9.7 pass.
 
 ## 6. First migration, seed and first deployment
 
-6.1 (from S085, developer) **First migration**, before the first deploy, from a computer with this
+6.1 (from S085, Claude Code) **First migration**, before the first deploy, from a computer with this
    repository and Node 22 + pnpm 10:
    `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:migrate`
    - Confirm: it ends with `migrate: ok`; running it again applies 0 files.
-6.2 (developer) **Seed the platform data**: features, the plan `standard`, the staff roles
+6.2 (Claude Code) **Seed the platform data**: features, the plan `standard`, the staff roles
    `owner` and `support`, and the CRM template. These two commands are safe on a hosted database
    (unlike `pnpm seed`, which makes demo tenants and test staff and must never run there):
    `PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_PLATFORM_DATABASE_URL=<erp_admin URL> pnpm seed:platform`
@@ -219,8 +251,8 @@ explains each one in one line. Make each secret fresh, for example with
 
 ## 7. Create the first staff owner and enrol the authenticator
 
-7.1 (developer, once) There is no screen or packaged command to create the very first staff user
-   on a hosted database. A developer runs this one-off with your email and name, as `erp_admin`,
+7.1 (Claude Code, once) There is no screen or packaged command to create the very first staff user
+   on a hosted database. Claude Code runs this one-off with your email and name, as `erp_admin`,
    with the same `ADMIN_AUTH_SECRET` as the admin project (it encrypts the authenticator data):
 
    ```sh
@@ -246,11 +278,11 @@ explains each one in one line. Make each secret fresh, for example with
 8.1 In the admin app: Tenants, "Create tenant". Fill in Name (your company), Subdomain (for
    example your company's short name) and Owner email (your own work address), then "Create".
    - Confirm: the tenant's page opens with its name as the heading and the link
-     `<subdomain>.<domain>`; the Members tab lists you.
-8.2 If you chose to add the `staff` entitlement in item 1.5: Tenants, your tenant, Overrides,
+     `<subdomain>.<tenant-domain>`; the Members tab lists you.
+8.2 Switch on the `staff` entitlement added in item 1.5: Tenants, your tenant, Overrides,
    switch the feature `staff` on.
    - Confirm: the override is listed for that tenant only.
-8.3 Open `https://<subdomain>.<domain>`, sign in with your owner email and the code, and check
+8.3 Open `https://<subdomain>.<tenant-domain>`, sign in with your owner email and the code, and check
    that the CRM dashboard, companies, contacts and the deals board open.
 
 ## 9. Live checks skipped in the build
@@ -267,7 +299,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    session for that price, reads it back and archives the product and price; it refuses any key
    that is not a test key. Skipped in the build because no key exists.
    - Confirm: the command passes.
-9.3 (from S039) **Error reports reach Sentry.** Set `SENTRY_DSN` in both projects. A developer can
+9.3 (from S039) **Error reports reach Sentry.** Set `SENTRY_DSN` in both projects. Claude Code can
    check it locally: start a server with `SENTRY_DSN=<dsn>` and make a route throw, as described
    in the S039 report.
    - Confirm: the event shows under Issues in the Sentry project, with no email address, token or
@@ -282,19 +314,19 @@ Each needs an account from item 2. The commands run from a computer with the rep
    the keyboard) and the builder with a screen reader (NVDA or VoiceOver) in English, and note
    anything that is unclear or out of order.
 9.6 (from S096) **Live AI chat check.** Needs an Anthropic account and API key. Set
-   `ANTHROPIC_API_KEY` and `AI_MODEL` (the id of a model your account may use that supports tool
-   calling; there is no default in code), then run `pnpm test:live ai`. The check creates a
+   `ANTHROPIC_API_KEY` and `AI_MODEL` (`claude-opus-5-5`, item 5.5; there is no default in
+   code), then run `pnpm test:live ai`. The check creates a
    workspace with three deals, asks the chat how many deals exist and expects the number three.
-   For the hosted client project set both variables too; switch the feature on for a tenant with
-   an override of `ai.chat` (acme has it in the seed). Skipped in the build because no key exists.
+   For the hosted client project set both variables too; every tenant on the paid plan then has
+   AI chat (item 1.6). Skipped in the build because no key exists.
    - Confirm: the command passes.
 9.7 (from S097) **Live custom-domain check.** Needs the hosting account of the client project
    (Vercel) and a domain you control. Create an API token with access to that project and set
    `HOSTING_API_TOKEN`, `HOSTING_PROJECT_ID` (and `HOSTING_TEAM_ID` when the project belongs to a
    team) in the client project's environment, and locally. Then set `HOSTING_LIVE_DOMAIN` to a
    name under your domain (it is added to the project and removed again) and run
-   `pnpm test:live hosting`. By hand: switch `domains.custom` on for a tenant (acme has it in the
-   seed), open `/settings/domain`, add a real name, create the CNAME (or TXT) record the screen
+   `pnpm test:live hosting`. By hand: in tenant number one (the paid plan includes custom
+   domains, item 1.6), open `/settings/domain`, add a real name, create the CNAME (or TXT) record the screen
    shows at your DNS provider, press Verify, and open the name in a browser: it must show that
    workspace. The adapter's calls follow the provider's documented endpoints but were never run
    against it; if an answer differs, fix `packages/server/src/adapters/hosting.ts`. Skipped in the
@@ -333,17 +365,26 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `/settings/members` shows the seats bought, and refund it in Stripe. In test mode first: one
    signup with the card `4242 4242 4242 4242`; `pnpm test:e2e e2e/seats.spec.ts` covers the same
    path against the stand-in.
-12.2 **Tax settings.** Stripe Tax (Settings, Tax): your business address, VAT registration, and
-   tax behaviour of the price; decide with your accountant how EU VAT is charged.
+12.2 **Tax settings.** Stripe Tax (Settings, Tax): your business address in Sweden, your Swedish
+   VAT registration, and tax behaviour of the price. Stripe Tax calculates the tax; filing the
+   returns stays with you (or your accountant).
    - Confirm: a test Checkout shows the expected tax line.
-12.3 **Terms of service** published on your website and linked from signup.
-12.4 **Privacy notice** published (data hosted in the EU, Frankfurt; sub-processors: Vercel,
-   Neon, Stripe, Resend, Sentry).
-12.5 **Data-processing agreement** for customers to sign or accept, and the agreements with each
+12.3 **Terms of service**, drafted by Claude, published on your website and linked from signup.
+   They promise 99.9 % availability with service credits when it is missed
+   (`docs/REQUIREMENTS.md` section 8, B3 and B7): they define what counts as downtime, how it is
+   measured (from outside, item 12.12), the credit for each shortfall, and a cap of one month's
+   fee on the credit for a month. The providers underneath promise less, so the credits are your
+   own cost.
+12.4 **Privacy notice**, drafted by Claude, published (data hosted in the EU, Frankfurt;
+   sub-processors: Vercel, Neon, Stripe, Resend, Sentry, the backup storage provider (item 2.7),
+   the uptime-monitoring service (item 12.12), and the AI provider once AI chat is on;
+   what is processed outside the EU, as `docs/REQUIREMENTS.md` section 3 states it, B1).
+12.5 **Data-processing agreement**, drafted by Claude, for customers to sign or accept, and the agreements with each
    sub-processor above (each offers one in its settings or legal pages).
-12.6 **A lawyer's look at the licences** in `THIRD_PARTY.md` and the dependency licences that
+12.6 **Licence review by Claude** of `THIRD_PARTY.md` and the dependency licences that
    `pnpm check:licences` allows (MIT, Apache-2.0, BSD, ISC, Unlicense, PostgreSQL; MPL-2.0 and a
-   few others for development tools only).
+   few others for development tools only). The owner decided that no human reviewer is involved;
+   a lawyer's look at 12.3 to 12.6 stays an option, not a step.
 12.7 **K8 after launch.** Signup completion (at least 60% of started signups reach a first opened
    workspace) can only be measured on real signups, from the three funnel events (signup
    started, payment completed, workspace first opened) recorded per tenant. Check it after the
@@ -355,3 +396,20 @@ Each needs an account from item 2. The commands run from a computer with the rep
    first (`auth/organization.jsonl` holds `stripe_customer_id`, `auth/subscriptions.jsonl` holds
    each `stripe_subscription_id`) and in the `platform.staff_audit` row of the deletion
    (`action = 'tenants.delete'`, `detail.stripeCustomerId` and `detail.stripeSubscriptionIds`).
+12.9 **One timed restore on the hosted database.** Follow `docs/RUNBOOK.md` once against the real
+   Neon project and time it against the 4-hour target (`docs/REQUIREMENTS.md` section 8). Check
+   that the Neon plan keeps enough history to restore to any minute (the 5-minute target).
+   - Confirm: the restored copy opens and the time taken is written into `docs/KPI_LOG.md`.
+12.10 **Incident response plan**, drafted by Claude: who does what when something goes wrong
+   (an outage, a leaked secret, one tenant seeing another's data), how customers are told, and
+   how a personal-data breach is reported to the Swedish data protection authority (IMY) within
+   72 hours, as GDPR requires. `docs/RUNBOOK.md` holds the technical steps it points to.
+   - Confirm: the plan is in the repository and names who is contacted, and how.
+12.11 **Insurance (your choice).** Ask an insurer about cyber and professional liability cover
+   for a software company selling to businesses; large customers often ask for it in contracts.
+12.12 **Uptime measured from outside, with a public status page** (`docs/REQUIREMENTS.md` section
+   8, B3 and B7), with the service `docs/plan/STACK.md` names (Better Stack): checks of
+   `https://app.<domain>/api/health` and `https://admin.<domain>/api/health` every 30 seconds, a
+   status page at `status.<domain>`, and alerts to your phone. This is the measurement the
+   credits of item 12.3 rest on.
+   - Confirm: stopping a test deployment turns the status page red and your phone rings.

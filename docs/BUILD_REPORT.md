@@ -59,8 +59,8 @@ The K3 target was missed in every reading of `docs/KPI_LOG.md`. The history of t
 the acceptance run. The grouped total went from 5,413 ms to 851 ms and meets its target.
 What is left is a parallel sequential scan of about 1.4 GB (about 490 ms) that only an index can
 remove: the shared index table for filtered fields that SPEC section 3 names, or fields marked
-`indexed` (the flag exists but has no effect yet). This is an owner decision in
-`docs/HUMAN_TODO.md` (item 1.4). The miss does not affect correctness: the same list is correct,
+`indexed` (the flag exists but has no effect yet). The owner decided on 7 December 2026 to add
+the index before launch (`docs/HUMAN_TODO.md` item 1.3). The miss does not affect correctness: the same list is correct,
 only slower than the target at 2,000,000 records of one type.
 
 ## Suites
@@ -146,7 +146,7 @@ with `pg_ctlcluster 16 main start`).
 | R15 | Draft, preview, publish, roll back | `pnpm test packages/config/test/contract/lifecycle.test.ts packages/builder/test/versions`; `pnpm test:e2e e2e/builder-flow.spec.ts` | pass |
 | R16 | Staff template versions, tenants pin one | `pnpm test packages/server-admin/test/contract/templates.test.ts packages/server-admin/test/templates`; `pnpm test:e2e e2e/admin/templates.spec.ts` | pass |
 | R17 | Upgrade with a change list, tenant changes survive, rollback | `pnpm test packages/config/test/contract/upgrade.test.ts packages/server-admin/test/contract/apply-upgrade.test.ts packages/server-admin/test/upgrades`; `pnpm test:e2e e2e/admin/upgrades.spec.ts` | pass |
-| R18 | Plans, features, limits as data, staff overrides | `pnpm check:feature-keys`; `pnpm test packages/server-admin/test/overrides`; `pnpm test:e2e e2e/admin/overrides.spec.ts` | pass |
+| R18 | Plans, features, limits as data, staff overrides | `node tools/checks/feature-keys.mjs` (part of `pnpm check`); `pnpm test packages/server-admin/test/overrides`; `pnpm test:e2e e2e/admin/overrides.spec.ts` | pass |
 | R19 | Non-payment alert, grace period, lock, restore | `pnpm test packages/server/test/billing/nonpayment.test.ts packages/server/test/billing/webhooks.test.ts`; `pnpm test:e2e e2e/nonpayment.spec.ts` | pass |
 | R20 | Staff admin app at `admin.<domain>` | `pnpm test packages/server-admin/test`; `pnpm test:e2e e2e/admin` | pass |
 | R21 | Staff second factor, own secret, 12 h, client sessions refused, two staff roles | `pnpm test packages/server-admin/test/auth packages/server-admin/test/boundary`; `pnpm test:e2e e2e/admin/signin.spec.ts` | pass |
@@ -170,7 +170,7 @@ with `pg_ctlcluster 16 main start`).
 | R39 | Schema versions, migrations on read, fixtures of every format | `pnpm kpi:k7`; `pnpm test packages/config/test/contract/format.test.ts packages/config/test/loader` | pass |
 | R40 | Block contract, placeholder, new block type without runtime change | `pnpm test packages/blocks/test/contract packages/runtime/test/add-block.test.tsx packages/runtime/test/render/actions.test.tsx` | pass |
 | R41 | Blocks read only through hooks, memory-only cache cleared | `pnpm test packages/blocks/test/contract/hooks.test.tsx packages/runtime/test/data/clear.test.tsx packages/runtime/test/data/storage.test.tsx`; `pnpm lint` | pass |
-| R42 | Every block type and procedure names a feature key, new keys off | `pnpm check:feature-keys` | pass |
+| R42 | Every block type and procedure names a feature key, new keys off | `node tools/checks/feature-keys.mjs` (part of `pnpm check`) | pass |
 | R43 | Money in minor units with currency, UTC times, plain dates | `pnpm test packages/records/test/contract/field-types.test.ts` | pass |
 | R44 | Adapters (`sendEmail`, `enqueueJob`, `storeFile`), outbox in batches | `pnpm test packages/server/test/adapters packages/db/test/outbox packages/server/test/background`; live: `pnpm test:live email` | pass; live email check skipped |
 | R45 | API contract exports, refresh required, service worker rules | `pnpm check:contract`; `pnpm test packages/api-contract/test packages/server/test/request-path/request-path.test.ts`; `pnpm test:pwa` | pass |
@@ -266,19 +266,19 @@ From `docs/security/findings.json`. None is open.
 
 | Finding | Severity | Title | State |
 | --- | --- | --- | --- |
-| F-01 | high | The client database role reads and writes schema `auth` directly | accepted: needs an owner-approved contract change (the R30 exception, checklist item 1.1) |
-| F-02 | low | `erp_client` may call `platform_api.branding_set` for any tenant | accepted: needs an owner-approved contract change (checklist item 1.2) |
+| F-01 | high | The client database role reads and writes schema `auth` directly | open: the owner decided to fix it before launch (checklist item 1.1) |
+| F-02 | low | `erp_client` may call `platform_api.branding_set` for any tenant | open: the owner decided to fix it before launch (checklist item 1.2) |
 | F-03 | high | No shared rate limit on sending and trying sign-in codes | closed by S089 (`packages/server/test/security/F-03-rate-limit.test.ts`) |
 | F-04 | medium | Acceptance of an invitation by a signed-in user who is not its recipient is unproven | closed by S089 (`F-04-foreign-invitation.test.ts`) |
 | F-05 | medium | A support session can open the Stripe billing portal of the tenant | closed by S089 (`F-05-support-billing-portal.test.ts`) |
-| F-06 | low | Sign-in by GET hand-off link allows login CSRF into the attacker's own workspace | accepted: the link works once for 60 seconds and lands only in the attacker's own workspace; GET is fixed by the contract (checklist item 1.3) |
+| F-06 | low | Sign-in by GET hand-off link allows login CSRF into the attacker's own workspace | accepted: the link works once for 60 seconds and lands only in the attacker's own workspace; GET is fixed by the contract; accepted by the owner (checklist item 1.7) |
 | F-07 | medium | No content security policy, frame or transport headers | closed by S090 (`F-07-headers.test.ts`) |
 | F-08 | medium | No origin check on state-changing API calls | closed by S090 (`F-08-origin.test.ts`) |
 | F-09 | medium | No request body size limit on the APIs | closed by S090 (`F-09-body-limit.test.ts`) |
 | F-10 | medium | No statement timeout on tenant transactions | closed by S090 (`packages/db/test/security/F-10-statement-timeout.test.ts`) |
 | F-11 | medium | Invitations can be sent without a daily limit | closed by S090 (`F-11-invitation-limit.test.ts`) |
 | F-12 | medium | Error reports and logs carry addresses, tokens and keys unfiltered | closed by S090 (`F-12-scrub.test.ts`) |
-| F-13 | low | Hand-off and support tokens travel in the URL query | accepted: single use, 60 seconds, stored hashed, `no-referrer`; GET is fixed by the contract (checklist item 1.3) |
+| F-13 | low | Hand-off and support tokens travel in the URL query | accepted: single use, 60 seconds, stored hashed, `no-referrer`; GET is fixed by the contract; accepted by the owner (checklist item 1.7) |
 | F-14 | low | `/api/files/:id` serves every stored file without a session | closed by S090 (`F-14-logo-only.test.ts`) |
 | F-15 | low | The preview tenant parameter depends on `APP_ENV` alone | closed by S090 (`F-15-preview-vercel-env.test.ts`) |
 | F-16 | low | The url field's refusal of `javascript:` links is untested | closed by S090 (`packages/blocks/test/security/F-16-url-field.test.tsx`) |
@@ -302,12 +302,13 @@ Each is on the launch checklist in `docs/HUMAN_TODO.md` with its command.
 ## Other gaps the owner should know
 
 - The `staff` entitlement of tenant number one (SPEC section 5) does not exist as a feature key
-  in this build (the keys are `core`, `builder` and `admin.core`). Checklist item 1.5.
+  in this build (the keys are `core`, `builder`, the staff key `admin.core` and the six tenant
+  extras). Checklist item 1.5.
 - There is no packaged command to create the first staff owner on the hosted database; `pnpm
-  seed` is for local data only. Checklist item 7.1 gives the one-off a developer runs.
+  seed` is for local data only. Checklist item 7.1 gives the one-off Claude Code runs.
 - Deleting a tenant does not cancel its Stripe subscription (S075). Checklist item 12.8.
 - Staff sign-in codes are emailed by the admin API, so the admin project also needs
   `RESEND_API_KEY` and `EMAIL_FROM`; `.env.example` marks both "client" only. Checklist item 5.2.
 - The accessibility scans of four client screens fail after the extras (R27, see "In short"), and
   `pnpm kpi:k3` stops on a statement timeout instead of recording a reading. Neither was examined
-  by S100; both need a developer. Checklist item 1.6.
+  by S100; both are fixed by Claude Code before launch. Checklist items 1.3 and 1.4.

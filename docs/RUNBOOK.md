@@ -60,6 +60,13 @@ belong to other customers keep their accounts. Nothing is cancelled at Stripe: t
 and the audit entry give the Stripe customer and subscription ids; cancel them by hand in the
 Stripe dashboard. Practise on your computer with `pnpm rehearse:restore`.
 
+When to delete: a customer who closed their account is deleted 30 days after closing
+(`docs/REQUIREMENTS.md` section 9, B4). Nothing deletes
+accounts by itself yet (planned in roadmap group S5), so once a week open the closed tenants
+in Tenants (each tenant's overview shows the date it was closed), and export and delete each one
+closed more than 30 days ago. Never delete a tenant only because it has not paid: non-payment restricts and then shuts
+access but keeps the data (`docs/REQUIREMENTS.md` section 9).
+
 ## Run migrations and online steps
 
 Migrations change the database structure. They need the direct, non-pooled database URL: a
@@ -98,8 +105,9 @@ unlocks at once if the new date is in the future. The change is recorded in the 
 
 ## When the scheduled job stops
 
-The scheduled job calls `POST /api/internal/cron` on the client project once a day (and more
-often for the outbox). It sends queued email and counts seats and records for usage. Signs of a
+The scheduled job calls `GET /api/internal/cron` on the client project every minute (the route
+also accepts `POST`). Each call sends queued email; once a day it also counts seats and records
+for usage. Signs of a
 stop: emails are not sent, usage numbers stop at an old date.
 
 1. In Vercel, open the client project, then Settings, then Cron Jobs, and look at the last run
