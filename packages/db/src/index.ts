@@ -9,4 +9,13 @@ export { type AuthDb, authDb, platformApi } from './platform-api.ts';
 export { resolveTenant } from './resolve-tenant.ts';
 export { assertSafeDbRole } from './role-safety.ts';
 export { getTenantDb, purgeTenantData } from './tenant-db.ts';
-export { commitChange, registerPreCommitCheck } from './write-path.ts';
+export {
+  commitChange,
+  failEvent,
+  markEventDone,
+  recordEventDone,
+  registerPreCommitCheck,
+  settleEvents,
+  writeEvent,
+  writePointer,
+} from './write-path.ts';

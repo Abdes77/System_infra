@@ -1,6 +1,9 @@
 // One way to change tenant data (docs/contracts/tenancy.md §5.1): `commitChange` is the only
-// export of @erp/db that leads to a writable tenant transaction. The test lists what the package
-// exports and scans its source, so a new export or a second place that opens a transaction fails.
+// export of @erp/db that leads to a writable tenant transaction for a caller's code; beside it the
+// outbox-only transactions (`markEventDone`, `settleEvents`, `failEvent`) run fixed statements,
+// and `writeEvent`, `writePointer` and `recordEventDone` only add statements to a transaction
+// the caller already holds. The test lists what the package exports and scans its source, so a
+// new export or a second place that opens a transaction fails.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,15 +29,23 @@ const ENTRY_FUNCTIONS = [
   'authDb',
   'commitChange',
   'currentDbRole',
+  'failEvent',
   'getTenantDb',
+  'markEventDone',
   'platformApi',
   'processOutbox',
   'purgeTenantData',
+  'recordEventDone',
   'registerPreCommitCheck',
   'resolveTenant',
   'setDbRole',
+  'settleEvents',
+  'writeEvent',
+  'writePointer',
 ];
 const WRITE_NAMES = /transaction|write|begin|pool|sql|connect|conn|tenantDbFor/i;
+// The two exports whose name says "write": they take the transaction of commitChange and open none.
+const WRITES_INTO_TX = ['writeEvent', 'writePointer'];
 
 describe('the write path is the only writable tenant transaction (§5.1)', () => {
   it('lists the functions of the entry point: a new one must be reviewed here', () => {
@@ -45,15 +56,49 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     expect(functions).toEqual(ENTRY_FUNCTIONS);
   });
 
-  it('exports no function whose name suggests a transaction, or a pool or a connection', () => {
+  it('exports no function whose name suggests a transaction, or a pool or a connection, but the two that write into a given transaction', () => {
     const names = Object.keys(entry).filter((n) => WRITE_NAMES.test(n));
-    expect(names).toEqual([]);
+    expect(names.sort()).toEqual(WRITES_INTO_TX);
+  });
+
+  it('writeEvent, writePointer and recordEventDone only add fixed statements, for the tenant of the given transaction, to it', async () => {
+    const tenantId = '00000000-0000-4000-8000-000000000002';
+    const outboxId = '00000000-0000-4000-8000-000000000003';
+    const sent: { text: string; params: readonly unknown[] }[] = [];
+    const tx = {
+      tenantId,
+      query: async (text: string, params: readonly unknown[] = []) => {
+        sent.push({ text, params });
+        return [];
+      },
+    };
+    const id = await entry.writeEvent(tx, { topic: 'x.y', payload: { a: 1 } });
+    await entry.writePointer(tx, { outboxId, topic: 'x.y' });
+    await entry.recordEventDone(tx, outboxId, 'on.x', ['on.x']);
+    expect(sent.map((s) => s.text.split(/\s+/).slice(0, 3).join(' '))).toEqual([
+      'insert into tenant.outbox',
+      'insert into jobs.due',
+      'insert into jobs.due',
+      'insert into tenant.jobs_done',
+      'update tenant.outbox o',
+    ]);
+    for (const { text, params } of sent) {
+      expect(text).not.toMatch(/returning|begin|commit|;/i);
+      expect(params[0]).toBe(tenantId);
+    }
+    expect(sent[1]?.params.slice(1, 3)).toEqual([id, 'x.y']);
+    expect(sent[2]?.params.slice(1, 3)).toEqual([outboxId, 'x.y']);
   });
 
   it('keeps the writable transaction and the pools out of every entry point of the package', () => {
     const exported = JSON.parse(readFileSync(PACKAGE, 'utf8')).exports as Record<string, string>;
     expect(Object.keys(exported).sort()).toEqual(['.', './id', './testing']);
-    for (const name of ['runWriteTransaction', 'tenantPool', 'tenantDbFor']) {
+    for (const name of [
+      'runWriteTransaction',
+      'runOutboxTransaction',
+      'tenantPool',
+      'tenantDbFor',
+    ]) {
       expect(Object.keys(entry)).not.toContain(name);
       expect(Object.keys(testing)).not.toContain(name);
     }
@@ -76,6 +121,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     expect(writable).toEqual(['tenant-db.ts']);
     const callers = files.filter((f) => /runWriteTransaction/.test(source(f))).sort();
     expect(callers).toEqual(['tenant-db.ts', 'write-path.ts']);
+    const outboxCallers = files.filter((f) => /runOutboxTransaction/.test(source(f))).sort();
+    expect(outboxCallers).toEqual(['outbox.ts', 'write-path.ts']);
     expect(Object.keys(tenantDb)).toContain('runWriteTransaction');
   });
 

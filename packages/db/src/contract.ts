@@ -196,6 +196,15 @@ export interface Actor {
 export interface OutboxEvent {
   topic: string;
   payload: Json;
+  /** When the event is due; now when absent. Also the `run_at` of its pointer (§5.2). */
+  availableAt?: Date;
+}
+/** A pointer in `jobs.due` for an existing outbox row of the transaction's tenant (§5.1). */
+export interface DuePointer {
+  outboxId: string;
+  topic: string;
+  /** Now when absent. */
+  runAt?: Date;
 }
 export interface Change<T> {
   actor: Actor;

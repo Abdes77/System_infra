@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { root } from './lib.mjs';
+import { psql, root } from './lib.mjs';
 import { pruneTestTenants, testPlatformDatabase } from './prune-test-tenants.mjs';
 
 function run(cmd, args) {
@@ -30,10 +30,34 @@ function pruneFakeInbox(olderThanMinutes = 5) {
   }
 }
 
+/** The tenant databases of the test target: `erp_test`, or the two of `split`. */
+function testTenantDatabases(target) {
+  return target === 'split' ? ['erp_test_tenant', 'erp_test_tenant_b'] : ['erp_test'];
+}
+
+/**
+ * Deletes pointers older than `olderThanMinutes` from `jobs.due` of the test tenant databases,
+ * as the local superuser: tests write a pointer with every change and nothing consumes them.
+ * A database without the table is left alone.
+ */
+function pruneTestPointers(target, olderThanMinutes = 5) {
+  for (const db of testTenantDatabases(target)) {
+    psql(
+      `do $$ begin
+         if to_regclass('jobs.due') is not null then
+           delete from jobs.due where created_at < now() - make_interval(mins => ${olderThanMinutes});
+         end if;
+       end $$`,
+      { db },
+    );
+  }
+}
+
 export default function setup(project) {
   pruneFakeInbox();
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
   run('pnpm', ['db:migrate', '--target', target]);
+  pruneTestPointers(target);
   project.provide('staleTenantsClosed', pruneTestTenants(testPlatformDatabase()));
 }
