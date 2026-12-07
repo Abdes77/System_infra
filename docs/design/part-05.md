@@ -1,8 +1,8 @@
 # Design of part 5: every sign-in method (track T05, work group F11)
 
 The requirements are in `autobuild/specs/T05/SPEC.md` (Q5.1 to Q5.26). Steps are `T05S01` to
-`T05S19`. This design was written after `docs/design/part-01.md` and builds on what T01 leaves
-(section 10). Migration block: 0500 to 0599.
+`T05S19`. This design was written after `docs/design/part-01.md` and builds on what track T01A
+(part 1, sign-in and tenancy) leaves (section 10). Migration block: 0500 to 0599.
 
 Words used below. A **method** is one way to prove who you are. First factors: `email-code` (a
 six-digit code sent by email), `password`, `passkey` (a key held by the device, unlocked with
@@ -175,7 +175,7 @@ is called with `disableRefresh`). Each session row carries its own limits. One f
   is at most one write per tenth of the limit. The server calls it only when the row it has
   just read shows that less than 90 % is left: an ordinary request costs no extra statement.
 
-T01's `auth_session_update` keeps `expires_at` writable. Its body is replaced so that a raise
+T01A's `auth_session_update` keeps `expires_at` writable. Its body is replaced so that a raise
 is capped at the same `least(...)`; nothing can extend a session past its limits.
 
 The cookie keeps its name, prefix (`erp`) and signing; its lifetime is 90 days and the row
@@ -205,8 +205,8 @@ original sign-in, not from the hand-off. `tenants.handoff` checks the same rule 
 answers `SIGNIN_REQUIRED` with what is missing, so the page can say "Acme asks for a passkey"
 instead of failing at the tenant.
 
-`platform_api.handoff_create` and `handoff_redeem` are frozen (tenancy §3) and stay, as T01
-kept them. Following T01's pattern (`handoff_staff`), two functions are added:
+`platform_api.handoff_create` and `handoff_redeem` are frozen (tenancy §3) and stay, as T01A
+kept them. Following T01A's pattern (`handoff_staff`), two functions are added:
 `signin_handoff_create` (same as `handoff_create`, plus the three values) and
 `signin_handoff_proof(p_handoff_id)` (reads them after `handoff_redeem`). A hand-off without
 methods (made by code from before this part during the release) counts as an emailed-code
@@ -356,7 +356,7 @@ first passkey and every new device need the other path.
 ### 2.15 Names
 
 Procedures, feature keys, modules and functions of this part start with `signin`
-(`autobuild/CHAIN.md`, rule 2). One exception, required by T01: functions through which the
+(`autobuild/CHAIN.md`, rule 2). One exception, required by T01A: functions through which the
 library reaches its tables are named `platform_api.auth_<table>_<verb>`.
 
 ## 3. Data
@@ -395,7 +395,7 @@ Every function: `security definer`, `set search_path = pg_catalog, auth` (plus `
 where named), owned by `erp_migrator`, execute revoked from `public` and granted to
 `erp_client` and `erp_admin`, never overloaded, no dynamic SQL.
 
-**Library access, in T01's form** (rows as `setof jsonb`, inserts as `jsonb` accepting only
+**Library access, in T01A's form** (rows as `setof jsonb`, inserts as `jsonb` accepting only
 the table's columns, patches limited to a writable list, at most 200 rows):
 
 | Table | Functions | Notes |
@@ -412,7 +412,7 @@ gains `two_factor_enabled`); `auth_session_update` (a raise of `expires_at` is c
 `auth_session_insert` only if it does not already accept the new columns.
 
 The exact list is fixed by step T05S01, which records every (model, operation, key) the new
-allowed routes use (T01's census, `AUTH_CENSUS_FILE`). A key outside the table above is added
+allowed routes use (T01A's census, `AUTH_CENSUS_FILE`). A key outside the table above is added
 in the same form and named in the step report; a function above that no route uses is not
 built.
 
@@ -435,7 +435,7 @@ built.
 All of them trust their caller, as every `platform_api` function does (tenancy §3). What SQL
 run as `erp_client` could newly do with them: end sessions of a user id or tenant id it knows
 (a nuisance, not a leak), read device descriptions (no token) of a known user id, and insert
-a passkey or a password hash for a known user id. The last is no new class of risk: T01
+a passkey or a password hash for a known user id. The last is no new class of risk: T01A
 already says the same role can create a session for a known user id. It goes into the
 residual-risk text of tenancy §1.3 and `docs/THREAT_MODEL.md`.
 
@@ -491,7 +491,7 @@ environments only). The staff API needs none: its passkeys are on whenever the c
 | `signin-hooks.ts` | The before and after hooks of section 4.3 |
 | `signin-providers.ts` | The Google and Microsoft settings of section 2.13 and the start-up checks |
 | `signin-apply.ts` | `applyPolicy(tenantId, keepToken?, dryRun?)`: computes the effective policy and calls `signin_sessions_apply_policy` |
-| `keys.ts`, `adapter-functions.ts` (T01) | The new models and keys of section 3.2 |
+| `keys.ts`, `adapter-functions.ts` (T01A) | The new models and keys of section 3.2 |
 
 The names of the methods (`SIGNIN_FIRST_FACTORS`, `SIGNIN_SECOND_FACTORS`) live in
 `packages/api-contract/src/signin-methods.ts` (browser-safe) and are imported by the server.
@@ -844,11 +844,11 @@ Each row must end with no session and, where it says so, no new row:
 Each change follows T00's guard: `pnpm contract:record`, one `- CONTRACT` line per file at the
 end of `docs/DECISIONS.md` (clause, reason, review report), and
 `node tools/checks/frozen.mjs --reviewed` in the acceptance step. The wording is added to the
-clauses as T01 leaves them.
+clauses as T01A leaves them.
 
 | File | Clause | New wording, and why | Step |
 | --- | --- | --- | --- |
-| `packages/db/test/contract/client-role.allow.json` | tenancy §1.3 | `EXECUTE` entries for the functions of section 3.2 (the `auth_*` ones and the `signin_*` ones). They are the sign-in boundary, so they are in the frozen list, as T01's are | T05S02 |
+| `packages/db/test/contract/client-role.allow.json` | tenancy §1.3 | `EXECUTE` entries for the functions of section 3.2 (the `auth_*` ones and the `signin_*` ones). They are the sign-in boundary, so they are in the frozen list, as T01A's are | T05S02 |
 | `docs/contracts/tenancy.md` | §1.3 | Added: "`auth.account` holds one row per password (`provider_id` `credential`, the hash in `password`) and per linked Google or Microsoft account (`provider_id` `google` or `microsoft`, `account_id` the provider's subject id). No provider token is stored: the token columns and `scope` stay null. `auth.two_factor` and `auth.passkey` hold authenticator secrets and passkeys. Further columns: on `session`, `methods`, `authenticated_at`, `remember`, `idle_seconds`, `absolute_expires_at`, `pending`; on `user`, `two_factor_enabled`." The functions of section 3.2 join the table, and the residual risk gains the sentence of section 3.2. The words "no password or social accounts" go. Why: F11 stores them | T05S02 |
 | same file | §7 | "plugins: email code, organization, Stripe, two-factor, passkey, generic OAuth (Google); the Microsoft provider; email and password with sign-up off." "Sessions last 30 days" becomes "A session lasts as §6.4 says." | T05S03 |
 | same file | §7.1 | "`authRouter` passes a request to `auth.handler` only when (a) its method and exact path are in `AUTH_ALLOWED`, (b) the path is not in `AUTH_PLATFORM_ONLY` or the hostname is `app.<domain>`, and (c) the sign-in method the route belongs to (`AUTH_ROUTE_METHOD`) is switched on for the deployment (`SIGNIN_METHODS`) and, on a tenant host, accepted by that tenant's sign-in policy. Everything else answers `404` without reaching the library. Every route the instance registers is in exactly one of `AUTH_ALLOWED` and `AUTH_BLOCKED`." Then the table of section 4.4. "No other route is ever added to `AUTH_ALLOWED`" becomes "A route is added to `AUTH_ALLOWED` only by a change that names it, is recorded in `docs/DECISIONS.md` and is independently reviewed." Why: F11 needs the routes; the containment stays | T05S03 |
@@ -966,7 +966,7 @@ result, with the recorded adapter calls, is written to `docs/research/sign-in-me
 - `packages/server/test/procedures/signin.test.ts`; `packages/server-admin/test/auth/passkey.test.ts`;
   `packages/server-admin/test/auth/routes.test.ts` (extended);
   `packages/server-admin/test/support/authenticator-remove.test.ts`.
-- K1: section 5.2. T01's census (`packages/server/test/auth/census.test.ts`) must hold with
+- K1: section 5.2. T01A's census (`packages/server/test/auth/census.test.ts`) must hold with
   the new keys.
 - Browser (`e2e/`): `signin-password.spec.ts`, `signin-second-factor.spec.ts`,
   `signin-passkey.spec.ts` (virtual authenticator), `signin-social.spec.ts` (stand-in),
@@ -1008,7 +1008,7 @@ Acceptance: `pnpm verify`; `pnpm test:e2e`; `pnpm test:a11y`; `pnpm kpi:k1 --gat
 `assertFreshSignIn(session, seconds)` is the step-up for a sensitive action; a session is
 extended only by `signin_session_touch`.
 
-**Assumed of T01** (`docs/design/part-01.md`; the planner checks them against the code):
+**Assumed of T01A** (`docs/design/part-01.md`; the planner checks them against the code):
 
 - `erp_client` holds no privilege in schema `auth`. The client instance uses
   `functionAdapter` (`adapter-functions.ts`) with `AUTH_KEYS` (`keys.ts`); rows travel as
@@ -1034,9 +1034,10 @@ is not one. T06B decides which plans hold the two keys.
   of code and 1.8 thousand of tests. The work is 19 steps (12 with a Fable review), about 4.5
   thousand lines of code and 3.5 thousand of tests. The roadmap's estimate left out the
   session rule, the hand-off change, the stand-in and the staff side.
-- **Needs.** `needs: ["T01"]` is right, and for more than items 1.1 and 1.11: this part also
-  builds on `auth.session.host`, on `effect` in the procedure meta and on T00's guard (through
-  T01). The build order's "—" for part 5 is wrong for the build.
+- **Needs.** `needs: ["T01A"]` (as `autobuild/tracks.json` now says) is right, and for more
+  than items 1.1 and 1.11: this part also builds on `auth.session.host`, on `effect` in the
+  procedure meta and on T00's guard (through T01A). It needs nothing of T01B or T01C. The
+  build order's "—" for part 5 is wrong for the build.
 - **Split.** One track is right. The steps share the session rule and two frozen files; two
   tracks would collide there.
 - **Roadmap, F11:** "confirm library quality first, E1" is step T05S01. Decision 014's
@@ -1045,7 +1046,7 @@ is not one. T06B decides which plans hold the two keys.
   adopted (section 2.14). Decision 014's "two-factor for chosen roles" and "fresh credentials"
   stay out (section 1).
 - **`autobuild/audit/code-facts-and-contracts.md`** says F11 changes tenancy §7.1, §1.3 and §6
-  and two test files. After T01 it also changes `client-role.allow.json` and tenancy §3 and
-  §7; `client-role.test.ts` is expected to stay as T01 leaves it.
+  and two test files. After T01A it also changes `client-role.allow.json` and tenancy §3 and
+  §7; `client-role.test.ts` is expected to stay as T01A leaves it.
 - **`docs/plan/BUILD_ORDER.md`**, owner work of part 5: besides the two registrations, the
   owner sets `SIGNIN_METHODS` and gives the two feature keys; until then nothing changes.
