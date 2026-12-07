@@ -44,9 +44,9 @@ The owner is not a developer and builds with Claude Code. No code review by read
 ### Who and what can touch production
 
 - **The coding agent never receives production credentials**: no production database address or password, no production vendor keys, no production secrets. It works in the repository and in preview environments filled with seeded demo data.
-- **Production changes go only through the delivery pipeline**, after the checks pass and the owner approves. There is no "quick fix directly on production".
+- **Production changes go only through the delivery pipeline**, after the checks pass and the owner approves. There is no "quick fix directly on production". (The owner's approval step is not built (target): `.github/workflows/ci.yml` has no protected environment, so its `migrate` job runs after every green push to `main` once the secret of item 10.2 is set. Deploys and rollback are Vercel's own, not pipeline steps, and there are no automatic smoke tests or rollback; `docs/RUNBOOK.md`.)
 - **One exception, decided by the owner on 7 December 2026** because there is no human developer: the one-off launch steps of `docs/HUMAN_TODO.md` (first migration, platform seed and the first staff owner, items 6.1, 6.2 and 7.1) are run by Claude Code with the hosted database's addresses. After launch, migrations run from the CI pipeline (item 10.2).
-- Looking into a production problem uses the monitoring tools, which carry identifiers and never customer data (decision 025). If production data must be inspected, a named maintenance job is run from the admin console with a recorded approval (the `platform_ops` role, decision 006), never an ad-hoc connection.
+- Looking into a production problem uses the monitoring tools, which carry identifiers and never customer data (decision 025). If production data must be inspected, a named maintenance job is run from the admin console with a recorded approval (the `platform_ops` role, decision 006; not built, the MVP has three roles), never an ad-hoc connection.
 
 ### Database changes (migrations)
 
@@ -54,7 +54,7 @@ The owner is not a developer and builds with Claude Code. No code review by read
 - Checked by a **migration linter**: an automated check that rejects statements known to lock or rewrite a large table, or to break the running version of the app.
 - Every statement runs with a **lock timeout and a statement timeout**, so a change that cannot get its lock gives up instead of freezing the app.
 - Three steps in separate releases: **expand** (add the new column or table), **backfill** (copy data in small batches), **contract** (remove the old shape once nothing reads it). The running app must work with the database both before and after each step.
-- **Dry run on a production-size branch** (a full-size copy), performed by the pipeline only, before the change is applied for real.
+- **Dry run on a production-size branch** (a full-size copy), performed by the pipeline only, before the change is applied for real. (Not built: the CI `migrate` job applies migrations directly.)
 
 ### What `CLAUDE.md` contains
 
@@ -93,7 +93,7 @@ A failing nightly suite blocks the next release and is the first job of the next
 | --- | --- | --- | --- |
 | Types, lint, import-boundary and database-access rules, migration linter | The structural rules in `CLAUDE.md` hold | TypeScript, ESLint, custom rules | Fast gate |
 | Unit tests, including generated (property-based) cases | Formula language, configuration merge and compare, permission compilation, numbering, money arithmetic | Vitest, fast-check | Fast gate |
-| Integration tests on a real PostgreSQL | The record engine's SQL, row-level security, migrations, the job queue, the four database roles | Vitest, a disposable database per run | Fast gate (core), nightly (full) |
+| Integration tests on a real PostgreSQL | The record engine's SQL, row-level security, migrations, the job queue, the four database roles (three in the MVP: `erp_migrator`, `erp_client`, `erp_admin`) | Vitest, a disposable database per run | Fast gate (core), nightly (full) |
 | **Isolation catalogue test** | Every tenant table has forced row-level security and the standard rule; no privileges on table parts (decision 006) | Query against the schema | Fast gate; also hourly in production |
 | **Tenant-isolation suite** | No route, job, maintenance tool, export, email, log line or cached response carries another tenant's data (decision 006) | Generated from the API contract; canary strings | Nightly (a sample of changed routes in the fast gate) |
 | **Permission matrix** | Role × record × field outcomes on every route, including search, history, totals, export, PDF and AI (decision 012) | Table-driven tests | Fast gate: a sample covering each rule type; nightly: the full matrix |

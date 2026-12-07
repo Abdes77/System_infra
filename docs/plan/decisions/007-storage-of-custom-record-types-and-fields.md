@@ -1,6 +1,6 @@
 # 007. How custom record types and custom fields are physically stored
 
-**Status (7 December 2026): Superseded in part.** Built: custom values in a JSON column, `data`, of one shared table, `tenant.records`, keyed by permanent field ids, with system values as real columns; a storage setting per record type, `json` or `table`, where a `table` type lives in a typed table made by a migration (today only the sample `tenant.rt_sample`); and one resolver, `fieldSql`, that turns every field into SQL (R35, R36; `docs/contracts/records.md`; `docs/ARCHITECTURE.md` section 6). The slot columns were not built, and the `indexed` flag has no effect yet. For speed, the owner chose a shared index table for filtered fields (tenant, type, field, value, record), added before launch so that a filtered, sorted list over 2,000,000 records answers within 300 ms at p95; the MVP measured about 570 ms without it (`docs/DECISIONS.md`, `OWNER:` line on K3; `docs/OPEN_QUESTIONS.md`, D2). Whether slots still follow is for roadmap group S1 (`docs/plan/ROADMAP.md`). Also changed: money is whole minor units with a currency code (R43), and a save based on a stale version is refused (R23), not merged; no roadmap group lists that merge. Not built yet: the guard on unindexed filters, long text in its own column and the 32 parts (S1), moving a large type to its own table (S10), uniqueness, relations, history and repeat-safe saves (F1), computed fields (F4), and erasing one person's history (F12).
+**Status (7 December 2026): Superseded in part.** Built: custom values in a JSON column, `data`, of one shared table, `tenant.records`, keyed by permanent field ids, with system values as real columns; a storage setting per record type, `json` or `table`, where a `table` type lives in a typed table made by a migration (today only the sample `tenant.rt_sample`); and one resolver, `fieldSql`, that turns every field into SQL (R35, R36; `docs/contracts/records.md`; `docs/ARCHITECTURE.md` section 6). The slot columns were not built, and the `indexed` flag has no effect yet. For speed, the owner chose a shared index table for filtered fields (tenant, type, field, value, record), added before launch so that a filtered, sorted list over 2,000,000 records answers within 300 ms at p95; the MVP measured about 570 ms without it (`docs/DECISIONS.md`, `OWNER:` line on K3; `docs/OPEN_QUESTIONS.md`, D2). Whether slots still follow is for roadmap group S1 (`docs/plan/ROADMAP.md`). Also changed: money is whole minor units with a currency code (R43), and a save based on a stale version is refused (R23), not merged; the field-by-field merge is roadmap group F1. Not built yet: the guard on unindexed filters, long text in its own column and the 32 parts (S1), moving a large type to its own table (S10), uniqueness, relations, history and repeat-safe saves (F1), computed fields (F4), and erasing one person's history (F12).
 
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** very hard. Every feature reads and writes through this. The design therefore puts an abstraction in front of the storage so the *physical* form can change per record type without the rest of the platform noticing.
@@ -61,7 +61,7 @@ Both kinds are described by the same metadata (record type, fields, relations) a
 
 Row counts per type and tenant are refreshed periodically, not counted on every request. List totals above 10,000 are shown as "10,000+".
 
-**Named limits:** 26 indexed custom fields per record type; indexed filters required on large types; long text not filterable; about one to five million rows per type before promotion.
+**Named limits:** 26 indexed custom fields per record type (only if S1 builds slots: with the shared index table added before launch, `docs/DECISIONS.md` `OWNER:` line on K3, an indexed field is one whose values are also written to that table as tenant, type, field, value and record, and the 26 slots do not apply); indexed filters required on large types; long text not filterable; about one to five million rows per type before promotion.
 
 ### Integrity for custom records
 
@@ -70,7 +70,7 @@ Row counts per type and tenant are refreshed periodically, not counted on every 
 - **Relations** through the side table `record_link`. Links between two custom records are guarded by real foreign keys, with a rule for deletes (block, clear, or cascade). Links between a custom record and a strictly typed document cannot be guarded by one generic database rule; they are checked by the record engine on every write and by a nightly consistency job that reports any dangling link.
 - **Money** is never a floating-point number. It is stored as whole minor units (for example cents) with a currency code, in the JSON document and in typed tables alike (R43; `docs/contracts/records.md` section 2). This record first planned a decimal written as text, and PostgreSQL's `numeric` in slots and typed tables.
 - **Dates:** a calendar date (an invoice date, a birthday) is its own type with no time zone, distinct from a moment in time.
-- **Concurrency** through a `version` number on every record: in the MVP an update based on a stale version is refused with a conflict reply (R23). This record planned to merge it field by field when the changes do not overlap; no roadmap group lists that yet.
+- **Concurrency** through a `version` number on every record: in the MVP an update based on a stale version is refused with a conflict reply (R23). This record planned to merge it field by field when the changes do not overlap; that merge is roadmap group F1.
 - **Repeat-safe commands:** the result of every named command is remembered under its idempotency key in `command_log`, so a request sent twice returns the first answer instead of acting twice.
 - **History**: every change appends to `record_version`; nothing is silently overwritten.
 - **Erasing one person's data** (a GDPR request) without destroying history: the history of fields tagged `personal` is encrypted with a key kept per record (`record_key`). Destroying that key makes those history entries permanently unreadable while the rest of the audit trail stays intact (decision 025).
@@ -100,7 +100,7 @@ A record type's metadata includes its **storage mode**: `generic` or `dedicated_
 - W's other 149 types stay generic and behave as described.
 - Branch scoping uses the real `org_unit_id` column, which is indexed; the permission condition is part of the same SQL.
 - The monthly KPI by branch reads a rollup table (a few hundred rows), which is allowed because W's branch scope matches the rollup's dimensions (decision 022).
-- Hidden cost fields are removed by the record engine before data leaves the server, are refused as filter, sort or aggregate inputs, and are kept out of search and history views (decision 012).
+- Hidden cost fields are removed by the record engine before data leaves the server, are refused as filter, sort or aggregate inputs, and are kept out of search and history views (decision 012; in the MVP's search, a match found only through a hidden field is dropped).
 - 400 custom fields on system types live in each table's `custom` document; the busiest system tables get a smaller slot set by migration when a tenant needs it.
 
 The design holds for W, with one staff action (the promotion) and with W on a dedicated database. It would **not** hold if W stayed in the shared database with that one type in generic storage.
@@ -113,10 +113,10 @@ The design holds for W, with one staff action (the promotion) and with W on a de
 - One uniform isolation rule covers all custom data.
 - The record engine is the most important piece of core code and must be tested exhaustively, including with generated (property-based) tests.
 - Queries on unindexed document fields do not scale past the threshold; this is enforced, not left to chance.
-- Four limits must be explained to tenants: *indexed fields are limited per type*, *large types need indexed filters*, *long-text fields cannot be used as filters*, and *very large types are moved to their own table by staff*.
+- Four limits must be explained to tenants: *indexed fields are limited per type* (only if S1 builds slots, see "Named limits"), *large types need indexed filters*, *long-text fields cannot be used as filters*, and *very large types are moved to their own table by staff*.
 
 ## When to revisit
 
-- More than a few tenants hit the 26-slot limit on the shared database.
+- More than a few tenants hit the 26-slot limit on the shared database (only if S1 builds slots; the shared index table added before launch has no slots).
 - The S1 test shows the ceiling is lower than one million rows per type, or the amount written per save is over budget: reduce what each save writes (for example history only for changed fields above a size) before building further.
 - Promotions become frequent on shared databases: allow promoted tables there for selected tenants, with a cap.

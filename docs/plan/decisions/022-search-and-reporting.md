@@ -98,17 +98,17 @@ Tenant admins and staff build their own lists, charts and KPIs without writing q
 
 | Signal | Step |
 | --- | --- |
-| Global search p95 above 500 ms, or users complain about relevance | Add Typesense Cloud as an index fed from the outbox. It receives only the non-sensitive fields that are in the shared search vector today, and results are still re-checked through the record engine before display |
+| Global search p95 above 500 ms, or users complain about relevance | Add Typesense Cloud as an index fed from the outbox. It is a copy of record data, so it follows the same rule as the built index (`docs/contracts/permissions.md` section 5.2): only record ids are taken from it, each result is read again through the record store as the searching user, every match is tested again on the fields that user may see, and nothing from it (snippet, count or order) reaches the user unless it can be recomputed from those rows |
 | Tenants need ad-hoc analysis over more than ~50 million rows that rollups cannot serve | Add ClickHouse Cloud fed by change-data-capture, with tenant row policies, for the analytics blocks only |
 
 ## Consequences
 
 - No second copy of tenant data to secure, back up, export and delete.
-- Search quality is good, not best-in-class: no semantic ranking, limited typo tolerance on long text, and sensitive fields are outside free-text search by design.
+- Search quality is good, not best-in-class: no semantic ranking, limited typo tolerance on long text (none in the MVP), and a match found only in a field the reader may not see is dropped (Status above; this record first kept sensitive fields out of free-text search altogether).
 - Users of large record types meet the guard: they are told which field to index instead of waiting on a slow screen. This is a visible limit and must be explained in the product.
 - Totals can be up to a minute old and large counts are shown as "10,000+".
 - Rollups must be designed per metric; they are created by configuration, not by hand, but they add background load and accept only simple permission shapes.
 
 ## When to revisit
 
-The triggers above. Also when the AI layer adds semantic search over records and documents: that uses `pgvector` in the same database (decision 023), must follow the same exclusion rule for sensitive fields, and should be evaluated together with search.
+The triggers above. Also when the AI layer adds semantic search over records and documents: that uses `pgvector` in the same database (decision 023), must follow the same rule as the built search (every match tested again on the fields the reader may see, `docs/contracts/permissions.md` section 5.2), and should be evaluated together with search.

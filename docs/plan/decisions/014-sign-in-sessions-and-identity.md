@@ -70,7 +70,7 @@ The platform talks to WorkOS only through an `identity` adapter in one package.
 
 Steps 2, 3, 6 and 7 are the standard authorization-code flow with PKCE; they are configuration of certified libraries on both sides, not protocol code written for this project. What is written here is small and specific: the allow-list lookup, the membership and policy check, and the session.
 
-**The shared address** (`app.mydomain.com`): the same flow. After step 5 a person who belongs to several tenants picks one; the session is for that tenant and the app continues under `/t/<tenant>/…`. Each tenant gets its own cookie on the shared address, so being signed in to one tenant never implies another.
+**The shared address** (`app.mydomain.com`): the same flow. After step 5 a person who belongs to several tenants picks one; the session is for that tenant and the app continues under `/t/<tenant>/…`. Each tenant gets its own cookie on the shared address, so being signed in to one tenant never implies another. *(Superseded: in the MVP `app.<domain>` has no tenant and no tenant path. Its tenant picker hands the user to the tenant's own address with a one-time token valid for 60 seconds, and that host sets its own host-only session cookie, `docs/ARCHITECTURE.md` §11.)*
 
 **Central sessions are kept short.** WorkOS's own "already signed in" memory on the sign-in page is set to 30 minutes idle and 8 hours at most, so moving between addresses during a working day does not mean retyping credentials, while a shared computer does not stay signed in centrally. A tenant can demand fresh credentials at every sign-in. Signing out anywhere also ends the central session.
 

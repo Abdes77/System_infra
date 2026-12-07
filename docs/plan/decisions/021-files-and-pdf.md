@@ -103,7 +103,7 @@ Gotenberg is a container the platform deploys, which is a small exception to "ma
 | F2 | File storage, upload scanning, download links |
 | F7 | The renderer and its lock-down test; print templates; reports to PDF |
 | M1 | PDF for quotes |
-| E2 (roadmap section B2) | Stored, unalterable PDFs of posted documents (with the financial foundations) |
+| L2 (roadmap section B2) | Stored, unalterable PDFs of posted documents (with the financial foundations) |
 | M2 onward | E-invoice files embedded in the PDF, with the invoicing module |
 
 ## When to revisit

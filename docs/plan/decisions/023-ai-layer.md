@@ -33,7 +33,7 @@ Models are rented from a provider through an adapter, so the provider can be cha
 | Claude on Google Cloud, `eu` multi-region | Equivalent; about 10 % dearer. https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed |
 | OpenAI, Mistral | Both offer EU processing at a similar 10 % uplift. Available as alternative adapters. |
 
-**Decision:** EU-cell tenants are served through **Amazon Bedrock's EU profile** (AWS is already a vendor for email and file storage, decisions 020 and 021); North American tenants through Anthropic's API with inference pinned to the US. The official SDK has a client for each, so this is configuration per cell, not different code. This is the target for roadmap group F13; the MVP calls Anthropic's API directly.
+**Decision:** EU-cell tenants are served through **Amazon Bedrock's EU profile** (AWS is already a vendor for email and file storage, decisions 020 and 021); North American tenants through Anthropic's API with inference pinned to the US. The official SDK has a client for each, so this is configuration per cell, not different code. This is the target for roadmap group F13; the MVP calls Anthropic's API directly. (Superseded in part, Status above: in the kept stack AWS is not a vendor yet, because email goes through Resend and file storage is not built, Amazon S3 being planned for F2; and the MVP uses the Vercel AI SDK, not the official SDK. Claude on Bedrock's EU endpoints behind `askModel` stays the exit for EU-only processing, `docs/plan/STACK.md`.)
 
 ## Decision
 
@@ -47,7 +47,7 @@ Models are rented from a provider through an adapter, so the provider can be cha
 ### How the assistant is grounded in a tenant's data
 
 - It is given the tenant's **metadata** (record types, fields, labels, the user's language) trimmed at serve time to what the user's roles may see, so it knows what exists. A field the user may not see is absent from that description: the assistant does not learn that it exists.
-- It is given **tools**, each a thin wrapper over the record engine and the named commands that the screens and the public API use: search records, query and aggregate, read a record, list workflows, and *propose* an action. Every limit that applies to the user applies to the tool: row scopes, field rules, masked history, the rule that sensitive fields are outside free-text search, the rollup rule and the guard on large record types (decisions 012 and 022). A computed field counts as sensitive when any of its inputs is.
+- It is given **tools**, each a thin wrapper over the record engine and the named commands that the screens and the public API use: search records, query and aggregate, read a record, list workflows, and *propose* an action. Every limit that applies to the user applies to the tool: row scopes, field rules, masked history, the search rule (every match tested again on the fields the user may see, `docs/contracts/permissions.md` section 5.2; this record first said sensitive fields are outside free-text search), the rollup rule and the guard on large record types (decisions 012 and 022). A computed field counts as sensitive when any of its inputs is.
 - Tools run **on the server, inside the user's own session**. The model never receives a credential, and neither does the browser: the app authenticates with a session cookie that scripts cannot read (HttpOnly), and no access token or provider key exists in the page (decision 014). The model provider is called from the server only.
 - It has **no other access**: no database connection, no network, no files outside what the tools return.
 - Record contents are treated as untrusted data, never as instructions. This matters because a record's text could contain a planted instruction (prompt injection). The safeguards are structural, not a matter of asking the model to behave: tools run with the user's permissions only; nothing is written without the user pressing confirm; and the rendering rule below leaves no channel through which an answer could send data out of the conversation.
@@ -76,7 +76,7 @@ For staff and tenant admins building pages, the assistant produces **proposed ed
 - **Conversations are stored per user** in the tenant's own database, visible to that user only, subject to the tenant's retention settings, export and deletion.
 - **Re-opening a conversation re-checks permissions.** The components in old answers load their data again through the record engine, so they show only what the user may see today. Text the model wrote can paraphrase data, and text cannot be re-checked field by field, so a stricter rule covers it: every conversation records the user's permission counter (`authz_epoch`, decision 012) at the time it was held, and **when that counter changes the conversation is closed**. A closed conversation cannot be continued (so earlier tool results are never fed back to the model), and its text is no longer shown to that user. The user simply starts a new one.
 - Tenants can switch AI off entirely; plans can exclude it.
-- **Provider retention.** Anthropic's API deletes inputs and outputs within 30 days by default; zero retention is a contract option (https://platform.claude.com/docs/en/manage-claude/api-and-data-retention). On Bedrock, AWS's terms apply. **Zero data retention is to be requested from each model provider before AI chat is switched on**; the request and the answer are tracked in `docs/OPEN_QUESTIONS.md` (E5). Until it is confirmed in writing, the default (up to 30 days at the provider) is what the data-processing agreement states. Each provider in use goes in the subprocessor list (`docs/HUMAN_TODO.md` item 12.4).
+- **Provider retention.** Anthropic's API deletes inputs and outputs within 30 days by default, but content flagged by its safety systems may be kept up to 2 years (open question E5); zero retention is a contract option (https://platform.claude.com/docs/en/manage-claude/api-and-data-retention). On Bedrock, AWS's terms apply. **Zero data retention is to be requested from each model provider before AI chat is switched on**; the request and the answer are tracked in `docs/OPEN_QUESTIONS.md` (E5). Until it is confirmed in writing, the default (up to 30 days at the provider, and up to 2 years for flagged content) is what the data-processing agreement states. Each provider in use goes in the subprocessor list (`docs/HUMAN_TODO.md` item 12.4).
 
 ### Metering and limits
 
@@ -102,11 +102,11 @@ For staff and tenant admins building pages, the assistant produces **proposed ed
 - Every assistant answer costs several model calls: about $0.06 to $0.25 per question. At scale this is the largest variable cost (see `docs/plan/COSTS.md`) and must be priced into plans.
 - Answers are plainer than in consumer chat products: no pictures from the web, no rich embedded content. That is the price of closing the data-smuggling route.
 - A change to a user's roles ends their open conversations. This is occasionally inconvenient and always safe.
-- The chat streaming and tool loop are built on the official SDK inside the adapter: a few hundred lines owned by the platform.
+- The chat streaming and tool loop are built on the official SDK inside the adapter: a few hundred lines owned by the platform. (Superseded: the MVP builds them with the Vercel AI SDK inside `askModel`, Status above.)
 - EU processing costs about 10 % more and depends on AWS.
 
 ## When to revisit
 
 - Anthropic's own API offers EU processing: simplify to one route.
-- A customer requires a specific other provider: add an adapter, or adopt the Vercel AI SDK inside the adapter.
+- A customer requires a specific other provider: add an adapter, or adopt the Vercel AI SDK inside the adapter. (Superseded: the MVP already uses the Vercel AI SDK inside `askModel`, so another provider is a change inside that adapter; Status above.)
 - Newer models change the price-quality balance: rerun the evaluation set and adjust the per-feature settings.

@@ -30,7 +30,7 @@ Three points were settled by the owner on 7 December 2026, and are stated plainl
 | First load at the start of a session | under 2.5 s | On a normal connection |
 | API read / write, 95 % of calls | under 300 ms / 500 ms | Measured at the server |
 | KPI tile / interactive report | under 500 ms / 3 s | Slower work becomes a background job; totals may be up to a minute old (decision 022) |
-| A colleague's change appears | within 15 s | Change feed |
+| A colleague's change appears | within about 30 s at launch; about 15 s after S3 | At launch the app re-reads visible data every 30 s and when its window comes back into focus; the change feed (roadmap group S3) brings it to about 15 s (open question D3) |
 
 The platform depends on several vendors in a chain (front door, servers, database, sign-in), and only some of their plans carry an uptime commitment. No contractual uptime figure is offered at launch; measured uptime is published; a written commitment can be offered once a year of measurements shows the target holds (open question B3).
 
@@ -40,7 +40,7 @@ The platform depends on several vendors in a chain (front door, servers, databas
 | --- | --- |
 | The sign-in service or its vendor | People already signed in keep working: sessions are checked inside the cell (decision 014). New sign-ins wait. |
 | The control plane (admin API, platform database) | Tenants keep working. Signup, billing changes, new custom domains and staff access wait. |
-| The job system (worker or queue) | The app switches to **read-only with a banner**: reading and searching work; saving is paused, because every save must be able to hand its follow-up work (emails, webhooks, history tasks) to the job system reliably. |
+| The job system (worker or queue) | Screens and saving keep working. Every save writes its follow-up work (emails, webhooks, history tasks) to the outbox in the same transaction, and that work waits there until the job system returns; nothing is lost (decision 004; `docs/ARCHITECTURE.md` section 5). This record first switched the app to read-only with a banner here; the outbox already keeps every save's follow-up work safe. |
 | One tenant overloading the database | That tenant is slowed by its **cap on simultaneous database work** and its rate limits; others are unaffected (decision 006). |
 | The database of one cell | That cell is down until restore or failover. Other cells are unaffected. |
 
@@ -71,7 +71,7 @@ The application is instrumented with **OpenTelemetry**, a vendor-neutral standar
 
 | Threat | Main defences |
 | --- | --- |
-| One tenant reads another's data | Tenant label in every key; database row-level security that fails closed; one data-access path; four database roles; six kinds of automated isolation test, covering background jobs and maintenance tools as well as screens, plus an hourly check in production (decision 006) |
+| One tenant reads another's data | Tenant label in every key; database row-level security that fails closed; one data-access path; four database roles (three in the MVP: `erp_migrator`, `erp_client`, `erp_admin`); six kinds of automated isolation test, covering background jobs and maintenance tools as well as screens, plus an hourly check in production (decision 006) |
 | A user sees more than their role allows | One enforcement point; permission matrix tests across every route including export, search, history, totals, PDF and AI (decision 012) |
 | A shared cache serves one user's answer to another | Every signed-in response is marked `private, no-store` (no shared cache may keep it); nothing a user must be signed in to see is cached at the edge; tested by the canary scan |
 | Stolen or guessed credentials | Passkeys and two-factor; bot and brute-force protection at the sign-in provider and the edge; device list and remote sign-out (decision 014) |
@@ -82,12 +82,12 @@ The application is instrumented with **OpenTelemetry**, a vendor-neutral standar
 | Injection through queries or formulas | Parameterised SQL only; no free SQL for tenants anywhere; formulas are parsed and compiled, never executed as code (decision 017) |
 | Malicious uploads | Scan before availability; forced download; separate domain (decision 021) |
 | Compromised staff account | Separate staff sign-in with passkeys; time-limited, reasoned access grants; destructive actions (delete tenant, bulk rollout) need confirmation with a fresh sign-in; everything audited (decisions 011, 012) |
-| Compromised admin API | It holds no credential for any cell database (`app_control` reaches the platform database only). Staff reach tenant data only through the tenant API with a short-lived, signed access grant for one tenant (decision 006). The key that signs grants is held in the key-management service, not on the server's disk or in its settings, and every use is logged (decision 011) |
+| Compromised admin API | Target (roadmap group F12, with S7; not built): it holds no credential for any cell database (`app_control` reaches the platform database only). Staff reach tenant data only through the tenant API with a short-lived, signed access grant for one tenant (decision 006). The key that signs grants is held in the key-management service, not on the server's disk or in its settings, and every use is logged (decision 011). **Today** the admin API's role `erp_admin` reaches tenant tables one tenant at a time through row-level security (for upgrades, configuration, the audit trail, export and deletion), so a compromised admin API could read tenant business data (`docs/ARCHITECTURE.md` section 3; decision 004) |
 | Compromised tenant API server | It connects as `app_client`, which sees tenant tables only through row-level security and cannot read the job-queue tables; it holds no credential for the control plane; cells accept traffic only from the edge; secrets are scoped per service. Residual risk: it can set the tenant label, so it could read tenants in its own cell (stated in `docs/plan/RISKS.md`) |
 | Mistake or misuse with production access | See "Who and what can touch production" below |
 | Staff script misbehaves | Separate sandbox with no credentials and no network except through the gate (decision 018) |
 | AI manipulated by planted text | AI acts only with the user's permissions; writes need confirmation; answers cannot load anything from the internet, so there is no outbound channel (decision 023) |
-| Poisoned software dependency | Locked dependency versions; no major version younger than six months in production dependencies; a waiting period before newly published versions are accepted; automated vulnerability and secret scanning; build steps pinned; few dependencies by policy (decision 026) |
+| Poisoned software dependency | Locked dependency versions; the pins check (`pnpm check`) fails on any major version other than the one `docs/SPEC.md` section 4 names; a waiting period before newly published versions are accepted; automated vulnerability and secret scanning; build steps pinned; few dependencies by policy (decision 026) |
 | Overload, or one tenant starving others | Rate limits at the edge by hostname, tenant, network address and API key; per-user limits in the API; a per-tenant cap on simultaneous database work; statement and transaction time limits; fair queues; finally a dedicated database |
 | Takeover of a customer's domain | Hostnames removed from the edge the moment they are disconnected (decision 015) |
 | Loss or theft of backups | Encrypted, write-once, in a separate account |
@@ -95,14 +95,14 @@ The application is instrumented with **OpenTelemetry**, a vendor-neutral standar
 
 ### Who and what can touch production
 
-- **Production changes go only through the delivery pipeline.** Code, database changes and configuration of the infrastructure are applied by the pipeline after the automated checks pass and the owner approves.
+- **Production changes go only through the delivery pipeline.** Code, database changes and configuration of the infrastructure are applied by the pipeline after the automated checks pass and the owner approves. (Target in part: `.github/workflows/ci.yml` has no approval step, and its `migrate` job runs after every green push to `main` once the secret of `docs/HUMAN_TODO.md` item 10.2 is set; deploys and rollback are Vercel's own, with no automatic smoke tests or rollback.)
 - **The coding agent (Claude Code) never receives production credentials.** It works in the repository and in preview environments with seeded demo data. It cannot connect to a production database, a production vendor account or production secrets, and the repository rules forbid asking for them (decision 026). One exception, decided by the owner on 7 December 2026 because there is no human developer: the one-off launch steps of `docs/HUMAN_TODO.md` (first migration, platform seed and the first staff owner, items 6.1, 6.2 and 7.1) are run by Claude Code with the hosted database's addresses. After launch, migrations run from the CI pipeline (item 10.2).
-- **The powerful database role, `platform_ops`, is used only for named jobs:** migrations and a short list of maintenance tools (tenant export, move, deletion, backup verification). Each use is started from the pipeline or from the admin console with a recorded approval and is written to the platform audit log. No request handler ever uses it (decision 006).
+- **The powerful database role, `platform_ops`, is used only for named jobs:** migrations and a short list of maintenance tools (tenant export, move, deletion, backup verification). Each use is started from the pipeline or from the admin console with a recorded approval and is written to the platform audit log. No request handler ever uses it (decision 006). (Not built: the MVP has no `platform_ops` role. Migrations run as `erp_migrator`, and tenant export and deletion run in the staff app as `erp_admin`.)
 - **Database changes (migrations) follow fixed rules,** because a careless change can lock a large table and stop the service:
   - written as plain SQL files, reviewed by an automated **migration linter** (a checker that rejects known-dangerous statements, such as one that rewrites or locks a whole large table);
   - every statement runs with a lock timeout and a statement timeout, so a blocked change gives up instead of freezing the app;
   - three steps, in separate releases: **expand** (add the new shape), **backfill** (copy data in small batches), **contract** (remove the old shape once nothing uses it);
-  - rehearsed first on a full-size copy of production (a database branch), by the pipeline only.
+  - rehearsed first on a full-size copy of production (a database branch), by the pipeline only (not built: the CI `migrate` job applies migrations directly).
 - **An hourly check runs against production:** every tenant table has row-level security enabled and forced, and application roles hold no privileges on individual table parts. A failure raises an *act now* alert.
 
 ### Secrets and keys
@@ -173,7 +173,7 @@ Restore the independent copy (or promote the standby) at the exit-path database 
 | Vendor management | Few vendors, each replaceable, all with security attestations | Vendor reviews; signed agreements with each (today Vercel, Neon, Stripe, Resend and Sentry, and Anthropic once AI chat is on; `docs/HUMAN_TODO.md` items 12.4 and 12.5) |
 | People | — | Security training, background checks, managed laptops |
 | Certification | Controls designed for SOC 2 Type II and ISO 27001 | Later, and only if pursued: the audits themselves by an external auditor, the one outside party the plan needs, usually with a compliance-automation tool; typically six to twelve months from start to a Type II report |
-| Accessibility | Components and tests aimed at WCAG 2.2 AA | A conformance report for buyers; periodic manual audit |
+| Accessibility | Components and tests aimed at WCAG 2.2 AA | A conformance report for buyers, from the automated scans and the owner's walk-through with a screen reader (`docs/HUMAN_TODO.md` item 9.5); in place of a periodic manual audit by a person, an independent Claude review of accessibility (decision 002; `docs/REQUIREMENTS.md` section 1) |
 | AI regulation | Users are told when they are talking to AI; AI use is logged and can be switched off | Legal review of obligations under the EU AI Act as they phase in |
 
 ## Consequences
@@ -181,7 +181,7 @@ Restore the independent copy (or promote the standby) at the exit-path database 
 - Two monitoring tools, both replaceable, at tens of dollars a month to start.
 - The availability target is 99.9 % (owner decision); nothing is promised in contracts at launch. Large customers that need recovery within hours after a regional failure need a standby, at extra cost.
 - Regional disaster recovery in v1 is slow by enterprise standards (a day as a target, unproven until rehearsed). It is stated openly in `docs/plan/RISKS.md`.
-- When the job system is down the app is read-only. That is a deliberate trade: no save is accepted that could lose its follow-up work.
+- When the job system is down, saving continues and the follow-up work waits in the outbox until it returns (section 1). No save can lose its follow-up work, because the outbox row is written in the same transaction as the save. (This record first made the app read-only then.)
 - Restores are side-by-side, never in place. Recovering from a mistake therefore takes a deliberate copy-back step, and never undoes numbers, postings or sent messages.
 - The software alone will not pass an audit. The organisational column is real work and real cost, listed in `docs/plan/COSTS.md`. It includes no human security review (owner decision); an external auditor is needed only if certification is pursued.
 

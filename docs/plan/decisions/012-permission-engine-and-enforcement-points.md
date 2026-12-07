@@ -75,7 +75,7 @@ On a record type with more than about 50,000 rows in one tenant (the same thresh
 - owner is the user, or a member of the user's team;
 - org unit is one of the user's units, with or without the units below;
 - legal entity is one of the user's entities;
-- a comparison on a field marked indexed (a *slot* field, decision 007) with a constant or an attribute of the user;
+- a comparison on a field marked indexed (its values kept in the shared index table added before launch; a *slot* field only if S1 builds slots, decision 007) with a constant or an attribute of the user;
 - one step through a relation, when the relation field is indexed.
 
 The publish check warns when a type approaches the threshold with a scope outside these shapes; beyond it, queries under such a scope are time-boxed and may be refused, exactly like unindexed filters. The explain tool shows which shape applied and why. Pre-computed totals may have only a few dimensions (the cap is set in decision 022), which is what makes rule 6 above checkable.
@@ -121,13 +121,13 @@ The publish check warns when a type approaches the threshold with a scope outsid
 - **Delegation tests:** attempts to publish a role, workflow or webhook endpoint that grants more than its author holds must be refused.
 - **Staff-principal tests:** an expired grant token, a token for another tenant, and a token with a tampered role must be refused by the cell's API.
 - **Generated tests** that create random roles and records and check that list results always equal the row-by-row answer of a deliberately simple reference implementation.
-- **Mutation testing** on the engine (decision 006).
+- **Mutation testing** on the engine (decision 006). (Target, not built: the MVP has no mutation testing, decision 026 Status.)
 
 ## Consequences
 
 - One place to reason about, test and audit. A new block type or module cannot bypass permissions.
 - Row scopes are limited to what compiles to SQL, and on large record types to the indexed shapes listed above. Exotic rules need a core change (listed in decision 010).
-- **Classified and hidden fields cannot be found by free-text search**, even by people allowed to see them; they can be filtered exactly. Tenants who tag many fields will notice.
+- **Free-text search finds a record through a field only for readers who may see that field.** As built, the search index holds every text field, hidden ones included, and every match is tested again on the fields the reader may see, so a match found only through a hidden field is dropped (`docs/contracts/permissions.md` section 5.2; `docs/ARCHITECTURE.md` section 10). This record first kept classified and hidden fields out of the index, so that nobody could find them by free-text search.
 - Formulas across records cost time at every read unless declared stored; a stored one is visible to fewer people. The builder explains the trade when the formula is written.
 - Field-level rules cost a little on every response; the mask and the trimmed metadata are cached per role set and configuration release.
 - A user with several roles sees the combination of their roles (`docs/REQUIREMENTS.md` section 4.1); this record first planned one profile at a time, with a switch.
@@ -136,5 +136,5 @@ The publish check warns when a type approaches the threshold with a scope outsid
 ## When to revisit
 
 - Customers need per-record sharing or deny rules.
-- Tenants need free-text search inside classified fields: add a second, permission-partitioned search index for those fields.
+- Tenants need free-text search inside classified fields: add a second, permission-partitioned search index for those fields. (Superseded: the built index already holds every text field and tests each match again on the fields the reader may see, so readers allowed to see a field can find records through it; Status above.)
 - The v2 portal introduces external users (a tenant's customers and suppliers). They are **tenant-scoped identities**, existing only inside that tenant and never as global people in the platform's directory, and they fit the model as principals with their own roles. Row scopes of the form "records linked to my company" should be reviewed for performance then.

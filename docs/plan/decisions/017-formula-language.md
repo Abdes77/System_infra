@@ -77,7 +77,7 @@ Computed-on-read formulas over other records are limited so that they stay fast:
 - Generated tests: random valid formulas must parse, print and re-parse to the same tree; the browser and server evaluators must agree to the last digit; the SQL translation of a row scope must select exactly the rows the evaluator accepts.
 - Classification tests, part of the permission matrix (decision 012): for generated chains of formulas, a user denied any input field must be denied the result on every route (list, filter, sort, total, export, search, history, API, AI). A stored cross-record formula published without the confirmation must be refused.
 - Money and date tests: sums of generated amounts must equal a reference calculation exactly; mixing currencies, or a date with a date-time, must be rejected at save time.
-- Mutation testing on the package (decision 026).
+- Mutation testing on the package (decision 026; target, not built in the MVP).
 
 ## Consequences
 

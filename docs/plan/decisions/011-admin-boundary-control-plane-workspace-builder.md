@@ -59,13 +59,13 @@ The screens still use the shared design system and the same list, form and chart
 
 ### What the admin server can and cannot reach
 
-- `admin-api` connects to **the platform database only**, with the database role `app_control` (decision 006). It holds **no credential for any cell database** (a *cell* is one region's API and worker processes plus its shared database) and has **no network route** to cell databases or dedicated databases.
+- `admin-api` connects to **the platform database only**, with the database role `app_control` (decision 006). It holds **no credential for any cell database** (a *cell* is one region's API and worker processes plus its shared database) and has **no network route** to cell databases or dedicated databases. (Target, not built: roadmap group F12, with S7. Today `erp_admin` reaches tenant tables one tenant at a time through row-level security; Status above.)
 - It talks to cells in three narrow ways, all authenticated service-to-service calls with a retry queue: it **pushes settings** a cell needs (plan limits, billing state, hostnames, pinned package versions; applied within about a minute), it **receives usage figures** pushed by the cells, and it **requests named maintenance jobs** (export, move, deletion). Those jobs run inside the cell under the `platform_ops` role, each with a recorded approval in the platform audit log; the admin server asks, it does not perform.
 - Templates and packages are authored in the platform database and *copied into* cells when a tenant is pinned to them, so cells never read the platform database either.
 
 ### How staff enter a tenant
 
-Staff reach tenant data **only through the cell's tenant API**, the same one the tenant's users use, never through the admin API and never by a database login.
+Staff reach tenant data **only through the cell's tenant API**, the same one the tenant's users use, never through the admin API and never by a database login. (Target, roadmap group F12. Today staff enter a tenant's app by support sign-in, R22, and the admin app reads tenant data directly through `erp_admin`; Status above.)
 
 1. A staff member with the right to do so opens an **access grant** in the control plane: one tenant, one role inside that tenant (read-only support by default), a reason, an expiry of **at most one hour**.
 2. The control plane signs an **access-grant token** carrying exactly those facts.
@@ -78,7 +78,7 @@ The admin app shows the tenant's app inside its own shell during a grant; its da
 
 - It is **tenant number one**: an ordinary tenant with the `staff` entitlement, a feature key that is off for every other tenant (`docs/REQUIREMENTS.md` section 1; `docs/DECISIONS.md`, `OWNER:` line on `staff`). It is the first tenant to receive every template upgrade (decision 009). This record first called it tenant zero, flagged `is_platform_owner`.
 - Its people use it in the **client app**, at its own address, signing in like any tenant's users. This record had put it at `admin.mydomain.com` inside the admin app's shell; the owner replaced that.
-- **Its data is reached through the tenant API like any other tenant's**, by people who are ordinary members of tenant number one with tenant-defined roles. The admin server has no special path to it. Working in tenant number one is membership, not staff access; staff access is for entering *other* tenants.
+- **Its data is reached through the tenant API like any other tenant's**, by people who are ordinary members of tenant number one with tenant-defined roles. The admin server has no special path to it (target, F12; today `erp_admin` reaches every tenant's tables, this one included, Status above). Working in tenant number one is membership, not staff access; staff access is for entering *other* tenants.
 - Both apps run the **same runtime** (the code that turns configuration into screens). The difference is the *block registry* each is built with: the client build registers core and module blocks; the admin build registers those **plus** `blocks-staff`. Staff-only blocks are therefore physically absent from the files served to clients, not merely hidden. `blocks-staff` is still empty; the boundary and its test exist from the MVP so the first staff-only block cannot leak. Where tenant number one will use staff-only blocks is the staff-only workspace of roadmap group F18.
 
 ### The shared builder (lives in `packages/builder`, built in the MVP)
@@ -112,14 +112,14 @@ The builder is delivered to the client app as a separate chunk of code that is d
 
 - **Import rules** (checked on every change): `apps/client` may not import `blocks-staff`, `api-contract-admin`, `server-admin` or `apps/admin` (R46; `docs/ARCHITECTURE.md` section 2; this record planned `admin-features`, `db` and `record-engine` here); pure packages may not import anything that performs input or output.
 - **Bundle test:** after each client build, an automated check scans the produced files for marker strings that every admin module and staff block carries. Any hit fails the build.
-- **Separate services and credentials:** the admin API is a separate deployable, reachable only on the admin hostname, with the `app_control` database role and its own secrets. The tenant API holds no credential that can read control-plane tables; the admin API holds none that can read tenant tables. Role tests (decision 006) try both and must fail.
+- **Separate services and credentials:** the admin API is a separate deployable, reachable only on the admin hostname, with the `app_control` database role and its own secrets. The tenant API holds no credential that can read control-plane tables; the admin API holds none that can read tenant tables (target, roadmap group F12 with S7; today `erp_admin` reaches tenant tables one tenant at a time through row-level security, Status above). Role tests (decision 006) try both and must fail.
 - **Separate sign-in:** staff identities are a separate user pool with mandatory two-factor sign-in, short sessions and optional network allow-listing (decision 014). A tenant session is never accepted by the admin API, and a staff session is accepted by a cell's API only in the form of a valid access-grant token or membership of tenant number one.
-- **Tests:** the isolation suite includes "admin API tries to read a tenant table" (no route, no credential), "expired or wrong-tenant grant token" (refused), "builder publish that grants more than the author holds" (refused).
+- **Tests:** the isolation suite includes "admin API tries to read a tenant table" (no route, no credential; this test needs roadmap group F12, with S7, because today `erp_admin` can read tenant tables one tenant at a time, `docs/ARCHITECTURE.md` section 3), "expired or wrong-tenant grant token" (refused), "builder publish that grants more than the author holds" (refused).
 
 ## Consequences
 
 - Two front-end builds and two API services from one monorepo; no forked code.
-- A break-in to the admin server exposes the tenant directory, billing state and templates, which is serious, but not any tenant's business records. It could mint access grants only if the signing key is also taken; that key is kept in the key-management service, every grant is logged and tenant-visible, and grants expire within the hour.
+- A break-in to the admin server exposes the tenant directory, billing state and templates, which is serious, but not any tenant's business records. (Once F12 is built. Today it could also read tenant business records, one tenant at a time, through `erp_admin`; Status above.) It could mint access grants only if the signing key is also taken; that key is kept in the key-management service, every grant is logged and tenant-visible, and grants expire within the hour.
 - Staff support is slightly slower: a grant must be opened before looking at a tenant, and what staff can do inside is limited to the role on the grant.
 - A tier-2 tenant gets a genuine builder without receiving any staff capability.
 - A staff-only business module for the owner's company never ships to clients. This record paid for that by putting the owner's employees on the admin hostname; the owner chose the client app instead, and staff-only modules wait for the staff-only workspace of F18.

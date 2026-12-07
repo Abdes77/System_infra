@@ -49,6 +49,8 @@ Because record types are defined by tenants at run time, most of the API is **ge
 
 ### The tenant is named three times, and all three must agree
 
+*The plan. In the MVP the path names no tenant: the tenant comes from the hostname, a session issued for another tenant is refused, and `app.<domain>` has no tenant at all; its picker hands the user to the tenant's own address with a one-time token valid for 60 seconds (`docs/ARCHITECTURE.md` §4 and §11; Status above).*
+
 The tenant identifier is part of the address (`/v1/t/{tenant}/…`). That keeps the tenant explicit on every request, so two browser tabs on two tenants cannot be confused.
 
 The rule the API applies before doing anything else:
@@ -69,7 +71,7 @@ Every write accepts an **idempotency key**: a unique label chosen by the caller 
 - **The apps:** the session cookie and nothing else (decision 014). The cookie is opaque (a random reference, not a container of data), marked HttpOnly so that scripts in the page cannot read it, and bound to one hostname. **There is no token readable by scripts anywhere in the browser**, so a flaw that lets hostile script run in a page cannot carry a credential away. State-changing requests additionally require a custom request header and an exact check of the page's origin (the full hostname the request came from), the standard defence against forged requests. The browser's own "same-site" rule is not relied on by itself, because it cannot tell one tenant subdomain from another (decision 015).
 - **Tenant integrations:** API keys created by a tenant admin, each bound to a role, shown once, stored only as a hash, revocable, with last-used tracking. **On higher plans only** (owner decision, `docs/REQUIREMENTS.md` section 9; roadmap group F6), with the number of keys and the call allowance set by plan. The key's prefix encodes the **tenant** (not the cell), so a key keeps working when its tenant is moved to another database or region; the edge looks up where that tenant lives.
 - **Staff scripts:** a 60-second token for one tenant and one role (decision 018).
-- **Staff working inside a tenant:** a signed access-grant token for one tenant and one role, valid for at most an hour (decisions 006, 012). This is the only way staff reach tenant data; the admin API has no route to it.
+- **Staff working inside a tenant:** a signed access-grant token for one tenant and one role, valid for at most an hour (decisions 006, 012). This is the only way staff reach tenant data; the admin API has no route to it. (Target, not built: access grants are roadmap group F12, and separating the control plane from the regions comes with S7. Today the admin API's database role `erp_admin` reaches tenant tables one tenant at a time through row-level security, for upgrades, tenant configuration, the audit trail, export and deletion, and staff enter a tenant's app by support sign-in, R22; `docs/ARCHITECTURE.md` section 3.)
 
 API-key use is written to the tenant's audit log as an hourly summary per key (calls, errors, addresses called from), not as one row per call. Creating, changing and revoking a key are audited individually.
 

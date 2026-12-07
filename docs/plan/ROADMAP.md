@@ -10,14 +10,14 @@ It starts from two things:
 ## Summary in plain language
 
 - **The MVP is finished.** It is about 83,700 lines: 39,400 lines of product code (what runs for customers and staff), 7,100 lines of tooling (checks, drills, measurements), 1,100 lines of the build robot's own script and 36,100 lines of automated tests. A *line* here means a line of code that is not blank and not a comment.
-- **Before the first paying customer** there is a short list of work (about 2,600 lines of code): the fixes the owner decided on 7 December 2026 (`docs/HUMAN_TODO.md` section 1), plus items the owner's answers add: a read-only stage when a customer has not paid, Stripe Tax on the owner's own sales, and the safety rules for custom domains.
-- **What is left in total is about 152,500 lines of code, plus about 108,500 lines of tests.** The finished platform would be roughly four times the size of the MVP. At the pace the MVP was built, that is about 340 build steps; expect it to go slower.
-- The work splits into **10 scale groups** (about 26,500 lines of code) and **27 feature groups**: platform features (68,000), financial foundations (8,500), the first five business modules (35,500) and the two v2 items (11,500).
+- **Before the first paying customer** there is a short list of work (about 2,600 lines of code): `docs/HUMAN_TODO.md` section 1, items 1.1 to 1.10. Items 1.1 to 1.7 are the fixes the owner decided on 7 December 2026; items 1.8 to 1.10 follow from the requirements: a read-only stage when a customer has not paid, Stripe Tax on the owner's own sales, and the safety rules for custom domains. Item 12.9 adds one timed restore.
+- **What is left in total is about 153,500 lines of code, plus about 109,500 lines of tests.** The finished platform would be roughly four times the size of the MVP. At the pace the MVP was built, that is about 340 build steps; expect it to go slower.
+- The work splits into **10 scale groups** (about 26,500 lines of code) and **27 feature groups**: platform features (69,000), financial foundations (8,500), the first five business modules (35,500) and the two v2 items (11,500).
 - **One group is the hub: S2, the background job system.** Most other groups need it, so build it first or very early.
 - **Three items get more expensive every month they wait**: splitting the records table into parts (S1), record history and relation links (F1), and finer merging of tenant changes inside a page (F9). Details below, under "Cheap now, expensive later".
 - **The owner's answers of 7 December 2026 added work**: every role gets its own app, with no fixed limit on roles (F9, F10); sign-in by password and with Google or Microsoft (F11); non-payment in stages and free trials that staff control (before launch, and F16); getting back online when a whole hosting region is lost (S7).
 - **The stack stays the same.** The platform keeps the MVP's services (Vercel, Neon in Frankfurt, Better Auth, Resend, Stripe, Sentry) and adds something only where they cannot do the job.
-- **Claude does all the work and all the review.** There is no human developer, security engineer or paid penetration test. An outside person is needed only for certification (SOC 2, ISO 27001), and only if and when the owner pursues it.
+- **Claude does all the work and all the review** (`docs/REQUIREMENTS.md` sections 1 and 12). The only outside people are an accountant for tax filings and, if and when the owner pursues certification (SOC 2, ISO 27001), an external auditor.
 
 ### Terms
 
@@ -55,11 +55,11 @@ It starts from two things:
 
 The first six were measured one by one. The search extra was estimated from the changes of its step (S099 and its review): about 360 lines of product code and 110 of tooling. That method counts slightly less than the file-by-file count of the other six.
 
-Core subsystems were also used for comparison: the record store has 2,600 lines of code, the configuration engine 2,400, the nine block types 4,300 and the builder 6,300. Across the MVP, there are about 0.9 lines of tests for each line of product code.
+Core subsystems were also used for comparison: the record store has 2,600 lines of code, the configuration engine 2,400, the ten block types 4,300 and the builder 6,300. Across the MVP, there are about 0.9 lines of tests for each line of product code.
 
 **How to turn lines into build effort:** the MVP was built in 108 steps over about 36 hours of unattended building, about 770 lines (code plus tests) per step. Expect later work to go slower per line. It changes existing data and running tenants, and more of it needs review.
 
-**How sure the totals are:** adding up the low and the high end of every group gives 121,000 to 183,000 lines of code. Treat the real margin as wider, about ±30 %.
+**How sure the totals are:** adding up the low and the high end of every group gives 122,000 to 185,000 lines of code. Treat the real margin as wider, about ±30 %.
 
 ---
 
@@ -69,7 +69,7 @@ Core subsystems were also used for comparison: the record store has 2,600 lines 
 | --- | ---: | ---: |
 | `packages/server` (tenant API: sign-in, request path, billing, adapters) | 5,288 | 8,736 |
 | `packages/builder` (editors for pages, navigation, record types, roles) | 6,291 | 3,121 |
-| `packages/blocks` (block contract, nine block types, field widgets) | 4,274 | 3,368 |
+| `packages/blocks` (block contract, ten block types, field widgets) | 4,274 | 3,368 |
 | `packages/db` (tables, migrations, tenant context, write path, outbox) | 3,298 | 3,038 |
 | `packages/server-admin` (staff API, templates, upgrades, export, deletion) | 3,075 | 3,790 |
 | `packages/ui` (design system, right-to-left) | 3,007 | 132 |
@@ -89,13 +89,13 @@ Core subsystems were also used for comparison: the record store has 2,600 lines 
 
 **Grand total: about 83,700 lines.** Not counted above: the CRM template, which is configuration data (3,607 lines of JSON); the English and test-language text catalogues (2,280 lines); the generated API snapshots; and the documentation.
 
-What the MVP covers, in short: isolated tenants in one shared database, ready to be split into several; sign-in by emailed code; a record store with 14 field types and two storage modes; roles with row and field rules, and navigation and pages limited by role; configuration in layers with draft, publish and rollback; template upgrades; nine block types; the builder with a drag-and-drop page editor; Stripe signup and the non-payment lock; the staff app with support sign-in; CSV import and export; a read-only AI chat; custom domains; PDF of one record; search across record types; an installable app.
+What the MVP covers, in short: isolated tenants in one shared database, ready to be split into several; sign-in by emailed code; a record store with 14 field types and two storage modes; roles with row and field rules, and navigation and pages limited by role; configuration in layers with draft, publish and rollback; template upgrades; ten block types (nine plus the AI chat); the builder with a drag-and-drop page editor; Stripe signup and the non-payment lock; the staff app with support sign-in; CSV import and export; a read-only AI chat; custom domains; PDF of one record; search across record types; an installable app.
 
 ---
 
 ## Before the first paying customer
 
-This is neither scale nor features. It closes what the build left open, as the owner decided on 7 December 2026 (the `OWNER:` lines at the end of `docs/DECISIONS.md`). The work is `docs/HUMAN_TODO.md` section 1, done by Claude Code in that order.
+This is neither scale nor features. It closes what the build left open. The work is `docs/HUMAN_TODO.md` section 1 (items 1.1 to 1.10), done by Claude Code in that order. Items 1.1 to 1.7 come from the owner's decisions of 7 December 2026 (the `OWNER:` lines at the end of `docs/DECISIONS.md`):
 
 | Checklist item | What | Code | Tests |
 | --- | --- | ---: | ---: |
@@ -103,22 +103,22 @@ This is neither scale nor features. It closes what the build left open, as the o
 | 1.2 | Close security finding F-02: the client role may no longer call the branding function. | under 50 | under 50 |
 | 1.3 | Fix the missed speed target K3: add the shared index table for filtered fields (tenant, type, field, value, record), so a filtered, sorted list of 2,000,000 records answers within 300 ms at p95 (it was 570 ms). Also find why `pnpm kpi:k3` now stops on a statement timeout. | 600–1,000 | 500–800 |
 | 1.4 | Fix the four accessibility scans that fail since the extras (R27, WCAG 2.2 AA). | 100–300 | under 100 |
-| 1.5, 1.6 | Add the feature key `staff` (off, switched on for tenant number one only), and put all seven extras into the paid plan: `editor.visual`, `admin.core`, `records.csv`, `ai.chat`, `domains.custom`, `records.pdf`, `records.search`. | under 100 | under 100 |
+| 1.5, 1.6 | Add the feature key `staff` (off, switched on for tenant number one only), and put the six tenant extras into the paid plan (`docs/DECISIONS.md`, `OWNER:` lines). `admin.core` is the staff API's key, which no tenant has; the staff screens for audit and usage (R58) sit under it and are always available to staff. | under 100 | under 100 |
 | 1.7 | Nothing: findings F-06 and F-13 are accepted as they are. | — | — |
 | 2 to 12 | Accounts, DNS, deployment, live checks, CI, legal texts, live payment test (the rest of `docs/HUMAN_TODO.md`) | settings only | — |
-| | **Subtotal, checklist section 1** | **≈1,000–2,050 (≈1,500)** | **≈700–1,450 (≈1,100)** |
+| | **Subtotal, items 1.1 to 1.7** | **≈1,000–2,050 (≈1,500)** | **≈700–1,450 (≈1,100)** |
 
-**Four more items that the owner's answers and the review of the design require** (checklist items 1.8, 1.9, 1.10 and 12.9). Customers would meet them within their first month, so they belong here:
+**Four more items.** Items 1.8 to 1.10 of the same section follow from the requirements, not from the `OWNER:` lines; item 12.9 checks the reliability targets on the hosted database. Customers would meet them within their first month, so they belong here. What each item does is in `docs/HUMAN_TODO.md`; this table gives only its size:
 
-| What | Why now | Code | Tests |
-| --- | --- | ---: | ---: |
-| **A read-only stage before the full lock when a customer has not paid.** Today a workspace locks completely 14 days after a failed payment, except the payment page (SPEC R19). The owner wants restricted access first and a full lock later (`docs/REQUIREMENTS.md` section 9). Build: a second date per tenant; from day 14 (default) everyone can still open, read, search and export their data, and every change is refused; from day 30 (default) the workspace is shut except the payment page for the person responsible for payment. Both dates follow the per-tenant grace setting and staff extension that already exist. Data is kept throughout, as today. Which further features stay on in the read-only stage is a setting added in F16. | The first failed renewal can come one month after the first paying customer. Today's lock is stricter than the owner wants. | 400–700 | 400–600 |
-| **Stripe Tax switched on for the owner's own sales** (checklist item 1.9). The owner's company is in Sweden and sells the subscriptions itself (`docs/REQUIREMENTS.md` section 1), so VAT is due from the first sale, but the built Checkout does not ask Stripe to calculate tax. Turn on automatic tax in Checkout, collect business VAT numbers so reverse charge applies to EU businesses, and set the price's tax behaviour. | VAT is owed on the first invoice. | 100–200 | 100–200 |
-| **Custom-domain safety** (checklist item 1.10; `docs/plan/decisions/015-hostnames-custom-domains-tls.md`). Custom domains are in the paid plan from launch, but three safety rules of the design are not built, and tenants are shown Vercel's CNAME target rather than a name the platform owns. Build: a platform-owned CNAME target; a pending request holds a name against every other tenant, at most 10 custom domains per tenant; an hourly check of every connected domain; deactivation, with every session on that name ended, after about 48 hours of failure. | The CNAME target is in each tenant's DNS: changing it after tenants have connected means asking every one of them to edit their DNS again. A hostname a tenant no longer controls must stop serving its workspace. | 300–600 | 250–500 |
-| **One timed restore on the hosted database.** Follow `docs/RUNBOOK.md` once against the real Neon project and time it against the 4-hour target. Check that the Neon plan keeps enough history to restore to any minute (the 5-minute target). | The reliability targets (`docs/REQUIREMENTS.md` section 8) are only proven locally (`pnpm rehearse:restore`). | settings only | — |
-| | **Total before the first paying customer** | **≈1,800–3,550 (≈2,600)** | **≈1,450–2,750 (≈1,950)** |
+| Checklist item | What | Why now | Code | Tests |
+| --- | --- | --- | ---: | ---: |
+| 1.8 | **A read-only stage before the full lock when a customer has not paid** (`docs/REQUIREMENTS.md` section 9): read-only from day 14, shut except the payment page from day 30 (defaults). Which further features stay on in the read-only stage is a setting added in F16. | The first failed renewal can come one month after the first paying customer. Today's lock (complete after 14 days, SPEC R19) is stricter than the owner wants. | 400–700 | 400–600 |
+| 1.9 | **Stripe Tax switched on for the owner's own sales** (`docs/REQUIREMENTS.md` section 1). | VAT is owed on the first invoice. | 100–200 | 100–200 |
+| 1.10 | **Custom-domain safety** (`docs/plan/decisions/015-hostnames-custom-domains-tls.md`): the platform's own CNAME target, set through the existing `HOSTING_CNAME_TARGET` setting, and the design's three safety rules, which need code. | The CNAME target is in each tenant's DNS, so it is set before the first tenant connects a domain. A hostname a tenant no longer controls must stop serving its workspace. | 250–500 | 200–400 |
+| 12.9 | **One timed restore on the hosted database**, against the 4-hour and 5-minute targets. | The reliability targets (`docs/REQUIREMENTS.md` section 8) are only proven locally (`pnpm rehearse:restore`). | settings only | — |
+| | | **Total before the first paying customer** | **≈1,750–3,450 (≈2,600)** | **≈1,400–2,650 (≈2,000)** |
 
-**Open questions to answer before launch** (`docs/OPEN_QUESTIONS.md`): D6 (a separate domain name for tenant addresses), C1 (the launch price), D5 (the real domain names), C7 (how far white-labelling goes) and D3 (changes by colleagues appear within about 30 seconds at launch). The hosting plan needs to be Vercel Pro for the every-minute cron (confirmed, open question E4). Before the first paying customer: B1 (how strict "EU data" is), B4 (retention after an account closes, for the privacy notice) and B5 (whether tenants approve staff access).
+**Open questions to answer before launch** (`docs/OPEN_QUESTIONS.md`): D6 (a separate domain name for tenant addresses), C1 (the launch price), D5 (the real domain names), C7 (how far white-labelling goes), D3 (changes by colleagues appear within about 30 seconds at launch) and D9 (accepting the departures from the requirements listed in `docs/plan/RISKS.md`). **Before the first paying customer:** B1 (how strict "EU data" is), B4 (retention after an account closes, for the privacy notice) and B5 (whether tenants approve staff access). The hosting plan must be Vercel Pro for the every-minute cron (`docs/plan/STACK.md`; checklist item 2.1).
 
 **Handled by hand until a group automates them:** creating the first staff owner on the hosted database (checklist item 7.1; a packaged command comes with F10) and cancelling the Stripe subscription of a deleted tenant (checklist item 12.8; automated in F16).
 
