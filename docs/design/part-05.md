@@ -812,7 +812,8 @@ Each row must end with no session and, where it says so, no new row:
 - **Functions and grants (T05S02):** every body for a path beyond its key; `search_path`; no
   dynamic SQL; that `auth_account_insert` cannot store a token or another provider; the cap in
   `auth_session_update`; that no new column is writable by patch; the frozen allow-list.
-- **Allow-list (T05S03):** every registered route is in exactly one list; the three
+- **Switches and allow-list (T05S03):** `effectivePolicy` against the table of section 2.5,
+  above all the fallbacks; every registered route is in exactly one list; the three
   conditions are checked before the library is reached; nothing new is reachable while
   dormant; the route patterns (`/callback/:id`) cannot be widened by encoding or case.
 - **Session rule (T05S04):** that no request input reaches `methods`, `authenticated_at`,
@@ -975,7 +976,7 @@ result, with the recorded adapter calls, is written to `docs/research/sign-in-me
   `e2e/signin.spec.ts` must pass unchanged. `e2e/a11y` scans the new screens.
 - Live (skipped without the accounts): `packages/server/test/live/signin-google.live.test.ts`,
   `signin-microsoft.live.test.ts`.
-- Tools: `tools/idp-mock/test/server.test.mjs`.
+- Tools: `tools/idp-mock/test/server.test.ts`.
 
 ### 9.3 KPIs and acceptance
 

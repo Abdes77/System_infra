@@ -258,7 +258,12 @@ the worker's housekeeping).
     `split`: raises `records of this tenant moved to the split table` unless `current_user` is
     `erp_migrator`. The triggers make an old build safe while a tenant is `copying` and make a
     forgotten code path loud instead of silently stale.
-- **`0251_records_v2.sql`**: schema `tenant_part` (no grant to any app role);
+- **`0251_record_index_fields.sql`**: `tenant.record_index_fields (tenant_id uuid not null,
+  type_id uuid not null, field_id text not null, state text not null check (state in ('filling',
+  'ready')), cursor uuid, requested_at timestamptz not null default now(), ready_at timestamptz,
+  primary key (tenant_id, type_id, field_id))`, protected. No row means `ready`. It is created
+  this early because the transaction prologue reads it (section 4).
+- **`0252_records_v2.sql`**: schema `tenant_part` (no grant to any app role);
   `tenant.records_v2` with the columns and the two check constraints of `tenant.records` in the
   same order, then `data_long jsonb not null default '{}'` with check `jsonb_typeof(data_long) =
   'object'`; `primary key (tenant_id, id)`; `partition by hash (tenant_id)`; parts
@@ -267,16 +272,12 @@ the worker's housekeeping).
   owner_id, id)`, `records_v2_created_idx (tenant_id, type_id, created_at, id)`, each `where
   deleted_at is null`, plus a twin of every other index of `tenant.records`;
   `tenant_fn.protect` on the parent and on each part.
-- **`0252_record_index_v2.sql`**: `tenant.record_index_v2`, the columns, constraints and indexes
+- **`0253_record_index_v2.sql`**: `tenant.record_index_v2`, the columns, constraints and indexes
   of T01's `tenant.record_index` written out again, `partition by hash (tenant_id)`, parts
-  `tenant_part.record_index_v2_p00` to `_p31`, protected like 0251.
-- **`0253_record_counts.sql`**: `tenant.record_counts (tenant_id uuid not null, type_id uuid not
+  `tenant_part.record_index_v2_p00` to `_p31`, protected like 0252.
+- **`0254_record_counts.sql`**: `tenant.record_counts (tenant_id uuid not null, type_id uuid not
   null, live_count bigint not null, counted_at timestamptz not null, primary key (tenant_id,
   type_id))`, protected.
-- **`0254_record_index_fields.sql`**: `tenant.record_index_fields (tenant_id uuid not null,
-  type_id uuid not null, field_id text not null, state text not null check (state in ('filling',
-  'ready')), cursor uuid, requested_at timestamptz not null default now(), ready_at timestamptz,
-  primary key (tenant_id, type_id, field_id))`, protected. No row means `ready`.
 
 Each new tenant table gets a row factory in `packages/db/test/tenant-rows.ts` and a line in
 `client-role.extras.json` (`SELECT on tenant.storage_state`, `INSERT on
@@ -500,7 +501,7 @@ Attack cases for K1:
 K2: no new tenant procedure; `recordStorage.tenant` gets its staff matrix rows. The matrix runs
 in both layouts.
 
-The independent reviewer examines: 0250 to 0252 (policies on parents and parts, grants, that no
+The independent reviewer examines: 0250 to 0253 (policies on parents and parts, grants, that no
 app role holds anything on `tenant_part`, the trigger function); the transaction prologue and the
 lock; the copy engine (every statement carries the tenant; the `where version <` rule; what a
 stop at each point leaves behind); the frozen-test changes.
@@ -697,12 +698,12 @@ Assumed about T01 (its design did not exist when this was written): it adds
 `tenant.record_index` with a primary key that starts with `tenant_id` and a column `record_id`;
 the record store keeps its rows inside each record's own change for fields with `indexed: true`;
 one function builds the index rows of a record; an online step filled existing data. If T01
-chose other names, T02B follows them. If T01 reached K3 without a separate table, 0252 and the
+chose other names, T02B follows them. If T01 reached K3 without a separate table, 0253 and the
 index-table parts of the split fall away and `records_v2` carries the same indexes instead.
 
 ## 11. Corrections
 
-- `autobuild/tracks.json`, sizes: T02A is about 14 steps, not 6; T02B about 14, not 5.
+- `autobuild/tracks.json`, sizes: T02A is about 16 steps, not 6; T02B about 15, not 5.
 - `needs` of T02A (`[]`) and T02B (`["T02A", "T01"]`) are right. T02B needs T02A for the two
   scheduled and bulk jobs and T01 for the index table.
 - **T03 (F1, F2) should also need T02B**, or the chain session must merge T02B first and let T03

@@ -116,8 +116,8 @@
    "needs": [
     "T01A"
    ],
-   "steps_estimate": 6,
-   "state": "waiting",
+   "steps_estimate": 19,
+   "state": "prepared",
    "branch": "claude/final-build-t05",
    "session": null,
    "pr": null
