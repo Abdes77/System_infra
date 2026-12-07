@@ -43,6 +43,21 @@ export function procedurePath(request: Request): string {
   return pathname.slice(RPC_PREFIX.length).replace(/^\/+|\/+$/g, '');
 }
 
+/**
+ * The grant check of `meta.grant`: the one key, or any key of a list (the first held key
+ * passes); an empty list refuses everyone. `ask` is asked once per key.
+ */
+export async function holdsAnyGrant(
+  ctx: RequestContext,
+  grant: string | readonly string[],
+  ask: (ctx: RequestContext, grant: string) => Promise<boolean>,
+): Promise<boolean> {
+  for (const key of typeof grant === 'string' ? [grant] : grant) {
+    if (await ask(ctx, key)) return true;
+  }
+  return false;
+}
+
 export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
   const handler = new RPCHandler(deps.router as Router<never, RequestContext>);
   return async (c) => {
@@ -100,7 +115,10 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     // Item 8: configuration, schema, policy and record store of the member.
     ctx = await withAccess(ctx, c.req.raw, { roles: deps.roles });
 
-    if (meta.grant && !(await (deps.holdsGrant ?? holdsGrant)(ctx, meta.grant))) {
+    if (
+      meta.grant !== undefined &&
+      !(await holdsAnyGrant(ctx, meta.grant, deps.holdsGrant ?? holdsGrant))
+    ) {
       return fail(c, 'FORBIDDEN');
     }
 

@@ -1244,7 +1244,15 @@
         "pages": "deal_detail deal_list home settings",
         "roles": "admin auditor sales viewer",
         "held": ["0190e000-0000-7000-8000-000000000501"],
-        "grants": { "customize": true, "manageMembers": true }
+        "grants": {
+          "customize": true,
+          "manageMembers": true,
+          "config.edit.pages": true,
+          "config.edit.data": true,
+          "config.edit.workflows": true,
+          "config.edit.roles": true,
+          "config.publish": true
+        }
       }
     },
     {
@@ -1388,7 +1396,15 @@
       "expected": {
         "nav": "home sales[pipeline deals] help",
         "pages": "deal_detail deal_list home",
-        "grants": { "customize": false, "manageMembers": false }
+        "grants": {
+          "customize": false,
+          "manageMembers": false,
+          "config.edit.pages": false,
+          "config.edit.data": false,
+          "config.edit.workflows": false,
+          "config.edit.roles": false,
+          "config.publish": false
+        }
       }
     },
     {
@@ -1412,7 +1428,15 @@
       "expected": {
         "nav": "sales[pipeline deals[x_more]] help admin[settings]",
         "pages": "deal_detail deal_list home settings",
-        "grants": { "customize": true, "manageMembers": true }
+        "grants": {
+          "customize": true,
+          "manageMembers": true,
+          "config.edit.pages": true,
+          "config.edit.data": true,
+          "config.edit.workflows": true,
+          "config.edit.roles": true,
+          "config.publish": true
+        }
       }
     },
     {
@@ -1627,7 +1651,15 @@
         "pages": "deal_detail deal_list home",
         "roles": "admin auditor sales viewer",
         "held": [],
-        "grants": { "customize": false, "manageMembers": false }
+        "grants": {
+          "customize": false,
+          "manageMembers": false,
+          "config.edit.pages": false,
+          "config.edit.data": false,
+          "config.edit.workflows": false,
+          "config.edit.roles": false,
+          "config.publish": false
+        }
       }
     },
     {
@@ -1643,7 +1675,15 @@
         "nav": "home sales[deals] help",
         "pages": "deal_detail deal_list home",
         "held": [],
-        "grants": { "customize": false, "manageMembers": false }
+        "grants": {
+          "customize": false,
+          "manageMembers": false,
+          "config.edit.pages": false,
+          "config.edit.data": false,
+          "config.edit.workflows": false,
+          "config.edit.roles": false,
+          "config.publish": false
+        }
       }
     },
     {
@@ -1662,7 +1702,15 @@
         "types": ["company: name", "deal: name amount company stage notes"],
         "nav": "home sales[pipeline deals] help admin[settings]",
         "held": ["0190e000-0000-7000-8000-000000000501"],
-        "grants": { "customize": true, "manageMembers": true }
+        "grants": {
+          "customize": true,
+          "manageMembers": true,
+          "config.edit.pages": true,
+          "config.edit.data": true,
+          "config.edit.workflows": true,
+          "config.edit.roles": true,
+          "config.publish": true
+        }
       }
     },
     {
@@ -1903,7 +1951,15 @@
             }
           ],
           "heldRoleIds": ["0190e000-0000-7000-8000-000000000510"],
-          "grants": { "customize": false, "manageMembers": true }
+          "grants": {
+            "customize": false,
+            "manageMembers": true,
+            "config.edit.pages": false,
+            "config.edit.data": false,
+            "config.edit.workflows": false,
+            "config.edit.roles": false,
+            "config.publish": false
+          }
         }
       }
     },

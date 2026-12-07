@@ -3,6 +3,7 @@
 import { type Expr, type ExprNode, parseExpr } from '@erp/records/expr';
 import type { AccessPolicy, AccessRule, TypePolicy } from '@erp/records/model';
 import {
+  CONFIG_GRANT_KEYS,
   GRANT_KEYS,
   type Grants,
   type PolicyUser,
@@ -119,11 +120,18 @@ export function buildAccessPolicy(roles: readonly RoleDef[], user: PolicyUser): 
   return { types: Object.fromEntries(entries) };
 }
 
-/** permissions.md §2.8. */
+/**
+ * permissions.md §2.8. A key is `true` when a held role has it `true`; a `config.*` key is also
+ * `true` when a held role has `customize: true`. `customize` is never implied by another key.
+ */
 export function grantsOf(roles: readonly RoleDef[]): Grants {
-  const grants: Grants = { customize: false, manageMembers: false };
+  const held = (key: (typeof GRANT_KEYS)[number]): boolean =>
+    roles.some((role) => isObject(role.grants) && role.grants[key] === true);
+  const customize = held('customize');
+  const grants = {} as Grants;
   for (const key of GRANT_KEYS) {
-    grants[key] = roles.some((role) => isObject(role.grants) && role.grants[key] === true);
+    grants[key] =
+      held(key) || (customize && (CONFIG_GRANT_KEYS as readonly string[]).includes(key));
   }
   return grants;
 }
