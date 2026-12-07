@@ -611,17 +611,9 @@ Work that needs no code but is on the path to paying and to large customers. Cla
 
 ## A suggested order
 
-1. **Before the first paying customer**: the owner chooses where the standby copy lives (open question D10). Then checklist section 1 (items 1.1 to 1.12), the timed restore (item 12.9) and the outside monitoring (item 12.12), with the rest of `docs/HUMAN_TODO.md`.
-2. **S2 and S1** while there is almost no data.
-3. **F1 and F9** (cheap now, expensive later; F9 also gives every role its own home page), and **F11** (the sign-in methods every user should have).
-4. **S3 and S4** before about 100 active tenants.
-5. **F4 and F3**, then **F5, F6, F7 and F16**: what tier-2 and tier-3 buyers ask for first, and the plans, trials and non-payment settings.
-6. **S5 and S8** as you pass a few hundred tenants.
-7. **F10, F12 and the independent backup copies of S5** with the first enterprise prospects. **S6 and S7** when their triggers arrive.
-8. **L1, L2**, then the modules.
-9. **V1 and V2**.
+The order is now in `docs/plan/BUILD_ORDER.md` (proposed 7 December 2026): 22 parts, each leaving a usable app, with what each part interrupts for people already using the app. It replaces the nine-step list that stood here, which left S9 and S10 without a place and put F8, F15 and F17 after groups that need them.
 
-The other feature groups come when customers ask for them: F2, F8, F13, F15, F17; F14 with the first customer who needs a language other than English; F18 with the first tier-3 need that formulas, workflows and connectors cannot meet.
+That file also lists what an audit of the same day found in this roadmap before it was brought in line with the owner's answers of 7 December 2026; the status of each finding is noted there. Where this file disagrees with `docs/REQUIREMENTS.md`, the requirements win (rule 6 below).
 
 ---
 
