@@ -54,7 +54,7 @@ Needs: adding work atomically with a data change; per-tenant fairness so one ten
 - A run is pinned to the version of the definition it started with.
 - **Limits** (per plan, enforced): runs per month, steps per run (default 100), loop size, and a maximum chain depth of five so that automations triggering each other cannot loop forever.
 - **Whose rights a workflow uses** (decision 012): the user who triggered it, or a named service role that an admin attached when publishing. Nobody can attach a role that holds more than they hold themselves. Incoming webhook triggers must be signed and run as a declared role.
-- Workflows and their visual editor are roadmap group F5 (the MVP has neither). The AI step comes with F13 and the staff-script step with F18.
+- Workflows and their visual editor are roadmap group F5 (the MVP has neither). The AI step comes with F13 and the staff-script step with F18. A step that calls an outside system (such as "call webhook") goes only through an approved connector and the gate for outgoing calls, built with F5 (`docs/plan/BUILD_ORDER.md`, part 8; `docs/REQUIREMENTS.md` section 14, C6).
 - Tenant admins see the run history of their own workflows, with the reason for any failure.
 
 ### Why the workflow state is not bought

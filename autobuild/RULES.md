@@ -92,6 +92,17 @@ cannot: wrong behaviour that happens to pass, and work that will hurt later step
 
 ## Environment
 
-<<< The planner fills this in for the project: the runtime and package manager, the verify
-command, how to start local services such as a database, which network hosts are reachable,
-and which credentials exist in the environment. Keep it under fifteen lines. >>>
+- Runtime: Node 22, pnpm 10. Verify command: `pnpm verify` (about four minutes, no secret).
+- Database: PostgreSQL 16. Run `pg_ctlcluster 16 main start` before any database command (the
+  shell is root; safe to repeat). `pnpm db:setup` recreates missing local roles and databases.
+- Browser: Chromium is at `/opt/pw-browsers/chromium`; never run `playwright install` on this
+  machine. The browser commands are `pnpm test:e2e` and `pnpm test:a11y`: each starts and stops
+  its own servers, so run one at a time. Stop every server you start before you finish.
+- A command is cut off after about ten minutes: run a longer one in the background.
+- Network: the npm registry is reachable; assume no other host is (GitHub included).
+- No hosting, database, payment, email or AI account exists; create none and deploy nothing.
+- Not edited in this run: `autobuild/archive/**` (the finished MVP run is in
+  `autobuild/archive/mvp/`), `CLAUDE.md`, `docs/REQUIREMENTS.md`, `docs/OPEN_QUESTIONS.md`,
+  `docs/README.md`, `docs/plan/**` and every frozen contract file (`packages/*/test/contract/**`,
+  `docs/contracts/**`). `docs/HUMAN_TODO.md` only gets a line a brief names; `docs/DECISIONS.md`
+  only gets new lines at its end.

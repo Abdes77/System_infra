@@ -36,10 +36,9 @@
 - contractual or regulatory requirement, or the tenant buys the option;
 - the tenant holds more than about 50 GB or 100 million rows;
 - the tenant alone uses more than about 25 % of a shared database's capacity for a sustained week;
-- the tenant needs a region or a restore/retention policy that differs from the shared database;
-- one of its custom record types passes the generic-storage ceiling of roughly one to five million rows and should be promoted to a real table (decision 007).
+- the tenant needs a region or a restore/retention policy that differs from the shared database.
 
-**How:** the tenant-move procedure of decision 006, started when the trigger is reached and not long after: moving 50 GB is routine, moving 500 GB is a project. The dedicated database has the same schema, the same code and the same row-level security, and is served by the same regional API and worker processes. Because it holds one tenant, staff may additionally *promote* a very large custom record type to its own real table with ordinary columns and indexes (decision 007), which removes the remaining performance ceiling.
+**How:** the tenant-move procedure of decision 006, started when the trigger is reached and not long after: moving 50 GB is routine, moving 500 GB is a project. The dedicated database has the same schema, the same code and the same row-level security, and is served by the same regional API and worker processes. A very large custom record type moves to its own real table with ordinary columns and indexes in the shared or the dedicated database alike, detected and prepared by the platform, with at most one click from staff (S10; decision 007; `docs/REQUIREMENTS.md` section 14, D2); a dedicated database is not needed for it.
 
 ## Consequences
 

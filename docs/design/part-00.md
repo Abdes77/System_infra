@@ -86,7 +86,7 @@ pass, and `fail` when it has no value. `missed` is a fifth result beside `pass`,
 `docs/BUILD_REPORT.md` shows K3 as `missed`. Each `pnpm kpi:k<n>` still exits 0 when it measured;
 with `--gate` it exits 1 on a miss. `pnpm accept:run --only <ids>` runs the named suites and
 merges their entries into `docs/acceptance/suites.json` (each entry gets the time it was
-taken, `at`); `--strict` exits 1 unless every suite it ran passed.
+taken, `at`); `--strict` exits 1 when a suite it ran is `fail`, `missed` or `not built`.
 
 ## Q0.6 No example among the real online steps (P00S02)
 

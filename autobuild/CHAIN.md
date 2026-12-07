@@ -1,26 +1,33 @@
 # The build chain: from the MVP to the final version
 
-This file is the procedure of the session that drives the whole build (the "chain session").
-Everything left in `docs/plan/ROADMAP.md` is built as a chain of runs, one run per part of
-`docs/plan/BUILD_ORDER.md`. Each run is a normal autobuild run (plan, plan review, build
-session, report). Nobody is asked anything between the first run and the last.
+This file is the procedure of the unattended build of everything left in
+`docs/plan/ROADMAP.md`. The work is cut into **tracks** (`autobuild/tracks.json`): a part of
+`docs/plan/BUILD_ORDER.md`, or one work group of a part where splitting it lets more work run
+at the same time. Tracks whose prerequisites are merged run **in parallel**, each in a cloud
+session of its own, on a branch of its own. One session, the **chain session**, schedules the
+tracks and merges each finished track into `main`.
 
-If you are the chain session and your context was summarized, or you are a session asked to
-continue the chain: read this file in full, then "Where the chain is" below, and carry on.
+- If you are the chain session (or were asked to continue the chain): read "What the owner
+  decided", "The chain session" and "Where the chain is".
+- If you are a track session: read everything except "The chain session".
 
 ## What the owner decided (7 December 2026)
 
-- **Scope:** all the way to the final version: every part of `docs/plan/BUILD_ORDER.md` in
-  order, then the on-demand groups (S6, the standby region of S7, S9, S10, F14).
-- **Delivery:** each finished part is merged into `main` by the build itself, without the owner.
+- **Scope:** all the way to the final version: every part of `docs/plan/BUILD_ORDER.md`, then
+  the groups that wait for a trigger (S6, both parts of S7, S9, S10, F14).
+- **Delivery:** each finished piece is merged into `main` by the build itself.
 - **No questions.** The owner is not prompted again. An open point is settled by taking the
   default written in the plan documents and writing one line in `docs/DECISIONS.md`.
+- **Speed:** as many things as possible run in parallel.
+- **Fable first:** until the owner's weekly allowance resets (Tuesday 8 December 2026, 4 pm),
+  the work that runs on Fable comes first: designs, plans, plan reviews, security reviews.
 - **Frozen contract tests:** standing consent (`docs/DECISIONS.md`, `OWNER:` line D11). A change
-  is recorded (clause, reason, commit) and independently reviewed.
-- **The build branch** is `claude/final-build`. No other branch is pushed, except through a
-  pull request into `main`.
-- Earlier answers are in `docs/REQUIREMENTS.md` (section 14 lists them) and the `OWNER:` lines of
-  `docs/DECISIONS.md`. `docs/REQUIREMENTS.md` wins over every other document.
+  is recorded in `docs/DECISIONS.md` (file, clause, reason) and independently reviewed.
+- **Branches:** the chain session works on `claude/final-build`; a track works on
+  `claude/final-build-<track id>`. Nothing else is pushed, except through a pull request into
+  `main`.
+- `docs/REQUIREMENTS.md` wins over every other document; the `OWNER:` lines of
+  `docs/DECISIONS.md` come next.
 
 ## What never happens
 
@@ -28,151 +35,167 @@ continue the chain: read this file in full, then "Where the chain is" below, and
   The build touches the repository only. A missing account or key means: build against a
   stand-in, skip the live check, list it in `docs/HUMAN_TODO.md` with the command that runs it.
 - No table or column is dropped or renamed. A table is replaced by a new table plus a reviewed
-  online step; the old one stays.
+  online step that can be stopped and resumed; the old one stays.
 - No test or check is weakened to get a pass (`CLAUDE.md`).
 - No write to `.claude/settings.json`.
 - A tool call the permission system refuses is not retried in another form.
+- Nobody is asked anything.
 
 ## Folders
 
-- `autobuild/` is the run in progress: `ab.mjs`, `RULES.md`, `ORCHESTRATOR.md`, `PLANNING.md`,
-  `plan.json`, `state.json`, `steps/`, `reports/`, `failed/`, `PLAN_REVIEW.md`, `SPEC.md` (the
-  spec of the part being built).
-- `autobuild/kpi.json` holds the product's KPI readings across all runs. It is never archived.
-- `autobuild/archive/<run>/` holds each finished run (`mvp`, `part-00`, `part-01`, ...).
-  `tools/kpi/lib.mjs` (`isBuilt`) reads the state of every archived run, so a step that was
-  done stays "built".
-- `autobuild/kit/` holds the planner's examples (`plan.example.json`, `step-brief.md`,
-  `kpis.md`).
-- `autobuild/audit/` holds the audit of 7 December 2026: what is true in the code, which frozen
-  clauses each work group changes, the fresh readings of the suites. Planners read the parts
-  about their work groups.
+- `autobuild/` on a **track branch** is that track's run: `plan.json`, `state.json`, `steps/`,
+  `reports/`, `failed/`, `SPEC.md`, `PLAN_REVIEW.md`. These files exist only on the track's
+  branch and only until the track closes; they never reach `main` at these paths.
+- `autobuild/archive/<run>/` holds each finished run (`mvp`, then one per track).
+  `tools/kpi/lib.mjs` (`isBuilt`) reads every archived run, so a step that was done stays built.
+- `autobuild/specs/<track id>/` holds what was prepared for a track before it starts: `SPEC.md`
+  (requirements, KPIs, step outline) and, where the plan was already made, `plan.json`,
+  `steps/`, `PLAN_REVIEW.md`. The design of the part is `docs/design/part-<NN>.md`.
+- `autobuild/ab.mjs`, `RULES.md`, `ORCHESTRATOR.md`, `PLANNING.md`, `kit/` are the build
+  tooling, the same on every branch. A track does not edit them.
+- `autobuild/kpi.json` holds the product's KPI readings across all runs.
+- `autobuild/audit/` holds the audit of 7 December 2026 (code facts, the frozen clauses each
+  work group changes, fresh readings of the suites).
+- `autobuild/tracks.json` is the list of tracks; `node autobuild/tracks.mjs` prints where each
+  one is, read from the remote branches.
 
-## One run, step by step
+## Rules that keep parallel tracks from colliding
 
-Before the first run of a session: `pg_ctlcluster 16 main start`.
+1. **Migrations and online steps are numbered by part.** Part `NN` uses the numbers
+   `NN00` to `NN99` (part 2: `0200_...sql`; part 12: `1200_...`); the groups that wait for a
+   trigger use `30xx` (S6), `31xx` (S7), `32xx` (S9), `33xx` (S10), `34xx` (F14). The migrator
+   applies every file not yet applied, whatever its number, so tracks may merge in any order.
+   A migration never depends on a migration of a part with a higher number.
+2. **Step ids** are the track id, `S` and a number (`T02AS03`); track T00 uses `P00S01` and so on. Requirement ids are
+   `Q<part>.<n>`.
+3. **Feature keys, block types, API procedures, record types** get names that start with the
+   work group's subject, never a bare common word, so two tracks cannot pick the same name.
+4. **Shared documents** (`docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/HUMAN_TODO.md`,
+   `docs/BUILD_REPORT.md`, `docs/RUNBOOK.md`, `docs/KPI_LOG.md`): a track adds its own section
+   or lines and does not rewrite what other tracks wrote. A conflict when `main` is merged is
+   resolved by keeping both sides.
+5. **`pnpm-lock.yaml`**: after merging `main`, run `pnpm install` and commit the result.
+   **`autobuild/kpi.json`**: after merging `main`, keep `main`'s readings and measure again the
+   KPIs the track touched.
+6. **The frozen-contract manifest** (once track T00 is merged): after merging `main`, run
+   `pnpm contract:record` again for the track's own changes.
+7. A track changes only what its spec covers. Something broken outside it is written into its
+   report for the chain session, not repaired in passing.
 
-1. **Bring the branch up to date.** `git fetch origin main claude/final-build`, check out
-   `claude/final-build`, `git merge --no-edit origin/main`. If the branch is missing on the
-   remote (it can be deleted when its pull request is merged), push it again.
-2. **Archive the previous run** if `autobuild/state.json` exists and is finished:
-   `git mv` `plan.json`, `state.json`, `steps`, `reports`, `failed`, `PLAN_REVIEW.md` and
-   `SPEC.md` into `autobuild/archive/<run>/`. Restore `autobuild/RULES.md` to the kit's version
-   only if the planner asks; its "Environment" section normally carries over.
-3. **Write the spec of the part**, `autobuild/SPEC.md`, yourself. It stands on its own:
-   - the work groups and checklist items of the part, taken from `docs/plan/BUILD_ORDER.md`,
-     `docs/plan/ROADMAP.md`, `docs/HUMAN_TODO.md` and the decision records they cite, as
-     numbered requirements (ids `Q<part>.<n>`, so they never collide with R1 to R63 of
-     `docs/SPEC.md`);
-   - the KPIs (below) with targets and how each is measured;
-   - what the part changes for people using the app, and how the change is made without losing
-     data (`docs/plan/BUILD_ORDER.md`, "What interrupts people using the app");
-   - the frozen clauses the part changes (`autobuild/audit/code-facts-and-contracts.md`,
-     section B3) and the steps that must record and review each change;
-   - repairs carried over from the previous run (blocked steps, missed targets);
-   - what is out of scope.
-4. **Plan.** One subagent, model `fable`, effort `high`. It reads `autobuild/PLANNING.md` in
-   full, `autobuild/SPEC.md`, `CLAUDE.md`, `docs/ARCHITECTURE.md`, the decision records the spec
-   names, `autobuild/kit/plan.example.json`, `autobuild/kit/step-brief.md`, and the code it will
-   change. It writes, in this order: the design of the part as a section of
-   `docs/ARCHITECTURE.md` or a file `docs/design/part-<NN>.md` (its choice, one home);
-   `autobuild/plan.json` (`project` `erp-final-part-<NN>`, `branch` `claude/final-build`,
-   `verify` `pnpm verify`, `verify_timeout_s` 900, `max_attempts` 4, `models` the four tiers);
-   one brief per step in `autobuild/steps/`; the "Environment" section of `autobuild/RULES.md`.
-   Step ids are `P<NN>S<nn>` (`P02S07`), never an id used by an earlier run. It runs
-   `node autobuild/ab.mjs validate` until there are no errors and returns a short summary.
-   Rules the plan follows on top of `autobuild/PLANNING.md`:
-   - Fable builds nothing. Fable is for the design steps that carry a written reason and for
-     the independent reviews of changes to tenant isolation, sign-in and permissions
+## A track session, step by step
+
+The session is told its track id. Its branch is `claude/final-build-<track id in lower case>`,
+already checked out. Before any database command: `pg_ctlcluster 16 main start`.
+
+1. **Check-in.** Run `node autobuild/ab.mjs checkin`, create the scheduled task it prints
+   (it fires into this session and restarts the work after a usage limit or an error), keep
+   its id.
+2. **Prepared material.** Copy (do not move) the files of `autobuild/specs/<track id>/` into
+   `autobuild/`. Read `autobuild/SPEC.md` and `docs/design/part-<NN>.md`.
+3. **Plan**, unless `autobuild/plan.json` came with the prepared material. One subagent
+   (model `fable`, effort `high`, until Tuesday 8 December 2026 4 pm; after that `opus` at
+   `high` when the design document covers the track, `fable` at `high` when it does not). It
+   reads `autobuild/PLANNING.md` in full, `autobuild/SPEC.md`, the design, `CLAUDE.md`, this
+   file's "Rules that keep parallel tracks from colliding" and "What never happens",
+   `autobuild/kit/plan.example.json`, `autobuild/kit/step-brief.md`, and the code it will
+   change. It writes `autobuild/plan.json` (`project` `erp-final-<track id>`, `branch` the
+   track's branch, `verify` `pnpm verify`, `verify_timeout_s` 900, `max_attempts` 4, `models`
+   the four tiers) and one brief per step in `autobuild/steps/`. It does not edit
+   `autobuild/RULES.md`. It runs `node autobuild/ab.mjs validate` until there are no errors.
+   Rules on top of the planning guide:
+   - Fable builds nothing. Fable is for a design step with a written reason and for the
+     independent reviews of changes to tenant isolation, sign-in and permissions
      (`docs/REQUIREMENTS.md` section 12, `docs/plan/decisions/027-independent-review.md`).
-     Fable at `xhigh` only for a design step with a written reason; never `max`.
-   - Every change to tenant isolation, sign-in or permissions has a review step by an agent
-     that did not see the work.
-   - Every change to a frozen contract test has a step that writes the `docs/DECISIONS.md`
-     line (clause, reason, commit).
+     Never `max`. Steps that run on Fable come as early in the plan as their dependencies allow.
+   - Every change to tenant isolation, sign-in or permissions has a review by an agent that
+     did not see the work.
+   - Every change to a frozen contract file has a step that writes the record line in
+     `docs/DECISIONS.md`.
    - Every migration is additive and passes `pnpm db:migrate` and the migration check; work on
-     existing data is an online step that can be stopped and resumed, rehearsed by `pnpm kpi:k4`
-     where it runs under load.
-   - The last steps of every plan: the acceptance run of the part (the commands of "A part is
-     finished when"), then the refresh of `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`,
-     `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md` and the status table of
-     `docs/plan/BUILD_ORDER.md`.
-5. **Review the plan.** `node autobuild/ab.mjs validate` shows no errors. Three read-only
-   critics in parallel (completeness and architecture: `fable` `high`; step design: `opus`
-   `high`; model, effort and cost: `opus` `high`), each at most fifteen findings marked MUST or
-   SHOULD. Send the findings to apply to the planning agent; it fixes and validates. Two rounds
-   at most. Write `autobuild/PLAN_REVIEW.md`. Then `node autobuild/ab.mjs agents`,
-   `node autobuild/ab.mjs init`.
-6. **Hand off.** Create the build session: title `Autobuild run: final build, part <NN>`,
-   model the current Opus id, effort `medium`, `source_url` the repository, `source_revision`
-   and `outcome_branch` `claude/final-build`, tags `["autobuild", "final-build"]`, and the
-   prompt of the skill: "You are the build session of an unattended autobuild run in this
-   repository. The plan is already made and reviewed. Your job is to run it to the end without
-   asking anyone anything; nobody is watching this session. Read autobuild/ORCHESTRATOR.md and
-   follow it exactly, beginning with its section "Start"." Then
-   `node autobuild/ab.mjs handoff <session id>` and do what it prints, except that the chain's
-   own check-in (below) is kept. Set a 20-minute timer to see that the build session started;
-   if it failed twice, `interrupt_session`, `node autobuild/ab.mjs takeover`, and run the build
-   in the chain session as `autobuild/ORCHESTRATOR.md` describes.
-7. **When the build session reports** (or the check-in finds the run finished): go to
-   "Closing a part".
+     existing data is an online step that can be stopped and resumed.
+   - The last steps: the acceptance run of the track (the commands of "A track is finished
+     when" and of its spec), then the refresh of the documents that describe what is now
+     built, within rule 4 above.
+4. **Review the plan.** Three read-only critics in parallel (completeness and architecture:
+   `fable` `high`; step design: `opus` `high`; model, effort and cost: `opus` `high`), each
+   told to read `autobuild/PLANNING.md`, the spec, the design, the plan and the briefs, to look
+   for problems only, and to return at most fifteen findings marked MUST or SHOULD. Send the
+   findings to apply to the planning agent; it fixes and validates. Two rounds at most. Write
+   `autobuild/PLAN_REVIEW.md`.
+5. **Build.** `node autobuild/ab.mjs init`, then read `autobuild/ORCHESTRATOR.md` and follow
+   it from its section "Start" to the end of the run, in this session. Use the agent types
+   `autobuild-builder` and `autobuild-reviewer`. Coordinate only: no product code, no reading
+   of the agents' work.
+6. **Close.** When no step is left (`node autobuild/ab.mjs finish`):
+   a. `git mv` the run (`plan.json`, `state.json`, `steps`, `reports`, `failed`, `SPEC.md`,
+      `PLAN_REVIEW.md`) into `autobuild/archive/<track id>/`; commit.
+   b. `git fetch origin main && git merge --no-edit origin/main`; resolve conflicts by the
+      rules above; `pnpm install`.
+   c. Run `pnpm verify`, `pnpm test:e2e`, and the KPIs the track touched. Repair what the
+      merge broke (start a builder agent on `opus` for it; do not repair by hand). Commit, push.
+   d. Open a pull request into `main` titled `Final build, <track id>: <name>`. Body: what the
+      track adds, what it changes for people using the app, KPI readings against targets, what
+      is not met or not verified, what the owner must do (from `docs/HUMAN_TODO.md`).
+   e. Wait until every check of the pull request has succeeded. If one fails, repair as in c.
+   f. Send the chain session (`session_016VpDmoj9LKrAA4t9znidnm`) one message with
+      `send_message`: the track id, the pull request number, "ready to merge", and at most six
+      lines of report (steps done, blocked or skipped steps, KPI readings, what is not verified).
+   g. If the chain session answers that `main` moved and the pull request no longer merges:
+      repeat b to f. When it answers "merged": delete your check-in and stop.
+7. **If the track cannot be finished** (a step blocked after every attempt, a target missed
+   after one repair plan): still close it as far as `pnpm verify` is green, and say plainly in
+   the pull request and the message what is missing. Never merge red, never weaken a check.
 
-## A part is finished when
+## A track is finished when
 
-All of these hold on `claude/final-build`, read from the files, not from a report's words:
+All of these hold on the track's branch after `main` was merged into it, read from the files:
 
-- `pnpm verify` exits 0.
-- `pnpm test:e2e` and `pnpm test:a11y` pass (from part 0 on they are part of the gate).
-- K1: 0 isolation leaks, every tenant table and every tenant procedure covered.
-- K2: 100 % of the permission matrix.
-- K3: filtered, sorted list page p95 at most 300 ms and grouped total at most 1,000 ms at
-  2,000,000 records in one tenant among 1,000 tenants (missed in the MVP at about 570 ms; its
-  repair is in part 1, checklist item 1.3).
-- K4: 0 failed requests of at least 5,000 during the upgrade rehearsal, run again in every
-  part that adds a migration or an online step.
-- K5, K6, K7 at their targets (`tools/kpi/lib.mjs`).
-- The part's own acceptance commands, named in its spec, pass.
-- No step is blocked, and no security finding of the part is open at high.
+- `pnpm verify` exits 0; `pnpm test:e2e` exits 0.
+- K1: 0 isolation leaks, every tenant table and every tenant procedure covered. K2: 100 % of
+  the permission matrix. Both are run again by every track that touches tenant data, sign-in
+  or permissions.
+- K3 (list page p95 at most 300 ms, grouped total at most 1,000 ms at 2,000,000 records in one
+  tenant among 1,000 tenants), K4 (0 failed requests of at least 5,000 during an upgrade), K5,
+  K6, K7: not worse than on `main`, and at target for the track whose spec says so. K4 is run
+  by every track that adds a migration or an online step.
+- The track's own acceptance commands, named in its spec, pass.
+- No step is blocked, and no security finding of the track is open at high.
 
-## Closing a part
+## The chain session
 
-1. Read `node autobuild/ab.mjs status --remote` and `autobuild/kpi.json`. Do not read the
-   agents' work.
-2. If something of "A part is finished when" does not hold: plan one repair run for the same
-   part (steps only for what failed; same procedure, short). At most two repair runs. What
-   still fails after that is written into `docs/BUILD_REPORT.md` and `docs/HUMAN_TODO.md`,
-   carried into the next part's spec as its first requirements, and the chain goes on.
-3. **Merge into `main`.** Only when `pnpm verify` is green and no KPI is worse than on `main`:
-   push `claude/final-build`; open a pull request into `main` titled
-   `Final build, part <NN>: <name>` (body: what the part adds, what it changes for people using
-   the app, KPI readings, what is not verified); wait for the `verify` check to succeed; merge
-   it with a merge commit (not squash, so the build branch stays a part of `main`'s history).
-   If the check fails, fix it with a repair run; never merge red. If the branch was deleted by
-   the merge, push it again.
-4. Update "Where the chain is" below, commit, push.
-5. Tell the owner in at most six lines (in the chain session's conversation): the part, what
-   is new, KPI readings against targets, what was not met or not verified, what they must do
-   themselves (from `docs/HUMAN_TODO.md`), and that the next part has started. No question.
-6. Start the next run.
-
-## Check-in
-
-One scheduled task fires into the chain session every three hours for the whole chain. On a
-check-in: run `node autobuild/ab.mjs status --remote`. If a build session is running and has
-made progress since the last check-in, answer in one line and stop. If the run is finished and
-no report came, go to "Closing a part". If the build session is dead or stuck on the same step
-for two check-ins, take the run over. If no run exists, continue this procedure from where
-"Where the chain is" says. Delete the task when the last on-demand group is merged.
-
-## Other sessions
-
-Other sessions of the owner may change `main` (documents, launch work). The chain picks their
-changes up at step 1 of each run. Nobody but the chain and its build sessions pushes to
-`claude/final-build`.
+- **Schedule.** A track starts when every track in its `needs` is merged, its prepared
+  material is in `autobuild/specs/<track id>/` on `claude/final-build`, and fewer than the
+  allowed number of tracks are running (start with 6; lower it when sessions keep hitting the
+  usage limit). To start one: push `claude/final-build` to the new branch
+  `claude/final-build-<track id>`; create the session (title
+  `Final build <track id>: <name>`, model the current Opus id, effort `medium`, `source_url` the
+  repository, `source_revision` and `outcome_branch` the track's branch, tags
+  `["autobuild", "final-build"]`, prompt: "You are a track session of an unattended build in
+  this repository. Your track id is <track id>. Nobody is watching this session and nobody can
+  be asked anything. Read autobuild/CHAIN.md and do what its section "A track session, step by
+  step" says, to the end."); write the session id and the state into `autobuild/tracks.json`.
+- **Prepare ahead.** For every track not yet prepared, one Fable agent per part writes
+  `docs/design/part-<NN>.md` and `autobuild/specs/<track id>/SPEC.md`, parts with merged or
+  designed prerequisites first. All designs are written before Tuesday 8 December 2026 4 pm.
+- **Merge.** When a track reports "ready to merge": check that every check of its pull request
+  succeeded and that it merges cleanly; merge it with a merge commit (not squash); answer the
+  track "merged"; merge `origin/main` into `claude/final-build`; update `autobuild/tracks.json`
+  and "Where the chain is"; start the tracks this unblocks; tell the owner in at most six lines
+  what is new, the KPI readings, what is not met, what they must do themselves. If the pull
+  request does not merge cleanly, answer the track "main moved, merge again".
+- **Keep `main` whole.** After every merge, `main`'s own `verify` check must be green. If it is
+  red, the next thing that runs is a repair track.
+- **Check-in.** A scheduled task fires into the chain session every three hours. On a
+  check-in: `node autobuild/tracks.mjs`. For a running track with no commit for three hours:
+  look at its session (`get_session`, `list_events` with kinds `["result"]`); send it one
+  message asking it to continue from `autobuild/CHAIN.md`; if it is dead, start a new session
+  on the same branch with the same prompt plus "The track was started before; continue it:
+  `node autobuild/ab.mjs takeover`, then carry on." Start every track that can start. Delete
+  the task when the last track is merged.
+- Other sessions of the owner may change `main`. Tracks pick the changes up when they close.
 
 ## Where the chain is
 
-| Part | Run | State | Merged into `main` |
-| --- | --- | --- | --- |
-| MVP | `mvp` | finished (111 steps) | yes (pull request 1) |
-| 0 | `part-00` | being planned (checks and CI only; the plan documents were corrected and merged with pull request 3 on 7 December 2026) | |
+See `autobuild/tracks.json` (the list and state of every track) and `node autobuild/tracks.mjs`.
+The MVP run is `autobuild/archive/mvp/` (111 steps, merged with pull request 1). The plan
+documents were corrected on 7 December 2026 (pull request 3).

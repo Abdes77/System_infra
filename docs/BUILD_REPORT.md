@@ -231,10 +231,11 @@ instead of through narrow functions. The controls in place:
   another tenant (`packages/server/test/isolation/platform-api.test.ts`,
   `sign-in-tables.test.ts`, `cross-cutting.test.ts`).
 
-Security finding F-01 (high, accepted) describes the fix if the owner does not accept the
-exception: functions in `platform_api` for exactly the reads and writes the sign-in adapter does,
-and no table grant on `auth` for `erp_client`. It changes frozen contract files, so it needs the
-owner's approval (checklist item 1.1).
+Security finding F-01 (high) describes the fix: functions in `platform_api` for exactly the reads
+and writes the sign-in adapter does, and no table grant on `auth` for `erp_client`. The owner
+decided on 7 December 2026 to fix it before launch (checklist item 1.1); the frozen contract
+files change under the owner's standing consent (D11), each change recorded and independently
+reviewed.
 
 ## Steps
 

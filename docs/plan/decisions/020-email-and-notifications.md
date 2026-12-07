@@ -21,10 +21,10 @@ Three safeguards were added after the independent review. **A tenant on a free t
 | Option | Sending domains allowed | Price at 2 million emails/month | Other | Verdict |
 | --- | --- | --- | --- | --- |
 | **Amazon SES** | 10,000 verified identities per region by default, adjustable on request | About $200 ($0.10 per 1,000) plus $0.12 per GB of attachments | Regions in Frankfurt and the US, matching the cells. A built-in *tenants* feature isolates each tenant's sending reputation and lets one tenant be paused ($0.005 per tenant per month). Setup calls limited to 1 per second. New accounts start in a restricted "sandbox" (200 emails/day) until Amazon approves production use. https://docs.aws.amazon.com/ses/latest/dg/quotas.html , https://aws.amazon.com/ses/pricing/ | **Chosen** on 5 December 2026; now the exit path (E2) |
-| Resend | 10 on Pro; 1,000 on Scale; then $20/month per extra 100 | About $650 plan + about $800 for 5,000 domains | Pleasant to work with. https://resend.com/pricing | Runner-up on 5 December 2026; **in use since the MVP**. Its domain limit is open question E2 |
+| Resend | 10 on Pro; 1,000 on Scale; then $20/month per extra 100 | About $650 plan + about $800 for 5,000 domains | Pleasant to work with. https://resend.com/pricing | Runner-up on 5 December 2026; **in use since the MVP**. Its domain count is checked (1,000 on Scale, then $20 a month per 100); reputation isolation per domain is open question E2 |
 | Postmark | Unlimited only on the top "Platform" plan | About $930 at 1.5 million | No EU sending region listed on the pricing page. https://postmarkapp.com/pricing | Rejected |
 
-SES wins on the limit that matters (thousands of domains), on regions, on price, and because AWS was then to be a vendor for file storage (decision 021). The platform now keeps the MVP's stack, in which Resend is in use and AWS is not a vendor; this comparison decides only if Resend's domain limit does not fit (E2).
+SES wins on the limit that matters (thousands of domains), on regions, on price, and because AWS was then to be a vendor for file storage (decision 021). The platform now keeps the MVP's stack, in which Resend is in use and AWS is a vendor from launch for the nightly copies (item 1.12) but not for email; this comparison decides only if Resend cannot keep each tenant's reputation apart (E2).
 
 ## Decision
 
@@ -127,7 +127,7 @@ These are SES's limits; they apply if SES replaces Resend (E2).
 
 ## When to revisit
 
-- Resend's limit on verified sending domains per account does not fit thousands of tenants (open question E2): switch the adapter to SES before F15.
+- Resend cannot keep each tenant domain's sending reputation apart (open question E2; its domain count is already checked): switch the adapter to SES before F15.
 - If SES is in use and refuses or delays production access or a quota increase: switch the adapter back to Resend.
 - Tenants ask for marketing email or inbound email: scope as a module.
 - Tenants ask for an archive of the exact text of sent mail: store rendered messages as files in the tenant's own storage, under the tenant's retention rules.

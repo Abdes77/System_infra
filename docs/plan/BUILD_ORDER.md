@@ -2,7 +2,7 @@
 
 Prepared 7 December 2026, after an audit of the built MVP and of every plan document. This file says **in what order** the work of `docs/plan/ROADMAP.md` is done, cut into parts that each leave a working app. The roadmap stays the home of **what** each work group (S1 to S10, F1 to F18, L1, L2, M1 to M5, V1, V2) contains and how large it is. When this file disagrees with `docs/REQUIREMENTS.md`, the requirements win and this file is fixed (`docs/README.md`).
 
-**Status: adopted.** On 7 December 2026 the owner chose to have all of it built in this order, without further questions, and to have each finished part merged into `main` by the build itself. The build runs on the branch `claude/final-build`; how it runs is written in `autobuild/CHAIN.md`. Two owner questions stay open and do not hold the build back (`docs/OPEN_QUESTIONS.md`): C10, the price, typed into Stripe at checklist item 5.3, and D10, where the standby region lives, decided when the standby is switched on.
+**Status: adopted.** On 7 December 2026 the owner chose to have all of it built in this order, without further questions, and to have each finished part merged into `main` by the build itself. The build runs on the branch `claude/final-build`; how it runs is written in `autobuild/CHAIN.md`. Two owner questions stay open and do not hold the build back (`docs/OPEN_QUESTIONS.md`): C10, the price, typed into Stripe at checklist item 5.3, and D10, where the standby region lives, which is decided when the owner switches the standby on.
 
 ## Summary in plain language
 
@@ -72,12 +72,12 @@ About 315 build steps for the parts, and about 35 more for the groups below: abo
 
 ### Groups that wait for a trigger
 
-They slot in between parts when their trigger arrives. Each is usable on its own. The unattended build builds them last, after part 21, in the order S9, S10, S6, the two parts of S7, F14; each stays switched off until its trigger arrives.
+They slot in between parts when their trigger arrives. Each is usable on its own. The unattended build builds them last, after part 21, in the order S9, S10, S6, the two parts of S7, F14; each stays switched off until its trigger arrives. The standby part of S7 is built to work with any PostgreSQL host; where it lives (open question D10) is chosen only when the owner switches it on.
 
 | Group | Trigger | Needs first | Size | Steps |
 | --- | --- | --- | --- | ---: |
 | S6: several databases and dedicated databases (also a dedicated database at a host with a Canadian region, `docs/REQUIREMENTS.md` section 3) | About 2,000 tenants or 1 TB in one database, or the first buyer who requires a dedicated database | S2, S3 | 4.3 / 3.5 | 10 |
-| S7, standby part: a continuously updated copy of the databases in a second region, with a rehearsed switch-over (it meets the 4-hour target when the whole Frankfurt region is lost) | The owner decides where it lives (open question D10) and schedules it | — | 1.3 / 1.0 | 3 |
+| S7, standby part: a continuously updated copy of the databases in a second region, with a rehearsed switch-over (it meets the 4-hour target when the whole Frankfurt region is lost) | Built last for any PostgreSQL host; switched on when the owner has decided where it lives (D10) | — | 1.3 / 1.0 | 3 |
 | S7, second-region part: North America | The first customer who requires North American hosting | S6 | 3.5 / 2.5 | 8 |
 | S9: pre-computed totals and a reporting copy | The first dashboard over a record type with 50,000 or more records | S1, S2 | 2.5 / 1.8 | 6 |
 | S10: a very large record type moves to its own table, detected and prepared automatically, confirmed by staff with one click | Before a record type nears 1 million records in one tenant | S1, S2 | 2.5 / 1.8 | 6 |

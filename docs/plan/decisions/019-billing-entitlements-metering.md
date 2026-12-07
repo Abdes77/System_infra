@@ -48,7 +48,7 @@ The control plane (which knows plans and bills) and the cells (which serve tenan
 **Usage, from cell to control plane.**
 
 - Each cell writes `usage_event` rows in its own database as work happens: API calls (counted per minute), stored bytes, seats in use, emails, workflow runs, PDF renders, AI tokens.
-- A job in the cell sums them per tenant, metric and day and **pushes the totals to the control plane once a day** through an authenticated internal call. The control plane stores them in `usage_daily`. Each push is labelled with cell, tenant, metric and day, so a repeated push replaces the same figure and can never count twice.
+- A job in the cell sums them per tenant, metric and day and **pushes the totals to the control plane at least hourly** (decision 004; this record first said once a day) through an authenticated internal call. The control plane stores them in `usage_daily`. Each push is labelled with cell, tenant, metric and day, so a repeated push replaces the same figure and can never count twice.
 - For metrics with a **hard limit** (seats, storage, AI allowance, email volume, API calls), the cell also pushes running counters every few minutes, so the admin app's dashboards and "you have used 80 %" notices are nearly current.
 - **Limits are enforced inside the cell,** from the cell's own counters and its own copy of the tenant's entitlements. No request waits on the control plane, and limits keep working if the control plane is down.
 - Only billable metrics are forwarded to Stripe, by the control plane.
