@@ -99,6 +99,8 @@ export function tenantEditor(tenantId: string, texts: EditorTexts): TenantEditor
       create: refuse,
       update: refuse,
       remove: refuse,
+      exportCsv: refuse,
+      importCsv: refuse,
     },
     config: {
       async resolved() {

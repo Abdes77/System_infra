@@ -3,6 +3,7 @@ import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
 import { config } from './config.ts';
+import { csvProcedures } from './csv.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { records } from './records.ts';
@@ -16,7 +17,7 @@ export const procedures = {
   branding,
   builder,
   config,
-  records,
+  records: { ...records, ...csvProcedures },
   members,
   signup,
   tenants,

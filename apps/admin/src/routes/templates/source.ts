@@ -121,6 +121,8 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
       create: refuse,
       update: refuse,
       remove: refuse,
+      exportCsv: refuse,
+      importCsv: refuse,
     },
     config: {
       async resolved() {

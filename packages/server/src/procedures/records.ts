@@ -6,7 +6,10 @@ import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
 /** Runs a store call and raises the contract error for what the store refused. */
-async function mapped<T>(errors: Record<string, unknown>, run: () => Promise<T>): Promise<T> {
+export async function mapped<T>(
+  errors: Record<string, unknown>,
+  run: () => Promise<T>,
+): Promise<T> {
   const raise = errors as unknown as Record<string, (options?: { data?: unknown }) => Error>;
   try {
     return await run();

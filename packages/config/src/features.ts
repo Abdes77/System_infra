@@ -27,6 +27,10 @@ export const FEATURES = [
     key: 'editor.visual',
     description: 'The drag-and-drop page editor next to the tree editor (R57); off unless granted',
   },
+  {
+    key: 'records.csv',
+    description: 'Export the records a user sees as CSV and import a CSV file into a record type',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

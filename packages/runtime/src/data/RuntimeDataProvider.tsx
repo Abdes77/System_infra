@@ -8,6 +8,7 @@ import {
   type ActionRunner,
   type BlockRuntime,
   BlockRuntimeContext,
+  type CsvTransfer,
   type LabelsState,
   type PageScope,
   type RecordState,
@@ -362,11 +363,40 @@ function MeGate({
     () => (tenantId && userId ? { api, tenantId, userId } : null),
     [api, tenantId, userId],
   );
+  // CSV import and export exist only for a tenant with the feature; a real import changes records.
+  const hasCsv = features?.includes('records.csv') ?? false;
+  const csv = useMemo<CsvTransfer | undefined>(
+    () =>
+      hasCsv
+        ? {
+            exportCsv: async (query) => {
+              try {
+                return await api.records.exportCsv(query);
+              } catch (error) {
+                throw toDataError(error);
+              }
+            },
+            importCsv: async (request) => {
+              try {
+                return await api.records.importCsv(request);
+              } catch (error) {
+                throw toDataError(error);
+              } finally {
+                if (!request.dryRun && tenantId) {
+                  void client.invalidateQueries({ queryKey: typeKey(tenantId, request.typeId) });
+                }
+              }
+            },
+          }
+        : undefined,
+    [hasCsv, api, client, tenantId],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
         ? {
             features,
+            ...(csv ? { csv } : {}),
             useRecords: useRecordsImpl,
             useRecord: useRecordImpl,
             useTotals: useTotalsImpl,
@@ -385,7 +415,7 @@ function MeGate({
             },
           }
         : null,
-    [features, extension],
+    [features, extension, csv],
   );
 
   if (!data || !runtime) return <>{fallback}</>;

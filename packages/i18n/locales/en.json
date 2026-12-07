@@ -177,6 +177,43 @@
         "hasAll": "has all of",
         "empty": "is empty",
         "notEmpty": "is not empty"
+      },
+      "csv": {
+        "export": "Export",
+        "import": "Import",
+        "file": "CSV file",
+        "mode": "Import as",
+        "modeCreate": "New records",
+        "modeUpsert": "Update or create by id",
+        "close": "Close",
+        "working": "Working…",
+        "dryRun": "Check of {{name}}: nothing is saved yet.",
+        "done": "Import finished.",
+        "counts": "{{rows}} rows: {{created}} to create, {{updated}} to update, {{failed}} with problems.",
+        "confirm": "Import the valid rows",
+        "row": "Row",
+        "field": "Column",
+        "problem": "Problem",
+        "failed": "The file could not be processed.",
+        "forbidden": "You may not import into this list.",
+        "truncated": "The file holds only the first rows.",
+        "issue": {
+          "required": "A value is required.",
+          "invalid_type": "This value has the wrong kind.",
+          "invalid_format": "This value is not in the right format.",
+          "too_long": "This value is too long.",
+          "out_of_range": "This value is out of range.",
+          "unknown_option": "Choose one of the listed options.",
+          "unknown_field": "This column is not known.",
+          "unknown_column": "This column is not known.",
+          "duplicate_column": "This column is listed twice.",
+          "too_many_cells": "The row has more cells than the header.",
+          "invalid_id": "The id is not valid.",
+          "id_taken": "The id is already used.",
+          "forbidden": "You may not save this record.",
+          "not_found": "The record was not found.",
+          "conflict": "The record was changed meanwhile."
+        }
       }
     },
     "board": {

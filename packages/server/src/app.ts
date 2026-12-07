@@ -44,6 +44,9 @@ export interface AppDeps {
 
 const REQUEST_ID = /^[\w.-]{8,64}$/;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
+/** A CSV import is the one request of up to 5 MB of text (and the JSON around it). */
+const IMPORT_PATH = '/api/rpc/records/importCsv';
+const IMPORT_BODY_BYTES = 12 * 1024 * 1024;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Headers every answer of the API carries unless a handler set them (F-07). */
@@ -92,9 +95,12 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     return next();
   });
   // No body of more than 2 MB is read (F-09).
-  app.use(
-    '/api/*',
-    bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => tooLarge(c.get('requestId')) }),
+  const limited = (maxSize: number) =>
+    bodyLimit({ maxSize, onError: (c) => tooLarge(c.get('requestId')) });
+  const general = limited(MAX_BODY_BYTES);
+  const csvImport = limited(IMPORT_BODY_BYTES);
+  app.use('/api/*', (c, next) =>
+    c.req.path === IMPORT_PATH ? csvImport(c, next) : general(c, next),
   );
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();

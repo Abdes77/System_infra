@@ -2,15 +2,18 @@
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import {
+  exprSchema,
   listQuerySchema,
   listResultSchema,
   recordRowSchema,
+  sortSchema,
   totalsQuerySchema,
   totalsResultSchema,
   valuesPatchSchema,
 } from '../schemas/records.ts';
 
 const tenant = { feature: 'core', scope: 'tenant' } as const;
+const csv = { feature: 'records.csv', scope: 'tenant' } as const;
 
 export const records = {
   list: procedure(tenant).input(listQuerySchema).output(listResultSchema),
@@ -40,4 +43,43 @@ export const records = {
   remove: procedure(tenant)
     .input(z.object({ typeId: z.string(), id: z.string(), expectedVersion: z.number().int() }))
     .output(z.object({ id: z.string() })),
+  /**
+   * The records the user sees as CSV text: columns are the visible fields by short key, money as
+   * `<key>` (minor units) and `<key>_currency`; a value that starts like a formula is quoted.
+   */
+  exportCsv: procedure(csv)
+    .input(
+      z.object({
+        typeId: z.string(),
+        filter: exprSchema.optional(),
+        sort: z.array(sortSchema).optional(),
+      }),
+    )
+    .output(z.object({ csv: z.string(), rows: z.number().int(), truncated: z.boolean() })),
+  /**
+   * Creates or updates records from CSV text (at most 5,000 rows and 5 MB), each row through the
+   * record store. `dryRun` validates without writing. `errors` holds the first 100 row errors:
+   * `row` counts the header as row 1, `field` is a short key and `message` a reason code.
+   */
+  importCsv: procedure(csv)
+    .input(
+      z.object({
+        typeId: z.string(),
+        mode: z.enum(['create', 'upsert']),
+        dryRun: z.boolean(),
+        csv: z.string(),
+      }),
+    )
+    .output(
+      z.object({
+        dryRun: z.boolean(),
+        rows: z.number().int(),
+        created: z.number().int(),
+        updated: z.number().int(),
+        failed: z.number().int(),
+        errors: z.array(
+          z.object({ row: z.number().int(), field: z.string().nullable(), message: z.string() }),
+        ),
+      }),
+    ),
 };

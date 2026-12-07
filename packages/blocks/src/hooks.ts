@@ -2,11 +2,13 @@
 // React context `@erp/runtime` provides. Blocks import no API client; the runtime supplies the
 // implementations (TanStack Query, actions, page state) through `BlockRuntimeContext`.
 import type { ResolvedRecordType } from '@erp/config';
+import type { Expr } from '@erp/records/expr';
 import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
 import { createContext, useContext } from 'react';
 import type {
   Action,
   EventPayload,
+  RecordSort,
   RecordsQuery,
   Scope,
   ScopeValue,
@@ -80,6 +82,44 @@ export interface ActionRunner {
   printPage?(): void;
 }
 
+/** The query of a CSV export: the records of one type the user sees, as the list shows them. */
+export interface CsvExportQuery {
+  typeId: string;
+  filter?: Expr;
+  sort?: RecordSort[];
+}
+/** What a CSV export gives: the file's text and how many rows it holds. */
+export interface CsvExportResult {
+  csv: string;
+  rows: number;
+  /** True when more rows exist than one file holds. */
+  truncated: boolean;
+}
+export interface CsvImportRequest {
+  typeId: string;
+  mode: 'create' | 'upsert';
+  /** Validates and reports without writing. */
+  dryRun: boolean;
+  /** The text of the file. */
+  csv: string;
+}
+/** An import's answer: counts and the first row errors (the header is row 1). */
+export interface CsvImportResult {
+  dryRun: boolean;
+  rows: number;
+  created: number;
+  updated: number;
+  failed: number;
+  errors: { row: number; field: string | null; message: string }[];
+}
+/** CSV in and out of a record type, with the user's own permissions (feature `records.csv`). */
+export interface CsvTransfer {
+  /** Rejects with a `BlockDataError`. */
+  exportCsv(query: CsvExportQuery): Promise<CsvExportResult>;
+  /** Rejects with a `BlockDataError`; `FORBIDDEN` when the user may not write the type. */
+  importCsv(request: CsvImportRequest): Promise<CsvImportResult>;
+}
+
 /** The open page as a block sees it. */
 export interface PageScope {
   pageId: string;
@@ -103,6 +143,8 @@ export interface BlockRuntime {
   useLabels(typeId: string, ids: readonly string[]): LabelsState;
   useAction(): ActionRunner;
   usePageScope(): PageScope;
+  /** CSV import and export; absent when the tenant does not have the feature `records.csv`. */
+  csv?: CsvTransfer;
 }
 
 export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);
@@ -138,6 +180,10 @@ export function useLabels(typeId: string, ids: readonly string[]): LabelsState {
 /** Runs actions and record changes. */
 export function useAction(): ActionRunner {
   return useBlockRuntime('useAction').useAction();
+}
+/** CSV import and export; `null` when the tenant does not have `records.csv`. */
+export function useCsv(): CsvTransfer | null {
+  return useBlockRuntime('useCsv').csv ?? null;
 }
 /** Page parameters, variables, user and the visible record types. */
 export function usePageScope(): PageScope {

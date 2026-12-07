@@ -1,0 +1,166 @@
+// CSV export and import from the list toolbar (step S095), on the deal list of acme (which has
+// `records.csv` by override) and of globex (which has not). The file is what the user's own
+// permissions allow: the viewer's export has no amount; the sales import is checked first (a dry
+// run writes nothing) and written only after the confirmation. Names come from `unique()`, and
+// the test removes the deals it made so the seeded counts hold for other tests.
+import { expect, type Page, test } from '@playwright/test';
+import { call, signIn, unique } from '../helpers';
+
+const ACME = 'acme.localhost:3000';
+const GLOBEX = 'globex.localhost:3000';
+
+type Config = {
+  pages: { id: string; key: string }[];
+  recordTypes: { id: string; key: string; fields: { id: string; key: string }[] }[];
+};
+
+async function setup(page: Page, email: string, host: string) {
+  await signIn(page, email, host);
+  const { data } = await call(page, host, 'config.resolved');
+  const config = data.config as Config;
+  const deal = config.recordTypes.find((t) => t.key === 'deal');
+  const field = (key: string) => deal?.fields.find((f) => f.key === key)?.id as string;
+  return {
+    typeId: deal?.id as string,
+    pageId: config.pages.find((p) => p.key === 'deal_list')?.id as string,
+    field,
+  };
+}
+
+const named = (nameField: string, name: string) => ({
+  v: 1,
+  root: { op: 'startsWith', left: { field: nameField }, right: { value: name } },
+});
+
+async function removeNamed(
+  page: Page,
+  host: string,
+  typeId: string,
+  nameField: string,
+  name: string,
+) {
+  const found = await call(page, host, 'records.list', {
+    typeId,
+    filter: named(nameField, name),
+    limit: 200,
+  });
+  for (const row of (found.data?.rows ?? []) as { id: string; version: number }[]) {
+    await call(page, host, 'records.remove', { typeId, id: row.id, expectedVersion: row.version });
+  }
+}
+
+const count = async (page: Page, host: string, typeId: string): Promise<number> =>
+  (await call(page, host, 'records.totals', { typeId, measures: [{ fn: 'count' }] })).data.groups[0]
+    .values[0];
+
+async function readDownload(page: Page, click: () => Promise<void>): Promise<string> {
+  const [download] = await Promise.all([page.waitForEvent('download'), click()]);
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(chunk as Buffer);
+  expect(download.suggestedFilename()).toBe('deal.csv');
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+test('export gives the file of the user own permissions and neutralises a formula', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const admin = await (await browser.newContext()).newPage();
+  const { typeId, pageId, field } = await setup(admin, 'admin@acme.test', ACME);
+  const name = unique('=SUM');
+  const made = await call(admin, ACME, 'records.create', {
+    typeId,
+    values: {
+      [field('name')]: name,
+      [field('stage')]: 'lead',
+      [field('amount')]: { amount: 123456, currency: 'EUR' },
+    },
+  });
+  expect(made.status).toBe(200);
+  try {
+    await admin.goto(`http://${ACME}/p/${pageId}`);
+    await expect(admin.locator('[data-slot="csv-export"]')).toBeVisible();
+    const csv = await readDownload(admin, () => admin.locator('[data-slot="csv-export"]').click());
+    const lines = csv.split('\r\n');
+    expect(lines[0]).toContain('amount_currency');
+    expect(csv).toContain(`'${name}`);
+    expect(csv).not.toMatch(new RegExp(`(^|,)${name.replace('=', '\\=')}`, 'm'));
+    expect(csv).toContain('123456,EUR');
+
+    const viewer = await (await browser.newContext()).newPage();
+    await setup(viewer, 'viewer@acme.test', ACME);
+    await viewer.goto(`http://${ACME}/p/${pageId}`);
+    await expect(viewer.locator('[data-slot="csv-export"]')).toBeVisible();
+    await expect(viewer.locator('[data-slot="csv-import-open"]')).toHaveCount(0);
+    const seen = await readDownload(viewer, () =>
+      viewer.locator('[data-slot="csv-export"]').click(),
+    );
+    expect(seen.split('\r\n')[0]).not.toContain('amount');
+    expect(seen).toContain(name.slice(0, 5));
+    expect(seen).not.toContain('123456');
+  } finally {
+    await removeNamed(admin, ACME, typeId, field('name'), name);
+  }
+});
+
+test('import checks the file first and writes only after the confirmation', async ({ page }) => {
+  test.setTimeout(150_000);
+  const { typeId, pageId, field } = await setup(page, 'sales@acme.test', ACME);
+  const prefix = unique('csv-import');
+  const before = await count(page, ACME, typeId);
+  try {
+    await page.goto(`http://${ACME}/p/${pageId}`);
+    await page.locator('[data-slot="csv-import-open"]').click();
+    const file = [
+      'name,stage,amount,amount_currency',
+      `${prefix} one,lead,1000,EUR`,
+      `${prefix} two,won,2500,EUR`,
+      `${prefix} bad,nowhere,,`,
+    ].join('\r\n');
+    await page.locator('[data-slot="csv-file"]').setInputFiles({
+      name: 'deals.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(file),
+    });
+    const report = page.locator('[data-slot="csv-report"]');
+    await expect(report).toHaveAttribute('data-dry-run', 'true');
+    await expect(report.locator('[data-slot="csv-counts"]')).toContainText(
+      '3 rows: 2 to create, 0 to update, 1 with problems.',
+    );
+    await expect(page.locator('[data-slot="csv-errors"] tr[data-row="4"]')).toContainText('stage');
+    // The dry run wrote nothing.
+    expect(await count(page, ACME, typeId)).toBe(before);
+
+    await page.locator('[data-slot="csv-confirm"]').click();
+    await expect(report).toHaveAttribute('data-dry-run', 'false');
+    await expect(page.locator('[data-slot="csv-confirm"]')).toHaveCount(0);
+    expect(await count(page, ACME, typeId)).toBe(before + 2);
+    const found = await call(page, ACME, 'records.list', {
+      typeId,
+      filter: named(field('name'), prefix),
+    });
+    expect(
+      found.data.rows
+        .map((r: { values: Record<string, unknown> }) => r.values[field('name')])
+        .sort(),
+    ).toEqual([`${prefix} one`, `${prefix} two`]);
+    // Imported by sales: the rows are the user's own, and the list shows them.
+    await expect(page.getByText(`${prefix} one`)).toBeVisible({ timeout: 40_000 });
+  } finally {
+    await removeNamed(page, ACME, typeId, field('name'), prefix);
+  }
+});
+
+test('a workspace without the feature has no CSV entries and the API says not found', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const { typeId, pageId } = await setup(page, 'admin@globex.test', GLOBEX);
+  await page.goto(`http://${GLOBEX}/p/${pageId}`);
+  await expect(page.locator('[data-slot="list-block"]').first()).toBeVisible();
+  await expect(page.locator('[data-slot="csv-export"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="csv-import-open"]')).toHaveCount(0);
+  const refused = await call(page, GLOBEX, 'records.exportCsv', { typeId });
+  expect(refused.status).toBe(404);
+});

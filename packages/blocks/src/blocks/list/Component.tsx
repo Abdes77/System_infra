@@ -20,7 +20,8 @@ import { type KeyboardEvent, useMemo, useState } from 'react';
 import type { BlockProps, RecordSort } from '../../contract.ts';
 import { formatMoney, formatNumber } from '../../fields/format.ts';
 import { FieldValue } from '../../fields/index.ts';
-import { type MeasureMoney, usePageScope, useRecords, useTotals } from '../../hooks.ts';
+import { type MeasureMoney, useCsv, usePageScope, useRecords, useTotals } from '../../hooks.ts';
+import { CsvTools } from './CsvTools.tsx';
 import { FilterEditor } from './FilterEditor.tsx';
 import {
   andExpr,
@@ -154,12 +155,14 @@ function ListView({
     }
   };
   const canCreate = type.access.create.allow;
+  const csv = useCsv();
+  const canImport = type.access.create.allow || type.access.update.allow;
   const filterFields = useMemo(() => filterableFields(type), [type]);
 
   return (
     <section data-slot="list-block" data-block-id={id} className="flex flex-col gap-2">
-      {settings.userFilter || canCreate ? (
-        <div data-slot="list-toolbar" className="flex items-center gap-2">
+      {settings.userFilter || canCreate || csv ? (
+        <div data-slot="list-toolbar" className="flex flex-wrap items-center gap-2">
           {settings.userFilter ? (
             <Button
               type="button"
@@ -171,6 +174,16 @@ function ListView({
               {t('list.filter')}
               {userFilter ? <span aria-hidden="true">•</span> : null}
             </Button>
+          ) : null}
+          {csv ? (
+            <CsvTools
+              csv={csv}
+              typeId={type.id}
+              name={type.key}
+              filter={filter}
+              sort={sort}
+              canImport={canImport}
+            />
           ) : null}
           {canCreate ? (
             <Button type="button" size="sm" className="ms-auto" onClick={() => emit('create')}>

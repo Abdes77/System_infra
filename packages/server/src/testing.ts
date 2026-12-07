@@ -55,9 +55,9 @@ export interface TestApp {
 }
 
 /** The staff feature belongs to no plan: a tenant never has it. */
-// A feature added later starts off, so a test plan does not have it (`editor.visual`).
+// A feature added later starts off, so a test plan does not have it (`editor.visual`, `records.csv`).
 const TENANT_FEATURES = FEATURE_KEYS.filter(
-  (key) => key !== 'admin.core' && key !== 'editor.visual',
+  (key) => key !== 'admin.core' && key !== 'editor.visual' && key !== 'records.csv',
 );
 
 /** The plan, created with every current tenant feature key when it is missing. */
