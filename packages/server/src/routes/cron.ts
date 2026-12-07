@@ -1,5 +1,5 @@
-// `POST /api/internal/cron`: the scheduled call. It needs the header `x-cron-secret` equal to
-// CRON_SECRET, walks the active tenants in pages and runs every job for each tenant within a
+// `GET` or `POST /api/internal/cron`: the scheduled call. It needs the header `x-cron-secret` or
+// `Authorization: Bearer` equal to CRON_SECRET, walks the active tenants in pages and runs every job for each tenant within a
 // time budget. The position is kept with `job_cursor_get` and `job_cursor_set`, so the next call
 // continues where this one stopped; a walk that reached the end starts again from the beginning.
 import { timingSafeEqual } from 'node:crypto';
@@ -20,6 +20,14 @@ export interface CronRouteOptions {
   now?: () => number;
 }
 
+/** The secret from `x-cron-secret`, or from the host's own `Authorization: Bearer <secret>`. */
+function givenSecret(header: (name: string) => string | undefined): string | undefined {
+  const direct = header('x-cron-secret');
+  if (direct !== undefined) return direct;
+  const bearer = /^Bearer (.+)$/.exec(header('authorization') ?? '');
+  return bearer?.[1];
+}
+
 function secretMatches(given: string | undefined): boolean {
   const secret = process.env.CRON_SECRET ?? '';
   if (secret === '' || given === undefined) return false;
@@ -33,8 +41,10 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
     name: 'cron',
     stage: 'open',
     mount(app) {
-      app.post('/api/internal/cron', async (c) => {
-        if (!secretMatches(c.req.header('x-cron-secret'))) {
+      // The hosting cron calls with GET and `Authorization: Bearer <CRON_SECRET>`; a person or
+      // another scheduler may POST with either header.
+      app.on(['GET', 'POST'], '/api/internal/cron', async (c) => {
+        if (!secretMatches(givenSecret((name) => c.req.header(name)))) {
           return errorResponse('UNAUTHENTICATED', undefined, c.get('requestId'));
         }
         const jobs = options.jobs ?? defaultJobs;

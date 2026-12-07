@@ -48,3 +48,40 @@ jobs:
 
       - name: Verify
         run: pnpm verify
+
+  # Main branch only, and only when the owner has set the secret (docs/HUMAN_TODO.md): the
+  # migrations run with the direct (non-pooled) URL of the migrator role.
+  migrate:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    env:
+      MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+      MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+    steps:
+      - name: Check the secret
+        id: gate
+        run: |
+          if [ -n "$MIGRATOR_PLATFORM_DATABASE_URL" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "MIGRATOR_PLATFORM_DATABASE_URL is not set: migration skipped"; fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install packages
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Migrate the hosted database
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm db:migrate

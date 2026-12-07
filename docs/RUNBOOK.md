@@ -121,3 +121,36 @@ sent, until you set it). Open the Sentry project to see them, with the request i
 request id is in the `x-request-id` header of the answer and in the Vercel logs: in Vercel open
 the project, then Logs, and search for it. The staff audit log in the admin app shows who did
 what.
+
+## First deployment
+
+Nothing is deployed by the build; this is what you do once. The long form with every variable is
+in `docs/HUMAN_TODO.md` (entry S085) and `.env.example`.
+
+1. Create two hosting projects from the repository: client (root `apps/client`) and admin (root
+   `apps/admin`). Their `vercel.json` files set region `fra1`, the static build, one function for
+   `/api/*`, and the cache rules; the client project also has the every-minute cron for
+   `/api/internal/cron`, which Vercel calls with `Authorization: Bearer <CRON_SECRET>`.
+2. Create the database project in Frankfurt with three roles: `erp_migrator`, `erp_client`,
+   `erp_admin`. None is a superuser or has `BYPASSRLS`; `erp_client` and `erp_admin` own no table.
+3. Migrations use the direct (non-pooled) URL of `erp_migrator`; `pnpm db:migrate` refuses a
+   pooler host (`-pooler` in the name or `pgbouncer=true`) and stops. The two APIs use the pooled
+   URLs of their own roles (`PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL`). Run the first
+   migration before the first deploy.
+4. Set the variables of each project, add the domain and the wildcard DNS record, deploy.
+5. Check `https://app.<domain>/api/health` and `https://admin.<domain>/api/health`.
+
+Both API entries check their database role when they start and the health route checks it again.
+If the role is wrong the process exits with "refuses to start: unsafe database role (<reason>)"
+and `/api/health` answers `503`. The reason says what to change:
+
+- `superuser`: the role is a superuser. Use a plain role: `ALTER ROLE <role> NOSUPERUSER`, or use
+  the right URL.
+- `bypassrls`: the role skips row security. `ALTER ROLE <role> NOBYPASSRLS`.
+- `owns-tenant-table`: the role owns a tenant table (or is a member of the owner). Migrate with
+  `erp_migrator` only, and move the owner back: `ALTER TABLE <table> OWNER TO erp_migrator`.
+- `platform-privilege` (client only): the client role holds privileges on platform tables.
+  `REVOKE ALL ON ALL TABLES IN SCHEMA platform, staff FROM erp_client` and run `pnpm db:migrate`
+  again; check that the client project uses the `erp_client` URL and not the admin one.
+
+After the change, redeploy or call `/api/health` again; it answers `200` when the role is safe.

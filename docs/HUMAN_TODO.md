@@ -82,3 +82,39 @@ first (`auth/organization.jsonl` holds `stripe_customer_id`, `auth/subscriptions
 a person using a screen reader. Before launch, go through sign-in, the CRM dashboard, a list, a
 record form in a drawer, the deals board (with the keyboard) and the builder with a screen reader
 (NVDA or VoiceOver) in English, and note anything that is unclear or out of order.
+
+## S085 first deployment (nothing is deployed by the build)
+
+Do these once, in this order. The facts are repeated in `docs/RUNBOOK.md`, section "First deployment".
+
+1. Hosting account and two projects: create a Vercel account and two projects from this
+   repository, `client` (root directory `apps/client`) and `admin` (root directory `apps/admin`).
+   Each reads its `vercel.json`: functions in Frankfurt (`fra1`), static build, one function for
+   `/api/*`. Only the client project has the every-minute cron.
+2. Database project in Frankfurt (for example Neon, region `aws-eu-central-1`) with three roles:
+   `erp_migrator` (owns the tables), `erp_client` and `erp_admin`. None is a superuser or has
+   `BYPASSRLS`; `erp_client` and `erp_admin` own no table (the migrations make `erp_migrator`
+   the owner and grant the rest). Both APIs refuse to start, and `/api/health` answers `503`,
+   otherwise.
+3. URLs: pooled URLs for `erp_client` (client project) and `erp_admin` (admin project); the
+   direct (non-pooled) URL for `erp_migrator`. `pnpm db:migrate` refuses a pooler host. Put the
+   direct URL in the GitHub secret `MIGRATOR_PLATFORM_DATABASE_URL`; the `migrate` job of the CI
+   workflow then migrates after each push to main, and is skipped while the secret is missing.
+   Without the secret, run it by hand: `MIGRATOR_PLATFORM_DATABASE_URL=<direct> MIGRATOR_TENANT_DATABASE_URL=<direct> pnpm db:migrate`.
+4. Domain and DNS: add the domain to both projects: `app.<domain>` and the wildcard
+   `*.<domain>` to the client project, `admin.<domain>` to the admin project. At your DNS
+   provider add the records the host shows (an `A`/`CNAME` for each, and the wildcard `CNAME`).
+5. Variables (project: which), see `.env.example` for the one-line explanation of each:
+   - client: `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` (pooled, `erp_client`), `APP_DOMAIN`,
+     `APP_ENV=production`, `AUTH_SECRET`, `CRON_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`,
+     `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `MIN_CLIENT_BUILD`, `SENTRY_DSN` (optional).
+   - admin: `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` (pooled, `erp_admin`), `APP_DOMAIN`,
+     `APP_ENV=production`, `AUTH_SECRET`, `ADMIN_AUTH_SECRET` (different from `AUTH_SECRET`),
+     `STRIPE_SECRET_KEY`, `SENTRY_DSN` (optional).
+6. Cron secret: Vercel sends `Authorization: Bearer <CRON_SECRET>` on its own when the project
+   variable `CRON_SECRET` is set; the route accepts that form (and `x-cron-secret`). Vercel
+   cron calls with `GET`, which the route accepts. Nothing else to configure; check under
+   Settings, Cron Jobs after the first deploy. Note: a once-per-minute schedule needs a plan
+   that allows it.
+7. Live check after the first deploy: `curl -i https://app.<domain>/api/health` and
+   `curl -i https://admin.<domain>/api/health` must answer `200`.

@@ -13,6 +13,7 @@
   "no-crm-code",
   "claude-md",
   "ci-workflow",
+  "deploy-config",
   "runbook",
   "env-example",
   "feature-keys",
