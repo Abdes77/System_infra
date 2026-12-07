@@ -1,0 +1,1169 @@
+[
+  {
+    "name": "text: CONCAT joins text forms",
+    "formula": "CONCAT(title, \" \", quantity)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "Deal",
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "12.5"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "Deal 12.5"
+    }
+  },
+  {
+    "name": "text: CONCAT reads empty as no text",
+    "formula": "CONCAT(title, \"-\", BLANK)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "-"
+    }
+  },
+  {
+    "name": "text: CONCAT of money, a date and a boolean",
+    "formula": "CONCAT(budget, \" / \", close_date, \" / \", active)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": true
+    },
+    "expected": {
+      "type": "text",
+      "value": "1050.00 EUR / 2026-03-31 / TRUE"
+    }
+  },
+  {
+    "name": "text: CONCAT of a list",
+    "formula": "CONCAT(tags)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000117": ["vip", "new"]
+    },
+    "expected": {
+      "type": "text",
+      "value": "vip, new"
+    }
+  },
+  {
+    "name": "text: CONCAT of nothing is empty",
+    "formula": "CONCAT(BLANK, \"\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: CONCAT without arguments",
+    "formula": "CONCAT()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 8,
+          "span": "CONCAT()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: LEN counts characters",
+    "formula": "LEN(title)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "Café"
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "4"
+      }
+    }
+  },
+  {
+    "name": "text: LEN of an empty text is zero",
+    "formula": "LEN(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0"
+      }
+    }
+  },
+  {
+    "name": "text: LEN counts code points",
+    "formula": "LEN(\"😀a\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2"
+      }
+    }
+  },
+  {
+    "name": "text: LEN takes text only",
+    "formula": "LEN(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 12,
+          "span": "quantity"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: LEN with two arguments",
+    "formula": "LEN(\"a\", \"b\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 13,
+          "span": "LEN(\"a\", \"b\")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: LOWER without locale",
+    "formula": "LOWER(\"ÀBC Straße\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "àbc straße"
+    }
+  },
+  {
+    "name": "text: LOWER of an empty field",
+    "formula": "LOWER(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: LOWER without arguments",
+    "formula": "LOWER()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 7,
+          "span": "LOWER()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: UPPER without locale",
+    "formula": "UPPER(\"straße\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "STRASSE"
+    }
+  },
+  {
+    "name": "text: UPPER of an empty field",
+    "formula": "UPPER(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: UPPER takes text only",
+    "formula": "UPPER(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 7,
+          "span": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: TRIM removes white space at both ends",
+    "formula": "TRIM(\"  a b  \")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "a b"
+    }
+  },
+  {
+    "name": "text: TRIM of spaces only is empty",
+    "formula": "TRIM(\"   \")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: TRIM of an empty field",
+    "formula": "TRIM(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: TRIM takes text only",
+    "formula": "TRIM(active)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 5,
+          "to": 11,
+          "span": "active"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: LEFT the first characters",
+    "formula": "LEFT(title, 4)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "Deal Alpha"
+    },
+    "expected": {
+      "type": "text",
+      "value": "Deal"
+    }
+  },
+  {
+    "name": "text: LEFT more than the length",
+    "formula": "LEFT(title, 20)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "Deal Alpha"
+    },
+    "expected": {
+      "type": "text",
+      "value": "Deal Alpha"
+    }
+  },
+  {
+    "name": "text: LEFT zero characters is empty",
+    "formula": "LEFT(title, 0)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "Deal Alpha"
+    },
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: LEFT of an empty text",
+    "formula": "LEFT(title, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: LEFT counts code points",
+    "formula": "LEFT(\"😀ab\", 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "😀"
+    }
+  },
+  {
+    "name": "text: LEFT a count with a fraction",
+    "formula": "LEFT(\"abc\", 1.5)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "text: LEFT a negative count",
+    "formula": "LEFT(\"abc\", -1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "text: LEFT a count of text",
+    "formula": "LEFT(\"abc\", \"1\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 12,
+          "to": 15,
+          "span": "\"1\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: RIGHT the last characters",
+    "formula": "RIGHT(title, 5)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "Deal Alpha"
+    },
+    "expected": {
+      "type": "text",
+      "value": "Alpha"
+    }
+  },
+  {
+    "name": "text: RIGHT an empty count",
+    "formula": "RIGHT(\"abc\", BLANK)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: RIGHT counts code points",
+    "formula": "RIGHT(\"😀ab\", 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "ab"
+    }
+  },
+  {
+    "name": "text: RIGHT with one argument",
+    "formula": "RIGHT(\"abc\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 12,
+          "span": "RIGHT(\"abc\")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: MID characters from a start",
+    "formula": "MID(\"abcdef\", 2, 3)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "bcd"
+    }
+  },
+  {
+    "name": "text: MID beyond the end is empty",
+    "formula": "MID(\"abc\", 5, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: MID a count past the end",
+    "formula": "MID(\"abc\", 2, 10)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "bc"
+    }
+  },
+  {
+    "name": "text: MID a start of zero",
+    "formula": "MID(\"abc\", 0, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "text: MID of an empty text",
+    "formula": "MID(title, 1, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: MID with two arguments",
+    "formula": "MID(\"abc\", 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 13,
+          "span": "MID(\"abc\", 2)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: CONTAINS ignores case",
+    "formula": "CONTAINS(title, \"ALP\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "Deal Alpha"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "text: CONTAINS of an empty text is false",
+    "formula": "CONTAINS(title, \"x\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "text: CONTAINS an empty part is true for a value",
+    "formula": "CONTAINS(title, BLANK)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "Deal"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "text: CONTAINS an empty part of an empty text is false",
+    "formula": "CONTAINS(title, \"\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "text: CONTAINS takes text only",
+    "formula": "CONTAINS(quantity, \"1\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 9,
+          "to": 17,
+          "span": "quantity"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: STARTSWITH ignores case",
+    "formula": "STARTSWITH(email, \"SALES@\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000103": "sales@example.com"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "text: STARTSWITH of an empty text is false",
+    "formula": "STARTSWITH(email, \"x\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "text: STARTSWITH not at the start",
+    "formula": "STARTSWITH(email, \"example\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000103": "sales@example.com"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "text: STARTSWITH with one argument",
+    "formula": "STARTSWITH(\"a\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 15,
+          "span": "STARTSWITH(\"a\")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: ENDSWITH ignores case",
+    "formula": "ENDSWITH(email, \".COM\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000103": "sales@example.com"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "text: ENDSWITH of an empty text is false",
+    "formula": "ENDSWITH(email, \".org\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "text: ENDSWITH a part of a number",
+    "formula": "ENDSWITH(\"abc\", 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 16,
+          "to": 17,
+          "span": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: REPLACE every occurrence",
+    "formula": "REPLACE(\"a-b-c\", \"-\", \"+\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "a+b+c"
+    }
+  },
+  {
+    "name": "text: REPLACE without overlapping",
+    "formula": "REPLACE(\"aaa\", \"aa\", \"b\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "ba"
+    }
+  },
+  {
+    "name": "text: REPLACE an empty find leaves the text",
+    "formula": "REPLACE(\"abc\", \"\", \"x\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "abc"
+    }
+  },
+  {
+    "name": "text: REPLACE an empty with removes",
+    "formula": "REPLACE(\"abc\", \"b\", \"\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "ac"
+    }
+  },
+  {
+    "name": "text: REPLACE is exact in case",
+    "formula": "REPLACE(\"abc\", \"B\", \"x\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "abc"
+    }
+  },
+  {
+    "name": "text: REPLACE removing everything is empty",
+    "formula": "REPLACE(\"aaa\", \"a\", BLANK)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: REPLACE of an empty text",
+    "formula": "REPLACE(title, \"a\", \"b\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: REPLACE with two arguments",
+    "formula": "REPLACE(\"abc\", \"b\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 19,
+          "span": "REPLACE(\"abc\", \"b\")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: PAD a number with zeros",
+    "formula": "PAD(quantity, 5, \"0\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "42"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "00042"
+    }
+  },
+  {
+    "name": "text: PAD with the default space",
+    "formula": "PAD(\"abc\", 6)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "   abc"
+    }
+  },
+  {
+    "name": "text: PAD a text already that long",
+    "formula": "PAD(\"abcdef\", 3)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "abcdef"
+    }
+  },
+  {
+    "name": "text: PAD cuts a longer fill",
+    "formula": "PAD(\"7\", 4, \"ab\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "aba7"
+    }
+  },
+  {
+    "name": "text: PAD money by its text form",
+    "formula": "PAD(budget, 12)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": " 1050.00 EUR"
+    }
+  },
+  {
+    "name": "text: PAD a list",
+    "formula": "PAD(tags, 10, \"*\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000117": ["vip"]
+    },
+    "expected": {
+      "type": "text",
+      "value": "*******vip"
+    }
+  },
+  {
+    "name": "text: PAD an empty value",
+    "formula": "PAD(title, 5)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: PAD a width over 10000",
+    "formula": "PAD(\"a\", 10001)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "limit_size"
+    }
+  },
+  {
+    "name": "text: PAD a width with a fraction",
+    "formula": "PAD(\"a\", 1.5)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "text: PAD with one argument",
+    "formula": "PAD(\"a\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 8,
+          "span": "PAD(\"a\")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: TEXT of a number",
+    "formula": "TEXT(quantity)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "1.5"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "1.5"
+    }
+  },
+  {
+    "name": "text: TEXT with digits rounds half away from zero",
+    "formula": "TEXT(quantity, 2)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "1.005"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "1.01"
+    }
+  },
+  {
+    "name": "text: TEXT of a negative half",
+    "formula": "TEXT(-2.5, 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "-3"
+    }
+  },
+  {
+    "name": "text: TEXT of money with digits",
+    "formula": "TEXT(unit_price, 1)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "10.3 EUR"
+    }
+  },
+  {
+    "name": "text: TEXT of money pads to the currency digits",
+    "formula": "TEXT(MONEY(1.5, \"KWD\"))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "1.500 KWD"
+    }
+  },
+  {
+    "name": "text: TEXT of a date",
+    "formula": "TEXT(close_date)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "2026-03-31"
+    }
+  },
+  {
+    "name": "text: TEXT of a boolean",
+    "formula": "TEXT(active)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "text",
+      "value": "FALSE"
+    }
+  },
+  {
+    "name": "text: TEXT of a duration",
+    "formula": "TEXT(ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-14T00:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-15T12:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "36:00:00"
+    }
+  },
+  {
+    "name": "text: TEXT of a list",
+    "formula": "TEXT(tags)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000117": ["vip", "partner"]
+    },
+    "expected": {
+      "type": "text",
+      "value": "vip, partner"
+    }
+  },
+  {
+    "name": "text: TEXT of an empty value",
+    "formula": "TEXT(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: TEXT with too many digits",
+    "formula": "TEXT(quantity, 21)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "1"
+      }
+    },
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "text: TEXT digits of text",
+    "formula": "TEXT(1, \"2\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 8,
+          "to": 11,
+          "span": "\"2\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: TEXT without arguments",
+    "formula": "TEXT()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 6,
+          "span": "TEXT()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: VALUE reads a trimmed number",
+    "formula": "VALUE(\" 12.50 \")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "12.5"
+      }
+    }
+  },
+  {
+    "name": "text: VALUE reads a negative number",
+    "formula": "VALUE(\"-3\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-3"
+      }
+    }
+  },
+  {
+    "name": "text: VALUE of an exponent",
+    "formula": "VALUE(\"1e3\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "text: VALUE of a decimal comma",
+    "formula": "VALUE(\"12,5\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "text: VALUE of a plus sign",
+    "formula": "VALUE(\"+3\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "text: VALUE of an empty text",
+    "formula": "VALUE(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "text: VALUE takes text only",
+    "formula": "VALUE(12)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 8,
+          "span": "12"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: LABEL of a choice",
+    "formula": "LABEL(stage)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won"
+    },
+    "expected": {
+      "type": "text",
+      "value": "Won"
+    }
+  },
+  {
+    "name": "text: LABEL of an option without labels is its id",
+    "formula": "LABEL(stage)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "hold"
+    },
+    "expected": {
+      "type": "text",
+      "value": "hold"
+    }
+  },
+  {
+    "name": "text: LABEL of an empty choice",
+    "formula": "LABEL(stage)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "text: LABEL joined",
+    "formula": "LABEL(priority) & \"!\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000116": "urgent"
+    },
+    "expected": {
+      "type": "text",
+      "value": "Urgent!"
+    }
+  },
+  {
+    "name": "text: LABEL of a choice through a relation",
+    "formula": "LABEL(customer.segment)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1"
+    },
+    "expected": {
+      "type": "text",
+      "value": "Wholesale"
+    },
+    "ctx": {
+      "via": {
+        "customer.segment": "wholesale"
+      }
+    }
+  },
+  {
+    "name": "text: LABEL of text",
+    "formula": "LABEL(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 11,
+          "span": "title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: LABEL of a list",
+    "formula": "LABEL(tags)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 10,
+          "span": "tags"
+        }
+      ]
+    }
+  }
+]

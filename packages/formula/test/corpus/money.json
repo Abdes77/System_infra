@@ -1,0 +1,1699 @@
+[
+  {
+    "name": "money: MONEY from a number and a code",
+    "formula": "MONEY(12.5, \"EUR\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "12.5",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "money: MONEY does not round",
+    "formula": "MONEY(quantity, \"USD\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3.333"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "3.333",
+        "currency": "USD"
+      }
+    }
+  },
+  {
+    "name": "money: MONEY a code in lower case",
+    "formula": "MONEY(1, \"eur\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "money: MONEY a code of four letters",
+    "formula": "MONEY(1, \"EURO\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "money: MONEY of an empty amount",
+    "formula": "MONEY(quantity, \"EUR\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": null
+    }
+  },
+  {
+    "name": "money: MONEY of an empty code",
+    "formula": "MONEY(1, title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": null
+    }
+  },
+  {
+    "name": "money: MONEY of money",
+    "formula": "MONEY(budget, \"EUR\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 12,
+          "span": "budget"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: MONEY a code that is a number",
+    "formula": "MONEY(1, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 9,
+          "to": 10,
+          "span": "2"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: MONEY with one argument",
+    "formula": "MONEY(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 8,
+          "span": "MONEY(1)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: MONEY is not rounded under moneyRound",
+    "formula": "MONEY(12, \"EUR\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 0,
+          "to": 16,
+          "span": "MONEY(12, \"EUR\")"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: MONEY inside ROUND under moneyRound",
+    "formula": "ROUND(MONEY(quantity, \"EUR\"))",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3.333"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "3.33",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: AMOUNT of money",
+    "formula": "AMOUNT(budget)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050.5",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1050.5"
+      }
+    }
+  },
+  {
+    "name": "money: AMOUNT of empty money",
+    "formula": "AMOUNT(budget)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "money: AMOUNT of a number",
+    "formula": "AMOUNT(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 7,
+          "to": 15,
+          "span": "quantity"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: AMOUNT of unrounded money is a number result",
+    "formula": "AMOUNT(budget * 1.5)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050.5",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1575.75"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: CURRENCY of money",
+    "formula": "CURRENCY(budget)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "EUR"
+    }
+  },
+  {
+    "name": "money: CURRENCY of empty money",
+    "formula": "CURRENCY(budget)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "money: CURRENCY compared",
+    "formula": "CURRENCY(budget) = CURRENCY(unit_price)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "USD"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "money: CURRENCY of text",
+    "formula": "CURRENCY(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 9,
+          "to": 14,
+          "span": "title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: moneyRound +: accepted",
+    "formula": "budget + line_total",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1070.5",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound +: refused",
+    "formula": "line_total + unit_price * quantity",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 13,
+          "to": 34,
+          "span": "unit_price * quantity"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound +: the refused formula without the option",
+    "formula": "line_total + unit_price * quantity",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "51.25",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "money: moneyRound -: accepted",
+    "formula": "budget - line_total",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1029.5",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound -: refused",
+    "formula": "budget - budget / 3",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 9,
+          "to": 19,
+          "span": "budget / 3"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound -: the refused formula without the option",
+    "formula": "budget - budget / 3",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "700",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "money: moneyRound IF: accepted",
+    "formula": "IF(active, budget, unit_price)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "10.25",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound IF: refused",
+    "formula": "IF(active, budget, budget * 0.9)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 19,
+          "to": 31,
+          "span": "budget * 0.9"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound IF: the refused formula without the option",
+    "formula": "IF(active, budget, budget * 0.9)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "945",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "money: moneyRound IFBLANK: accepted",
+    "formula": "IFBLANK(unit_price, budget)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound IFBLANK: refused",
+    "formula": "IFBLANK(unit_price, budget / 2)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 20,
+          "to": 30,
+          "span": "budget / 2"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound IFBLANK: the refused formula without the option",
+    "formula": "IFBLANK(unit_price, budget / 2)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "525",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "money: moneyRound MIN: accepted",
+    "formula": "MIN(budget, unit_price)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "10.25",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound MIN: refused",
+    "formula": "MIN(budget, unit_price * 1.1)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 12,
+          "to": 28,
+          "span": "unit_price * 1.1"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound MIN: the refused formula without the option",
+    "formula": "MIN(budget, unit_price * 1.1)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "11.275",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "money: moneyRound MAX: accepted",
+    "formula": "MAX(budget, line_total)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound MAX: refused",
+    "formula": "MAX(budget * 1.1, unit_price)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 4,
+          "to": 16,
+          "span": "budget * 1.1"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound MAX: the refused formula without the option",
+    "formula": "MAX(budget * 1.1, unit_price)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1155",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "money: moneyRound SUM: accepted",
+    "formula": "SUM(budget, unit_price, line_total)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1080.75",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound SUM: refused",
+    "formula": "SUM(budget, MONEY(1.005, \"EUR\"))",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 12,
+          "to": 31,
+          "span": "MONEY(1.005, \"EUR\")"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound SUM: the refused formula without the option",
+    "formula": "SUM(budget, MONEY(1.005, \"EUR\"))",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1051.005",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "money: moneyRound ROUND: accepted",
+    "formula": "ROUND(unit_price * quantity * 0.15)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "4.61",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound ROUND: refused",
+    "formula": "ROUND(unit_price * quantity) + unit_price * 0.5",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 31,
+          "to": 47,
+          "span": "unit_price * 0.5"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound ROUND: the refused formula without the option",
+    "formula": "ROUND(unit_price * quantity) + unit_price * 0.5",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "35.875",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "money: moneyRound ROUNDUP: accepted",
+    "formula": "ROUNDUP(budget / 9)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "116.67",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound ROUNDUP: refused",
+    "formula": "ROUNDUP(budget / 9) / 2",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 0,
+          "to": 23,
+          "span": "ROUNDUP(budget / 9) / 2"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound ROUNDUP: the refused formula without the option",
+    "formula": "ROUNDUP(budget / 9) / 2",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "58.335",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "money: moneyRound ROUNDDOWN: accepted",
+    "formula": "ROUNDDOWN(unit_price * 0.15)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1.53",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound ROUNDDOWN: refused",
+    "formula": "budget - ROUNDDOWN(unit_price * 0.15) * 2",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 9,
+          "to": 41,
+          "span": "ROUNDDOWN(unit_price * 0.15) * 2"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound ROUNDDOWN: the refused formula without the option",
+    "formula": "budget - ROUNDDOWN(unit_price * 0.15) * 2",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1046.94",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "money: moneyRound BLANK in a branch counts as rounded",
+    "formula": "IF(active, budget, BLANK)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "money",
+      "value": null
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: moneyRound a via money field: accepted",
+    "formula": "IF(active, customer.credit_limit, budget)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000110": true,
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1"
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "5000",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    },
+    "ctx": {
+      "via": {
+        "customer.credit_limit": {
+          "money": "5000",
+          "currency": "EUR"
+        }
+      }
+    }
+  },
+  {
+    "name": "money: moneyRound a via money field: refused",
+    "formula": "customer.credit_limit * 0.5",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1"
+    },
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 0,
+          "to": 27,
+          "span": "customer.credit_limit * 0.5"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    },
+    "ctx": {
+      "via": {
+        "customer.credit_limit": {
+          "money": "5000",
+          "currency": "EUR"
+        }
+      }
+    }
+  },
+  {
+    "name": "money: moneyRound a via money field: refused formula without the option",
+    "formula": "customer.credit_limit * 0.5",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1"
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "2500",
+        "currency": "EUR"
+      }
+    },
+    "ctx": {
+      "via": {
+        "customer.credit_limit": {
+          "money": "5000",
+          "currency": "EUR"
+        }
+      }
+    }
+  },
+  {
+    "name": "money: moneyRound a SUM money rollup: accepted",
+    "formula": "SUM(task.cost) + budget",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1170.4",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "money": "120.4",
+          "currency": "EUR"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: moneyRound a SUM money rollup: refused",
+    "formula": "SUM(task.cost) * 1.2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 0,
+          "to": 20,
+          "span": "SUM(task.cost) * 1.2"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "money": "120.4",
+          "currency": "EUR"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: moneyRound a SUM money rollup: refused formula without the option",
+    "formula": "SUM(task.cost) * 1.2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "144.48",
+        "currency": "EUR"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "money": "120.4",
+          "currency": "EUR"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: moneyRound an AVG money rollup: refused",
+    "formula": "AVG(task.cost)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 0,
+          "to": 14,
+          "span": "AVG(task.cost)"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "money": "40.13333333333333333333",
+          "currency": "EUR"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: moneyRound an AVG money rollup: accepted inside ROUND",
+    "formula": "ROUND(AVG(task.cost))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "40.13",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "money": "40.13333333333333333333",
+          "currency": "EUR"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: moneyRound an AVG money rollup: accepted without the option",
+    "formula": "AVG(task.cost)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "40.13333333333333333333",
+        "currency": "EUR"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "money": "40.13333333333333333333",
+          "currency": "EUR"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: moneyRound an AVG money rollup inside a sum: refused",
+    "formula": "budget + AVG(task.cost)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 9,
+          "to": 23,
+          "span": "AVG(task.cost)"
+        }
+      ]
+    },
+    "options": {
+      "moneyRound": true
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "money": "40.13333333333333333333",
+          "currency": "EUR"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: moneyRound a MIN money rollup: accepted",
+    "formula": "MIN(handover_by_to_deal.value)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "300",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "money": "300",
+          "currency": "EUR"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: moneyRound a MAX money rollup: accepted",
+    "formula": "MAX(handover_by_from_deal.value) - budget",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "150",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "money": "1200",
+          "currency": "EUR"
+        }
+      ]
+    }
+  },
+  {
+    "name": "money: moneyRound a comparison of unrounded money is not checked",
+    "formula": "budget * 1.5 > unit_price",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    },
+    "options": {
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "money: SUM of money in two currencies",
+    "formula": "SUM(budget, unit_price)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "USD"
+      }
+    },
+    "expected": {
+      "error": "currency_mix"
+    }
+  },
+  {
+    "name": "money: SUM skips an empty amount before a second currency",
+    "formula": "SUM(budget, line_total, unit_price)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "USD"
+      }
+    },
+    "expected": {
+      "error": "currency_mix"
+    }
+  },
+  {
+    "name": "money: AVG of money in two currencies",
+    "formula": "AVG(budget, unit_price)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "USD"
+      }
+    },
+    "expected": {
+      "error": "currency_mix"
+    }
+  },
+  {
+    "name": "money: MIN of money in two currencies",
+    "formula": "MIN(budget, unit_price)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "USD"
+      }
+    },
+    "expected": {
+      "error": "currency_mix"
+    }
+  },
+  {
+    "name": "money: a sum of money in one currency with ROUND",
+    "formula": "ROUND(budget * 1.19) - budget",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050.1",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "199.52",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    }
+  }
+]

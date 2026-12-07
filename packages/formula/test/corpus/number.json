@@ -1,0 +1,916 @@
+[
+  {
+    "name": "number: ROUND a half up",
+    "formula": "ROUND(2.5)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "3"
+      }
+    }
+  },
+  {
+    "name": "number: ROUND a negative half away from zero",
+    "formula": "ROUND(-2.5)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-3"
+      }
+    }
+  },
+  {
+    "name": "number: ROUND to digits",
+    "formula": "ROUND(1.235, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1.24"
+      }
+    }
+  },
+  {
+    "name": "number: ROUND to negative digits",
+    "formula": "ROUND(1250, -2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1300"
+      }
+    }
+  },
+  {
+    "name": "number: ROUND an empty value",
+    "formula": "ROUND(quantity, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "number: ROUND an empty digits",
+    "formula": "ROUND(1.5, quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "number: ROUND money to the currency digits",
+    "formula": "ROUND(unit_price * 1.5)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "15.38",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "number: ROUND money to fewer digits",
+    "formula": "ROUND(unit_price * 1.5, 1)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "15.4",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "number: ROUND money without decimals",
+    "formula": "ROUND(MONEY(10.5, \"JPY\"))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "11",
+        "currency": "JPY"
+      }
+    }
+  },
+  {
+    "name": "number: ROUND money with three decimals",
+    "formula": "ROUND(MONEY(1.23456, \"KWD\"))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1.235",
+        "currency": "KWD"
+      }
+    }
+  },
+  {
+    "name": "number: ROUND digits over 20",
+    "formula": "ROUND(1.5, 21)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "number: ROUND digits with a fraction",
+    "formula": "ROUND(1.5, 0.5)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "number: ROUND of text",
+    "formula": "ROUND(\"1\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 9,
+          "span": "\"1\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: ROUND with three arguments",
+    "formula": "ROUND(1, 2, 3)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 14,
+          "span": "ROUND(1, 2, 3)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: ROUNDUP away from zero",
+    "formula": "ROUNDUP(1.21, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1.3"
+      }
+    }
+  },
+  {
+    "name": "number: ROUNDUP a negative away from zero",
+    "formula": "ROUNDUP(-1.21, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-1.3"
+      }
+    }
+  },
+  {
+    "name": "number: ROUNDUP money",
+    "formula": "ROUNDUP(unit_price / 3)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "3.42",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "number: ROUNDUP an empty value",
+    "formula": "ROUNDUP(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "number: ROUNDUP digits with a fraction",
+    "formula": "ROUNDUP(1, 1.5)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "number: ROUNDDOWN toward zero",
+    "formula": "ROUNDDOWN(1.29, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1.2"
+      }
+    }
+  },
+  {
+    "name": "number: ROUNDDOWN a negative toward zero",
+    "formula": "ROUNDDOWN(-1.29, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-1.2"
+      }
+    }
+  },
+  {
+    "name": "number: ROUNDDOWN money",
+    "formula": "ROUNDDOWN(unit_price / 3)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "3.41",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "number: ROUNDDOWN an empty value",
+    "formula": "ROUNDDOWN(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "number: ROUNDDOWN without arguments",
+    "formula": "ROUNDDOWN()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 11,
+          "span": "ROUNDDOWN()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: ABS of a negative number",
+    "formula": "ABS(-3.5)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "3.5"
+      }
+    }
+  },
+  {
+    "name": "number: ABS of money",
+    "formula": "ABS(unit_price - budget)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1039.75",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "number: ABS of an empty value",
+    "formula": "ABS(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "number: ABS of a date",
+    "formula": "ABS(close_date)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 14,
+          "span": "close_date"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: SIGN of a negative number",
+    "formula": "SIGN(-0.001)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-1"
+      }
+    }
+  },
+  {
+    "name": "number: SIGN of zero",
+    "formula": "SIGN(0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0"
+      }
+    }
+  },
+  {
+    "name": "number: SIGN of money is a number",
+    "formula": "SIGN(budget)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    }
+  },
+  {
+    "name": "number: SIGN of an empty value",
+    "formula": "SIGN(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "number: SIGN with two arguments",
+    "formula": "SIGN(1, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 10,
+          "span": "SIGN(1, 2)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: MIN of numbers",
+    "formula": "MIN(3, 1, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    }
+  },
+  {
+    "name": "number: MIN skips empty values",
+    "formula": "MIN(quantity, discount, 5)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000107": {
+        "num": "2"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2"
+      }
+    }
+  },
+  {
+    "name": "number: MIN of money",
+    "formula": "MIN(budget, unit_price)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "10.25",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "number: MIN of money and a number",
+    "formula": "MIN(budget, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 12,
+          "to": 13,
+          "span": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: MIN of text",
+    "formula": "MIN(\"a\", \"b\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 7,
+          "span": "\"a\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: MAX of numbers",
+    "formula": "MAX(3, 1, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "3"
+      }
+    }
+  },
+  {
+    "name": "number: MAX of only empty values",
+    "formula": "MAX(quantity, discount)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "number: MAX of money in two currencies",
+    "formula": "MAX(budget, unit_price)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "USD"
+      }
+    },
+    "expected": {
+      "error": "currency_mix"
+    }
+  },
+  {
+    "name": "number: MAX of dates is a rollup form only",
+    "formula": "MAX(close_date, due_date)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 14,
+          "span": "close_date"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: MAX without arguments",
+    "formula": "MAX()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 5,
+          "span": "MAX()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: FLOOR to a whole number",
+    "formula": "FLOOR(7.8)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "7"
+      }
+    }
+  },
+  {
+    "name": "number: FLOOR of a negative number",
+    "formula": "FLOOR(-7.2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-8"
+      }
+    }
+  },
+  {
+    "name": "number: FLOOR to a step",
+    "formula": "FLOOR(17, 5)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "15"
+      }
+    }
+  },
+  {
+    "name": "number: FLOOR a step of zero",
+    "formula": "FLOOR(1, 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "number: FLOOR an empty value",
+    "formula": "FLOOR(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "number: CEILING to a step",
+    "formula": "CEILING(17, 5)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "20"
+      }
+    }
+  },
+  {
+    "name": "number: CEILING of a negative number",
+    "formula": "CEILING(-7.8)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-7"
+      }
+    }
+  },
+  {
+    "name": "number: CEILING to a decimal step",
+    "formula": "CEILING(1.21, 0.1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1.3"
+      }
+    }
+  },
+  {
+    "name": "number: CEILING a negative step",
+    "formula": "CEILING(1, -1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "number: CEILING an empty value",
+    "formula": "CEILING(quantity, 5)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "number: MOD of positive numbers",
+    "formula": "MOD(7, 3)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    }
+  },
+  {
+    "name": "number: MOD has the sign of the divisor",
+    "formula": "MOD(-7, 3)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2"
+      }
+    }
+  },
+  {
+    "name": "number: MOD by a negative divisor",
+    "formula": "MOD(7, -3)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-2"
+      }
+    }
+  },
+  {
+    "name": "number: MOD of a fraction",
+    "formula": "MOD(7.5, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1.5"
+      }
+    }
+  },
+  {
+    "name": "number: MOD by zero",
+    "formula": "MOD(7, 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "number: MOD of an empty value by zero is empty",
+    "formula": "MOD(quantity, 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "number: MOD with one argument",
+    "formula": "MOD(7)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 6,
+          "span": "MOD(7)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: POWER of a whole exponent",
+    "formula": "POWER(2, 10)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1024"
+      }
+    }
+  },
+  {
+    "name": "number: POWER zero to the zero",
+    "formula": "POWER(0, 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    }
+  },
+  {
+    "name": "number: POWER of a fraction",
+    "formula": "POWER(1.5, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2.25"
+      }
+    }
+  },
+  {
+    "name": "number: POWER of a negative base",
+    "formula": "POWER(-2, 3)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-8"
+      }
+    }
+  },
+  {
+    "name": "number: POWER just below the limit",
+    "formula": "POWER(2, 99)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "633825300114114700748351602688"
+      }
+    }
+  },
+  {
+    "name": "number: POWER reaching ten to the thirtieth",
+    "formula": "POWER(10, 30)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "overflow"
+    }
+  },
+  {
+    "name": "number: POWER stops at the first overflow",
+    "formula": "POWER(2, 100)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "overflow"
+    }
+  },
+  {
+    "name": "number: POWER a negative exponent",
+    "formula": "POWER(2, -1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "number: POWER an exponent over 100",
+    "formula": "POWER(2, 101)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "number: POWER an exponent with a fraction",
+    "formula": "POWER(2, 1.5)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "number: POWER of an empty value",
+    "formula": "POWER(quantity, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "number: POWER with one argument",
+    "formula": "POWER(2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 8,
+          "span": "POWER(2)"
+        }
+      ]
+    }
+  }
+]

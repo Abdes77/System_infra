@@ -12,6 +12,7 @@ import {
   type EnvJson,
   type Example,
   type Expected,
+  FUNCTION_NAMES,
   loadCorpus,
   loadCorpusFiles,
   loadCorrections,
@@ -38,6 +39,21 @@ const FUNCTION_FREE_FILES = [
   'errors',
   'limits',
 ];
+
+/** The files of the function examples (T07BS03) and the reference example. */
+const FUNCTION_FILES = [
+  'logic',
+  'text',
+  'number',
+  'money',
+  'dates',
+  'rollups',
+  'volatile',
+  'purposes',
+  'steps',
+];
+
+const formulasDoc = readFileSync(new URL('../../../docs/FORMULAS.md', import.meta.url), 'utf8');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const DECIMAL = /^-?[0-9]+(\.[0-9]+)?$/;
@@ -462,8 +478,46 @@ describe('formula corpus: examples', () => {
     expect(calling).toEqual([]);
   });
 
-  it('holds at least 130 examples', () => {
-    expect(examples.length).toBeGreaterThanOrEqual(130);
+  it('holds at least 300 examples', () => {
+    expect(examples.length).toBeGreaterThanOrEqual(300);
+  });
+
+  it('the function files and reference.json exist', () => {
+    const names = files.map((f) => f.file);
+    for (const f of [...FUNCTION_FILES, 'reference']) expect(names).toContain(`${f}.json`);
+  });
+
+  it('reference.json holds exactly one typical computed field that evaluates without error', () => {
+    const reference = files.find((f) => f.file === 'reference.json')?.examples ?? [];
+    expect(reference).toHaveLength(1);
+    const [e] = reference as [Example];
+    expect('type' in e.expected && 'value' in e.expected).toBe(true);
+    expect((e.expected as { type: FType }).type).toBe('money');
+    expect((e.expected as { value: EncodedValue }).value).not.toBeNull();
+    expect(callsOf(e.formula)).toEqual(expect.arrayContaining(['IF', 'ROUND']));
+    expect(e.options?.moneyRound).toBe(true);
+  });
+
+  it('every function is called in at least two examples and documented in FORMULAS.md', () => {
+    const calls = new Map<string, number>(FUNCTION_NAMES.map((name) => [name, 0]));
+    for (const { e } of examples) {
+      for (const name of callsOf(e.formula)) calls.set(name, (calls.get(name) ?? 0) + 1);
+    }
+    expect([...calls].filter(([, n]) => n < 2).map(([name]) => name)).toEqual([]);
+    const undocumented = FUNCTION_NAMES.filter(
+      (name) => !new RegExp(`\x60${name}[(\x60]`).test(formulasDoc),
+    );
+    expect(undocumented).toEqual([]);
+  });
+
+  it('every issue code and every error code is expected by at least one example', () => {
+    const codes = new Set<string>();
+    for (const e of loadCorpus()) {
+      if ('issues' in e.expected) for (const issue of e.expected.issues) codes.add(issue.code);
+      if ('error' in e.expected) codes.add(e.expected.error);
+    }
+    expect(FORMULA_ISSUE_CODES.filter((c) => !codes.has(c))).toEqual([]);
+    expect(FORMULA_ERROR_CODES.filter((c) => !codes.has(c))).toEqual([]);
   });
 });
 
@@ -493,9 +547,8 @@ describe('formula corpus: helpers', () => {
 });
 
 describe('formula corpus: corrections', () => {
-  const doc = readFileSync(new URL('../../../docs/FORMULAS.md', import.meta.url), 'utf8');
   const headings = new Set(
-    doc
+    formulasDoc
       .split('\n')
       .filter((line) => /^#{1,6} /.test(line))
       .map((line) => line.replace(/^#{1,6} /, '').trim()),
