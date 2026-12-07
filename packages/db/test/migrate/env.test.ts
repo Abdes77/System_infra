@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DbEnvError, dbTargets, loadDbEnv, localDbEnv } from '../../src/env.ts';
+import { commandEnv, DbEnvError, dbTargets, loadDbEnv, localDbEnv } from '../../src/env.ts';
 
 describe('loadDbEnv', () => {
   const env = {
@@ -71,5 +71,33 @@ describe('loadDbEnv', () => {
     const split = loadDbEnv('migrator', localDbEnv('split'));
     expect(Object.keys(split.tenantUrls)).toEqual(['main', 'b']);
     expect(new Set([split.platformUrl, ...Object.values(split.tenantUrls)]).size).toBe(3);
+  });
+});
+
+describe('commandEnv', () => {
+  it('uses the dev target only when the environment holds no URL at all', () => {
+    expect(commandEnv(undefined, {})).toEqual(localDbEnv('dev'));
+    expect(commandEnv(undefined, { PLATFORM_DATABASE_URL: '' })).toEqual(localDbEnv('dev'));
+    expect(commandEnv(undefined, { DISPATCH_TENANT_DATABASE_URL: '' })).toEqual(localDbEnv('dev'));
+    for (const name of ['MIGRATOR_PLATFORM_DATABASE_URL', 'PLATFORM_DATABASE_URL']) {
+      const env = { [name]: 'postgres://host/platform' };
+      expect(commandEnv(undefined, env), name).toBe(env);
+    }
+  });
+
+  it('keeps an environment that holds only the dispatch URL: never the local dev databases', () => {
+    const env = { DISPATCH_TENANT_DATABASE_URL: 'postgres://dispatch/main' };
+    expect(commandEnv(undefined, env)).toBe(env);
+    expect(loadDbEnv('dispatch', commandEnv(undefined, env)).tenantUrls).toEqual({
+      main: 'postgres://dispatch/main',
+    });
+    // The other roles are not given local URLs either: their variables are named as missing.
+    expect(() => loadDbEnv('client', commandEnv(undefined, env))).toThrow(DbEnvError);
+  });
+
+  it('gives a named target its local URLs whatever the environment holds', () => {
+    const env = { DISPATCH_TENANT_DATABASE_URL: 'postgres://dispatch/main' };
+    expect(commandEnv('test', env)).toEqual(localDbEnv('test'));
+    expect(() => commandEnv('nowhere', env)).toThrow(DbEnvError);
   });
 });
