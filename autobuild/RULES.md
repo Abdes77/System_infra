@@ -96,13 +96,23 @@ cannot: wrong behaviour that happens to pass, and work that will hurt later step
 - Database: PostgreSQL 16. Run `pg_ctlcluster 16 main start` before any database command (the
   shell is root; safe to repeat). `pnpm db:setup` recreates missing local roles and databases.
 - Browser: Chromium is at `/opt/pw-browsers/chromium`; never run `playwright install` on this
-  machine. The browser commands are `pnpm test:e2e` and `pnpm test:a11y`: each starts and stops
-  its own servers, so run one at a time. Stop every server you start before you finish.
-- A command is cut off after about ten minutes: run a longer one in the background.
-- Network: the npm registry is reachable; assume no other host is (GitHub included).
+  machine. `pnpm test:e2e` and `pnpm test:a11y` start and stop their own servers: run one at a
+  time, in the background if over ten minutes. Stop every server you start before you finish.
+- Network: the npm registry is reachable, and GitHub through `gh api` (REST only; `gh pr`,
+  `gh issue`, GraphQL are refused); no other host. GitHub runs the workflow on every push.
 - No hosting, database, payment, email or AI account exists; create none and deploy nothing.
-- Not edited in this run: `autobuild/archive/**` (the finished MVP run is in
-  `autobuild/archive/mvp/`), `CLAUDE.md`, `docs/REQUIREMENTS.md`, `docs/OPEN_QUESTIONS.md`,
-  `docs/README.md`, `docs/plan/**` and every frozen contract file (`packages/*/test/contract/**`,
-  `docs/contracts/**`). `docs/HUMAN_TODO.md` only gets a line a brief names; `docs/DECISIONS.md`
-  only gets new lines at its end.
+- Other tracks build other parts at the same time on other branches. Migrations and online
+  steps use the number block of the track's part; new feature keys, block types, procedures
+  and record types start with the subject of the work group (`autobuild/CHAIN.md`, "Rules that
+  keep parallel tracks from colliding").
+- Never edited by a step: `autobuild/archive/**` (finished runs; the MVP run is
+  `autobuild/archive/mvp/`), `autobuild/specs/**`, `autobuild/kit/**`, `autobuild/CHAIN.md`,
+  `autobuild/tracks.json`, `docs/REQUIREMENTS.md`, `docs/OPEN_QUESTIONS.md`, `docs/plan/**`,
+  `docs/design/**`. `CLAUDE.md` and `docs/README.md` only get a line a brief names.
+- A frozen contract file (`packages/*/test/contract/**`, `docs/contracts/**`) changes only
+  where the brief names the clause, and then with its record line in `docs/DECISIONS.md`
+  (`docs/HOWTO.md`, "How to change a frozen contract").
+- Shared documents (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/RUNBOOK.md`,
+  `docs/HOWTO.md`, `docs/KPI_LOG.md`) get added sections or lines; what other tracks wrote is
+  not rewritten. `docs/HUMAN_TODO.md` only gets a line a brief names; `docs/DECISIONS.md` only
+  gets new lines at its end.

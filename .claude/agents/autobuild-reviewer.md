@@ -95,21 +95,29 @@ cannot: wrong behaviour that happens to pass, and work that will hurt later step
 
 ## Environment
 
-- Runtime: Node 22, pnpm 10. Verify command: `pnpm verify`; it needs no secret.
-- PostgreSQL 16 is installed but stopped when the machine starts. Before any command that
-  needs the database run `pg_ctlcluster 16 main start` (the shell is root; safe to repeat).
-- Browser: Chromium is at `/opt/pw-browsers/chromium`. Never run `playwright install`.
-  Playwright launches it with `executablePath: '/opt/pw-browsers/chromium'` and every run
-  passes `--trace off`; `pnpm test:e2e` does both.
-- Network: the npm registry is reachable; assume no other host is. Where a brief allows
-  adapting code from GitHub and it is unreachable, take the fallback the brief names.
+- Runtime: Node 22, pnpm 10. Verify command: `pnpm verify` (about four minutes, no secret).
+- Database: PostgreSQL 16. Run `pg_ctlcluster 16 main start` before any database command (the
+  shell is root; safe to repeat). `pnpm db:setup` recreates missing local roles and databases.
+- Browser: Chromium is at `/opt/pw-browsers/chromium`; never run `playwright install` on this
+  machine. `pnpm test:e2e` and `pnpm test:a11y` start and stop their own servers: run one at a
+  time, in the background if over ten minutes. Stop every server you start before you finish.
+- Network: the npm registry is reachable, and GitHub through `gh api` (REST only; `gh pr`,
+  `gh issue`, GraphQL are refused); no other host. GitHub runs the workflow on every push.
 - No hosting, database, payment, email or AI account exists; create none and deploy nothing.
-  Build against mocks; a live check whose variable is unset goes into `docs/HUMAN_TODO.md`.
-- If writing under `.github/workflows/` is refused, keep the workflow under `docs/ci/` and
-  add the move to `docs/HUMAN_TODO.md`.
-- Run long commands (`pnpm kpi`, `pnpm kpi:k3`, `pnpm kpi:k4`) in the background, and stop
-  any server you start (`pnpm dev:stack`) before you finish.
-- After the machine is replaced, `pnpm verify` and `pnpm accept:run` reinstall packages when
-  `node_modules` is absent and recreate the local roles and databases when they are missing.
+- Other tracks build other parts at the same time on other branches. Migrations and online
+  steps use the number block of the track's part; new feature keys, block types, procedures
+  and record types start with the subject of the work group (`autobuild/CHAIN.md`, "Rules that
+  keep parallel tracks from colliding").
+- Never edited by a step: `autobuild/archive/**` (finished runs; the MVP run is
+  `autobuild/archive/mvp/`), `autobuild/specs/**`, `autobuild/kit/**`, `autobuild/CHAIN.md`,
+  `autobuild/tracks.json`, `docs/REQUIREMENTS.md`, `docs/OPEN_QUESTIONS.md`, `docs/plan/**`,
+  `docs/design/**`. `CLAUDE.md` and `docs/README.md` only get a line a brief names.
+- A frozen contract file (`packages/*/test/contract/**`, `docs/contracts/**`) changes only
+  where the brief names the clause, and then with its record line in `docs/DECISIONS.md`
+  (`docs/HOWTO.md`, "How to change a frozen contract").
+- Shared documents (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/RUNBOOK.md`,
+  `docs/HOWTO.md`, `docs/KPI_LOG.md`) get added sections or lines; what other tracks wrote is
+  not rewritten. `docs/HUMAN_TODO.md` only gets a line a brief names; `docs/DECISIONS.md` only
+  gets new lines at its end.
 
 <!-- Generated from autobuild/RULES.md by "node autobuild/ab.mjs agents". Edit that file and generate again; do not edit this one. -->

@@ -691,7 +691,12 @@
         "playwright.config.ts",
         "playwright.pwa.config.ts",
         "playwright.perf.config.ts",
-        ".github"
+        ".github",
+        "docs/BUILD_REPORT.md",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md"
       ],
       "review": {
         "model": "opus",
@@ -719,7 +724,7 @@
         "node tools/checks/findings.mjs --report",
         "node tools/accept/run.mjs --check --extras",
         "node -e \"const fs=require('fs');const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8'));const t=fs.readFileSync('docs/BUILD_REPORT.md','utf8').split('\\n');let bad=0;for(const id of ['verify','test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k3','kpi:k6']){const s=e.find(x=>x.id===id);const r=t.find(l=>l.startsWith('| '+id+' |'));if(!s||!r||!r.split('|').map(c=>c.trim()).includes(String(s.seconds))){console.error('seconds differ: '+id);bad=1}}process.exit(bad)\"",
-        "node -e \"const fs=require('fs');const green=/^GITHUB_E2E: green \\d+/m.test(fs.readFileSync('autobuild/reports/P00S11.md','utf8'));const has=/^10\\.3 /m.test(fs.readFileSync('docs/HUMAN_TODO.md','utf8'));if(green===has){console.error('line 10.3 must exist exactly when no green run was recorded',green,has);process.exit(1)}\"",
+        "node -e \"const fs=require('fs');const green=/^[-*\\s]*GITHUB_E2E: green \\d+/m.test(fs.readFileSync('autobuild/reports/P00S11.md','utf8'));const has=/^10\\.3 /m.test(fs.readFileSync('docs/HUMAN_TODO.md','utf8'));if(green===has){console.error('line 10.3 must exist exactly when no green run was recorded',green,has);process.exit(1)}\"",
         "! grep -nE \"now fails|reported as failing|All pass except R27|no longer finishes\" docs/BUILD_REPORT.md"
       ],
       "protect": [

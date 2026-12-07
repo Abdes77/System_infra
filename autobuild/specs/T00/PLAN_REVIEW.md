@@ -69,7 +69,27 @@ GitHub jobs are named; greps that could never match were corrected and made into
 - Tracks other than T01 do not wait for T00. They may run beside it; `autobuild/CHAIN.md`
   (rule 9) says T00 is merged first, which settles the order the completeness critic asked for.
 
-## After the corrections
+## After the first round of corrections
 
-To be completed when the planner has applied the corrections: the validator's result, the
-final model mix, and anything the planner did not apply.
+The planner applied all 33 points. `node autobuild/ab.mjs validate` reports the plan valid, with
+no error and one warning (no hardening step, answered above).
+
+- 13 steps: 10 on Sonnet (4 high, 5 medium, 1 low), 3 on Opus (2 high, 1 medium), none on
+  Fable. Five steps are reviewed by Opus at high.
+- Applied differently from the finding, with the reason:
+  - The first step (tests of the guard) cannot protect the guard's files, because they do not
+    exist yet, and the build tool switches a step's whole protect list off when one path is
+    missing. The step checks instead that those files are absent, and the next step checks
+    that it created them.
+  - The number of browser tests that must pass is a floor written into
+    `tools/accept/suites.json` by the scan step and enforced by `node tools/accept/run.mjs --floor`.
+  - "K3 not worse" is fixed at a list p95 of at most 700 ms (the audit measured 570 to 627 ms);
+    the real target of 300 ms belongs to track T01B. K3 and K6 are measured in the acceptance
+    step; K4 and K5 are not, and the spec says why.
+  - The step that adds the `e2e` gate also reads the first real run of the GitHub job and may
+    repair the workflow, because the acceptance step protects those files.
+- Added by the planner: a review of the findings step (its command rewrites a shared document),
+  and a recorded-exception check for the `e2e` gate.
+
+Because more than a fifth of the steps changed, the completeness critic read the plan a second
+time. Its result is in the next section.
