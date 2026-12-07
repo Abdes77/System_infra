@@ -319,6 +319,12 @@ describe('resultOf', () => {
     });
     expect(parseCounts('nothing')).toEqual(counts({ passed: 0 }));
   });
+
+  it('reads a coloured Playwright summary (FORCE_COLOR)', () => {
+    const text =
+      '  \u001b[33m1 flaky\u001b[39m\n  \u001b[32m95 passed\u001b[39m\u001b[2m (5.1m)\u001b[22m\n';
+    expect(parseCounts(text)).toEqual(counts({ passed: 95, flaky: 1 }));
+  });
 });
 
 describe('runAll results from the reading and the counts', () => {
@@ -568,6 +574,31 @@ describe('main: --only, --strict, --floor', () => {
       expect(failed.code).toBe(1);
       const list = JSON.parse(readFileSync(file, 'utf8'));
       expect(list.suites.map((s: Suite) => s.minPassed)).toEqual([12, 14, undefined]);
+    });
+
+    it('--raise leaves a failing suite alone when its id holds a colon', async () => {
+      const file = join(root, 'tools', 'accept', 'suites.json');
+      writeList([
+        { id: 'test:e2e', command: 'x', step: 'S1', timeout: 20, minPassed: 10 },
+        { id: 'test:a11y', command: 'x', step: 'S1', timeout: 20, minPassed: 5 },
+      ]);
+      seed([
+        { id: 'test:e2e', result: 'pass', counts: counts({ passed: 12, failed: 1 }) },
+        { id: 'test:a11y', result: 'fail', counts: counts({ passed: 9 }) },
+      ]);
+      const before = readFileSync(file, 'utf8');
+      const r = await call('--floor', '--raise');
+      expect(r.code).toBe(1);
+      expect(r.errors[0]).toContain('test:e2e: 1 failed');
+      expect(r.errors[0]).toContain('test:a11y: result is fail, not pass');
+      expect(readFileSync(file, 'utf8')).toBe(before);
+      seed([
+        { id: 'test:e2e', result: 'pass', counts: counts({ passed: 12 }) },
+        { id: 'test:a11y', result: 'fail', counts: counts({ passed: 9 }) },
+      ]);
+      expect(raiseFloor({ root })).toEqual([{ id: 'test:e2e', from: 10, to: 12 }]);
+      const list = JSON.parse(readFileSync(file, 'utf8'));
+      expect(list.suites.map((s: Suite) => s.minPassed)).toEqual([12, 5]);
     });
 
     it('floor() reports the same lines', () => {

@@ -93,7 +93,7 @@ From `docs/acceptance/suites.json` (the run of S110 after the extras; every suit
 | kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
-| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0.1 | every frozen file matches its manifest and its changes have a review report |
+| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
 | e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 | every recorded browser-test exception has a review report |
 | findings:schema | `node tools/checks/findings.mjs --schema` | pass | 0 | findings, their lock file and the threat model agree |
 | findings:closed:S089 | `node tools/checks/findings.mjs --closed S089` | pass | 0 | every finding of S089 is closed by its test |

@@ -46,9 +46,10 @@ export function parseCounts(output) {
     skipped: 'skipped',
     'did not run': 'didNotRun',
   };
-  for (const m of String(output).matchAll(
-    /^\s*(\d+) (passed|failed|flaky|skipped|did not run)\b/gm,
-  ))
+  // Colour codes (FORCE_COLOR) would hide a line from the pattern.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: strips ANSI escape sequences
+  const text = String(output).replace(/\u001b\[[0-9;]*m/g, '');
+  for (const m of text.matchAll(/^\s*(\d+) (passed|failed|flaky|skipped|did not run)\b/gm))
     counts[keys[m[2]]] += Number(m[1]);
   return counts;
 }
@@ -294,26 +295,34 @@ export function notPassed(results) {
 }
 
 // `--floor`: every suite with `minPassed` needs an entry that passed with at least that many
-// tests and none failed, skipped, flaky or not run. Returns one line per suite that does not.
-export function floor({ root = repoRoot, list, out = OUT_FILE } = {}) {
-  list ??= loadList(root);
+// tests and none failed, skipped, flaky or not run. Returns { id, line } per suite that does not
+// (ids hold colons, so callers take the id from here, not from the line).
+function floorFailures({ root, list, out }) {
   const file = join(root, out);
   const entries = existsSync(file) ? readEntries(file) : [];
-  const lines = [];
+  const failures = [];
   for (const s of list.suites) {
     if (s.minPassed === undefined) continue;
     const e = entries.find((x) => x?.id === s.id);
-    if (!e) lines.push(`${s.id}: no entry in ${out}`);
-    else if (e.result !== 'pass') lines.push(`${s.id}: result is ${e.result}, not pass`);
+    let line;
+    if (!e) line = `${s.id}: no entry in ${out}`;
+    else if (e.result !== 'pass') line = `${s.id}: result is ${e.result}, not pass`;
     else {
       const problems = floorProblems({
         minPassed: s.minPassed,
         counts: e.counts,
       });
-      if (problems.length > 0) lines.push(`${s.id}: ${problems.join('; ')}`);
+      if (problems.length > 0) line = `${s.id}: ${problems.join('; ')}`;
     }
+    if (line) failures.push({ id: s.id, line });
   }
-  return lines;
+  return failures;
+}
+
+// Returns one line per browser suite that does not meet its floor.
+export function floor({ root = repoRoot, list, out = OUT_FILE } = {}) {
+  list ??= loadList(root);
+  return floorFailures({ root, list, out }).map((f) => f.line);
 }
 
 // `--floor --raise`: sets `minPassed` of each browser suite whose entry meets its floor to the
@@ -321,7 +330,7 @@ export function floor({ root = repoRoot, list, out = OUT_FILE } = {}) {
 // changes as { id, from, to }.
 export function raiseFloor({ root = repoRoot, list, out = OUT_FILE, file = SUITES_FILE } = {}) {
   list ??= loadList(root, file);
-  const failing = new Set(floor({ root, list, out }).map((l) => l.split(':')[0]));
+  const failing = new Set(floorFailures({ root, list, out }).map((f) => f.id));
   const entries = readEntries(join(root, out));
   const path = join(root, file);
   let text = readFileSync(path, 'utf8');
