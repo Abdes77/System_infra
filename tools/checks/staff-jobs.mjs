@@ -6,30 +6,51 @@ const root = rootFromArgs();
 const call = /(?<![\w$.])defineJob\s*(?:<[^>()]*>)?\s*\(\s*\{/g;
 const staffName = /(?:^|[,{\s])name\s*:\s*(['"`])staff\.[^'"`]*\1/;
 
+// When a string or a comment starts at `i`, the index of its last character; otherwise -1.
+// Without this, an apostrophe in a comment would be read as the start of a string.
+function skipNonCode(text, i) {
+  const c = text[i];
+  if (c === "'" || c === '"' || c === '`') {
+    let j = i + 1;
+    for (; j < text.length && text[j] !== c; j++) if (text[j] === '\\') j++;
+    return j;
+  }
+  if (c === '/' && text[i + 1] === '/') {
+    const end = text.indexOf('\n', i);
+    return end === -1 ? text.length - 1 : end - 1;
+  }
+  if (c === '/' && text[i + 1] === '*') {
+    const end = text.indexOf('*/', i + 2);
+    return end === -1 ? text.length - 1 : end + 1;
+  }
+  return -1;
+}
+
 // The text of the object literal that opens at `start` (the `{`), to its matching `}`.
 function objectText(text, start) {
   let depth = 0;
   for (let i = start; i < text.length; i++) {
     const c = text[i];
-    if (c === "'" || c === '"' || c === '`') {
-      for (i++; i < text.length && text[i] !== c; i++) if (text[i] === '\\') i++;
-    } else if (c === '{') depth++;
+    const end = skipNonCode(text, i);
+    if (end !== -1) i = end;
+    else if (c === '{') depth++;
     else if (c === '}' && --depth === 0) return text.slice(start, i + 1);
   }
   return text.slice(start);
 }
 
 // Only the top level of the literal: a nested `name:` (a payload, a schedule) is not the job's.
+// Strings are kept, comments are dropped.
 function topLevel(object) {
   let depth = 0;
   let out = '';
   for (let i = 0; i < object.length; i++) {
     const c = object[i];
-    const quote = c === "'" || c === '"' || c === '`';
-    if (quote) {
-      const from = i;
-      for (i++; i < object.length && object[i] !== c; i++) if (object[i] === '\\') i++;
-      if (depth === 1) out += object.slice(from, i + 1);
+    const end = skipNonCode(object, i);
+    if (end !== -1) {
+      if (depth === 1 && c !== '/') out += object.slice(i, end + 1);
+      else if (depth === 1) out += ' ';
+      i = end;
     } else if (c === '{' || c === '[' || c === '(') depth++;
     else if (c === '}' || c === ']' || c === ')') depth--;
     else if (depth === 1) out += c;
