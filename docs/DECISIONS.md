@@ -471,3 +471,7 @@ S066: no availability procedure exists in the signup contract and the server is 
 - S090: F-12 also adds `scrubError` (stack or text, scrubbed) next to `scrubSecrets` for the three console.error calls; the staff instance's `logger` got the same scrubbing `log` as the client instance.
 - S090: F-15 adds `VERCEL_ENV` to `.env.example` (the env-example check requires every variable the code reads).
 - S090: the admin API has its own `tooLarge` (413) in `packages/server-admin/src/app.ts`, since `@erp/server` does not export its middleware.
+- S092: `docs/HUMAN_TODO.md` puts database roles before domain and environment variables (the brief lists them after), because the variables need the database URLs; every section the brief names is there, in one numbered order.
+- S092: the `staff` entitlement of tenant number one (SPEC section 5) has no feature key in the build; the checklist makes it an owner decision (item 1.5) instead of inventing a key, since new code is out of scope for this step.
+- S092: no packaged command creates the first staff owner on a hosted database; the checklist gives a developer one-off around `ensureStaffUser` (item 7.1), marked as not run against a hosted database.
+- S092: "review dropped" is read as a review the plan names that was not held; all 23 planned reviews of finished steps were held, so the report lists none.
