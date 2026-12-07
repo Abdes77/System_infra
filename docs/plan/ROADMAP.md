@@ -116,9 +116,9 @@ This is neither scale nor features. It closes what the build left open. The work
 | 1.9 | **Stripe Tax switched on for the owner's own sales** (`docs/REQUIREMENTS.md` section 1). | VAT is owed on the first invoice. | 100–200 | 100–200 |
 | 1.10 | **Custom-domain safety** (`docs/plan/decisions/015-hostnames-custom-domains-tls.md`): the platform's own CNAME target, set through the existing `HOSTING_CNAME_TARGET` setting, and the design's three safety rules, which need code. | The CNAME target is in each tenant's DNS, so it is set before the first tenant connects a domain. A hostname a tenant no longer controls must stop serving its workspace. | 250–500 | 200–400 |
 | 12.9 | **One timed restore on the hosted database**, against the 4-hour and 5-minute targets. | The reliability targets (`docs/REQUIREMENTS.md` section 8) are only proven locally (`pnpm rehearse:restore`). | settings only | — |
-| | | **Total before the first paying customer** | **≈1,750–3,450 (≈2,600)** | **≈1,400–2,650 (≈2,000)** |
+| | **Total before the first paying customer** | | **≈1,750–3,450 (≈2,600)** | **≈1,400–2,650 (≈2,000)** |
 
-**Open questions to answer before launch** (`docs/OPEN_QUESTIONS.md`): D6 (a separate domain name for tenant addresses), C1 (the launch price), D5 (the real domain names), C7 (how far white-labelling goes), D3 (changes by colleagues appear within about 30 seconds at launch) and D9 (accepting the departures from the requirements listed in `docs/plan/RISKS.md`). **Before the first paying customer:** B1 (how strict "EU data" is), B4 (retention after an account closes, for the privacy notice) and B5 (whether tenants approve staff access). The hosting plan must be Vercel Pro for the every-minute cron (`docs/plan/STACK.md`; checklist item 2.1).
+**Open questions to answer before launch** (`docs/OPEN_QUESTIONS.md`; checklist section 0): D6 (a separate domain name for tenant addresses), C1 (the launch price), D5 (the real domain names), C7 (how far white-labelling goes), D3 (changes by colleagues appear within about 30 seconds at launch) and D9 (accepting the departures from the requirements listed in `docs/plan/RISKS.md`). **Before the first paying customer:** B1 (how strict "EU data" is), B4 (retention after an account closes, for the privacy notice) and B5 (whether tenants approve staff access). The hosting plan must be Vercel Pro for the every-minute cron (`docs/plan/STACK.md`; checklist item 2.1).
 
 **Handled by hand until a group automates them:** creating the first staff owner on the hosted database (checklist item 7.1; a packaged command comes with F10) and cancelling the Stripe subscription of a deleted tenant (checklist item 12.8; automated in F16).
 
@@ -211,7 +211,7 @@ Why together: a second shared database and a dedicated database are the same mec
 
 Both parts need the same ability: running the platform somewhere other than Frankfurt.
 
-**Recovery part, before the first enterprise contract.** The reliability targets are 99.9 % availability, at most 5 minutes of data lost and back online within 4 hours (`docs/REQUIREMENTS.md` section 8). Ordinary failures are covered by the database host's restore to a point in time (`docs/RUNBOOK.md`). Losing the whole Frankfurt region is open question D4; its default is "back within a day", rehearsed before the first enterprise contract. Built together:
+**Recovery part, before the first enterprise contract.** Ordinary failures are covered, within the reliability targets of `docs/REQUIREMENTS.md` section 8, by the database host's restore to a point in time (`docs/RUNBOOK.md`). Losing the whole Frankfurt region is open question D4; its default is "back within a day", rehearsed before the first enterprise contract. Built together:
 - Copies of every database and of stored files kept outside Frankfurt, independent of the database host.
 - A written procedure that brings the whole platform back in another EU region from those copies within a day, rehearsed and timed.
 - Later, on demand: a standby copy running in a second region, offered as a priced enterprise option (D4).
@@ -255,7 +255,7 @@ An online copy into a typed table created for that record type, then a switch of
 
 ## Part B. Feature groups
 
-### B1. Platform features
+### Platform features (F1 to F18)
 
 | ID | Group | Needs first | Code | Tests |
 | --- | --- | --- | ---: | ---: |
@@ -276,8 +276,8 @@ An online copy into a typed table created for that record type, then a switch of
 | F15 | Email from the tenant's own domain | S2 | 2–3k | 1.5–2k |
 | F16 | Billing, part 2: plans, trials, non-payment stages | S2 | 2.5–3.5k | 2–2.5k |
 | F17 | Device cache for an instant start (step 1 towards offline use) | S3 | 1.5–2.5k | 1–1.5k |
-| F18 | Staff scripts and the staff-only workspace | F5, F6, F8, F11, F12 | 3–5k | 2–3k |
-| | **Total** | | **54.5–81k (≈68k)** | **40–56k (≈48k)** |
+| F18 | Staff scripts, the staff-only workspace and a console layout per staff role | F5, F6, F8, F11, F12 | 4–7k | 2.5–4k |
+| | **Total** | | **55.5–83k (≈69k)** | **41–57k (≈49k)** |
 
 **F1. Record engine, part 2**
 - Record history, shown through the reader's field rules, with a history panel.
@@ -356,7 +356,7 @@ Why together: all of these change how the configuration is stored, merged and re
 - A "why can this user see this?" tool.
 - A rule that nobody can grant more than they hold. The MVP has no such check yet.
 - **Any number of roles per user** (`docs/REQUIREMENTS.md` section 4.1). Today a user holds at most 20 roles in one tenant (`USER_ROLES_MAX` in `packages/permissions/src/contract.ts`, frozen in `docs/contracts/permissions.md` §7.3). It becomes a fair-use limit like those of F9.
-- **Staff roles as data, as many as wanted** (`docs/REQUIREMENTS.md` sections 4.1 and 6). Today there are two staff roles, `owner` and `support` (SPEC R21). They are written to the `staff.roles` table, but the staff API's gate reads their permissions from code (`STAFF_ROLES` in `packages/api-contract-admin/src/roles.ts`, through `seededRolePermissions` in `packages/server-admin/src/gate.ts`). Needed: the gate reads `staff.roles`, and an editor lets the owner create and change staff roles. The console already shows its screens and buttons by permission, so a new staff role sees only what it may use. A fully configurable app per staff role comes with the staff-only workspace (F18; open question D8).
+- **Staff roles as data, as many as wanted** (`docs/REQUIREMENTS.md` sections 4.1 and 6). Today there are two staff roles, `owner` and `support` (SPEC R21). They are written to the `staff.roles` table, but the staff API's gate reads their permissions from code (`STAFF_ROLES` in `packages/api-contract-admin/src/roles.ts`, through `seededRolePermissions` in `packages/server-admin/src/gate.ts`). Needed: the gate reads `staff.roles`, and an editor lets the owner create and change staff roles. The console already shows its screens and buttons by permission, so a new staff role sees only what it may use. Each staff role's own layout of the console comes with the staff-only workspace (F18; open question D8).
 - A packaged command that creates the first staff owner on a hosted database (checklist item 7.1 is a one-off until then).
 
 Why together: most of these change one rule compiler and the 737-case permission test matrix. The staff-role part applies the same "roles are data" rule on the staff side.
@@ -370,7 +370,7 @@ Why together: most of these change one rule compiler and the 737-case permission
 
 **F12. Enterprise and compliance pack**
 - Company single sign-on (SAML and OIDC) and automatic user provisioning (SCIM), **on higher plans only** (open question C1). Through Better Auth if open question E1 confirms it is good enough; otherwise a hosted sign-in vendor (WorkOS) behind the existing sign-in adapter, for these two only.
-- Staff access through time-limited grants with a reason, with optional prior approval by the tenant (open question B5). With them, the staff database role loses its direct reach to tenant tables, which it has today (`docs/ARCHITECTURE.md` section 3), so the staff side can no longer read business data without a grant (`docs/plan/decisions/011-admin-boundary-control-plane-workspace-builder.md`, `012`).
+- Staff access through time-limited grants with a reason, with optional prior approval by the tenant (open question B5). With them, the staff database role (`erp_admin`) loses its direct reach to tenant tables, which it has today (`docs/ARCHITECTURE.md` section 3), so the staff side can no longer read business data without a grant (`docs/plan/decisions/011-admin-boundary-control-plane-workspace-builder.md`, `012`). Tenant export, deletion and template upgrades, which today run through that reach, then need a narrow path of their own. S7 later adds the split between the control plane and the regions.
 - Audit log export, and a tamper-evident chain on the audit log.
 - Network allow-lists.
 - GDPR: erasing one person (their history made unreadable by destroying its key) and exporting one person's data.
@@ -381,7 +381,7 @@ Why together: most of these change one rule compiler and the 737-case permission
 - AI help for builders: pages, fields and workflows from a description.
 - AI usage metering and plan limits (which model for which plan: open question C2).
 - An evaluation set, including permission tests and tests against instructions planted in data.
-- Conversation storage and retention, and a model route that keeps EU data in the EU (open question E5).
+- Conversation storage and retention, and a model route that keeps EU data in the EU (open question B1).
 
 **F14. Languages and a translation editor**
 - Not needed at launch: the platform launches in English only (`docs/REQUIREMENTS.md` section 7). Trigger: the first customer who needs another language. Right-to-left layout and a mirrored test language already exist (R26).
@@ -411,14 +411,17 @@ Why together: most of these change one rule compiler and the 737-case permission
 - Wider prefetching.
 - This is the first half of offline use (V1).
 
-**F18. Staff scripts and the staff-only workspace**
+**F18. Staff scripts, the staff-only workspace and a console layout per staff role**
 - A sandbox in a separate trust zone, with a gate for outgoing calls that adds secrets without showing them.
 - Script versions, a second approval to publish, limits and an audit trail.
 - Scripts used as workflow steps and data sources.
-- The small third app for the owner's own staff-only block types, configurable per staff role like any other app (open question D8).
+- The small third app for the owner's own staff-only modules (block types), which never ship in the client app (`docs/REQUIREMENTS.md` sections 1 and 2), configurable per staff role like any other app.
+- **Each staff role's own layout of the admin console** (`docs/REQUIREMENTS.md` section 4.1; open question D8): the console's screens (tenants, billing, rollouts, operations) built from staff block types, so each staff role gets its own navigation, pages and home page through the same builder, draft, publish and rollback as any other app. The staff API keeps checking each staff permission, whatever the layout. Until then the console's screens are hand-built and show each staff role only what it may use (F10).
 - Trigger: the first tier-3 customer whose need cannot be met by formulas, workflows and connectors. Whether scripts may run for tenants with strict data-location rules is open question B6.
 
-### B2. Financial foundations
+Why together: the third app and the console layout per staff role both need staff-side configuration and staff block types.
+
+### Financial foundations (L1, L2)
 
 | ID | Group | Needs first | Code | Tests |
 | --- | --- | --- | ---: | ---: |
@@ -440,7 +443,7 @@ Why together: most of these change one rule compiler and the 737-case permission
 
 Why together: these are all parts of one guarantee, "a posted document never changes", and none is useful alone. They are safest built just before their first real user, the invoicing module.
 
-### B3. Business modules
+### Business modules (M1 to M5)
 
 Each module is a package of record types, pages, blocks, workflows, print templates and, where the law or volume demands it, typed tables. **These are the least certain estimates**, because their scope depends on how deep each module goes and on the countries served.
 
@@ -454,7 +457,7 @@ Each module is a package of record types, pages, blocks, workflows, print templa
 | — | Country pack: tax rules and e-invoice format for one country (not in the total) | L2 | 1–3k each | 1–2k each |
 | | **Total (M1 to M5)** | | **28–43k (≈35.5k)** | **20.5–29.5k (≈25k)** |
 
-### B4. Version 2
+### Version 2 (V1, V2)
 
 | ID | Group | Needs first | Code | Tests |
 | --- | --- | --- | ---: | ---: |
@@ -479,16 +482,16 @@ Each module is a package of record types, pages, blocks, workflows, print templa
 | | Code | Tests |
 | --- | ---: | ---: |
 | MVP today (product code, tooling and the build robot's script) | ≈47,660 | ≈36,070 |
-| Before the first paying customer | ≈2,600 | ≈1,950 |
+| Before the first paying customer | ≈2,600 | ≈2,000 |
 | Scale groups S1 to S10 | ≈26,500 | ≈19,000 |
-| Platform features F1 to F18 | ≈68,000 | ≈48,000 |
+| Platform features F1 to F18 | ≈69,000 | ≈49,000 |
 | Financial foundations L1, L2 | ≈8,500 | ≈6,000 |
 | Business modules M1 to M5 | ≈35,500 | ≈25,000 |
 | Version 2 (V1, V2) | ≈11,500 | ≈8,500 |
-| **Left to build** | **≈152,500 (122k to 183k)** | **≈108,500** |
-| **Final platform** | **≈200,000** | **≈144,500** |
+| **Left to build** | **≈153,500 (122k to 185k)** | **≈109,500** |
+| **Final platform** | **≈201,000** | **≈145,500** |
 
-What changed against the gap analysis of 7 December: its "finishing the MVP" list (≈1,250) became "Before the first paying customer" (≈2,600), because S099, S110 and S100 have run, the K3 index table moved there from S1 (S1 −500), the read-only non-payment stage was added (+550), Stripe Tax moved there from F16 (+150) and custom-domain safety was added (+450). The owner's answers also added recovery from a lost region to S7 (+1,000), one app per role and no fixed limits to F9 (+2,000), any number of roles and staff roles as data to F10 (+750), password sign-in to F11 (+500), and trials and non-payment settings to F16 (+500).
+What changed against the gap analysis of 7 December: its "finishing the MVP" list (≈1,250) became "Before the first paying customer" (≈2,600), because S099, S110 and S100 have run, the K3 index table moved there from S1 (S1 −500), the read-only non-payment stage was added (+550), Stripe Tax moved there from F16 (+150) and custom-domain safety was added (+375; its CNAME target is a setting that already exists). The owner's answers also added recovery from a lost region to S7 (+1,000), one app per role and no fixed limits to F9 (+2,000), any number of roles and staff roles as data to F10 (+750), password sign-in to F11 (+500), and trials and non-payment settings to F16 (+500). Each staff role's own layout of the admin console moved from "What waits for v2" into F18 (+1,500), because `docs/REQUIREMENTS.md` section 4.1 ties it to the staff-only workspace (open question D8).
 
 ---
 
@@ -535,24 +538,24 @@ The platform keeps the stack the MVP was built on and changes only what that sta
 | Sign-in methods: email codes, second factor, passkeys, Google and Microsoft | Better Auth, a library that runs inside the platform | A subtle mistake here exposes everything; a maintained library is safer than own code |
 | Company single sign-on and user provisioning, only if Better Auth is not good enough (open question E1) | WorkOS, behind the existing sign-in adapter | Enterprise buyers test these hard |
 | Card payments, subscriptions, tax calculation on the owner's own sales | Stripe, with Stripe Tax | Regulated and heavily specialised |
-| Email delivery | Resend; Amazon SES behind the same adapter if Resend cannot hold thousands of tenant domains (open question E2) | Deliverability |
+| Email delivery | Resend; Amazon SES behind the same adapter if Resend cannot keep each tenant domain's reputation apart (open question E2) | Deliverability |
 | Error reports | Sentry (EU region) | — |
 | AI models | Anthropic (model per plan: open question C2) | — |
-| Added with their group: a small container host or managed queue for the job worker (S2), object storage with virus scanning (F2), a PDF rendering container (F7), a script sandbox such as Cloudflare Workers for Platforms (F18), a status page service (S8) | Chosen when the group starts | Each does something Vercel functions cannot |
+| Added with their group: a small container host or managed queue for the job worker (S2), object storage with virus scanning (F2), a PDF rendering container (F7), a script sandbox such as Cloudflare Workers for Platforms (F18), a status page service (S8) | The planned choice for each is in `docs/plan/STACK.md`, confirmed when its group starts | Each does something Vercel functions cannot |
 | US and Canadian sales-tax rates and rules (M2) | A tax service connected by each tenant | Thousands of changing jurisdictions |
 | E-invoice network access (M2) | One e-invoicing provider | Certification and country formats |
 | Compliance tooling and the certification audit, when the owner pursues certification | A compliance-automation tool and an external auditor | An audit must be done by an outside party |
 
 **Built in-house, because it is the product:** the configuration engine, record engine, permission engine, block system and builder, formula language, workflow interpreter.
 
-**Not bought:** a human security review or a penetration test. The owner decided that all work and all review is done by Claude: independent review agents that have not seen the work, plus the automated checks (`docs/REQUIREMENTS.md` sections 1 and 12; `docs/DECISIONS.md`, `OWNER:` lines).
+**Not bought:** a human security review or a penetration test. Claude does all review (`docs/REQUIREMENTS.md` sections 1 and 12).
 
 ## Where the MVP's stack runs out
 
 | Group | Limit met | What is added |
 | --- | --- | --- |
-| Launch | A once-per-minute cron needs a Vercel plan that allows it (open question E4) | The right Vercel plan (checklist item 5.4) |
-| S2 | Vercel functions do not run all the time | A small container host (for example Render or Fly) for the worker, or a managed queue service |
+| Launch | A once-per-minute cron runs only on Vercel Pro (`docs/plan/STACK.md`) | Vercel Pro (checklist item 2.1) |
+| S2 | Vercel functions do not run all the time | A small container host for the worker (the planned choice is in `docs/plan/STACK.md`), or a managed queue service |
 | S3 | Answering "nothing changed" from memory needs a process that stays up, or a shared memory store | The same container host, or a small Redis |
 | S6 | Neon's number of projects per account, once dedicated databases approach 1,000 (open question E3) | Further dedicated databases at another PostgreSQL host |
 | S7 | Everything runs in Frankfurt: losing the region takes the apps and the database down together | Copies kept outside Frankfurt and a rehearsed redeploy in another region (open question D4) |
@@ -560,9 +563,9 @@ The platform keeps the stack the MVP was built on and changes only what that sta
 | F2 | The MVP keeps logos in the database; files need object storage | An object storage service behind the `storeFile` adapter |
 | F7 | Rich reports need a headless browser to make PDFs | A PDF rendering container |
 | F11, F12 | Better Auth may not reach enterprise quality for SAML, OIDC and SCIM (open question E1) | WorkOS behind the sign-in adapter, for these only |
-| F15 | Thousands of sending domains | Check Resend's per-account domain limit, or switch to SES behind the existing `sendEmail` adapter (open question E2) |
+| F15 | Thousands of sending domains, each tenant's reputation kept apart | Resend's domain count is already checked (`docs/plan/STACK.md`); if reputation isolation per domain falls short, Amazon SES behind the existing `sendEmail` adapter (open question E2) |
 | F18 | Staff scripts must run outside the platform's trust zone | A sandbox service such as Cloudflare Workers for Platforms |
-| Custom domains at scale | Vercel custom domains per project at thousands of tenants (open question E4) | A front door (for example Cloudflare) in front of the hosting provider |
+| When a customer requires EU-only traffic (B1) | Whether Vercel can keep traffic inside the EU is still open (open question E4). Custom domains are not the limit: a project takes up to 100,000 (`docs/plan/STACK.md`) | A front door (for example Cloudflare) in front of the hosting provider |
 
 ---
 
@@ -573,13 +576,14 @@ Work that needs no code but is on the path to paying and to large customers. Cla
 | When | What | Who |
 | --- | --- | --- |
 | Before launch | Two-factor sign-in on every company account (checklist section 2); a password manager; a written break-glass procedure: how to get back into each account if a device is lost | Owner; Claude drafts the procedure |
-| Before the first paying customer | Terms of service, privacy notice, data-processing agreement and the subprocessor list (Vercel, Neon, Stripe, Resend, Sentry, and Anthropic once the AI chat is switched on) | Claude drafts; the owner publishes (checklist items 12.3 to 12.5). A lawyer's look at the licences is item 12.6; whether a lawyer also reads the legal texts is the owner's choice |
-| Before the first paying customer | An incident response plan: who is told, by when, and how (GDPR asks for a notice within 72 hours of a breach), added to `docs/RUNBOOK.md` | Claude |
+| Before the first paying customer | Terms of service, privacy notice, data-processing agreement and the subprocessor list (Vercel, Neon, Stripe, Resend, Sentry, and Anthropic once the AI chat is switched on) | Claude drafts; the owner publishes (checklist items 12.3 to 12.5). Item 12.6 is a licence review by Claude; a lawyer's look at the legal texts and licences is optional, the owner's choice |
+| Before the first paying customer | An incident response plan: who is told, by when, and how (GDPR asks for a notice within 72 hours of a breach) (checklist item 12.10; the technical steps are in `docs/RUNBOOK.md`) | Claude |
 | Before the first paying customer | Accessibility: the automated scans pass (checklist item 1.4); a walk-through with a screen reader (item 9.5), which needs a person | Claude; the owner for the walk-through |
-| Before the first paying customer | Cyber insurance considered | Owner |
+| Before the first paying customer | Cyber insurance considered (checklist item 12.11) | Owner |
+| From the first sale | VAT registration and tax filings: Stripe Tax calculates the tax, filing stays with the company (checklist item 12.2) | Owner with an accountant |
 | On every change, from now on | An independent Claude review of every change to tenant isolation, sign-in and permissions before it ships; the threat model (`docs/THREAT_MODEL.md`) kept up to date | Claude (`docs/REQUIREMENTS.md` section 12) |
 | With the first enterprise prospects | Core security policies (access, change, backups, incidents, vendors); a review of each vendor's security terms; an accessibility conformance report from the scans and the walk-through; the region-loss rehearsal (S7) | Claude |
-| When the owner pursues certification | SOC 2 Type II first, then ISO 27001 if buyers ask, with a compliance-automation tool. Before starting, ask the auditor whether independent Claude review agents satisfy the "second person" review that auditors expect | Owner with an external auditor, the only outside person this plan needs |
+| When the owner pursues certification | SOC 2 Type II first, then ISO 27001 if buyers ask, with a compliance-automation tool. Before an audit period starts, ask the auditor whether the automated checks on every change, the independent Claude review of changes to isolation, sign-in and permissions, and the owner's approval of what ships satisfy the separation of duties auditors expect | Owner with an external auditor. With the accountant, the only outside people this plan needs |
 
 ---
 
@@ -591,7 +595,6 @@ Work that needs no code but is on the path to paying and to large customers. Cla
 | Portals for tenants' customers and suppliers; public links (V2) | A second audience and security surface | Tenant from the hostname (R31); roles and rules as data (R9). First: F10, F11, S4 |
 | Changes appearing within a second (held-open connection) | Polling is acceptable to the owner (`docs/REQUIREMENTS.md` section 8; open question D3) | The change feed of S3 is the same; only the transport changes |
 | Sharing a single record with a named person; deny rules | Complicates "why can they see this?" | Role rules with conditions (R9) |
-| A configurable staff console (its screens built from blocks) | Few users, rare changes, platform-wide powers (open question D8) | Tenant number one's own workspace and all client apps are configurable; staff roles as data come with F10, the staff-only workspace with F18 |
 | Fully white-labelled sign-in (no platform name where people type credentials) | A choice for safety (open question C7) | The login page on a tenant's subdomain already shows the tenant's logo and colours (R5) |
 | Marketing email; reading incoming email | Consent and deliverability work | The outbox and the `sendEmail` adapter (R44) |
 | A separate analytics database; a dedicated search engine | Not needed until a measured trigger | Search runs in PostgreSQL (R63); both would be fed from the outbox |
@@ -604,7 +607,7 @@ Work that needs no code but is on the path to paying and to large customers. Cla
 
 ## A suggested order
 
-1. **Before the first paying customer**: checklist section 1, the read-only non-payment stage and the timed restore, then the rest of `docs/HUMAN_TODO.md`. Answer open questions D6, C1 and D5 first.
+1. **Before the first paying customer**: answer open questions D6, C1, D5, C7, D3 and D9 before launch, and B1, B4 and B5 before the first paying customer (checklist section 0). Then checklist section 1 (items 1.1 to 1.10) and the timed restore (item 12.9), with the rest of `docs/HUMAN_TODO.md`.
 2. **S2 and S1** while there is almost no data.
 3. **F1 and F9** (cheap now, expensive later; F9 also gives every role its own home page), and **F11** (the sign-in methods every user should have).
 4. **S3 and S4** before about 100 active tenants.

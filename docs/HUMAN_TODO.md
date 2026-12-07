@@ -95,8 +95,8 @@ before that part is done.
    - Confirm: a test Checkout shows the expected VAT line (item 12.2).
 1.10 **Custom-domain safety** (`docs/plan/decisions/015-hostnames-custom-domains-tls.md`).
    Custom domains are in the paid plan, but three safety rules of the design are not built. Add:
-   a pending request holds a name against every other tenant, at most 10 custom domains per
-   tenant; an hourly check of every connected domain; deactivation, with every session on that
+   a pending request holds a name against every other tenant until it is verified or expires
+   after 7 days, at most 10 custom domains per tenant; an hourly check of every connected domain; deactivation, with every session on that
    name ended, after about 48 hours of failure. Also set `HOSTING_CNAME_TARGET` (item 5.5) to a
    name under your main domain that points to Vercel, so tenants never see Vercel's own name
    (changing it later would mean every tenant edits its DNS again).
