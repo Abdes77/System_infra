@@ -304,7 +304,7 @@ Each is on the launch checklist in `docs/HUMAN_TODO.md` with its command.
 - The `staff` entitlement of tenant number one (SPEC section 5) does not exist as a feature key
   in this build (the keys are `core`, `builder` and `admin.core`). Checklist item 1.5.
 - There is no packaged command to create the first staff owner on the hosted database; `pnpm
-  seed` is for local data only. Checklist item 7.1 gives the one-off a developer runs.
+  seed` is for local data only. Checklist item 7.1 gives the one-off Claude Code runs.
 - Deleting a tenant does not cancel its Stripe subscription (S075). Checklist item 12.8.
 - Staff sign-in codes are emailed by the admin API, so the admin project also needs
   `RESEND_API_KEY` and `EMAIL_FROM`; `.env.example` marks both "client" only. Checklist item 5.2.

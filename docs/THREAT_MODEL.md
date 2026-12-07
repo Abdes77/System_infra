@@ -87,5 +87,5 @@ control is missing or unproven.
   the owner decides (`docs/HUMAN_TODO.md`, "S088"). Until then tenancy.md §1 names the residual
   risk of the direct `auth` grants and its limits.
 - F-06 and F-13 are low and follow from the GET redemption that tenancy.md §6.3 fixes.
-- Out of scope here: penetration testing of a deployed system (an owner task), custom domains
+- Out of scope here: penetration testing of a deployed system (the owner decided on 7 December 2026 that there is no paid penetration test; an independent Claude review tests the deployed system instead, `docs/REQUIREMENTS.md` section 12), custom domains
   (R61, not built), and the host's own protections (DDoS, TLS).

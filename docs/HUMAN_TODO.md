@@ -296,17 +296,20 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `/settings/members` shows the seats bought, and refund it in Stripe. In test mode first: one
    signup with the card `4242 4242 4242 4242`; `pnpm test:e2e e2e/seats.spec.ts` covers the same
    path against the stand-in.
-12.2 **Tax settings.** Stripe Tax (Settings, Tax): your business address, VAT registration, and
-   tax behaviour of the price; decide with your accountant how EU VAT is charged.
+12.2 **Tax settings.** Stripe Tax (Settings, Tax): your business address in Sweden, your Swedish
+   VAT registration, and tax behaviour of the price. Stripe Tax calculates the tax; filing the
+   returns stays with you (or your accountant).
    - Confirm: a test Checkout shows the expected tax line.
-12.3 **Terms of service** published on your website and linked from signup.
-12.4 **Privacy notice** published (data hosted in the EU, Frankfurt; sub-processors: Vercel,
-   Neon, Stripe, Resend, Sentry).
-12.5 **Data-processing agreement** for customers to sign or accept, and the agreements with each
+12.3 **Terms of service**, drafted by Claude, published on your website and linked from signup.
+12.4 **Privacy notice**, drafted by Claude, published (data hosted in the EU, Frankfurt;
+   sub-processors: Vercel, Neon, Stripe, Resend, Sentry, and the AI provider once AI chat is on;
+   what is processed outside the EU, `docs/OPEN_QUESTIONS.md` B1).
+12.5 **Data-processing agreement**, drafted by Claude, for customers to sign or accept, and the agreements with each
    sub-processor above (each offers one in its settings or legal pages).
-12.6 **A lawyer's look at the licences** in `THIRD_PARTY.md` and the dependency licences that
+12.6 **Licence review by Claude** of `THIRD_PARTY.md` and the dependency licences that
    `pnpm check:licences` allows (MIT, Apache-2.0, BSD, ISC, Unlicense, PostgreSQL; MPL-2.0 and a
-   few others for development tools only).
+   few others for development tools only). The owner decided that no human reviewer is involved;
+   a lawyer's look at 12.3 to 12.6 stays an option, not a step.
 12.7 **K8 after launch.** Signup completion (at least 60% of started signups reach a first opened
    workspace) can only be measured on real signups, from the three funnel events (signup
    started, payment completed, workspace first opened) recorded per tenant. Check it after the
