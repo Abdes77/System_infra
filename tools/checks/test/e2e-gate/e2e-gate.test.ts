@@ -162,7 +162,9 @@ describe('e2e-gate: the configurations', () => {
 
   it('refuses a configuration without retries', async () => {
     const errors = await errorsOf(
-      suite({ 'playwright.perf.config.ts': "export default { testDir: 'e2e/perf' };\n" }),
+      suite({
+        'playwright.perf.config.ts': "export default { testDir: 'e2e/perf' };\n",
+      }),
     );
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain('"retries" is missing');
@@ -170,7 +172,9 @@ describe('e2e-gate: the configurations', () => {
 
   it('refuses a testIgnore that also ignores a11y/**', async () => {
     const errors = await errorsOf(
-      suite({ 'playwright.config.ts': config('', '0', "['pwa/**', 'perf/**', 'a11y/**']") }),
+      suite({
+        'playwright.config.ts': config('', '0', "['pwa/**', 'perf/**', 'a11y/**']"),
+      }),
     );
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatch(/^playwright\.config\.ts:3: testIgnore must be exactly/);
@@ -178,7 +182,9 @@ describe('e2e-gate: the configurations', () => {
 
   it('refuses a testIgnore that is missing from playwright.config.ts', async () => {
     const errors = await errorsOf(
-      suite({ 'playwright.config.ts': "export default { testDir: 'e2e', retries: 0 };\n" }),
+      suite({
+        'playwright.config.ts': "export default { testDir: 'e2e', retries: 0 };\n",
+      }),
     );
     expect(errors.some((e) => e.includes('testIgnore must be exactly'))).toBe(true);
   });
@@ -200,10 +206,55 @@ describe('e2e-gate: the configurations', () => {
     expect(errors).toEqual([`playwright.config.ts: the file is missing ${HOWTO}`]);
   });
 
+  it('refuses a project retries and a shorthand retries next to retries: 0', async () => {
+    const project = await errorsOf(
+      suite({
+        'playwright.pwa.config.ts': plainConfig('0').replace(
+          '};',
+          '  projects: [{ retries: 2 }],\n};',
+        ),
+      }),
+    );
+    expect(project).toHaveLength(1);
+    expect(project[0]).toMatch(/^playwright\.pwa\.config\.ts:4: "retries: 2" must be 0/);
+    const shorthand = await errorsOf(
+      suite({
+        'playwright.perf.config.ts': `const retries = 2;\n${plainConfig('0').replace('};', '  projects: [{ retries }],\n};')}`,
+      }),
+    );
+    expect(
+      shorthand.some((e) => /^playwright\.perf\.config\.ts:1: "retries" must be 0/.test(e)),
+    ).toBe(true);
+    expect(
+      shorthand.some((e) => /^playwright\.perf\.config\.ts:5: "retries" must be 0/.test(e)),
+    ).toBe(true);
+  });
+
+  it('refuses grep given as a shorthand key', async () => {
+    const errors = await errorsOf(
+      suite({
+        'playwright.config.ts': `const grep = /smoke/;\n${config('  grep,\n')}`,
+      }),
+    );
+    expect(errors.some((e) => /^playwright\.config\.ts:6: "grep"/.test(e))).toBe(true);
+  });
+
+  it('refuses a project testIgnore that hides a11y/**', async () => {
+    const errors = await errorsOf(
+      suite({
+        'playwright.config.ts': config("  projects: [{ name: 'c', testIgnore: ['a11y/**'] }],\n"),
+      }),
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^playwright\.config\.ts:5: testIgnore must be exactly/);
+  });
+
   it('ignores a comment that names retries in a configuration', async () => {
     expect(
       await errorsOf(
-        suite({ 'playwright.config.ts': config('  // retries: 3 would hide a flaky test\n') }),
+        suite({
+          'playwright.config.ts': config('  // retries: 3 would hide a flaky test\n'),
+        }),
       ),
     ).toEqual([]);
   });
@@ -230,6 +281,24 @@ describe('e2e-gate: the scripts of package.json', () => {
       expect(errors[0]).toContain(`uses ${shown.split('=')[0]} `);
     });
   }
+
+  it('refuses a flag passed on to a script that runs the suite', async () => {
+    const pkg = JSON.stringify(
+      {
+        scripts: {
+          'test:e2e': `${RUN} --trace off`,
+          'test:smoke': 'pnpm test:e2e --grep @smoke',
+          'test:again': 'npm run test:smoke -- --last-failed',
+        },
+      },
+      null,
+      2,
+    );
+    const errors = await errorsOf(suite({ 'package.json': pkg }));
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toMatch(/^package\.json:4: script "test:smoke" uses --grep /);
+    expect(errors[1]).toMatch(/^package\.json:5: script "test:again" uses --last-failed /);
+  });
 
   it('leaves a script that does not run the suite alone', async () => {
     expect(
@@ -274,7 +343,10 @@ describe('e2e-gate: the allow-list', () => {
   it('fails for an entry of the form only, which can never be allowed', async () => {
     const only = spec("test.only('the page opens', async () => {});");
     const errors = await errorsOf(
-      suite({ 'e2e/a.spec.ts': only, [ALLOW]: allow([entry({ form: 'only' })]) }),
+      suite({
+        'e2e/a.spec.ts': only,
+        [ALLOW]: allow([entry({ form: 'only' })]),
+      }),
     );
     expect(errors.some((e) => e.includes('form "only" can never be allowed'))).toBe(true);
     expect(errors.some((e) => e.startsWith('e2e/a.spec.ts:3: ') && e.includes('[only]'))).toBe(
@@ -295,18 +367,27 @@ describe('e2e-gate: the allow-list', () => {
 
   it('fails for a TODO reason and for an empty field', async () => {
     const todo = await errorsOf(
-      suite({ 'e2e/a.spec.ts': SKIPPED, [ALLOW]: allow([entry({ reason: 'TODO' })]) }),
+      suite({
+        'e2e/a.spec.ts': SKIPPED,
+        [ALLOW]: allow([entry({ reason: 'TODO' })]),
+      }),
     );
     expect(todo.some((e) => e.includes('"reason" is empty or TODO'))).toBe(true);
     const empty = await errorsOf(
-      suite({ 'e2e/a.spec.ts': SKIPPED, [ALLOW]: allow([entry({ review: '' })]) }),
+      suite({
+        'e2e/a.spec.ts': SKIPPED,
+        [ALLOW]: allow([entry({ review: '' })]),
+      }),
     );
     expect(empty.some((e) => e.includes('"review" is empty or TODO'))).toBe(true);
   });
 
   it('fails for a review that is not autobuild/reports/<step id>.review.md', async () => {
     const errors = await errorsOf(
-      suite({ 'e2e/a.spec.ts': SKIPPED, [ALLOW]: allow([entry({ review: 'docs/notes.md' })]) }),
+      suite({
+        'e2e/a.spec.ts': SKIPPED,
+        [ALLOW]: allow([entry({ review: 'docs/notes.md' })]),
+      }),
     );
     expect(
       errors.some((e) => e.includes('"review" is not autobuild/reports/<step id>.review.md')),
@@ -317,7 +398,10 @@ describe('e2e-gate: the allow-list', () => {
     const gone = await errorsOf(suite({ [ALLOW]: allow([entry({ file: 'e2e/gone.spec.ts' })]) }));
     expect(gone.some((e) => e.includes('the file does not exist'))).toBe(true);
     const text = await errorsOf(
-      suite({ 'e2e/a.spec.ts': SKIPPED, [ALLOW]: allow([entry({ test: 'another test' })]) }),
+      suite({
+        'e2e/a.spec.ts': SKIPPED,
+        [ALLOW]: allow([entry({ test: 'another test' })]),
+      }),
     );
     expect(text.some((e) => e.includes('the test "another test" is not in the file'))).toBe(true);
   });

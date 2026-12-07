@@ -19,8 +19,8 @@ const FIELDS = ['file', 'test', 'form', 'reason', 'review'];
 const IGNORE = ['pwa/**', 'perf/**'];
 
 // The forms found in a file under e2e/. `pattern` is global; `axe` applies to a file that
-// imports the axe package only. The patterns are built from pieces so that this file does not
-// hold the words it looks for in one piece where another check scans it.
+// imports the axe package only. They are regular expressions, so this file holds none of the
+// words that "the fast gate starts no browser" (tools/test/verify-no-browser.test.ts) looks for.
 const FORMS = [
   { form: 'skip', pattern: /\.skip\b/g, what: 'a skipped test' },
   { form: 'fixme', pattern: /\.fixme\b/g, what: 'a fixme test' },
@@ -182,25 +182,33 @@ function checkConfigs(root) {
   for (const name of configs.sort()) {
     const raw = readFileSync(join(root, name), 'utf8');
     const text = withoutComments(raw);
-    const retries = [...text.matchAll(/\bretries\s*:\s*([^,}\n]+)/g)];
+    // Every `retries` of the file (top level, a project, a shorthand key) must read `retries: 0`.
+    const retries = [...text.matchAll(/\bretries\b(?:\s*:\s*([^,}\n]+))?/g)];
     if (retries.length === 0) {
       errors.push(`${name}: "retries" is missing; it must be 0 ${HOWTO}`);
     }
     for (const m of retries) {
-      if (m[1].trim() !== '0') {
+      const value = (m[1] ?? '').trim();
+      if (value !== '0') {
         errors.push(
-          `${name}:${lineOf(text, m.index)}: "retries: ${m[1].trim()}" must be 0 ${HOWTO}`,
+          `${name}:${lineOf(text, m.index)}: "retries${value ? `: ${value}` : ''}" must be 0 ${HOWTO}`,
         );
       }
     }
-    for (const m of text.matchAll(/\b(grepInvert|grep)\b\s*:/g)) {
+    // `grep` and `grepInvert` in any form (a key, a shorthand key, a variable passed on).
+    for (const m of text.matchAll(/\b(grepInvert|grep)\b/g)) {
       errors.push(`${name}:${lineOf(text, m.index)}: "${m[1]}" filters the suite ${HOWTO}`);
     }
     if (name === 'playwright.config.ts') {
-      const m = /\btestIgnore\s*:\s*(\[[^\]]*\]|[^,\n]+)/.exec(text);
-      const list = m ? [...m[1].matchAll(/(['"`])([^'"`]*)\1/g)].map((x) => x[2]) : null;
-      const same = list && m[1].trim().startsWith('[') && list.join('\n') === IGNORE.join('\n');
-      if (!same) {
+      // Every testIgnore (top level and each project) must be exactly the list; one must exist.
+      const found = [...text.matchAll(/\btestIgnore\b(?:\s*:\s*(\[[^\]]*\]|[^,\n]+))?/g)];
+      const exact = (m) => {
+        if (!m[1] || !m[1].trim().startsWith('[')) return false;
+        const list = [...m[1].matchAll(/(['"`])([^'"`]*)\1/g)].map((x) => x[2]);
+        return list.join('\n') === IGNORE.join('\n');
+      };
+      const wrong = found.length === 0 ? [null] : found.filter((m) => !exact(m));
+      for (const m of wrong) {
         errors.push(
           `${name}:${m ? lineOf(text, m.index) : 1}: testIgnore must be exactly ${JSON.stringify(IGNORE).replaceAll('"', "'")} ${HOWTO}`,
         );
@@ -223,8 +231,25 @@ function checkScripts(root) {
   } catch {
     return [`package.json: is not JSON ${HOWTO}`];
   }
+  // A script runs the suite when it starts the Playwright test runner or runs (pnpm, npm run, yarn) a
+  // script that does: `pnpm test:e2e --grep x` narrows the suite as much as the flag itself.
+  const runsSuite = new Set();
+  const calls = /\b(?:pnpm|npm|yarn)(?:\s+run)?\s+([\w:.-]+)/g;
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [name, command] of Object.entries(scripts)) {
+      if (runsSuite.has(name) || typeof command !== 'string') continue;
+      if (
+        /\bplaywright\s+test\b/.test(command) ||
+        [...command.matchAll(calls)].some((m) => runsSuite.has(m[1]))
+      ) {
+        runsSuite.add(name);
+        changed = true;
+      }
+    }
+  }
   for (const [name, command] of Object.entries(scripts)) {
-    if (typeof command !== 'string' || !/\bplaywright\s+test\b/.test(command)) continue;
+    if (!runsSuite.has(name)) continue;
     const at = raw.indexOf(`"${name}"`);
     const line = at < 0 ? 1 : lineOf(raw, at);
     for (const m of command.matchAll(SCRIPT_FLAGS)) {
