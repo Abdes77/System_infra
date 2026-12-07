@@ -31,6 +31,7 @@ Short rules for every builder. The spec is docs/SPEC.md; the design is docs/ARCH
 - Keep staff-only code in the four staff packages only: blocks-staff, api-contract-admin, server-admin and apps/admin.
 - No CRM-specific code outside `templates/crm`.
 - Fix the code, never weaken a test or a check to get a pass.
+- Change a frozen contract test (`test/contract`, listed in `tools/contract-pending.json`) only with the owner's consent.
 
 ## Text and layout
 
@@ -42,3 +43,8 @@ Short rules for every builder. The spec is docs/SPEC.md; the design is docs/ARCH
 - Copy nothing from Twenty, NocoBase, ERPNext, Odoo, Budibase, ToolJet, Plane, Midday, IDURAR, Directus, HyperFormula, Teable, Baserow, Dub or Medusa (SPEC section 4 is the rule and the full list).
 - Use only MIT, Apache-2.0, BSD, ISC, Unlicense and PostgreSQL code; MPL-2.0 is for development tools only.
 - Record every copied file in `THIRD_PARTY.md`.
+
+## More
+
+- How to add a block, record type, feature key, migration, online step or check: `docs/HOWTO.md`.
+

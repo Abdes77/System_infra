@@ -154,3 +154,40 @@ and `/api/health` answers `503`. The reason says what to change:
   again; check that the client project uses the `erp_client` URL and not the admin one.
 
 After the change, redeploy or call `/api/health` again; it answers `200` when the role is safe.
+
+## Sign in as a customer's user (support sign-in)
+
+Use this to see what a customer sees. In the staff application open Tenants, choose the
+customer (it must be active), choose "Sign in as", pick the user and type the reason. Only the
+owner and support staff roles may do this. The application opens a one-time link into the
+customer's workspace. The link works once, the session lasts at most one hour, and a banner
+shows all the time that a staff member is signed in. The reason, and both identities (staff and
+customer user), are in the audit log with every change made during the session. Close the tab
+or sign out to end it.
+
+## Turn a feature on or off for one customer (feature overrides)
+
+A feature is on for a customer when their plan has it, unless you override it. In the staff
+application open the tenant, then Overrides. Each feature shows whether the plan has it, the
+override (none, on, off) and the result with its source (plan, override on, override off). Limits
+(seats, records and so on) show the plan value, the override and the value in force. Change an
+override and save: it applies within a minute and is recorded in the audit log. Setting an
+override back to "none" returns to the plan. The same page holds the grace-days override
+(see "Extend a tenant's grace period").
+
+## Upgrade a customer to a new template version, and roll it back
+
+Templates are versioned in the staff application under Templates: edit a draft, publish it as a
+new version. Customers do not move on their own. Open Upgrades, choose the customers and the
+target version, and choose Plan: the change list shows, per customer, what would be added,
+changed or removed, and any issue that refuses the upgrade for that customer (their own changes
+that clash). Nothing is changed by a plan. Choose Apply to upgrade; each customer is applied on
+its own, so one refusal does not stop the others. To undo, open Upgrades, choose the customer
+and Rollback: the newest upgrade is undone by a new version holding the pins and document from
+before, so history is kept. Rehearse with `pnpm rehearse:upgrade`.
+
+## Export and delete a tenant from the admin app
+
+The steps are in "Export one tenant" and "Delete one tenant" above; both are done in the staff
+application under Tenants, need the permission to write tenants, and are recorded in the audit
+log. Export before every delete.

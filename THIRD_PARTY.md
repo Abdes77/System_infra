@@ -2,7 +2,10 @@
 
 Code, schemas or text copied into this repository from elsewhere. Nothing is copied from
 Twenty, NocoBase, ERPNext, Odoo, Budibase, ToolJet, Plane, Midday, IDURAR, Directus,
-HyperFormula, Teable, Baserow, Dub or Medusa. Installed packages are covered by
+HyperFormula, Teable, Baserow, Dub or Medusa. Audit of S091: the files below come from shadcn/ui (`apps/v4/registry/new-york-v4`, MIT).
+Nothing is copied from `satnaing/shadcn-admin` (the app shell and auth layout were built from
+shadcn/ui parts), `sadmann7/tablecn` (the table uses `@tanstack/react-table`), Dice UI or Kibo UI
+(the board uses `@dnd-kit/core`, an installed package). Installed packages are covered by
 `pnpm check:licences`; only copied files are listed here.
 
 Every row needs a source, a commit, a licence and the changes made. `pnpm check:licences` fails
