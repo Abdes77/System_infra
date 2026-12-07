@@ -33,6 +33,7 @@
     "check:contract": "node tools/checks/contract.mjs",
     "check:selftest": "node tools/checks/selftest.mjs",
     "contract:export": "node tools/contract/export.mjs",
+    "accept:run": "node tools/accept/run.mjs",
     "kpi": "pnpm kpi:k1 && pnpm kpi:k2 && pnpm kpi:k3 && pnpm kpi:k4 && pnpm kpi:k5 && pnpm kpi:k6 && pnpm kpi:k7",
     "kpi:k1": "node tools/kpi/k1.mjs",
     "kpi:k1:selftest": "node tools/kpi/k1-selftest.mjs",

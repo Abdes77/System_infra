@@ -21,27 +21,33 @@
     "value": 0,
     "target": "0 failed of >= 5000",
     "pass": true,
-    "detail": "0 failed of 5161 requests (60/s over 86 s; A 636, B 4525; latency p50 2759 ms, p95 3183 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1533 ms"
+    "detail": "0 failed of 5471 requests (60/s over 97 s; A 782, B 4689; latency p50 5240 ms, p95 6811 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1493 ms"
   },
   "K5": {
-    "value": 3.08,
+    "value": 2.99,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 3.08 s end to end, provisioning 0.66 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 2.99 s end to end, provisioning 0.66 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 80.7,
+      "navP95Ms": 77.7,
       "shellKb": 259.49
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 80.7 ms (visited 29 ms over 60, hovered 80.7 ms over 20, 7 pages); shell 259.49 kB gzip (production build)"
+    "detail": "navigation p95 77.7 ms (visited 26.8 ms over 60, hovered 77.7 ms over 20, 7 pages); shell 259.49 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
     "target": "100% of fixtures",
     "pass": true,
     "detail": "13 of 13 fixture cases open, 0 fail"
+  },
+  "K8": {
+    "value": null,
+    "pass": false,
+    "detail": "step S065 is not built or did not measure",
+    "notBuilt": "S065"
   }
 }

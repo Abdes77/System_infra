@@ -1,0 +1,72 @@
+{
+  "kpiSteps": {
+    "K1": "S087",
+    "K2": "S023",
+    "K3": "S025",
+    "K4": "S083",
+    "K5": "S066",
+    "K6": "S081",
+    "K7": "S029",
+    "K8": "S065"
+  },
+  "suites": [
+    { "id": "verify", "command": "pnpm verify", "step": "S002a", "timeout": 600 },
+    { "id": "test:e2e", "command": "pnpm test:e2e", "step": "S044", "timeout": 1500 },
+    { "id": "test:a11y", "command": "pnpm test:a11y", "step": "S080", "timeout": 600 },
+    { "id": "test:pwa", "command": "pnpm test:pwa", "step": "S077", "timeout": 600 },
+    { "id": "test:split", "command": "pnpm test:split", "step": "S010", "timeout": 600 },
+    { "id": "check:selftest", "command": "pnpm check:selftest", "step": "S003", "timeout": 300 },
+    {
+      "id": "rehearse:restore",
+      "command": "pnpm rehearse:restore",
+      "step": "S084",
+      "timeout": 600
+    },
+    { "id": "kpi:k1", "command": "pnpm kpi:k1", "step": "S087", "timeout": 600, "kpi": "K1" },
+    { "id": "kpi:k2", "command": "pnpm kpi:k2", "step": "S023", "timeout": 600, "kpi": "K2" },
+    { "id": "kpi:k3", "command": "pnpm kpi:k3", "step": "S025", "timeout": 1200, "kpi": "K3" },
+    { "id": "kpi:k4", "command": "pnpm kpi:k4", "step": "S083", "timeout": 1200, "kpi": "K4" },
+    { "id": "kpi:k5", "command": "pnpm kpi:k5", "step": "S066", "timeout": 600, "kpi": "K5" },
+    { "id": "kpi:k6", "command": "pnpm kpi:k6", "step": "S081", "timeout": 900, "kpi": "K6" },
+    { "id": "kpi:k7", "command": "pnpm kpi:k7", "step": "S029", "timeout": 300, "kpi": "K7" },
+    { "id": "kpi:k1:selftest", "command": "pnpm kpi:k1:selftest", "step": "S087", "timeout": 600 },
+    {
+      "id": "pending:none",
+      "command": "node tools/checks/pending.mjs --none",
+      "step": "S002",
+      "timeout": 60
+    },
+    {
+      "id": "findings:schema",
+      "command": "node tools/checks/findings.mjs --schema",
+      "step": "S087",
+      "timeout": 60
+    },
+    {
+      "id": "findings:closed:S089",
+      "command": "node tools/checks/findings.mjs --closed S089",
+      "step": "S089",
+      "timeout": 60
+    },
+    {
+      "id": "findings:closed:S090",
+      "command": "node tools/checks/findings.mjs --closed S090",
+      "step": "S090",
+      "timeout": 60
+    },
+    {
+      "id": "live:email",
+      "command": "pnpm test:live email",
+      "step": "S012",
+      "timeout": 60,
+      "needs": ["RESEND_API_KEY", "LIVE_EMAIL_TO"]
+    },
+    {
+      "id": "live:stripe",
+      "command": "pnpm test:live stripe",
+      "step": "S064",
+      "timeout": 60,
+      "needs": ["STRIPE_SECRET_KEY"]
+    }
+  ]
+}
