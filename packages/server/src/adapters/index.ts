@@ -8,3 +8,4 @@ export {
   storeFile,
 } from './files.ts';
 export { enqueueJob } from './jobs.ts';
+export { scrubSecrets } from './scrub.ts';

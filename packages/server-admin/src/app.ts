@@ -6,9 +6,11 @@
 //     something (audit.ts)
 import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { scrubSecrets } from '@erp/server/adapters';
 import type { Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { changesSomething, type StaffAuditWriter, staffAudit, staffAuditScope } from './audit.ts';
 import {
   getStaffSession,
@@ -59,6 +61,36 @@ async function inputOf(request: Request): Promise<unknown> {
   }
 }
 const REQUEST_ID = /^[\w.-]{8,64}$/;
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** Headers every answer of the API carries unless a handler set them (F-07). */
+const SECURITY_HEADERS: readonly (readonly [string, string])[] = [
+  ['x-content-type-options', 'nosniff'],
+  ['x-frame-options', 'DENY'],
+  ['referrer-policy', 'no-referrer'],
+];
+
+/** Whether the `origin` of a request names another hostname than the request itself (F-08). */
+function foreignOrigin(origin: string, requestUrl: string): boolean {
+  try {
+    return new URL(origin).hostname.toLowerCase() !== new URL(requestUrl).hostname.toLowerCase();
+  } catch {
+    return true;
+  }
+}
+
+/** `413`: the body is larger than the API reads (F-09), in the shape of the other answers. */
+function tooLarge(requestId: string): Response {
+  const body = {
+    json: { defined: false, code: 'PAYLOAD_TOO_LARGE', status: 413, message: 'Request too large' },
+    meta: [],
+  };
+  return new Response(JSON.stringify(body), {
+    status: 413,
+    headers: { 'content-type': 'application/json', 'x-request-id': requestId },
+  });
+}
 
 type Outcome = { ok: true } | { ok: false; reason: string };
 
@@ -74,7 +106,11 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   const app = new Hono<AdminEnv>();
   const report =
     deps.reportError ??
-    ((error: unknown, info: { requestId: string }) => console.error(info.requestId, error));
+    ((error: unknown, info: { requestId: string }) =>
+      console.error(
+        info.requestId,
+        scrubSecrets(String((error as Error | undefined)?.stack ?? error)),
+      ));
 
   // 1. request id and error mapping.
   app.use('/api/*', async (c, next) => {
@@ -83,7 +119,28 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     c.set('requestId', requestId);
     await next();
     c.res.headers.set('x-request-id', requestId);
+    for (const [name, value] of SECURITY_HEADERS) {
+      if (!c.res.headers.has(name)) c.res.headers.set(name, value);
+    }
   });
+  // State-changing calls started from another hostname are refused before anything runs (F-08);
+  // a request without `origin` passes. Ports are ignored.
+  app.use('/api/*', async (c, next) => {
+    const origin = c.req.header('origin');
+    if (
+      origin !== undefined &&
+      !SAFE_METHODS.has(c.req.method) &&
+      foreignOrigin(origin, c.req.url)
+    ) {
+      return adminErrorResponse('FORBIDDEN', c.get('requestId'));
+    }
+    return next();
+  });
+  // No body of more than 2 MB is read (F-09).
+  app.use(
+    '/api/*',
+    bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => tooLarge(c.get('requestId')) }),
+  );
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     try {

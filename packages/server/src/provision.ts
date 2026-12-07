@@ -17,6 +17,7 @@ import { commitVersion, getPublished } from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi, type Signup } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
+import { scrubError } from './adapters/scrub.ts';
 import {
   addOrganizationMember,
   type ClientAuth,
@@ -107,7 +108,7 @@ export async function resumeProvision(
     await provision(signup.id, options);
     return true;
   } catch (error) {
-    console.error(`provision: resuming signup ${signup.id} failed`, error);
+    console.error(`provision: resuming signup ${signup.id} failed`, scrubError(error));
     return false;
   }
 }

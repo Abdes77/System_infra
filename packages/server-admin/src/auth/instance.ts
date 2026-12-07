@@ -17,7 +17,7 @@
 
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { sendEmail } from '@erp/server/adapters';
+import { scrubSecrets, sendEmail } from '@erp/server/adapters';
 import { authAdapter } from '@erp/server/auth/adapter';
 import { limitCodeRequests, rateLimitStorage } from '@erp/server/auth/rate-limit';
 import { signInCodeMessage } from '@erp/server/emails';
@@ -137,7 +137,15 @@ function build(deps: StaffAuthDeps) {
     trustedOrigins: (request) => (request ? [new URL(request.url).origin] : []),
     database: authAdapter({ schema: 'staff', db }),
     telemetry: { enabled: false },
-    logger: { level: 'error' },
+    logger: {
+      level: 'error',
+      log: (level, message, ...args) =>
+        console.error(
+          `[auth] ${level}`,
+          scrubSecrets(message),
+          ...args.map((a) => scrubSecrets(String(a))),
+        ),
+    },
     emailAndPassword: { enabled: false },
     // Limits per client address and path, on in every environment and counted in the database,
     // so every function instance on the host shares them. Answers above a limit are 429.

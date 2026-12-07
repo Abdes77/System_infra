@@ -2,7 +2,9 @@
 // written with a single `usage_add` call when the request ends. Nothing is kept between
 // requests: no timer, no buffer, no flush at shutdown, because the server may be a short-lived
 // function. A failed write is logged and never fails the request.
+
 import { platformApi, type UsageItem } from '@erp/db';
+import { scrubError } from './adapters/scrub.ts';
 
 /** Writes a batch of usage items; the default is `platform_api.usage_add`. */
 export type UsageWriter = (batch: UsageItem[]) => Promise<void>;
@@ -36,7 +38,7 @@ export async function writeUsage(
   try {
     await write(batch);
   } catch (error) {
-    console.error('usage: the write failed and was dropped', error);
+    console.error('usage: the write failed and was dropped', scrubError(error));
   }
 }
 

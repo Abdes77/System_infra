@@ -4,6 +4,7 @@
 // continues where this one stopped; a walk that reached the end starts again from the beginning.
 import { timingSafeEqual } from 'node:crypto';
 import { platformApi } from '@erp/db';
+import { scrubError } from '../adapters/scrub.ts';
 import { type Budget, type CronJob, jobs as defaultJobs } from '../cron.ts';
 import { errorResponse } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
@@ -75,7 +76,7 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
                   await job.run(id, budget);
                 } catch (error) {
                   failures++;
-                  console.error(`cron: job ${job.name} failed for tenant ${id}`, error);
+                  console.error(`cron: job ${job.name} failed for tenant ${id}`, scrubError(error));
                 }
               }
               tenants++;

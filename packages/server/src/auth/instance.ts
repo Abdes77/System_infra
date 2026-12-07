@@ -11,6 +11,7 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { emailOTP, organization } from 'better-auth/plugins';
 import { adminAc, ownerAc } from 'better-auth/plugins/organization/access';
 import { sendEmail } from '../adapters/email.ts';
+import { scrubSecrets } from '../adapters/scrub.ts';
 import { tenantLimits } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
 import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
@@ -199,7 +200,15 @@ function build(deps: AuthDeps) {
     // Support sessions keep their expiry: the refresh below (`updateAge`) never extends them.
     database: authAdapter({ schema: 'auth', supportSessions: true }),
     telemetry: { enabled: false },
-    logger: { level: 'error' },
+    logger: {
+      level: 'error',
+      log: (level, message, ...args) =>
+        console.error(
+          `[auth] ${level}`,
+          scrubSecrets(message),
+          ...args.map((a) => scrubSecrets(String(a))),
+        ),
+    },
     emailAndPassword: { enabled: false },
     // Limits per client address and path, on in every environment and counted in the database,
     // so every function instance on the host shares them (./rate-limit.ts). Answers above a

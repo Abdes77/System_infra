@@ -16,7 +16,8 @@ export const filesRoute: RouteModule = {
       const id = c.req.param('id');
       if (!tenant || !UUID.test(id)) return fail(c, 'NOT_FOUND');
       const file = await readFile(getTenantDb(tenant.id), id);
-      if (!file) return fail(c, 'NOT_FOUND');
+      // Only the logo is public; other kinds get a signed-in route of their own (F-14).
+      if (file?.kind !== 'logo') return fail(c, 'NOT_FOUND');
       return new Response(file.bytes as BodyInit, {
         status: 200,
         headers: {

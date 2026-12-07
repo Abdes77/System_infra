@@ -73,7 +73,8 @@
     "where": "apps/client/vercel.json, apps/admin/vercel.json, packages/server/src/app.ts, packages/server-admin/src/app.ts",
     "fix": "Both apps can be framed (clickjacking, also of the admin app) and run without a content security policy. In apps/client/vercel.json and apps/admin/vercel.json add a `headers` entry with source `/(.*)` carrying: `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=31536000; includeSubDomains` and `Permissions-Policy: camera=(), microphone=(), geolocation=()`. In packages/server/src/app.ts and packages/server-admin/src/app.ts the first `/api/*` middleware sets, after `next()`, `x-content-type-options: nosniff`, `x-frame-options: DENY` and `referrer-policy: no-referrer` on every answer where they are not set yet.",
     "test": "Both vercel.json files carry the six headers for `/(.*)` with exactly the values above; GET /api/health of the client app and of the admin app answers with nosniff, DENY and no-referrer; the e2e smoke and pwa suites still pass.",
-    "step": "S090"
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-07-headers.test.ts"
   },
   {
     "id": "F-08",
@@ -83,7 +84,8 @@
     "where": "packages/server/src/app.ts, packages/server-admin/src/app.ts",
     "fix": "Session cookies are SameSite=Lax, and every tenant host, app.<domain> and admin.<domain> are the same site, so Lax does not stop a request started from a sibling host. In packages/server/src/app.ts and packages/server-admin/src/app.ts add a middleware on `/api/*` right after the request id: for a method other than GET, HEAD and OPTIONS, when the `origin` header is present and its hostname differs from the request's hostname (`hostnameOf`; ports ignored, so the local dev proxy keeps working), answer `errorResponse('FORBIDDEN', undefined, requestId)` (403) without running anything else. A request without `origin` (server-to-server: Stripe, cron, tests) passes.",
     "test": "A signed-in POST to /api/rpc/records/create on A's host with `origin: https://b.<APP_DOMAIN>` answers 403 and writes no record, audit or outbox row; the same call with A's own origin and with no origin succeeds; the admin app refuses a POST whose origin is a tenant host.",
-    "step": "S090"
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-08-origin.test.ts"
   },
   {
     "id": "F-09",
@@ -93,7 +95,8 @@
     "where": "packages/server/src/app.ts, packages/server-admin/src/app.ts, packages/server/src/middleware/errors.ts",
     "fix": "Bodies are read and parsed whatever their size (the host caps only at 4.5 MB). In packages/server/src/middleware/errors.ts add `tooLarge(requestId)`: status 413, body in the shape of `internalError` with code `PAYLOAD_TOO_LARGE` and message `Request too large`. In packages/server/src/app.ts and packages/server-admin/src/app.ts add, right after the request id middleware, `app.use('/api/*', bodyLimit({ maxSize: 2 * 1024 * 1024, onError: (c) => tooLarge(c.get('requestId')) }))` from `hono/body-limit`.",
     "test": "A POST of 2 MB plus one byte to /api/rpc/records/create (and to /api/auth/sign-in/email-otp) answers 413 and no handler runs; a 100 kB body still reaches the handler; the same on the admin app.",
-    "step": "S090"
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-09-body-limit.test.ts"
   },
   {
     "id": "F-10",
@@ -103,7 +106,8 @@
     "where": "packages/db/src/tenant-db.ts, .env.example",
     "fix": "A costly filter or total on a tenant with millions of records can hold a pooled connection for the whole function time. In `inTenantTransaction` of packages/db/src/tenant-db.ts, after the `app.tenant_id` set_config and only when the role is not `migrator`, run `select set_config('statement_timeout', $1, true)` with `${ms}ms`, where ms is `TENANT_STATEMENT_TIMEOUT_MS` read at call time (a positive integer, else 10000). The setting is transaction-local like the tenant. Add `TENANT_STATEMENT_TIMEOUT_MS` with a one-line comment to .env.example.",
     "test": "With TENANT_STATEMENT_TIMEOUT_MS=200: a read running `select pg_sleep(1)` rejects with SQLSTATE 57014; a commitChange whose apply sleeps 1 s rejects with 57014 and leaves no row, audit or outbox entry; the migrator role is not limited; poolProbe afterwards shows the server default statement_timeout on the pooled connection.",
-    "step": "S090"
+    "step": "S090",
+    "closedBy": "packages/db/test/security/F-10-statement-timeout.test.ts"
   },
   {
     "id": "F-11",
@@ -113,7 +117,8 @@
     "where": "packages/server/src/procedures/members.ts",
     "fix": "A member with manageMembers can invite, revoke and invite again without limit, so our sending domain can be used to flood any address. In the `members.invite` handler of packages/server/src/procedures/members.ts, before `inviteMember`, count `select count(*) from auth.invitation where organization_id = $1::uuid and created_at > now() - interval '24 hours'` for the tenant; at 50 or more (constant `INVITATIONS_PER_DAY = 50`) throw the contract's VALIDATION error with the issue `{ path: 'email', code: 'rate_limited' }` and send nothing.",
     "test": "On a tenant without a seat limit, 50 invitations within a day succeed and the 51st answers 422 with issue code rate_limited and no 51st email in the fake inbox, also when earlier ones were revoked; another tenant can still invite.",
-    "step": "S090"
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-11-invitation-limit.test.ts"
   },
   {
     "id": "F-12",
@@ -123,7 +128,8 @@
     "where": "packages/server/src/middleware/report.ts, packages/server/src/adapters/scrub.ts, packages/server/src/adapters/index.ts, packages/server-admin/src/app.ts, packages/server/src/auth/instance.ts, packages/server/src/provision.ts, packages/server/src/usage.ts, packages/server/src/routes/cron.ts",
     "fix": "`envelopeOf` sends the error message and stack to Sentry as they are, and PostgreSQL and library errors can name email addresses, tokens and connection URLs. Add packages/server/src/adapters/scrub.ts exporting `scrubSecrets(text: string): string`, re-exported from packages/server/src/adapters/index.ts, which replaces email addresses with `[email]`, 64-character hex strings with `[token]`, the user and password of a URL (`scheme://user:password@`) with `scheme://[credentials]@`, `sk_live_`/`sk_test_`/`rk_live_`/`rk_test_` keys and `whsec_` secrets with `[secret]`. Apply it to `value` and `stack` in `envelopeOf`, to the default reporter of packages/server-admin/src/app.ts (log `scrubSecrets(String(error.stack ?? error))`), to the error argument of the console.error calls in provision.ts, usage.ts and routes/cron.ts, and give both betterAuth instances `logger: { level: 'error', log: (level, message, ...args) => console.error(`[auth] ${level}`, scrubSecrets(message), ...args.map((a) => scrubSecrets(String(a)))) }`.",
     "test": "envelopeOf of an Error whose message and stack contain a@b.co, a 64-hex token, postgres://erp_client:pw@db/x, sk_test_abc123 and whsec_xyz contains none of them and contains [email], [token], [credentials] and [secret]; the admin default reporter writes the scrubbed text.",
-    "step": "S090"
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-12-scrub.test.ts"
   },
   {
     "id": "F-13",
@@ -144,7 +150,8 @@
     "where": "packages/server/src/routes/files.ts",
     "fix": "The route exists for the logo on the sign-in page, but it serves any row of tenant.files to anyone on the tenant host, so a later kind of file would be public by default. In packages/server/src/routes/files.ts answer `fail(c, 'NOT_FOUND')` unless `file.kind === 'logo'`; other kinds get a signed-in route of their own when they are built.",
     "test": "A file stored with kind 'attachment' through storeFile answers 404 on its own tenant host, without and with a member cookie; a file of kind 'logo' answers 200 with nosniff.",
-    "step": "S090"
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-14-logo-only.test.ts"
   },
   {
     "id": "F-15",
@@ -154,7 +161,8 @@
     "where": "packages/server/src/middleware/host.ts",
     "fix": "A production deployment with APP_ENV missing counts as production, but one with APP_ENV mistyped (for example `prod`) honours `__tenant` and `x-tenant`. In packages/server/src/middleware/host.ts make `previewAllowed()` also return false when `(process.env.VERCEL_ENV ?? '').trim().toLowerCase() === 'production'`, and pass a preview tenant to `resolveTenant` only when `previewAllowed()` is true.",
     "test": "With APP_ENV=preview and VERCEL_ENV=production a request with `__tenant=b` on A's host stays on A and `x-tenant: b` on app.<domain> does not reach B; with VERCEL_ENV=preview the parameter is honoured as before.",
-    "step": "S090"
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-15-preview-vercel-env.test.ts"
   },
   {
     "id": "F-16",
@@ -164,6 +172,7 @@
     "where": "packages/blocks/src/fields/FieldValue.tsx, packages/blocks/test/fields/fields.test.tsx",
     "fix": "FieldValue renders a url value as a link only when it starts with http:// or https://, but no test keeps it so, and stored values can reach the page from imports or older data. Add the test below; if it fails, keep the `/^https?:\\/\\//i` check in FieldValue.tsx in front of every `href` built from a value.",
     "test": "A url field with the values `javascript:alert(1)`, ` javascript:alert(1)` and `data:text/html,x` renders no `a` element and shows the text; `https://x.test` still renders a link with rel noopener noreferrer.",
-    "step": "S090"
+    "step": "S090",
+    "closedBy": "packages/blocks/test/security/F-16-url-field.test.tsx"
   }
 ]

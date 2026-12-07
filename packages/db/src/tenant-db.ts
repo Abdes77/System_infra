@@ -14,6 +14,14 @@ const asJsonText = (x: unknown): string => (typeof x === 'string' ? x : JSON.str
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const POOL_SIZE = 10;
 const DATABASE_CACHE_MS = 60_000;
+const DEFAULT_STATEMENT_TIMEOUT_MS = 10_000;
+
+/** `TENANT_STATEMENT_TIMEOUT_MS` read at call time: a positive integer, else 10 s (F-10). */
+function statementTimeoutMs(): number {
+  const text = (process.env.TENANT_STATEMENT_TIMEOUT_MS ?? '').trim();
+  const ms = /^\d+$/.test(text) ? Number(text) : 0;
+  return Number.isSafeInteger(ms) && ms > 0 ? ms : DEFAULT_STATEMENT_TIMEOUT_MS;
+}
 
 const pools = new Map<string, Sql>();
 
@@ -76,6 +84,13 @@ async function inTenantTransaction<T>(
   return (await sql.begin(mode, async (tx) => {
     // The setting ends with the transaction, so the pooled connection keeps no tenant.
     await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    // A costly query ends with SQLSTATE 57014 instead of holding the connection (F-10); like the
+    // tenant, the setting ends with the transaction. Migrations are not limited.
+    if (role !== 'migrator') {
+      await tx.unsafe(`select set_config('statement_timeout', $1, true)`, [
+        `${statementTimeoutMs()}ms`,
+      ]);
+    }
     const runner: TenantWriteTx = {
       tenantId,
       async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {

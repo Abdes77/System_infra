@@ -13,6 +13,7 @@ export {
   countSeats,
   findMember,
   type InvitationRow,
+  invitationsInLastDay,
   inviteMember,
   isMember,
   listInvitations,

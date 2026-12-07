@@ -2,6 +2,7 @@
 // library's server API (docs/ARCHITECTURE.md section 11). Handlers use these functions and never
 // the `auth` tables. A function that acts for a person takes the request's `headers` (their
 // session cookie): the library checks the session and the organization (id = tenant id).
+import { authDb } from '@erp/db';
 import { APIError } from 'better-auth/api';
 import { createAuth } from './index.ts';
 import { instanceOf, invitationRoles, roleIdsOf } from './instance.ts';
@@ -231,6 +232,19 @@ export async function isMember(
     ],
   });
   return n > 0;
+}
+
+/**
+ * The invitations a tenant created in the last 24 hours, whatever their status (F-11): revoking
+ * one does not give its place back.
+ */
+export async function invitationsInLastDay(tenantId: string): Promise<number> {
+  const rows = await authDb().query<{ n: number }>(
+    `select count(*)::int as n from auth.invitation
+      where organization_id = $1::uuid and created_at > now() - interval '24 hours'`,
+    [tenantId],
+  );
+  return Number(rows[0]?.n ?? 0);
 }
 
 /**

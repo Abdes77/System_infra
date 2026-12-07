@@ -7,6 +7,7 @@ import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import {
   countSeats,
   findMember,
+  invitationsInLastDay,
   inviteMember,
   listInvitations,
   listMembers,
@@ -18,6 +19,9 @@ import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+
+/** The most invitations a workspace may send in 24 hours, revoked ones included (F-11). */
+export const INVITATIONS_PER_DAY = 50;
 
 const iso = (d: Date): string => d.toISOString();
 
@@ -99,6 +103,9 @@ export const members = {
       if (limit !== null) {
         const used = await countSeats(t.tenant.id, t.auth);
         if (used + 1 > limit) throw errors.SEAT_LIMIT({ data: { used, limit } });
+      }
+      if ((await invitationsInLastDay(t.tenant.id)) >= INVITATIONS_PER_DAY) {
+        throw errors.VALIDATION({ data: { issues: [{ path: 'email', code: 'rate_limited' }] } });
       }
       const made = await inviteMember(t.headers, t.tenant.id, input.email, roleIds, t.auth);
       return {

@@ -1,0 +1,20 @@
+// Text that may reach a log or an error report loses what must not be kept there (F-12):
+// email addresses, 64-character hex tokens, the credentials of a URL and payment keys.
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+const TOKEN = /(?<![0-9A-Fa-f])[0-9A-Fa-f]{64}(?![0-9A-Fa-f])/g;
+const URL_CREDENTIALS = /([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/@:]*:[^\s/@]*@/g;
+const SECRET = /\b(?:(?:sk|rk)_(?:live|test)_|whsec_)[A-Za-z0-9_]+/g;
+
+/** `text` with addresses, tokens, URL credentials and payment keys replaced by markers. */
+export function scrubSecrets(text: string): string {
+  return text
+    .replace(URL_CREDENTIALS, '$1[credentials]@')
+    .replace(SECRET, '[secret]')
+    .replace(EMAIL, '[email]')
+    .replace(TOKEN, '[token]');
+}
+
+/** The stack (or text) of a caught value, scrubbed for the console. */
+export function scrubError(error: unknown): string {
+  return scrubSecrets(String((error as { stack?: unknown } | null | undefined)?.stack ?? error));
+}

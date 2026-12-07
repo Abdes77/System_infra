@@ -28,3 +28,20 @@ export function internalError(requestId: string): Response {
     headers: { 'content-type': 'application/json', 'x-request-id': requestId },
   });
 }
+
+/** `413`: the body of the request is larger than the API reads. */
+export function tooLarge(requestId: string): Response {
+  const body = {
+    json: {
+      defined: false,
+      code: 'PAYLOAD_TOO_LARGE',
+      status: 413,
+      message: 'Request too large',
+    },
+    meta: [],
+  };
+  return new Response(JSON.stringify(body), {
+    status: 413,
+    headers: { 'content-type': 'application/json', 'x-request-id': requestId },
+  });
+}

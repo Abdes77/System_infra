@@ -8,12 +8,13 @@ import { newId } from '@erp/db/id';
 import type { RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { authRouter, type ClientAuth } from './auth/index.ts';
 import { billingChanges } from './billing/index.ts';
 import { buildCheck } from './middleware/build-check.ts';
 import type { AppEnv, RequestContext } from './middleware/context.ts';
-import { errorResponse, fail, internalError } from './middleware/errors.ts';
-import { hostStage } from './middleware/host.ts';
+import { errorResponse, fail, internalError, tooLarge } from './middleware/errors.ts';
+import { hostnameOf, hostStage } from './middleware/host.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import { rpcStage } from './middleware/rpc.ts';
 import { type RuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
@@ -42,6 +43,24 @@ export interface AppDeps {
 }
 
 const REQUEST_ID = /^[\w.-]{8,64}$/;
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** Headers every answer of the API carries unless a handler set them (F-07). */
+const SECURITY_HEADERS: readonly (readonly [string, string])[] = [
+  ['x-content-type-options', 'nosniff'],
+  ['x-frame-options', 'DENY'],
+  ['referrer-policy', 'no-referrer'],
+];
+
+/** Whether the `origin` of a request names another hostname than the request itself (F-08). */
+function foreignOrigin(origin: string, hostname: string): boolean {
+  try {
+    return new URL(origin).hostname.toLowerCase() !== hostname;
+  } catch {
+    return true;
+  }
+}
 
 export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -55,7 +74,28 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     c.set('requestId', requestId);
     await next();
     c.res.headers.set('x-request-id', requestId);
+    for (const [name, value] of SECURITY_HEADERS) {
+      if (!c.res.headers.has(name)) c.res.headers.set(name, value);
+    }
   });
+  // State-changing calls started from another hostname are refused before anything runs (F-08);
+  // a request without `origin` (Stripe, cron, tests) passes. Ports are ignored.
+  app.use('/api/*', async (c, next) => {
+    const origin = c.req.header('origin');
+    if (
+      origin !== undefined &&
+      !SAFE_METHODS.has(c.req.method) &&
+      foreignOrigin(origin, hostnameOf(c.req.raw))
+    ) {
+      return errorResponse('FORBIDDEN', undefined, c.get('requestId'));
+    }
+    return next();
+  });
+  // No body of more than 2 MB is read (F-09).
+  app.use(
+    '/api/*',
+    bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => tooLarge(c.get('requestId')) }),
+  );
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     Promise.resolve(report(error, { requestId })).catch(() => {});

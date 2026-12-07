@@ -10,8 +10,12 @@ export function hostnameOf(request: Request): string {
   return new URL(request.url).hostname.toLowerCase();
 }
 
-/** Whether `APP_ENV` allows the preview tenant (tenancy.md §4.2): set and not production. */
+/**
+ * Whether the preview tenant is allowed (tenancy.md §4.2): `APP_ENV` is set and not production,
+ * and the deployment is not a Vercel production one (F-15).
+ */
 function previewAllowed(): boolean {
+  if ((process.env.VERCEL_ENV ?? '').trim().toLowerCase() === 'production') return false;
   const env = (process.env.APP_ENV ?? '').trim().toLowerCase();
   return env !== '' && env !== 'production';
 }
@@ -33,10 +37,10 @@ function subdomainOf(hostname: string): string {
 export function hostStage(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const hostname = hostnameOf(c.req.raw);
-    const previewTenant = previewTenantOf(c.req.raw);
+    const previewTenant = previewAllowed() ? previewTenantOf(c.req.raw) : undefined;
     const ref = await resolveTenant(hostname, previewTenant ? { previewTenant } : undefined);
     // A preview tenant that is honoured replaced the hostname (tenancy.md §4.2).
-    const honoured = previewTenant !== undefined && previewAllowed();
+    const honoured = previewTenant !== undefined;
     let host: HostInfo;
     if (ref) {
       // A closed tenant is not found, on every route.
