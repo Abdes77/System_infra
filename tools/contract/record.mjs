@@ -107,8 +107,16 @@ export function record({ root, init = false, today }) {
   return { lines };
 }
 
-const mainFile = process.argv[1];
-if (mainFile && pathToFileURL(realpathSync(mainFile)).href === import.meta.url) {
+// Run as a command only when this file is the main script; importing it runs nothing, even from
+// a process whose argv[1] is no file (`node -e ... arg`).
+const isMain = () => {
+  try {
+    return pathToFileURL(realpathSync(process.argv[1] ?? '')).href === import.meta.url;
+  } catch {
+    return false;
+  }
+};
+if (isMain()) {
   const args = process.argv.slice(2);
   const given = args.find((a) => !a.startsWith('--'));
   const root = given === undefined ? repoRoot : resolve(given);
