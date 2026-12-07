@@ -58,16 +58,19 @@ export class DraftOpForbiddenError extends Error {
   }
 }
 
-const objectsOf = (doc: unknown): { id: unknown; kind: unknown }[] => {
+type StoredEntry = { id: unknown; kind: unknown; removed?: unknown };
+const objectsOf = (doc: unknown): StoredEntry[] => {
   const objects = (doc as { objects?: unknown } | null)?.objects;
-  return Array.isArray(objects) ? (objects as { id: unknown; kind: unknown }[]) : [];
+  return Array.isArray(objects) ? (objects as StoredEntry[]) : [];
 };
 
 /**
  * The index of the first operation whose object kind the grants do not open, or null when every
  * operation may be applied. The kind of `update`, `remove` and `restore` is the one of the entry
- * in the draft or, without one, of the object in the layers below; never one the request
- * states. An `add` takes the kind of its new object, and an operation on an id an earlier `add`
+ * in the draft or, without one, of the object live in the layers below; never one the request
+ * states. An entry of the draft that covers an object of another kind below (an id whose kind
+ * changed under the draft) needs the grants of both kinds: restoring it shows the object below
+ * again. An `add` takes the kind of its new object, and an operation on an id an earlier `add`
  * of the same list added takes that kind. An id the draft and the layers do not know is left to
  * the store, which refuses it (`not_found`).
  */
@@ -76,28 +79,33 @@ export function forbiddenOp(
   ops: readonly DraftOp[],
   grants: Grants,
 ): number | null {
-  const kinds = new Map<string, string>();
+  // What is live below, as the store reads the layers: a later layer wins, a tombstone removes.
+  const below = new Map<string, string>();
   for (const layer of target.layers) {
     for (const o of objectsOf(layer.doc)) {
-      if (typeof o.id === 'string' && typeof o.kind === 'string') kinds.set(o.id, o.kind);
+      if (typeof o.id !== 'string') continue;
+      if (o.removed === true) below.delete(o.id);
+      else if (typeof o.kind === 'string') below.set(o.id, o.kind);
     }
   }
-  // The draft's entry (override, tombstone or the tenant's own object) wins over the layers.
+  // The draft's entries: an override, a tombstone or the tenant's own object.
+  const entries = new Map<string, string>();
   for (const o of objectsOf(target.doc)) {
-    if (typeof o.id === 'string' && typeof o.kind === 'string') kinds.set(o.id, o.kind);
+    if (typeof o.id === 'string' && typeof o.kind === 'string') entries.set(o.id, o.kind);
   }
   const allowed = (kind: string): boolean => {
     const grant = grantOfKind(kind);
     return grant !== null && grants[grant] === true;
   };
+  /** An id that has no entry, or nothing live below, asks for nothing on that side. */
+  const open = (kind: string | undefined): boolean => kind === undefined || allowed(kind);
   for (const [index, op] of ops.entries()) {
     if (op.op === 'add') {
       if (!allowed(op.object.kind)) return index;
-      kinds.set(op.object.id, op.object.kind);
+      entries.set(op.object.id, op.object.kind);
       continue;
     }
-    const kind = kinds.get(op.id);
-    if (kind !== undefined && !allowed(kind)) return index;
+    if (!open(entries.get(op.id)) || !open(below.get(op.id))) return index;
   }
   return null;
 }

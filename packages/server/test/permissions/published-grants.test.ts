@@ -1,8 +1,9 @@
 // Grants are read from one place only: the user's own grants in the published configuration
 // (design part 4, 2.8 and section 5, K2 case 3). A user who may edit roles gives their own role
 // `config.publish` in the draft; with the preview header they still cannot publish, roll back or
-// discard, and `me.get` shows the published grants. A draft that takes a grant away does not
-// take it from the published configuration either.
+// discard, and `me.get` shows the published grants. A grant only the draft holds is not held in
+// a preview the server honours, and a draft that takes a grant away does not take it from the
+// published configuration either.
 import type { Grants } from '@erp/permissions';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type GrantWorkspace, grantWorkspace, type View } from './support.ts';
@@ -74,6 +75,31 @@ describe('a grant written into the draft', () => {
       expect(grants['config.edit.roles']).toBe(true);
       expect(Object.values(grants).filter(Boolean)).toHaveLength(1);
     }
+  }, 60_000);
+
+  it('does not give a grant only the draft holds, in a preview the server honours', async () => {
+    await g.discard();
+    // The mover holds `customize` and not `manageMembers`: the preview header is honoured, so the
+    // request is answered from the draft, in which their own role gives `manageMembers`.
+    await g.hold('customize');
+    const roleId = g.roleOf.customize;
+    await setOwnGrants(roleId, { customize: true, manageMembers: true });
+    for (const headers of [PREVIEW, {}]) {
+      expect((await g.call(mover(), 'members.list', undefined, headers)).status).toBe(403);
+      const me = await g.call(mover(), 'me.get', undefined, headers);
+      expect(me.status).toBe(200);
+      const grants = (me.data as { grants: Grants }).grants;
+      expect(grants.manageMembers).toBe(false);
+      expect(grants.customize).toBe(true);
+    }
+    // The preview was honoured: the resolved configuration of that request is the draft's.
+    const resolved = await g.call(mover(), 'config.resolved', undefined, PREVIEW);
+    expect(resolved.status).toBe(200);
+    expect(
+      (resolved.data as { config: { grants: Grants } }).config.grants.manageMembers,
+      'the request was answered from the draft',
+    ).toBe(true);
+    await g.discard();
   }, 60_000);
 
   it('does not take a published grant away while the draft is previewed', async () => {

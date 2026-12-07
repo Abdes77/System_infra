@@ -127,6 +127,51 @@ describe('forbiddenOp', () => {
     ).toBe(1);
   });
 
+  it('asks for both grants when an entry of the draft covers another kind below', () => {
+    // An id whose kind changed under the draft: the draft holds a page override and a page
+    // tombstone over what the layers now hold as roles.
+    const O = newId();
+    const T = newId();
+    const D = newId();
+    const layer = (objects: unknown[]) => ({ templateId: newId(), version: 1, doc: { objects } });
+    const covered = {
+      layers: [
+        layer([
+          { id: O, kind: 'role' },
+          { id: T, kind: 'role' },
+          { id: D, kind: 'role' },
+        ]),
+        // A later layer removes D: it is not live below, as the store reads the layers.
+        layer([{ id: D, kind: 'role', removed: true }]),
+      ],
+      doc: {
+        schemaVersion: 1,
+        objects: [
+          { id: O, kind: 'page', key: 'o', rev: 2, base: {}, body: {} },
+          { id: T, kind: 'page', key: 't', rev: 2, base: {}, removed: true },
+          { id: D, kind: 'page', key: 'x_d', rev: 1, body: {} },
+        ],
+      },
+    } as never;
+    const pages = grants('config.edit.pages');
+    const roles = grants('config.edit.roles');
+    const both = grants('config.edit.pages', 'config.edit.roles');
+    for (const id of [O, T]) {
+      for (const op of [
+        { op: 'restore', id },
+        { op: 'remove', id },
+        { op: 'update', id, body: {} as never },
+      ] as const) {
+        expect(forbiddenOp(covered, [op], pages), `${op.op} with pages`).toBe(0);
+        expect(forbiddenOp(covered, [op], roles), `${op.op} with roles`).toBe(0);
+        expect(forbiddenOp(covered, [op], both), `${op.op} with both`).toBeNull();
+      }
+    }
+    // The tenant's own page under an id that is dead below is a page and nothing else.
+    expect(forbiddenOp(covered, [{ op: 'remove', id: D }], pages)).toBeNull();
+    expect(forbiddenOp(covered, [{ op: 'remove', id: D }], roles)).toBe(0);
+  });
+
   it('leaves an unknown id to the store and refuses everything without an edit grant', () => {
     expect(forbiddenOp(target, [{ op: 'remove', id: newId() }], grants())).toBeNull();
     expect(forbiddenOp(target, [{ op: 'remove', id: P }], grants('config.publish'))).toBe(0);
