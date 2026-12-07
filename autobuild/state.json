@@ -47,8 +47,12 @@
       "review": "none"
     },
     "P00S06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T22:03:45Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "P00S07": {
       "status": "todo",

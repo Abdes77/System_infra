@@ -1,0 +1,1 @@
+job verify must not run the browser suite
