@@ -1,0 +1,144 @@
+// The visual page editor (R57): Puck, configured from the block registry, editing the open page
+// by drag and drop. Puck's data lives only here, in the browser, while the editor is open: it is
+// made from the page (`toPuck`) and every change is converted back (`fromPuck`) and handed to the
+// draft store as an edit of the page. Nothing here calls the API; the store sends the edit as
+// `DraftOp`s, and holds the page back while a block's settings are invalid (save.ts).
+// Loaded lazily by the page editor, only for a tenant that has the feature `editor.visual`.
+import { text, useTranslation } from '@erp/i18n';
+import { Button } from '@erp/ui';
+import { createUsePuck, Puck } from '@puckeditor/core';
+import '@puckeditor/core/no-external.css';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useBuilder } from '../context.tsx';
+import { lookupsOf } from '../page-editor/lookups.ts';
+import { puckConfig, slotSignature } from './config.tsx';
+import { fromPuck, toPuck } from './convert.ts';
+import { DesignRuntime, VisualEnvProvider } from './env.tsx';
+import { canonical, saveVisual, textWrapper } from './save.ts';
+
+const usePuckSelector = createUsePuck();
+
+function SaveNow({ onSave }: { onSave(data: unknown): Promise<void> }) {
+  const { t } = useTranslation('builder');
+  const data = usePuckSelector((s) => s.appState.data);
+  return (
+    <Button type="button" size="sm" data-slot="visual-save" onClick={() => onSave(data)}>
+      {t('pages.visual.save')}
+    </Button>
+  );
+}
+
+export function PuckEditor() {
+  const { t } = useTranslation('builder');
+  const { store, pageId } = useBuilder();
+  const page = store.pages.find((p) => p.id === pageId);
+  if (!page || !pageId) {
+    return <p className="text-sm text-muted-foreground">{t('pages.choose')}</p>;
+  }
+  return <Canvas key={pageId} pageId={pageId} />;
+}
+
+function Canvas({ pageId }: { pageId: string }) {
+  const { t, i18n } = useTranslation('builder');
+  const { store, registry, features } = useBuilder();
+  const page = store.pages.find((p) => p.id === pageId);
+  const body = page?.body;
+  const lastBody = useRef(body);
+  const ids = useRef(new Map<string, string>());
+  const [generation, setGeneration] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const bodyRef = useRef(body);
+  bodyRef.current = body;
+
+  const signature = body ? slotSignature(body, registry) : '';
+  const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
+  const config = useMemo(() => {
+    const current = bodyRef.current;
+    if (!current) return null;
+    return puckConfig({
+      registry,
+      features,
+      page: current,
+      label: (key) => t(`pages.${key}`, { defaultValue: key.replace(/^block\./, '') }),
+      categoryTitle: t('pages.blocks'),
+    });
+    // The page is read through `bodyRef`: only a change of the slots a type has needs a new config.
+  }, [registry, features, signature, t]);
+  const data = useMemo(() => {
+    const current = lastBody.current;
+    return current ? toPuck(current, registry) : null;
+    // A new generation or new slots start Puck again from the page.
+  }, [registry, generation, signature]);
+
+  // A change of the page that did not come from here (discard, the tree editor) starts Puck again.
+  useEffect(() => {
+    if (!body || !lastBody.current) return;
+    if (canonical(body) !== canonical(lastBody.current)) {
+      lastBody.current = body;
+      ids.current = new Map();
+      setGeneration((g) => g + 1);
+    }
+  }, [body]);
+
+  const wrap = useMemo(() => textWrapper(registry), [registry]);
+
+  const onChange = useCallback(
+    (puckData: unknown) => {
+      const base = lastBody.current;
+      if (!base) return;
+      const result = saveVisual(store, pageId, base, puckData, {
+        registry,
+        ids: ids.current,
+        ...(wrap ? { wrap } : {}),
+      });
+      if (result.status === 'saved') {
+        lastBody.current = result.body;
+        setNotice(null);
+      } else if (result.status === 'refused') {
+        setNotice(t('pages.limit', { nodes: 500, depth: 12 }));
+        setGeneration((g) => g + 1);
+      }
+    },
+    [store, pageId, registry, wrap, t],
+  );
+
+  const onSave = useCallback(
+    async (puckData: unknown) => {
+      onChange(puckData);
+      await store.flush();
+    },
+    [onChange, store],
+  );
+
+  const overrides = useMemo(() => ({ headerActions: () => <SaveNow onSave={onSave} /> }), [onSave]);
+
+  if (!body || !config || !data) return null;
+  return (
+    <div data-slot="visual-editor" className="flex min-w-0 flex-col gap-2">
+      {notice ? (
+        <p role="alert" className="text-sm text-destructive">
+          {notice}
+        </p>
+      ) : null}
+      <VisualEnvProvider value={{ lookups, registry }}>
+        <DesignRuntime features={features} pageId={pageId}>
+          <Puck
+            key={`${generation}:${signature}`}
+            config={config}
+            data={data}
+            onChange={onChange}
+            overrides={overrides}
+            iframe={{ enabled: false }}
+            headerTitle={text(body.title, i18n.language)}
+            height="75vh"
+          />
+        </DesignRuntime>
+      </VisualEnvProvider>
+    </div>
+  );
+}
+
+export default PuckEditor;
+
+// Kept for tests that convert without the editor.
+export { fromPuck, toPuck };

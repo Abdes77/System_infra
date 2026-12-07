@@ -61,6 +61,8 @@ export interface SettingsFormProps {
   lookups: FormLookups;
   /** Field types per property, by the tail of its `x-label` or the whole key; adds to `STANDARD_FIELD_TYPES`. */
   fieldTypes?: Readonly<Record<string, readonly FieldTypeKey[]>>;
+  /** True when a form of the page already surrounds this one (the visual editor's field panel): a `div` is drawn, not a nested `form`. */
+  withinForm?: boolean;
 }
 
 /** The messages of a Zod error by path (`columns.0.field`). */
@@ -433,39 +435,55 @@ function OperandNode({
   );
 }
 
-export function SettingsForm({ def, value, onChange, lookups, fieldTypes }: SettingsFormProps) {
+export function SettingsForm({
+  def,
+  value,
+  onChange,
+  lookups,
+  fieldTypes,
+  withinForm = false,
+}: SettingsFormProps) {
   const schema = useMemo(() => settingsJsonSchema(def) as Schema, [def]);
   const errors = useMemo(() => errorMap(def.settings.safeParse(value).error), [def, value]);
   const types = useMemo(() => ({ ...STANDARD_FIELD_TYPES, ...fieldTypes }), [fieldTypes]);
+  const fields = (
+    <TypeScopeProvider value={typeof value.typeId === 'string' ? value.typeId : undefined}>
+      {propertiesOf(schema).map((p) => (
+        <Node
+          key={p.name}
+          schema={p.schema}
+          name={p.name}
+          path={[p.name]}
+          value={value[p.name]}
+          required={p.required}
+          onChange={(v) => {
+            const next = { ...value };
+            if (v === undefined) delete next[p.name];
+            else next[p.name] = v;
+            onChange(next, { valid: def.settings.safeParse(next).success });
+          }}
+        />
+      ))}
+    </TypeScopeProvider>
+  );
   return (
     <FormLookupsProvider lookups={lookups}>
       <FieldTypesProvider value={types}>
         <ErrorsProvider value={errors}>
-          <form
-            data-slot="settings-form"
-            data-block={def.type}
-            onSubmit={(e) => e.preventDefault()}
-            className="flex flex-col gap-3"
-          >
-            <TypeScopeProvider value={typeof value.typeId === 'string' ? value.typeId : undefined}>
-              {propertiesOf(schema).map((p) => (
-                <Node
-                  key={p.name}
-                  schema={p.schema}
-                  name={p.name}
-                  path={[p.name]}
-                  value={value[p.name]}
-                  required={p.required}
-                  onChange={(v) => {
-                    const next = { ...value };
-                    if (v === undefined) delete next[p.name];
-                    else next[p.name] = v;
-                    onChange(next, { valid: def.settings.safeParse(next).success });
-                  }}
-                />
-              ))}
-            </TypeScopeProvider>
-          </form>
+          {withinForm ? (
+            <div data-slot="settings-form" data-block={def.type} className="flex flex-col gap-3">
+              {fields}
+            </div>
+          ) : (
+            <form
+              data-slot="settings-form"
+              data-block={def.type}
+              onSubmit={(e) => e.preventDefault()}
+              className="flex flex-col gap-3"
+            >
+              {fields}
+            </form>
+          )}
         </ErrorsProvider>
       </FieldTypesProvider>
     </FormLookupsProvider>

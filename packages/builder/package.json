@@ -19,6 +19,7 @@
     "@erp/runtime": "workspace:*",
     "@erp/ui": "workspace:*",
     "@orpc/contract": "catalog:",
+    "@puckeditor/core": "catalog:",
     "react": "catalog:",
     "react-querybuilder": "catalog:",
     "zod": "catalog:"

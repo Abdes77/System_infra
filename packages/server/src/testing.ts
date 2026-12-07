@@ -55,7 +55,10 @@ export interface TestApp {
 }
 
 /** The staff feature belongs to no plan: a tenant never has it. */
-const TENANT_FEATURES = FEATURE_KEYS.filter((key) => key !== 'admin.core');
+// A feature added later starts off, so a test plan does not have it (`editor.visual`).
+const TENANT_FEATURES = FEATURE_KEYS.filter(
+  (key) => key !== 'admin.core' && key !== 'editor.visual',
+);
 
 /** The plan, created with every current tenant feature key when it is missing. */
 async function ensurePlan(plan: string): Promise<void> {

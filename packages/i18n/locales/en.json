@@ -460,7 +460,14 @@
         "tabs": "Tabs",
         "button": "Button"
       },
-      "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep."
+      "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
+      "visual": {
+        "mode": "Editing mode",
+        "tree": "Tree",
+        "visual": "Visual",
+        "loading": "Loading the visual editor…",
+        "save": "Save now"
+      }
     },
     "nav": {
       "title": "Navigation",

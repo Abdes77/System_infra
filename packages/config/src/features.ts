@@ -23,6 +23,10 @@ export const FEATURES = [
     key: 'admin.core',
     description: 'The staff API of the admin app: tenants, templates, upgrades, overrides, support',
   },
+  {
+    key: 'editor.visual',
+    description: 'The drag-and-drop page editor next to the tree editor (R57); off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

@@ -263,6 +263,23 @@ async function main() {
     console.log('seed: acme branding set');
   }
 
+  // acme has the visual page editor (R57) by override; no plan has `editor.visual`.
+  {
+    const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+    try {
+      await sql.unsafe(
+        `insert into platform.tenant_overrides (tenant_id, features)
+         values ($1::uuid, '{"editor.visual": true}'::jsonb)
+         on conflict (tenant_id) do update
+           set features = platform.tenant_overrides.features || '{"editor.visual": true}'::jsonb`,
+        [acme.tenantId],
+      );
+      console.log('seed: acme has editor.visual');
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
   // multi@demo.test: a member of both workspaces.
   const multiId = await user('multi@demo.test');
   for (const t of [acme, globex]) await ensureMember(t.tenantId, multiId, [roleOf('viewer').id]);

@@ -27,13 +27,14 @@ export const WEBHOOK_URL = `https://${APP_HOST}/api/auth/stripe/webhook`;
 
 export type StripeMock = Awaited<ReturnType<typeof startStripeMock>>;
 
-/** Plan `standard` with every tenant feature key (never the staff key `admin.core`), as provisioning expects it. */
+/** Plan `standard` with the tenant feature keys it has (never the staff key `admin.core`), as provisioning expects it. */
 export async function ensureStandardPlan(): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
     await c.query(
       `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
     );
-    for (const key of FEATURE_KEYS.filter((k) => k !== 'admin.core')) {
+    // A feature added later starts off: no plan has it (`editor.visual` is granted by override).
+    for (const key of FEATURE_KEYS.filter((k) => k !== 'admin.core' && k !== 'editor.visual')) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
         key,
       ]);

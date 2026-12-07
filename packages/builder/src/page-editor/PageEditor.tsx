@@ -6,7 +6,7 @@ import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import { emptySettings } from '../forms/index.ts';
 import { AddBlock } from './AddBlock.tsx';
@@ -33,12 +33,22 @@ import {
   updateBlock,
 } from './tree.ts';
 
+// The visual mode is a chunk of its own, fetched only when a tenant that has `editor.visual`
+// switches to it; a tenant without the feature never loads it.
+const PuckEditor = lazy(() => import('../puck/PuckEditor.tsx'));
+
+/** The feature that switches on the visual (drag-and-drop) mode of the page editor. */
+export const VISUAL_FEATURE = 'editor.visual';
+
 export function PageEditor() {
   const { t, i18n } = useTranslation('builder');
   const { store, registry, features, pageId, setPageId } = useBuilder();
   const page = store.pages.find((p) => p.id === pageId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [mode, setMode] = useState<'tree' | 'visual'>('tree');
+  const canVisual = features.includes(VISUAL_FEATURE);
+  const visual = canVisual && mode === 'visual';
 
   // A page starts with its top block selected.
   useEffect(() => {
@@ -210,47 +220,85 @@ export function PageEditor() {
             </p>
           ) : null}
 
-          <section aria-label={t('pages.blocks')} className="flex flex-col gap-3">
-            <h3 className="m-0 text-base font-medium">{t('pages.blocks')}</h3>
-            <AddBlock
-              defs={defs}
-              target={{
-                id: target.id,
-                name: target.id === root.id ? t('pages.root') : nameOf(target),
-                slots: slotNames(target, defOf(target.type)),
-              }}
-              wraps={slotNames(target, defOf(target.type)).length === 0}
-              blocked={slotNames(target, defOf(target.type)).length === 0 && !registry.get('text')}
-              onAdd={add}
-            />
-            <BlockTreeView
-              root={root}
-              selectedId={selected.id}
-              onSelect={setSelectedId}
-              defOf={defOf}
-              onMove={(id, delta) => change((r) => moveBlock(r, id, delta))}
-              onMoveOut={(id) => change((r) => unnestBlock(r, id))}
-              onMoveInto={(id, place) => change((r) => nestBlock(r, id, place))}
-              onDuplicate={(id) => {
-                let copy: string | undefined;
-                change((r) => {
-                  const done = duplicateBlock(r, id, newId);
-                  copy = done?.id;
-                  return done?.root;
-                }, {});
-                if (copy) setSelectedId(copy);
-              }}
-              onRemove={remove}
-            />
-          </section>
+          {canVisual ? (
+            <fieldset
+              aria-label={t('pages.visual.mode')}
+              data-slot="editor-mode"
+              className="m-0 flex gap-1 border-0 p-0"
+            >
+              {(['tree', 'visual'] as const).map((m) => (
+                <Button
+                  key={m}
+                  type="button"
+                  size="sm"
+                  variant={mode === m ? 'secondary' : 'outline'}
+                  aria-pressed={mode === m}
+                  data-mode={m}
+                  onClick={() => setMode(m)}
+                >
+                  {t(`pages.visual.${m}`)}
+                </Button>
+              ))}
+            </fieldset>
+          ) : null}
 
-          <BlockPanel
-            node={selected}
-            def={defOf(selected.type)}
-            lookups={lookups}
-            onSettings={(value, valid) => setSettings(selected, value, valid)}
-            onAction={(event, action) => setAction(selected, event, action)}
-          />
+          {visual ? (
+            <Suspense
+              fallback={
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t('pages.visual.loading')}
+                </p>
+              }
+            >
+              <PuckEditor />
+            </Suspense>
+          ) : (
+            <>
+              <section aria-label={t('pages.blocks')} className="flex flex-col gap-3">
+                <h3 className="m-0 text-base font-medium">{t('pages.blocks')}</h3>
+                <AddBlock
+                  defs={defs}
+                  target={{
+                    id: target.id,
+                    name: target.id === root.id ? t('pages.root') : nameOf(target),
+                    slots: slotNames(target, defOf(target.type)),
+                  }}
+                  wraps={slotNames(target, defOf(target.type)).length === 0}
+                  blocked={
+                    slotNames(target, defOf(target.type)).length === 0 && !registry.get('text')
+                  }
+                  onAdd={add}
+                />
+                <BlockTreeView
+                  root={root}
+                  selectedId={selected.id}
+                  onSelect={setSelectedId}
+                  defOf={defOf}
+                  onMove={(id, delta) => change((r) => moveBlock(r, id, delta))}
+                  onMoveOut={(id) => change((r) => unnestBlock(r, id))}
+                  onMoveInto={(id, place) => change((r) => nestBlock(r, id, place))}
+                  onDuplicate={(id) => {
+                    let copy: string | undefined;
+                    change((r) => {
+                      const done = duplicateBlock(r, id, newId);
+                      copy = done?.id;
+                      return done?.root;
+                    }, {});
+                    if (copy) setSelectedId(copy);
+                  }}
+                  onRemove={remove}
+                />
+              </section>
+
+              <BlockPanel
+                node={selected}
+                def={defOf(selected.type)}
+                lookups={lookups}
+                onSettings={(value, valid) => setSettings(selected, value, valid)}
+                onAction={(event, action) => setAction(selected, event, action)}
+              />
+            </>
+          )}
 
           <details data-slot="page-settings" className="rounded-md border p-3">
             <summary className="cursor-pointer text-base font-medium">
