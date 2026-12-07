@@ -744,8 +744,12 @@
       "review": "none"
     },
     "S083": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T00:20:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "S084": {
       "status": "todo",

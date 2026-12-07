@@ -18,10 +18,10 @@
     "detail": "list p95 569.8 ms, grouped total 851.4 ms (2000000 records, page 50; with the read condition; page 1 p95 542.5 ms; page 21 p95 569.8 ms; count and money sum by status 851.4 ms; count by month 752.2 ms)"
   },
   "K4": {
-    "value": null,
+    "value": 0,
     "target": "0 failed of >= 5000",
-    "pass": false,
-    "detail": "not measured yet"
+    "pass": true,
+    "detail": "0 failed of 5161 requests (60/s over 86 s; A 636, B 4525; latency p50 2759 ms, p95 3183 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1533 ms"
   },
   "K5": {
     "value": 3.08,

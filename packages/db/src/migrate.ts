@@ -1,9 +1,12 @@
-// pnpm db:migrate [--target dev|test|split|e2e|perf]: applies packages/db/migrations/platform
-// to the platform database and packages/db/migrations/tenant to every tenant database, as
-// erp_migrator, in file order, each file in one transaction. See docs/ARCHITECTURE.md §15.
+// pnpm db:migrate [--target dev|test|split|e2e|perf|rehearsal] [--extra <kind>=<file>]: applies
+// packages/db/migrations/platform to the platform database and packages/db/migrations/tenant to
+// every tenant database, as erp_migrator, in file order, each file in one transaction. See
+// docs/ARCHITECTURE.md §15. `--extra tenant=<file>` (repeatable) adds one more file of that kind
+// after the folder's files: the rehearsal migration of `pnpm rehearse:upgrade`, which never
+// belongs in packages/db/migrations.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
@@ -17,6 +20,8 @@ export interface MigrateOptions {
   target?: string;
   /** Folder holding `platform/` and `tenant/`; default `packages/db/migrations`. */
   migrationsDir?: string;
+  /** Files applied after those of the folder, each of its kind (named like a migration). */
+  extraFiles?: { kind: MigrationKind; path: string }[];
   /** Schema of the bookkeeping tables; `meta` except in tests. */
   schema?: string;
   /** `lock_timeout` of each file, in milliseconds. */
@@ -134,24 +139,42 @@ export function readMigrationFiles(dir: string, kind: MigrationKind): MigrationF
     throw e;
   }
   names.sort();
-  return names.map((name) => {
-    if (!fileName.test(name)) {
-      throw new Error(`migration ${kind}/${name}: the name must look like 0001_what_it_does.sql`);
+  return names.map((name) => readMigrationFile(join(dir, kind, name), kind));
+}
+
+/** One migration file of `kind`, read from `path`; its name follows the folder's rule. */
+export function readMigrationFile(path: string, kind: MigrationKind): MigrationFile {
+  const name = basename(path);
+  if (!fileName.test(name)) {
+    throw new Error(`migration ${kind}/${name}: the name must look like 0001_what_it_does.sql`);
+  }
+  const sql = readFileSync(path, 'utf8');
+  const noTransaction = noTransactionMarker.test(sql.split('\n').slice(0, 5).join('\n'));
+  if (noTransaction) {
+    const code = sql
+      .replace(/--[^\n]*/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .trim();
+    if (code.replace(/;\s*$/, '').includes(';')) {
+      throw new Error(`migration ${kind}/${name}: a no-transaction file holds one statement`);
     }
-    const sql = readFileSync(join(dir, kind, name), 'utf8');
-    const noTransaction = noTransactionMarker.test(sql.split('\n').slice(0, 5).join('\n'));
-    if (noTransaction) {
-      const code = sql
-        .replace(/--[^\n]*/g, '')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .trim();
-      if (code.replace(/;\s*$/, '').includes(';')) {
-        throw new Error(`migration ${kind}/${name}: a no-transaction file holds one statement`);
-      }
-    }
-    const checksum = createHash('sha256').update(sql).digest('hex');
-    return { kind, name, sql, checksum, noTransaction };
-  });
+  }
+  const checksum = createHash('sha256').update(sql).digest('hex');
+  return { kind, name, sql, checksum, noTransaction };
+}
+
+/** Parses the values of `--extra <kind>=<file>`; a file path is taken from the working folder. */
+export function extraFilesFromArgs(argv: string[]): { kind: MigrationKind; path: string }[] {
+  const out: { kind: MigrationKind; path: string }[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? '';
+    const value = arg === '--extra' ? argv[++i] : arg.startsWith('--extra=') ? arg.slice(8) : null;
+    if (value === null) continue;
+    const m = /^(platform|tenant)=(.+)$/.exec(value ?? '');
+    if (!m?.[1] || !m[2]) throw new Error('--extra needs <platform|tenant>=<file>');
+    out.push({ kind: m[1] as MigrationKind, path: resolve(m[2]) });
+  }
+  return out;
 }
 
 export async function ensureMetaTables(sql: postgres.Sql, schema: string): Promise<void> {
@@ -264,6 +287,14 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
 
   const platform = readMigrationFiles(dir, 'platform');
   const tenant = readMigrationFiles(dir, 'tenant');
+  for (const extra of options.extraFiles ?? []) {
+    const file = readMigrationFile(extra.path, extra.kind);
+    const list = extra.kind === 'platform' ? platform : tenant;
+    if (list.some((f) => f.name === file.name)) {
+      throw new Error(`migration ${extra.kind}/${file.name} is in the folder already`);
+    }
+    list.push(file);
+  }
   // One database may serve several targets (the default); it is then migrated once, platform first.
   const plan = new Map<string, { kind: MigrationKind; files: MigrationFile[] }[]>();
   plan.set(platformUrl, [{ kind: 'platform', files: platform }]);
@@ -280,7 +311,8 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    await migrate({ target: targetFromArgs(process.argv.slice(2)) });
+    const argv = process.argv.slice(2);
+    await migrate({ target: targetFromArgs(argv), extraFiles: extraFilesFromArgs(argv) });
   } catch (e) {
     console.error(`migrate: ${(e as Error).message}`);
     process.exit(1);
