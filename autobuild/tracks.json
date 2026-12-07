@@ -497,10 +497,15 @@
    "name": "Languages and a translation editor",
    "groups": "F14",
    "needs": [
-    "T04"
+    "T04",
+    "T05",
+    "T07A",
+    "T12",
+    "T13B",
+    "T19"
    ],
-   "steps_estimate": 4,
-   "state": "waiting",
+   "steps_estimate": 20,
+   "state": "prepared",
    "branch": "claude/final-build-tf14",
    "session": null,
    "pr": null

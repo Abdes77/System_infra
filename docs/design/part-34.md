@@ -1,6 +1,6 @@
 # Design of part 34: languages and a translation editor (work group F14, track TF14)
 
-The requirements are in `autobuild/specs/TF14/SPEC.md` (Q34.1 to Q34.30). Steps are `TF14S01`
+The requirements are in `autobuild/specs/TF14/SPEC.md` (Q34.1 to Q34.32). Steps are `TF14S01`
 to `TF14S20`. Migration numbers are 3400 to 3499; there is no online step. Words used below: a
 *tag* is the standard short name of a language or of a language in a region (`sv`, `sv-SE`,
 `ar`); its *base* is the part before the first hyphen. *Built-in text* is text the platform
@@ -147,7 +147,10 @@ worker); drafting tenants' labels (it would spend a tenant's AI allowance, which
 **2.17 The Arabic catalogue ships as files and is inert.** `packages/i18n/locales/ar.json` and
 one `ar.json` beside every other English catalogue. Nobody sees Arabic until staff add `ar` in
 the admin app and publish it, and a tenant offers it. Staff corrections are laid over the files
-without a release.
+without a release. Two small files keep the work honest: `locales/glossary/ar.json` (each
+English term with the one Arabic term used for it) and `locales/same/ar.json` (the keys whose
+Arabic text may equal the English one, such as a product name). Each file is drafted by one
+agent and checked by another that did not write it.
 
 **2.18 Tags, names and direction come from the runtime.** A tag is accepted when
 `Intl.getCanonicalLocales` accepts it, in its canonical spelling. The name shown is the
@@ -310,7 +313,8 @@ New files under `packages/i18n/src/`; `package.json` exports `.`, `./core` and `
 
   `builtIn` lists the published platform languages whose tag is an offered tag or the base of
   one. `languages` is the chain of 2.9. `catalogs` are the tags of the chain found in
-  `builtIn`, in chain order. `machine` is that of the first of them.
+  `builtIn`, in chain order. `machine` is that of the first of them, false without one.
+  `formatLocale` carries the digits marker of 2.10.
 - `formats.ts`: `createFormats({ locale, timeZone?, digits? }): Formats`. It never throws: a
   tag the runtime refuses falls back to `en`. Members: `locale`, `timeZone`,
   `number(n, options?)`, `compact(n)`, `percent(n)`, `money(amountMinor, currency)`,
@@ -439,7 +443,7 @@ New folder `packages/server/src/languages/`:
 | --- | --- | --- | --- |
 | `languages.list` | `translations.read` | none | every language: tag, status, published revision, machine label, whether shipped, and per source `{ total, translated, reviewed, stale }` |
 | `languages.add` | `translations.write` | `{ tag }` | creates a draft language; refuses `en`, `ar-XB`, a tag `canonicalTag` refuses (`invalid_tag`) and an existing one (`CONFLICT`) |
-| `languages.publish` | `translations.write` | `{ tag }` | checks every working row again; writes snapshot `revision + 1` with its counts; sets `published` |
+| `languages.publish` | `translations.write` | `{ tag }` | checks every working row again; writes snapshot `revision + 1` with its counts, leaving out each row that fails; sets `published`; answers `{ revision, counts, skipped: { source, key, code }[] }` |
 | `languages.unpublish` | `translations.write` | `{ tag }` | sets `draft`; snapshots stay |
 | `languages.rollback` | `translations.write` | `{ tag, revision }` | points `published_revision` at an existing snapshot |
 | `languages.setMachineLabel` | `translations.write` | `{ tag, machine }` | switches the label |
@@ -581,8 +585,9 @@ Attack cases for the isolation suite (K1; registry
 5. `GET /api/locales/<tag>.json` answers `404` for a draft language, an unknown tag and a tag
    with `/`, `..`, `%2e` or a null byte; the answer never depends on the host's tenant.
 6. A text with markup (`<img src=x onerror=…>`, `<script>`) is refused by `translations.save`,
-   by `import` and by the model path; put into the table by hand it stops `languages.publish`;
-   put into a snapshot by hand it is drawn as plain text on screen and escaped in an email.
+   by `import` and by the model path; put into the table by hand it is left out of the snapshot
+   by `languages.publish`; put into a snapshot by hand it is drawn as plain text on screen and
+   escaped in an email.
 7. `x-erp-language` with a wrong form, an unpublished tag or 10 kB of text: the code email is
    sent in the tenant's default, to the same address, with the same rate limit.
 8. `tenantLanguages.set` writes only the tenant it names.
@@ -659,7 +664,8 @@ each marked "(from TF14)":
 - Pure: `packages/i18n/test/{tags,resolve,formats,catalog,csv,shipped}.test.ts`.
   `catalog.test.ts` holds at least 60 bad translations, each refused with its code (KT).
   `shipped.test.ts`: every shipped catalogue has every English key, no unknown key, every
-  plural category of its tag, and passes `checkTranslation` (KA).
+  plural category of its tag, passes `checkTranslation`, and has no text equal to its English
+  one outside `locales/same/<tag>.json` (KA).
 - Database: `packages/db/test/platform/languages.test.ts` (the functions, the grants, a
   snapshot cannot be updated or deleted by `erp_admin`).
 - Server: `packages/server/test/languages/` (settings, mine, facts, routes, recipient, emails
@@ -738,10 +744,10 @@ Assumed about parts built before this one (every ordered part is merged when it 
 
 - `autobuild/tracks.json`, TF14: `steps_estimate` 4 is too low; the outline has 20 steps (three
   of them may merge or split with the size of the catalogue). `needs: ["T04"]` is true for the
-  builder section alone. The track also edits screens, email senders, the model adapter's
-  caller and the staff console that parts 5, 7, 10, 12, 13 and 19 change; the chain builds it
-  after part 21, and `needs` should say so: `["T21", "T19", "T18"]` or simply the last ordered
-  tracks. No split (2.19).
+  builder section alone. The track also edits the sign-in router, the email senders, the model
+  adapter's caller, the staff permissions and the staff console, which parts 5, 7, 12, 13 and
+  19 change. The chain builds it after part 21 anyway; `needs` should say so:
+  `["T04", "T05", "T07A", "T12", "T13B", "T19"]`. No split (2.19).
 - `docs/plan/BUILD_ORDER.md`, the F14 row: 2.0 / 1.0 thousand lines and 4 steps counted the two
   editors only. With the formatter sweep, the recipient's language on the server, the platform
   tables and the suites it is about 7 / 4.5 thousand lines, plus the Arabic files.
