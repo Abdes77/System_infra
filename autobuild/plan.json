@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "requirements": {
     "Q7.21": "packages/formula (@erp/formula) exists with the seven entries of design 4.3, imports no workspace package, is in the layout check; Chevrotain and the decimal library are pinned with allowed licences; only src/parse imports Chevrotain",
@@ -35,70 +34,70 @@
       "id": "KF1",
       "name": "Corpus examples passing, server and browser",
       "target": "100 % of at least 300 examples",
-      "how": "pnpm test packages/formula/test/corpus.test.ts packages/formula/test/corpus-browser.test.ts; row in docs/KPI_LOG.md",
-      "step": "T07BS13"
+      "how": "FORMULA_KPI=1 pnpm test packages/formula/test/corpus.test.ts packages/formula/test/corpus-browser.test.ts; row in docs/KPI_LOG.md",
+      "step": "T07BS17"
     },
     {
       "id": "KF2",
       "name": "Generated cases",
       "target": "10,000 cases, 0 differences",
-      "how": "pnpm test packages/formula/test/generated.test.ts packages/records/test/formula/to-expr-sql.test.ts; row in docs/KPI_LOG.md",
-      "step": "T07BS13"
+      "how": "FORMULA_KPI=1 pnpm test packages/formula/test/generated.test.ts packages/records/test/formula/to-expr-sql.test.ts; row in docs/KPI_LOG.md",
+      "step": "T07BS17"
     },
     {
       "id": "KF3",
       "name": "Size of the @erp/formula/eval bundle",
       "target": "at most 25 kB gzip, no Chevrotain module",
-      "how": "pnpm test packages/formula/test/bundle.test.ts; row in docs/KPI_LOG.md",
-      "step": "T07BS13"
+      "how": "FORMULA_KPI=1 pnpm test packages/formula/test/bundle.test.ts; row in docs/KPI_LOG.md",
+      "step": "T07BS17"
     },
     {
       "id": "KF4",
       "name": "Speed of the reference plan",
       "target": "10,000 evaluations in at most 250 ms",
-      "how": "pnpm test packages/formula/test/speed.test.ts; row in docs/KPI_LOG.md",
-      "step": "T07BS13"
+      "how": "FORMULA_KPI=1 pnpm test packages/formula/test/speed.test.ts; row in docs/KPI_LOG.md",
+      "step": "T07BS17"
     },
     {
       "id": "K1",
       "name": "Tenant isolation leaks",
       "target": "0 (unchanged)",
-      "how": "pnpm kpi:k1 (with --gate or the strict acceptance run once T00 is merged)",
-      "step": "T07BS13"
+      "how": "gate of T07BS17: the strict acceptance run once T00 is merged, else pnpm kpi:k1 and validate --pass K1",
+      "step": "T07BS17"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 % (unchanged)",
-      "how": "pnpm kpi:k2 (with --gate or the strict acceptance run once T00 is merged)",
-      "step": "T07BS13"
+      "how": "gate of T07BS17: the strict acceptance run once T00 is merged, else pnpm kpi:k2 and validate --pass K2",
+      "step": "T07BS17"
     },
     {
       "id": "K3",
       "name": "List and total speed at volume",
       "target": "not worse than on main",
-      "how": "pnpm accept:run --only kpi:k3 (pnpm kpi:k3 before T00); compared with main's reading in the step report",
-      "step": "T07BS13"
+      "how": "gate of T07BS17 (accept:run --only kpi:k3, or pnpm kpi:k3); verdict against main's reading in T07BS18",
+      "step": "T07BS17"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse than on main",
-      "how": "pnpm accept:run --only kpi:k6 (pnpm kpi:k6 before T00)",
-      "step": "T07BS13"
+      "how": "gate of T07BS17 (kpi:k6); verdict in T07BS18",
+      "step": "T07BS17"
     },
     {
       "id": "K7",
       "name": "Fixture cases",
       "target": "not worse than on main",
-      "how": "pnpm accept:run --only kpi:k7 (pnpm kpi:k7 before T00)",
-      "step": "T07BS13"
+      "how": "gate of T07BS17 (kpi:k7); verdict in T07BS18",
+      "step": "T07BS17"
     }
   ],
   "milestones": [
     {
       "id": "M1",
-      "title": "Package and language: the package, the document and the corpus"
+      "title": "Package, language document and corpus"
     },
     {
       "id": "M2",
@@ -114,11 +113,19 @@
     },
     {
       "id": "M5",
-      "title": "Adapter to records and the proofs (KF1 to KF4)"
+      "title": "Adapter to records"
     },
     {
       "id": "M6",
-      "title": "Hardening, acceptance and documents"
+      "title": "Proofs: generated cases, SQL, browser, size, speed"
+    },
+    {
+      "id": "M7",
+      "title": "Messages and hardening"
+    },
+    {
+      "id": "M8",
+      "title": "Acceptance and documents"
     }
   ],
   "steps": [
@@ -127,19 +134,14 @@
       "title": "Package @erp/formula, its seven entries, types and pinned libraries",
       "milestone": "M1",
       "kind": "build",
-      "model": "opus",
-      "effort": "medium",
-      "why": "Mostly wiring fixed by design 4.3 and the brief (types, exports, three check files), with one judgment call on the licences read from the installed packages; medium suffices because every part is proven by layout, pins, licences, imports and typecheck, and an opus review reads the types every later step builds on.",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Wiring and types that the brief fixes member by member, with one licence reading; sonnet at high suffices because verify runs layout, pins, licences, import rules and typecheck, the import-closure test is its own check, and an opus review reads the types every later step builds on.",
       "depends_on": [],
       "covers": [
         "Q7.21"
       ],
       "checks": [
-        "node tools/checks/layout.mjs",
-        "node tools/checks/pins.mjs",
-        "pnpm check:licences",
-        "pnpm check:imports",
-        "pnpm --filter @erp/formula typecheck",
         "pnpm test packages/formula/test/imports.test.ts packages/formula/test/keys.test.ts",
         "node -e \"const p=require('./packages/formula/package.json');const want=['.','./parse','./check','./eval','./print','./expr','./functions'];const miss=want.filter(k=>!p.exports||!p.exports[k]);if(miss.length||p.dependencies?.chevrotain!=='catalog:'||Object.keys({...p.dependencies,...p.devDependencies}).some(n=>n.startsWith('@erp/'))){console.error('formula package.json: missing exports '+miss+' or chevrotain not from the catalog or a workspace dependency');process.exit(1)}\""
       ],
@@ -160,12 +162,12 @@
     },
     {
       "id": "T07BS02",
-      "title": "Language document docs/FORMULAS.md and the example corpus (tests only)",
+      "title": "Language document, corpus format and the function-free examples (tests only)",
       "milestone": "M1",
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Writing every rule and at least 300 exact expectations decides what every later step must produce, so it is the judgment step of the track on the strongest building tier at high; an opus review at high checks the expectations against design 4.3 because nothing else can.",
+      "why": "Every rule and every function-free expectation decides what later steps must produce, so the strongest building tier at high, computing values with scripts; an opus review at high checks them against design 4.3 because nothing else can.",
       "depends_on": [
         "T07BS01"
       ],
@@ -174,7 +176,7 @@
       ],
       "checks": [
         "pnpm test packages/formula/test/corpus-shape.test.ts",
-        "node -e \"const fs=require('fs');const d='packages/formula/test/corpus/';let n=0;for(const f of fs.readdirSync(d).filter(f=>f.endsWith('.json'))){const a=JSON.parse(fs.readFileSync(d+f,'utf8'));if(!Array.isArray(a)){console.error(f+' is not an array');process.exit(1)}n+=a.length}const r=JSON.parse(fs.readFileSync(d+'reference.json','utf8'));if(n<300||r.length!==1){console.error('examples '+n+', reference '+r.length);process.exit(1)}console.log('examples '+n)\""
+        "node -e \"const fs=require('fs');const d='packages/formula/test/corpus/';let n=0;for(const f of fs.readdirSync(d).filter(f=>f.endsWith('.json'))){const a=JSON.parse(fs.readFileSync(d+f,'utf8'));if(!Array.isArray(a)){console.error(f+' is not an array');process.exit(1)}n+=a.length}if(n<130){console.error('examples '+n);process.exit(1)}console.log('examples '+n)\""
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -186,6 +188,7 @@
         "packages/server-admin/test/contract",
         "docs/contracts",
         "packages/formula/test/imports.test.ts",
+        "packages/formula/test/keys.test.ts",
         "packages/formula/src"
       ],
       "review": {
@@ -195,21 +198,69 @@
     },
     {
       "id": "T07BS03",
+      "title": "Function examples and the reference example (tests only)",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Exact expectations for some seventy functions, rollups, purposes and every code are the other half of the specification; split from T07BS02 to keep each sitting focused; opus at high with an opus review at high for the same reason.",
+      "depends_on": [
+        "T07BS02"
+      ],
+      "covers": [
+        "Q7.22"
+      ],
+      "checks": [
+        "pnpm test packages/formula/test/corpus-shape.test.ts",
+        "node -e \"const fs=require('fs');const d='packages/formula/test/corpus/';let n=0;for(const f of fs.readdirSync(d).filter(f=>f.endsWith('.json'))){const a=JSON.parse(fs.readFileSync(d+f,'utf8'));if(!Array.isArray(a)){console.error(f+' is not an array');process.exit(1)}n+=a.length}if(n<300){console.error('examples '+n);process.exit(1)}const r=JSON.parse(fs.readFileSync(d+'reference.json','utf8'));if(r.length!==1){console.error('reference '+r.length);process.exit(1)}console.log('examples '+n)\""
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/formula/test/imports.test.ts",
+        "packages/formula/test/keys.test.ts",
+        "packages/formula/src",
+        "docs/FORMULAS.md",
+        "packages/formula/test/corpus-format.ts",
+        "packages/formula/test/corpus/syntax.json",
+        "packages/formula/test/corpus/literals.json",
+        "packages/formula/test/corpus/operators.json",
+        "packages/formula/test/corpus/empty.json",
+        "packages/formula/test/corpus/types.json",
+        "packages/formula/test/corpus/names.json",
+        "packages/formula/test/corpus/options.json",
+        "packages/formula/test/corpus/relations.json",
+        "packages/formula/test/corpus/variables.json",
+        "packages/formula/test/corpus/errors.json",
+        "packages/formula/test/corpus/limits.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T07BS04",
       "title": "Parser and printer on Chevrotain",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A grammar with precedence, positions and error recovery needs judgment, but the corpus and the round-trip tests pin the result, so opus at high with a medium review.",
+      "why": "A grammar with precedence, positions and depth enforced during parsing needs judgment, but the corpus and round-trip tests pin the result, so opus at high with a medium review.",
       "depends_on": [
-        "T07BS02"
+        "T07BS03"
       ],
       "covers": [
         "Q7.23"
       ],
       "checks": [
-        "pnpm test packages/formula/test/parse.test.ts packages/formula/test/print.test.ts packages/formula/test/imports.test.ts",
-        "pnpm --filter @erp/formula typecheck"
+        "pnpm test packages/formula/test/parse.test.ts packages/formula/test/print.test.ts packages/formula/test/imports.test.ts"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -225,46 +276,8 @@
         "packages/formula/test/corpus-format.ts",
         "packages/formula/test/corpus-shape.test.ts",
         "docs/FORMULAS.md",
-        "packages/formula/test/imports.test.ts"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "medium"
-      }
-    },
-    {
-      "id": "T07BS04",
-      "title": "Values: exact decimals, money, dates, durations, conversions",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Exact arithmetic, rounding and time zones are where subtle errors hide, so opus at high; the value tests and the source scan prove it, and a medium review suffices.",
-      "depends_on": [
-        "T07BS02"
-      ],
-      "covers": [
-        "Q7.24"
-      ],
-      "checks": [
-        "pnpm test packages/formula/test/decimal.test.ts packages/formula/test/dates.test.ts packages/formula/test/sources.test.ts",
-        "pnpm --filter @erp/formula typecheck"
-      ],
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts",
-        "packages/formula/test/corpus",
-        "packages/formula/test/envs.json",
-        "packages/formula/test/corpus-format.ts",
-        "packages/formula/test/corpus-shape.test.ts",
-        "docs/FORMULAS.md",
-        "packages/formula/test/imports.test.ts"
+        "packages/formula/test/imports.test.ts",
+        "packages/formula/test/keys.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -273,22 +286,20 @@
     },
     {
       "id": "T07BS05",
-      "title": "Type checker: names, types, rules, plan",
+      "title": "Values: exact decimals, money, dates, durations, conversions",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Name resolution through relations, options and variables plus the money rounding rule are judgment work against a precise design; the check tests and the issue examples of the corpus prove it, so a medium review.",
+      "why": "Exact arithmetic, rounding and time zones are where subtle errors hide, so opus at high; the value tests and the source scan prove it, so a medium review.",
       "depends_on": [
-        "T07BS03",
-        "T07BS04"
+        "T07BS03"
       ],
       "covers": [
-        "Q7.25"
+        "Q7.24"
       ],
       "checks": [
-        "pnpm test packages/formula/test/check.test.ts",
-        "pnpm --filter @erp/formula typecheck"
+        "pnpm test packages/formula/test/decimal.test.ts packages/formula/test/dates.test.ts packages/formula/test/sources.test.ts"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -304,47 +315,8 @@
         "packages/formula/test/corpus-format.ts",
         "packages/formula/test/corpus-shape.test.ts",
         "docs/FORMULAS.md",
-        "packages/formula/test/imports.test.ts"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "medium"
-      }
-    },
-    {
-      "id": "T07BS09",
-      "title": "Translation of the simple subset to version 1 conditions (toExpr, rollup WHERE)",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The subset must mean exactly what the condition format means (records.md section 4), a judgment over empty values and operator classes; placed before the interpreter because the checker needs it for rollup WHERE; exact expected outputs in the test, so a medium review.",
-      "depends_on": [
-        "T07BS05"
-      ],
-      "covers": [
-        "Q7.29",
-        "Q7.25"
-      ],
-      "checks": [
-        "pnpm test packages/formula/test/expr.test.ts packages/formula/test/check.test.ts",
-        "pnpm --filter @erp/formula typecheck"
-      ],
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts",
-        "packages/formula/test/corpus",
-        "packages/formula/test/envs.json",
-        "packages/formula/test/corpus-format.ts",
-        "packages/formula/test/corpus-shape.test.ts",
-        "docs/FORMULAS.md",
-        "packages/formula/test/imports.test.ts"
+        "packages/formula/test/imports.test.ts",
+        "packages/formula/test/keys.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -353,24 +325,21 @@
     },
     {
       "id": "T07BS06",
-      "title": "Interpreter, limits and the corpus runner",
-      "milestone": "M3",
+      "title": "Type checker: names, types, rules, plan",
+      "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The interpreter is the security boundary of the language (no code execution, counted limits, never throwing), so opus at high with a review at high.",
+      "why": "Name resolution through relations, options and variables, rollup typing and the money rule are judgment against a precise design; the plan shape is what every later step consumes, so the review is at high too.",
       "depends_on": [
+        "T07BS04",
         "T07BS05"
       ],
       "covers": [
-        "Q7.26",
-        "Q7.27"
+        "Q7.25"
       ],
       "checks": [
-        "pnpm test packages/formula/test/eval.test.ts packages/formula/test/limits.test.ts packages/formula/test/corpus.test.ts",
-        "! grep -nE '\\.(skip|todo|only|skipIf|runIf)\\b' packages/formula/test/corpus.test.ts packages/formula/test/corpus-run.ts",
-        "pnpm check:no-eval",
-        "pnpm --filter @erp/formula typecheck"
+        "pnpm test packages/formula/test/check.test.ts"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -386,7 +355,9 @@
         "packages/formula/test/corpus-format.ts",
         "packages/formula/test/corpus-shape.test.ts",
         "docs/FORMULAS.md",
-        "packages/formula/test/imports.test.ts"
+        "packages/formula/test/imports.test.ts",
+        "packages/formula/test/keys.test.ts",
+        "packages/formula/test/sources.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -395,21 +366,21 @@
     },
     {
       "id": "T07BS07",
-      "title": "Functions: logic, text, number, money",
-      "milestone": "M4",
+      "title": "Translation of the simple subset to version 1 conditions (toExpr, rollup WHERE)",
+      "milestone": "M3",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "Many small functions whose meaning docs/FORMULAS.md and the corpus fix exactly; medium effort because the corpus decides every case, with an opus review.",
+      "effort": "high",
+      "why": "The subset must mean exactly what the condition format means on empty values and operator classes; placed before the interpreter because the checker needs it for rollup WHERE; exact expected outputs in the test, so a medium review.",
       "depends_on": [
         "T07BS06"
       ],
       "covers": [
-        "Q7.28"
+        "Q7.29",
+        "Q7.25"
       ],
       "checks": [
-        "pnpm test packages/formula/test/functions.test.ts packages/formula/test/corpus.test.ts",
-        "pnpm --filter @erp/formula typecheck"
+        "pnpm test packages/formula/test/expr.test.ts packages/formula/test/check.test.ts"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -426,8 +397,9 @@
         "packages/formula/test/corpus-shape.test.ts",
         "docs/FORMULAS.md",
         "packages/formula/test/imports.test.ts",
-        "packages/formula/test/corpus.test.ts",
-        "packages/formula/test/corpus-run.ts"
+        "packages/formula/test/keys.test.ts",
+        "packages/formula/test/sources.test.ts",
+        "packages/records"
       ],
       "review": {
         "model": "opus",
@@ -436,23 +408,22 @@
     },
     {
       "id": "T07BS08",
-      "title": "Functions: dates, rollups, volatile; the whole corpus passes",
-      "milestone": "M4",
+      "title": "Interpreter, limits and the corpus runner",
+      "milestone": "M3",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "Follows the pattern of T07BS07; the date functions are pinned by fixed time zones in the corpus and the whole corpus must pass, so medium effort with an opus review.",
+      "effort": "high",
+      "why": "The interpreter is the security boundary of the language (no code execution, counted limits on every value, never throwing), so opus at high with a review at high.",
       "depends_on": [
-        "T07BS07",
-        "T07BS09"
+        "T07BS06"
       ],
       "covers": [
-        "Q7.28"
+        "Q7.26",
+        "Q7.27"
       ],
       "checks": [
-        "pnpm test packages/formula",
-        "pnpm test packages/formula/test/functions-complete.test.ts",
-        "pnpm --filter @erp/formula typecheck"
+        "pnpm test packages/formula/test/eval.test.ts packages/formula/test/limits.test.ts packages/formula/test/corpus.test.ts",
+        "! grep -nE '\\.(skip|todo|only|skipIf|runIf)\\b' packages/formula/test/corpus.test.ts packages/formula/test/corpus-run.ts"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -469,6 +440,50 @@
         "packages/formula/test/corpus-shape.test.ts",
         "docs/FORMULAS.md",
         "packages/formula/test/imports.test.ts",
+        "packages/formula/test/keys.test.ts",
+        "packages/formula/test/sources.test.ts",
+        "packages/formula/test/expr.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T07BS09",
+      "title": "Functions: logic, text, number, money",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Many small functions whose meaning docs/FORMULAS.md and the corpus fix exactly; medium effort because the corpus decides every case, with an opus review.",
+      "depends_on": [
+        "T07BS08"
+      ],
+      "covers": [
+        "Q7.28"
+      ],
+      "checks": [
+        "pnpm test packages/formula/test/functions.test.ts packages/formula/test/corpus.test.ts packages/formula/test/expr.test.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/formula/test/corpus",
+        "packages/formula/test/envs.json",
+        "packages/formula/test/corpus-format.ts",
+        "packages/formula/test/corpus-shape.test.ts",
+        "docs/FORMULAS.md",
+        "packages/formula/test/imports.test.ts",
+        "packages/formula/test/keys.test.ts",
+        "packages/formula/test/sources.test.ts",
+        "packages/formula/test/expr.test.ts",
         "packages/formula/test/corpus.test.ts",
         "packages/formula/test/corpus-run.ts"
       ],
@@ -479,27 +494,22 @@
     },
     {
       "id": "T07BS10",
-      "title": "Adapter @erp/records/formula: names, values, loading, planning",
-      "milestone": "M5",
+      "title": "Functions: dates, rollups, volatile; the whole corpus passes",
+      "milestone": "M4",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Batch loading through the record store under the reader's permissions and the partial mark are judgment work at the edge of record data, so opus at high with a review at high; the store-call counts and both storage settings are tested.",
+      "why": "The first pass of the whole corpus surfaces the remaining disagreements between checker, interpreter and functions, so high effort; time zones are pinned by fixed-zone tests; an opus review.",
       "depends_on": [
-        "T07BS08",
-        "T07BS09"
+        "T07BS09",
+        "T07BS07"
       ],
       "covers": [
-        "Q7.30",
-        "Q7.31",
-        "Q7.32"
+        "Q7.28"
       ],
       "checks": [
-        "pg_ctlcluster 16 main start",
-        "pnpm test packages/records/test/formula",
-        "pnpm check:imports",
-        "pnpm --filter @erp/records typecheck",
-        "node -e \"const p=require('./packages/records/package.json');if(p.exports['./formula']!=='./src/formula/index.ts'||p.dependencies['@erp/formula']!=='workspace:*'){console.error('records package.json lacks ./formula or @erp/formula');process.exit(1)}\""
+        "pnpm test packages/formula",
+        "pnpm test packages/formula/test/functions-complete.test.ts"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -516,40 +526,36 @@
         "packages/formula/test/corpus-shape.test.ts",
         "docs/FORMULAS.md",
         "packages/formula/test/imports.test.ts",
-        "packages/formula/src",
-        "packages/records/src/contract.ts",
-        "packages/records/src/store",
-        "packages/records/src/expr",
-        "packages/records/src/sql"
+        "packages/formula/test/keys.test.ts",
+        "packages/formula/test/sources.test.ts",
+        "packages/formula/test/expr.test.ts",
+        "packages/formula/test/corpus.test.ts",
+        "packages/formula/test/corpus-run.ts"
       ],
       "review": {
         "model": "opus",
-        "effort": "high"
+        "effort": "medium"
       }
     },
     {
       "id": "T07BS11",
-      "title": "Proof: browser corpus, generated cases, SQL equals evaluator, bundle size, speed",
+      "title": "Adapter @erp/records/formula: names, values, row context, planning",
       "milestone": "M5",
-      "kind": "test",
+      "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A seeded generator and three-way comparisons (evaluator, browser evaluate, SQL) decide KF1 to KF4; the KPI commands prove it, so opus at high with a medium review.",
+      "why": "Names of design 2.19, type mapping, number and money conversion and the purposes need care but no database; the tests pin each, so opus at high with a medium review.",
       "depends_on": [
-        "T07BS10"
+        "T07BS10",
+        "T07BS07"
       ],
       "covers": [
-        "Q7.33",
-        "Q7.34",
-        "Q7.35",
-        "Q7.36"
+        "Q7.30",
+        "Q7.32"
       ],
       "checks": [
-        "pg_ctlcluster 16 main start",
-        "pnpm test packages/formula/test/corpus.test.ts packages/formula/test/corpus-browser.test.ts",
-        "pnpm test packages/formula/test/generated.test.ts packages/records/test/formula/to-expr-sql.test.ts",
-        "pnpm test packages/formula/test/bundle.test.ts",
-        "pnpm test packages/formula/test/speed.test.ts"
+        "pnpm test packages/records/test/formula/env.test.ts packages/records/test/formula/values.test.ts packages/records/test/formula/plans.test.ts",
+        "node -e \"const p=require('./packages/records/package.json');if(p.exports['./formula']!=='./src/formula/index.ts'||p.exports['./formula/server']!=='./src/formula/server.ts'||p.dependencies['@erp/formula']!=='workspace:*'){console.error('records package.json lacks ./formula, ./formula/server or @erp/formula');process.exit(1)}\""
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -565,7 +571,11 @@
         "packages/formula/test/corpus-format.ts",
         "packages/formula/test/corpus-shape.test.ts",
         "docs/FORMULAS.md",
-        "packages/formula/test/imports.test.ts"
+        "packages/formula",
+        "packages/records/src/contract.ts",
+        "packages/records/src/store",
+        "packages/records/src/expr",
+        "packages/records/src/sql"
       ],
       "review": {
         "model": "opus",
@@ -574,24 +584,20 @@
     },
     {
       "id": "T07BS12",
-      "title": "Messages in every locale and hardening against hostile formulas",
-      "milestone": "M6",
-      "kind": "harden",
+      "title": "Adapter loading: loadNeeds and evalOnRecords through the record store",
+      "milestone": "M5",
+      "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Finding a way out of the interpreter is adversarial judgment, so opus at high with a review at high; the catalog half is mechanical and proven by its test.",
+      "why": "Batch loading under the reader's permissions, the partial mark and restricted readers are judgment at the edge of record data, so opus at high with a review at high; store-call counts and both storage settings are tested.",
       "depends_on": [
         "T07BS11"
       ],
       "covers": [
-        "Q7.26",
-        "Q7.27",
-        "Q7.37"
+        "Q7.31"
       ],
       "checks": [
-        "pnpm test packages/formula/test/limits.test.ts packages/formula/test/messages.test.ts packages/i18n",
-        "pnpm check",
-        "pnpm check:no-eval"
+        "pnpm test packages/records/test/formula/load.test.ts"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -607,7 +613,14 @@
         "packages/formula/test/corpus-format.ts",
         "packages/formula/test/corpus-shape.test.ts",
         "docs/FORMULAS.md",
-        "packages/formula/test/imports.test.ts"
+        "packages/formula",
+        "packages/records/src/contract.ts",
+        "packages/records/src/store",
+        "packages/records/src/expr",
+        "packages/records/src/sql",
+        "packages/records/src/formula/env.ts",
+        "packages/records/src/formula/values.ts",
+        "packages/records/src/formula/plans.ts"
       ],
       "review": {
         "model": "opus",
@@ -616,14 +629,191 @@
     },
     {
       "id": "T07BS13",
-      "title": "Acceptance run of track T07B",
+      "title": "Generated cases and SQL equals evaluator (KF2)",
       "milestone": "M6",
-      "kind": "accept",
+      "kind": "test",
       "model": "opus",
-      "effort": "medium",
-      "why": "Runs the acceptance commands and records readings, with judgment only in comparing K3, K6, K7 with main; the code is protected, and an opus review at medium checks the readings against the files.",
+      "effort": "high",
+      "why": "A seeded generator covering every subset form and a three-way comparison on stored rows decide KF2 and will find bugs to fix in both packages, so opus at high with a review at high.",
       "depends_on": [
         "T07BS12"
+      ],
+      "covers": [
+        "Q7.34",
+        "Q7.35"
+      ],
+      "checks": [
+        "FORMULA_KPI=1 pnpm test packages/formula/test/generated.test.ts packages/records/test/formula/to-expr-sql.test.ts",
+        "pnpm test packages/formula/test/generated.test.ts packages/records/test/formula/to-expr-sql.test.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/formula/test/corpus",
+        "packages/formula/test/envs.json",
+        "packages/formula/test/corpus-format.ts",
+        "packages/formula/test/corpus-shape.test.ts",
+        "docs/FORMULAS.md",
+        "packages/formula/test/imports.test.ts",
+        "packages/formula/test/keys.test.ts",
+        "packages/formula/test/sources.test.ts",
+        "packages/formula/test/corpus.test.ts",
+        "packages/formula/test/corpus-run.ts",
+        "packages/formula/test/functions-complete.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T07BS14",
+      "title": "Browser corpus run, bundle size and speed (KF1, KF3, KF4)",
+      "milestone": "M6",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Three measurement tests whose shape the brief fixes completely; the KPI commands prove them, so sonnet at high with an opus review that also checks any tuning kept results unchanged.",
+      "depends_on": [
+        "T07BS11"
+      ],
+      "covers": [
+        "Q7.33",
+        "Q7.36"
+      ],
+      "checks": [
+        "FORMULA_KPI=1 pnpm test packages/formula/test/corpus.test.ts packages/formula/test/corpus-browser.test.ts",
+        "FORMULA_KPI=1 pnpm test packages/formula/test/bundle.test.ts",
+        "FORMULA_KPI=1 pnpm test packages/formula/test/speed.test.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/formula/test/corpus",
+        "packages/formula/test/envs.json",
+        "packages/formula/test/corpus-format.ts",
+        "packages/formula/test/corpus-shape.test.ts",
+        "docs/FORMULAS.md",
+        "packages/formula/test/imports.test.ts",
+        "packages/formula/test/keys.test.ts",
+        "packages/formula/test/sources.test.ts",
+        "packages/formula/test/corpus.test.ts",
+        "packages/formula/test/corpus-run.ts",
+        "packages/formula/test/functions-complete.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T07BS15",
+      "title": "Messages: catalog namespace formula in every locale",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Mechanical catalog work proven by its own test and the i18n test; an opus review reads the texts.",
+      "depends_on": [
+        "T07BS10"
+      ],
+      "covers": [
+        "Q7.37"
+      ],
+      "checks": [
+        "pnpm test packages/formula/test/messages.test.ts packages/i18n"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/formula/test/corpus",
+        "packages/formula/test/envs.json",
+        "packages/formula/test/corpus-format.ts",
+        "packages/formula/test/corpus-shape.test.ts",
+        "docs/FORMULAS.md",
+        "packages/formula/src"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T07BS16",
+      "title": "Hardening against hostile formulas",
+      "milestone": "M7",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding a way out of the interpreter or the adapter is adversarial judgment, so opus at high with a review at high.",
+      "depends_on": [
+        "T07BS10",
+        "T07BS12",
+        "T07BS13",
+        "T07BS14"
+      ],
+      "covers": [
+        "Q7.26",
+        "Q7.27"
+      ],
+      "checks": [
+        "pnpm test packages/formula/test/limits.test.ts packages/records/test/formula/hostile.test.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/formula/test/corpus",
+        "packages/formula/test/envs.json",
+        "packages/formula/test/corpus-format.ts",
+        "packages/formula/test/corpus-shape.test.ts",
+        "docs/FORMULAS.md",
+        "packages/formula/test/imports.test.ts",
+        "packages/formula/test/keys.test.ts",
+        "packages/formula/test/sources.test.ts",
+        "packages/formula/test/corpus.test.ts",
+        "packages/formula/test/corpus-run.ts",
+        "packages/formula/test/functions-complete.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T07BS17",
+      "title": "Acceptance run of track T07B",
+      "milestone": "M8",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The builder only runs the four KF commands, writes their rows and copies main's readings; the gate runs the browser suite and the KPIs; code is protected, and an opus review checks the readings against the files.",
+      "depends_on": [
+        "T07BS15",
+        "T07BS16"
       ],
       "covers": [
         "Q7.21",
@@ -645,7 +835,11 @@
         "Q7.37"
       ],
       "checks": [
-        "pg_ctlcluster 16 main start",
+        "FORMULA_KPI=1 pnpm test packages/formula/test/corpus.test.ts packages/formula/test/corpus-browser.test.ts",
+        "FORMULA_KPI=1 pnpm test packages/formula/test/generated.test.ts packages/records/test/formula/to-expr-sql.test.ts",
+        "FORMULA_KPI=1 pnpm test packages/formula/test/bundle.test.ts",
+        "FORMULA_KPI=1 pnpm test packages/formula/test/speed.test.ts",
+        "for k in KF1 KF2 KF3 KF4; do node tools/checks/kpi-log.mjs $k || exit 1; done",
         {
           "cmd": "if grep -q -- '--strict' tools/accept/run.mjs; then pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2 --strict; else pnpm test:e2e && pnpm check:selftest && pnpm kpi:k1 && pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K1 --pass K2; fi",
           "timeout_s": 5400
@@ -654,12 +848,7 @@
           "cmd": "if grep -q -- '--only' tools/accept/run.mjs; then pnpm accept:run --only kpi:k3,kpi:k6,kpi:k7; else pnpm kpi:k3 && pnpm kpi:k6 && pnpm kpi:k7; fi",
           "timeout_s": 3600
         },
-        "if grep -q -- '--floor' tools/accept/run.mjs; then node tools/accept/run.mjs --floor; fi",
-        "pnpm test packages/formula/test/corpus.test.ts packages/formula/test/corpus-browser.test.ts",
-        "pnpm test packages/formula/test/generated.test.ts packages/records/test/formula/to-expr-sql.test.ts",
-        "pnpm test packages/formula/test/bundle.test.ts",
-        "pnpm test packages/formula/test/speed.test.ts",
-        "for k in KF1 KF2 KF3 KF4; do node tools/checks/kpi-log.mjs $k || exit 1; done"
+        "if grep -q -- '--floor' tools/accept/run.mjs; then node tools/accept/run.mjs --floor; fi"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -694,15 +883,15 @@
       }
     },
     {
-      "id": "T07BS14",
+      "id": "T07BS18",
       "title": "Documents describe the formula language as built (added lines only)",
-      "milestone": "M6",
+      "milestone": "M8",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Writing added sections from a brief that lists every fact and place; greps and an added-lines-only check prove the shape, and an opus review checks the content against the code.",
+      "why": "Added sections from a brief that lists every fact and place, plus the not-worse verdicts from recorded readings; greps and an added-lines-only check prove the shape, and an opus review checks the content against the code.",
       "depends_on": [
-        "T07BS13"
+        "T07BS17"
       ],
       "covers": [
         "Q7.21",
