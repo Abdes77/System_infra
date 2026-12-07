@@ -1,0 +1,98 @@
+[
+  {
+    "id": "F-01",
+    "step": "accepted",
+    "severity": "high",
+    "fix": "SPEC R30 puts users and sessions behind a short list of narrow functions, but tenancy.md §1.3 grants erp_client SELECT, INSERT, UPDATE (and DELETE on session, verification, member) on the tables of auth, so a bug or injected SQL in the client app can read every email address and forge a session or membership for any tenant. Owner decision first; then: a new additive migration adds SECURITY DEFINER functions in platform_api for exactly the reads and writes the auth adapter (packages/server/src/auth/adapter.ts) performs (by session token, by user id, by email, by organization id), each limited to the rows that call needs; the adapter calls them instead of table SQL; the migration revokes every table grant on auth from erp_client; client-role.allow.json and tenancy.md §1.3 list the functions instead of the tables."
+  },
+  {
+    "id": "F-02",
+    "step": "accepted",
+    "severity": "low",
+    "fix": "No client code calls branding_set (only tools/seed, as the owner), yet tenancy.md §1.4 grants EXECUTE on it to erp_client, and the function trusts the tenant id it is given. After owner approval: a new migration runs `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`; remove the entry from client-role.allow.json and name the exception in tenancy.md §1.4."
+  },
+  {
+    "id": "F-03",
+    "step": "S089",
+    "severity": "high",
+    "fix": "Each code allows 3 tries, but a new code can be requested without limit, which allows guessing by repetition and mail-bombing an address; the library's own limiter is off outside NODE_ENV=production and keeps counts in process memory, which is per function instance on the host. Add packages/server/src/auth/rate-limit.ts exporting `rateLimitStorage(schema: 'auth' | 'staff')`: a Better Auth `customStorage` ({ get(key), set(key, value) }) that keeps each counter as a row of `<schema>.verification` with identifier `rate-limit:<key>`, id `keyUuid(identifier)` as the adapter does, value the JSON of the counter and expires_at = now + 1 hour (erp_client already holds every verb on auth.verification and erp_admin on staff, so no grant changes). In both betterAuth options set `rateLimit: { enabled: true, window: 60, max: 100, customRules: { '/email-otp/send-verification-otp': { window: 600, max: 5 }, '/sign-in/email-otp': { window: 600, max: 10 } }, customStorage: rateLimitStorage(<schema>) }` and `advanced.ipAddress: { ipAddressHeaders: ['x-forwarded-for'] }`. In both `sendVerificationOTP` callbacks count `otp-email:<lower-case email>` in the same storage first and, above 5 within one hour, throw `new APIError('TOO_MANY_REQUESTS')` and send nothing. Answers above a limit are 429."
+  },
+  {
+    "id": "F-04",
+    "step": "S089",
+    "severity": "medium",
+    "fix": "The invitation id travels in the email link and is a UUID v7 (time-ordered); only the library's own recipient check binds it to the address, and no test proves it. Add the test below. If it fails, extend `refuseForeignInvitation` in packages/server/src/auth/instance.ts: read the invitation's email (select email from auth.invitation where id = $1) and throw `new APIError('FORBIDDEN')` when its lower-case value differs from the lower-case email of the session user, before the library handler runs."
+  },
+  {
+    "id": "F-05",
+    "step": "S089",
+    "severity": "medium",
+    "fix": "SPEC R22 requires every change made in a support session to be audited with both identities, but changes made in the Stripe billing portal (payment method, seats, cancellation) never reach the audit. In the `billing.portal` handler of packages/server/src/procedures/billing.ts, throw `errors.FORBIDDEN()` before any Stripe call when the request's session is a support session (its `supportStaffId`, which middleware/session.ts puts into `actor.staffId`, is set)."
+  },
+  {
+    "id": "F-06",
+    "step": "accepted",
+    "severity": "low",
+    "fix": "None in this build: an attacker can send their own fresh hand-off link so that the victim is signed in as the attacker on the attacker's workspace. Redemption by GET is fixed by tenancy.md §6.3 and its frozen test; the token lives 60 seconds, works once and the workspace shows its name and the signed-in user."
+  },
+  {
+    "id": "F-07",
+    "step": "S090",
+    "severity": "medium",
+    "fix": "Both apps can be framed (clickjacking, also of the admin app) and run without a content security policy. In apps/client/vercel.json and apps/admin/vercel.json add a `headers` entry with source `/(.*)` carrying: `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=31536000; includeSubDomains` and `Permissions-Policy: camera=(), microphone=(), geolocation=()`. In packages/server/src/app.ts and packages/server-admin/src/app.ts the first `/api/*` middleware sets, after `next()`, `x-content-type-options: nosniff`, `x-frame-options: DENY` and `referrer-policy: no-referrer` on every answer where they are not set yet."
+  },
+  {
+    "id": "F-08",
+    "step": "S090",
+    "severity": "medium",
+    "fix": "Session cookies are SameSite=Lax, and every tenant host, app.<domain> and admin.<domain> are the same site, so Lax does not stop a request started from a sibling host. In packages/server/src/app.ts and packages/server-admin/src/app.ts add a middleware on `/api/*` right after the request id: for a method other than GET, HEAD and OPTIONS, when the `origin` header is present and its hostname differs from the request's hostname (`hostnameOf`; ports ignored, so the local dev proxy keeps working), answer `errorResponse('FORBIDDEN', undefined, requestId)` (403) without running anything else. A request without `origin` (server-to-server: Stripe, cron, tests) passes."
+  },
+  {
+    "id": "F-09",
+    "step": "S090",
+    "severity": "medium",
+    "fix": "Bodies are read and parsed whatever their size (the host caps only at 4.5 MB). In packages/server/src/middleware/errors.ts add `tooLarge(requestId)`: status 413, body in the shape of `internalError` with code `PAYLOAD_TOO_LARGE` and message `Request too large`. In packages/server/src/app.ts and packages/server-admin/src/app.ts add, right after the request id middleware, `app.use('/api/*', bodyLimit({ maxSize: 2 * 1024 * 1024, onError: (c) => tooLarge(c.get('requestId')) }))` from `hono/body-limit`."
+  },
+  {
+    "id": "F-10",
+    "step": "S090",
+    "severity": "medium",
+    "fix": "A costly filter or total on a tenant with millions of records can hold a pooled connection for the whole function time. In `inTenantTransaction` of packages/db/src/tenant-db.ts, after the `app.tenant_id` set_config and only when the role is not `migrator`, run `select set_config('statement_timeout', $1, true)` with `${ms}ms`, where ms is `TENANT_STATEMENT_TIMEOUT_MS` read at call time (a positive integer, else 10000). The setting is transaction-local like the tenant. Add `TENANT_STATEMENT_TIMEOUT_MS` with a one-line comment to .env.example."
+  },
+  {
+    "id": "F-11",
+    "step": "S090",
+    "severity": "medium",
+    "fix": "A member with manageMembers can invite, revoke and invite again without limit, so our sending domain can be used to flood any address. In the `members.invite` handler of packages/server/src/procedures/members.ts, before `inviteMember`, count `select count(*) from auth.invitation where organization_id = $1::uuid and created_at > now() - interval '24 hours'` for the tenant; at 50 or more (constant `INVITATIONS_PER_DAY = 50`) throw the contract's VALIDATION error with the issue `{ path: 'email', code: 'rate_limited' }` and send nothing."
+  },
+  {
+    "id": "F-12",
+    "step": "S090",
+    "severity": "medium",
+    "fix": "`envelopeOf` sends the error message and stack to Sentry as they are, and PostgreSQL and library errors can name email addresses, tokens and connection URLs. Add packages/server/src/adapters/scrub.ts exporting `scrubSecrets(text: string): string`, re-exported from packages/server/src/adapters/index.ts, which replaces email addresses with `[email]`, 64-character hex strings with `[token]`, the user and password of a URL (`scheme://user:password@`) with `scheme://[credentials]@`, `sk_live_`/`sk_test_`/`rk_live_`/`rk_test_` keys and `whsec_` secrets with `[secret]`. Apply it to `value` and `stack` in `envelopeOf`, to the default reporter of packages/server-admin/src/app.ts (log `scrubSecrets(String(error.stack ?? error))`), to the error argument of the console.error calls in provision.ts, usage.ts and routes/cron.ts, and give both betterAuth instances `logger: { level: 'error', log: (level, message, ...args) => console.error(`[auth] ${level}`, scrubSecrets(message), ...args.map((a) => scrubSecrets(String(a)))) }`."
+  },
+  {
+    "id": "F-13",
+    "step": "accepted",
+    "severity": "low",
+    "fix": "None in this build: the redemption URL `/api/handoff/redeem?token=` appears in the host's access logs. The token works once, for 60 seconds, only on its tenant's host, is stored hashed, and the redirect sends `referrer-policy: no-referrer`; the GET form is fixed by tenancy.md §6.3."
+  },
+  {
+    "id": "F-14",
+    "step": "S090",
+    "severity": "low",
+    "fix": "The route exists for the logo on the sign-in page, but it serves any row of tenant.files to anyone on the tenant host, so a later kind of file would be public by default. In packages/server/src/routes/files.ts answer `fail(c, 'NOT_FOUND')` unless `file.kind === 'logo'`; other kinds get a signed-in route of their own when they are built."
+  },
+  {
+    "id": "F-15",
+    "step": "S090",
+    "severity": "low",
+    "fix": "A production deployment with APP_ENV missing counts as production, but one with APP_ENV mistyped (for example `prod`) honours `__tenant` and `x-tenant`. In packages/server/src/middleware/host.ts make `previewAllowed()` also return false when `(process.env.VERCEL_ENV ?? '').trim().toLowerCase() === 'production'`, and pass a preview tenant to `resolveTenant` only when `previewAllowed()` is true."
+  },
+  {
+    "id": "F-16",
+    "step": "S090",
+    "severity": "low",
+    "fix": "FieldValue renders a url value as a link only when it starts with http:// or https://, but no test keeps it so, and stored values can reach the page from imports or older data. Add the test below; if it fails, keep the `/^https?:\\/\\//i` check in FieldValue.tsx in front of every `href` built from a value."
+  }
+]

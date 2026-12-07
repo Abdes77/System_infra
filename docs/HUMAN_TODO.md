@@ -118,3 +118,11 @@ Do these once, in this order. The facts are repeated in `docs/RUNBOOK.md`, secti
    that allows it.
 7. Live check after the first deploy: `curl -i https://app.<domain>/api/health` and
    `curl -i https://admin.<domain>/api/health` must answer `200`.
+
+## S088 security findings that need a contract change (owner decision)
+
+- F-01 (high): `packages/db/test/contract/client-role.allow.json` and `docs/contracts/tenancy.md`
+  §1.3 must drop the client role's table grants on schema `auth` in favour of narrow functions,
+  because SPEC R30 puts users and sessions behind such functions. Fix and test: `docs/security/findings.json`.
+- F-02 (low): the same file and tenancy.md §1.4 must stop granting `platform_api.branding_set` to
+  `erp_client`, because no client code calls it and it trusts any tenant id.
