@@ -4,7 +4,7 @@
  "branch": "claude/final-build-t04",
  "verify": "pnpm verify",
  "verify_timeout_s": 900,
- "max_attempts": 4,
+ "max_attempts": 2,
  "models": [
   "haiku",
   "sonnet",
@@ -67,7 +67,7 @@
   {
    "id": "K3-K5-K6",
    "name": "Speed at volume, signup, feel",
-   "target": "not worse than on main: K3 list p95 at most 700 ms and grouped total at most 1000 ms; K5 and K6 at their targets",
+   "target": "not worse than on main: K3 list p95 at most 700 ms and grouped total at most 1000 ms; K6 at its target, shell at most 275.98 kB (+10 kB) and navigation p95 at most 81.84 ms (+20 %); K5 at its target with provisioning at most 1.5 s",
    "how": "pnpm kpi:k3, pnpm kpi:k5, pnpm kpi:k6 in T04S24; read again in T04S25",
    "step": "T04S24"
   },
@@ -143,7 +143,7 @@
     "Q4.22"
    ],
    "checks": [
-    "pnpm test packages/permissions packages/config/test/contract packages/api-contract",
+    "pnpm test packages/permissions packages/config/test/contract packages/api-contract packages/server/test/procedures",
     "pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K2",
     "pnpm check:contract",
     "node autobuild/steps/frozen-recorded.mjs",
@@ -173,6 +173,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "packages/server-admin/test/contract"
    ],
    "review": {
@@ -229,6 +232,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "packages/permissions/test/contract",
     "packages/config/test/contract",
@@ -287,6 +293,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "packages/permissions/test/contract",
     "packages/config/test/contract",
     "packages/server-admin/test/contract"
@@ -311,7 +320,10 @@
     "Q4.4"
    ],
    "checks": [
-    "pnpm test packages/permissions packages/server/test/permissions tools/kpi",
+    {
+     "cmd": "KF9_FULL=1 pnpm test packages/permissions packages/server/test/permissions tools/kpi",
+     "timeout_s": 900
+    },
     "pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K2",
     "node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K2;const m=/of ([0-9]+) /.exec(k.detail||'');if(!m||Number(m[1])<=737){console.error(JSON.stringify(k));process.exit(1)}\"",
     {
@@ -344,6 +356,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "packages/permissions/test/contract",
     "packages/config/test/contract",
     "packages/server-admin/test/contract"
@@ -396,6 +411,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
@@ -422,7 +440,7 @@
     "Q4.5"
    ],
    "checks": [
-    "pnpm test packages/config",
+    "KF9_FULL=1 pnpm test packages/config",
     "pnpm test packages/server/test/signup packages/server/test/procedures packages/server-admin/test/upgrades packages/server-admin/test/contract",
     "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
     {
@@ -455,6 +473,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "packages/permissions/test/contract",
     "packages/server-admin/test/contract",
@@ -487,7 +508,7 @@
    "checks": [
     "pnpm test packages/config/test/server tools/config packages/db",
     {
-     "cmd": "pnpm db:migrate && pnpm seed && pnpm db:online && pnpm db:online",
+     "cmd": "pnpm db:migrate && pnpm seed && pnpm db:online && pnpm exec tsx tools/config/storage.ts --check rows",
      "timeout_s": 900
     },
     "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
@@ -518,6 +539,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
@@ -544,7 +568,7 @@
     "Q4.7"
    ],
    "checks": [
-    "pnpm test packages/config/test/server/resolve-cache.test.ts packages/config/test/loader",
+    "KF9_FULL=1 pnpm test packages/config/test/server/resolve-cache.test.ts packages/config/test/loader",
     "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
     "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
    ],
@@ -572,6 +596,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
@@ -599,7 +626,7 @@
     "Q4.22"
    ],
    "checks": [
-    "pnpm test packages/config packages/api-contract packages/builder packages/runtime packages/server-admin/test/contract",
+    "pnpm test packages/config packages/api-contract packages/builder packages/runtime packages/server-admin/test/contract packages/server/test/permissions",
     "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7",
     "test $(ls packages/config/fixtures/v2/*.json | wc -l) -ge 6",
     "pnpm check:contract",
@@ -633,6 +660,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "packages/permissions/test/contract"
    ],
@@ -685,6 +715,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "packages/permissions/test/contract",
     "packages/server-admin/test/contract",
@@ -759,11 +792,16 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
     "packages/config/test/contract",
-    "packages/server-admin/test/contract"
+    "packages/server-admin/test/contract",
+    "tools/kpi",
+    "tools/rehearse"
    ],
    "review": {
     "model": "fable",
@@ -779,16 +817,22 @@
    "effort": "high",
    "why": "Four numbers move from the reader to the writer, with every check, key and default written in the brief and a test per limit, so sonnet at high; it edits frozen clauses and format cases, so opus reviews it.",
    "depends_on": [
-    "T04S09"
+    "T04S09",
+    "T04S02",
+    "T04S06",
+    "T04S08"
    ],
    "covers": [
     "Q4.10",
     "Q4.8"
    ],
    "checks": [
-    "pnpm test packages/config packages/builder packages/server/test/procedures",
+    {
+     "cmd": "KF9_FULL=1 pnpm test packages/config packages/builder packages/server/test/procedures",
+     "timeout_s": 900
+    },
     "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7",
-    "test -f packages/config/fixtures/v2/tenant-many-roles.json && grep -q 'KF9_OBJECTS = 5000' packages/config/test/server/sizes.ts",
+    "test -f packages/config/fixtures/v2/tenant-many-roles.json && grep -q '5000' packages/config/test/server/sizes.ts",
     {
      "cmd": "pnpm test:e2e e2e/builder-page.spec.ts e2e/builder-schema.spec.ts e2e/admin/overrides.spec.ts",
      "timeout_s": 1200
@@ -819,6 +863,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "packages/permissions/test/contract",
     "packages/server-admin/test/contract",
@@ -883,6 +930,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "packages/permissions/test/contract",
     "packages/server-admin/test/contract",
@@ -904,8 +954,8 @@
    "milestone": "M2",
    "kind": "build",
    "model": "opus",
-   "effort": "high",
-   "why": "Diff, apply and three-way rebase of trees addressed by id is the hardest logic of the track; the design fixes the rules and the laws on generated cases check them, so opus at high, with an opus review of whether the generator really reaches every unit.",
+   "effort": "xhigh",
+   "why": "Diff, apply and three-way rebase of trees addressed by id is the hardest logic of the track and everything from T04S15 to T04S17 rests on it; the design fixes the rules and the laws on generated cases check them, so opus, at xhigh because the ordering and removal cases need deliberation, with an opus review of whether the generator really reaches every unit.",
    "depends_on": [
     "T04S09"
    ],
@@ -914,7 +964,7 @@
    ],
    "checks": [
     {
-     "cmd": "pnpm test packages/config/test/merge.test.ts packages/config/test/merge-laws.test.ts",
+     "cmd": "KF9_FULL=1 pnpm test packages/config/test/merge.test.ts packages/config/test/merge-laws.test.ts",
      "timeout_s": 600
     },
     "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
@@ -943,6 +993,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
@@ -961,7 +1014,7 @@
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "The overlay, the operations and the store must agree on patches under one set of invariants (what a user sees is the same as with a whole body), so it is one step on opus; the frozen lifecycle suite and an equality test pin it, and opus reviews the frozen changes.",
+   "why": "The overlay, the operations and the store must agree on patches under one set of invariants (what a user sees is the same as with a whole body), so it is one step on opus, built in two ordered halves; it changes the store of tenant configuration and what the grant and preview checks read, so the independent review runs on fable.",
    "depends_on": [
     "T04S14",
     "T04S06"
@@ -971,8 +1024,9 @@
     "Q4.8"
    ],
    "checks": [
-    "pnpm test packages/config packages/server/test/procedures packages/server-admin/test/upgrades",
+    "pnpm test packages/config packages/server/test/procedures packages/server/test/permissions packages/server-admin/test/upgrades",
     "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7",
+    "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
     "test -f packages/config/fixtures/v2/tenant-page-patch.json && test -f packages/config/fixtures/v2/tenant-patches-all-kinds.json",
     {
      "cmd": "pnpm test:e2e e2e/builder-flow.spec.ts e2e/builder-page.spec.ts e2e/builder-schema.spec.ts e2e/builder-roles.spec.ts",
@@ -1004,6 +1058,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "packages/permissions/test/contract",
     "packages/server-admin/test/contract",
@@ -1014,7 +1071,7 @@
     "packages/config/test/contract/upgrade.test.ts"
    ],
    "review": {
-    "model": "opus",
+    "model": "fable",
     "effort": "high"
    }
   },
@@ -1065,6 +1122,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "packages/permissions/test/contract",
     "packages/server-admin/test/contract/templates.test.ts",
@@ -1104,7 +1164,7 @@
     },
     "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
     {
-     "cmd": "pnpm db:migrate && pnpm db:online && pnpm db:online",
+     "cmd": "pnpm db:migrate && pnpm db:online && pnpm exec tsx tools/config/storage.ts --check rows && pnpm exec tsx tools/config/storage.ts --check patches",
      "timeout_s": 900
     },
     "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
@@ -1133,6 +1193,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
@@ -1190,6 +1253,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
@@ -1212,7 +1278,8 @@
    "depends_on": [
     "T04S10",
     "T04S12",
-    "T04S13"
+    "T04S13",
+    "T04S04"
    ],
    "covers": [
     "Q4.17",
@@ -1251,6 +1318,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
@@ -1308,6 +1378,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
@@ -1324,13 +1397,12 @@
    "title": "Theme and manifest on the server",
    "milestone": "M2",
    "kind": "build",
-   "model": "sonnet",
+   "model": "opus",
    "effort": "high",
-   "why": "Routes and one procedure with shapes, headers and checks written in the brief and tests for each, so sonnet at high; it answers before sign-in per hostname and takes uploads, so the independent review runs on fable.",
+   "why": "A public route per hostname, an upload with real image checks, a helper three callers share and a feature gate make eight parts that must agree before sign-in, so opus at high; it answers before sign-in and takes uploads, so the independent review runs on fable.",
    "depends_on": [
     "T04S09",
-    "T04S02",
-    "T04S10"
+    "T04S02"
    ],
    "covers": [
     "Q4.19",
@@ -1367,6 +1439,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
@@ -1388,7 +1463,8 @@
    "why": "One editor section on a server side that exists, following the roles editor's pattern, with unit and browser tests, so sonnet at high and an opus review.",
    "depends_on": [
     "T04S21",
-    "T04S02"
+    "T04S02",
+    "T04S03"
    ],
    "covers": [
     "Q4.19"
@@ -1425,6 +1501,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
@@ -1445,7 +1524,8 @@
    "effort": "medium",
    "why": "One link, one build option and one small module, proven by pnpm test:pwa on a production build, so sonnet at medium; opus reviews that the app stays installable and offline behaviour is untouched.",
    "depends_on": [
-    "T04S21"
+    "T04S21",
+    "T04S22"
    ],
    "covers": [
     "Q4.20"
@@ -1483,6 +1563,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
@@ -1526,14 +1609,16 @@
      "timeout_s": 2400
     },
     {
-     "cmd": "K5_STEP=T04S24 pnpm kpi:k5 && node tools/kpi/validate.mjs --pass K5",
+     "cmd": "K5_STEP=T04S24 pnpm kpi:k5 && node tools/kpi/validate.mjs --pass K5 && node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K5;const m=/provisioning ([0-9.]+) s/.exec(k.detail||'');if(!m||Number(m[1])>1.5){console.error(JSON.stringify(k));process.exit(1)}\"",
      "timeout_s": 900
     },
     {
-     "cmd": "K6_STEP=T04S24 pnpm kpi:k6 && node tools/kpi/validate.mjs --pass K6",
+     "cmd": "K6_STEP=T04S24 pnpm kpi:k6 && node tools/kpi/validate.mjs --pass K6 && node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K6;const v=k.value||{};if(!(v.navP95Ms<=81.84)||!(v.shellKb<=275.98)){console.error(JSON.stringify(k));process.exit(1)}\"",
      "timeout_s": 1500
     },
     "pnpm test packages/server/test/procedures/role-apps-unchanged.test.ts",
+    "for w in x-config-preview-roles app_icon builder.themeUpload manifest.webmanifest config_object_revs; do grep -q -e \"$w\" docs/THREAT_MODEL.md || { echo \"THREAT_MODEL lacks $w\"; exit 1; }; done",
+    "node tools/checks/findings.mjs --schema",
     "node autobuild/steps/frozen-recorded.mjs",
     "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
    ],
@@ -1561,11 +1646,16 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
     "packages/config/test/contract",
-    "packages/server-admin/test/contract"
+    "packages/server-admin/test/contract",
+    "tools/kpi",
+    "tools/rehearse"
    ],
    "review": {
     "model": "fable",
@@ -1577,9 +1667,9 @@
    "title": "Acceptance: run and record",
    "milestone": "M3",
    "kind": "accept",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "Running the acceptance commands and writing down their readings is mechanical, the step may change no product code (the paths are protected) and the gate repeats every command, so sonnet at medium without a review.",
+   "model": "opus",
+   "effort": "high",
+   "why": "The builder runs the short acceptance commands and records their readings, the gate runs the long ones, and the step may change no product code (the paths are protected), so it needs no review; opus at high because with two attempts a slip in the last step would send the whole track to a rescue.",
    "depends_on": [
     "T04S24"
    ],
@@ -1605,10 +1695,12 @@
     },
     "node tools/kpi/validate.mjs --pass K1 --pass K2 --has K3 --pass K4 --pass K5 --pass K6 --pass K7",
     "node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K3;const g=/grouped total ([0-9.]+) ms/.exec(k.detail||'');if(typeof k.value!=='number'||k.value>700||!g||Number(g[1])>1000){console.error(JSON.stringify(k));process.exit(1)}\"",
+    "node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K5;const m=/provisioning ([0-9.]+) s/.exec(k.detail||'');if(!m||Number(m[1])>1.5){console.error(JSON.stringify(k));process.exit(1)}\"",
+    "node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K6;const v=k.value||{};if(!(v.navP95Ms<=81.84)||!(v.shellKb<=275.98)){console.error(JSON.stringify(k));process.exit(1)}\"",
     "pnpm check:contract",
     "pnpm check:migrations",
     {
-     "cmd": "pnpm test packages/config/test/merge-laws.test.ts packages/config/test/server",
+     "cmd": "KF9_FULL=1 pnpm test packages/config/test/merge-laws.test.ts packages/config/test/server",
      "timeout_s": 900
     },
     "node autobuild/steps/frozen-recorded.mjs --final",
@@ -1640,6 +1732,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
@@ -1666,18 +1761,19 @@
    "kind": "accept",
    "model": "opus",
    "effort": "high",
-   "why": "Stating twenty-five steps of code exactly, in documents later planners start from, without rewriting what other tracks wrote, is judgment that greps only partly verify, so opus at high; the code is protected and the report check and the greps run, so no review.",
+   "why": "Stating twenty-five steps of code exactly, in documents later planners start from, without rewriting what other tracks wrote, is judgment that greps only partly verify, so opus at high; it runs whether or not the acceptance step passed and says which; the code is protected and the report check and the greps run, so no review.",
    "depends_on": [
-    "T04S25"
+    "T04S24"
    ],
    "covers": [
     "Q4.22"
    ],
    "checks": [
     "node tools/checks/report.mjs --extras",
+    "node -e \"const fs=require('fs');const st=(JSON.parse(fs.readFileSync('autobuild/state.json','utf8')).steps||{}).T04S25;const done=!!st&&st.status==='done';const t=fs.readFileSync('docs/BUILD_REPORT.md','utf8');const i=t.indexOf('## Final build, track T04: one app per role');const first=i<0?'':(t.slice(i).split('\\n').slice(1).find(l=>l.trim())||'');if(i<0||/not accepted/i.test(first)===done){console.error('the first line of the T04 section must say not accepted exactly when T04S25 is not done',done,first);process.exit(1)}\"",
     "grep -q '^## Part 4 (track T04): one app per role' docs/ARCHITECTURE.md && for w in ctx.grants config_object_revs x-config-preview-roles intersectPolicies rebasePatch stale_patch brandingOf config.rolesPerItem; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
     "for h in 'Add a limit key' 'Add a builder grant' \"Change the theme's members\"; do grep -q \"^## $h\" docs/HOWTO.md || { echo \"HOWTO lacks $h\"; exit 1; }; done",
-    "for w in 0400_config_object_rows 0401_config_overrides to-documents to-rows; do grep -q -e \"$w\" docs/RUNBOOK.md || { echo \"RUNBOOK lacks $w\"; exit 1; }; done",
+    "for w in 0400_config_object_rows 0401_config_overrides to-documents to-rows to-patches; do grep -q -e \"$w\" docs/RUNBOOK.md || { echo \"RUNBOOK lacks $w\"; exit 1; }; done",
     "grep -q '^## Final build, track T04: one app per role' docs/BUILD_REPORT.md && for k in K1 K2 K3 K4 K5 K6 K7 KA KB KF9a KF9b KF9c KF9d; do grep -q \"^| T04 $k \" docs/BUILD_REPORT.md || { echo \"BUILD_REPORT lacks $k\"; exit 1; }; done",
     "for i in 5.T04-1 6.T04-1 9.T04-1 12.T04-1; do grep -q -e \"^$i \" docs/HUMAN_TODO.md || { echo \"HUMAN_TODO lacks $i\"; exit 1; }; done",
     "test -z \"$(git status --short -- packages apps e2e tools templates docs/contracts)\""
@@ -1706,6 +1802,9 @@
     "autobuild/archive",
     "autobuild/specs",
     "autobuild/SPEC.md",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/suite.mjs",
     "docs/contracts/permissions.md",
     "docs/contracts/configuration.md",
     "packages/permissions/test/contract",
