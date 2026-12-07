@@ -1,0 +1,1730 @@
+{
+ "version": 1,
+ "project": "erp-final-T04",
+ "branch": "claude/final-build-t04",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 900,
+ "max_attempts": 4,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus",
+  "fable"
+ ],
+ "requirements": {
+  "Q4.1": "Five builder permissions beside customize, which implies them; each builder procedure and each draft operation asks for its grant",
+  "Q4.2": "A grant is read from the published configuration only (ctx.grants); no code path reads a grant from a draft",
+  "Q4.3": "A preview uses the previewer's own permissions and is read-only unless live actions are asked for with config.publish",
+  "Q4.4": "Preview the app as a role: resolved as those roles, record access the intersection, always read-only",
+  "Q4.5": "Versions are stored per object (two tenant tables, storage 1 or 2); a publish of one page writes one row",
+  "Q4.6": "Existing tenants are moved by a stoppable online step with a read-back proof, and a tool brings a tenant back",
+  "Q4.7": "The resolved configuration is kept per tenant, version, feature set and role set; never for a preview",
+  "Q4.8": "Format 2 reads every format-1 document; theme, block roles, openModal, home page, order, patch entries; fixtures v2",
+  "Q4.9": "A block is shown or hidden per role on the server; changing block roles needs builder.role_apps",
+  "Q4.10": "No fixed limits: four fair-use limit keys checked only where a tenant writes",
+  "Q4.11": "A home page per role, in an order the tenant sets; / goes to it",
+  "Q4.12": "The merge functions diffBody, applyPatch, rebasePatch, materialize keep laws L1 to L5 on generated cases",
+  "Q4.13": "In storage 2 a tenant's change to a template object is stored as a patch; the API keeps whole bodies",
+  "Q4.14": "An upgrade merges inside an object, unit by unit; nothing is lost without a choice; staff may choose per unit",
+  "Q4.15": "Every existing override is converted to a patch by an online step that proves nothing a user sees changes",
+  "Q4.16": "Staff review an upgrade item by item and apply their choices",
+  "Q4.17": "The builder works with many roles: role picker, block roles, role order and home page, copy a role's app",
+  "Q4.18": "A page opens in a modal window (openModal, modal= in the address)",
+  "Q4.19": "A theme the tenant edits, versioned like the rest; brandingOf; builder.themeUpload",
+  "Q4.20": "The installed app carries the tenant's name and icon (manifest per hostname)",
+  "Q4.21": "Nothing changes for a tenant that uses none of it; the contract check passes unchanged",
+  "Q4.22": "Every frozen change is recorded and every isolation or permission change is independently reviewed"
+ },
+ "kpis": [
+  {
+   "id": "K1",
+   "name": "Tenant isolation leaks",
+   "target": "0; every tenant table (11) and every tenant procedure (36) covered, with the attack cases of design section 5",
+   "how": "pnpm kpi:k1 writes autobuild/kpi.json; node tools/kpi/validate.mjs --pass K1",
+   "step": "T04S25"
+  },
+  {
+   "id": "K2",
+   "name": "Permission matrix",
+   "target": "100 % of the frozen matrix and of preview-matrix.test.ts",
+   "how": "pnpm kpi:k2 (both suites since T04S04); validate --pass K2",
+   "step": "T04S25"
+  },
+  {
+   "id": "K4",
+   "name": "Requests failed during an upgrade",
+   "target": "0 of at least 5000, with pnpm db:online (steps 0400 and 0401) run on the rehearsal database under load",
+   "how": "pnpm kpi:k4 (pnpm rehearse:upgrade); validate --pass K4",
+   "step": "T04S25"
+  },
+  {
+   "id": "K7",
+   "name": "Saved configuration still opens",
+   "target": "100 % of the fixtures of v1, v2 and convert",
+   "how": "pnpm kpi:k7 (fixtures.test.ts and convert.test.ts since T04S17); validate --pass K7",
+   "step": "T04S25"
+  },
+  {
+   "id": "K3-K5-K6",
+   "name": "Speed at volume, signup, feel",
+   "target": "not worse than on main: K3 list p95 at most 700 ms and grouped total at most 1000 ms; K5 and K6 at their targets",
+   "how": "pnpm kpi:k3, pnpm kpi:k5, pnpm kpi:k6 in T04S24; read again in T04S25",
+   "step": "T04S24"
+  },
+  {
+   "id": "KA",
+   "name": "Browser suite",
+   "target": "100 % pass, none skipped; until T00 is merged the four search-box scans of e2e/a11y/client.spec.ts are the only failures allowed",
+   "how": "node autobuild/steps/e2e-known.mjs (pnpm test:e2e) and pnpm test:pwa",
+   "step": "T04S25"
+  },
+  {
+   "id": "KB",
+   "name": "Accessibility",
+   "target": "0 serious or critical findings on the new screens (role picker, block roles, modal, theme editor, upgrade review)",
+   "how": "e2e/a11y/role-apps.spec.ts, part of the whole browser run",
+   "step": "T04S25"
+  },
+  {
+   "id": "KF9a",
+   "name": "Merge laws",
+   "target": "100 % of 2000 generated cases for each of 6 kinds",
+   "how": "pnpm test packages/config/test/merge-laws.test.ts (built in T04S14)",
+   "step": "T04S25"
+  },
+  {
+   "id": "KF9b",
+   "name": "Conversion equality",
+   "target": "100 % of the conversion fixtures, 0 differing objects",
+   "how": "pnpm test packages/config/test/server/convert.test.ts (T04S07, T04S17)",
+   "step": "T04S25"
+  },
+  {
+   "id": "KF9c",
+   "name": "What a publish writes",
+   "target": "1 row in config_object_revs and 1 in config_versions (doc under 200 bytes) for one changed page among 5000 objects",
+   "how": "pnpm test packages/config/test/server/object-store.test.ts (T04S06, 5000 objects since T04S12)",
+   "step": "T04S25"
+  },
+  {
+   "id": "KF9d",
+   "name": "Resolved configuration",
+   "target": "5000 objects, 300 roles: cold under 1500 ms, warm under 20 ms, resolveConfig once per role set",
+   "how": "pnpm test packages/config/test/server/resolve-cache.test.ts (T04S08, 5000 objects since T04S12)",
+   "step": "T04S25"
+  }
+ ],
+ "milestones": [
+  {
+   "id": "M1",
+   "title": "Permissions, preview, versions per object, format 2 and blocks per role, integrated"
+  },
+  {
+   "id": "M2",
+   "title": "Limits, home page, patches, upgrade, conversion, builder, modal, theme and manifest, integrated"
+  },
+  {
+   "id": "M3",
+   "title": "Acceptance and documents"
+  }
+ ],
+ "steps": [
+  {
+   "id": "T04S01",
+   "title": "Seven grants in the permission package",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "The keys, the implication and the any-of rule are written out in the brief and pinned by the frozen grant tests it names, so sonnet builds it; it changes permissions and frozen files, so an agent that did not see the work reviews it on fable.",
+   "depends_on": [],
+   "covers": [
+    "Q4.1",
+    "Q4.22"
+   ],
+   "checks": [
+    "pnpm test packages/permissions packages/config/test/contract packages/api-contract",
+    "pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K2",
+    "pnpm check:contract",
+    "node autobuild/steps/frozen-recorded.mjs",
+    "grep -q '^## Final build, track T04' docs/DECISIONS.md"
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S02",
+   "title": "Grants read from the published configuration; builder gates",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Where a grant is read and how each draft operation is judged spans the request path, the client and the builder and needs judgment on races and kinds, so opus; a mistake is a privilege escalation, so the independent review runs on fable.",
+   "depends_on": [
+    "T04S01"
+   ],
+   "covers": [
+    "Q4.1",
+    "Q4.2"
+   ],
+   "checks": [
+    "pnpm test packages/server/test/permissions packages/server/test/procedures packages/server-admin packages/builder",
+    {
+     "cmd": "pnpm test:e2e e2e/builder-permissions.spec.ts e2e/builder-gates.spec.ts e2e/builder-roles.spec.ts",
+     "timeout_s": 1200
+    },
+    "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
+    "pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K2",
+    "node autobuild/steps/frozen-recorded.mjs"
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S03",
+   "title": "Preview: own permissions, read-only, live actions",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The preview rule decides what an editor without the right to publish can read and write, across loader, context, client and builder, so opus; it is a permission change, so the independent review runs on fable.",
+   "depends_on": [
+    "T04S02"
+   ],
+   "covers": [
+    "Q4.3"
+   ],
+   "checks": [
+    "pnpm test packages/config/test/preview-doc.test.ts packages/config/test/loader packages/permissions packages/server/test/permissions packages/server/test/procedures",
+    {
+     "cmd": "pnpm test:e2e e2e/builder-preview.spec.ts e2e/builder-flow.spec.ts e2e/builder-page.spec.ts e2e/admin/overrides.spec.ts e2e/admin/templates.spec.ts",
+     "timeout_s": 1500
+    },
+    "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
+    "pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K2",
+    "node autobuild/steps/frozen-recorded.mjs"
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S04",
+   "title": "Preview as a role",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Intersecting two policies and proving it against the frozen matrix oracle is permission logic with real judgment, so opus; the independent review runs on fable because a wrong intersection widens access.",
+   "depends_on": [
+    "T04S03"
+   ],
+   "covers": [
+    "Q4.4"
+   ],
+   "checks": [
+    "pnpm test packages/permissions packages/server/test/permissions tools/kpi",
+    "pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K2",
+    "node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K2;const m=/of ([0-9]+) /.exec(k.detail||'');if(!m||Number(m[1])<=737){console.error(JSON.stringify(k));process.exit(1)}\"",
+    {
+     "cmd": "pnpm test:e2e e2e/builder-preview.spec.ts",
+     "timeout_s": 900
+    },
+    "node autobuild/steps/frozen-recorded.mjs"
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S05",
+   "title": "The two tables and the storage column",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "The SQL is given verbatim by the design and the migration check, the catalog tests and K1 prove it, so sonnet at medium; new tenant tables are tenant isolation, so the independent review runs on fable.",
+   "depends_on": [],
+   "covers": [
+    "Q4.5"
+   ],
+   "checks": [
+    "pnpm db:migrate && pnpm check:migrations",
+    "pnpm test packages/db",
+    "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
+    "node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K1;if(!/tenant tables covered 11 of 11/.test(k.detail||'')){console.error(JSON.stringify(k));process.exit(1)}\"",
+    "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S06",
+   "title": "The object store and the dispatcher",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A second store that must behave exactly like the first under locks is intricate, but the frozen lifecycle suite on both storages pins it, so opus at high; every query touches tenant data, so the independent review runs on fable.",
+   "depends_on": [
+    "T04S05"
+   ],
+   "covers": [
+    "Q4.5"
+   ],
+   "checks": [
+    "pnpm test packages/config",
+    "pnpm test packages/server/test/signup packages/server/test/procedures packages/server-admin/test/upgrades packages/server-admin/test/contract",
+    "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
+    {
+     "cmd": "pnpm test:e2e e2e/builder-flow.spec.ts e2e/signup.spec.ts e2e/admin/upgrades.spec.ts",
+     "timeout_s": 1200
+    },
+    "node autobuild/steps/frozen-recorded.mjs"
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "packages/permissions/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/config/test/contract/fixtures.test.ts",
+    "packages/config/test/contract/format.test.ts",
+    "packages/config/test/contract/resolve-cases.json",
+    "packages/config/test/contract/resolve.test.ts",
+    "packages/config/test/contract/upgrade-cases.json",
+    "packages/config/test/contract/upgrade.test.ts"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S07",
+   "title": "Online step 0400 and the way back",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Moving every tenant's versions with a proof, stop and resume, and a way back needs care about transactions and failure, so opus; it writes every tenant's configuration as the migrator, so the independent review runs on fable.",
+   "depends_on": [
+    "T04S06"
+   ],
+   "covers": [
+    "Q4.6"
+   ],
+   "checks": [
+    "pnpm test packages/config/test/server tools/config packages/db",
+    {
+     "cmd": "pnpm db:migrate && pnpm seed && pnpm db:online && pnpm db:online",
+     "timeout_s": 900
+    },
+    "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
+    "test $(ls packages/config/fixtures/convert/*.json | wc -l) -ge 12",
+    "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S08",
+   "title": "The resolved-configuration cache",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "One bounded cache in one file with the key, the bypass and every test case named in the brief, so sonnet at high; a wrong key leaks one tenant's configuration to another, so the independent review runs on fable.",
+   "depends_on": [
+    "T04S06"
+   ],
+   "covers": [
+    "Q4.7"
+   ],
+   "checks": [
+    "pnpm test packages/config/test/server/resolve-cache.test.ts packages/config/test/loader",
+    "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
+    "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S09",
+   "title": "Format 2",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The format change touches every reader of a document and several frozen files, with shapes fixed by the design but many places to find, so opus at high; it is not a permission change, and K7, the contract check and an opus review that compares the frozen diffs catch mistakes.",
+   "depends_on": [
+    "T04S01"
+   ],
+   "covers": [
+    "Q4.8",
+    "Q4.22"
+   ],
+   "checks": [
+    "pnpm test packages/config packages/api-contract packages/builder packages/runtime packages/server-admin/test/contract",
+    "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7",
+    "test $(ls packages/config/fixtures/v2/*.json | wc -l) -ge 6",
+    "pnpm check:contract",
+    {
+     "cmd": "pnpm test:e2e e2e/smoke.spec.ts e2e/builder-flow.spec.ts e2e/admin/templates.spec.ts",
+     "timeout_s": 900
+    },
+    "node autobuild/steps/frozen-recorded.mjs"
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "packages/permissions/test/contract"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S10",
+   "title": "Blocks shown per role",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Trimming the page tree on the server and gating the write by comparing with the draft has edge cases a cheaper model misses, so opus; what reaches the browser per role is reviewed with the permission work, independently, on fable.",
+   "depends_on": [
+    "T04S09",
+    "T04S02"
+   ],
+   "covers": [
+    "Q4.9"
+   ],
+   "checks": [
+    "pnpm test packages/config/test/resolve-roles.test.ts packages/config/test/contract packages/server/test/permissions",
+    "pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K2",
+    "node autobuild/steps/frozen-recorded.mjs"
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "packages/permissions/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/config/test/contract/fixtures.test.ts",
+    "packages/config/test/contract/format.test.ts",
+    "packages/config/test/contract/helpers.ts",
+    "packages/config/test/contract/lifecycle.test.ts",
+    "packages/config/test/contract/upgrade-cases.json",
+    "packages/config/test/contract/upgrade.test.ts"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S11",
+   "title": "Integrate the reviewed work",
+   "milestone": "M1",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "Seams between ten steps across permissions, storage and format need judgment over the whole flow, so opus; a repair here can touch permission or isolation code, so its diff gets an independent review on fable.",
+   "depends_on": [
+    "T04S02",
+    "T04S06",
+    "T04S09"
+   ],
+   "covers": [
+    "Q4.1",
+    "Q4.2",
+    "Q4.3",
+    "Q4.4",
+    "Q4.5",
+    "Q4.6",
+    "Q4.7",
+    "Q4.8",
+    "Q4.9"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/e2e-known.mjs",
+     "timeout_s": 3000
+    },
+    "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
+    "pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K2",
+    "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7",
+    "node autobuild/steps/frozen-recorded.mjs",
+    "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S12",
+   "title": "Fair-use limits",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "Four numbers move from the reader to the writer, with every check, key and default written in the brief and a test per limit, so sonnet at high; it edits frozen clauses and format cases, so opus reviews it.",
+   "depends_on": [
+    "T04S09"
+   ],
+   "covers": [
+    "Q4.10",
+    "Q4.8"
+   ],
+   "checks": [
+    "pnpm test packages/config packages/builder packages/server/test/procedures",
+    "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7",
+    "test -f packages/config/fixtures/v2/tenant-many-roles.json && grep -q 'KF9_OBJECTS = 5000' packages/config/test/server/sizes.ts",
+    {
+     "cmd": "pnpm test:e2e e2e/builder-page.spec.ts e2e/builder-schema.spec.ts e2e/admin/overrides.spec.ts",
+     "timeout_s": 1200
+    },
+    "node autobuild/steps/frozen-recorded.mjs"
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "packages/permissions/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/config/test/contract/fixtures.test.ts",
+    "packages/config/test/contract/helpers.ts",
+    "packages/config/test/contract/lifecycle.test.ts",
+    "packages/config/test/contract/resolve-cases.json",
+    "packages/config/test/contract/resolve.test.ts",
+    "packages/config/test/contract/upgrade-cases.json",
+    "packages/config/test/contract/upgrade.test.ts"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S13",
+   "title": "Home page per role",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "One sort rule in resolveConfig, one view and one line in the router, all specified, with unit and browser tests, so sonnet at high; it adds frozen resolve cases, so opus reviews it.",
+   "depends_on": [
+    "T04S09",
+    "T04S10"
+   ],
+   "covers": [
+    "Q4.11"
+   ],
+   "checks": [
+    "pnpm test packages/config/test/resolve-roles.test.ts packages/config/test/contract packages/server/test/permissions packages/runtime apps/client",
+    {
+     "cmd": "pnpm test:e2e e2e/home.spec.ts e2e/smoke.spec.ts",
+     "timeout_s": 900
+    },
+    "pnpm check:contract",
+    "node autobuild/steps/frozen-recorded.mjs"
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "packages/permissions/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/config/test/contract/fixtures.test.ts",
+    "packages/config/test/contract/format.test.ts",
+    "packages/config/test/contract/helpers.ts",
+    "packages/config/test/contract/lifecycle.test.ts",
+    "packages/config/test/contract/upgrade-cases.json",
+    "packages/config/test/contract/upgrade.test.ts"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S14",
+   "title": "The merge functions",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Diff, apply and three-way rebase of trees addressed by id is the hardest logic of the track; the design fixes the rules and the laws on generated cases check them, so opus at high, with an opus review of whether the generator really reaches every unit.",
+   "depends_on": [
+    "T04S09"
+   ],
+   "covers": [
+    "Q4.12"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/config/test/merge.test.ts packages/config/test/merge-laws.test.ts",
+     "timeout_s": 600
+    },
+    "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S15",
+   "title": "Patches in the overlay, the operations and the object store",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The overlay, the operations and the store must agree on patches under one set of invariants (what a user sees is the same as with a whole body), so it is one step on opus; the frozen lifecycle suite and an equality test pin it, and opus reviews the frozen changes.",
+   "depends_on": [
+    "T04S14",
+    "T04S06"
+   ],
+   "covers": [
+    "Q4.13",
+    "Q4.8"
+   ],
+   "checks": [
+    "pnpm test packages/config packages/server/test/procedures packages/server-admin/test/upgrades",
+    "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7",
+    "test -f packages/config/fixtures/v2/tenant-page-patch.json && test -f packages/config/fixtures/v2/tenant-patches-all-kinds.json",
+    {
+     "cmd": "pnpm test:e2e e2e/builder-flow.spec.ts e2e/builder-page.spec.ts e2e/builder-schema.spec.ts e2e/builder-roles.spec.ts",
+     "timeout_s": 1500
+    },
+    "node autobuild/steps/frozen-recorded.mjs"
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "packages/permissions/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/config/test/contract/fixtures.test.ts",
+    "packages/config/test/contract/resolve-cases.json",
+    "packages/config/test/contract/resolve.test.ts",
+    "packages/config/test/contract/upgrade-cases.json",
+    "packages/config/test/contract/upgrade.test.ts"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S16",
+   "title": "Upgrade with patches and choices",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Planning an upgrade unit by unit with staff choices builds on the merge and must lose nothing by default, so opus; choices cross tenants in one staff call and decide what a tenant keeps, so the independent review runs on fable.",
+   "depends_on": [
+    "T04S15"
+   ],
+   "covers": [
+    "Q4.14"
+   ],
+   "checks": [
+    "pnpm test packages/config/test/contract packages/config/test/upgrade-merge.test.ts packages/server-admin/test/contract packages/server-admin/test/upgrades packages/api-contract-admin",
+    {
+     "cmd": "pnpm test:e2e e2e/admin/upgrades.spec.ts",
+     "timeout_s": 900
+    },
+    "pnpm check:contract",
+    "node autobuild/steps/frozen-recorded.mjs"
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "packages/permissions/test/contract",
+    "packages/server-admin/test/contract/templates.test.ts",
+    "packages/config/test/contract/fixtures.test.ts",
+    "packages/config/test/contract/format.test.ts",
+    "packages/config/test/contract/helpers.ts",
+    "packages/config/test/contract/lifecycle.test.ts",
+    "packages/config/test/contract/resolve-cases.json",
+    "packages/config/test/contract/resolve.test.ts"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S17",
+   "title": "Online step 0401 and the rehearsal",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Converting every tenant's overrides with an equality proof, and running both steps under load in the rehearsal, needs judgment about failure and proof, so opus; it rewrites tenant configuration for every tenant, so the independent review runs on fable.",
+   "depends_on": [
+    "T04S16",
+    "T04S07"
+   ],
+   "covers": [
+    "Q4.15"
+   ],
+   "checks": [
+    "pnpm test packages/config/test/server/convert.test.ts tools/config tools/kpi tools/rehearse",
+    "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7",
+    {
+     "cmd": "K4_STEP=T04S17 pnpm kpi:k4 && node tools/kpi/validate.mjs --pass K4",
+     "timeout_s": 2400
+    },
+    "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
+    {
+     "cmd": "pnpm db:migrate && pnpm db:online && pnpm db:online",
+     "timeout_s": 900
+    },
+    "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S18",
+   "title": "Staff review an upgrade item by item",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "One staff screen on an API that exists, from the component set the upgrade page already uses, with a browser test, so sonnet at high and an opus review.",
+   "depends_on": [
+    "T04S16"
+   ],
+   "covers": [
+    "Q4.16"
+   ],
+   "checks": [
+    "pnpm test apps/admin packages/server-admin/test/upgrades",
+    {
+     "cmd": "pnpm test:e2e e2e/admin/upgrade-review.spec.ts e2e/admin/upgrades.spec.ts e2e/admin/templates.spec.ts e2e/a11y/role-apps.spec.ts",
+     "timeout_s": 1500
+    },
+    "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S19",
+   "title": "The builder for many roles",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "Editor screens on server rules that exist, each part named in the brief with unit tests and a browser test at 60 roles, so sonnet at high; opus reviews it because the role picker is a new keyboard component.",
+   "depends_on": [
+    "T04S10",
+    "T04S12",
+    "T04S13"
+   ],
+   "covers": [
+    "Q4.17",
+    "Q4.9",
+    "Q4.11"
+   ],
+   "checks": [
+    "pnpm test packages/builder",
+    {
+     "cmd": "pnpm test:e2e e2e/builder-many-roles.spec.ts e2e/builder-roles.spec.ts e2e/builder-page.spec.ts e2e/builder-preview.spec.ts e2e/a11y/role-apps.spec.ts",
+     "timeout_s": 1800
+    },
+    "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S20",
+   "title": "Modal pages",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "The modal follows the drawer that exists, file by file, with the same tests, so sonnet at high; opus reviews focus handling and the address rules.",
+   "depends_on": [
+    "T04S09"
+   ],
+   "covers": [
+    "Q4.18"
+   ],
+   "checks": [
+    "pnpm test packages/runtime packages/builder/test/forms",
+    {
+     "cmd": "pnpm test:e2e e2e/modal.spec.ts e2e/blocks-actions.spec.ts e2e/a11y/role-apps.spec.ts",
+     "timeout_s": 1200
+    },
+    "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S21",
+   "title": "Theme and manifest on the server",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "Routes and one procedure with shapes, headers and checks written in the brief and tests for each, so sonnet at high; it answers before sign-in per hostname and takes uploads, so the independent review runs on fable.",
+   "depends_on": [
+    "T04S09",
+    "T04S02",
+    "T04S10"
+   ],
+   "covers": [
+    "Q4.19",
+    "Q4.20"
+   ],
+   "checks": [
+    "pnpm test packages/server/test/branding packages/server/test/security packages/server/test/permissions packages/config/test/loader",
+    "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
+    "node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K1;if(!/tenant procedures covered 36 of 36/.test(k.detail||'')){console.error(JSON.stringify(k));process.exit(1)}\"",
+    "pnpm check:contract",
+    "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S22",
+   "title": "The theme editor",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "One editor section on a server side that exists, following the roles editor's pattern, with unit and browser tests, so sonnet at high and an opus review.",
+   "depends_on": [
+    "T04S21",
+    "T04S02"
+   ],
+   "covers": [
+    "Q4.19"
+   ],
+   "checks": [
+    "pnpm test packages/builder packages/ui",
+    {
+     "cmd": "pnpm test:e2e e2e/builder-theme.spec.ts e2e/builder-flow.spec.ts e2e/a11y/role-apps.spec.ts",
+     "timeout_s": 1200
+    },
+    "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S23",
+   "title": "The manifest in the client build",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "One link, one build option and one small module, proven by pnpm test:pwa on a production build, so sonnet at medium; opus reviews that the app stays installable and offline behaviour is untouched.",
+   "depends_on": [
+    "T04S21"
+   ],
+   "covers": [
+    "Q4.20"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test:pwa && test ! -f apps/client/dist/manifest.webmanifest",
+     "timeout_s": 900
+    },
+    "pnpm test apps/client",
+    "grep -q 'manifest: false' apps/client/vite.config.ts && grep -q 'href=\"/api/manifest.webmanifest\"' apps/client/index.html",
+    "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S24",
+   "title": "Integrate",
+   "milestone": "M2",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "Seams across the whole track, the proof that an untouched tenant notices nothing and the KPIs that must not get worse need judgment over everything, so opus; a repair here can touch permission, isolation or public code, so its diff gets an independent review on fable.",
+   "depends_on": [
+    "T04S11"
+   ],
+   "covers": [
+    "Q4.21"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/e2e-known.mjs",
+     "timeout_s": 3000
+    },
+    {
+     "cmd": "pnpm test:pwa",
+     "timeout_s": 900
+    },
+    "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
+    "pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K2",
+    "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7",
+    "pnpm check:contract",
+    {
+     "cmd": "K3_STEP=T04S24 pnpm kpi:k3 && node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K3;const g=/grouped total ([0-9.]+) ms/.exec(k.detail||'');if(typeof k.value!=='number'||k.value>700||!g||Number(g[1])>1000){console.error(JSON.stringify(k));process.exit(1)}\"",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "K5_STEP=T04S24 pnpm kpi:k5 && node tools/kpi/validate.mjs --pass K5",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "K6_STEP=T04S24 pnpm kpi:k6 && node tools/kpi/validate.mjs --pass K6",
+     "timeout_s": 1500
+    },
+    "pnpm test packages/server/test/procedures/role-apps-unchanged.test.ts",
+    "node autobuild/steps/frozen-recorded.mjs",
+    "test -z \"$(git status --short packages/*/test/contract docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T04S25",
+   "title": "Acceptance: run and record",
+   "milestone": "M3",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Running the acceptance commands and writing down their readings is mechanical, the step may change no product code (the paths are protected) and the gate repeats every command, so sonnet at medium without a review.",
+   "depends_on": [
+    "T04S24"
+   ],
+   "covers": [
+    "Q4.22",
+    "Q4.21"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/e2e-known.mjs",
+     "timeout_s": 3000
+    },
+    {
+     "cmd": "pnpm test:pwa",
+     "timeout_s": 900
+    },
+    "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
+    "pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K2",
+    "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7",
+    {
+     "cmd": "K4_STEP=T04S25 pnpm kpi:k4 && node tools/kpi/validate.mjs --pass K4",
+     "timeout_s": 2400
+    },
+    "node tools/kpi/validate.mjs --pass K1 --pass K2 --has K3 --pass K4 --pass K5 --pass K6 --pass K7",
+    "node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K3;const g=/grouped total ([0-9.]+) ms/.exec(k.detail||'');if(typeof k.value!=='number'||k.value>700||!g||Number(g[1])>1000){console.error(JSON.stringify(k));process.exit(1)}\"",
+    "pnpm check:contract",
+    "pnpm check:migrations",
+    {
+     "cmd": "pnpm test packages/config/test/merge-laws.test.ts packages/config/test/server",
+     "timeout_s": 900
+    },
+    "node autobuild/steps/frozen-recorded.mjs --final",
+    "if [ -f tools/checks/frozen.mjs ]; then node tools/checks/frozen.mjs --reviewed; fi",
+    "test $(ls packages/config/fixtures/v2/*.json | wc -l) -ge 9 && test $(ls packages/config/fixtures/convert/*.json | wc -l) -ge 12",
+    "for k in K1 K2 K4 K7 KF9a KF9b KF9c KF9d; do grep -q \"| T04S25 | $k |\" docs/KPI_LOG.md || { echo \"no row for $k\"; exit 1; }; done"
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract",
+    "packages",
+    "apps",
+    "e2e",
+    "tools",
+    "templates",
+    "docs/ARCHITECTURE.md",
+    "docs/BUILD_REPORT.md",
+    "docs/RUNBOOK.md",
+    "docs/HOWTO.md",
+    "docs/HUMAN_TODO.md",
+    "docs/BLOCKS.md"
+   ],
+   "review": null
+  },
+  {
+   "id": "T04S26",
+   "title": "Acceptance: documents",
+   "milestone": "M3",
+   "kind": "accept",
+   "model": "opus",
+   "effort": "high",
+   "why": "Stating twenty-five steps of code exactly, in documents later planners start from, without rewriting what other tracks wrote, is judgment that greps only partly verify, so opus at high; the code is protected and the report check and the greps run, so no review.",
+   "depends_on": [
+    "T04S25"
+   ],
+   "covers": [
+    "Q4.22"
+   ],
+   "checks": [
+    "node tools/checks/report.mjs --extras",
+    "grep -q '^## Part 4 (track T04): one app per role' docs/ARCHITECTURE.md && for w in ctx.grants config_object_revs x-config-preview-roles intersectPolicies rebasePatch stale_patch brandingOf config.rolesPerItem; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
+    "for h in 'Add a limit key' 'Add a builder grant' \"Change the theme's members\"; do grep -q \"^## $h\" docs/HOWTO.md || { echo \"HOWTO lacks $h\"; exit 1; }; done",
+    "for w in 0400_config_object_rows 0401_config_overrides to-documents to-rows; do grep -q -e \"$w\" docs/RUNBOOK.md || { echo \"RUNBOOK lacks $w\"; exit 1; }; done",
+    "grep -q '^## Final build, track T04: one app per role' docs/BUILD_REPORT.md && for k in K1 K2 K3 K4 K5 K6 K7 KA KB KF9a KF9b KF9c KF9d; do grep -q \"^| T04 $k \" docs/BUILD_REPORT.md || { echo \"BUILD_REPORT lacks $k\"; exit 1; }; done",
+    "for i in 5.T04-1 6.T04-1 9.T04-1 12.T04-1; do grep -q -e \"^$i \" docs/HUMAN_TODO.md || { echo \"HUMAN_TODO lacks $i\"; exit 1; }; done",
+    "test -z \"$(git status --short -- packages apps e2e tools templates docs/contracts)\""
+   ],
+   "protect": [
+    "autobuild/steps/e2e-known.mjs",
+    "autobuild/steps/frozen-recorded.mjs",
+    "packages/blocks/test/contract",
+    "packages/db/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/config/fixtures/v1",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    "apps/client/src/views/search.tsx",
+    "e2e/a11y/scan.ts",
+    "e2e/a11y/client.spec.ts",
+    "e2e/a11y/admin.spec.ts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/SPEC.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/configuration.md",
+    "packages/permissions/test/contract",
+    "packages/config/test/contract",
+    "packages/server-admin/test/contract",
+    "packages",
+    "apps",
+    "e2e",
+    "tools",
+    "templates",
+    "autobuild/kpi.json",
+    "docs/KPI_LOG.md",
+    "docs/acceptance",
+    "docs/security",
+    "docs/SPEC.md",
+    "docs/README.md",
+    "docs/THREAT_MODEL.md"
+   ],
+   "review": null
+  }
+ ]
+}
