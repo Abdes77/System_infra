@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "drizzle-orm": "catalog:",
+    "pg-boss": "catalog:",
     "postgres": "catalog:",
     "tsx": "catalog:"
   },

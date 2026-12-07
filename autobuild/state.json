@@ -3,9 +3,98 @@
   "status": "running",
   "started_at": "2026-12-07T21:27:36Z",
   "runner": "016VpDmmjxQ6JeqrQG57m2JP",
-  "lean": false,
+  "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "T02AS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T21:37:12Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "T02AS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS19": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS20": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02AS21": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T02AS01",
     "T02AS02",
