@@ -103,7 +103,12 @@ describe('tenant contract', () => {
     for (const [path, meta] of metas) {
       expect(keys.has(meta.feature), `${path}: feature ${meta.feature}`).toBe(true);
       expect(SCOPES, path).toContain(meta.scope);
-      if (meta.grant !== undefined) expect(GRANT_KEYS, path).toContain(meta.grant);
+      if (meta.grant !== undefined) {
+        // One key, or a list that means "any of them"; an empty list would refuse everyone.
+        const keys = typeof meta.grant === 'string' ? [meta.grant] : meta.grant;
+        expect(keys.length, path).toBeGreaterThan(0);
+        for (const key of keys) expect(GRANT_KEYS, path).toContain(key);
+      }
     }
   });
 
