@@ -243,9 +243,7 @@ All of these hold on the track's branch after `main` was merged into it, read fr
 ## Where the chain is
 
 See `autobuild/tracks.json` (the list and state of every track) and `node autobuild/tracks.mjs`.
-Designs (7 December 2026, 20:45 UTC): parts 0 to 5 and the languages group (part 34) are
-written. Part 7 is being written. Parts 6, 12 and 14 were interrupted by the usage limit and
-are taken up again when their turn comes (part 6 next); a partly written `docs/design/` file
-of theirs is not a design yet.
-The MVP run is `autobuild/archive/mvp/` (111 steps, merged with pull request 1). The plan
-documents were corrected on 7 December 2026 (pull request 3).
+Designs (7 December 2026, 21:00 UTC): parts 0 to 5, 7 and the languages group (part 34) are
+written. Part 6 is being written. Parts 12 and 14 were interrupted by the usage limit and are
+taken up again when their turn comes; a partly written `docs/design/` file of theirs is not a
+design yet.
