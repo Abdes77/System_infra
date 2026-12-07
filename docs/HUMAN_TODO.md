@@ -7,44 +7,21 @@ involved, `docs/REQUIREMENTS.md` section 1). The rest is the owner's own work: a
 payments and settings in a web browser. Nothing has been deployed or bought by the build. `docs/BUILD_REPORT.md` says what was built and measured;
 `docs/RUNBOOK.md` covers day-to-day operations after launch.
 
-Words used below: `<domain>` is your own domain name (for example `example.com`). The "client
-project" is the hosting project of the app your customers use; the "admin project" is the one
-for your staff app at `admin.<domain>`.
+Words used below: `<domain>` is your main domain, `vanyretechnologies.com`, and
+`<tenant-domain>` is the domain of the customers' workspaces, `vanyreapp.com`
+(`docs/REQUIREMENTS.md` section 3). The "client project" is the hosting project of the app your
+customers use; the "admin project" is the one for your staff app at `admin.<domain>`.
 
 Each entry an earlier build step added is kept here, marked "(from S0xx)".
-
-## 0. Answer the open questions that block launch
-
-Every question in `docs/OPEN_QUESTIONS.md` has a default that applies until the owner answers.
-These are the ones whose answer is expensive to change later, so answer them (or keep the
-default) first; later items depend on them. Claude Code records each answer in
-`docs/REQUIREMENTS.md` and removes the question.
-
-0.1 **D6 and D5: the domain names.** Whether tenant addresses live on a separate domain name
-   (D6, recommended), and which names to buy (D5). Item 4.1 buys them. If D6 is yes, Claude Code
-   moves tenant addresses to the second name before item 4.2.
-0.2 **C1: the launch price.** By default one paid plan, priced per seat; item 5.3 creates that
-   price in Stripe.
-0.3 **C7, D3 and D9.** How far white-labelling goes; how quickly colleagues' changes appear
-   (about 30 seconds at launch); and whether the departures from the requirements listed in
-   `docs/plan/RISKS.md` are accepted, including the North American region being built when the
-   first customer needs it.
-0.4 **B1, B4 and B5, before the first paying customer.** What is processed outside the EU, how
-   long a closed account's data is kept, and whether staff access to a tenant's data needs that
-   tenant's approval. The privacy notice and the data-processing agreement (items 12.4 and 12.5)
-   state these answers.
-   - Confirm: none of these questions is left in `docs/OPEN_QUESTIONS.md` without an answer or
-     an accepted default.
 
 ## 1. Work from the owner's decisions (first: the R30 fix)
 
 The owner answered the decisions behind items 1.1 to 1.7 on 7 December 2026; the answers are the
-`OWNER:` lines at the end of `docs/DECISIONS.md`. Items 1.8 to 1.10 follow from
+`OWNER:` lines at the end of `docs/DECISIONS.md`. Items 1.8 to 1.11 follow from
 `docs/REQUIREMENTS.md`. What follows is the work, done by Claude Code before launch, in this
-order. Items 1.1, 1.2 and 1.5 change frozen contract files; the owner's written yes for them is
-those `OWNER:` lines. Items 1.8 and 1.10 may also change a frozen contract file
-(`docs/contracts/tenancy.md` §3 pins the platform tables); they need the owner's written yes
-before that part is done.
+order. Items 1.1, 1.2, 1.5, 1.8, 1.10 and 1.11 may change frozen contract files; the owner's
+written yes for them is the `OWNER:` lines, and each such change gets an independent Claude
+review.
 
 1.1 **R30: close the sign-in library's direct table access (F-01, high).** Replace the client
    role's table grants on schema `auth` with narrow `platform_api` functions for exactly what the
@@ -101,6 +78,14 @@ before that part is done.
    name under your main domain that points to Vercel, so tenants never see Vercel's own name
    (changing it later would mean every tenant edits its DNS again).
    - Confirm: `pnpm test:live hosting` (item 9.7) passes, and the new tests for the three rules pass.
+1.11 **Customer workspaces on their own domain** (`docs/REQUIREMENTS.md` section 3, D6). Today
+   every address lives under one domain. Move tenant subdomains to `<tenant-domain>`
+   (`acme.vanyreapp.com`), with a setting of its own beside `APP_DOMAIN`, and keep the platform's
+   own addresses (`app.`, `admin.`) on `<domain>`. Update `docs/plan/decisions/015-hostnames-custom-domains-tls.md`,
+   `docs/ARCHITECTURE.md`, `.env.example` and items 4.2, 5.1 and 8 of this list with the
+   setting's name.
+   - Confirm: `pnpm test:e2e` passes with tenants on the second domain, and the sign-in on
+     `app.<domain>` hands the user to `<name>.<tenant-domain>`.
 
 ## 2. Accounts
 
@@ -148,18 +133,20 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
 
 ## 4. Domain, wildcard subdomain and nameservers
 
-4.1 Buy the names chosen in item 0.1 at a registrar: the main `<domain>`, and the other names
-   of D5 (fallback email, file downloads, and the tenant domain if D6 is yes). Only the main
-   name, and the tenant domain if D6 is yes, are set up below; the others wait until the work
-   that uses them. If you want Vercel to manage DNS, set the main domain's nameservers at the
-   registrar to the ones Vercel shows (Domains, the domain, "Nameservers"); otherwise keep your
-   DNS provider.
-   - Confirm: `dig NS <domain>` (or any online "NS lookup") shows the nameservers you chose.
+4.1 Buy four names at a registrar (`docs/REQUIREMENTS.md` section 3): `vanyretechnologies.com`,
+   `vanyreapp.com`, and one name each for fallback email and for file downloads (your choice,
+   for example `vanyremail.com` and `vanyrefiles.com`; any free names you like). Only the first
+   two are set up below; the other two wait until the work that uses them. If you want Vercel to
+   manage DNS, set the nameservers of the first two at the registrar to the ones Vercel shows
+   (Domains, the domain, "Nameservers"); otherwise keep your DNS provider.
+   - Confirm: `dig NS <domain>` and `dig NS <tenant-domain>` (or any online "NS lookup") show
+     the nameservers you chose.
 4.2 (from S085) Add the addresses to the projects (Project, Settings, Domains):
-   `app.<domain>` and the wildcard `*.<domain>` to the client project, `admin.<domain>` to the
-   admin project. Every workspace lives at `<name>.<domain>`, so the wildcard is required.
-4.3 At your DNS provider add the records the host shows: an `A` or `CNAME` for `app` and `admin`,
-   and the wildcard `CNAME` for `*`. Add Resend's records from item 2.4 as well, and a `CNAME`
+   `app.<domain>` and the wildcard `*.<tenant-domain>` to the client project, `admin.<domain>`
+   to the admin project. Every workspace lives at `<name>.<tenant-domain>` (item 1.11), so the
+   wildcard is required.
+4.3 At your DNS provider add the records the host shows: an `A` or `CNAME` for `app` and `admin`
+   under `<domain>`, and the wildcard `CNAME` for `*` under `<tenant-domain>`. Add Resend's records from item 2.4 as well, and a `CNAME`
    from the name chosen for `HOSTING_CNAME_TARGET` (items 1.10 and 5.5) to `cname.vercel-dns.com`.
    - Confirm: each domain shows "Valid Configuration" in Vercel, and Resend shows "Verified".
 
@@ -170,7 +157,8 @@ explains each one in one line. Make each secret fresh, for example with
 `openssl rand -base64 48`; never reuse a local value.
 
 5.1 **Client project**: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (both the pooled
-   `erp_client` URL), `APP_DOMAIN=<domain>`, `APP_ENV=production`, `AUTH_SECRET`, `CRON_SECRET`,
+   `erp_client` URL), `APP_DOMAIN=<domain>`, the tenant-domain setting of item 1.11
+   (`<tenant-domain>`), `APP_ENV=production`, `AUTH_SECRET`, `CRON_SECRET`,
    `RESEND_API_KEY`, `EMAIL_FROM` (an address on your verified domain), `STRIPE_SECRET_KEY`,
    `STRIPE_WEBHOOK_SECRET` (item 5.3), `MIN_CLIENT_BUILD` (leave `0` until a release needs it),
    `SENTRY_DSN` (optional), `TENANT_STATEMENT_TIMEOUT_MS` (optional, default 10000).
@@ -272,11 +260,11 @@ explains each one in one line. Make each secret fresh, for example with
 8.1 In the admin app: Tenants, "Create tenant". Fill in Name (your company), Subdomain (for
    example your company's short name) and Owner email (your own work address), then "Create".
    - Confirm: the tenant's page opens with its name as the heading and the link
-     `<subdomain>.<domain>`; the Members tab lists you.
+     `<subdomain>.<tenant-domain>`; the Members tab lists you.
 8.2 Switch on the `staff` entitlement added in item 1.5: Tenants, your tenant, Overrides,
    switch the feature `staff` on.
    - Confirm: the override is listed for that tenant only.
-8.3 Open `https://<subdomain>.<domain>`, sign in with your owner email and the code, and check
+8.3 Open `https://<subdomain>.<tenant-domain>`, sign in with your owner email and the code, and check
    that the CRM dashboard, companies, contacts and the deals board open.
 
 ## 9. Live checks skipped in the build
@@ -364,9 +352,12 @@ Each needs an account from item 2. The commands run from a computer with the rep
    returns stays with you (or your accountant).
    - Confirm: a test Checkout shows the expected tax line.
 12.3 **Terms of service**, drafted by Claude, published on your website and linked from signup.
+   They promise 99.9 % availability with service credits when it is missed
+   (`docs/REQUIREMENTS.md` section 8, B3): they define what counts as downtime, how it is
+   measured, and the credit for each shortfall.
 12.4 **Privacy notice**, drafted by Claude, published (data hosted in the EU, Frankfurt;
    sub-processors: Vercel, Neon, Stripe, Resend, Sentry, and the AI provider once AI chat is on;
-   what is processed outside the EU, `docs/OPEN_QUESTIONS.md` B1).
+   what is processed outside the EU, as `docs/REQUIREMENTS.md` section 3 states it, B1).
 12.5 **Data-processing agreement**, drafted by Claude, for customers to sign or accept, and the agreements with each
    sub-processor above (each offers one in its settings or legal pages).
 12.6 **Licence review by Claude** of `THIRD_PARTY.md` and the dependency licences that
