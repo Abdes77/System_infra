@@ -20,5 +20,6 @@
   "contract",
   "pending --none",
   "frozen",
+  "e2e-gate",
   "selftest"
 ]

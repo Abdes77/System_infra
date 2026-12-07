@@ -71,6 +71,31 @@ Frozen files are every file under `packages/*/test/contract/` and every `docs/co
    merged `main` and writes the record lines for its own changes, each with its review report as
    in 1.
 
+## Skip or exclude a browser test
+
+`pnpm verify` starts no browser, so the check `e2e-gate` (`tools/checks/e2e-gate.mjs`, part of
+`pnpm check`) reads the files instead. It refuses a skipped (`skip`), `fixme`, `fail` or `only`
+test under `e2e/`, the word `retries` there, an axe scan that leaves something out (`.exclude(`,
+`.include(`, `.disableRules(`, `.withRules(`, `.withTags(`, `.options(`), a Playwright
+configuration whose `retries` is not `0` or that sets `grep` or `grepInvert`, a `testIgnore` other
+than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--retries`, `--grep`,
+`--grep-invert`, `-g` or `--last-failed`.
+
+1. The default is to repair the test, never to skip it. `only`, `retries`, the configurations and
+   the scripts can never be excepted.
+2. A real exception (a test that cannot run in one environment, an axe rule that is wrong for one
+   widget) is an entry in `tools/e2e-gate-allow.json`:
+   `{ "file": "e2e/x.spec.ts", "test": "<title of the test or group>", "form": "skip", "reason": "<one sentence>", "review": "autobuild/reports/<step id>.review.md" }`.
+   The form is `skip`, `fixme`, `fail` or `axe`. The review is the report of an independent
+   review that names the spec file by its full path.
+3. The check counts: a file needs at least as many entries of a form as it has occurrences. It
+   also refuses an entry with an empty or `TODO` field, a file that does not exist, a `test` text
+   that is not in the file, and a form the file does not hold (a stale entry).
+4. The report is written after the step's gate, so `pnpm verify` cannot ask for it:
+   `node tools/checks/e2e-gate.mjs --reviewed` does, on every pull request into `main` (job
+   `verify` of the workflow). When the track closes, its reports move to
+   `autobuild/archive/<track id>/reports/`; the check finds them in either place.
+
 ## Commands
 
 | Command | Does |

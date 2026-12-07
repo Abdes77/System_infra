@@ -1,8 +1,8 @@
 // Verifies the CI workflow: docs/ci/ci.yml when that file exists (the version waiting to be
 // moved), else .github/workflows/ci.yml. Job `verify` runs the install, database setup, migrate
-// and verify commands, starts no browser and checks that frozen-contract changes are reviewed;
-// job `e2e` runs the browser suite on its own. Fixtures pass a folder holding the workflow as
-// the first argument.
+// and verify commands, starts no browser and checks that frozen-contract changes and browser-test
+// exceptions are reviewed; job `e2e` runs the browser suite on its own. Fixtures pass a folder
+// holding the workflow as the first argument.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { finish, repoRoot } from './lib.mjs';
@@ -22,7 +22,10 @@ const e2eCommands = [
   'pnpm exec playwright install --with-deps chromium',
   'pnpm test:e2e',
 ];
-const reviewedCommand = 'node tools/checks/frozen.mjs --reviewed';
+const reviewedCommands = [
+  'node tools/checks/frozen.mjs --reviewed',
+  'node tools/checks/e2e-gate.mjs --reviewed',
+];
 
 const errors = [];
 const found = candidates.find((c) => existsSync(join(root, c)));
@@ -73,17 +76,19 @@ if (!found) {
     if (!verify.some((l) => /fetch-depth:\s*0\s*$/.test(l))) {
       errors.push(`${found}: job verify needs "fetch-depth: 0" on its checkout`);
     }
-    const at = verify.findIndex((l) => l.includes(reviewedCommand) && /run:/.test(l));
-    if (at < 0) {
-      errors.push(`${found}: job verify has no step that runs "${reviewedCommand}"`);
-    } else {
-      let start = at;
-      while (start > 0 && !/^\s*- /.test(verify[start])) start--;
-      const cond = verify.slice(start, at).find((l) => /^\s*(- )?if:/.test(l));
-      if (!cond || !cond.includes('pull_request') || !cond.includes('main')) {
-        errors.push(
-          `${found}: the reviewed step of job verify must run under an "if:" that names pull_request and main`,
-        );
+    for (const reviewedCommand of reviewedCommands) {
+      const at = verify.findIndex((l) => l.includes(reviewedCommand) && /run:/.test(l));
+      if (at < 0) {
+        errors.push(`${found}: job verify has no step that runs "${reviewedCommand}"`);
+      } else {
+        let start = at;
+        while (start > 0 && !/^\s*- /.test(verify[start])) start--;
+        const cond = verify.slice(start, at).find((l) => /^\s*(- )?if:/.test(l));
+        if (!cond || !cond.includes('pull_request') || !cond.includes('main')) {
+          errors.push(
+            `${found}: the reviewed step of job verify must run under an "if:" that names pull_request and main`,
+          );
+        }
       }
     }
     if (verify.some((l) => l.includes('playwright') || l.includes('test:e2e'))) {
