@@ -1,0 +1,123 @@
+# Runbook
+
+For the owner of the hosted system. Each section says what the task is for, then gives the
+exact steps. The hosting is Neon (PostgreSQL, Frankfurt) and Vercel. Nothing here is done by
+the build itself: you run these steps yourself.
+
+You practise most of them on your own computer with `pnpm rehearse:restore`. It seeds a
+database, backs it up, restores the backup into a copy, compares the number of rows of every
+table, then exports one customer (`acme`), deletes it and checks that another (`globex`) is
+untouched. Run it before you depend on a backup.
+
+Two kinds of database address are used below. The direct address (`DIRECT_URL`) connects
+straight to the database. The pooled address goes through a pooler and has `-pooler` in its
+host name. Day to day the apps use the pooled address; every command in this runbook that
+changes the database structure uses the direct one.
+
+## Restore a backup or a point in time
+
+Use this when data was lost or damaged. You never overwrite the live database: you restore
+into a new branch, look at it, and only then switch to it.
+
+1. Open the Neon console, choose the project, then Branches. Choose Restore, or Create branch.
+2. Pick "From a point in time" and give the date and time (UTC), a minute before the damage,
+   or pick the last good backup. Name the branch `restore-YYYYMMDD`. Create it.
+3. Copy the direct connection string of the new branch. Call it `RESTORE_URL`.
+4. Check it. Run these and compare with what you expect (customers and users that should exist):
+
+   ```
+   psql "$RESTORE_URL" -c "select subdomain, status from platform.tenants order by 1"
+   psql "$RESTORE_URL" -c "select count(*) from platform.tenants"
+   ```
+
+   For a stronger check, dump the branch and the live database and compare the row counts of
+   every table, the way `pnpm rehearse:restore` does:
+
+   ```
+   pg_dump --format=custom --file restore.dump "$RESTORE_URL"
+   ```
+5. Switch to it. In Vercel, open each of the two projects, then Settings, then Environment
+   Variables. Replace `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (and every
+   `TENANT_DATABASE_URL_<ID>`) with the pooled address of the new branch. Redeploy both projects.
+6. Open the application and sign in to a customer. Keep the old branch for a week, then delete
+   it in the console.
+
+## Export one tenant
+
+Use this when a customer asks for their data. In the staff application (the admin app), sign
+in, open Tenants, choose the customer and choose Export. The browser downloads
+`tenant-<subdomain>.tar.gz`: one file of lines per table, the uploaded files, and
+`manifest.json` with the number of rows of each table. Open the manifest to confirm the counts.
+The export is recorded in the staff audit log. Send the file by a safe channel and then delete
+your copy.
+
+## Delete one tenant
+
+Deleting is final and only works on a closed tenant. First export the tenant (above) and keep
+the archive. Then, in the staff application: open the tenant, choose Close, then Delete and type the
+subdomain to confirm. All its rows, its files and its sign-in rows are removed; people who also
+belong to other customers keep their accounts. Nothing is cancelled at Stripe: the delete answer
+and the audit entry give the Stripe customer and subscription ids; cancel them by hand in the
+Stripe dashboard. Practise on your computer with `pnpm rehearse:restore`.
+
+## Run migrations and online steps
+
+Migrations change the database structure. They need the direct, non-pooled database URL: a
+pooler breaks the locks the migration takes, and `pnpm db:migrate` refuses a pooler host and
+stops. Never put the pooled address here.
+
+```
+export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, migrator role>"
+export MIGRATOR_TENANT_DATABASE_URL="<direct address, migrator role>"
+pnpm db:migrate
+pnpm db:online
+```
+
+`pnpm db:migrate` is safe to run again: it applies only the files not yet applied. `pnpm
+db:online` runs the online steps (work done tenant by tenant, such as filling a new column); it
+can be stopped and run again, it continues where it stopped. Do the migration before you release
+the build that needs it. Never run `pnpm seed` against the hosted database.
+
+## Release a new build and require clients to refresh
+
+1. Run the migrations first (above).
+2. Deploy both Vercel projects from the commit you want. Each build gets an id such as
+   `20261205T101500Z-ab12cd3`.
+3. A release that older pages can still use needs nothing more: people get the new version at
+   their next page load, and a prompt offers a refresh.
+4. To force everyone onto the new build, set `MIN_CLIENT_BUILD` in the client project to the id
+   of the new build and redeploy that project. Pages of an older build then get a "refresh
+   required" answer and show a refresh prompt. Set it back to `0` to stop requiring anything.
+
+## Extend a tenant's grace period
+
+When a customer's payment failed, their workspace locks after the grace period (14 days by
+default). To give more time: in the staff application open the tenant, then Overrides, and
+either set the number of grace days or set "grace until" to a date. Save. The workspace
+unlocks at once if the new date is in the future. The change is recorded in the audit log.
+
+## When the scheduled job stops
+
+The scheduled job calls `POST /api/internal/cron` on the client project once a day (and more
+often for the outbox). It sends queued email and counts seats and records for usage. Signs of a
+stop: emails are not sent, usage numbers stop at an old date.
+
+1. In Vercel, open the client project, then Settings, then Cron Jobs, and look at the last run
+   and its log.
+2. Check that `CRON_SECRET` is set in the project and that the job sends it.
+3. Run it by hand once:
+
+   ```
+   curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<your app host>/api/internal/cron
+   ```
+
+   The job continues where it stopped, so running it twice does no harm.
+4. If the answer is an error, read the error report (next section) at the time of the call.
+
+## Where the error reports are
+
+Errors are sent to Sentry when `SENTRY_DSN` is set in the project (it is empty, and nothing is
+sent, until you set it). Open the Sentry project to see them, with the request id. The same
+request id is in the `x-request-id` header of the answer and in the Vercel logs: in Vercel open
+the project, then Logs, and search for it. The staff audit log in the admin app shows who did
+what.

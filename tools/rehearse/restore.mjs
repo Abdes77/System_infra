@@ -1,0 +1,239 @@
+// pnpm rehearse:restore: a backup can be restored, and one tenant can be exported and deleted
+// (SPEC R52, docs/RUNBOOK.md gives the same steps for the hosted database).
+//
+//  1. Database `erp_rehearsal` is rebuilt (dropped, migrated, seeded).
+//  2. pg_dump, run as the local superuser (under forced row-level security any other role would
+//     dump no tenant rows or fail), writes a dump; pg_restore, also as the superuser, restores it
+//     into `erp_rehearsal_copy`; the row count of every table in every schema must match.
+//  3. Tenant `acme` is exported with `exportTenant`; the manifest must match the live counts and
+//     the lines of each file of the archive. It is closed and deleted with `deleteTenant`; its
+//     rows must be gone and `globex` must be unchanged.
+// One line per check; exits 1 on the first failure.
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { gunzipSync } from 'node:zlib';
+import { psql, superuser } from '../db/lib.mjs';
+import { root } from '../dev/lib.mjs';
+
+const SOURCE = 'erp_rehearsal';
+const COPY = 'erp_rehearsal_copy';
+const WORK = join(root, '.tmp', 'rehearse-restore');
+const DUMP = join(WORK, 'backup.dump');
+const SUPERUSER_URL = (db) =>
+  `postgres://${superuser.name}:${superuser.password}@localhost:5432/${db}`;
+const PASSWORDS = {
+  client: 'erp_client_local',
+  admin: 'erp_admin_local',
+  migrator: 'erp_migrator_local',
+};
+
+const rehearsalEnv = {};
+for (const [role, password] of Object.entries(PASSWORDS)) {
+  const url = `postgres://erp_${role}:${password}@localhost:5432/${SOURCE}`;
+  rehearsalEnv[`${role.toUpperCase()}_PLATFORM_DATABASE_URL`] = url;
+  rehearsalEnv[`${role.toUpperCase()}_TENANT_DATABASE_URL`] = url;
+}
+const env = {
+  ...process.env,
+  ...rehearsalEnv,
+  APP_ENV: 'development',
+  APP_DOMAIN: 'localhost:3000',
+};
+
+let failed = false;
+function check(name, ok, detail = '') {
+  console.log(`rehearse:restore ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
+  if (!ok) failed = true;
+}
+function finishOnFailure() {
+  if (failed) {
+    console.error('rehearse:restore failed');
+    process.exit(1);
+  }
+}
+
+function run(command, args) {
+  const r = spawnSync(command, args, { cwd: root, env, stdio: 'inherit' });
+  if (r.status !== 0) throw new Error(`"${command} ${args.join(' ')}" failed (${r.status})`);
+}
+
+/** Row count of every table of every schema (system schemas left out) of a database. */
+function tableCounts(db) {
+  const tables = psql(
+    `select n.nspname || '.' || c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where c.relkind in ('r', 'p') and not c.relispartition
+        and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%'
+      order by 1`,
+    { db },
+  )
+    .split('\n')
+    .filter(Boolean);
+  const out = new Map();
+  if (tables.length === 0) return out;
+  const q = (name) =>
+    name
+      .split('.')
+      .map((p) => `"${p.replaceAll('"', '""')}"`)
+      .join('.');
+  const sql = tables
+    .map((t) => `select '${t.replaceAll("'", "''")}' as t, count(*) as n from ${q(t)}`)
+    .join(' union all ');
+  for (const line of psql(sql, { db }).split('\n').filter(Boolean)) {
+    const i = line.lastIndexOf('|');
+    out.set(line.slice(0, i), Number(line.slice(i + 1)));
+  }
+  return out;
+}
+
+/** The entries of a tar archive (ustar, as exportTenant writes it) by name. */
+function readTar(buffer) {
+  const entries = new Map();
+  let at = 0;
+  while (at + 512 <= buffer.length) {
+    const head = buffer.subarray(at, at + 512);
+    if (head.every((b) => b === 0)) break;
+    const name = head.toString('utf8', 0, 100).replace(/\0.*$/s, '');
+    const size = Number.parseInt(head.toString('ascii', 124, 135).replace(/\0.*$/s, '').trim(), 8);
+    entries.set(name, buffer.subarray(at + 512, at + 512 + size));
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return entries;
+}
+
+const PLATFORM_COLUMN = {
+  tenants: 'id',
+  tenant_domains: 'tenant_id',
+  tenant_overrides: 'tenant_id',
+  tenant_billing: 'tenant_id',
+  usage_daily: 'tenant_id',
+};
+
+/** Live row counts of one tenant, by the keys of the export manifest (tenant.* and platform.*). */
+function liveCounts(tenantId) {
+  const out = {};
+  const tables = psql(
+    `select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`,
+    { db: SOURCE },
+  )
+    .split('\n')
+    .filter(Boolean);
+  for (const t of tables) {
+    out[`tenant.${t}`] = Number(
+      psql(`select count(*) from tenant."${t}" where tenant_id = '${tenantId}'`, { db: SOURCE }),
+    );
+  }
+  for (const [t, column] of Object.entries(PLATFORM_COLUMN)) {
+    out[`platform.${t}`] = Number(
+      psql(`select count(*) from platform.${t} where ${column} = '${tenantId}'`, { db: SOURCE }),
+    );
+  }
+  return out;
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+async function main() {
+  rmSync(WORK, { recursive: true, force: true });
+  mkdirSync(WORK, { recursive: true });
+
+  // 1. The database.
+  run(process.execPath, [join(root, 'tools/db/ensure.mjs')]);
+  psql(`drop database if exists ${SOURCE} with (force)`);
+  psql(`drop database if exists ${COPY} with (force)`);
+  psql(`create database ${SOURCE} owner erp_migrator`);
+  run('pnpm', ['db:migrate', '--target', 'rehearsal']);
+  run('pnpm', ['seed', '--target', 'rehearsal']);
+  const source = tableCounts(SOURCE);
+  check('database seeded', source.size > 0, `${source.size} tables`);
+
+  // 2. Dump, restore, compare.
+  run('pg_dump', ['--format=custom', '--file', DUMP, SUPERUSER_URL(SOURCE)]);
+  check('dump written', true, DUMP.slice(root.length + 1));
+  psql(`create database ${COPY} owner erp_migrator`);
+  run('pg_restore', ['--exit-on-error', '--no-owner', '--dbname', SUPERUSER_URL(COPY), DUMP]);
+  check('dump restored', true, COPY);
+  const copy = tableCounts(COPY);
+  const names = [...new Set([...source.keys(), ...copy.keys()])].sort();
+  const different = names.filter((n) => source.get(n) !== copy.get(n));
+  for (const n of different)
+    check(`rows of ${n}`, false, `${source.get(n)} against ${copy.get(n)}`);
+  check(
+    'row counts of every table equal',
+    different.length === 0,
+    `${names.length} tables, ${[...source.values()].reduce((a, b) => a + b, 0)} rows`,
+  );
+  finishOnFailure();
+
+  // 3. Export, close, delete one tenant.
+  Object.assign(process.env, rehearsalEnv);
+  const { exportTenant, deleteTenant } = await import('../../packages/server-admin/src/index.ts');
+  const idOf = (sub) =>
+    psql(`select id from platform.tenants where subdomain = '${sub}'`, { db: SOURCE });
+  const acme = idOf('acme');
+  const globex = idOf('globex');
+  check('tenants found', Boolean(acme) && Boolean(globex), 'acme and globex');
+  finishOnFailure();
+
+  const beforeAcme = liveCounts(acme);
+  const beforeGlobex = liveCounts(globex);
+  const chunks = [];
+  const sink = new PassThrough();
+  sink.on('data', (c) => chunks.push(c));
+  await exportTenant(acme, sink);
+  const entries = readTar(gunzipSync(Buffer.concat(chunks)));
+  const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}');
+  check('export has a manifest of acme', manifest.tenantId === acme, `${entries.size} entries`);
+  const live = Object.fromEntries(
+    Object.entries(manifest.counts ?? {})
+      .filter(([k]) => k in beforeAcme)
+      .map(([k]) => [k, beforeAcme[k]]),
+  );
+  const listed = Object.fromEntries(
+    Object.entries(manifest.counts ?? {}).filter(([k]) => k in beforeAcme),
+  );
+  check(
+    'manifest matches the live counts',
+    same(listed, live) && same(Object.keys(listed).sort(), Object.keys(beforeAcme).sort()),
+    `${Object.keys(listed).length} tables`,
+  );
+  const lineCounts = Object.entries(manifest.counts ?? {}).filter(([key]) => {
+    const [schema, table] = key.split('.');
+    const entry = entries.get(
+      schema === 'tenant' ? `tenant/${table}.jsonl` : `${schema}/${table}.jsonl`,
+    );
+    const lines = entry ? entry.toString('utf8').split('\n').filter(Boolean).length : -1;
+    return lines !== manifest.counts[key];
+  });
+  check(
+    'each file of the archive has the rows of the manifest',
+    lineCounts.length === 0,
+    lineCounts.map(([k]) => k).join(', '),
+  );
+
+  psql(`update platform.tenants set status = 'closed', closed_at = now() where id = '${acme}'`, {
+    db: SOURCE,
+  });
+  const deleted = await deleteTenant(acme);
+  check('acme deleted', typeof deleted === 'object');
+  const afterAcme = liveCounts(acme);
+  const left = Object.entries(afterAcme)
+    .filter(([, n]) => n > 0)
+    .map(([k]) => k);
+  check('no row of acme is left', left.length === 0, left.join(', '));
+  check('globex is unchanged', same(liveCounts(globex), beforeGlobex));
+  finishOnFailure();
+
+  psql(`drop database if exists ${COPY} with (force)`);
+  rmSync(WORK, { recursive: true, force: true });
+  console.log('rehearse:restore done');
+}
+
+main()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
