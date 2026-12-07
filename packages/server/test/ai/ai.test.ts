@@ -27,6 +27,7 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+import { seedPlan } from '../request-path/support.ts';
 
 // Every model turn goes through this spy, so the tests read what the model was given.
 // The conversation is copied at each call: the loop goes on extending its own array.
@@ -125,7 +126,7 @@ beforeAll(async () => {
   ws = await crmWorkspace();
   other = await crmWorkspace();
   capped = await crmWorkspace();
-  plain = await crmWorkspace();
+  plain = await crmWorkspace(await seedPlan(['core', 'builder']));
   await grant(ws.tenantId);
   await grant(other.tenantId);
   await grant(capped.tenantId, { aiRequests: 2 });
