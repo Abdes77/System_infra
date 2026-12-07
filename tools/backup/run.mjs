@@ -61,7 +61,10 @@ function secretsOf(url, { address = false } = {}) {
         // not percent-encoded
       }
     }
-    if (address) out.push(`${u.host}${u.pathname}`);
+    if (address) {
+      // The path and query of a heartbeat carry its token.
+      out.push(`${u.host}${u.pathname}${u.search}`, `${u.host}${u.pathname}`);
+    }
   } catch {
     // not a URL: the text itself is the secret
   }
@@ -156,24 +159,22 @@ export async function assertCanReadAll(url) {
 
 // Every ordinary and partitioned table outside the system schemas (as tableCounts of
 // tools/rehearse/restore.mjs selects them).
+// Each name is quoted by the server, so a schema or table whose name holds a dot or a quote is
+// counted like any other.
 const TABLES = `
-  select n.nspname || '.' || c.relname as name
+  select n.nspname || '.' || c.relname as name,
+         quote_literal(n.nspname || '.' || c.relname) as literal,
+         quote_ident(n.nspname) || '.' || quote_ident(c.relname) as ident
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
    where c.relkind in ('r', 'p') and not c.relispartition
      and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%'
    order by 1`;
 
-const ident = (name) =>
-  name
-    .split('.')
-    .map((p) => `"${p.replaceAll('"', '""')}"`)
-    .join('.');
-
 async function tableCounts(tx) {
-  const tables = (await tx.unsafe(TABLES)).map((r) => r.name);
+  const tables = await tx.unsafe(TABLES);
   if (tables.length === 0) return {};
   const query = tables
-    .map((t) => `select '${t.replaceAll("'", "''")}' as t, count(*) as n from ${ident(t)}`)
+    .map((t) => `select ${t.literal}::text as t, count(*) as n from ${t.ident}`)
     .join(' union all ');
   const rows = (await tx.unsafe(query)).map((r) => [r.t, Number(r.n)]);
   return Object.fromEntries(rows.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));

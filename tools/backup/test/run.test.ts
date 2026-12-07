@@ -150,6 +150,23 @@ describe('backupDatabase', () => {
     });
   }, 60_000);
 
+  it('counts a table whose schema or name holds a dot or a quote', async () => {
+    const odd = dbs.create('odd', { empty: true });
+    psql(
+      `create schema "we.ird";
+       create table "we.ird"."odd.na'me""x" (n int);
+       insert into "we.ird"."odd.na'me""x" values (1), (2);
+       create table public.plain (n int);
+       insert into public.plain values (1), (2), (3);`,
+      { db: odd },
+    );
+    const store = openStore(`file:${folder('odd')}`);
+    await backupDatabase({ name: 'odd', url: superUrl(odd), store, now: () => ORDINARY });
+    const sidecar = JSON.parse((await store.read('odd/daily/2026-12-07.dump.json')).toString());
+    expect(sidecar.tables).toEqual({ 'public.plain': 3, 'we.ird.odd.na\'me"x': 2 });
+    dropDatabase(odd);
+  }, 60_000);
+
   it('a role without BYPASSRLS stops with BackupRoleError and leaves no key', async () => {
     const dir = folder('role');
     const store = openStore(`file:${dir}`);

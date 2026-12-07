@@ -187,6 +187,25 @@ describe('no secret leaves the process', () => {
     expect(text).not.toContain(heartbeat);
   }, 60_000);
 
+  it('a heartbeat error that quotes the address without its scheme is cleaned', async () => {
+    const heartbeat = 'https://hb.example/ping/hb-token-5f2c9e?key=hb-query-91ad';
+    const out = collector();
+    const env = {
+      BACKUP_DATABASES: `one=${superUrl(db)}`,
+      BACKUP_STORE: `file:${folder()}`,
+      BACKUP_HEARTBEAT_URL: heartbeat,
+    };
+    const fetch = async (url: string) => {
+      const u = new URL(url);
+      throw new Error(`could not reach ${u.host}${u.pathname}${u.search} (${u.host}${u.pathname})`);
+    };
+    expect(await runBackup({ env, now: NOW, log: out.log, fetch })).toBe(1);
+    const text = out.lines.join('\n');
+    expect(text).toMatch(/heartbeat failed: could not reach \*\*\*/);
+    expect(text).not.toContain('hb-token-5f2c9e');
+    expect(text).not.toContain('hb-query-91ad');
+  }, 60_000);
+
   it('configuration errors never repeat an entry', () => {
     const secret = 'postgres://u:Leaky-Pw-001@h/db';
     for (const text of [
