@@ -176,7 +176,8 @@
       ],
       "checks": [
         "pnpm test packages/formula/test/corpus-shape.test.ts",
-        "node -e \"const fs=require('fs');const d='packages/formula/test/corpus/';let n=0;for(const f of fs.readdirSync(d).filter(f=>f.endsWith('.json'))){const a=JSON.parse(fs.readFileSync(d+f,'utf8'));if(!Array.isArray(a)){console.error(f+' is not an array');process.exit(1)}n+=a.length}if(n<130){console.error('examples '+n);process.exit(1)}console.log('examples '+n)\""
+        "node -e \"const fs=require('fs');const d='packages/formula/test/corpus/';let n=0;for(const f of fs.readdirSync(d).filter(f=>f.endsWith('.json'))){const a=JSON.parse(fs.readFileSync(d+f,'utf8'));if(!Array.isArray(a)){console.error(f+' is not an array');process.exit(1)}n+=a.length}if(n<130){console.error('examples '+n);process.exit(1)}console.log('examples '+n)\"",
+        "node -e \"const fs=require('fs');for(const n of ['syntax', 'literals', 'operators', 'empty', 'types', 'names', 'options', 'relations', 'variables', 'errors', 'limits']){const f='packages/formula/test/corpus/'+n+'.json';if(!fs.existsSync(f)||!(JSON.parse(fs.readFileSync(f,'utf8')).length>0)){console.error(f+' is missing or empty');process.exit(1)}}\""
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -415,7 +416,8 @@
       "effort": "high",
       "why": "The interpreter is the security boundary of the language (no code execution, counted limits on every value, never throwing), so opus at high with a review at high.",
       "depends_on": [
-        "T07BS06"
+        "T07BS06",
+        "T07BS07"
       ],
       "covers": [
         "Q7.26",
@@ -665,7 +667,12 @@
         "packages/formula/test/sources.test.ts",
         "packages/formula/test/corpus.test.ts",
         "packages/formula/test/corpus-run.ts",
-        "packages/formula/test/functions-complete.test.ts"
+        "packages/formula/test/functions-complete.test.ts",
+        "packages/formula/test/expr.test.ts",
+        "packages/records/test/formula/env.test.ts",
+        "packages/records/test/formula/values.test.ts",
+        "packages/records/test/formula/plans.test.ts",
+        "packages/records/test/formula/load.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -681,7 +688,8 @@
       "effort": "high",
       "why": "Three measurement tests whose shape the brief fixes completely; the KPI commands prove them, so sonnet at high with an opus review that also checks any tuning kept results unchanged.",
       "depends_on": [
-        "T07BS11"
+        "T07BS11",
+        "T07BS13"
       ],
       "covers": [
         "Q7.33",
@@ -711,7 +719,15 @@
         "packages/formula/test/sources.test.ts",
         "packages/formula/test/corpus.test.ts",
         "packages/formula/test/corpus-run.ts",
-        "packages/formula/test/functions-complete.test.ts"
+        "packages/formula/test/functions-complete.test.ts",
+        "packages/formula/test/expr.test.ts",
+        "packages/formula/test/gen.ts",
+        "packages/formula/test/generated.test.ts",
+        "packages/records/test/formula/to-expr-sql.test.ts",
+        "packages/records/test/formula/env.test.ts",
+        "packages/records/test/formula/values.test.ts",
+        "packages/records/test/formula/plans.test.ts",
+        "packages/records/test/formula/load.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -749,7 +765,14 @@
         "packages/formula/test/corpus-format.ts",
         "packages/formula/test/corpus-shape.test.ts",
         "docs/FORMULAS.md",
-        "packages/formula/src"
+        "packages/formula/src",
+        "packages/formula/test/imports.test.ts",
+        "packages/formula/test/keys.test.ts",
+        "packages/formula/test/sources.test.ts",
+        "packages/formula/test/expr.test.ts",
+        "packages/formula/test/corpus.test.ts",
+        "packages/formula/test/corpus-run.ts",
+        "packages/formula/test/functions-complete.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -768,7 +791,8 @@
         "T07BS10",
         "T07BS12",
         "T07BS13",
-        "T07BS14"
+        "T07BS14",
+        "T07BS15"
       ],
       "covers": [
         "Q7.26",
@@ -796,7 +820,19 @@
         "packages/formula/test/sources.test.ts",
         "packages/formula/test/corpus.test.ts",
         "packages/formula/test/corpus-run.ts",
-        "packages/formula/test/functions-complete.test.ts"
+        "packages/formula/test/functions-complete.test.ts",
+        "packages/formula/test/expr.test.ts",
+        "packages/formula/test/gen.ts",
+        "packages/formula/test/generated.test.ts",
+        "packages/records/test/formula/to-expr-sql.test.ts",
+        "packages/formula/test/corpus-browser.test.ts",
+        "packages/formula/test/bundle.test.ts",
+        "packages/formula/test/speed.test.ts",
+        "packages/formula/test/messages.test.ts",
+        "packages/records/test/formula/env.test.ts",
+        "packages/records/test/formula/values.test.ts",
+        "packages/records/test/formula/plans.test.ts",
+        "packages/records/test/formula/load.test.ts"
       ],
       "review": {
         "model": "opus",

@@ -4,7 +4,7 @@ Three read-only critics (completeness and architecture; step design; model, effo
 read `autobuild/PLANNING.md`, the spec, design part 7, the plan and the briefs. Their findings
 were consolidated into 33 items. After round 1 the plan has 18 steps (it had 14):
 T07BS02, T07BS10, T07BS11 and T07BS12 of the first plan were each split in two, and the steps
-were renumbered in build order.
+were renumbered in build order. Round 2 changed no step count.
 
 ## Round 1
 
@@ -43,6 +43,21 @@ were renumbered in build order.
 | 31 | First full-corpus step at high, may fix sources | Applied: T07BS10 at opus/high owns listed fixes in `src/**`, but not the rollup typing and the rollup node unless listed with a reason. |
 | 32 | Checker review at high; package step on sonnet/high | Applied. |
 | 33 | Acceptance builder runs only the KF commands; gate runs e2e and K1 to K7; verdicts in the docs step | Applied: T07BS17 on sonnet/medium; the "not worse" verdicts are in T07BS18. |
+
+Not applied: none.
+
+## Round 2
+
+| # | Finding | How applied |
+| --- | --- | --- |
+| MUST 1 | No entry exports the value helpers that T07BS11 and T07BS12 need | T07BS08 re-exports `dec`, `plain`, `checkRange`, `fromJsNumber`, `toJsNumber`, `toStoredNumber`, `toMinor`, `fromMinor`, `roundMoney` from `@erp/formula/eval` (browser-safe), with a done-when item. T07BS11 and T07BS12 list them under Read and import them only from that entry. T07BS18 records them in ARCHITECTURE and DECISIONS as an addition to design 4.3. |
+| MUST 2 | Round 1 #4 was only partly applied | Protect lists and "Do not change" sections now name: `expr.test.ts` in T07BS13, T07BS14 and T07BS16; `gen.ts`, `generated.test.ts` and `to-expr-sql.test.ts` in T07BS14 and T07BS16; `corpus-browser`, `bundle`, `speed` and `messages` tests in T07BS16; the records `env`, `values`, `plans` and `load` tests in T07BS13, T07BS14 and T07BS16; and the imports, keys, sources, expr, corpus, corpus-run and functions-complete tests in T07BS15. To guarantee these files exist, T07BS14 now depends on T07BS13 and T07BS16 on T07BS15. |
+| SHOULD 3 | A missing protected path disables the whole protect list | T07BS02 has a new plan check (and a done-when item) that each of its eleven corpus files exists and holds a non-empty array. A script checked every protect path in the plan: each exists now or is created by a step the protecting step depends on, directly or through its dependencies. |
+| SHOULD 4 | Interpreter depends on toExpr | T07BS08 `depends_on` is now T07BS06 and T07BS07. |
+| SHOULD 5 | The protected files bind the reviewer too | The sentence is added to "Do not change" of T07BS04 to T07BS16. |
+| SHOULD 6 | `callsOf` without whitespace; call forms of AND, OR, NOT | T07BS02's `callsOf` uses `(?<![A-Z0-9_])NAME\(`, so the operators `AND`, `OR` and `NOT` are allowed in the function-free examples. T07BS03 requires two examples each of `AND(...)`, `OR(...)` and `NOT(...)`. |
+| SHOULD 7 | Money rounding through relations and rollups | New settled rule in T07BS02, implemented in T07BS06: money fields reached through a `via` path and `SUM`, `MIN`, `MAX` money rollups count as money fields; an `AVG` money rollup needs `ROUND`. T07BS03 adds one accepted and one refused example for each of the three; T07BS18 records the rule. |
+| SHOULD 8 | `where` root is nested, not spread | T07BS12 filter is `and(in(...), Need.where.root)` with the root nested; a new load.test case uses a `WHERE` of 100 conjuncts. |
 
 Not applied: none.
 
