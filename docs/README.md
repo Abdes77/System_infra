@@ -2,10 +2,12 @@
 
 Each subject has one home. If two documents disagree, the one higher in this order wins, and the other one is wrong and should be fixed:
 
-1. `docs/REQUIREMENTS.md`: what the owner wants. The `OWNER:` lines of `docs/DECISIONS.md` hold the owner's decisions on the launch checklist.
+1. `docs/REQUIREMENTS.md` and the `OWNER:` lines at the end of `docs/DECISIONS.md`: what the owner wants and has decided.
 2. `docs/OPEN_QUESTIONS.md`: what the owner has not decided yet, with the default that applies until then.
-3. What is built: `docs/SPEC.md` (the input the MVP was built from), `docs/ARCHITECTURE.md` and `docs/contracts/` (how it works). These describe the code as it is.
+3. What is built: the code itself, then the documents that describe it: `docs/ARCHITECTURE.md` and `docs/contracts/` (how it works), `docs/BUILD_REPORT.md` (what was measured), `docs/RUNBOOK.md` (how it is operated), and the rows of the plan marked "Built". `docs/SPEC.md` is the input the MVP was built from: where the build departs from it, `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` say so, and where the owner's requirements changed since, `docs/REQUIREMENTS.md` wins.
 4. What comes next: `docs/plan/`. The plan keeps the stack the MVP was built on and changes only what that stack cannot do (`docs/plan/STACK.md`).
+
+The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from levels 1 to 3; if it disagrees with them, it is the one to fix.
 
 ## For the owner
 

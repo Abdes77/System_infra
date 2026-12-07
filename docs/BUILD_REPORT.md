@@ -146,7 +146,7 @@ with `pg_ctlcluster 16 main start`).
 | R15 | Draft, preview, publish, roll back | `pnpm test packages/config/test/contract/lifecycle.test.ts packages/builder/test/versions`; `pnpm test:e2e e2e/builder-flow.spec.ts` | pass |
 | R16 | Staff template versions, tenants pin one | `pnpm test packages/server-admin/test/contract/templates.test.ts packages/server-admin/test/templates`; `pnpm test:e2e e2e/admin/templates.spec.ts` | pass |
 | R17 | Upgrade with a change list, tenant changes survive, rollback | `pnpm test packages/config/test/contract/upgrade.test.ts packages/server-admin/test/contract/apply-upgrade.test.ts packages/server-admin/test/upgrades`; `pnpm test:e2e e2e/admin/upgrades.spec.ts` | pass |
-| R18 | Plans, features, limits as data, staff overrides | `pnpm check:feature-keys`; `pnpm test packages/server-admin/test/overrides`; `pnpm test:e2e e2e/admin/overrides.spec.ts` | pass |
+| R18 | Plans, features, limits as data, staff overrides | `node tools/checks/feature-keys.mjs` (part of `pnpm check`); `pnpm test packages/server-admin/test/overrides`; `pnpm test:e2e e2e/admin/overrides.spec.ts` | pass |
 | R19 | Non-payment alert, grace period, lock, restore | `pnpm test packages/server/test/billing/nonpayment.test.ts packages/server/test/billing/webhooks.test.ts`; `pnpm test:e2e e2e/nonpayment.spec.ts` | pass |
 | R20 | Staff admin app at `admin.<domain>` | `pnpm test packages/server-admin/test`; `pnpm test:e2e e2e/admin` | pass |
 | R21 | Staff second factor, own secret, 12 h, client sessions refused, two staff roles | `pnpm test packages/server-admin/test/auth packages/server-admin/test/boundary`; `pnpm test:e2e e2e/admin/signin.spec.ts` | pass |
@@ -170,7 +170,7 @@ with `pg_ctlcluster 16 main start`).
 | R39 | Schema versions, migrations on read, fixtures of every format | `pnpm kpi:k7`; `pnpm test packages/config/test/contract/format.test.ts packages/config/test/loader` | pass |
 | R40 | Block contract, placeholder, new block type without runtime change | `pnpm test packages/blocks/test/contract packages/runtime/test/add-block.test.tsx packages/runtime/test/render/actions.test.tsx` | pass |
 | R41 | Blocks read only through hooks, memory-only cache cleared | `pnpm test packages/blocks/test/contract/hooks.test.tsx packages/runtime/test/data/clear.test.tsx packages/runtime/test/data/storage.test.tsx`; `pnpm lint` | pass |
-| R42 | Every block type and procedure names a feature key, new keys off | `pnpm check:feature-keys` | pass |
+| R42 | Every block type and procedure names a feature key, new keys off | `node tools/checks/feature-keys.mjs` (part of `pnpm check`) | pass |
 | R43 | Money in minor units with currency, UTC times, plain dates | `pnpm test packages/records/test/contract/field-types.test.ts` | pass |
 | R44 | Adapters (`sendEmail`, `enqueueJob`, `storeFile`), outbox in batches | `pnpm test packages/server/test/adapters packages/db/test/outbox packages/server/test/background`; live: `pnpm test:live email` | pass; live email check skipped |
 | R45 | API contract exports, refresh required, service worker rules | `pnpm check:contract`; `pnpm test packages/api-contract/test packages/server/test/request-path/request-path.test.ts`; `pnpm test:pwa` | pass |
@@ -302,7 +302,8 @@ Each is on the launch checklist in `docs/HUMAN_TODO.md` with its command.
 ## Other gaps the owner should know
 
 - The `staff` entitlement of tenant number one (SPEC section 5) does not exist as a feature key
-  in this build (the keys are `core`, `builder` and `admin.core`). Checklist item 1.5.
+  in this build (the keys are `core`, `builder`, the staff key `admin.core` and the six tenant
+  extras). Checklist item 1.5.
 - There is no packaged command to create the first staff owner on the hosted database; `pnpm
   seed` is for local data only. Checklist item 7.1 gives the one-off Claude Code runs.
 - Deleting a tenant does not cancel its Stripe subscription (S075). Checklist item 12.8.

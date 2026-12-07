@@ -13,7 +13,7 @@ Terms used below: a **tenant** is a client company using the platform. A **templ
 ## 1. Business
 
 - The owner sells an ERP to client companies (tenants) through the owner's own platform.
-- The owner's company runs its own operations on the same platform. Its version is the client ERP plus staff-only modules and wider permissions. It is modelled as tenant number one, an ordinary tenant with a `staff` entitlement, using the client app.
+- The owner's company runs its own operations on the same platform. Its version is the client ERP plus staff-only modules and wider permissions. It is modelled as tenant number one, an ordinary tenant with a `staff` entitlement: its ERP is the client app, configured like any tenant's. Its staff-only modules never ship in the client app (section 2); they come in a separate staff-side app with the staff-only workspace (`docs/plan/ROADMAP.md`, F18).
 - Markets for the first two to three years: the European Union and North America.
 - Scale: hundreds of tenants in year 1, thousands by year 3. A typical tenant has 5 to 200 users; the largest have a few thousand. The biggest tables reach hundreds of millions of rows across the platform.
 - The platform serves any industry and any company structure.

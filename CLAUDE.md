@@ -31,6 +31,7 @@ Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it 
 - Keep staff-only code in the four staff packages only: blocks-staff, api-contract-admin, server-admin and apps/admin.
 - No CRM-specific code outside `templates/crm`.
 - Fix the code, never weaken a test or a check to get a pass.
+- A change to tenant isolation, sign-in or permissions ships only after an independent Claude review that did not see the work (docs/REQUIREMENTS.md section 12).
 - Change a frozen contract test (`test/contract`, listed in `tools/contract-pending.json`) only with the owner's consent.
 
 ## Text and layout

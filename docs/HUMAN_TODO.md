@@ -1,10 +1,10 @@
 # Launch checklist
 
 One ordered list for the owner. Work through it from top to bottom: each item says what to do,
-where, and how to see that it worked. Items marked "Claude Code" are run by Claude Code in a copy of
-this repository (the owner decided that no human developer is involved); everything else is done in a
-web browser. Nothing has been
-deployed or bought by the build. `docs/BUILD_REPORT.md` says what was built and measured;
+where, and how to see that it worked. Items marked "Claude Code", and every command shown below,
+are run by Claude Code in a copy of this repository (the owner decided that no human developer is
+involved, `docs/REQUIREMENTS.md` section 1). The rest is the owner's own work: answers, accounts,
+payments and settings in a web browser. Nothing has been deployed or bought by the build. `docs/BUILD_REPORT.md` says what was built and measured;
 `docs/RUNBOOK.md` covers day-to-day operations after launch.
 
 Words used below: `<domain>` is your own domain name (for example `example.com`). The "client
@@ -13,12 +13,38 @@ for your staff app at `admin.<domain>`.
 
 Each entry an earlier build step added is kept here, marked "(from S0xx)".
 
+## 0. Answer the open questions that block launch
+
+Every question in `docs/OPEN_QUESTIONS.md` has a default that applies until the owner answers.
+These are the ones whose answer is expensive to change later, so answer them (or keep the
+default) first; later items depend on them. Claude Code records each answer in
+`docs/REQUIREMENTS.md` and removes the question.
+
+0.1 **D6 and D5: the domain names.** Whether tenant addresses live on a separate domain name
+   (D6, recommended), and which names to buy (D5). Item 4.1 buys them. If D6 is yes, Claude Code
+   moves tenant addresses to the second name before item 4.2.
+0.2 **C1: the launch price.** By default one paid plan, priced per seat; item 5.3 creates that
+   price in Stripe.
+0.3 **C7, D3 and D9.** How far white-labelling goes; how quickly colleagues' changes appear
+   (about 30 seconds at launch); and whether the departures from the requirements listed in
+   `docs/plan/RISKS.md` are accepted, including the North American region being built when the
+   first customer needs it.
+0.4 **B1, B4 and B5, before the first paying customer.** What is processed outside the EU, how
+   long a closed account's data is kept, and whether staff access to a tenant's data needs that
+   tenant's approval. The privacy notice and the data-processing agreement (items 12.4 and 12.5)
+   state these answers.
+   - Confirm: none of these questions is left in `docs/OPEN_QUESTIONS.md` without an answer or
+     an accepted default.
+
 ## 1. Work from the owner's decisions (first: the R30 fix)
 
-The owner answered the decisions of this section on 7 December 2026; the answers are the
-`OWNER:` lines at the end of `docs/DECISIONS.md`. What follows is the work they cause, done by
-Claude Code before launch, in this order. Items 1.1, 1.2 and 1.5 change frozen contract files;
-the owner's written yes for them is those `OWNER:` lines.
+The owner answered the decisions behind items 1.1 to 1.7 on 7 December 2026; the answers are the
+`OWNER:` lines at the end of `docs/DECISIONS.md`. Items 1.8 to 1.10 follow from
+`docs/REQUIREMENTS.md`. What follows is the work, done by Claude Code before launch, in this
+order. Items 1.1, 1.2 and 1.5 change frozen contract files; the owner's written yes for them is
+those `OWNER:` lines. Items 1.8 and 1.10 may also change a frozen contract file
+(`docs/contracts/tenancy.md` §3 pins the platform tables); they need the owner's written yes
+before that part is done.
 
 1.1 **R30: close the sign-in library's direct table access (F-01, high).** Replace the client
    role's table grants on schema `auth` with narrow `platform_api` functions for exactly what the
@@ -43,11 +69,12 @@ the owner's written yes for them is those `OWNER:` lines.
    - Confirm: `pnpm test:a11y` passes.
 1.5 **The `staff` entitlement of tenant number one.** Add the feature key `staff` (off by
    default); it is switched on for tenant number one only in item 8.2.
-   - Confirm: `pnpm check:feature-keys` passes.
-1.6 **The seven extras belong to the paid plan.** Add `editor.visual`, `admin.core`,
-   `records.csv`, `ai.chat`, `domains.custom`, `records.pdf` and `records.search` to the
-   features of plan `standard` in the platform seed (`pnpm seed:platform`, item 6.2). `ai.chat`
-   and `domains.custom` only work once their variables are set (item 5.5).
+   - Confirm: `pnpm check` passes (it runs the feature-key check).
+1.6 **The six tenant extras belong to the paid plan.** Add `editor.visual`, `records.csv`,
+   `ai.chat`, `domains.custom`, `records.pdf` and `records.search` to the features of plan
+   `standard` in the platform seed (`tools/seed/platform.mjs`, run by `pnpm seed:platform` in
+   item 6.2). `admin.core` is not one of them: it is the staff API's key, and no tenant ever has
+   it. `ai.chat` and `domains.custom` only work once their variables are set (item 5.5).
    - Confirm: a new tenant created in item 8.1 shows CSV import, PDF and search without any
      override.
 1.7 **Nothing to do for F-06 and F-13** (the one-time support link): accepted as they are.
@@ -67,19 +94,22 @@ the owner's written yes for them is those `OWNER:` lines.
    behaviour. The settings in Stripe itself are item 12.2.
    - Confirm: a test Checkout shows the expected VAT line (item 12.2).
 1.10 **Custom-domain safety** (`docs/plan/decisions/015-hostnames-custom-domains-tls.md`).
-   Custom domains are in the paid plan, but three safety rules of the design are not built, and
-   tenants are shown Vercel's CNAME target rather than a name the platform owns. Add: a
-   platform-owned CNAME target (changing it later would mean every tenant edits its DNS again);
+   Custom domains are in the paid plan, but three safety rules of the design are not built. Add:
    a pending request holds a name against every other tenant, at most 10 custom domains per
    tenant; an hourly check of every connected domain; deactivation, with every session on that
-   name ended, after about 48 hours of failure.
+   name ended, after about 48 hours of failure. Also set `HOSTING_CNAME_TARGET` (item 5.5) to a
+   name under your main domain that points to Vercel, so tenants never see Vercel's own name
+   (changing it later would mean every tenant edits its DNS again).
    - Confirm: `pnpm test:live hosting` (item 9.7) passes, and the new tests for the three rules pass.
 
 ## 2. Accounts
 
-Create each account with your company email and turn on two-factor sign-in for each.
+Create each account with your company email and turn on two-factor sign-in for each. Keep every
+password, recovery code and secret (item 5) in a password manager, and keep a printed copy of the
+recovery codes in a safe place: if you lose your phone, that copy is how you get back in.
 
-2.1 **Hosting: Vercel** (vercel.com). Connect it to the GitHub repository of this project.
+2.1 **Hosting: Vercel** (vercel.com), on the Pro plan: the every-minute scheduled job (item 5.4)
+   needs it. Connect it to the GitHub repository of this project.
    - Confirm: the repository shows under "Import Git Repository".
 2.2 **Database: Neon** (neon.tech, or another PostgreSQL 16 host) with a project in Frankfurt,
    region `aws-eu-central-1`, and **PostgreSQL version 16** chosen when the project is created
@@ -91,7 +121,8 @@ Create each account with your company email and turn on two-factor sign-in for e
 2.3 **Payment: Stripe** (stripe.com). Fill in the business details; stay in test mode until
    item 12.1.
    - Confirm: the Dashboard opens with the "Test mode" switch on.
-2.4 **Email: Resend** (resend.com). Add your domain under Domains (it shows DNS records to add in
+2.4 **Email: Resend** (resend.com). Add the domain you send from under Domains (the main domain,
+   or the separate email domain if you bought one in item 4.1; it shows DNS records to add in
    item 4) and create an API key under API Keys.
    - Confirm: the domain shows "Verified" after item 4.
 2.5 **Error reporting: Sentry** (sentry.io), one project of type "Node.js" (or "Browser JavaScript")
@@ -117,15 +148,19 @@ Create each account with your company email and turn on two-factor sign-in for e
 
 ## 4. Domain, wildcard subdomain and nameservers
 
-4.1 Buy or pick `<domain>` at a registrar. If you want Vercel to manage DNS, set the domain's
-   nameservers at the registrar to the ones Vercel shows (Domains, the domain, "Nameservers");
-   otherwise keep your DNS provider.
+4.1 Buy the names chosen in item 0.1 at a registrar: the main `<domain>`, and the other names
+   of D5 (fallback email, file downloads, and the tenant domain if D6 is yes). Only the main
+   name, and the tenant domain if D6 is yes, are set up below; the others wait until the work
+   that uses them. If you want Vercel to manage DNS, set the main domain's nameservers at the
+   registrar to the ones Vercel shows (Domains, the domain, "Nameservers"); otherwise keep your
+   DNS provider.
    - Confirm: `dig NS <domain>` (or any online "NS lookup") shows the nameservers you chose.
 4.2 (from S085) Add the addresses to the projects (Project, Settings, Domains):
    `app.<domain>` and the wildcard `*.<domain>` to the client project, `admin.<domain>` to the
    admin project. Every workspace lives at `<name>.<domain>`, so the wildcard is required.
 4.3 At your DNS provider add the records the host shows: an `A` or `CNAME` for `app` and `admin`,
-   and the wildcard `CNAME` for `*`. Add Resend's records from item 2.4 as well.
+   and the wildcard `CNAME` for `*`. Add Resend's records from item 2.4 as well, and a `CNAME`
+   from the name chosen for `HOSTING_CNAME_TARGET` (items 1.10 and 5.5) to `cname.vercel-dns.com`.
    - Confirm: each domain shows "Valid Configuration" in Vercel, and Resend shows "Verified".
 
 ## 5. Environment variables per hosting project
@@ -173,7 +208,7 @@ explains each one in one line. Make each secret fresh, for example with
 5.4 (from S085) **Cron secret.** Vercel sends `Authorization: Bearer <CRON_SECRET>` on its own
    when the project variable `CRON_SECRET` is set; the route accepts that form (and
    `x-cron-secret`) and Vercel's `GET`. Only the client project has the every-minute cron; a
-   once-per-minute schedule needs a Vercel plan that allows it.
+   once-per-minute schedule needs the Pro plan (item 2.1).
    - Confirm (after item 6): Settings, Cron Jobs of the client project lists `/api/internal/cron`
      and its last run succeeded.
 
@@ -183,7 +218,8 @@ explains each one in one line. Make each secret fresh, for example with
      tool calling; there is no default in code).
    - `HOSTING_API_TOKEN`, `HOSTING_PROJECT_ID` (and `HOSTING_TEAM_ID` for a team project) in the
      client project, for the `domains.custom` feature: a Vercel API token with access to that
-     project.
+     project. Also `HOSTING_CNAME_TARGET`, the name under your main domain that tenants point
+     their DNS at (item 1.10).
    - Confirm: the live checks of items 9.6 and 9.7 pass.
 
 ## 6. First migration, seed and first deployment
@@ -275,16 +311,16 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `ANTHROPIC_API_KEY` and `AI_MODEL` (the id of a model your account may use that supports tool
    calling; there is no default in code), then run `pnpm test:live ai`. The check creates a
    workspace with three deals, asks the chat how many deals exist and expects the number three.
-   For the hosted client project set both variables too; switch the feature on for a tenant with
-   an override of `ai.chat` (acme has it in the seed). Skipped in the build because no key exists.
+   For the hosted client project set both variables too; every tenant on the paid plan then has
+   AI chat (item 1.6). Skipped in the build because no key exists.
    - Confirm: the command passes.
 9.7 (from S097) **Live custom-domain check.** Needs the hosting account of the client project
    (Vercel) and a domain you control. Create an API token with access to that project and set
    `HOSTING_API_TOKEN`, `HOSTING_PROJECT_ID` (and `HOSTING_TEAM_ID` when the project belongs to a
    team) in the client project's environment, and locally. Then set `HOSTING_LIVE_DOMAIN` to a
    name under your domain (it is added to the project and removed again) and run
-   `pnpm test:live hosting`. By hand: switch `domains.custom` on for a tenant (acme has it in the
-   seed), open `/settings/domain`, add a real name, create the CNAME (or TXT) record the screen
+   `pnpm test:live hosting`. By hand: in tenant number one (the paid plan includes custom
+   domains, item 1.6), open `/settings/domain`, add a real name, create the CNAME (or TXT) record the screen
    shows at your DNS provider, press Verify, and open the name in a browser: it must show that
    workspace. The adapter's calls follow the provider's documented endpoints but were never run
    against it; if an answer differs, fix `packages/server/src/adapters/hosting.ts`. Skipped in the
@@ -352,3 +388,10 @@ Each needs an account from item 2. The commands run from a computer with the rep
    Neon project and time it against the 4-hour target (`docs/REQUIREMENTS.md` section 8). Check
    that the Neon plan keeps enough history to restore to any minute (the 5-minute target).
    - Confirm: the restored copy opens and the time taken is written into `docs/KPI_LOG.md`.
+12.10 **Incident response plan**, drafted by Claude: who does what when something goes wrong
+   (an outage, a leaked secret, one tenant seeing another's data), how customers are told, and
+   how a personal-data breach is reported to the Swedish data protection authority (IMY) within
+   72 hours, as GDPR requires. `docs/RUNBOOK.md` holds the technical steps it points to.
+   - Confirm: the plan is in the repository and names who is contacted, and how.
+12.11 **Insurance (your choice).** Ask an insurer about cyber and professional liability cover
+   for a software company selling to businesses; large customers often ask for it in contracts.

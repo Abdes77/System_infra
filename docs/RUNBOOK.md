@@ -60,6 +60,13 @@ belong to other customers keep their accounts. Nothing is cancelled at Stripe: t
 and the audit entry give the Stripe customer and subscription ids; cancel them by hand in the
 Stripe dashboard. Practise on your computer with `pnpm rehearse:restore`.
 
+When to delete: a customer who closed their account is deleted 30 days after closing (the
+default of `docs/OPEN_QUESTIONS.md` B4, kept until the owner answers it). Nothing deletes
+accounts by itself yet (planned in roadmap group S5), so once a week open the closed tenants
+in Tenants (each tenant's overview shows the date it was closed), and export and delete each one
+closed more than 30 days ago. Never delete a tenant only because it has not paid: non-payment restricts and then shuts
+access but keeps the data (`docs/REQUIREMENTS.md` section 9).
+
 ## Run migrations and online steps
 
 Migrations change the database structure. They need the direct, non-pooled database URL: a
