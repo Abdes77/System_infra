@@ -90,6 +90,10 @@ tracks and merges each finished track into `main`.
 9. **Track T00 is merged first.** It holds the baseline of the frozen-contract guard and the
    checks every other track is measured with. Tracks may run beside it, but none is merged
    before it.
+10. **Checks grow.** A track merged earlier may have added a rule to a shared check (after
+    T02A, for example, every entry of `outboxHandlers` needs its isolation case
+    `tenant job on.<key>`). After merging `main`, a check that fails for this reason is
+    satisfied by adding what it asks for; it is never weakened.
 
 ## A track session, step by step
 

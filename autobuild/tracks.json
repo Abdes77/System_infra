@@ -61,8 +61,8 @@
    "name": "Job worker",
    "groups": "S2",
    "needs": [],
-   "steps_estimate": 6,
-   "state": "waiting",
+   "steps_estimate": 16,
+   "state": "prepared",
    "branch": "claude/final-build-t02a",
    "session": null,
    "pr": null
@@ -76,8 +76,8 @@
     "T02A",
     "T01B"
    ],
-   "steps_estimate": 5,
-   "state": "waiting",
+   "steps_estimate": 16,
+   "state": "prepared",
    "branch": "claude/final-build-t02b",
    "session": null,
    "pr": null

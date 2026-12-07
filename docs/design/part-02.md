@@ -15,12 +15,14 @@ the code of one job. A **pointer** is a small row that says "there is work for t
 T02A: every event a change writes reaches the handlers that asked for it, once, also after a
 crash; work can be queued, delayed, retried, scheduled and watched; staff see failed jobs and can
 retry them; a transaction that runs too long is ended. T02B: records live in a table split into
-32 parts, existing data is moved tenant by tenant while people work, and three guards keep large
-lists fast (a stop on slow filters, capped counts, an index that is filled in the background).
+32 parts, existing data is moved tenant by tenant while people work, and the guards of decision
+008 keep large lists fast (a stop on slow queries, a refusal that names the field to index,
+capped counts), with the index of part 1 used for ranges and text and filled by a queued job.
 
 Out: the container host itself (no account; section 8); automations, PDFs and webhooks that will
 use the queue (later parts); moving the sign-in code email (2.8); a held publish (2.16); slot
-columns (2.14); moving one very large type to its own table (S10); dropping the old tables.
+columns (2.14); the index for totals (S9); moving one very large type to its own table (S10);
+dropping the old tables.
 
 ## 2. Design decisions
 
@@ -34,8 +36,8 @@ what the record assumed in three ways, and the design adapts:
   The dispatcher (the part of the worker that feeds the queue) therefore never reads a tenant
   table. It reads **pointers** from a table outside schema `tenant` (2.2).
 - The platform runs on functions that live 30 seconds, and no container host exists. pg-boss's
-  own `work()` loop and its cron keeper assume a process that stays up. The worker uses them; the
-  stand-in (2.7) uses `fetch`, `complete` and `fail` and our own schedule table.
+  own `work()` loop and its cron keeper assume a process that stays up. The worker uses `work()`;
+  the stand-in (2.7) uses `fetch`, `complete` and `fail`; schedules use our own table (2.9).
 - Only `packages/db` may use a database driver (`tools/checks/db-access.mjs`). pg-boss is
   constructed only in `packages/db/src/queue.ts` (entry `@erp/db/queue`); `pg-boss` and `pg` are
   added to that check's driver names.
@@ -100,12 +102,17 @@ heartbeat for 30 seconds. Both modes call the same `runJob`. The admin API gets 
 route for queue `staff`. Rejected: no stand-in (nothing would run in production until the owner
 opens an account); pg-boss `schedule()` (its lease assumes a process that stays up).
 
-**2.8 First real work.** The invitation email becomes job `auth.invitation.email` on topic
-`invitation.create`. The sign-in code email stays in the request: the code is stored hashed
-(`tenancy.md` §1.3) and would sit in clear in an outbox row, and a sign-in on `app.<domain>` has
-no tenant to queue for. The usage sweep and the domain re-check stay in the cron sweep as they
-are (`packages/server/src/cron.ts`; T01 may add lines there). `outboxJob()` leaves that list;
-`processOutbox` stays as a function, used by its tests only.
+**2.8 Handlers that exist, and first real work.** Other parts add entries to the map
+`outboxHandlers` in `packages/server/src/cron.ts` (`Record<string, OutboxHandler>`; parts 1, 3
+and 5 do). The map stays, with its shape. Every entry becomes a job named `on.<key>` on queue
+`interactive`, called with `{ id, tenantId, topic, payload, attempts }` as `tenancy.md` §5.4
+says. So a handler written before or after this track runs on the queue without a change.
+`outboxJob()` leaves the `jobs` list of that file, so nothing is delivered twice; `processOutbox`
+stays as a function, used by its tests only. The other entries of the list (usage sweep, domain
+re-check, what part 1 adds) stay in the every-minute sweep as they are. This track's own first
+job is the invitation email, `auth.invitation.email` on topic `invitation.create`. The sign-in
+code email stays in the request: the code is stored hashed (`tenancy.md` §1.3) and would sit in
+clear in an outbox row, and a sign-in on `app.<domain>` has no tenant to queue for.
 
 **2.9 Schedules.** Our own table `jobs.schedules`, claimed with one `update … returning`. A
 schedule names a job and an interval of at least 60 seconds, and runs once per active tenant
@@ -140,49 +147,66 @@ they would break three frozen tests (each would need a row factory, and `erp_cli
 grants on 64 more tables). Choice: the parts live in a new schema, **`tenant_part`**, on which
 the app roles hold nothing. Reads and writes go through the parent, whose policy and grants
 apply. Each part is still protected with `tenant_fn.protect`, and a new catalog test covers the
-schema. The index table of T01 is split the same way (`tenant.record_index_v2`).
+schema. The index table of part 1 (`tenant.record_index`, track T01B) is split the same way
+(`tenant.record_index_v2`). `tenant.record_index_fields` (one row per field) is not moved.
 
 **2.14 Columns and indexes of `records_v2`.** The columns of `tenant.records`, plus `data_long
 jsonb` for long text (decision 007). Indexes, all `where deleted_at is null`: by type and id, by
 type, owner and id, by type, creation time and id, and every further index `tenant.records` has
-when the track starts (T01 may have added some). Not built: an index by status (no such column
-exists), an index by `updated_at` (every save would have to move an index entry), slot columns
-(decision 007 leaves them to this group "only if measured too slow": T01's index table is the
-chosen way, and K3 decides).
+when the track starts. Not built: an index by status (no such column exists), an index by
+`updated_at` (every save would have to move an index entry), slot columns (decision 007 leaves
+them to this group "only if measured too slow": the index table is the chosen way, and K3
+decides).
 
 **2.15 The switch.** Each tenant has a storage state for its records: `legacy` (old table),
 `copying` (old table, changes noted), `split` (new table). Every tenant transaction learns the
-state in the statement that already sets its time limit, and the record store picks the table
-through one seam (`tableOf`, `packages/records/src/store/get.ts`). A write transaction first
-takes a shared lock on the tenant (an advisory lock: a named lock that PostgreSQL holds until the
-transaction ends). The online step copies a tenant's rows, copies again what changed meanwhile
-(a trigger on the old tables notes the changed ids), then takes the same lock exclusively for a
-few milliseconds, copies the last changes and sets `split`. Writers of that tenant wait for
-those milliseconds; no request fails. Rejected: renaming tables (forbidden); writing to both
-tables for a while (twice the writes, and a lost update when two writers race at the flip); a
-state kept in the platform database (cached per process, so two processes could disagree).
+state in the statement that already sets its time limit. The record store names its tables
+through one seam, `tableOf(type)` and `rowColumns(type)` in `packages/records/src/store/get.ts`.
+The seam keeps its signature, because parts 1 and 3 call it while this track is built: it reads
+the state of the running tenant transaction (kept by `@erp/db` in an `AsyncLocalStorage`, Node's
+way to carry a value along one chain of calls). A write transaction first takes a shared lock on
+the tenant (an advisory lock: a named lock that PostgreSQL holds until the transaction ends).
+The online step copies a tenant's rows, copies again what changed meanwhile (a trigger on the
+old tables notes the changed ids), then takes the same lock exclusively for a few milliseconds,
+copies the last changes and sets `split`. Writers of that tenant wait for those milliseconds; no
+request fails. Rejected: renaming tables (forbidden); writing to both tables for a while (twice
+the writes, and a lost update when two writers race at the flip); a state kept in the platform
+database (cached per process, so two processes could disagree); a new parameter on `tableOf`
+(every call site of three tracks would change at the merge).
 
 **2.16 "Publishing waits for a job".** Decision 009 says a release that needs a data job goes
-live only after the job finished. For a newly indexed field the design meets this where it
-matters: the publish itself stays immediate (`configuration.md` §7.14 is unchanged), saves keep
-the index from the publish on, and **reads use the index only when the fill job has finished**
-(state `filling`, then `ready`). `indexed` never changes the rows of a result (`records.md`
-§2.4), so nothing can go wrong in between. Rejected: holding the whole publish until the fill
-ends (the administrator would wait minutes for no gain, and every caller of publish would need a
-"pending" state). F4 (a field type change) does need a held publish; it builds that itself on
-T02A's jobs (section 11).
+live only after the job finished. Part 1 already built the half that matters for an indexed
+field: a state row per field, and the index is used only when its row is `ready`
+(`docs/design/part-01.md`, 2.3 fork 3). The publish itself stays immediate (`configuration.md`
+§7.14 is unchanged), and `indexed` never changes the rows of a result (`records.md` §2.4), so
+nothing can go wrong in between. This track moves the fill from the every-minute route, where it
+gets 20 seconds a minute, onto queue `bulk`, started by the event `config.published`. Rejected:
+holding the whole publish until the fill ends (the administrator would wait minutes for no gain,
+and every caller of publish would need a "pending" state). F4 (a field type change) does need a
+held publish; it builds that itself on T02A's jobs (section 11).
 
-**2.17 The guard.** Decision 008 fixes the numbers. From 25,000 live records of one type, a list
-or total that filters or sorts on a field without a ready index is stopped after 2 seconds and
-carries a note that names the field. From 50,000 it is refused at once, naming the field, when
-an administrator could index that field. A field nobody can index (long text, `updated_at`,
-`created_by`, `updated_by`) is never refused, only stopped after 2 seconds. Counts come from a
-table refreshed every 10 minutes by a scheduled job.
+**2.17 The guard.** Decision 008 fixes the numbers. Part 1's `planList` answers `lookup`, `walk`
+or `scan`. A `scan` reads every record of the type. The guard acts on a `list` whose plan is
+`scan` and that filters or sorts on any field other than `id`, `owner_id` and `created_at`, and
+on every `totals` with a filter or a grouping. From 25,000 live records of the type the query is
+stopped after 2 seconds, and a list carries a note that names the fields whose index would help.
+From 50,000 a list is refused at once, naming one such field, when there is one. A query no
+index can help (a filter on long text, a sort by `updated_at`, a total) is never refused, only
+stopped after 2 seconds. Counts come from a table refreshed every 10 minutes by a scheduled job.
 
-**2.18 Capped counts.** A `count` without grouping stops at 10,000 and then says so (`capped`).
+**2.18 More queries the index can serve.** Part 1 left two things to this group. (a) Ranges: the
+lookup plan also takes the ordering comparisons on a ready number, date or date-time field, when
+the range holds at most 20,000 entries. (b) Text: fields of type text, email, phone and URL can
+be flagged; their entry is the first 200 characters in `v_text`, used for `eq` and `in` only.
+Entries only supply candidate ids and the full filter runs on the rows, as in part 1, so a
+shortened value cannot change a result. Text is never used for sorting: the store sorts text by
+an ICU collation and the index by bytes. Without (a) and (b) the refusal of 2.17 would name
+fields nobody can index.
+
+**2.19 Capped counts.** A `count` without grouping stops at 10,000 and then says so (`capped`).
 Grouped counts, sums and averages stay exact: a capped sum would be a wrong number.
 
-**2.19 Long text.** In the split layout a save writes long-text values into `data_long` and
+**2.20 Long text.** In the split layout a save writes long-text values into `data_long` and
 removes them from `data`. A read takes `coalesce(data_long -> id, data -> id)`. So the copy does
 not need the configuration, and an existing value moves the next time its record is saved.
 Rejected: moving all values during the copy (the step would have to read every tenant's
@@ -229,12 +253,12 @@ configuration; nothing is wrong while a value still sits in `data`).
 `erp_dispatch_local`): login, not superuser, no `BYPASSRLS`, member of no role, owns nothing.
 `packages/db/test/client-role.extras.json` gains `"USAGE on schema jobs"`, `"INSERT on
 jobs.due"` and `"SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done"`;
-`packages/db/test/tenant-rows.ts` gains a row factory for `jobs_done`. No online step: existing
-outbox rows are all processed or without a subscriber, and `pnpm jobs:rebuild` covers the rest.
-Nothing of a tenant changes. `tenant_fn.purge_tenant` is not changed: it already clears
-`tenant.jobs_done`; a job of a tenant that is gone is dropped by the runner, and rows of
-`jobs.due` and `jobs.failures` hold identifiers only (failures older than 90 days are deleted by
-the worker's housekeeping).
+`packages/db/test/tenant-rows.ts` gains a row factory for `jobs_done`. No online step: an outbox
+row that is still unprocessed when the track is deployed is picked up by `pnpm jobs:rebuild`,
+which the release notes of the track name. Nothing of a tenant changes. `tenant_fn.purge_tenant`
+is not changed: it already clears `tenant.jobs_done`; a job of a tenant that is gone is dropped
+by the runner, and rows of `jobs.due` and `jobs.failures` hold identifiers only (failures older
+than 90 days are deleted by the worker's housekeeping).
 
 ### T02B: migrations `packages/db/migrations/tenant/`
 
@@ -253,17 +277,12 @@ the worker's housekeeping).
     delete` revoked from the app roles.
   - function `tenant_fn.records_legacy_guard()` and statement-level `after` triggers
     `records_legacy_guard_ins`, `_upd`, `_del` on `tenant.records` (transition tables), and the
-    same three on `tenant.record_index`. The function reads the state of the transaction's tenant.
-    `legacy`: nothing. `copying`: inserts the changed record ids into `records_copy_dirty`.
-    `split`: raises `records of this tenant moved to the split table` unless `current_user` is
-    `erp_migrator`. The triggers make an old build safe while a tenant is `copying` and make a
-    forgotten code path loud instead of silently stale.
-- **`0251_record_index_fields.sql`**: `tenant.record_index_fields (tenant_id uuid not null,
-  type_id uuid not null, field_id text not null, state text not null check (state in ('filling',
-  'ready')), cursor uuid, requested_at timestamptz not null default now(), ready_at timestamptz,
-  primary key (tenant_id, type_id, field_id))`, protected. No row means `ready`. It is created
-  this early because the transaction prologue reads it (section 4).
-- **`0252_records_v2.sql`**: schema `tenant_part` (no grant to any app role);
+    same three on `tenant.record_index` (they note `record_id`). The function reads the state of
+    the transaction's tenant. `legacy`: nothing. `copying`: inserts the changed record ids into
+    `records_copy_dirty`. `split`: raises `records of this tenant moved to the split table`
+    unless `current_user` is `erp_migrator`. The triggers make an old build safe while a tenant
+    is `copying` and make a forgotten code path loud instead of silently stale.
+- **`0251_records_v2.sql`**: schema `tenant_part` (no grant to any app role);
   `tenant.records_v2` with the columns and the two check constraints of `tenant.records` in the
   same order, then `data_long jsonb not null default '{}'` with check `jsonb_typeof(data_long) =
   'object'`; `primary key (tenant_id, id)`; `partition by hash (tenant_id)`; parts
@@ -272,10 +291,12 @@ the worker's housekeeping).
   owner_id, id)`, `records_v2_created_idx (tenant_id, type_id, created_at, id)`, each `where
   deleted_at is null`, plus a twin of every other index of `tenant.records`;
   `tenant_fn.protect` on the parent and on each part.
-- **`0253_record_index_v2.sql`**: `tenant.record_index_v2`, the columns, constraints and indexes
-  of T01's `tenant.record_index` written out again, `partition by hash (tenant_id)`, parts
-  `tenant_part.record_index_v2_p00` to `_p31`, protected like 0252.
-- **`0254_record_counts.sql`**: `tenant.record_counts (tenant_id uuid not null, type_id uuid not
+- **`0252_record_index_v2.sql`**: `tenant.record_index_v2` with the columns, the primary key
+  `(tenant_id, type_id, record_id, field_id)` and the five partial indexes of
+  `tenant.record_index` (migration `0111_launch_record_index.sql`) written out again,
+  `partition by hash (tenant_id)`, parts `tenant_part.record_index_v2_p00` to `_p31`, protected
+  like 0251. Grants as on `record_index`.
+- **`0253_record_counts.sql`**: `tenant.record_counts (tenant_id uuid not null, type_id uuid not
   null, live_count bigint not null, counted_at timestamptz not null, primary key (tenant_id,
   type_id))`, protected.
 
@@ -297,9 +318,9 @@ new option that lists `platform.tenants` instead of `sweep_tenants`. Per tenant:
 2. **Copy.** Batches of 1,000 by `id` (keyset: each batch starts after the last id of the one
    before), one transaction each: `insert into tenant.records_v2 … select … from tenant.records
    … for share`, `on conflict (tenant_id, id) do update … where records_v2.version <
-   excluded.version`; then the index rows of those ids (delete in `record_index_v2`, insert from
-   `record_index`). `data_long` starts empty (2.19). The last id is saved with `ctx.saveState`
-   after each batch, so a stopped step continues there.
+   excluded.version`; then the index rows of those records (delete in `record_index_v2`, insert
+   from `record_index`, by tenant, type and record id). `data_long` starts empty (2.20). The
+   last id is saved with `ctx.saveState` after each batch, so a stopped step continues there.
 3. **Catch up.** While more than 200 ids are noted: take 1,000 rows out of `records_copy_dirty`
    and copy those ids again in the same transaction (an id with no row left is deleted in v2).
 4. **Flip.** One transaction: exclusive tenant lock (`lock_timeout` 500 ms, retried with a
@@ -316,10 +337,11 @@ rows; nothing is deleted. `pnpm db:storage status` prints the default and the te
 writes wait or fail meanwhile; an emergency tool) and sets `legacy`.
 
 **Existing tenants** keep every record, with the same ids, versions and timestamps. Search rows
-(`tenant.search_index`) are keyed by record id and stay valid. Configuration is not touched.
-**Order at a release:** migrate, deploy, let the old build end its requests, then `pnpm
-db:online`. An old build never sees `records_v2`; started too early, the step's triggers refuse
-that build's writes for tenants already `split` instead of losing them.
+(`tenant.search_index`) and the state rows of `record_index_fields` are keyed by ids and stay
+valid. Configuration is not touched. **Order at a release:** migrate, deploy, let the old build
+end its requests, then `pnpm db:online` (part 1 makes a release wait for its migration). An old
+build never sees `records_v2`; started too early, the step's triggers refuse that build's writes
+for tenants already `split` instead of losing them.
 
 ## 4. Server, API and client
 
@@ -332,16 +354,18 @@ outbox row (`run_at` = the row's `available_at`); an event may carry `availableA
 `markEventDone(db, outboxId, job, subscribers)` inserts into `jobs_done` and sets `processed_at`
 when all `subscribers` are recorded; `failEvent(db, outboxId)` sets `attempts = 10`. Both are
 small write transactions beside `commitChange`, like the one `processOutbox` has.
-`packages/db/src/queue.ts`: `openQueue(env)` (pg-boss with `migrate: false, createSchema: false,
-supervise` on in the worker only, its own `pg` pool of at most 4 connections), `ensureQueues`,
+`packages/db/src/queue.ts`: `openQueue(env)` (pg-boss with `migrate: false, createSchema: false`,
+`supervise` on in the worker only, its own `pg` pool of at most 4 connections), `ensureQueues`,
 `claimDue`, `send`, `fetch`, `complete`, `fail`, `claimSchedules`, `beat`, `failures` (list,
-resolve), `stats`.
+resolve), `stats`. There is one queue per tenant database; a worker opens one per configured
+database id.
 
 **`packages/jobs` (`@erp/jobs`; imports `@erp/db` only).** Registry, runner, dispatcher, worker
 loop, drain pass, rebuild; `@erp/jobs/testing` has `runJobsUntilIdle()` for tests. Shapes are in
-section 10. `packages/server/src/jobs/index.ts` (`registerServerJobs()`) and
-`packages/server-admin/src/jobs/index.ts` (`registerStaffJobs()`) hold the definitions.
-`packages/server/src/adapters/jobs.ts` re-exports `enqueueJob` from `@erp/jobs`.
+section 10. `packages/server/src/jobs/index.ts` (`registerServerJobs()`: the jobs defined there
+plus `registerOutboxHandlers(outboxHandlers)`) and `packages/server-admin/src/jobs/index.ts`
+(`registerStaffJobs()`) hold the definitions. `packages/server/src/adapters/jobs.ts` re-exports
+`enqueueJob` from `@erp/jobs`.
 
 **One dispatch pass** (`dispatchOnce`): claim up to 500 due pointers by pushing their `run_at`
 60 seconds ahead (`update … where seq in (select … for update skip locked) returning`); for each,
@@ -361,7 +385,8 @@ runs first.
 
 **Jobs.** `auth.invitation.email` (queue `interactive`, feature `core`, on `invitation.create`):
 reads the invitation by the id in the payload, builds the link from the tenant's primary host
-(not from a request), sends through `sendEmail` with `ctx.idempotencyKey`. No new event topic.
+(not from a request), sends through `sendEmail` with `ctx.idempotencyKey`. One job `on.<key>`
+per entry of `outboxHandlers`. No new event topic.
 
 **Processes.** `apps/worker/src/main.ts` (`pnpm worker`): `setTransactionLimitMs(30000)`,
 `registerServerJobs()`, `startWorker({ role: 'client', queues: ['interactive', 'automation',
@@ -397,48 +422,55 @@ tenant page, not here.
 
 ### T02B
 
-**`packages/db`.** `TenantReadTx` gains `storage: { records: 'legacy' | 'copying' | 'split';
-filling: readonly string[] }` (`filling` entries are `<type id>:<field id>`).
-`inTenantTransaction` reads it in its second statement (state row, default row, fields being
-filled); a `read write` transaction takes `pg_advisory_xact_lock_shared` in that statement and
-reads the state in a third one, after the lock. `packages/db/src/storage.ts` holds the state
-helpers (`setRecordStorage(tenantId, value)` for tests and tools, migrator only).
+**`packages/db`.** `TenantReadTx` gains `storage: { records: 'legacy' | 'copying' | 'split' }`,
+and `currentTenantStorage()` returns the same value for the running tenant transaction (it
+throws outside one). `inTenantTransaction` reads the state in its second statement (the state
+row and the default row as two sub-selects beside the `set_config` calls); a `read write`
+transaction takes `pg_advisory_xact_lock_shared` in that statement and reads the state in a
+third one, after the lock. `packages/db/src/storage.ts` holds the state helpers
+(`setRecordStorage(tenantId, value)` for tests and tools, migrator only).
 
-**Record store** (`packages/records/src/store`). `tableOf(type, tx)` returns `tenant.records`
-for `legacy` and `copying`, `tenant.records_v2` for `split`; `indexTableOf(tx)` likewise.
-`fieldSql` reads a long-text field as `coalesce(r.data_long -> id, r.data -> id)` in the split
-layout. New file `guard.ts`: `GUARD_SLOW_FROM = 25000`, `GUARD_REFUSE_FROM = 50000`,
-`GUARD_TIME_LIMIT_MS = 2000`, `COUNT_CAP = 10000`. A field has a ready index when
-`FieldDef.indexed` is true and it is not in `tx.storage.filling`; `id`, `owner_id` and
-`created_at` always have one. `list` and `totals` read `tenant.record_counts` only when the query
-uses a field without a ready index. Errors: `QueryLimitError` in
-`packages/records/src/contract.ts` with `code` `FILTER_NOT_INDEXED` (refused), `FILTER_TOO_SLOW`
-(stopped after 2 s), `FILTER_INDEX_FILLING` (refused while the field is being filled), and
-`field`, `typeId`. The server maps it like `ConflictError`, with HTTP status 422. Results of
-`list` and `totals` gain an optional `notice: { code: 'INDEX_SUGGESTED', fields: string[] }`;
-a measure value of an ungrouped `count` gains optional `capped: true` with value 10,000. A new
-export `countLiveByType(tx)` returns the live count per json type.
+**Record store** (`packages/records/src/store`). `tableOf(type)` returns `tenant.records` for
+`legacy` and `copying`, `tenant.records_v2` for `split`; a new `indexTableOf()` does the same
+for the index table, and `index-entries.ts`, `index-plan.ts` and `index-fill.ts` of part 1 name
+the table through it. `rowColumns(type)` adds `data_long` in the split layout; `fieldSql` reads
+a long-text field as `coalesce(r.data_long -> id, r.data -> id)` there. No SQL text that names
+a record table is kept from one transaction to the next.
+
+`index-plan.ts` and `index-entries.ts` gain 2.18: ranges in the lookup plan; entries for text,
+email, phone and URL. `suggestIndex(view, query)` lists the fields of a query whose ready index
+would turn its plan from `scan` into `lookup` or `walk`.
+
+New file `guard.ts`: `GUARD_SLOW_FROM = 25000`, `GUARD_REFUSE_FROM = 50000`,
+`GUARD_TIME_LIMIT_MS = 2000`, `COUNT_CAP = 10000`. `list` and `totals` read
+`tenant.record_counts` only when the guard can apply (2.17). The stop is a
+`statement_timeout` of 2,000 ms set for the guarded statement. Errors: `QueryLimitError` in
+`packages/records/src/contract.ts` with `typeId`, `field` (absent for `QUERY_TOO_SLOW` without a
+suggestion) and `code`: `FILTER_NOT_INDEXED` (refused; an administrator can flag the field),
+`FILTER_INDEX_FILLING` (refused; the field is flagged and its state row is not ready yet),
+`QUERY_TOO_SLOW` (stopped after 2 s). The server maps it like `ConflictError`, with HTTP status
+422. The result of `list` gains an optional `notice: { code: 'INDEX_SUGGESTED', fields: string[]
+}`; a measure value of an ungrouped `count` gains optional `capped: true` with value 10,000. A
+new export `countLiveByType(tx)` returns the live count per json type.
 
 **Jobs** (in `packages/server/src/jobs/`). `records.counts`: queue `bulk`, feature `core`,
 schedule `records.counts` every 600 seconds; writes `tenant.record_counts` through one
-`commitChange` per tenant run (audit action `record_counts.refresh`, event
-`record_counts.refreshed`). `records.index.fill`: queue `bulk`, feature `core`, payload `{ typeId,
-fieldId }`; first deletes the field's old index rows, then fills in batches of 1,000 records
-(`for share` on the records, T01's function for the index rows of a record), one `commitChange`
-per batch (audit action `record_index.fill`, event `record_index.filled`), cursor in
-`record_index_fields.cursor`, returns `again` until done, then sets `ready`. The publish
-procedure writes a `filling` row and calls `enqueueJob` in the publish's own transaction for
-every field whose `indexed` turns on in a type that has records.
+`commitChange` per run (audit action `record_counts.refresh`, event `record_counts.refreshed`).
+`records.index.fill`: queue `bulk`, feature `core`; calls part 1's `fillRecordIndex(tenantDb,
+view, budget)` with a budget of 5 seconds and returns `again` (after 60 seconds while part 1's
+60-second rule makes it wait, else at once) until every flagged field is ready. It is subscribed
+to `config.published` and has a schedule `records.index.fill` every 3,600 seconds as a safety
+net. The entry `record-index-fill` leaves the `jobs` list of `packages/server/src/cron.ts`.
 
 **Staff.** `recordStorage.tenant` (permission `tenants.read`, feature `admin.core`), input `{
 tenantId }`, output `{ records: 'legacy' | 'copying' | 'split', types: [{ typeId, key, count,
-countedAt }], filling: [{ typeId, fieldId, requestedAt }] }`; shown as section "Record storage"
+countedAt }], filling: [{ typeId, fieldId, createdAt }] }`; shown as section "Record storage"
 on the tenant page (`apps/admin/src/views/tenants`).
 
 **Client.** No new block or hook. The list, board, chart and figure blocks show the three errors
-and the note with catalog texts (`blocks:query.filterNotIndexed`, `blocks:query.filterTooSlow`,
-`blocks:query.indexFilling`, `blocks:query.indexSuggested`, each with `{field}`), and a capped
-count as `blocks:count.capped` ("{count}+"). No new feature key in either track.
+and the note with catalog texts (`blocks:query.filterNotIndexed`, `blocks:query.indexFilling`,
+`blocks:query.tooSlow`, `blocks:query.indexSuggested`, with `{field}` where a field is named),
+and a capped count as `blocks:count.capped` ("{count}+"). No new feature key in either track.
 
 ## 5. Isolation, sign-in and permissions
 
@@ -446,7 +478,8 @@ count as `blocks:count.capped` ("{count}+"). No new feature key in either track.
 
 What changes: a fourth database role; two schemas outside `tenant`; the write path writes a
 pointer; code runs in a tenant without a signed-in user; two staff permissions; the function that
-sets the tenant for a transaction gains a deadline.
+sets the tenant for a transaction gains a deadline; the admin API gains a route that a secret
+opens.
 
 Attack cases for K1 (`packages/server/test/isolation`, `packages/db/test`):
 
@@ -463,8 +496,10 @@ Attack cases for K1 (`packages/server/test/isolation`, `packages/db/test`):
   neither in `jobs.failures` nor in `pgboss.job`.
 - One case per registered job, titled `tenant job <name>: …`: the job runs for tenant A while
   tenants B and C hold marked rows; nothing of B or C is read or changed. `tools/kpi/k1.mjs`
-  requires such a case for every job in the registries, as it does for tables and procedures.
+  requires such a case for every job in the registries (the `on.<key>` jobs included), as it
+  does for tables and procedures.
 - `tenant table jobs_done: …` (the usual table case).
+- The cron route of the admin API answers 401 without the secret and never takes a session.
 
 K2: rows in the staff matrix for the four `jobs.*` procedures (owner, support, no session).
 Tenant permissions do not change: a handler acts as the system actor, not as the user who caused
@@ -475,7 +510,7 @@ another tenant's pointer; can the dispatcher reach tenant data by any path, incl
 and default privileges); that the runner sets the tenant only from the queue job and reads the
 event inside that tenant; the cleaned error path; the deadline code in `inTenantTransaction`
 (does every exit still end the transaction and return the connection without a tenant); the
-invitation link built without a request; the staff permission checks.
+invitation link built without a request; the staff permission checks and the admin cron route.
 
 ### T02B
 
@@ -486,7 +521,7 @@ lock.
 Attack cases for K1:
 
 - The usual table case for `records_v2`, `record_index_v2`, `storage_state`,
-  `records_copy_dirty`, `record_counts`, `record_index_fields`.
+  `records_copy_dirty`, `record_counts`.
 - App roles get "permission denied" on every table of `tenant_part`; the migrator, reading a
   part directly with no tenant set, gets no row.
 - App roles cannot write `storage_state` or `storage.defaults`, and cannot read or delete
@@ -494,6 +529,8 @@ Attack cases for K1:
 - The split of tenant A leaves every row of tenant B unchanged in all four record tables, and no
   row of `records_v2` carries a tenant id other than the one it was copied for.
 - A write to `tenant.records` for a tenant in `split` is refused; in `copying` it is noted.
+- Two tenants in different layouts, used in turn by one process, each see only their own table
+  (no SQL text carried over).
 - The refusal of the guard names a field and no number, and says the same whether or not the
   caller may read the records that make the type large.
 - The whole isolation suite and the permission matrix pass in both layouts (`pnpm test:legacy`).
@@ -501,10 +538,11 @@ Attack cases for K1:
 K2: no new tenant procedure; `recordStorage.tenant` gets its staff matrix rows. The matrix runs
 in both layouts.
 
-The independent reviewer examines: 0250 to 0253 (policies on parents and parts, grants, that no
-app role holds anything on `tenant_part`, the trigger function); the transaction prologue and the
-lock; the copy engine (every statement carries the tenant; the `where version <` rule; what a
-stop at each point leaves behind); the frozen-test changes.
+The independent reviewer examines: 0250 to 0252 (policies on parents and parts, grants, that no
+app role holds anything on `tenant_part`, the trigger function); the transaction prologue, the
+lock and the value carried in `AsyncLocalStorage` (can it outlive its transaction or reach
+another tenant's); the copy engine (every statement carries the tenant; the `where version <`
+rule; what a stop at each point leaves behind); the frozen-test changes.
 
 ## 6. Frozen contract clauses changed
 
@@ -524,23 +562,25 @@ independent review.
 - §5.1 adds: "…and, per outbox row, one row in `jobs.due`", and names `markEventDone` and
   `failEvent` beside the outbox-only transaction. §5.2 adds: "an event may carry `availableAt`".
 - §5.4 adds: "The product no longer calls `processOutbox`; events are delivered by the job
-  queue (§5.5)." New §5.5: delivery as in 2.2 to 2.6 of this design, in ten lines.
+  queue (§5.5). An entry of `outboxHandlers` is called by the queue with the same argument."
+  New §5.5: delivery as in 2.2 to 2.6 of this design, in ten lines.
 
 No frozen test is expected to change. If one fails because of the fourth role or the pointer
 insert, it is changed under the same record line.
 
-**T02B, `docs/contracts/records.md`:**
+**T02B, `docs/contracts/records.md`** (as part 1 left it):
 
 - §1.1: "`records_v2` holds every record of a json type of a tenant whose storage state is
   `split`; `records` holds them for a tenant in `legacy` or `copying`. `records_v2` has the same
   columns plus `data_long`, and is split into 32 parts by a hash of `tenant_id`; the parts are in
   schema `tenant_part`." §1.3: the three indexes of `records_v2`. §1.4: long text in `data_long`
-  (2.19). §1.7: parts are protected too.
-- §2.4 adds: "`indexed` never changes the rows of a result. From 50,000 live records of the type
-  it decides whether a filter or sort on the field is allowed (§6.13)."
-- §5: `D` is `r.data`, and for a long-text field in the split layout the `coalesce` of 2.19.
-- §6.2 and §6.7: the optional `notice`; an ungrouped `count` stops at 10,000 with `capped`.
-  New §6.13: the guard (2.17). §7.2: `insertRawRecord` writes to the table of the tenant's state.
+  (2.20). §1.7: parts are protected too.
+- §2.4: the flag also acts on text, email, phone and URL (for `eq` and `in`), and: "`indexed`
+  never changes the rows of a result. From 50,000 live records of the type it decides whether a
+  list that needs the field is allowed (§6.13)."
+- §5: `D` is `r.data`, and for a long-text field in the split layout the `coalesce` of 2.20.
+- §6.2: the optional `notice`. §6.7: an ungrouped `count` stops at 10,000 with `capped`. New
+  §6.13: the guard (2.17). §7.2: `insertRawRecord` writes to the table of the tenant's state.
 - `packages/records/test/contract/storage-layout.test.ts`: also pins `records_v2`.
 
 **T02B, `docs/contracts/tenancy.md`:** §1.4 adds schema `storage` and `SELECT` on
@@ -555,11 +595,12 @@ stand-in (no worker host yet) within about a minute. A request that holds a tran
 than 5 seconds now fails with a clear error; none is known today. Staff get the Operations page.
 
 T02B: the switch itself is not noticed: a save of one workspace may wait some milliseconds once.
-On a type with 25,000 or more records, a filter or sort on a field without an index shows a note
-and stops after 2 seconds; from 50,000 it is refused with a message that names the field. A
-count above 10,000 shows as "10,000+". A newly indexed field on a large type says "being
-prepared" for the minutes its fill takes. Kept small: nothing changes below 25,000 records;
-messages name the field and the cure; no page reloads; the old tables stay as a way back.
+On a type with 25,000 or more records, a list that no index can serve shows a note and stops
+after 2 seconds; from 50,000 it is refused with a message that names the field to index. A count
+above 10,000 shows as "10,000+". A newly indexed field on a large type says "being prepared" for
+the minutes its fill takes; with a worker the fill no longer waits for the next minute. Kept
+small: nothing changes below 25,000 records; messages name the field and the cure; no page
+reloads; the old tables stay as a way back.
 
 ## 8. Stand-ins and lines for `docs/HUMAN_TODO.md`
 
@@ -590,19 +631,20 @@ database host: the local run of `pnpm kpi:k3`. Lines to add:
 ## 9. Tests and measurements
 
 T02A suites: `packages/db/test/jobs-roles.test.ts` (roles, grants, policies),
-`packages/db/test/queue.test.ts` (a whole cycle as `erp_dispatch`; the migration file equals the
-construction plan), `packages/db/test/tx-limit.test.ts`, `packages/jobs/test/*` (delivery, once,
+`packages/db/test/queue-schema.test.ts` (the migration file equals the construction plan),
+`packages/db/test/queue.test.ts` (a whole cycle as `erp_dispatch`), `packages/db/test/tx-limit.test.ts`, `packages/jobs/test/*` (delivery, once,
 retry, back-off, continuation, time limit, feature off, tenant gone, unknown job, settle,
-schedules, drain pass, rebuild after `truncate` of the queue), `packages/server/test/background/*`
-(invitation email, cron route), `packages/server-admin/test/jobs.test.ts`, the isolation cases of
-section 5, `e2e/admin/operations.spec.ts`, and the invitation flow of the browser suite with the
-worker of the dev stack. KPIs: K1, K2 (new cases); K4 (the rehearsal runs a worker for build A
-and one for build B and counts jobs lost or run twice); new **KJ1** delivery (2,000 events of 20
-tenants, two jobs each, the worker killed five times: 0 lost, 0 database effects twice), **KJ2**
-delay (p95 from commit to handler start at most 3 s with a worker), **KJ3** fairness (one tenant
-queues 2,000 `automation` jobs; another tenant's jobs wait at most 5 s at p95), all by `pnpm
-kpi:jobs` (`tools/kpi/jobs.mjs`, readings in `autobuild/kpi.json`). Acceptance: `pnpm accept:run
---only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:jobs --strict`.
+`outboxHandlers` entries, schedules, drain pass, rebuild after `truncate` of the queue),
+`packages/server/test/background/*` (invitation email, cron route),
+`packages/server-admin/test/jobs.test.ts`, the isolation cases of section 5,
+`e2e/admin/operations.spec.ts`, and the invitation flow of the browser suite with the worker of
+the dev stack. KPIs: K1, K2 (new cases); K4 (the rehearsal runs a worker for build A and one for
+build B and counts jobs lost or run twice); new **KJ1** delivery (2,000 events of 20 tenants, two
+jobs each, the worker killed five times: 0 lost, 0 database effects twice), **KJ2** delay (p95
+from commit to handler start at most 3 s with a worker), **KJ3** fairness (one tenant queues
+2,000 `automation` jobs; another tenant's jobs wait at most 5 s at p95), all by `pnpm kpi:jobs`
+(`tools/kpi/jobs.mjs`, readings in `autobuild/kpi.json`). Acceptance: `pnpm accept:run --only
+verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:jobs --strict`.
 
 T02B suites: `packages/db/test/partitions.test.ts` (every table of `tenant_part` is a part of a
 `tenant` table, protected, and no app role holds anything), `packages/db/test/storage-state.test.ts`
@@ -610,24 +652,25 @@ T02B suites: `packages/db/test/partitions.test.ts` (every table of `tenant_part`
 stage, writers during the copy, nothing lost, a tenant created meanwhile, revert),
 `packages/records/test/*` in both layouts (`pnpm test:contract`, `pnpm test:contract:indexed`,
 and `pnpm test:legacy`, which runs the record store, isolation and permission suites with
-`RECORDS_TEST_LAYOUT=legacy`), `packages/records/test/guard/*`, a test that reads `explain` and
+`RECORDS_TEST_LAYOUT=legacy`), `packages/records/test/guard/*`, part 1's comparison tests
+(`RECORD_INDEX=off` against on) extended to ranges and text, a test that reads `explain` and
 finds 31 of 32 parts removed for list, get and totals, the fill job, the counts job. A new check
 `record-tables` (`tools/checks/record-tables.mjs`, in `pnpm check`) fails when a file outside
-`packages/records/src/store`, `packages/db/src/records-split.ts`, the migrations, `tools/perf`
-and tests names `tenant.records`, `tenant.records_v2` or the two index tables.
+`packages/records/src`, `packages/db/src/records-split.ts`, the migrations, `tools/perf`,
+`tools/records` and tests names `tenant.records`, `tenant.records_v2` or the two index tables.
 
 **K4 for the switch**: `pnpm rehearse:split` (`tools/rehearse/upgrade.mjs --split`). The
 rehearsal database is built with `storage.defaults` set to `legacy` before the seed, so the seed
 lands in the old tables. Then: load starts on build A; the rehearsal migration is applied; build
 B takes over and A ends its requests; `pnpm db:online` splits every tenant while the load goes
 on; the load stops after at least 5,000 requests and at least 1,000 after the last flip. Pass:
-0 failed requests, 0 `repaired`, every tenant `split`, and for every tenant the rows of
-`records_v2` equal those of the application's view before the switch plus the load's writes
-(compared by id, version and `data`). This is **KS1**. `pnpm kpi:k4` stays the standard run.
-**K3** (`pnpm kpi:k3`): `pnpm perf:seed` writes the old tables (`--layout legacy`, the default)
-and sets the default to `legacy`; the run's `db:online` then splits 2,200,000 records, and the
-readings are taken in the split layout. Targets stay 300 ms list p95 and 1,000 ms total. **KS2**:
-the split of the tenant with 2,000,000 records, from the step's log line: at most 15 minutes,
+0 failed requests, 0 `repaired`, every tenant `split`, and for every tenant the live rows of
+`records_v2` equal what the API answered for them (compared by id, version and values). This is
+**KS1**. `pnpm kpi:k4` stays the standard run. **K3** (`pnpm kpi:k3`): `pnpm perf:seed` keeps
+writing the old tables and now sets the default to `legacy` and clears the split step's state;
+the run's `db:online` then splits 2,200,000 records with their index entries, and the readings
+are taken in the split layout. Targets stay 300 ms list p95 and 1,000 ms total. **KS2**: the
+split of the tenant with 2,000,000 records, from the step's log line: at most 20 minutes,
 longest exclusive lock at most 500 ms. **KS3**: the refusal answers within 100 ms; the stop ends
 within 2.5 s (`pnpm test packages/records/test/guard`). **KS4** (recorded, no target): time of a
 save with 0, 3 and 6 indexed fields in both layouts (`pnpm perf:writes`). Acceptance: `pnpm
@@ -656,61 +699,77 @@ defineSchedule(def: { name: string; job: JobDef; everySeconds: number }): void; 
 enqueueJob(tx: TenantWriteTx, job: JobDef | string, payload: Json, opts?: { runAt?: Date }): Promise<string>; // outbox id
 jobEvent(job: JobDef | string, payload: Json, opts?: { runAt?: Date }): ChangeEvent; // for Change.events
 cancelJob(tx: TenantWriteTx, outboxId: string): Promise<void>; // a waiting job will not run
+registerOutboxHandlers(map: Record<string, OutboxHandler>): void; // each key becomes job `on.<key>`
 ```
 
 Rules a later track can build on:
 
+- **The simple way, unchanged**: add an entry to `outboxHandlers` in
+  `packages/server/src/cron.ts`, keyed by a topic, by `<prefix>.*` or by `job.<name>`. It runs on
+  queue `interactive` with the argument of `tenancy.md` §5.4, is retried when it throws, and
+  may run twice. Use `defineJob` instead for another queue, a schedule, `ctx.commit` or `again`.
 - **Queue a job**: `enqueueJob` inside `Change.apply`, or `jobEvent` in `Change.events`. Both
   write the outbox row and the pointer in the change's transaction. Nothing is queued outside a
   tenant write transaction. The payload is JSON kept in the tenant; the queue sees ids.
-- **React to an event**: `onEvent('record.created', job)`. Topics today: `record.created`,
-  `record.updated`, `record.deleted`, the sign-in actions (`tenancy.md` §7.3), `job.<name>`.
+- **React to an event**: `onEvent('record.created', job)`. Several jobs may take one topic.
 - **Delay**: `runAt` (kept in `outbox.available_at`). **Cancel**: `cancelJob`.
 - **Retry**: throw. Attempts and delays are the queue's (2.5). A handler never retries itself.
-- **Schedule**: `defineSchedule`, 60 seconds or more, per tenant.
+- **Schedule**: `defineSchedule`, 60 seconds or more, per tenant. The `jobs` list of `cron.ts`
+  (every minute, 20 seconds for all tenants) stays for what exists there.
 - **Observe**: `jobs.failures`, `jobs.workers`, the staff procedures; log lines `job.failed`
   (`{ job, queue, tenantId, code, attempt }`), `drain.run`, `tx.slow`, `tx.timeout`.
 - **Handler rules**: repeatable; one run aims at 5 seconds and is cut at 20; longer work returns
-  `again` and keeps a cursor; database effects through `ctx.commit`; no outside call inside a
-  transaction; batches of at most 1,000 rows (decision 016); the name starts with the work
-  group's subject; staff jobs are named `staff.<…>`, live in `packages/server-admin` and are
-  queued with `enqueueJob` from staff code.
+  `again` and keeps a cursor; database effects through `ctx.commit` or `commitChange`; no
+  outside call inside a transaction; batches of at most 1,000 rows (decision 016); the name
+  starts with the work group's subject; staff jobs are named `staff.<…>`, live in
+  `packages/server-admin` and are queued with `enqueueJob` from staff code.
 - **Where definitions go**: one file per job under `packages/server/src/jobs/`, listed in
-  `registerServerJobs()`; each needs its K1 case.
+  `registerServerJobs()`. Every job, `on.<key>` jobs included, needs its K1 case
+  (`tenant job <name>: …`).
 - **Tests**: `runJobsUntilIdle()` from `@erp/jobs/testing` runs dispatch and handlers in the
   test process until nothing is due.
 
 Assumed about parts not built: F5 (automations) uses queue `automation`, `runAt` and
-`cancelJob` for its waits; F9 or whoever renders PDFs uses `pdf`; S10 reads `jobs.*` for its
-dashboards and may move the alert rules to its own tooling.
+`cancelJob` for its waits; whoever renders PDFs uses `pdf`; S10 reads `jobs.*` for its
+dashboards and may move the alert rules to its own tooling. Taken from the designs of parts 1,
+3 and 5: they register handlers in `outboxHandlers` and daily work in the `jobs` list of
+`cron.ts`; both keep working as described above.
 
 ### From T02B
 
-- `tx.storage` on every tenant transaction; `tableOf(type, tx)` and `indexTableOf(tx)` are the
-  only way to name a record table. A track that adds a side table keyed by record id (F1: links,
-  unique keys, history) needs nothing else: ids are the same in both layouts.
+- `tableOf(type)`, `rowColumns(type)` and `indexTableOf()` are the only way to name a record
+  table, and work only inside a tenant transaction. Their signatures do not change. A track that
+  adds a side table keyed by record id (part 3: links, unique keys, history) needs nothing else:
+  ids are the same in both layouts.
+- `tx.storage` and `currentTenantStorage()`; `tenant.storage_state` is a general per-tenant key
+  and value table written by the migrator only, so another track may add a key of its own for a
+  later switch of the same kind.
 - `tenant.record_counts` (S10 reads it for usage); `countLiveByType(tx)`.
-- `QueryLimitError` and its three codes; `notice`; `capped`.
-- `tenant.storage_state` is a general per-tenant key and value table written by the migrator
-  only; another track may add a key of its own for a later switch of the same kind.
+- `QueryLimitError` and its three codes; `notice`; `capped`; `suggestIndex`.
 
-Assumed about T01 (its design did not exist when this was written): it adds
-`tenant.record_index` with a primary key that starts with `tenant_id` and a column `record_id`;
-the record store keeps its rows inside each record's own change for fields with `indexed: true`;
-one function builds the index rows of a record; an online step filled existing data. If T01
-chose other names, T02B follows them. If T01 reached K3 without a separate table, 0253 and the
-index-table parts of the split fall away and `records_v2` carries the same indexes instead.
+Taken from part 1 (`docs/design/part-01.md`, track T01B): `tenant.record_index` and
+`tenant.record_index_fields` with the columns of its section 3.2; `maintainIndex`, `planList`,
+`fillRecordIndex`; the perf seed that writes entries and ready state rows; `RECORD_INDEX=off`.
+If T01B is built differently in a detail, T02B follows the code.
 
 ## 11. Corrections
 
-- `autobuild/tracks.json`, sizes: T02A is about 16 steps, not 6; T02B about 15, not 5.
-- `needs` of T02A (`[]`) and T02B (`["T02A", "T01"]`) are right. T02B needs T02A for the two
-  scheduled and bulk jobs and T01 for the index table.
-- **T03 (F1, F2) should also need T02B**, or the chain session must merge T02B first and let T03
-  repair: both rewrite `packages/records/src/store/write.ts`, both change `records.md`, and T03's
-  new code must name the record table through `tableOf(type, tx)`.
-- Roadmap S1, "publishing waits for a job": delivered as "the index is used only when filled"
-  (2.16). Nothing in S1 holds a publish. **F4 must build its own held publish** on T02A's jobs.
+- `autobuild/tracks.json`, sizes: T02A is 16 steps, not 6; T02B 16, not 5.
+- `needs` of T02A (`[]`) and T02B (`["T02A", "T01B"]`) are right.
+- T03 needs no change: the seam keeps its signature (2.15). T01B, T02B and T03 all edit
+  `packages/records/src/store/write.ts`, `get.ts` and `records.md`; whichever merges later
+  repeats a small merge and writes the merge record line.
+- `docs/design/part-01.md`, section 10, says T02A moves the job `record-index-fill` to the
+  worker. T02A does not need T01B, so **T02B moves it**. The four outbox handlers of part 1 need
+  no move: `outboxHandlers` entries run on the queue as they are.
+- K1 gains "every job has a case". A track that adds an `outboxHandlers` entry and merges after
+  T02A must add the case `tenant job on.<key>: …`; if T02A merges after it, T02A's hardening
+  step adds the cases for the entries it finds.
+- Roadmap S1, "publishing waits for a job": part 1 delivered "the index is used only when
+  filled"; T02B puts the fill on the queue (2.16). Nothing in S1 holds a publish. **F4 must
+  build its own held publish** on T02A's jobs.
+- Roadmap S1 does not list ranges and text for the index; part 1 leaves them to S1, and the
+  guard needs them, so T02B builds them (2.18). The index for totals stays with S9.
 - `docs/plan/BUILD_ORDER.md`, "What interrupts people", part 2: not "a write pause while the
   table is replaced" but "saves of one workspace wait some milliseconds, once; no request fails".
 - Roadmap S2, "emails are sent by jobs": the invitation email moves; the sign-in code email stays
