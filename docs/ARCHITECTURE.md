@@ -289,7 +289,7 @@ unsafe database role). Order of middleware:
 
 Other routes of the client API are route modules listed in `packages/server/src/routes/index.ts`
 (`RouteModule`, stage `open`: mounted after item 2, before the host; stage `host`: after items 3
-and 9, without a session): `GET /api/health` and `POST /api/internal/cron` (open; needs
+and 9, without a session): `GET /api/health` and `GET` or `POST /api/internal/cron` (open; needs
 `CRON_SECRET`; runs the outbox processor and the daily usage sweep of seats and record counts
 over `sweep_tenants`), `GET /api/files/:id` (host; logos of the host's tenant, also before
 login) and `GET /api/handoff/redeem` (host). `apps/client/server/index.ts` adds one host-stage

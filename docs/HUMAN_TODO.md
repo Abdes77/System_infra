@@ -60,6 +60,20 @@ the owner's written yes for them is those `OWNER:` lines.
    extension. Data is kept throughout.
    - Confirm: a browser test shows a tenant past day 14 reading but not saving, and past day 30
      seeing only the payment page.
+1.9 **Stripe Tax on your own sales.** Your company is in Sweden and sells the subscriptions itself,
+   so VAT is due from the first sale, but the built Checkout does not ask Stripe to calculate tax
+   (`packages/server/src/billing/checkout.ts`). Turn on automatic tax in Checkout, collect
+   business VAT numbers so reverse charge applies to EU businesses, and set the price's tax
+   behaviour. The settings in Stripe itself are item 12.2.
+   - Confirm: a test Checkout shows the expected VAT line (item 12.2).
+1.10 **Custom-domain safety** (`docs/plan/decisions/015-hostnames-custom-domains-tls.md`).
+   Custom domains are in the paid plan, but three safety rules of the design are not built, and
+   tenants are shown Vercel's CNAME target rather than a name the platform owns. Add: a
+   platform-owned CNAME target (changing it later would mean every tenant edits its DNS again);
+   a pending request holds a name against every other tenant, at most 10 custom domains per
+   tenant; an hourly check of every connected domain; deactivation, with every session on that
+   name ended, after about 48 hours of failure.
+   - Confirm: `pnpm test:live hosting` (item 9.7) passes, and the new tests for the three rules pass.
 
 ## 2. Accounts
 

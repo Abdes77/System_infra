@@ -10,8 +10,8 @@ It starts from two things:
 ## Summary in plain language
 
 - **The MVP is finished.** It is about 83,700 lines: 39,400 lines of product code (what runs for customers and staff), 7,100 lines of tooling (checks, drills, measurements), 1,100 lines of the build robot's own script and 36,100 lines of automated tests. A *line* here means a line of code that is not blank and not a comment.
-- **Before the first paying customer** there is a short list of work (about 2,100 lines of code): the fixes the owner decided on 7 December 2026 (`docs/HUMAN_TODO.md` section 1), plus one item the owner's answers add, a read-only stage when a customer has not paid.
-- **What is left in total is about 152,000 lines of code, plus about 108,000 lines of tests.** The finished platform would be roughly four times the size of the MVP. At the pace the MVP was built, that is about 340 build steps; expect it to go slower.
+- **Before the first paying customer** there is a short list of work (about 2,600 lines of code): the fixes the owner decided on 7 December 2026 (`docs/HUMAN_TODO.md` section 1), plus items the owner's answers add: a read-only stage when a customer has not paid, Stripe Tax on the owner's own sales, and the safety rules for custom domains.
+- **What is left in total is about 152,500 lines of code, plus about 108,500 lines of tests.** The finished platform would be roughly four times the size of the MVP. At the pace the MVP was built, that is about 340 build steps; expect it to go slower.
 - The work splits into **10 scale groups** (about 26,500 lines of code) and **27 feature groups**: platform features (68,000), financial foundations (8,500), the first five business modules (35,500) and the two v2 items (11,500).
 - **One group is the hub: S2, the background job system.** Most other groups need it, so build it first or very early.
 - **Three items get more expensive every month they wait**: splitting the records table into parts (S1), record history and relation links (F1), and finer merging of tenant changes inside a page (F9). Details below, under "Cheap now, expensive later".
@@ -108,13 +108,15 @@ This is neither scale nor features. It closes what the build left open, as the o
 | 2 to 12 | Accounts, DNS, deployment, live checks, CI, legal texts, live payment test (the rest of `docs/HUMAN_TODO.md`) | settings only | — |
 | | **Subtotal, checklist section 1** | **≈1,000–2,050 (≈1,500)** | **≈700–1,450 (≈1,100)** |
 
-**Two more items that the owner's answers require** (checklist items 1.8 and 12.9). Customers would meet them within their first month, so they belong here:
+**Four more items that the owner's answers and the review of the design require** (checklist items 1.8, 1.9, 1.10 and 12.9). Customers would meet them within their first month, so they belong here:
 
 | What | Why now | Code | Tests |
 | --- | --- | ---: | ---: |
 | **A read-only stage before the full lock when a customer has not paid.** Today a workspace locks completely 14 days after a failed payment, except the payment page (SPEC R19). The owner wants restricted access first and a full lock later (`docs/REQUIREMENTS.md` section 9). Build: a second date per tenant; from day 14 (default) everyone can still open, read, search and export their data, and every change is refused; from day 30 (default) the workspace is shut except the payment page for the person responsible for payment. Both dates follow the per-tenant grace setting and staff extension that already exist. Data is kept throughout, as today. Which further features stay on in the read-only stage is a setting added in F16. | The first failed renewal can come one month after the first paying customer. Today's lock is stricter than the owner wants. | 400–700 | 400–600 |
+| **Stripe Tax switched on for the owner's own sales** (checklist item 1.9). The owner's company is in Sweden and sells the subscriptions itself (`docs/REQUIREMENTS.md` section 1), so VAT is due from the first sale, but the built Checkout does not ask Stripe to calculate tax. Turn on automatic tax in Checkout, collect business VAT numbers so reverse charge applies to EU businesses, and set the price's tax behaviour. | VAT is owed on the first invoice. | 100–200 | 100–200 |
+| **Custom-domain safety** (checklist item 1.10; `docs/plan/decisions/015-hostnames-custom-domains-tls.md`). Custom domains are in the paid plan from launch, but three safety rules of the design are not built, and tenants are shown Vercel's CNAME target rather than a name the platform owns. Build: a platform-owned CNAME target; a pending request holds a name against every other tenant, at most 10 custom domains per tenant; an hourly check of every connected domain; deactivation, with every session on that name ended, after about 48 hours of failure. | The CNAME target is in each tenant's DNS: changing it after tenants have connected means asking every one of them to edit their DNS again. A hostname a tenant no longer controls must stop serving its workspace. | 300–600 | 250–500 |
 | **One timed restore on the hosted database.** Follow `docs/RUNBOOK.md` once against the real Neon project and time it against the 4-hour target. Check that the Neon plan keeps enough history to restore to any minute (the 5-minute target). | The reliability targets (`docs/REQUIREMENTS.md` section 8) are only proven locally (`pnpm rehearse:restore`). | settings only | — |
-| | **Total before the first paying customer** | **≈1,400–2,750 (≈2,100)** | **≈1,100–2,050 (≈1,600)** |
+| | **Total before the first paying customer** | **≈1,800–3,550 (≈2,600)** | **≈1,450–2,750 (≈1,950)** |
 
 **Open questions to answer before launch** (`docs/OPEN_QUESTIONS.md`): D6 (a separate domain name for tenant addresses), C1 (the launch price), D5 (the real domain names), C7 (how far white-labelling goes), D3 (changes appear within about 15 seconds), and E4 (the hosting plan allows the every-minute cron). Before the first paying customer: B1 (how strict "EU data" is), B4 (retention after an account closes, for the privacy notice) and B5 (whether tenants approve staff access).
 
@@ -321,7 +323,7 @@ Why together: all of these change the single save transaction and its measured c
 **F7. Reports, print templates and PDF**
 - Report pages with parameters (period, entity, branch): tables, pivot tables, charts, and figures compared across periods.
 - Spreadsheet export, recorded in the audit log.
-- A print template editor, and a PDF rendering service. The MVP's in-process PDF is limited to simple layouts.
+- A print template editor, and a PDF rendering service. The MVP's PDF of one record is made in the browser and is limited to simple layouts.
 - Long reports run as jobs.
 - Email templates as configuration.
 
@@ -396,7 +398,6 @@ Why together: most of these change one rule compiler and the 737-case permission
 - **Free trials, offered only when staff choose** (`docs/REQUIREMENTS.md` section 9): for a campaign, a plan or one prospect. Staff set how long a trial lasts and whether a card is needed to start it. Today there is no trial: signup takes a card and starts the paid plan at once (R1), and that stays the normal path.
 - **Non-payment stages as settings**: staff change the stages and their timings, choose which features stay on in the read-only stage, and apply different rules to different tenants. The read-only stage itself is built before the first paying customer (see above).
 - Changing plans and seats in self-service, with proration.
-- Stripe Tax on the owner's own sales.
 - The owner's own reminder emails to the person responsible for payment (today Stripe's own emails are used, SPEC section 7).
 - The full billing state from trial to closed.
 - Limits by usage.
@@ -477,16 +478,16 @@ Each module is a package of record types, pages, blocks, workflows, print templa
 | | Code | Tests |
 | --- | ---: | ---: |
 | MVP today (product code, tooling and the build robot's script) | ≈47,660 | ≈36,070 |
-| Before the first paying customer | ≈2,100 | ≈1,600 |
+| Before the first paying customer | ≈2,600 | ≈1,950 |
 | Scale groups S1 to S10 | ≈26,500 | ≈19,000 |
 | Platform features F1 to F18 | ≈68,000 | ≈48,000 |
 | Financial foundations L1, L2 | ≈8,500 | ≈6,000 |
 | Business modules M1 to M5 | ≈35,500 | ≈25,000 |
 | Version 2 (V1, V2) | ≈11,500 | ≈8,500 |
-| **Left to build** | **≈152,000 (121k to 183k)** | **≈108,000** |
-| **Final platform** | **≈200,000** | **≈144,000** |
+| **Left to build** | **≈152,500 (122k to 183k)** | **≈108,500** |
+| **Final platform** | **≈200,000** | **≈144,500** |
 
-What changed against the gap analysis of 7 December: its "finishing the MVP" list (≈1,250) became "Before the first paying customer" (≈2,100), because S099, S110 and S100 have run, the K3 index table moved there from S1 (S1 −500) and the read-only non-payment stage was added (+550). The owner's answers also added recovery from a lost region to S7 (+1,000), one app per role and no fixed limits to F9 (+2,000), any number of roles and staff roles as data to F10 (+750), password sign-in to F11 (+500), and trials and non-payment settings to F16 (+500).
+What changed against the gap analysis of 7 December: its "finishing the MVP" list (≈1,250) became "Before the first paying customer" (≈2,600), because S099, S110 and S100 have run, the K3 index table moved there from S1 (S1 −500), the read-only non-payment stage was added (+550), Stripe Tax moved there from F16 (+150) and custom-domain safety was added (+450). The owner's answers also added recovery from a lost region to S7 (+1,000), one app per role and no fixed limits to F9 (+2,000), any number of roles and staff roles as data to F10 (+750), password sign-in to F11 (+500), and trials and non-payment settings to F16 (+500).
 
 ---
 

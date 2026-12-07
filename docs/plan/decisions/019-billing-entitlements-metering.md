@@ -88,7 +88,7 @@ A `billing_policy` (a default, with per-tenant overrides) defines the timeline. 
 | 30 | Access shut completely, except the payment page for the person responsible for payment. |
 | Any day | Paying restores access. The data is kept throughout; nothing is closed or deleted for non-payment. |
 
-A trial that ends without a payment method follows the same clock from its last day: `suspended` (read-only) for 30 days, then `closed` (this record's default; the owner has not decided what happens to an unconverted trial).
+A trial that ends without a payment method follows the same clock from its last day: `suspended` (read-only) for 30 days, then `closed` (the default of open question C9 in `docs/OPEN_QUESTIONS.md`; the owner has not decided yet).
 
 The check is one comparison in the request path against the snapshot in `tenant_runtime`, so it costs nothing. How long data, logs and backups are kept in each case is stated once, in `docs/plan/DATA_MODEL.md` section 8, and not repeated here.
 

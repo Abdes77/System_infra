@@ -1,8 +1,10 @@
 # 028. Languages, translation and right-to-left
 
+**Status (7 December 2026): Holds, with changes.** i18next, start-and-end layout and translations as run-time data hold and are built. The owner decided: **English only at launch**, no Arabic at launch; Arabic stays a requirement for later, like any language added from the admin app (`docs/REQUIREMENTS.md` section 7). Right-to-left is proven meanwhile by the generated test language `ar-XB`, which mirrors the layout and replaces every built-in text (R26), not by Arabic. Built in the MVP (`docs/ARCHITECTURE.md` §14): built-in text in catalogues loaded at run time (`packages/i18n/locales/en.json` and `ar-XB.json`), configured labels stored as maps from language to text, and checks that refuse physical directions and text written directly in screens. Different from the design below: the catalogues use i18next's own message format, not ICU (`i18next-icu` is not installed); labels are language maps inside the configuration, not separate translation catalogues keyed by identifier. Not built: the translation editor, adding a language from the admin app, a language per user and locale formats everywhere, and the Arabic catalogue with a native reader's review (roadmap group F14); AI drafting of translations comes with F13.
+
 - **Status:** accepted, 5 December 2026. Written after the independent review (decision 027), which found that translation had no decision record of its own.
 - **Reversibility:** moderate. Translated texts are plain data in a standard format and would move to another library unchanged; the calls in the code that fetch a text would have to be rewritten, which is mechanical but touches every screen.
-- **Covers:** translation management; languages addable from the admin app; right-to-left layout; formatting of numbers, dates and currency. (Brief, Part 3 assumption 7: English first, any language addable from the admin app, right-to-left from the start, translations covering configured labels as well as built-in text.)
+- **Covers:** translation management; languages addable from the admin app; right-to-left layout; formatting of numbers, dates and currency. (`docs/REQUIREMENTS.md` section 7: English only at launch, Arabic among the later languages, any language addable from the admin app, right-to-left from the start, translations covering configured labels as well as built-in text.)
 
 ## In plain language
 
@@ -10,7 +12,7 @@ Every piece of text a user can see comes from one of two places. **Built-in text
 
 That last requirement decides the choice of tool. Translations here are *data that arrives while the app is running*, not text frozen into the program when it is built. The chosen library, **i18next**, is the most established one built around that idea.
 
-Right-to-left languages (Arabic, Hebrew, Persian, Urdu) are handled by never saying "left" or "right" anywhere in the design: everything is laid out from "start" to "end", and one switch flips the whole app. Arabic is the proof language from phase 2, so that right-to-left is tested continuously instead of being discovered broken later.
+Right-to-left languages (Arabic, Hebrew, Persian, Urdu) are handled by never saying "left" or "right" anywhere in the design: everything is laid out from "start" to "end", and one switch flips the whole app. The generated test language `ar-XB` is the proof language from the MVP on, so that right-to-left is tested continuously instead of being discovered broken later. Arabic itself is not offered at launch.
 
 ## Context
 
@@ -35,7 +37,7 @@ Versions, dates and licences are from the public npm registry (`https://registry
 
 **What would change this:**
 
-- The size of i18next plus the ICU message parser pushes the first download over its 200 kB budget (decision 002; measured in phase 1): built-in text could move to a compile-time library (Lingui or Paraglide) while configured labels stay on a small run-time lookup.
+- The size of i18next plus the ICU message parser pushes the first download over its budget (200 kB in decision 002; the MVP's target K6 is 350 kB gzipped, and its shell measured about 266 kB with i18next and without the ICU parser): built-in text could move to a compile-time library (Lingui or Paraglide) while configured labels stay on a small run-time lookup.
 - i18next or the `i18next-icu` plug-in stops being maintained: move to FormatJS, which reads the same ICU messages.
 
 ## Decision
@@ -78,7 +80,7 @@ Each tenant chooses which languages it offers and which is its default. A langua
 - **Icons that imply a direction** (arrows, "back", progress) are mirrored; icons that do not (a clock, a tick) are left alone. The design system marks which is which.
 - **Mixed text** (an English product name inside an Arabic sentence, a phone number) is isolated with the browser's bidirectional-text features: values typed by users are rendered with `dir="auto"`, so each takes the direction of its own content.
 - **Emails and PDFs** carry the same `dir` attribute and are rendered by a real browser engine (decision 021), which shapes Arabic script correctly.
-- **Arabic is the proof language from phase 2.** The nightly end-to-end tests run the main journeys in English and in Arabic (decision 026). Right-to-left is not a later project: the logical-property rule and the wrapping of every built-in text apply from the first screen in phase 1, because retrofitting either means touching every component.
+- **The test language `ar-XB` is the proof language** (R26): an end-to-end test (`e2e/rtl.spec.ts`) and the accessibility scans run the app in it, right-to-left. Arabic itself waits for roadmap group F14 and a native reader's review. Right-to-left is not a later project: the logical-property rule and the wrapping of every built-in text applied from the first screen of the MVP, because retrofitting either means touching every component.
 
 ### Numbers, dates and currency
 
@@ -97,7 +99,7 @@ Each tenant chooses which languages it offers and which is its default. A langua
 | 3. Review | A native speaker, in the translation screen: source and translation side by side, filtered to drafts | Entries are corrected and marked **reviewed**. Unreviewed drafts can be published, but the language is labelled "machine-translated" to users until review is complete |
 | 4. Publish | The same publish as any configuration change (decision 009) | A new release; it can be previewed first and rolled back |
 
-- **Order of building.** Phase 1: every built-in text goes through i18next; logical properties only. Phase 2: translation catalogues as configuration, written as files in the repository; Arabic drafted there and reviewed by a native speaker before launch. Phase 5: the translation screen, with the visual builder. Phase 6: AI drafting inside the app, with the AI layer.
+- **Order of building.** The MVP: every built-in text goes through i18next; logical properties only; configured labels as language maps; English and the test language only. Roadmap group F14: the translation screen, adding a language from the admin app, a language per user and locale formats; the Arabic catalogue, reviewed by a native speaker. AI drafting inside the app comes with F13.
 - **Export and import.** A catalogue can be exported and re-imported as a spreadsheet-friendly file (CSV) or JSON, for a translator who prefers their own tools.
 
 ### Keeping translations complete and honest
@@ -120,7 +122,7 @@ Each tenant chooses which languages it offers and which is its default. A langua
 
 - One library and one message format for every text, in the browser and on the server.
 - A new language is data: staff or a tenant add it, AI drafts it, a person reviews it, and it ships through the normal publish with preview and rollback.
-- The ICU parser is shipped to the browser, which costs download size that compile-time libraries avoid. It is counted against the shell's budget and measured in phase 1.
+- The ICU parser, once adopted, is shipped to the browser, which costs download size that compile-time libraries avoid. It counts against the shell's budget (K6); the MVP does not ship it yet.
 - Text names are not checked by the compiler as strictly as with compile-time libraries. The lint rule, the pseudo-localisation test and the missing-translation report cover that gap.
 - AI-drafted translations can be wrong in ways only a native speaker notices. Hence the draft/reviewed marking and the visible "machine-translated" label.
 - Discipline from the first screen: no visible text outside translation, no "left" or "right" in layout. Both are enforced by lint rules, because retrofitting either is expensive.

@@ -1,36 +1,38 @@
 # 025. Operations: monitoring, security, recovery and compliance
 
+**Status (7 December 2026): Superseded in part.** Owner decisions replace three parts, and the body has been corrected for them: the reliability targets are 99.9 % availability, at most 5 minutes of data lost and back online within 4 hours (`docs/REQUIREMENTS.md` section 8), with the loss of a whole region open as D4 (default: up to a day at launch, rehearsed before the first enterprise contract; a standby region as a priced enterprise option) and no contractual figure at launch (B3); there is no human security engineer, standing reviewer or paid penetration test, and security review is an independent Claude review plus the automated isolation and permission tests and the threat model (`docs/REQUIREMENTS.md` sections 1 and 12), with the residual risk stated in section 5; and certification (SOC 2 Type II, ISO 27001) comes later, if pursued, with an external auditor as the only outside party. Built in the MVP: error reports to Sentry (inactive until `SENTRY_DSN` is set), restore to a point in time at the database host onto a copy beside the live data (`docs/RUNBOOK.md`, rehearsed by `pnpm rehearse:restore`), export and deletion of one tenant from the staff app, an append-only audit log, and a threat model with its findings closed by tests (`docs/THREAT_MODEL.md`, `docs/security/`). Not built: uptime checks, status page, plain-language alerts and the hourly isolation check in production (roadmap group S8), batched deletion and retention (S5), erasure of one person and the audit chain (F12), and the independent nightly copy at a second provider (roadmap S7, recovery part). The vendors named in the threat model and the compliance table (Cloudflare, Render, AWS, WorkOS, Better Stack) are those of the first plan; the platform keeps the MVP's stack (`docs/plan/STACK.md`).
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** easy for tools; hard for habits. The targets and the split of responsibilities below are commitments.
-- **Covers:** Part 4 point 11 of the brief; logs, metrics, tracing, error tracking, audit log, per-tenant usage dashboards, alerts the owner can understand; threat model, secrets, encryption and key management, disaster recovery; backups, restore, export and deletion for a single tenant and for a single person; reliability and speed targets.
+- **Covers:** operations, reliability and compliance (`docs/REQUIREMENTS.md` sections 8 and 9); logs, metrics, tracing, error tracking, audit log, per-tenant usage dashboards, alerts the owner can understand; threat model, secrets, encryption and key management, disaster recovery; backups, restore, export and deletion for a single tenant and for a single person; reliability and speed targets.
 
 ## In plain language
 
 This record answers four questions. How will the owner know something is wrong, in words they can act on? What are the main ways the platform could be attacked, and what stops each? If data is lost or a provider fails, how much is lost and how long until service returns? And for selling to large companies: which compliance requirements does the software satisfy by design, and which can only be satisfied by the company doing things (writing policies, paying auditors, signing agreements)?
 
-Three points were made more modest after the independent review, and are stated plainly:
+Three points were settled by the owner on 7 December 2026, and are stated plainly:
 
-- The availability target at launch is **99.5 %**, not 99.9 %. The higher figure is a later goal, to be claimed only after a year of measurements.
-- Recovery within **24 hours** after losing a whole region is a **target that still has to be proven** by a full-size rehearsal. It is not to be promised to any customer before that.
-- Automated checks and AI review **do not replace a human security expert**. Two paid human reviews are scheduled: at the end of phase 1 and before launch.
+- The availability target is **99.9 %**, with at most 5 minutes of data lost and service back within 4 hours (`docs/REQUIREMENTS.md` section 8). The independent review had lowered the launch target to 99.5 % because the platform depends on a chain of vendors; that concern is why no figure is promised in contracts at launch (open question B3).
+- Recovery after losing a whole region is open question D4. Default: **up to a day** at launch, a **target that still has to be proven** by a full-size rehearsal before the first enterprise contract, and not promised to any customer before that; a standby in a second region becomes a priced enterprise option.
+- **There is no human security expert.** All review, security review included, is done by Claude: independent review agents that have not seen the work, the automated isolation and permission tests and the threat model (`docs/REQUIREMENTS.md` sections 1 and 12). An AI reviewer shares blind spots with the AI that wrote the code; that residual risk is accepted, not removed (section 5).
 
-## 1. Targets (none were given; these are proposed)
+## 1. Targets (availability, data loss and recovery set by the owner, `docs/REQUIREMENTS.md` section 8; the rest proposed)
 
 | Target | Value | Meaning |
 | --- | --- | --- |
-| Availability at launch | 99.5 % per month | At most about 3.6 hours of unplanned downtime a month |
-| Availability, later goal | 99.9 % per month (about 43 minutes) | Adopted as the target only once a year of measurements supports it |
+| Availability | 99.9 % per month | At most about 45 minutes of downtime a month |
+| Availability promised in contracts | None at launch | Measured uptime is published; a written commitment once a year of measurements shows the target holds (open question B3) |
 | Data-loss window, normal failure (RPO) | 5 minutes or less | Restore to any moment in the retained history |
-| Time to recover, normal failure (RTO) | 1 hour or less | Database restored or code rolled back |
+| Time to recover, normal failure (RTO) | 4 hours or less | Database restored or code rolled back |
 | Data-loss window, loss of a whole region or of the database vendor | 24 hours or less while nightly copies are used; minutes once a standby copy exists (section 4) | Restore from the independent copy |
-| Time to recover from that | 24 hours: **a target, not yet a fact** | A manual procedure; to be proven by a production-size rehearsal before it is promised to anyone |
+| Time to recover from that | Up to a day (open question D4, default): **a target, not yet a fact** | A manual procedure; to be proven by a production-size rehearsal before the first enterprise contract and before it is promised to anyone |
 | Navigation to a screen already visited | under 100 ms | Served from the device |
 | First load at the start of a session | under 2.5 s | On a normal connection |
 | API read / write, 95 % of calls | under 300 ms / 500 ms | Measured at the server |
 | KPI tile / interactive report | under 500 ms / 3 s | Slower work becomes a background job; totals may be up to a minute old (decision 022) |
 | A colleague's change appears | within 15 s | Change feed |
 
-The platform depends on several vendors in a chain (front door, servers, database, sign-in), and only some of their plans carry an uptime commitment. No contractual uptime figure is offered at launch; measured uptime is published; 99.5 % can be offered in contracts after a year of data.
+The platform depends on several vendors in a chain (front door, servers, database, sign-in), and only some of their plans carry an uptime commitment. No contractual uptime figure is offered at launch; measured uptime is published; a written commitment can be offered once a year of measurements shows the target holds (open question B3).
 
 ### What keeps working when a part fails (degraded modes)
 
@@ -81,7 +83,7 @@ The application is instrumented with **OpenTelemetry**, a vendor-neutral standar
 | Malicious uploads | Scan before availability; forced download; separate domain (decision 021) |
 | Compromised staff account | Separate staff sign-in with passkeys; time-limited, reasoned access grants; destructive actions (delete tenant, bulk rollout) need confirmation with a fresh sign-in; everything audited (decisions 011, 012) |
 | Compromised admin API | It holds no credential for any cell database (`app_control` reaches the platform database only). Staff reach tenant data only through the tenant API with a short-lived, signed access grant for one tenant (decision 006). The key that signs grants is held in the key-management service, not on the server's disk or in its settings, and every use is logged (decision 011) |
-| Compromised tenant API server | It connects as `app_client`, which sees tenant tables only through row-level security and cannot read the job-queue tables; it holds no credential for the control plane; cells accept traffic only from the edge; secrets are scoped per service. Residual risk: it can set the tenant label, so it could read tenants in its own cell (stated in `RISKS.md`) |
+| Compromised tenant API server | It connects as `app_client`, which sees tenant tables only through row-level security and cannot read the job-queue tables; it holds no credential for the control plane; cells accept traffic only from the edge; secrets are scoped per service. Residual risk: it can set the tenant label, so it could read tenants in its own cell (stated in `docs/plan/RISKS.md`) |
 | Mistake or misuse with production access | See "Who and what can touch production" below |
 | Staff script misbehaves | Separate sandbox with no credentials and no network except through the gate (decision 018) |
 | AI manipulated by planted text | AI acts only with the user's permissions; writes need confirmation; answers cannot load anything from the internet, so there is no outbound channel (decision 023) |
@@ -94,7 +96,7 @@ The application is instrumented with **OpenTelemetry**, a vendor-neutral standar
 ### Who and what can touch production
 
 - **Production changes go only through the delivery pipeline.** Code, database changes and configuration of the infrastructure are applied by the pipeline after the automated checks pass and the owner approves.
-- **The coding agent (Claude Code) never receives production credentials.** It works in the repository and in preview environments with seeded demo data. It cannot connect to a production database, a production vendor account or production secrets, and the repository rules forbid asking for them (decision 026).
+- **The coding agent (Claude Code) never receives production credentials.** It works in the repository and in preview environments with seeded demo data. It cannot connect to a production database, a production vendor account or production secrets, and the repository rules forbid asking for them (decision 026). One exception, decided by the owner on 7 December 2026 because there is no human developer: the one-off launch steps of `docs/HUMAN_TODO.md` (first migration, platform seed and the first staff owner, items 6.1, 6.2 and 7.1) are run by Claude Code with the hosted database's addresses. After launch, migrations run from the CI pipeline (item 10.2).
 - **The powerful database role, `platform_ops`, is used only for named jobs:** migrations and a short list of maintenance tools (tenant export, move, deletion, backup verification). Each use is started from the pipeline or from the admin console with a recorded approval and is written to the platform audit log. No request handler ever uses it (decision 006).
 - **Database changes (migrations) follow fixed rules,** because a careless change can lock a large table and stop the service:
   - written as plain SQL files, reviewed by an automated **migration linter** (a checker that rejects known-dangerous statements, such as one that rewrites or locks a whole large table);
@@ -118,7 +120,7 @@ The application is instrumented with **OpenTelemetry**, a vendor-neutral standar
 
 - **Continuous history in the database host:** restore to any moment in the last 7 days (30 days on the Scale plan). This meets the 5-minute target for ordinary failures and mistakes.
 - **An independent nightly copy.** Every night each database is exported to write-once storage in a second region of the same jurisdiction, in a separate AWS account. The export reads from a **database branch** (an instant copy made by the database host), not from the live database, so production is not slowed. The export job runs **inside AWS**, next to the storage it writes to. Kept: 30 daily and 3 monthly copies, so the oldest copy is about four months old. This protects against loss of the database vendor, a locked account, or a destructive mistake that is noticed late.
-- **Above roughly 500 GB per database, nightly dumps stop being practical** (they take too long to write and far too long to restore). From that size a **continuously replicated standby copy at a second provider** replaces the nightly dump for that database. It also shrinks the data-loss window after a regional failure from a day to minutes. Its cost is in `COSTS.md`.
+- **Above roughly 500 GB per database, nightly dumps stop being practical** (they take too long to write and far too long to restore). From that size a **continuously replicated standby copy at a second provider** replaces the nightly dump for that database. It also shrinks the data-loss window after a regional failure from a day to minutes. Its cost is in `docs/plan/COSTS.md`.
 - **Tested restore, automatically:** once a month a job restores the latest independent copy into a scratch database, runs verification queries and the isolation catalogue test, and reports the result on the Operations page. A backup that has not been restored is not counted as a backup.
 
 ### Rules for any restore
@@ -137,28 +139,26 @@ A restore **never rewinds live data in place**. The recovered data is opened sid
 ### One tenant, one person
 
 - **Export for one tenant:** a portable archive (structured data files, attachments, a manifest) on request, from the admin app or by the tenant's admin. Large exports read from a database branch, like backups. This also serves the EU rules on data portability and on switching providers.
-- **Deletion for one tenant:** after the tenant is closed, its data is kept for the period listed in `DATA_MODEL.md` section 8 (30 days by default), then removed from every table by tenant identifier, in batches so that the deletion itself cannot slow other tenants, and from file storage, search and the edge routing table, with a deletion certificate. Remaining copies age out of backups within about four months; this is stated in the data-processing agreement.
+- **Deletion for one tenant:** after the tenant is closed, its data is kept for the period listed in `docs/plan/DATA_MODEL.md` section 8 (30 days by default, open question B4), then removed from every table by tenant identifier, in batches so that the deletion itself cannot slow other tenants, and from file storage, search and the edge routing table, with a deletion certificate. Remaining copies age out of backups within about four months; this is stated in the data-processing agreement.
 - **Erasure of one person** (the GDPR "right to be forgotten", for a tenant's contact, customer or former employee):
   - current values of personal fields are cleared by an ordinary, audited update;
   - the **history** of fields tagged `personal` cannot be edited, because history is append-only. It is stored encrypted with a per-record key (`record_key`); erasing the person **destroys the keys** of their records' personal history, which makes it permanently unreadable without touching the history tables;
   - a user account is replaced in `tenant_user` by a **tombstone**: an anonymous placeholder that keeps references such as "created by" valid without naming anyone;
   - logs and error reports need no erasure because they carry identifiers only;
   - documents the law obliges the tenant to keep (posted invoices, for example) are kept for their legal period, and the tenant is told which.
-- **Tenant export, tenant deletion and person erasure are built in phase 3,** before the first paying tenant. All retention periods are listed in one place: `DATA_MODEL.md` section 8.
+- **Tenant export and tenant deletion are in the MVP** (the staff app; `docs/RUNBOOK.md`); deletion in small batches is roadmap group S5 and erasure of one person is F12. All retention periods are listed in one place: `docs/plan/DATA_MODEL.md` section 8.
 
 ### Loss of a whole region or vendor
 
-Restore the independent copy (or promote the standby) at the exit-path database host in another region of the same jurisdiction and redeploy the containers there. This is the same procedure as leaving the vendor, written as a runbook and rehearsed twice a year on staging. It is manual.
+Restore the independent copy (or promote the standby) at the exit-path database host in another region of the same jurisdiction and redeploy the application there. This is the same procedure as leaving the vendor, written as a runbook and rehearsed twice a year on staging. It is manual.
 
-**24 hours is a target, not a measured fact.** Restoring a database of several hundred gigabytes from an export can by itself take most of a day. Before any recovery time is promised to a customer, the procedure must be rehearsed once at production size and timed; the first such rehearsal is due before the first enterprise contract or when a database passes 200 GB, whichever comes first. A continuously running second region is deferred until revenue justifies doubling the infrastructure.
+**24 hours is a target, not a measured fact.** Restoring a database of several hundred gigabytes from an export can by itself take most of a day. Before any recovery time is promised to a customer, the procedure must be rehearsed once at production size and timed; the first such rehearsal is due before the first enterprise contract or when a database passes 200 GB, whichever comes first. A continuously running standby in a second region is a priced enterprise option (open question D4, default).
 
-## 5. Proof and human review
+## 5. Proof and review
 
-- **Automated proof is tiered** (decision 026): a fast gate of about ten minutes on every change; heavy suites every night (mutation testing, the full cross-tenant and permission matrices, canary scans, end-to-end tests in two languages, accessibility); load tests at milestones (end of phases 1, 4 and 8).
-- **Two paid reviews by an experienced human security engineer are part of the plan, not an option:**
-  1. **At the end of phase 1**, of the three things most expensive to get wrong: tenancy and isolation, sign-in and sessions, permission enforcement. Nothing further is built on them until the findings are dealt with.
-  2. **Before launch (phase 4)**, together with the external penetration test.
-- Automated checks and an independent AI reviewer catch a great deal. They share blind spots with the AI that wrote the code, which is exactly why a human expert looks at the foundations.
+- **Automated proof.** In the MVP, `pnpm verify` runs on every change (types, lint, the registered checks, the fast tests), and the slower suites (end-to-end, accessibility, the isolation and permission suites K1 and K2, the speed and upgrade measurements, the restore rehearsal) are separate commands, all run at acceptance (`docs/BUILD_REPORT.md`). The tiers of decision 026 (a nightly run, load tests before each scale step) apply to the work after it.
+- **Security review is done by Claude** (owner decision, 7 December 2026; `docs/REQUIREMENTS.md` section 12): a threat model kept up to date (`docs/THREAT_MODEL.md`), and an independent Claude review, by a session that has not seen the work, of every change to tenant isolation, sign-in and permissions before it ships. Before launch it also tests the deployed system, in place of a paid penetration test. There is no human security engineer and no paid penetration test.
+- **Residual risk, accepted by the owner.** Automated checks and an independent AI reviewer catch a great deal, but they share blind spots with the AI that wrote the code, and no person looks at the foundations. The isolation and permission suites, which prove behaviour by running it, are the main protection against that.
 
 ## 6. Compliance: what the architecture supplies and what the company must do
 
@@ -166,27 +166,27 @@ Restore the independent copy (or promote the standby) at the exit-path database 
 | --- | --- | --- |
 | Access control | Single sign-on, two-factor, per-tenant policies, least-privilege roles, time-limited staff access with reasons | Access policy; joiner/leaver process; quarterly access reviews |
 | Audit and evidence | Append-only, tamper-evident audit logs; configuration history; proof reports from automated checks | Keeping evidence for the audit period; an auditor |
-| Change management | Every change goes through automated checks, a preview and a recorded approval; production reachable only through the pipeline; one-click rollback | A written change policy. **A second person**: auditors expect changes to be approved by someone other than their author. With one builder this needs an independent reviewer (a part-time contractor) before a SOC 2 Type II period starts. |
+| Change management | Every change goes through automated checks, a preview and a recorded approval; production reachable only through the pipeline; one-click rollback | A written change policy. **A second reviewer**: auditors expect changes to be approved by someone other than their author. Here that is the independent Claude review; whether an auditor accepts it is settled only if and when certification is pursued. |
 | Data protection | Encryption, isolation, region choice, per-tenant export and deletion, per-person erasure, retention settings, telemetry without personal data | Data-processing agreement; published subprocessor list; records of processing; impact assessment for AI features; an EU representative if the company is outside the EU |
 | Availability | Backups with tested restores, monitoring, status page, degraded modes | Incident response plan; business continuity plan; customer communication; the production-size recovery rehearsal |
-| Vulnerability management | Dependency and secret scanning; isolation tests; hourly production check | The two human security reviews above; an annual penetration test by an outside firm; a way to report vulnerabilities |
-| Vendor management | Few vendors, each replaceable, all with security attestations | Vendor reviews; signed agreements with each (Cloudflare, Render, Neon, AWS, WorkOS, Stripe, Sentry, Better Stack, Anthropic) |
+| Vulnerability management | Dependency and secret scanning; isolation tests; hourly production check | The independent Claude security reviews above; a way to report vulnerabilities. No paid penetration test is planned (owner decision) |
+| Vendor management | Few vendors, each replaceable, all with security attestations | Vendor reviews; signed agreements with each (today Vercel, Neon, Stripe, Resend and Sentry, and Anthropic once AI chat is on; `docs/HUMAN_TODO.md` items 12.4 and 12.5) |
 | People | — | Security training, background checks, managed laptops |
-| Certification | Controls designed for SOC 2 Type II and ISO 27001 | The audits themselves, usually with a compliance-automation tool; typically six to twelve months from start to a Type II report |
+| Certification | Controls designed for SOC 2 Type II and ISO 27001 | Later, and only if pursued: the audits themselves by an external auditor, the one outside party the plan needs, usually with a compliance-automation tool; typically six to twelve months from start to a Type II report |
 | Accessibility | Components and tests aimed at WCAG 2.2 AA | A conformance report for buyers; periodic manual audit |
 | AI regulation | Users are told when they are talking to AI; AI use is logged and can be switched off | Legal review of obligations under the EU AI Act as they phase in |
 
 ## Consequences
 
 - Two monitoring tools, both replaceable, at tens of dollars a month to start.
-- The launch availability target is modest (99.5 %) and honest. Large customers that need more need a standby, at extra cost.
-- Regional disaster recovery in v1 is slow by enterprise standards (a day as a target, unproven until rehearsed). It is stated openly in `RISKS.md`.
+- The availability target is 99.9 % (owner decision); nothing is promised in contracts at launch. Large customers that need recovery within hours after a regional failure need a standby, at extra cost.
+- Regional disaster recovery in v1 is slow by enterprise standards (a day as a target, unproven until rehearsed). It is stated openly in `docs/plan/RISKS.md`.
 - When the job system is down the app is read-only. That is a deliberate trade: no save is accepted that could lose its follow-up work.
 - Restores are side-by-side, never in place. Recovering from a mistake therefore takes a deliberate copy-back step, and never undoes numbers, postings or sent messages.
-- The software alone will not pass an audit. The organisational column is real work and real cost, listed in `ROADMAP.md` and `COSTS.md`, and it now includes two human security reviews before launch.
+- The software alone will not pass an audit. The organisational column is real work and real cost, listed in `docs/plan/COSTS.md`. It includes no human security review (owner decision); an external auditor is needed only if certification is pursued.
 
 ## When to revisit
 
 - A customer contract requires a recovery time of minutes after a regional failure: add a standby in a second region for that cell (or that tenant's dedicated database).
-- A year of measured uptime at or above 99.9 %: adopt it as the target and consider offering it in contracts on plans that include a standby.
+- A year of measured uptime at or above 99.9 %: consider offering it in contracts (open question B3), on plans that include a standby.
 - Monitoring bills grow faster than usage: move the telemetry destination to Grafana Cloud.
