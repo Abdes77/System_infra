@@ -126,13 +126,14 @@
   {
    "id": "T06A",
    "part": 6,
-   "name": "Live updates and tenant limits",
-   "groups": "S3, S4",
+   "name": "Live updates",
+   "groups": "S3",
    "needs": [
+    "T01A",
     "T02A"
    ],
-   "steps_estimate": 10,
-   "state": "waiting",
+   "steps_estimate": 12,
+   "state": "prepared",
    "branch": "claude/final-build-t06a",
    "session": null,
    "pr": null
@@ -141,14 +142,45 @@
    "id": "T06B",
    "part": 6,
    "name": "Plans, trials and billing stages",
-   "groups": "F16",
+   "groups": "F16, without usage billing",
    "needs": [
     "T01A",
-    "T01C"
+    "T01C",
+    "T02A"
    ],
-   "steps_estimate": 6,
-   "state": "waiting",
+   "steps_estimate": 16,
+   "state": "prepared",
    "branch": "claude/final-build-t06b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T06C",
+   "part": 6,
+   "name": "Tenant limits",
+   "groups": "S4",
+   "needs": [
+    "T01A",
+    "T02A"
+   ],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-t06c",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T06D",
+   "part": 6,
+   "name": "AI use beyond the allowance, billed through a meter",
+   "groups": "F16",
+   "needs": [
+    "T06B",
+    "T06C"
+   ],
+   "steps_estimate": 5,
+   "state": "prepared",
+   "branch": "claude/final-build-t06d",
    "session": null,
    "pr": null
   },
@@ -233,7 +265,7 @@
    "groups": "F6, F15",
    "needs": [
     "T02A",
-    "T06A"
+    "T06C"
    ],
    "steps_estimate": 10,
    "state": "waiting",
@@ -432,7 +464,7 @@
    "groups": "V2",
    "needs": [
     "T12",
-    "T06A"
+    "T06C"
    ],
    "steps_estimate": 11,
    "state": "waiting",

@@ -286,8 +286,7 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
   apply them to `autobuild/tracks.json` (the `needs`, the sizes, new tracks where it cut its
   part into several: id, part, name, groups, needs, steps_estimate, state `prepared`, branch
   in lower case). A track is `prepared` when its `SPEC.md` is in `autobuild/specs/`.
-  Parts left to design, in the order they come due: 6 (the owner's conversation is finishing
-  it and will send its summary), then 8, 11, 10, 9, 14, 12, 13, 15 to 21, then the groups
+  Parts left to design, in the order they come due: 8, 11, 10, 9, 14, 12, 13, 15 to 21, then the groups
   that wait for a trigger: 30 (S6), 31 (both parts of S7), 32 (S9), 33 (S10).
 - **Merge.** The owner decided that the build merges each finished track into `main` itself
   (`docs/DECISIONS.md`, `OWNER:` lines of 7 December 2026); no approval is asked. Track T00 is
@@ -322,7 +321,7 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
 ## Where the chain is
 
 See `autobuild/tracks.json` (the list and state of every track) and `node autobuild/tracks.mjs`.
-Designs (7 December 2026, 21:00 UTC): parts 0 to 5, 7 and the languages group (part 34) are
-written. Part 6 is being written. Parts 12 and 14 were interrupted by the usage limit and are
-taken up again when their turn comes; a partly written `docs/design/` file of theirs is not a
-design yet.
+Designs (7 December 2026, 21:20 UTC): parts 0 to 7 and the languages group (part 34) are
+written; part 6 is four tracks (T06A, T06B, T06C, T06D). Parts 12 and 14 were interrupted by
+the usage limit and are designed again from the start when they come due; a partly written
+`docs/design/part-14.md` may be read as a draft, it is not a design yet.
