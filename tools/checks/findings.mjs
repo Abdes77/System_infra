@@ -5,18 +5,33 @@
 //                    every proof in the boundary table of docs/THREAT_MODEL.md (columns boundary,
 //                    threat, control, proof) is a test path that exists or a finding id that exists
 //   --closed <step>  every finding of the step has `closedBy` naming a test file that exists and
-//                    contains the finding's id, and nothing but `closedBy` differs from the lock
+//                    contains the finding's id, and nothing but `closedBy` differs from the lock;
+//                    <step> is S089, S090 or a step id of the chain (P00S10, T01S03, T02AS03,
+//                    TS9S03, TF14S01, T12BS07, T01AS05a), never `open` or `accepted`
+//   --report         docs/BUILD_REPORT.md tells what the findings file says: its table with the
+//                    columns finding, severity, title, state has one row per finding with the
+//                    finding's severity and state (closed, accepted or open), the line
+//                    `- Security: ...` is the summary of the findings, nothing says "none is
+//                    open" while one is, and the checklist item an open finding cites exists in
+//                    docs/HUMAN_TODO.md
+//   --report --write first rewrites the `- Security:` line, the severity cells and the state
+//                    cells that are wrong, and adds the rows that are missing, from the findings
+//                    file (the same input gives the same output), then checks as --report does
 //   --inventory      every test path in docs/security/inventory.md exists, and the file has one
 //                    table of at most 80 lines
 //
 // findings.json is an array of findings: `id` (F-01, F-02, ...), `title`, `severity` (critical,
-// high, medium, low), `boundary`, `where`, `fix`, `test`, `step` (S089, S090 or accepted),
-// `reason` (required when accepted), optional `closedBy`. `accepted` is allowed for severity
+// high, medium, low), `boundary`, `where`, `fix`, `test`, `step` (accepted, open, S089, S090 or a
+// step id of the chain), `reason` (required when accepted or open), optional `closedBy`. An
+// `open` finding has a reason that contains `docs/HUMAN_TODO.md item <n.n>` and no `closedBy`;
+// a finding with a step id of the chain has `closedBy`. Closing an open finding: `step` becomes
+// the id of the closing step, `reason` goes, `closedBy` names a test file that contains the
+// finding's id, and the lock gets the same `step`. `accepted` is allowed for severity
 // `low`; for a risk the spec itself accepts, with a reason that starts with
 // "accepted by the spec: " and names the section (§); and at any severity with the exact reason
 // "needs owner-approved contract change". findings.lock.json is an array of
 // `{ id, step, severity, fix }`, one per finding.
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { finish, repoRoot } from './lib.mjs';
 
@@ -27,7 +42,14 @@ export const INVENTORY = 'docs/security/inventory.md';
 export const INVENTORY_MAX_LINES = 80;
 
 export const SEVERITIES = ['critical', 'high', 'medium', 'low'];
-export const STEPS = ['S089', 'S090', 'accepted'];
+export const STEPS = ['accepted', 'open', 'S089', 'S090'];
+/** The id of a step of the chain: P00S10, T01S03, T02AS03, TS9S03, TF14S01, T12BS07, T01AS05a. */
+export const STEP_ID = /^(P\d{2}|T[A-Z]?\d{1,2}[A-Z]?)S\d{2,3}[a-z]*$/;
+export const isStepId = (v) =>
+  typeof v === 'string' && (v === 'S089' || v === 'S090' || STEP_ID.test(v));
+export const BUILD_REPORT = 'docs/BUILD_REPORT.md';
+export const HUMAN_TODO = 'docs/HUMAN_TODO.md';
+const TODO_ITEM = /docs\/HUMAN_TODO\.md item (\d+\.\d+)/;
 export const CONTRACT_CHANGE = 'needs owner-approved contract change';
 export const SPEC_ACCEPTS = 'accepted by the spec: ';
 const ID = /^F-\d{2,}$/;
@@ -67,11 +89,22 @@ export function findingProblems(f, index) {
   if (isText(f.severity) && !SEVERITIES.includes(f.severity)) {
     out.push(`${at}: severity must be one of ${SEVERITIES.join(', ')}`);
   }
-  if (isText(f.step) && !STEPS.includes(f.step)) {
-    out.push(`${at}: step must be one of ${STEPS.join(', ')}`);
+  if (isText(f.step) && !STEPS.includes(f.step) && !STEP_ID.test(f.step)) {
+    out.push(`${at}: step must be one of ${STEPS.join(', ')} or a step id of the chain`);
   }
   if (f.closedBy !== undefined && !isText(f.closedBy)) out.push(`${at}: closedBy must be a path`);
   if (f.reason !== undefined && !isText(f.reason)) out.push(`${at}: reason must be text`);
+  if (f.step === 'open') {
+    if (!isText(f.reason) || !TODO_ITEM.test(f.reason)) {
+      out.push(
+        `${at}: an open finding needs a reason that contains "docs/HUMAN_TODO.md item <n.n>"`,
+      );
+    }
+    if (f.closedBy !== undefined) out.push(`${at}: an open finding has no closedBy`);
+  }
+  if (isText(f.step) && STEP_ID.test(f.step) && !isText(f.closedBy)) {
+    out.push(`${at}: a finding of step ${f.step} needs closedBy`);
+  }
   if (f.step === 'accepted') {
     if (!isText(f.reason)) out.push(`${at}: an accepted finding needs a reason`);
     else {
@@ -221,7 +254,9 @@ export function checkSchema(root = repoRoot) {
 /** `--closed <step>`. */
 export function checkClosed(root = repoRoot, step) {
   const errors = [];
-  if (step !== 'S089' && step !== 'S090') return [`--closed needs S089 or S090, not ${step}`];
+  if (!isStepId(step)) {
+    return [`--closed needs S089, S090 or a step id of the chain (like T01S03), not ${step}`];
+  }
   const findings = readFindings(root, errors);
   for (const f of findings.filter((x) => x.step === step)) {
     if (!isText(f.closedBy)) {
@@ -268,12 +303,158 @@ export function checkInventory(root = repoRoot) {
   return errors;
 }
 
+/** `closed`, `accepted` or `open`: the state of a finding as the build report names it. */
+export function stateOf(finding) {
+  if (isText(finding.closedBy)) return 'closed';
+  return finding.step === 'accepted' ? 'accepted' : 'open';
+}
+
+/** The line `- Security: ...` of the build report, from the findings. */
+export function summaryLine(findings) {
+  const of = (state) => findings.filter((f) => stateOf(f) === state);
+  const open = of('open');
+  const tail =
+    open.length === 0 ? 'none open' : `${open.length} open (${open.map((f) => f.id).join(', ')})`;
+  return `- Security: ${findings.length} findings, ${of('closed').length} closed by a test, ${of('accepted').length} accepted, ${tail}.`;
+}
+
+/** What the state cell of a finding's row says. */
+function stateCell(f) {
+  const state = stateOf(f);
+  if (state === 'closed') return `closed by ${f.step} (\`${f.closedBy}\`)`;
+  if (state === 'accepted') return `accepted: ${f.reason}`;
+  return `open: ${isText(f.reason) ? f.reason : `not closed by ${f.step}`}`;
+}
+
+const firstWord = (cell) => (/^[A-Za-z]+/.exec(cell ?? '') ?? [''])[0].toLowerCase();
+const REPORT_COLUMNS = ['finding', 'severity', 'title', 'state'];
+const OPEN_WORDING = /\bnone\b[^.|]*\bopen\b/i;
+const REGENERATE = 'to regenerate: node tools/checks/findings.mjs --report --write';
+
+/** The table of findings in the report text: `tablesOf` plus the index of each row's line. */
+function findingsTable(lines) {
+  const text = lines.join('\n');
+  const table = tablesOf(text).find((t) => t.header.join() === REPORT_COLUMNS.join());
+  return table ? { ...table, first: table.line + 1 } : undefined;
+}
+
+/** `--report`. */
+export function checkReport(root = repoRoot) {
+  const errors = [];
+  const findings = readFindings(root, errors);
+  if (errors.length === 0) {
+    if (!isFile(root, BUILD_REPORT)) errors.push(`${BUILD_REPORT} is missing`);
+    else reportProblems(root, findings, readFileSync(join(root, BUILD_REPORT), 'utf8'), errors);
+  }
+  if (errors.length > 0) errors.push(REGENERATE);
+  return errors;
+}
+
+function reportProblems(root, findings, text, errors) {
+  const lines = text.split('\n');
+  const table = findingsTable(lines);
+  if (!table) {
+    errors.push(`${BUILD_REPORT} has no table with the columns ${REPORT_COLUMNS.join(', ')}`);
+  } else {
+    const by = new Map(findings.map((f) => [f.id, f]));
+    const rowsOf = new Map();
+    for (const row of table.rows) {
+      if (!by.has(row[0])) errors.push(`row ${row[0]} names no finding`);
+      else rowsOf.set(row[0], [...(rowsOf.get(row[0]) ?? []), row]);
+    }
+    for (const f of findings) {
+      const rows = rowsOf.get(f.id) ?? [];
+      if (rows.length === 0) errors.push(`${f.id} has no row in the findings table`);
+      else if (rows.length > 1) errors.push(`${f.id} has more than one row`);
+      else {
+        const [, severity, , state] = rows[0];
+        if (severity !== f.severity) {
+          errors.push(
+            `${f.id}: the report says severity ${severity}, the findings file says ${f.severity}`,
+          );
+        }
+        if (firstWord(state) !== stateOf(f)) {
+          errors.push(
+            `${f.id}: the report says "${firstWord(state)}", the findings file says ${stateOf(f)}`,
+          );
+        }
+      }
+    }
+  }
+  const summaries = lines.filter((l) => l.startsWith('- Security:'));
+  const want = summaryLine(findings);
+  if (summaries.length !== 1 || summaries[0] !== want) {
+    errors.push(`the summary line should read: ${want}`);
+  }
+  const open = findings.filter((f) => stateOf(f) === 'open');
+  if (open.length > 0) {
+    lines.forEach((l, i) => {
+      if (OPEN_WORDING.test(l)) {
+        errors.push(
+          `line ${i + 1} says none is open, but ${open.map((f) => f.id).join(', ')} are open`,
+        );
+      }
+    });
+  }
+  const todo = isFile(root, HUMAN_TODO) ? readFileSync(join(root, HUMAN_TODO), 'utf8') : undefined;
+  for (const f of open) {
+    const item = TODO_ITEM.exec(f.reason ?? '')?.[1];
+    if (!item) continue;
+    if (todo === undefined) errors.push(`${f.id}: ${HUMAN_TODO} is missing`);
+    else if (!todo.split('\n').some((l) => l.startsWith(`${item} `))) {
+      errors.push(`${f.id}: ${HUMAN_TODO} has no item ${item}`);
+    }
+  }
+}
+
+/**
+ * `--report --write`: rewrites the summary line, the wrong severity and state cells and the
+ * missing rows of the report from the findings file; changes nothing else. Returns whether the
+ * file changed. A report or findings file that cannot be read is left for `checkReport`.
+ */
+export function writeReport(root = repoRoot) {
+  const errors = [];
+  const findings = readFindings(root, errors);
+  if (errors.length > 0 || !isFile(root, BUILD_REPORT)) return false;
+  const before = readFileSync(join(root, BUILD_REPORT), 'utf8');
+  const lines = before.split('\n');
+  const summaries = lines
+    .map((l, i) => (l.startsWith('- Security:') ? i : -1))
+    .filter((i) => i >= 0);
+  if (summaries.length === 1) lines[summaries[0]] = summaryLine(findings);
+  const table = findingsTable(lines);
+  if (table) {
+    const by = new Map(findings.map((f) => [f.id, f]));
+    const seen = new Set();
+    table.rows.forEach((row, k) => {
+      const f = by.get(row[0]);
+      if (!f) return;
+      seen.add(f.id);
+      const cells = [...row];
+      if (cells[1] !== f.severity) cells[1] = f.severity;
+      if (firstWord(cells[3]) !== stateOf(f)) cells[3] = stateCell(f);
+      if (cells.join('\u0000') !== row.join('\u0000')) {
+        lines[table.first + k] = `| ${cells.join(' | ')} |`;
+      }
+    });
+    const added = findings
+      .filter((f) => !seen.has(f.id))
+      .map((f) => `| ${f.id} | ${f.severity} | ${f.title} | ${stateCell(f)} |`);
+    if (added.length > 0) lines.splice(table.first + table.rows.length, 0, ...added);
+  }
+  const after = lines.join('\n');
+  if (after === before) return false;
+  writeFileSync(join(root, BUILD_REPORT), after);
+  return true;
+}
+
 /** Parses the command line: an optional root, then exactly one mode. */
 export function parseArgs(argv) {
-  const out = { root: repoRoot, mode: null, step: null };
+  const out = { root: repoRoot, mode: null, step: null, write: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--schema' || a === '--inventory') out.mode = a.slice(2);
+    if (a === '--schema' || a === '--inventory' || a === '--report') out.mode = a.slice(2);
+    else if (a === '--write') out.write = true;
     else if (a === '--closed') {
       out.mode = 'closed';
       out.step = argv[++i] ?? null;
@@ -283,15 +464,19 @@ export function parseArgs(argv) {
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
-  const { root, mode, step } = parseArgs(process.argv.slice(2));
+  const { root, mode, step, write } = parseArgs(process.argv.slice(2));
   const run = {
     schema: () => [checkSchema(root), `${FINDINGS}, ${LOCK} and ${THREAT_MODEL} agree`],
     closed: () => [checkClosed(root, step), `every finding of ${step} is closed by its test`],
     inventory: () => [checkInventory(root), `every test path of ${INVENTORY} exists`],
+    report: () => {
+      if (write && writeReport(root)) console.log(`findings: ${BUILD_REPORT} rewritten`);
+      return [checkReport(root), `${BUILD_REPORT} tells what ${FINDINGS} says`];
+    },
   }[mode];
-  if (!run) {
+  if (!run || (write && mode !== 'report')) {
     console.error(
-      'usage: node tools/checks/findings.mjs [root] --schema | --closed <step> | --inventory',
+      'usage: node tools/checks/findings.mjs [root] --schema | --closed <step> | --inventory | --report [--write]',
     );
     process.exit(1);
   }

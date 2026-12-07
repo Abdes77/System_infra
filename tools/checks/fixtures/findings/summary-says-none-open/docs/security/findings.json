@@ -1,0 +1,46 @@
+[
+  {
+    "id": "F-01",
+    "title": "Sign-in tables are open to the client role",
+    "severity": "high",
+    "boundary": "client role to sign-in data",
+    "where": "packages/db",
+    "fix": "narrow functions",
+    "test": "tests/F-01.test.ts",
+    "step": "open",
+    "reason": "the owner decided to fix it before launch (docs/HUMAN_TODO.md item 1.1)"
+  },
+  {
+    "id": "F-02",
+    "title": "Hand-off token lives too long",
+    "severity": "medium",
+    "boundary": "hand-off tokens",
+    "where": "packages/server",
+    "fix": "shorten it",
+    "test": "tests/F-02.test.ts",
+    "step": "T01S03",
+    "closedBy": "tests/F-02.test.ts"
+  },
+  {
+    "id": "F-03",
+    "title": "Verbose error text",
+    "severity": "low",
+    "boundary": "errors",
+    "where": "packages/server",
+    "fix": "shorter text",
+    "test": "tests/F-03.test.ts",
+    "step": "accepted",
+    "reason": "low and cosmetic"
+  },
+  {
+    "id": "F-04",
+    "title": "No body size limit",
+    "severity": "medium",
+    "boundary": "api input",
+    "where": "packages/server",
+    "fix": "limit it",
+    "test": "tests/F-04.test.ts",
+    "step": "S090",
+    "closedBy": "tests/F-04.test.ts"
+  }
+]

@@ -21,5 +21,6 @@
   "pending --none",
   "frozen",
   "e2e-gate",
+  "findings --report",
   "selftest"
 ]

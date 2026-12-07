@@ -46,6 +46,20 @@ with `finish(name, errors, summary)` from `tools/checks/lib.mjs`. Add its name t
 `tools/checks/index.json` and a fixture folder under `tools/checks/fixtures/<name>/` so
 `pnpm check:selftest` proves it fails when it should. Run `pnpm check`.
 
+## Close a security finding
+
+An open finding (`"step": "open"` in `docs/security/findings.json`) is closed by the step that
+fixes it, with this edit and nothing else:
+
+1. In `docs/security/findings.json` set `step` to the id of the closing step (`T01S03`), remove
+   `reason`, and set `closedBy` to a test file that contains the finding's id (`F-01`).
+2. In `docs/security/findings.lock.json` set the same `step` for the finding.
+3. Run `node tools/checks/findings.mjs --report --write`: it rewrites the line `- Security:` and
+   the state cell of the finding in `docs/BUILD_REPORT.md`. Do not edit those by hand; two tracks
+   that both ran it merge without a conflict (`autobuild/CHAIN.md`, rule 8).
+4. Run `node tools/checks/findings.mjs --closed <step id>`, `--schema` and `--report`; all must
+   pass. Then change by hand the sentences of the report that still say the finding is open.
+
 ## How to change a frozen contract
 
 Frozen files are every file under `packages/*/test/contract/` and every `docs/contracts/*.md`.
@@ -120,6 +134,8 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
 | `pnpm contract:record` | rebuilds the frozen-contract manifest and prints the record lines to append to `docs/DECISIONS.md` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export; gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
+| `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first |
+| `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 
 Browser suites share ports, the `erp_e2e` database and `apps/client/dist`: run them one at a
 time, never while `pnpm dev:stack --target e2e` runs. Stop every server you start.

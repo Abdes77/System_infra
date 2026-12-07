@@ -1,0 +1,1 @@
+the summary line should read: - Security: 4 findings, 2 closed by a test, 1 accepted, 1 open (F-01).

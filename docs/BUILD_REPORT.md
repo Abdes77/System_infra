@@ -36,7 +36,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass except R27 (see above).
   R30 is "met with exception" (the sign-in library's own tables, see below); the owner must
   confirm that exception first in `docs/HUMAN_TODO.md`.
-- Security: 16 findings, 12 closed by a test, 4 accepted, none open.
+- Security: 16 findings, 12 closed by a test, 2 accepted, 2 open (F-01, F-02).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -272,7 +272,7 @@ steps had no review in the plan.
 
 ## Security findings
 
-From `docs/security/findings.json`. None is open.
+From `docs/security/findings.json`. Two are open, F-01 (high) and F-02: the owner decided on 7 December 2026 to fix both before launch (checklist items 1.1 and 1.2).
 
 | Finding | Severity | Title | State |
 | --- | --- | --- | --- |
