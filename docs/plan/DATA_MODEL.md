@@ -1,17 +1,19 @@
 # Data model
 
-Prepared 5 December 2026; revised the same day after the independent review (`decisions/027-independent-review.md`). Describes what is stored and where. It contains no application code; column lists are illustrations of the design, not final definitions.
+Prepared 5 December 2026, before the MVP was built; revised the same day after the independent review (`docs/plan/decisions/027-independent-review.md`), and on 7 December 2026 to agree with the owner's answers and with the MVP. Describes what is stored and where. It contains no application code; column lists are illustrations of the design, not final definitions.
+
+**Status.** This document is the target data and configuration model of the finished platform. What is built is described by `docs/ARCHITECTURE.md` (section 3 lists every table) and the contracts in `docs/contracts/` (`tenancy.md`, `records.md`, `configuration.md`, `permissions.md`). Where they differ from this document for something already built, the built version stands unless `docs/plan/ROADMAP.md` says it changes. The tables below say, row by row, what the MVP built and under which name, and which roadmap group builds the rest (S1 to S10, F1 to F18, the financial foundations of the roadmap's B2 section, the modules of its B3 section). Names of tables that are not built yet are working names.
 
 ## Plain-language summary
 
-- There are **two kinds of database**. The **platform database** (one, global) knows about tenants, people, plans, billing, templates and staff. **Tenant databases** hold everything a tenant owns: its configuration, its records, its files' index, its audit trail. There is one shared tenant database per region to start, more as the platform grows, and one for each tenant that buys a dedicated database.
-- Every row a tenant owns carries the tenant's identifier, and the database refuses to return rows of another tenant (decision 006).
-- **Configuration is data.** Menus, pages, record types, roles, workflows and translations are stored as versioned documents in three layers (decision 009). Publishing freezes them into a numbered *release* that can be previewed and rolled back.
-- **Business records come in two physical forms behind one interface** (decision 007): strictly typed tables for money-critical documents, and one flexible `record` table for everything tenants and staff invent. Custom fields live in a JSONB document; the ones marked "indexed" are also copied into a fixed set of indexed *slot* columns so that filtering and sorting stay fast on large data.
-- **Nothing important is overwritten or deleted silently.** Record changes, configuration changes and security events are appended to history tables.
-- **Anything that waits is a row in a table**, never something only the job queue knows. The job queue can be emptied and rebuilt from these rows.
+- There are **two kinds of database**. The **platform database** (one, global, in Frankfurt) knows about tenants, sign-in, plans, billing, templates and staff. **Tenant databases** hold everything a tenant owns: its configuration, its records, its files, its audit trail. At launch both live in one database, as separate *schemas* that are never joined and that are reached through separate connection settings. They become separate databases as the platform grows (S6), with one more for each tenant that buys a dedicated database.
+- Every row a tenant owns carries the tenant's identifier, and the database refuses to return rows of another tenant (decision 006; built).
+- **Configuration is data.** Menus, pages, record types, fields and roles are stored as versioned documents: the tenant's own layer on top of the template versions it is pinned to (decision 009). Publishing freezes them into a numbered *version* that can be previewed and rolled back (built).
+- **Business records come in two physical forms behind one interface** (decision 007; built): one flexible `records` table for everything tenants and staff invent, with custom values in one JSON document keyed by permanent field identifiers, and strictly typed tables, created by migrations only, for money-critical documents and very large record types. Fields marked "indexed" also get entries in a **shared index table**, so that filtering and sorting stay fast on large data. That table is added before launch (owner's decision on K3) and replaces the fixed set of indexed *slot* columns of the first version of this design.
+- **Nothing important is overwritten or deleted silently.** Every change is written together with an audit entry (built); record history comes with F1.
+- **Anything that waits is a row in a table**, never something only the job queue knows. The job queue (S2) can be emptied and rebuilt from these rows.
 
-Terms used below: a *table* is a list of rows in the database; a *column* is one piece of each row; a *key* identifies a row; an *index* is a sorted lookup structure that makes finding rows fast; *JSONB* is PostgreSQL's format for storing a structured document in one column; a *partition* is one physical part of a table that has been split.
+Terms used below: a *table* is a list of rows in the database; a *column* is one piece of each row; a *key* identifies a row; an *index* is a sorted lookup structure that makes finding rows fast; a *schema* is a named group of tables inside one database; *JSONB* is PostgreSQL's format for storing a structured document in one column; a *partition* is one physical part of a table that has been split.
 
 ---
 
@@ -19,72 +21,73 @@ Terms used below: a *table* is a list of rows in the database; a *column* is one
 
 | Convention | Rule | Why |
 | --- | --- | --- |
-| Table names | Singular (`record`, `tenant_user`, `record_link`) | One convention, no guessing |
-| Identifiers | UUID version 7 (time-ordered, globally unique), generated by whichever side creates the row, including the browser | Lets the client create records optimistically and, in v2, offline; keeps indexes compact because new rows land together |
-| Tenant key | Tenant-owned tables: `PRIMARY KEY (tenant_id, id)`; every foreign key includes `tenant_id` | Cross-tenant references are structurally impossible; tables can be split or a tenant moved without rewriting keys |
-| Isolation | Row-level security enabled and forced on every tenant-owned table, one uniform policy | Decision 006 |
-| Database logins | Four roles: `app_client` (tenant API and job handlers, always through row-level security), `app_dispatch` (job dispatcher; identifiers and timestamps only), `app_control` (admin API and sign-in service; platform database only), `platform_ops` (migrations and named maintenance jobs) | Decision 006. A break-in through one path does not open the others |
-| Partitioning | `record`, `record_link`, `record_unique_key`: 32 parts by hash of `tenant_id` from day one. Append-only history and logs: by month. `change_log`: by day | Decisions 006 and 008 |
-| Time | A moment is `timestamptz`, stored in UTC and shown in the user's time zone. A calendar date (invoice date, birthday) is a separate type with no time zone | A date must not shift when the viewer's time zone changes |
-| Money | Exact decimal plus an ISO currency code; never floating-point. In typed columns and slots: `numeric`. Inside JSONB documents: the decimal written as text | Financial integrity; JSON numbers lose precision |
-| Concurrency | `version integer` on every mutable business row, incremented on each change | Detects two people editing the same record |
-| Deletion | Business rows are soft-deleted (`deleted_at`); hard deletion happens only through the tenant-deletion, erasure and retention jobs | Recovery, audit |
-| Who and when | `created_at`, `created_by`, `updated_at`, `updated_by` on every business row | Audit |
-| Lists a tenant can customize | Stored as entries keyed by identifier with an `order_key`, never as positional arrays | Decision 009 |
-| Names | Machine names are namespaced: `core.*`, `crm.*` for packages, `c.*` for tenant-created items | Package upgrades cannot collide with a tenant's own names |
+| Table names | Plural, in a schema per purpose, as built: `platform`, `auth` and `staff` for platform data, `tenant` for tenant data (`tenant.records`, `platform.tenant_domains`, `tenant.user_roles`) | One convention, no guessing |
+| Identifiers | UUID version 7 (time-ordered, globally unique), generated by whichever side creates the row, including the browser (built) | Lets the client create records optimistically and, in v2, offline; keeps indexes compact because new rows land together |
+| Tenant key | Tenant-owned tables: `PRIMARY KEY (tenant_id, id)` (built); every foreign key includes `tenant_id` | Cross-tenant references are structurally impossible; tables can be split or a tenant moved without rewriting keys |
+| Isolation | Row-level security enabled and forced on every tenant-owned table, one uniform policy (built: `tenant_fn.protect`; a test reads the database catalog and fails on any tenant table that differs) | Decision 006 |
+| Database logins | Built: three. `erp_client` (the client app: tenant tables always through row-level security; platform data only through narrow `platform_api` functions, and with the fix of F-01 before launch the sign-in tables too); `erp_admin` (the staff app: platform tables, and tenant tables one tenant at a time through row-level security); `erp_migrator` (owns the tables and runs migrations). None is a superuser or bypasses row-level security, and both apps refuse to start otherwise. The first version of this design also had a job-dispatcher login (identifiers and times only) and a control-plane login with no tenant access; they are added only if S2 or S7 needs them | Decision 006. A break-in through one path does not open the others |
+| Partitioning | Not built yet. `records` is split into 32 parts by hash of `tenant_id` in S1, while data is small; the relations and unique-key tables follow with F1. Append-only history and logs: by month (S5). `change_log`: by day (S3) | Decisions 006 and 008 |
+| Time | A moment is `timestamptz`, stored in UTC and shown in the user's time zone. A calendar date (invoice date, birthday) is a separate type with no time zone (built) | A date must not shift when the viewer's time zone changes |
+| Money | Whole minor units (for example cents) as an integer plus an ISO currency code; never floating-point (built, `docs/SPEC.md` R43). In JSON: `{ "amount": 1050, "currency": "EUR" }`. In typed tables: a `bigint` column and a `<column>_currency` column. The first version of this design stored exact decimals; the built form stands | Financial integrity; exact sums |
+| Concurrency | `version integer` on every mutable business row, incremented on each change; a save based on an older version is refused as a conflict (built) | Detects two people editing the same record |
+| Deletion | Business rows are soft-deleted (`deleted_at`, built); hard deletion happens only through the tenant-deletion, erasure and retention jobs | Recovery, audit |
+| Who and when | `created_at`, `created_by`, `updated_at`, `updated_by` on every business row (built) | Audit |
+| Lists a tenant can customize | Built: navigation items and fields carry an `order` number, and the blocks of a page are an ordered list inside the page; a tenant's override replaces a whole object. Property-level merging inside a page (F9) needs keyed entries with an order key instead of positional lists; F9 converts the tenant overrides that exist by then | Decision 009 |
+| Names | Every configuration object has a permanent identifier and a short key that never changes (`^[a-z][a-z0-9_]{0,39}$`); keys of things a tenant creates start with `x_`, which templates never use (built) | A template upgrade can never collide with a tenant's own names |
 
 ---
 
 ## 2. Where things live
 
 ```
-                      PLATFORM DATABASE (global, hosted in the EU)
-   tenants · domains · databases · placement · people · memberships · staff · plans ·
-   subscriptions · billing state · usage · packages · templates · rollouts · platform audit
+                      PLATFORM DATABASE (global, hosted in Frankfurt)
+   tenants · domains · databases · sign-in (users, sessions, members, invitations) · staff ·
+   plans · subscriptions · billing state · usage · templates · staff audit
                                       │
            tenant directory: "tenant X lives in database eu-1, region EU"
                                       │
         ┌─────────────────────────────┼──────────────────────────────┐
-   SHARED DATABASE eu-1          SHARED DATABASE na-1          DEDICATED DATABASE
+   SHARED DATABASE eu-1          SHARED DATABASE na-1 (S7)     DEDICATED DATABASE (S6)
    many tenants                  many tenants                  one tenant, same schema
-   config · records · files index · workflows · audit · jobs
+   config · records · files · audit · outbox · later: history, workflows, jobs
 
    Each region's API and worker processes serve every database in that region.
 ```
 
-The platform database holds the minimum personal data needed to sign people in and bill tenants (name, email, memberships). Business data never leaves the tenant's database. On day one the platform database and the first shared database are two separate databases inside one hosting project (decision 004); they are split into separate projects when the second region or the higher hosting plan arrives.
+The platform database holds the minimum personal data needed to sign people in and bill tenants (name, email, memberships). Business data never leaves the tenant's database. At launch the platform schemas and the first tenant schemas share one database at Neon in Frankfurt; each has its own connection settings, and the test suite passes with them in separate databases, so splitting them later needs no code change (decision 004; `docs/ARCHITECTURE.md` section 3).
 
 ---
 
 ## 3. Platform database (control plane)
 
-Reached only with the `app_control` login. The admin API and the sign-in service have no credential for any tenant database.
+Built: schemas `platform`, `auth` (the client sign-in library's tables), `staff` (the staff sign-in tables) and `platform_api` (the narrow functions the client app may call). The staff app reaches these tables with its own login. The client app reaches platform data only through the narrow functions; the sign-in library's tables join that rule with the fix of F-01 before launch (`docs/DECISIONS.md`, `OWNER:` lines). In the target, the regions no longer read this database on every request (S7).
 
-| Entity | Purpose | Key fields |
-| --- | --- | --- |
-| `tenant` | One client company (the owner's own company is tenant zero) | name, slug (for the subdomain; never reissued to another tenant), status, region, plan, `is_platform_owner`, default locale, created by signup or by staff |
-| `tenant_database` | One database that holds tenants | region, kind (shared / dedicated), connection reference (a pointer to a secret, never the secret), schema version, capacity counters, next due time (for a sleeping dedicated database) |
-| `tenant_placement` | Which database a tenant lives in, with history | tenant, database, state (active / moving / read-only) |
-| `tenant_domain` | Hostnames that resolve to a tenant | hostname, kind (subdomain / custom), ownership-proof status, certificate status, provider reference, state (pending / active / deactivated / retired) |
-| `email_domain` | A tenant's verified sending domain | domain, DNS records to publish, verification status, provider reference |
-| `person` | A human identity, global. Exists only for identities the human proved themselves | email (verified), name, locale |
-| `person_identity` | One way a person signs in | provider subject, method class; for company SSO and directory identities: the tenant they belong to and whether the person has confirmed the link (decision 014) |
-| `membership` | Person ↔ tenant | status (invited / active / suspended), source (invitation / SSO / directory), `is_billing_contact`. Becomes active only when the person accepts |
-| `auth_grant` | Short-lived state of the sign-in service | single-use sign-in codes (30 seconds), short central sessions for the shared address |
-| `staff_user`, `staff_role`, `staff_role_grant` | The owner's staff and their customizable roles | same grant model as tenant roles (decision 012) |
-| `tenant_access_grant` | A staff member's time-limited permission to enter a tenant | staff user, tenant, role inside the tenant, reason, expiry (at most one hour per token), approver, when used |
-| `plan`, `feature`, `plan_feature` | What each plan includes: on/off features and numeric limits | feature key, limit value |
-| `tenant_entitlement_override` | Staff exceptions for one tenant | feature key, value, expiry, reason |
-| `subscription` | Mirror of the payment provider's subscription | provider ids, status, current period end, seats |
-| `billing_policy` | Non-payment rules: reminder schedule, grace period, what is blocked | default policy plus per-tenant overrides |
-| `billing_state` | Where a tenant is in its commercial life: **one** state | state (`trialing` / `active` / `past_due` / `suspended` / `closed`), reason, dates of each step, staff override with expiry (decision 019) |
-| `usage_daily` | Per tenant, per metric, per day: API calls, storage bytes, seats, AI tokens, emails, workflow runs | pushed by each region through an authenticated internal call; repeat-safe |
-| `delivery_queue` | Changes waiting to be delivered to a region (suspension, entitlements, membership removal, hostname changes) | target database, payload reference, attempts. Delivered within 60 seconds; an hourly comparison catches anything missed |
-| `package`, `package_version` | Versioned sets of configuration objects (immutable once published; stored once by content hash) | objects stored as in section 5 |
-| `template`, `template_version` | A named combination of package versions plus starter settings | |
-| `rollout`, `rollout_target` | An upgrade applied to a chosen list of tenants, tenant zero first | target list, per-tenant result, previous release for rollback. Waves and portable change sets are added in roadmap phase 8 |
-| `block_type_catalogue` | Block types and versions available in each platform release | used when validating configuration |
-| `platform_audit_log` | Every staff and control-plane action, including every use of `platform_ops`; append-only | actor, action, target, before/after reference, time |
+| Entity | Purpose | Key fields | In the MVP |
+| --- | --- | --- | --- |
+| `tenant` | One client company. The owner's own company is tenant number one, an ordinary tenant with the `staff` entitlement | name, slug (for the subdomain; never reissued to another tenant), status, region, database, plan, branding, default locale (F14), created by signup or by staff | `platform.tenants` (status `active` or `closed`; `region`, `database_id`, `plan_key`, `branding`) |
+| `tenant_database` | One database that holds tenants | region, kind (shared / dedicated), connection reference (a pointer to a secret, never the secret), schema version, capacity counters, next due time (for a sleeping dedicated database) | `platform.databases` (id, region); the rest with S6 |
+| `tenant_placement` | Which database a tenant lives in, with history | tenant, database, state (active / moving / read-only) | `platform.tenants.database_id`; history and moves with S6 |
+| `tenant_domain` | Hostnames that resolve to a tenant | hostname, kind (subdomain / custom), ownership-proof status, provider reference, state | `platform.tenant_domains` (kind `subdomain` or `custom`, status `active` or `pending`) |
+| `email_domain` | A tenant's verified sending domain | domain, DNS records to publish, verification status, provider reference | F15 |
+| `person` | A human identity, global. Exists only for identities the human proved themselves | email (verified), name, locale | `auth.user` of the sign-in library |
+| `person_identity` | One way a person signs in | method, provider subject; for company SSO and directory identities: the tenant they belong to and whether the person has confirmed the link (decision 014) | `auth.account`; passkeys, Google and Microsoft with F11; company SSO and directory identities with F12 |
+| `membership` | Person ↔ tenant | status (invited / active / suspended), source (invitation / SSO / directory). Becomes active only when the person accepts | `auth.member`, `auth.invitation` and `auth.organization` (one per tenant, same id). The person responsible for payment is `platform.tenant_billing.billing_user_id` |
+| Sign-in codes and hand-offs | Short-lived sign-in state | single-use sign-in codes; one-time links that carry a session from the shared address, or from the staff app for support, to a tenant's address | `auth.verification` (codes); `platform.handoffs` (one use, valid 60 seconds) |
+| `staff_user`, `staff_role` | The owner's staff and their customizable roles, as many roles as wanted (`docs/REQUIREMENTS.md` section 4.1) | same grant model as tenant roles (decision 012) | `staff.user` (with `role_key`), `staff.roles` (`owner` and `support` today); an editor for staff roles with F10 |
+| `tenant_access_grant` | A staff member's time-limited permission to enter a tenant | staff user, tenant, role inside the tenant, reason, expiry, approver (`docs/OPEN_QUESTIONS.md`, B5), when used | Support sign-in through a one-time `support` hand-off, at most one hour; grants with F12 |
+| `plan`, `feature`, `plan_feature` | What each plan includes: on/off features and numeric limits | feature key, limit value | `platform.plans`, `features`, `plan_features`; one plan at launch, more with F16 (`docs/OPEN_QUESTIONS.md`, C1) |
+| `tenant_entitlement_override` | Staff exceptions for one tenant | feature key, value, expiry, reason | `platform.tenant_overrides` (features, limits, grace period); tenant number one's `staff` entitlement is set here |
+| `subscription` | Mirror of the payment provider's subscription | provider ids, status, current period end, seats | `auth.subscription` (Stripe, through the sign-in library's Stripe plugin) |
+| `billing_policy` | Non-payment rules (`docs/REQUIREMENTS.md` section 9): alert, grace period, what stays available when access is restricted, when access is shut | default policy plus per-tenant overrides; staff change stages and timings | `platform.tenant_overrides.grace_days` and `grace_until`; full policies with F16 |
+| `billing_state` | Where a tenant is in its commercial life: **one** state per stage: trial (only when staff offer one), active, payment overdue (an alert only to the person responsible for payment), restricted (default from 14 days: data can be read, some features work), shut (default from 30 days: only the payment page, for that person), closed (the tenant closed its account) | state, reason, dates of each step, staff override with expiry (decision 019). Non-payment never deletes data; paying returns the tenant to active | `platform.tenant_billing.past_due_since`; "locked except for the payment page" is computed after the grace period (14 days). The stages, trials and the full state with F16 |
+| `usage_daily` | Per tenant, per metric, per day | API calls, seats, records, AI requests and tokens (built); storage, emails, workflow runs (S8); pushed by each region (S7) | `platform.usage_daily` |
+| `delivery_queue` | Changes waiting to be delivered to a region (suspension, entitlements, removed members, hostname changes) | target database, payload reference, attempts. Delivered within 60 seconds; an hourly comparison catches anything missed | S7 |
+| `template`, `template_version` | A named template and its frozen versions | one whole configuration document per version; draft or published | `platform.templates`, `platform.template_versions` (a published row never changes). The first version of this design composed templates from separately versioned *packages*; packages are not built |
+| `rollout`, `rollout_target` | An upgrade applied to a chosen list of tenants, tenant number one first | target list, per-tenant result, previous version for rollback | Built without its own tables: each upgrade writes a new configuration version in the tenant (`source` `upgrade`) and a staff audit row. Waves with S8 |
+| `block_type_catalogue` | Block types and versions available in each platform release | used when validating configuration | Not built: block types are registered in code, and a page naming an unknown type shows a placeholder |
+| `platform_audit_log` | Every staff and control-plane action; append-only | actor, action, target, detail, time | `platform.staff_audit` |
+
+The MVP also has `platform.signups` and `platform.funnel_events` (self-service signup and its funnel), `platform.billing_events` (each payment event applied once) and `platform.job_cursors` (where a scheduled job continues).
 
 ---
 
@@ -92,20 +95,20 @@ Reached only with the `app_control` login. The admin API and the sign-in service
 
 All tables below carry `tenant_id` and row-level security.
 
-| Entity | Purpose | Notes |
-| --- | --- | --- |
-| `tenant_runtime` | The tenant's live settings inside its database | live release, entitlement snapshot, billing-state snapshot, `config_epoch`, hosting state (active / read-only / moved). A database refuses requests for a tenant it does not currently host |
-| `tenant_user` | The tenant's own copy of each member, for joins and display | kept in step with `membership` by authenticated internal calls; `authz_epoch` per user; source (member / SSO / directory); can be replaced by an anonymous placeholder when a person is erased |
-| `legal_entity` | A company within the tenant | base currency, tax registrations, fiscal calendar |
-| `org_unit`, `org_unit_closure` | Tree of branches, departments, teams, warehouses | the closure table lists every ancestor–descendant pair so "this unit and everything below it" is one indexed lookup |
-| `user_org_unit` | Which units a user belongs to, and whether sub-units are included | drives "see only my branch" rules |
-| `group`, `group_member` | Ad-hoc groups of users | |
-| `user_role` | Role assignments | the role *definition* is configuration (section 5); the *assignment* is data |
-| `profile_assignment` | Which app profile (navigation and page set) a role, group or user gets, with a priority order | supports "two people in one company never share the same pages"; a user with several roles gets the highest-priority profile and may switch among those they are entitled to |
-| `user_preference` | Per-user display choices: column widths, personal saved views, last-used filters | plain data, not a configuration layer |
-| `session` | A signed-in device for one user on one hostname | only a hash of the token is stored; kind (user / staff by access grant), methods used, device, created, last used, expiry; validated inside the tenant's region on every request, remembered for at most 60 seconds (decision 014) |
-| `api_key` | Tenant API credentials, available on every plan within plan limits | only a hash is stored; bound to a role; the visible prefix identifies the tenant so the edge can route the call |
-| `integration_connection` | Credentials for outside systems | encrypted with a per-tenant key; never returned by any API |
+| Entity | Purpose | Notes | In the MVP |
+| --- | --- | --- | --- |
+| `tenant_runtime` | The tenant's live settings inside its database | live configuration version, entitlement snapshot, billing-state snapshot, hosting state (active / read-only / moved). A database refuses requests for a tenant it does not currently host | The live version is `tenant.config_state.published_version`. Entitlements and billing state are read from the platform database through `platform_api.tenant_runtime` (cached 30 seconds); the copy in the tenant's database comes with S7, the refusal of tenants it does not host with S6 |
+| `tenant_user` | The tenant's own copy of each member, for joins and display | kept in step with the membership; `authz_epoch` per user; source (member / SSO / directory); can be replaced by an anonymous placeholder when a person is erased | Not built: members live in the platform database. Needed when members are checked inside the region (S7) and for erasure (F12) |
+| `legal_entity` | A company within the tenant | base currency, tax registrations, fiscal calendar | Financial foundations |
+| `org_unit`, `org_unit_closure` | Tree of branches, departments, teams, warehouses | the closure table lists every ancestor–descendant pair so "this unit and everything below it" is one indexed lookup | F10 |
+| `user_org_unit` | Which units a user belongs to, and whether sub-units are included | drives "see only my branch" rules | F10 |
+| `group`, `group_member` | Ad-hoc groups of users | | F10 |
+| `user_role` | Role assignments | the role *definition* is configuration (section 5); the *assignment* is data | `tenant.user_roles` (at most 20 roles per user today: a gap to close, `docs/REQUIREMENTS.md` section 4.1) |
+| `profile_assignment` | Which app profile (navigation and home page) a role, group or user gets, with a priority order | every role can have its own app, so two people in one company need not see the same navigation or pages; a user with several roles sees the combination of their roles, and where only one thing can apply, such as the home page, the priority order decides (`docs/REQUIREMENTS.md` section 4.1) | F9. Built: pages and navigation items can be limited to roles |
+| `user_preference` | Per-user display choices: column widths, personal saved views, last-used filters | plain data | Not built |
+| `session` | A signed-in device for one user on one hostname | only a hash of the token is stored; kind (user / staff support), methods used, device, created, last used, expiry; validated inside the tenant's region on every request, remembered for at most 60 seconds (decision 014) | `auth.session` in the platform database: host-only cookie, bound to the tenant it was issued for, 30 days. Checked inside the region with S7; tenant policies for session length and a list of signed-in devices with F11 |
+| `api_key` | Tenant API credentials, **on higher plans only** | only a hash is stored; bound to a role; the visible prefix identifies the tenant so the request can be routed | F6 |
+| `integration_connection` | Credentials for outside systems | encrypted with a per-tenant key; never returned by any API | F8 |
 
 ---
 
@@ -113,127 +116,126 @@ All tables below carry `tenant_id` and row-level security.
 
 ### 5.1 Kinds of configuration object
 
-| Kind | What it describes |
-| --- | --- |
-| `navigation` | A tree of menu nodes of any depth: groups, page links, actions, nested navigations |
-| `page` | A tree of layout nodes and block instances; declares page variables and how it may be presented (full page, sub-page, modal, drawer) |
-| `record_type` | A kind of record: its fields, relations, title field, numbering scheme, storage mode |
-| `field` (inside a record type) | Name, data type, required/unique/indexed flags, default, formula (and whether it is stored), validation rules, classification tags (`personal`, `financial`, `secret` or tenant-defined), translations |
-| `view` | A saved query: filters, sorts, columns, grouping |
-| `role` | Capability grants, record grants with row scopes, field rules (decision 012) |
-| `profile` | An app profile: which navigation and which home page. A selection, not a layer |
-| `workflow` | Trigger, steps, conditions, approval chains, and whose rights it runs with (decision 016) |
-| `print_template` | A page designed for paper or PDF |
-| `report` | A page of report blocks with parameters and export options |
-| `numbering_scheme` | Pattern, scope (per entity, per year), gap-free or not |
-| `translation_catalogue` | Texts for one locale, for configured labels (decision 028) |
-| `theme` | Brand colours, logo, fonts, corner radius |
-| `data_source` | A saved query, HTTP connector or script-backed source |
-| `script` | A staff script (staff only; the code itself is deployed to the sandbox, decision 018; roadmap phase 8) |
-| `settings` | Module settings |
+| Kind | What it describes | Built, or which group |
+| --- | --- | --- |
+| `navigation` | A tree of menu nodes: groups, page links, sub-pages | Built as `nav_item` objects, up to four levels deep, each optionally limited to roles |
+| `page` | A tree of blocks; declares its parameters and variables and how it may be presented (full page, sub-page, drawer, modal) | Built, optionally limited to roles and to a plan feature; modal windows with F9 |
+| `record_type` | A kind of record: its fields, title field, storage mode, relations, numbering scheme | Built: title field and storage mode (`json` or `table`); relations and numbering with F1 |
+| `field` (its own object, pointing at its record type) | Name in every language, data type, required and indexed flags, options, target type; unique flag and default (F1); formula and validation rules (F4); classification tags such as `personal`, `financial`, `secret` (F10) | Built in part, as listed |
+| `view` | A saved query: filters, sorts, columns, grouping | F8 |
+| `role` | Capability grants, rules per record type with optional conditions, field rules (decision 012); row scopes over branches and links (F10) | Built in part |
+| `profile` | An app profile: which navigation and which home page. A selection, not a layer | F9 |
+| `workflow` | Trigger, steps, conditions, approval chains, and whose rights it runs with (decision 016) | F5 |
+| `print_template` | A page designed for paper or PDF | F7 (built: one simple print layout per block type) |
+| `report` | A page of report blocks with parameters and export options | F7 |
+| `numbering_scheme` | Pattern, scope (per entity, per year), gap-free or not | F1 (simple numbering); the financial foundations (gap-free) |
+| `theme` | Brand colours, logo, fonts, corner radius | Built in part: logo and colours (`platform.tenants.branding`); a theme editor with F9 |
+| `data_source` | A saved query, HTTP connector or script-backed source | F8 |
+| `script` | A staff script (staff only; the code itself is deployed to the sandbox, decision 018) | F18 |
+
+Translations are not objects of their own: each configured label is a map from language to text inside its object (built). The separate translation catalogues of the first version of this design are not built; the translation editor (F14) works on these maps unless F14 decides otherwise.
 
 ### 5.2 Storage tables
 
+Built (`docs/contracts/configuration.md`):
+
 | Table | Purpose |
 | --- | --- |
-| `cfg_object_revision` | Immutable content: `(object_id, kind, body jsonb, schema_version, content_hash, author, time)`. A new edit is a new row. |
-| `cfg_layer` | A container. Exactly three kinds are merged, in this order: the platform base, a package, the tenant's own layer |
-| `cfg_layer_version` | A draft or a published, numbered, frozen version of a layer; records which base versions it was built on |
-| `cfg_layer_entry` | Which revision of which object belongs to a layer version, and how: `set` (the layer owns the object), `override` (a sparse document merged onto the lower layer's object), `remove` (hidden) |
-| `cfg_installed_package` | Which package versions a tenant is pinned to, and its update policy (automatic / manual) |
-| `cfg_base_copy` | Immutable copies of the pinned package versions inside the tenant database, stored once per distinct content, so the database is self-contained for export, restore and dedicated hosting |
-| `cfg_release` | A numbered, immutable compile of the tenant's effective configuration, with its validation report, who published it, and its kind: *instant*, or *needs a data job* (it goes live only when the job has finished). The last 20 per tenant are kept |
-| `cfg_release_artifact` | The compiled output per profile: bootstrap (navigation, record types trimmed to what the profile's roles may see), each page, translations. Identical output is stored once and shared. Served by the API after the session check, never from a public cache |
+| `platform.template_versions` | One row per template version: the whole configuration document, `draft` or `published`. A published row never changes |
+| `tenant.config_versions` | One row per version of a tenant's own layer: its document, its pins (the template versions it sits on, lowest first), where it came from (`provision`, `publish`, `rollback`, `upgrade`), who and when. Never changed or deleted by the apps |
+| `tenant.config_state` | The live version (`published_version`) and the one working draft per tenant, with the version the draft was based on and a revision number that every draft write must name |
 
-`tenant_runtime.live_release_id` decides what users see. Publish and rollback are a switch of that pointer, after any data job the release needs.
+`config_state.published_version` decides what users see. Publishing writes a new version and moves it; a rollback writes a new version that copies an earlier one. A publish that needs a data job first goes live only when the job has finished (S1). For each request the server works out what this user may see from the stack of layers (`resolveConfig`) and sends only that, never through a shared cache.
+
+A document holds at most 2,000 objects today. `docs/REQUIREMENTS.md` section 4.1 asks for no fixed limit beyond fair-use limits that staff can raise per tenant, so this is a gap listed in `docs/plan/ROADMAP.md`.
+
+The first version of this design stored one row per object revision, merged three layers (platform base, packages, tenant), kept copies of the pinned template versions inside each tenant database, and stored a compiled output per app profile. None of that is built. The built tables stand; F9 (property-level merging, app profiles) decides whether it needs any of it.
 
 ### 5.3 Shape of a page (illustration)
 
+A page as the MVP stores it (shortened from the CRM template, identifiers cut):
+
 ```json
 {
-  "id": "pg_018f…", "kind": "page", "name": "crm.deals",
-  "presentation": ["full", "drawer"],
-  "variables": { "selectedDealId": { "type": "recordId", "recordType": "crm.deal" } },
-  "nodes": {
-    "n1": { "type": "layout.columns", "parent": null, "orderKey": "a0", "settings": { "widths": [2, 1] } },
-    "n2": { "type": "block", "blockType": "list", "blockVersion": 3, "parent": "n1", "orderKey": "a0",
-            "settings": { "recordType": "crm.deal",
-                          "columns": { "f_name": { "orderKey": "a0" }, "f_amount": { "orderKey": "a1" } },
-                          "onSelect": { "setVariable": "selectedDealId" } } },
-    "n3": { "type": "block", "blockType": "record-detail", "blockVersion": 1, "parent": "n1", "orderKey": "a1",
-            "settings": { "recordId": "=page.selectedDealId" },
-            "visibleWhen": "=NOT(ISBLANK(page.selectedDealId))" }
+  "id": "0190f200-…-3004", "kind": "page", "key": "company_list", "rev": 1,
+  "body": {
+    "title": { "en": "Companies" },
+    "params": [], "vars": [],
+    "root": {
+      "id": "0190f200-…-500401", "type": "list", "v": 1,
+      "settings": { "typeId": "0190f200-…-0101",
+                    "columns": [ { "field": "0190f200-…-11101" }, { "field": "0190f200-…-11105" } ],
+                    "sort": [ { "field": "0190f200-…-11101", "dir": "asc" } ], "pageSize": 25 },
+      "on": { "rowClick": { "do": "openDrawer", "pageId": "0190f200-…-3005",
+                            "params": { "item": { "field": "id" } } } }
+    },
+    "roles": [ "0190f200-…-2001", "0190f200-…-2002" ]
   }
 }
 ```
 
-A tenant override that hides the amount column and adds a custom field column is a sparse document of the same shape:
-
-```json
-{ "nodes": { "n2": { "settings": { "columns": { "f_amount": null, "c_f_region": { "orderKey": "a1V" } } } } } }
-```
+A tenant that changes this page stores, in its own layer, a whole copy of the page with `base` naming the template object and the version it replaced (built; `docs/contracts/configuration.md` §3.3). With property-level merging (F9), the tenant's layer will hold only what changed (for example, one hidden column), keyed by identifier, so the change survives when a later template version changes another part of the page.
 
 ### 5.4 Logical versus physical
 
-Record types and fields are configuration and are versioned. **Where a field's values physically live is not configuration**: it is recorded in `field_storage (tenant_id, record_type_id, field_id, storage: column | json | json_long | slot, slot_name, retired_at)`. A rollback of configuration therefore never moves data, and a "removed" field keeps its data until an explicit purge.
+Record types and fields are configuration and are versioned. **Where a field's values physically live cannot be changed by a publish.** Built: a record type's storage mode and table, and a field's column in a typed table, are set when the object is created and never change; a field removed from configuration keeps its values in `data` until an explicit purge. A configuration rollback therefore never moves data. Moving a very large record type to its own table (S10) is a staff operation: an online copy into a typed table created for that type, then a switch of its storage setting. The first version of this design recorded storage in a separate `field_storage` table; it is not built, and S10 decides whether it needs one.
 
 ---
 
 ## 6. Record storage
 
-### 6.1 The generic `record` table (custom record types)
+### 6.1 The shared `records` table (custom record types)
 
-Split into 32 parts by hash of `tenant_id`.
+Built (`docs/contracts/records.md` §1). Split into 32 parts by hash of `tenant_id` with S1.
 
 | Column group | Columns | Notes |
 | --- | --- | --- |
-| Identity | `tenant_id`, `id`, `record_type_id` | primary key `(tenant_id, id)` |
-| System fields | `number`, `title`, `status`, `owner_id`, `org_unit_id`, `legal_entity_id` | real columns because permissions, lists and search use them constantly |
-| Custom fields | `data jsonb` | keyed by field identifier, not by label, so renaming a field costs nothing. Money as decimal text. Kept small: see next row |
-| Bulky custom fields | `data_long jsonb` | long text, rich text and similar; kept apart so that the main document stays under the size at which PostgreSQL moves it to slower side storage (decision 007) |
-| Slots (created empty in roadmap phase 1) | `k1…k10` text/reference, `n1…n10` numeric, `d1…d6` date-time | copies of the fields marked indexed |
-| Search | `search tsvector` | built from the fields marked searchable. Fields with a classification tag, or hidden from any role, are never included (checked at publish) |
-| Housekeeping | `version`, `created_at/by`, `updated_at/by`, `deleted_at` | |
+| Identity | `tenant_id`, `id`, `type_id` | primary key `(tenant_id, id)` (built) |
+| System fields | `owner_id` (built); `number` (F1), `org_unit_id` (F10), `legal_entity_id` (financial foundations) | real columns because permissions, lists and search use them constantly |
+| Custom fields | `data jsonb` | keyed by permanent field identifier, never by label or short key, so renaming a field costs nothing (built). Money as `{ amount, currency }` in minor units. Kept small: see next row |
+| Bulky custom fields | `data_long jsonb` | long text kept apart, so that the main document stays under the size at which PostgreSQL moves it to slower side storage (S1; decision 007) |
+| Housekeeping | `version`, `created_at/by`, `updated_at/by`, `deleted_at` | built |
+
+**The index table for filtered fields** (`tenant.record_index`, added before launch; `docs/DECISIONS.md`, `OWNER:` lines). It holds rows of (tenant, record type, field, value, record) for the fields marked *indexed*. A filter or sort on such a field finds the records through this table's index instead of reading every record of the type. A filter on a field that is not indexed is time-limited and then refused on large types by the guard of S1, with a message naming the field to index. This replaces the slot columns (`k1…k10`, `n1…n10`, `d1…d6`) of the first version of this design.
+
+**Search** (built: `tenant.search_index`, one text vector per record, written in the record's own change). It holds every text-like field, hidden ones included, and every match is re-checked against the values the user may see before it is returned, so a hidden value never finds a record (`docs/contracts/permissions.md` §5.2). The first version of this design kept hidden and tagged fields out of the index instead; the built re-check stands.
 
 Indexes, all limited to rows that are not deleted and all ending in `id` so that paging is exact:
 
-- `(tenant_id, record_type_id, created_at desc, id)`
-- `(tenant_id, record_type_id, status, created_at desc, id)`
-- `(tenant_id, record_type_id, owner_id, created_at desc, id)`
-- `(tenant_id, record_type_id, org_unit_id, created_at desc, id)`
-- `(tenant_id, record_type_id, number)`
-- one per slot: `(tenant_id, record_type_id, slot, id)`, containing only rows where the slot is filled
-- a full-text index on `search` combined with `tenant_id`
+- `(tenant_id, type_id, id)` and `(tenant_id, type_id, owner_id)` (built);
+- by status and by creation date (S1);
+- `(tenant_id, type_id, number)` (F1);
+- the index table's own index by tenant, type, field and value (before launch).
 
-Honest ceiling: roughly one to five million rows of one record type in one tenant; beyond that the type is promoted to its own table (decision 007).
+Honest ceiling: roughly one to five million records of one type in one tenant; beyond that staff move the type to its own table (S10; `docs/OPEN_QUESTIONS.md`, D2). The MVP measured a list over 2,000,000 records of one type at 570 ms at p95 without the index table, against a target of 300 ms.
 
 ### 6.2 Side tables
 
-| Table | Purpose |
-| --- | --- |
-| `record_link` | One row per relation value: `(tenant_id, from_record_id, field_id, to_record_id)`. Real foreign keys between custom records; links to strictly typed documents are checked by the record engine and a nightly consistency job. Gives reverse lookups, many-to-many relations and delete rules. |
-| `record_unique_key` | `(tenant_id, field_id, value)` unique. Enforces "must be unique" on any custom field without using a slot. The key is released when the record is deleted. |
-| `record_version` | Append-only history of every change: who, when, through which route (screen, API, workflow, script, AI), changed fields before and after. Values of fields tagged `personal` are stored encrypted with the record's key. Shown to a reader only through their current field rules. Split by month. |
-| `record_key` | One encryption key per record that has personal-field history, itself protected by the tenant's key. Destroying it erases that history for good (GDPR erasure of one person). |
-| `change_log` | The change feed for clients: tenant, record type, record id, kind of change, new version, transaction number. No field values. Split by day, kept for 14 days. Readers are only given changes from transactions older than every transaction still in progress, so a slow transaction can never cause a change to be skipped. |
-| `command_log` | The result of every named command under its idempotency key, written in the same transaction as the change. A request sent twice returns the first answer. Kept 14 days. |
-| `comment`, `activity` | Discussion and timeline on any record |
-| `attachment` | Links a file to a record |
-| `file` | Index of stored files: storage key, size, content hash, media type, scan status. The bytes live in the region's file bucket under a per-tenant prefix. |
-| `notification`, `push_subscription` | Per-user state |
+| Table | Purpose | Group |
+| --- | --- | --- |
+| `record_link` | One row per relation value: `(tenant_id, from_record_id, field_id, to_record_id)`. Real foreign keys between custom records; links to strictly typed documents are checked by the record engine and a nightly consistency job. Gives reverse lookups, many-to-many relations and delete rules. Today a reference is a value inside `data` | F1 |
+| `record_unique_key` | `(tenant_id, field_id, value)` unique. Enforces "must be unique" on any custom field. The key is released when the record is deleted | F1 |
+| `record_version` | Append-only history of every change: who, when, through which route (screen, API, workflow, script, AI), changed fields before and after. Values of fields tagged `personal` are stored encrypted with the record's key. Shown to a reader only through their current field rules. Split by month | F1 |
+| `record_key` | One encryption key per record that has personal-field history, itself protected by the tenant's key. Destroying it erases that history for good (GDPR erasure of one person) | F12 |
+| `change_log` | The change feed for clients: tenant, record type, record id, kind of change, new version, transaction number. No field values. Split by day, kept for 14 days. Readers are only given changes from transactions older than every transaction still in progress, so a slow transaction can never cause a change to be skipped | S3 |
+| `command_log` | The result of every named command under its idempotency key, written in the same transaction as the change. A request sent twice returns the first answer. Kept 14 days | F1 |
+| `comment`, `activity` | Discussion and timeline on any record | F3 |
+| `attachment` | Links a file to a record | F2 |
+| `file` | Index of stored files: storage key, size, content hash, media type, scan status. The bytes live in the region's file storage under a per-tenant prefix | Built as `tenant.files`, which holds small images such as logos inside the database (at most 512 kB); F2 moves file bytes to object storage |
+| `notification`, `push_subscription` | Per-user state | F3 |
 
 ### 6.3 System record types (strictly typed tables)
 
-Used only where the database itself must guarantee integrity or volume demands it. All share:
+Used only where the database itself must guarantee integrity or volume demands it. Built: typed tables are created by migrations only, and the MVP has one, `tenant.rt_sample`, which proves that filters, totals and permission rules give the same results on both storage forms. All share:
 
 - typed columns and constraints specific to the document;
-- the **custom-field mixin**: `custom jsonb` (and, on the busiest tables, a small slot set);
+- the **custom-field mixin**: `extra jsonb`, holding every field without a column of its own exactly as `records.data` would (built), plus entries in the index table for indexed custom fields;
 - the **document mixin** where applicable: `legal_entity_id`, `number`, `status` (draft / posted / cancelled), `posted_at`, `currency`, `exchange_rate`, totals;
 - database triggers that reject any change to a posted document and any posting into a locked period.
 
-None exist in the early phases. The first arrive with the financial foundations and the invoicing module (see `ROADMAP.md`). The CRM module uses only the generic store.
+Besides `rt_sample`, none exist yet. The first arrive with the financial foundations and invoicing (the roadmap's B2 section and M2), and with any very large record type moved to its own table (S10). The CRM uses only the shared table.
 
-### 6.4 ERP core tables (decision 024)
+### 6.4 ERP core tables (decision 024; the roadmap's B2 section)
 
 | Table | Purpose |
 | --- | --- |
@@ -247,19 +249,19 @@ None exist in the early phases. The first arrive with the financial foundations 
 
 ## 7. Logic and automation
 
-| Table | Purpose |
-| --- | --- |
-| `outbox` | One small row per business event (tenant, event id, kind, record id), written in the same transaction as the change. Nothing else is written to the job system inside a business transaction. This is what guarantees that an email or webhook is neither lost nor sent for a change that was rolled back. |
-| job queue tables | Owned by the queue library (decision 016). Readable only by `app_dispatch`. Payloads hold identifiers only. Disposable: rebuilt from `outbox`, `workflow_wait`, `schedule_state` and `approval_task` after a restore or a tenant move |
-| `workflow_run`, `workflow_step_run` | State of every automation run: definition version, current step, inputs and outputs (references, not copies of sensitive data), attempts, errors. Tenant admins can read their own. |
-| `workflow_wait` | Every timer or pause of a running workflow, with its due time |
-| `approval_task` | A pending decision for a person or role, with due date and escalation |
-| `schedule_state` | Next due time for each scheduled trigger |
-| `webhook_endpoint`, `webhook_delivery` | Tenant-registered endpoints (every plan, within plan limits; built in roadmap phase 5); signed deliveries with retry history |
-| `email_message` | One row per outgoing email: template and its version, recipient, references to the records it is about, sender domain used, status (queued, held, sent, delivered, bounced, complained). No subject or body: the text is produced just before sending |
-| `usage_event` | Raw metered events (API call counts per minute, AI tokens, emails, PDF renders, script runs), summed and pushed to the platform's `usage_daily` |
-| `script_invocation` | One row per script run: version, duration, API calls made, outside hosts called, outcome (roadmap phase 8) |
-| `kpi_rollup` (when first needed) | Pre-computed totals per metric, day and up to four dimension values; used only for users whose data scope matches the dimensions (decision 022) |
+| Table | Purpose | Group |
+| --- | --- | --- |
+| `outbox` | One row per business event (topic, payload, attempts, when processed), written in the same transaction as the change. Nothing else is written to the job system inside a business transaction. This is what guarantees that an email or webhook is neither lost nor sent for a change that was rolled back | Built: `tenant.outbox`, worked through by a scheduled call once a minute until S2 |
+| job queue tables | Owned by the queue library (decision 016). Readable only by the dispatcher. Payloads hold identifiers only. Disposable: rebuilt from `outbox`, `workflow_wait`, `schedule_state` and `approval_task` after a restore or a tenant move | S2 |
+| `workflow_run`, `workflow_step_run` | State of every automation run: definition version, current step, inputs and outputs (references, not copies of sensitive data), attempts, errors. Tenant admins can read their own | F5 |
+| `workflow_wait` | Every timer or pause of a running workflow, with its due time | F5 |
+| `approval_task` | A pending decision for a person or role, with due date and escalation | F5 |
+| `schedule_state` | Next due time for each scheduled trigger | F5 |
+| `webhook_endpoint`, `webhook_delivery` | Tenant-registered endpoints (higher plans only, within plan limits); signed deliveries with retry history | F6 |
+| `email_message` | One row per outgoing email: template and its version, recipient, references to the records it is about, sender domain used, status (queued, held, sent, delivered, bounced, complained). No subject or body: the text is produced just before sending | F15 |
+| `usage_event` | Raw metered events (API call counts per minute, AI tokens, emails, PDF renders, script runs), summed and pushed to the platform's `usage_daily` | Built differently: each request adds its counters to `platform.usage_daily` once, at its end. Per-region events with S7, more meters with S8 |
+| `script_invocation` | One row per script run: version, duration, API calls made, outside hosts called, outcome | F18 |
+| `kpi_rollup` | Pre-computed totals per metric, day and up to four dimension values; used only for users whose data scope matches the dimensions (decision 022) | S9 |
 
 ---
 
@@ -269,12 +271,14 @@ None exist in the early phases. The first arrive with the financial foundations 
 
 | Table | Contents |
 | --- | --- |
-| `audit_log` (tenant database) | Security events only: sign-ins, permission and role changes, exports, staff access, configuration publishes, script publishes and runs, and an hourly summary of each API key's use. Data changes are **not** here; they are in `record_version`. Append-only. A hash linking each entry to the previous one for the same tenant is added afterwards in batches by a background job, and the latest hash is copied daily to write-once storage, so tampering is detectable. |
-| `record_version` (tenant database) | Data history |
-| `platform_audit_log` | Staff and control-plane actions |
-| `ai_conversation`, `ai_message`, `ai_usage` | AI chats and token counts per tenant |
+| `audit_log` (tenant database) | Built: every change through the one write path writes one row (who, action, object, detail), data changes included; append-only for the apps and readable by staff only (`docs/SPEC.md` R33). Target: security events (sign-ins, permission and role changes, exports, staff access, configuration publishes, script publishes and runs, an hourly summary of each API key's use) here, and data history in `record_version` (F1); whether data changes then leave `audit_log` is decided with F1, and until then both are written. A hash linking each entry to the previous one for the same tenant, added afterwards in batches by a background job, with the latest hash copied daily to write-once storage, so tampering is detectable; export of the log (F12). |
+| `record_version` (tenant database) | Data history (F1) |
+| `platform_audit_log` | Staff and control-plane actions (built: `platform.staff_audit`) |
+| `ai_conversation`, `ai_message`, `ai_usage` | Built: the AI chat keeps no conversation on the server; requests and tokens are counted in `usage_daily`. Stored conversations with their retention come with F13 |
 
-### How long things are kept (the one place these figures are stated)
+### How long things are kept
+
+These are the defaults until the owner answers `docs/OPEN_QUESTIONS.md` B4, which wins where it differs.
 
 | Data | Default | Can the tenant change it? |
 | --- | --- | --- |
@@ -285,26 +289,27 @@ None exist in the early phases. The first arrive with the financial foundations 
 | Script run logs | 30 days | No |
 | On-demand exports and report PDFs | 7 days unless attached to a record | No |
 | AI conversations | 90 days; usage figures kept for billing | Yes |
-| A tenant after `suspended` for non-payment | Data kept 30 days, then `closed` and deleted | Staff can extend |
-| A trial that ended without a payment method | Read-only for 30 days, then `closed` and deleted | Staff can extend |
+| A tenant at any stage of non-payment | Kept in full: non-payment never deletes data, and paying restores access (`docs/REQUIREMENTS.md` section 9) | No |
+| A trial that ended without payment | Kept, as for non-payment | No |
+| A tenant that closed its account | Deleted 30 days after closing | Staff can extend |
 | Backups | 30 daily and 3 monthly copies, so deleted data leaves the last backup after about four months | No |
-| Old months of history and logs | Moved from the database to file storage after 13 months | No |
+| Old months of history and logs | Moved from the database to file storage after 13 months (S5) | No |
 
 ---
 
 ## 9. Operations on one tenant
 
-All four run under the `platform_ops` login, started from the delivery pipeline or the admin console with a recorded approval (decision 006).
+Built: export and deletion are staff operations of the admin app, allowed only to the staff `owner` role and recorded in `platform.staff_audit`; they use the staff app's database login, one tenant at a time (`docs/ARCHITECTURE.md` section 13). The other operations come with their groups.
 
 | Operation | How the model supports it |
 | --- | --- |
-| **Export** | Every tenant-owned table is listed in a manifest. A job reads from a temporary copy of the database (a *branch*), so the live database is not slowed, writes each table filtered on `tenant_id`, plus files, to an archive the tenant can download. Built in roadmap phase 3. |
-| **Deletion** | Mark the tenant `closed`, wait out the retention period, then delete by `tenant_id` table by table in dependency order **in small batches** (so no long transaction holds up other tenants), delete the file prefix, destroy the tenant's encryption key, and record a deletion certificate in the platform audit log. Backups age out on the schedule above. Built in roadmap phase 3. |
-| **Erasing one person** | Destroy the `record_key` of records about them (their personal-field history becomes unreadable), clear the personal fields themselves, replace their `tenant_user` row with an anonymous placeholder so references stay valid, remove their address from message rows. |
-| **Move to another database** | Decision 006: filtered copy while working, short read-only window to catch up, verification by counts and checksums, switch of `tenant_placement`, old database answers "moved". Waits and schedules travel as ordinary rows; the job queue is rebuilt. |
-| **Restore of one tenant** | Restore the database to a point in time on a branch, **side by side, never in place**. Staff or the tenant choose what to copy back with the same filtered-copy tool. Never rewound: gap-free number counters, posted documents, the audit chain, the outbox (emails and webhooks already sent are not sent again). |
+| **Export** | Built: an archive of every row of the tenant, its platform and sign-in rows included, streamed from the live database. S5 reads it from a temporary copy of the database (a *branch*) instead, so the live database is not slowed; files are added with F2. |
+| **Deletion** | Built: only a closed tenant, by one database function that deletes every row of the tenant, then its platform and sign-in rows; cancelling its Stripe subscription is added before launch (`docs/plan/ROADMAP.md`). S5 deletes in small batches, so no long transaction holds up other tenants. Destroying the tenant's encryption key and recording a deletion certificate come with F12. Backups age out on the schedule above. |
+| **Erasing one person** | Destroy the `record_key` of records about them (their personal-field history becomes unreadable), clear the personal fields themselves, replace their `tenant_user` row with an anonymous placeholder so references stay valid, remove their address from message rows (F12). |
+| **Move to another database** | Decision 006: filtered copy while working, short read-only window to catch up, verification by counts and checksums, switch of the tenant's placement, old database answers "moved". Waits and schedules travel as ordinary rows; the job queue is rebuilt (S6). |
+| **Restore of one tenant** | Restore the database to a point in time on a branch, **side by side, never in place** (built for the whole database: `docs/RUNBOOK.md`, practised by `pnpm rehearse:restore`). Restoring one tenant with the filtered-copy tool comes with S6. Never rewound: gap-free number counters, posted documents, the audit chain, the outbox (emails and webhooks already sent are not sent again). |
 
-The manifest of tenant-owned tables is generated from the schema, and a test fails if a table with `tenant_id` is missing from it.
+Built: a test reads the database catalog and fails on any tenant table without the isolation rule, and the isolation tests fail on a tenant table they have no entry for. Target: a manifest of tenant-owned tables, generated from the schema, used by export and deletion, with a test that fails if a table with `tenant_id` is missing from it.
 
 ---
 
@@ -312,13 +317,15 @@ The manifest of tenant-owned tables is generated from the schema, and a test fai
 
 | Table | Growth driver | Plan |
 | --- | --- | --- |
-| `record` | All custom business data | 32 parts by tenant; tenant-first indexes; slots; further shared databases; promotion of huge types; dedicated databases (decisions 006, 007, 008) |
-| `record_version` | Every change to every record | Monthly parts; old months archived to file storage |
-| `audit_log` | Every security-relevant event | Monthly parts |
-| `change_log` | Every change, short-lived | Daily parts, dropped after 14 days |
-| `outbox`, `command_log` | Every change, short-lived | Daily parts, dropped after delivery / 14 days |
+| `records` | All custom business data | 32 parts by tenant (S1); tenant-first indexes; the index table; further shared databases (S6); moving huge types to their own table (S10); dedicated databases (S6) (decisions 006, 007, 008) |
+| `record_index` | One row per value of each indexed field | Tenant-first index; whether it is split like `records` is decided in S1 |
+| `search_index` | One row per record of a tenant with search | Follows `records` |
+| `record_version` | Every change to every record | Monthly parts; old months archived to file storage (F1, S5) |
+| `audit_log` | Every change in the MVP; security events in the target | Monthly parts (S5) |
+| `change_log` | Every change, short-lived | Daily parts, dropped after 14 days (S3) |
+| `outbox`, `command_log` | Every change, short-lived | Daily parts, dropped after delivery / 14 days (S5, F1) |
 | `workflow_step_run`, `webhook_delivery`, `script_invocation`, `email_message` | Automation volume | Monthly parts; summary kept, detail dropped after 90 days by default |
 | `usage_daily` (platform) | Tenants × metrics × days | Small; kept indefinitely |
 | System document tables (later) | Invoices, ledger lines, stock movements | Tenant-first indexes; split by fiscal year if needed |
 
-How much one save writes (the record, its index entries, a history row, a change-feed row, an outbox row) is measured in roadmap phase 1 and decides the real size of these tables; the plans above are designed before that measurement and will be adjusted by it.
+How much one save writes (the record, its index-table rows, its search entry, the audit row and the outbox row, and later a history row and a change-feed row) decides the real size of these tables. It is measured again by S1 and S3, and the plans above are adjusted by it.
