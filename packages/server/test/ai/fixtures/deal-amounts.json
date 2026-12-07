@@ -1,0 +1,23 @@
+{
+  "match": "deal amounts",
+  "steps": [
+    { "toolCalls": [{ "name": "describe_schema", "input": {} }] },
+    {
+      "toolCalls": [
+        {
+          "name": "totals",
+          "input": { "typeId": "{{DEAL}}", "measures": [{ "fn": "sum", "field": "{{AMOUNT}}" }] }
+        },
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{DEAL}}",
+            "sort": [{ "field": "{{AMOUNT}}", "dir": "desc" }],
+            "limit": 500
+          }
+        }
+      ]
+    },
+    { "text": "Amounts: {{last}}" }
+  ]
+}

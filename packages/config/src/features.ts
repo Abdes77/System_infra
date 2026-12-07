@@ -31,6 +31,11 @@ export const FEATURES = [
     key: 'records.csv',
     description: 'Export the records a user sees as CSV and import a CSV file into a record type',
   },
+  {
+    key: 'ai.chat',
+    description:
+      'Chat block that answers read-only questions about the records a user may read (R60); off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

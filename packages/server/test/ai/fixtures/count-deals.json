@@ -1,0 +1,11 @@
+{
+  "match": "how many deals",
+  "steps": [
+    {
+      "toolCalls": [
+        { "name": "totals", "input": { "typeId": "{{DEAL}}", "measures": [{ "fn": "count" }] } }
+      ]
+    },
+    { "text": "Counted: {{last}}" }
+  ]
+}

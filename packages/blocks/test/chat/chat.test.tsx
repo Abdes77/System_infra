@@ -1,0 +1,186 @@
+// The chat block (step S096): the message list and input call `useAsk` and nothing else, the
+// conversation goes to the runtime whole, a failure shows the catalog text of its code, and a
+// tenant without the feature gets nothing.
+import type { BlockNode } from '@erp/config';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  type AskAnswer,
+  type AskMessage,
+  type AskRunner,
+  BlockBoundary,
+  type BlockRegistry,
+  type BlockRuntime,
+  BlockRuntimeContext,
+  createRegistry,
+  registerStandardBlocks,
+} from '../../src';
+import { errorKey, MAX_MESSAGES, withQuestion } from '../../src/blocks/chat/conversation.ts';
+import { chatBlock } from '../../src/blocks/chat/definition.ts';
+import { type Mounted, mount } from '../contract/helpers.tsx';
+import { click, setValue, wait } from '../list/helpers.tsx';
+
+const node = (settings: Record<string, unknown> = {}): BlockNode =>
+  ({
+    id: '0190a2c4-0000-7000-8000-0000000000c1',
+    type: 'chat',
+    v: 1,
+    settings,
+  }) as BlockNode;
+
+let view: Mounted;
+let registry: BlockRegistry;
+const asked: AskMessage[][] = [];
+const ask = vi.fn<AskRunner['ask']>();
+
+const runtime = (features: string[], withAsk = true): BlockRuntime => {
+  const unused = (): never => {
+    throw new Error('not used by the chat block');
+  };
+  return {
+    features,
+    useRecords: unused,
+    useRecord: unused,
+    useTotals: unused,
+    useLabels: unused,
+    useAction: unused,
+    usePageScope: unused,
+    ...(withAsk ? { useAsk: () => ({ ask }) } : {}),
+  };
+};
+
+beforeAll(async () => {
+  await chatBlock.component();
+});
+beforeEach(() => {
+  view = mount();
+  registry = createRegistry();
+  registerStandardBlocks(registry);
+  asked.length = 0;
+  ask.mockReset();
+  ask.mockImplementation(async (messages) => {
+    asked.push([...messages]);
+    return { answer: 'You have 3 deals.', stopped: 'done' } satisfies AskAnswer;
+  });
+});
+afterEach(() => view.unmount());
+
+async function show(rt: BlockRuntime, settings: Record<string, unknown> = {}) {
+  await view.render(
+    <BlockRuntimeContext.Provider value={rt}>
+      <BlockBoundary registry={registry} node={node(settings)} emit={() => {}} />
+    </BlockRuntimeContext.Provider>,
+  );
+  for (let i = 0; i < 100 && !q('[data-slot="chat-block"]'); i++) await wait(10);
+}
+const q = (sel: string) => view.host.querySelector(sel);
+const send = async (text: string) => {
+  await setValue(q('input'), text);
+  await click(q('button[type="submit"]'));
+  await wait(10);
+};
+
+describe('chat block', () => {
+  it('sends the question and shows the answer after it', async () => {
+    await show(runtime(['core', 'ai.chat']));
+    expect(q('[role="log"]')?.textContent).toContain('Ask a question about your records');
+    await send('How many deals?');
+    expect(asked).toEqual([[{ role: 'user', content: 'How many deals?' }]]);
+    const items = [...view.host.querySelectorAll('[role="log"] [data-role]')];
+    expect(items.map((li) => li.getAttribute('data-role'))).toEqual(['user', 'assistant']);
+    expect(items[1]?.textContent).toContain('You have 3 deals.');
+    expect((q('input') as HTMLInputElement).value).toBe('');
+  });
+
+  it('sends the whole conversation with each new question', async () => {
+    await show(runtime(['core', 'ai.chat']));
+    await send('First?');
+    await send('Second?');
+    expect(asked[1]).toEqual([
+      { role: 'user', content: 'First?' },
+      { role: 'assistant', content: 'You have 3 deals.' },
+      { role: 'user', content: 'Second?' },
+    ]);
+  });
+
+  it('ignores an empty question and disables sending while one is open', async () => {
+    let finish: (a: AskAnswer) => void = () => {};
+    ask.mockImplementation(() => new Promise<AskAnswer>((r) => (finish = r)));
+    await show(runtime(['core', 'ai.chat']));
+    await send('   ');
+    expect(ask).not.toHaveBeenCalled();
+    await send('Slow?');
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(q('[data-slot="chat-block"] [role="status"]')?.textContent).toContain(
+      'Looking at the records',
+    );
+    expect((q('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+    await setValue(q('input'), 'More?');
+    await click(q('button[type="submit"]'));
+    expect(ask).toHaveBeenCalledTimes(1);
+    finish({ answer: 'Done.', stopped: 'done' });
+    await wait(10);
+    expect(q('[role="log"]')?.textContent).toContain('Done.');
+  });
+
+  it('shows the catalog text of the failure and keeps the question', async () => {
+    ask.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'DAILY_LIMIT' }));
+    await show(runtime(['core', 'ai.chat']));
+    await send('Too many?');
+    expect(q('[role="alert"]')?.textContent).toContain('daily limit');
+    expect(q('[role="log"] [data-role="user"]')?.textContent).toContain('Too many?');
+    ask.mockRejectedValueOnce(new Error('boom'));
+    await send('Again?');
+    expect(q('[role="alert"]')?.textContent).toContain('could not be answered');
+  });
+
+  it('says so when the model ran out of steps', async () => {
+    ask.mockResolvedValueOnce({ answer: '', stopped: 'step_limit' });
+    await show(runtime(['core', 'ai.chat']));
+    await send('Endless?');
+    expect(q('[role="alert"]')?.textContent).toContain('too many steps');
+    expect(view.host.querySelectorAll('[data-role="assistant"]')).toHaveLength(0);
+  });
+
+  it('takes its heading and input hint from the settings, in the language of the page', async () => {
+    await show(runtime(['core', 'ai.chat']), {
+      title: { en: 'Ask the books' },
+      placeholder: { en: 'Type here' },
+    });
+    expect(q('h2')?.textContent).toBe('Ask the books');
+    expect(q('input')?.getAttribute('placeholder')).toBe('Type here');
+  });
+
+  it('shows a short notice when the runtime has no chat', async () => {
+    await show(runtime(['core', 'ai.chat'], false));
+    expect(q('[data-slot="chat-block"]')?.textContent).toContain('not available');
+    expect(q('input')).toBeNull();
+  });
+
+  it('renders nothing for a tenant without the feature ai.chat', async () => {
+    await show(runtime(['core']));
+    await wait(30);
+    expect(q('[data-slot="chat-block"]')).toBeNull();
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('chat conversation helpers', () => {
+  it('keeps at most what one call may carry and starts with the user', () => {
+    let messages: AskMessage[] = [];
+    for (let n = 0; n < MAX_MESSAGES; n += 1) {
+      messages = withQuestion(messages, `q${n}`);
+      messages.push({ role: 'assistant', content: `a${n}` });
+    }
+    const next = withQuestion(messages, 'last');
+    expect(next.length).toBeLessThanOrEqual(MAX_MESSAGES);
+    expect(next[0]?.role).toBe('user');
+    expect(next.at(-1)).toEqual({ role: 'user', content: 'last' });
+  });
+
+  it('maps an error code to a catalog key', () => {
+    expect(errorKey('DAILY_LIMIT')).toBe('error.dailyLimit');
+    expect(errorKey('FORBIDDEN')).toBe('error.forbidden');
+    expect(errorKey('TENANT_LOCKED')).toBe('error.locked');
+    expect(errorKey(undefined)).toBe('error.failed');
+  });
+});

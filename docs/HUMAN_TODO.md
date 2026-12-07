@@ -258,6 +258,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
    through sign-in, the CRM dashboard, a list, a record form in a drawer, the deals board (with
    the keyboard) and the builder with a screen reader (NVDA or VoiceOver) in English, and note
    anything that is unclear or out of order.
+9.6 (from S096) **Live AI chat check.** Needs an Anthropic account and API key. Set
+   `ANTHROPIC_API_KEY` and `AI_MODEL` (the id of a model your account may use that supports tool
+   calling; there is no default in code), then run `pnpm test:live ai`. The check creates a
+   workspace with three deals, asks the chat how many deals exist and expects the number three.
+   For the hosted client project set both variables too; switch the feature on for a tenant with
+   an override of `ai.chat` (acme has it in the seed). Skipped in the build because no key exists.
+   - Confirm: the command passes.
 
 ## 10. CI workflow
 

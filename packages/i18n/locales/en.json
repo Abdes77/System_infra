@@ -303,6 +303,29 @@
         "style": "Style"
       }
     },
+    "chat": {
+      "label": "Ask about your records",
+      "messages": "Conversation",
+      "empty": "Ask a question about your records. Answers use only what your role may read.",
+      "placeholder": "Ask a question…",
+      "input": "Your question",
+      "send": "Ask",
+      "thinking": "Looking at the records…",
+      "you": "You:",
+      "assistant": "Assistant:",
+      "unavailable": "The chat is not available in this workspace.",
+      "error": {
+        "failed": "The question could not be answered. Try again.",
+        "dailyLimit": "The daily limit of questions for this workspace is used up. Try again tomorrow.",
+        "stepLimit": "The question needed too many steps. Ask something narrower.",
+        "forbidden": "You may not ask questions here.",
+        "locked": "This workspace is locked."
+      },
+      "settings": {
+        "title": "Title",
+        "placeholder": "Input hint"
+      }
+    },
     "figure": {
       "unavailable": "This figure is not available.",
       "loadFailed": "The figure could not be loaded.",
@@ -495,7 +518,8 @@
         "chart": "Chart",
         "text": "Text",
         "tabs": "Tabs",
-        "button": "Button"
+        "button": "Button",
+        "chat": "Chat"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {

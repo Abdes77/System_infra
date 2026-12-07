@@ -6,6 +6,7 @@
 import type { TenantContract } from '@erp/api-contract';
 import {
   type ActionRunner,
+  type AskRunner,
   type BlockRuntime,
   BlockRuntimeContext,
   type CsvTransfer,
@@ -54,13 +55,18 @@ import {
 import { listOptions, recordOptions, totalsOptions } from './queries.ts';
 
 /** The part of the tenant API the data layer calls. */
-export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'records'>;
+export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'records'> & {
+  /** The chat's questions (feature `ai.chat`); a client without it offers no chat. */
+  ai?: Pick<ContractRouterClient<TenantContract>['ai'], 'ask'>;
+};
 
 /** What the page runtime (S049) adds: the actions and the page scope. */
 export interface RuntimeExtension {
   /** Builds the action runner; gets the record changes of the data layer. */
   useAction?(changes: RecordChanges): ActionRunner;
   usePageScope?(): PageScope;
+  /** The chat's question runner; the data layer's own (from `ai.ask`) is used when absent. */
+  useAsk?(): AskRunner;
 }
 
 export interface RecordChanges {
@@ -96,6 +102,16 @@ function useData(): DataContext {
   const ctx = useContext(DataCtx);
   if (!ctx) throw new Error('RuntimeDataProvider is missing above this component');
   return ctx;
+}
+
+/** A failed question: the daily limit of the tenant is a code of its own, the rest as ever. */
+function toAskError(error: unknown): RuntimeDataError {
+  const failure = toDataError(error);
+  const issues = (error as { data?: { issues?: { code?: string }[] } } | null)?.data?.issues;
+  if (failure.code === 'VALIDATION' && issues?.some((i) => i.code === 'daily_limit')) {
+    return new RuntimeDataError('DAILY_LIMIT', failure.message);
+  }
+  return failure;
 }
 
 const mapStatus = (s: 'pending' | 'success' | 'error') => s;
@@ -391,12 +407,40 @@ function MeGate({
         : undefined,
     [hasCsv, api, client, tenantId],
   );
+  // The chat exists only for a tenant with the feature `ai.chat`.
+  const ask = api.ai?.ask;
+  const hasChat = (features?.includes('ai.chat') ?? false) && ask !== undefined;
+  const asker = useMemo<AskRunner | undefined>(
+    () =>
+      hasChat && ask
+        ? {
+            ask: async (messages) => {
+              try {
+                const result = await ask({ messages: [...messages] });
+                return { answer: result.answer, stopped: result.stopped };
+              } catch (error) {
+                throw toAskError(error);
+              }
+            },
+          }
+        : undefined,
+    [hasChat, ask],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
         ? {
             features,
             ...(csv ? { csv } : {}),
+            ...(hasChat
+              ? {
+                  useAsk() {
+                    if (extension?.useAsk) return extension.useAsk();
+                    if (!asker) return notProvided('useAsk');
+                    return asker;
+                  },
+                }
+              : {}),
             useRecords: useRecordsImpl,
             useRecord: useRecordImpl,
             useTotals: useTotalsImpl,
@@ -415,7 +459,7 @@ function MeGate({
             },
           }
         : null,
-    [features, extension, csv],
+    [features, extension, csv, hasChat, asker],
   );
 
   if (!data || !runtime) return <>{fallback}</>;

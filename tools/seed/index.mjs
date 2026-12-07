@@ -263,20 +263,20 @@ async function main() {
     console.log('seed: acme branding set');
   }
 
-  // acme has the visual page editor (R57) and CSV import and export by override; no plan has
-  // `editor.visual` or `records.csv`.
+  // acme has the visual page editor (R57), CSV import and export and the AI chat (R60) by
+  // override; no plan has `editor.visual`, `records.csv` or `ai.chat`.
   {
     const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
     try {
       await sql.unsafe(
         `insert into platform.tenant_overrides (tenant_id, features)
-         values ($1::uuid, '{"editor.visual": true, "records.csv": true}'::jsonb)
+         values ($1::uuid, '{"editor.visual": true, "records.csv": true, "ai.chat": true}'::jsonb)
          on conflict (tenant_id) do update
            set features = platform.tenant_overrides.features
-             || '{"editor.visual": true, "records.csv": true}'::jsonb`,
+             || '{"editor.visual": true, "records.csv": true, "ai.chat": true}'::jsonb`,
         [acme.tenantId],
       );
-      console.log('seed: acme has editor.visual and records.csv');
+      console.log('seed: acme has editor.visual, records.csv and ai.chat');
     } finally {
       await sql.end({ timeout: 5 });
     }

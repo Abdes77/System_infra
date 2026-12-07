@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@erp/api-contract": "workspace:*",
     "@erp/config": "workspace:*",
@@ -23,12 +24,14 @@
     "@erp/permissions": "workspace:*",
     "@erp/records": "workspace:*",
     "@orpc/server": "catalog:",
+    "ai": "catalog:",
     "better-auth": "catalog:",
     "hono": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-email": "catalog:",
-    "stripe": "catalog:"
+    "stripe": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",

@@ -33,9 +33,9 @@ export async function ensureStandardPlan(): Promise<void> {
     await c.query(
       `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
     );
-    // A feature added later starts off: no plan has it (`editor.visual` and `records.csv` are granted by override).
+    // A feature added later starts off: no plan has it (`editor.visual`, `records.csv` and `ai.chat` are granted by override).
     for (const key of FEATURE_KEYS.filter(
-      (k) => k !== 'admin.core' && k !== 'editor.visual' && k !== 'records.csv',
+      (k) => k !== 'admin.core' && k !== 'editor.visual' && k !== 'records.csv' && k !== 'ai.chat',
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
         key,

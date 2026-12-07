@@ -1,0 +1,13 @@
+{
+  "match": "never stop",
+  "steps": [
+    { "toolCalls": [{ "name": "describe_schema", "input": {} }] },
+    { "toolCalls": [{ "name": "describe_schema", "input": {} }] },
+    { "toolCalls": [{ "name": "describe_schema", "input": {} }] },
+    { "toolCalls": [{ "name": "describe_schema", "input": {} }] },
+    { "toolCalls": [{ "name": "describe_schema", "input": {} }] },
+    { "toolCalls": [{ "name": "describe_schema", "input": {} }] },
+    { "toolCalls": [{ "name": "describe_schema", "input": {} }] },
+    { "toolCalls": [{ "name": "describe_schema", "input": {} }] }
+  ]
+}

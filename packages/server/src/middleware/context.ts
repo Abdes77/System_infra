@@ -6,6 +6,7 @@ import type { ResolvedConfig } from '@erp/config';
 import type { Actor, Branding, TenantDb, TenantRuntime } from '@erp/db';
 import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
 import type { AuthSession, ClientAuth } from '../auth/index.ts';
+import type { UsageCounters } from '../usage.ts';
 
 export interface TenantInfo {
   id: string;
@@ -61,6 +62,8 @@ export interface RequestContext {
   store: RecordStore | null;
   /** The configuration version the access was resolved from; 0 for a tenant without one. */
   configVersion: number;
+  /** The usage counters of the request; a handler adds its metrics (`ai_requests`). */
+  usage?: UsageCounters | undefined;
 }
 
 /** The context of a procedure of scope `tenant`: a tenant, a member and a database. */

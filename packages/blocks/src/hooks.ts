@@ -120,6 +120,25 @@ export interface CsvTransfer {
   importCsv(request: CsvImportRequest): Promise<CsvImportResult>;
 }
 
+/** One message of a chat: what the user wrote or what the assistant answered. */
+export interface AskMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+/** What a question gets: the answer text, and `step_limit` when the model gave none in six steps. */
+export interface AskAnswer {
+  answer: string;
+  stopped: 'done' | 'step_limit';
+}
+/**
+ * Read-only questions about the records the user may read (feature `ai.chat`). The server runs
+ * the model; the last message must be the user's.
+ */
+export interface AskRunner {
+  /** Rejects with a `BlockDataError`; its code is `DAILY_LIMIT` when the day's questions are used up. */
+  ask(messages: readonly AskMessage[]): Promise<AskAnswer>;
+}
+
 /** The open page as a block sees it. */
 export interface PageScope {
   pageId: string;
@@ -145,6 +164,8 @@ export interface BlockRuntime {
   usePageScope(): PageScope;
   /** CSV import and export; absent when the tenant does not have the feature `records.csv`. */
   csv?: CsvTransfer;
+  /** The chat's question runner; absent when the tenant does not have the feature `ai.chat`. */
+  useAsk?(): AskRunner;
 }
 
 export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);
@@ -184,6 +205,11 @@ export function useAction(): ActionRunner {
 /** CSV import and export; `null` when the tenant does not have `records.csv`. */
 export function useCsv(): CsvTransfer | null {
   return useBlockRuntime('useCsv').csv ?? null;
+}
+/** Asks a question about the user's records; `null` when the tenant does not have `ai.chat`. */
+export function useAsk(): AskRunner | null {
+  const runtime = useBlockRuntime('useAsk');
+  return runtime.useAsk ? runtime.useAsk() : null;
 }
 /** Page parameters, variables, user and the visible record types. */
 export function usePageScope(): PageScope {

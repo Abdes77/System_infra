@@ -8,4 +8,16 @@ export {
   storeFile,
 } from './files.ts';
 export { enqueueJob } from './jobs.ts';
+export {
+  type AskModelInput,
+  askModel,
+  type MockFixture,
+  type MockStep,
+  type ModelMessage,
+  type ModelToolCall,
+  type ModelToolResult,
+  type ModelTools,
+  type ModelTurn,
+  setMockFixtures,
+} from './model.ts';
 export { scrubSecrets } from './scrub.ts';

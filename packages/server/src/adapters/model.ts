@@ -1,0 +1,215 @@
+// Model adapter (SPEC R60): one model turn for the read-only chat. With ANTHROPIC_API_KEY set the
+// turn goes to Anthropic through the Vercel AI SDK, and the model id comes from AI_MODEL (required
+// then, no default in code). Without a key a scripted mock answers: it replays tool calls and
+// texts from fixtures, so tests and a local run need no account.
+//
+// The adapter runs ONE turn and never executes a tool: the tools are declared without an
+// `execute`, the caller (procedures/ai.ts) runs them through the record store and calls again.
+import { createAnthropic } from '@ai-sdk/anthropic';
+import { generateText, jsonSchema, type ModelMessage as SdkMessage, tool } from 'ai';
+import { z } from 'zod';
+
+/** A tool the model may call: its description and the Zod schema of its input. */
+export interface ModelToolSpec {
+  description: string;
+  inputSchema: z.ZodType;
+}
+export type ModelTools = Readonly<Record<string, ModelToolSpec>>;
+
+export interface ModelToolCall {
+  id: string;
+  name: string;
+  input: unknown;
+}
+export interface ModelToolResult {
+  id: string;
+  name: string;
+  /** JSON: the tool's answer, or `{ error, message }` when `isError`. */
+  output: unknown;
+  isError: boolean;
+}
+
+/** The conversation as the caller keeps it, independent of the provider. */
+export type ModelMessage =
+  | { role: 'user'; content: string }
+  | { role: 'assistant'; content: string; toolCalls?: ModelToolCall[] }
+  | { role: 'tool'; results: ModelToolResult[] };
+
+export interface AskModelInput {
+  system: string;
+  messages: readonly ModelMessage[];
+  tools: ModelTools;
+}
+/** One model turn: a text, tool calls, or both, and the tokens it cost. */
+export interface ModelTurn {
+  text: string;
+  toolCalls: ModelToolCall[];
+  tokens: number;
+}
+
+const MAX_OUTPUT_TOKENS = 1024;
+
+// ---------- mock ----------
+
+/** One scripted turn: tool calls to make, or the final text. `{{last}}` is the last tool output. */
+export interface MockStep {
+  text?: string;
+  toolCalls?: { name: string; input: unknown }[];
+}
+/** A fixture: the steps replayed for a conversation whose last user message contains `match`. */
+export interface MockFixture {
+  match: string;
+  steps: MockStep[];
+}
+
+let fixtures: readonly MockFixture[] = [];
+
+/** Installs the fixtures the mock replays (tests); an empty list gives the default behaviour. */
+export function setMockFixtures(list: readonly MockFixture[]): void {
+  fixtures = list;
+}
+
+const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
+
+/** The tool messages after the last user message: how many mock steps were already replayed. */
+function stepIndex(messages: readonly ModelMessage[]): number {
+  let count = 0;
+  for (let at = messages.length - 1; at >= 0; at--) {
+    const m = messages[at] as ModelMessage;
+    if (m.role === 'user') break;
+    if (m.role === 'tool') count += 1;
+  }
+  return count;
+}
+
+function lastUserText(messages: readonly ModelMessage[]): string {
+  for (let at = messages.length - 1; at >= 0; at--) {
+    const m = messages[at] as ModelMessage;
+    if (m.role === 'user') return m.content;
+  }
+  return '';
+}
+
+function lastToolResults(messages: readonly ModelMessage[]): ModelToolResult[] {
+  for (let at = messages.length - 1; at >= 0; at--) {
+    const m = messages[at] as ModelMessage;
+    if (m.role === 'tool') return m.results;
+  }
+  return [];
+}
+
+const callId = (step: number, at: number): string => `mock-${step}-${at}`;
+
+/** Without a matching fixture: read the schema, count the first record type, report the count. */
+function defaultStep(messages: readonly ModelMessage[], step: number): MockStep {
+  if (step === 0) return { toolCalls: [{ name: 'describe_schema', input: {} }] };
+  const results = lastToolResults(messages);
+  const first = results[0];
+  if (step === 1) {
+    const types = (first?.output as { recordTypes?: { id: string }[] } | undefined)?.recordTypes;
+    const typeId = types?.[0]?.id;
+    if (!typeId) return { text: 'There is no record type to answer from.' };
+    return {
+      toolCalls: [{ name: 'totals', input: { typeId, measures: [{ fn: 'count' }] } }],
+    };
+  }
+  return { text: 'The result is {{last}}.' };
+}
+
+function mockTurn(input: AskModelInput): ModelTurn {
+  const question = lastUserText(input.messages).toLowerCase();
+  const fixture = fixtures.find((f) => question.includes(f.match.toLowerCase()));
+  const step = stepIndex(input.messages);
+  const scripted = fixture
+    ? (fixture.steps[step] ?? { text: '' })
+    : defaultStep(input.messages, step);
+  const last = lastToolResults(input.messages)
+    .map((r) => JSON.stringify(r.output))
+    .join(' ');
+  const text = (scripted.text ?? '').replaceAll('{{last}}', last);
+  const toolCalls = (scripted.toolCalls ?? []).map((c, at) => ({
+    id: callId(step, at),
+    name: c.name,
+    input: c.input,
+  }));
+  const spent =
+    estimateTokens(input.system) +
+    input.messages.reduce((n, m) => n + estimateTokens(JSON.stringify(m)), 0) +
+    estimateTokens(text) +
+    estimateTokens(JSON.stringify(toolCalls));
+  return { text, toolCalls, tokens: spent };
+}
+
+// ---------- real model ----------
+
+/** The messages in the form the AI SDK takes. */
+function toSdkMessages(messages: readonly ModelMessage[]): SdkMessage[] {
+  return messages.map((m): SdkMessage => {
+    if (m.role === 'user') return { role: 'user', content: m.content };
+    if (m.role === 'assistant') {
+      return {
+        role: 'assistant',
+        content: [
+          ...(m.content ? [{ type: 'text' as const, text: m.content }] : []),
+          ...(m.toolCalls ?? []).map((c) => ({
+            type: 'tool-call' as const,
+            toolCallId: c.id,
+            toolName: c.name,
+            input: c.input,
+          })),
+        ],
+      };
+    }
+    return {
+      role: 'tool',
+      content: m.results.map((r) => ({
+        type: 'tool-result' as const,
+        toolCallId: r.id,
+        toolName: r.name,
+        output: {
+          type: r.isError ? ('error-json' as const) : ('json' as const),
+          value: r.output as never,
+        },
+      })),
+    };
+  });
+}
+
+async function liveTurn(input: AskModelInput, key: string): Promise<ModelTurn> {
+  const modelId = process.env.AI_MODEL;
+  if (!modelId) throw new Error('model: AI_MODEL is required when ANTHROPIC_API_KEY is set');
+  const anthropic = createAnthropic({ apiKey: key });
+  const tools = Object.fromEntries(
+    Object.entries(input.tools).map(([name, spec]) => [
+      name,
+      // No `execute`: the model's call comes back to the caller, which checks and runs it.
+      tool({
+        description: spec.description,
+        inputSchema: jsonSchema(z.toJSONSchema(spec.inputSchema) as never),
+      }),
+    ]),
+  );
+  const result = await generateText({
+    model: anthropic(modelId),
+    system: input.system,
+    messages: toSdkMessages(input.messages),
+    tools,
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
+  });
+  return {
+    text: result.text,
+    toolCalls: result.toolCalls.map((c) => ({
+      id: c.toolCallId,
+      name: c.toolName,
+      input: c.input,
+    })),
+    tokens: result.usage.totalTokens ?? 0,
+  };
+}
+
+/** One model turn; the live model when `ANTHROPIC_API_KEY` is set, the scripted mock otherwise. */
+export async function askModel(input: AskModelInput): Promise<ModelTurn> {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (key) return liveTurn(input, key);
+  return mockTurn(input);
+}

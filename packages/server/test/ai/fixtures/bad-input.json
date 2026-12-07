@@ -1,0 +1,15 @@
+{
+  "match": "bad input",
+  "steps": [
+    {
+      "toolCalls": [
+        { "name": "list_records", "input": { "typeId": 7 } },
+        { "name": "list_records", "input": { "typeId": "00000000-0000-7000-8000-00000000dead" } },
+        { "name": "describe_schema", "input": {} },
+        { "name": "describe_schema", "input": {} },
+        { "name": "describe_schema", "input": {} }
+      ]
+    },
+    { "text": "Done: {{last}}" }
+  ]
+}

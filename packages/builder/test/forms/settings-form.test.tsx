@@ -68,6 +68,7 @@ const SAMPLES: Record<string, Settings> = {
     variable: 'tab',
   },
   button: { label: { en: 'Go' }, style: 'primary' },
+  chat: { title: { en: 'Ask' }, placeholder: { en: 'Hint' } },
 };
 
 /** What a person does to one block's form, and the value the settings then hold. */
@@ -108,6 +109,11 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Style'), 'outline');
     return (s) => s.style;
   },
+  chat: async (h) => {
+    // The first language map of the form is the title.
+    await setValue(byLabel(h, 'Text in en'), 'Ask me');
+    return (s) => s.title;
+  },
 };
 const EXPECTED: Record<string, unknown> = {
   list: 50,
@@ -119,6 +125,7 @@ const EXPECTED: Record<string, unknown> = {
   text: { en: '## Changed' },
   tabs: 'active',
   button: 'outline',
+  chat: { en: 'Ask me' },
 };
 
 interface Seen {

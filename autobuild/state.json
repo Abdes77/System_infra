@@ -4,7 +4,16 @@
   "started_at": "2026-12-05T22:49:41Z",
   "runner": "016VpDmmxTxm2USHDNPpHrWp",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "S096",
+    "phase": "review",
+    "attempt": 1,
+    "base": "659a6c4f3c34e9976f8d87a6b8d728742425e0f0",
+    "issued": false,
+    "issued_at": "2026-12-07T05:38:14Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "S001": {
       "status": "done",
@@ -857,7 +866,16 @@
     },
     "S096": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live ai",
+          "missing": [
+            "ANTHROPIC_API_KEY",
+            "AI_MODEL"
+          ]
+        }
+      ]
     },
     "S097": {
       "status": "todo",

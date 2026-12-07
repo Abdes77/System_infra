@@ -46,6 +46,8 @@ const allowedMajor = {
   '@swc/core': '1',
   '@puckeditor/core': '0.24',
   ai: '7',
+  // The Anthropic provider of `ai` 7 for the AI chat (S096, docs/DECISIONS.md; Apache-2.0).
+  '@ai-sdk/anthropic': '4',
   // The PostgreSQL driver of packages/db (Unlicense; S007, docs/DECISIONS.md).
   postgres: '4',
   '@react-pdf/renderer': '4',
