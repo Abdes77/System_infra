@@ -1,6 +1,13 @@
 // Server-side types of docs/contracts/configuration.md §7. Only files under `src/server` may
 // import `@erp/db`, so the tenant store's types are not in `../contract.ts`.
-import type { ConfigDoc, ConfigIssue, DraftOp, Pin, VersionSource } from '../contract.ts';
+import type {
+  ConfigDoc,
+  ConfigIssue,
+  ConfigLayer,
+  DraftOp,
+  Pin,
+  VersionSource,
+} from '../contract.ts';
 
 /** A row of `tenant.config_versions` without its document. */
 export interface VersionInfo {
@@ -35,6 +42,19 @@ export interface ApplyDraftOpsInput {
   expectedRev: number;
   ops: readonly DraftOp[];
 }
+/**
+ * The draft the operations of `applyDraftOps` are applied to, as its optional check sees it:
+ * read under the lock of the write, after `expectedRev` matched, so the check and the write see
+ * the same draft.
+ */
+export interface DraftOpsTarget {
+  /** The draft (or, with none open, the published document) before the operations. */
+  doc: ConfigDoc;
+  /** The template layers under it, in the order of its pins. */
+  layers: readonly ConfigLayer[];
+}
+/** Refuses operations by throwing; runs before any of them is applied. */
+export type DraftOpsCheck = (target: DraftOpsTarget, ops: readonly DraftOp[]) => void;
 export interface DiscardDraftInput {
   expectedRev: number;
 }

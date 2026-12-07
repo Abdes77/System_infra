@@ -98,7 +98,7 @@ An issue is `ConfigIssue = { path, code, message? }`; tests and callers rely on 
 
   So no definition, id or condition of a hidden field is in `recordTypes`. A field whose `typeId` names no live record type is in no type.
 - **5.9** The rest. `pages`: each kept page as `{ id, key, title, params, vars, root }`; `root` is exactly as stored, nothing inside it is filtered or changed. `roles`: every live role as `{ id, key, name }`, without grants or rules. `grants` as §5.5. `recordTypes`, `pages` and `roles` are ordered by key, then id. Strings are compared by code unit, as `<` does.
-- **5.10** The server sends only this result to the browser. The exception is the builder: a user who holds `customize` may be given the draft and the documents of its layers (§7.11).
+- **5.10** The server sends only this result to the browser. The exception is the builder: a user who holds one of the five `config.*` grants (`config.edit.pages`, `config.edit.data`, `config.edit.workflows`, `config.edit.roles`, `config.publish`; `customize` implies them) in the **published** configuration may be given the draft and the documents of its layers (§7.11).
 
 ## 6. Draft operations
 
@@ -158,7 +158,7 @@ A draft is changed only by `DraftOp`s, for a tenant document and a template docu
   ```
 
   `pins` and `draft_pins` are `Pin[]` as JSON. `created_by` and `draft_updated_by` are `actor.userId` of the write, null for a staff or system write (the audit row has both identities). No app role can update or delete a version (tenancy.md §1.4, §1.5).
-- **7.3** Every write below is one `commitChange` (R33) with `object: { kind: 'config', id: <tenant id> }`; it locks the state row first, so writers follow one another, and a refused write leaves no row, no audit entry and no event. `authorize` is empty: the caller checks the feature `builder` and the `customize` grant, or the staff permission.
+- **7.3** Every write below is one `commitChange` (R33) with `object: { kind: 'config', id: <tenant id> }`; it locks the state row first, so writers follow one another, and a refused write leaves no row, no audit entry and no event. `authorize` is empty: the caller checks the feature `builder` and the user's grants in the **published** configuration, or the staff permission. The grants: reading the draft and the versions, any of the five `config.*` grants; `applyDraftOps`, any of `config.edit.pages`, `config.edit.data`, `config.edit.workflows`, `config.edit.roles`, and then each operation the grant of the kind it touches (`page`, `nav_item`, `theme`: `config.edit.pages`; `record_type`, `field`: `config.edit.data`; `role`: `config.edit.roles`; any other kind refused), the kind being that of the new object for `add` and otherwise that of the draft's entry or the live object below, never one the request states, judged on the draft the write applies to; one operation without its grant refuses the whole call and nothing is applied; `discardDraft`, `publish` and `rollback`, `config.publish`.
 
   | Function | `action` | Audit `detail` | The one event |
   | --- | --- | --- | --- |

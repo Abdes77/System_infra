@@ -2,17 +2,26 @@
 // changes a choice makes to a role's rules, and the draft operations that create and change
 // roles. Pure. The formats are those of docs/contracts/permissions.md §1.
 import type { DraftOp, LiveObject, LocalizedText, RoleBody } from '@erp/config';
-import { KEY_PATTERN, TENANT_KEY_PREFIX } from '@erp/config';
+import { GRANT_KEYS, type GrantKey, KEY_PATTERN, TENANT_KEY_PREFIX } from '@erp/config';
 import type { Expr } from '@erp/records/expr';
+
+/** The seven grants a role can give (permissions.md §1.2), in the order the editor lists them. */
+export { GRANT_KEYS, type GrantKey };
 
 export type RoleRules = RoleBody['rules'];
 export type TypeRule = RoleRules[string];
 export type RuleAction = 'read' | 'create' | 'update' | 'delete';
 export type FieldAccess = 'hidden' | 'readonly';
-export type GrantKey = 'customize' | 'manageMembers';
 
 export const RULE_ACTIONS: readonly RuleAction[] = ['read', 'create', 'update', 'delete'];
-export const GRANT_KEYS: readonly GrantKey[] = ['customize', 'manageMembers'];
+
+/**
+ * The end of the catalog keys of a grant's label and hint (`builder:roles.grant.<…>`): the key
+ * with its dots as underscores, since a dot separates the levels of a catalog key.
+ */
+export function grantCatalogKey(key: GrantKey): string {
+  return key.replaceAll('.', '_');
+}
 
 /** "Own records only" (permissions.md §1.5): the owner is the user who asks. */
 export const OWN_RECORDS: Expr = {

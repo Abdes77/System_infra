@@ -14,7 +14,13 @@ import {
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { Builder, type BuilderApi, type DraftSource, type DraftState } from '../../src/index.tsx';
+import {
+  allGrants,
+  Builder,
+  type BuilderApi,
+  type DraftSource,
+  type DraftState,
+} from '../../src/index.tsx';
 import type { PreviewApi } from '../../src/preview/Preview.tsx';
 import { click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
 
@@ -97,6 +103,7 @@ function memorySource(published = 1) {
     doc: { schemaVersion: 1, objects: [] },
     layers: [layer],
     issues: [],
+    grants: allGrants(),
   };
   const calls: DraftOp[][] = [];
   const source: DraftSource & { calls: DraftOp[][]; state(): DraftState } = {

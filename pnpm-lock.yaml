@@ -346,6 +346,9 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@erp/permissions':
+        specifier: workspace:*
+        version: link:../../packages/permissions
       '@erp/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime

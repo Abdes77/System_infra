@@ -9,7 +9,13 @@
 //   - `previewApi` adds `config.resolved()`: the draft alone as a stack of its one layer under the
 //     empty document (§3.1, §5), with every feature on, so every page can be drawn. A template has
 //     no records, so its `records` calls answer empty.
-import type { BuilderApi, DraftSource, DraftState, PreviewApi } from '@erp/builder';
+import {
+  allGrants,
+  type BuilderApi,
+  type DraftSource,
+  type DraftState,
+  type PreviewApi,
+} from '@erp/builder';
 import { type ConfigDoc, FEATURE_KEYS, resolveConfig } from '@erp/config';
 import { api } from '../../api';
 
@@ -39,6 +45,8 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
     doc: d.doc as unknown as ConfigDoc,
     layers: [],
     issues: d.issues,
+    // Staff are checked by their own permissions; the builder shows them everything.
+    grants: allGrants(),
   });
 
   const source: DraftSource = {

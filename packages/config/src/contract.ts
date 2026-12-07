@@ -3,6 +3,19 @@
 // rename or remove one. Safe for the browser: it imports types only, and nothing of `@erp/db`
 // (the server-side types are in `server/contract.ts`).
 import type { Grants, RoleGrants, RoleRules, RuleAction } from '@erp/permissions';
+
+/**
+ * The grant keys a role's `grants` may name (§2.8), as `@erp/permissions` defines them: part of
+ * the configuration format, so a package that edits configurations (the builder) reads them here.
+ */
+export {
+  CONFIG_EDIT_GRANT_KEYS,
+  CONFIG_GRANT_KEYS,
+  GRANT_KEYS,
+  type GrantKey,
+  type Grants,
+} from '@erp/permissions';
+
 import type { Expr, Operand } from '@erp/records/expr';
 import type { FieldTypeKey, StorageKind } from '@erp/records/model';
 

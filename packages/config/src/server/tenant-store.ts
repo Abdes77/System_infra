@@ -34,6 +34,7 @@ import type {
   ApplyDraftOpsInput,
   CommitVersionInput,
   DiscardDraftInput,
+  DraftOpsCheck,
   DraftView,
   PublishedConfig,
   PublishInput,
@@ -297,11 +298,16 @@ const published = (version: number, source: VersionSource) => [
   { topic: 'config.published', payload: { version, source } },
 ];
 
-/** configuration.md §7.12. */
+/**
+ * configuration.md §7.12. `check`, when given, sees the draft the operations are applied to,
+ * under the lock and after `expectedRev` matched, and refuses them by throwing (the caller's
+ * per-operation permission check); what it throws reaches the caller unchanged.
+ */
 export function applyDraftOps(
   db: TenantDb,
   actor: Actor,
   input: ApplyDraftOpsInput,
+  check?: DraftOpsCheck,
 ): Promise<DraftView> {
   let next: { doc: ConfigDoc; pins: Pin[]; layers: ConfigLayer[] } | undefined;
   let current: Locked | undefined;
@@ -316,6 +322,7 @@ export function applyDraftOps(
       if (input.expectedRev !== state.draftRev) throw conflict('draft_rev');
       const shown = shownOf(state, current.published);
       const layers = await layersOf(shown.pins);
+      check?.({ doc: shown.doc, layers }, input.ops);
       try {
         const doc = applyOps(
           { owner: 'tenant', layers, base: current.published.doc, doc: shown.doc },

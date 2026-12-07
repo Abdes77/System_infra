@@ -1,15 +1,19 @@
 // `builder`: the tenant's draft, its publishing and rollback (configuration.md §6, §7). The
-// request path has already checked the feature `builder` (else NOT_FOUND) and the grant
-// `customize` (else FORBIDDEN) from each procedure's `meta`; the handlers only call the store of
-// `@erp/config/server` and map what it refuses to the codes of `@erp/api-contract`.
+// request path has already checked the feature `builder` (else NOT_FOUND) and the grant of each
+// procedure's `meta` (else FORBIDDEN), read from the user's published grants (`ctx.grants`).
+// `draftApply` then checks every operation against the grant of the kind of object it touches
+// (design part 4, 4.5); the handlers otherwise only call the store of `@erp/config/server` and
+// map what it refuses to the codes of `@erp/api-contract`.
 import {
   ConfigConflictError,
   type ConfigDoc,
   ConfigFormatError,
+  type DraftOp,
   parseConfigDoc,
 } from '@erp/config';
 import {
   applyDraftOps,
+  type DraftOpsTarget,
   type DraftView,
   discardDraft,
   getDraft,
@@ -20,10 +24,83 @@ import {
   rollback,
 } from '@erp/config/server';
 import { type TenantDb, ValidationError } from '@erp/db';
+import type { GrantKey, Grants } from '@erp/permissions';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+
+/**
+ * The grant an operation on an object of a kind needs; null for a kind no grant opens (such an
+ * operation is refused). The one table of the per-operation check.
+ */
+export function grantOfKind(kind: string): GrantKey | null {
+  switch (kind) {
+    case 'page':
+    case 'nav_item':
+    case 'theme':
+      return 'config.edit.pages';
+    case 'record_type':
+    case 'field':
+      return 'config.edit.data';
+    case 'role':
+      return 'config.edit.roles';
+    default:
+      return null;
+  }
+}
+
+/** An operation of `draftApply` the user lacks the grant for; nothing of the call is applied. */
+export class DraftOpForbiddenError extends Error {
+  constructor(readonly index: number) {
+    super(`operation ${index} touches an object the user may not edit`);
+    this.name = 'DraftOpForbiddenError';
+  }
+}
+
+const objectsOf = (doc: unknown): { id: unknown; kind: unknown }[] => {
+  const objects = (doc as { objects?: unknown } | null)?.objects;
+  return Array.isArray(objects) ? (objects as { id: unknown; kind: unknown }[]) : [];
+};
+
+/**
+ * The index of the first operation whose object kind the grants do not open, or null when every
+ * operation may be applied. The kind of `update`, `remove` and `restore` is the one of the entry
+ * in the draft or, without one, of the object in the layers below; never one the request
+ * states. An `add` takes the kind of its new object, and an operation on an id an earlier `add`
+ * of the same list added takes that kind. An id the draft and the layers do not know is left to
+ * the store, which refuses it (`not_found`).
+ */
+export function forbiddenOp(
+  target: DraftOpsTarget,
+  ops: readonly DraftOp[],
+  grants: Grants,
+): number | null {
+  const kinds = new Map<string, string>();
+  for (const layer of target.layers) {
+    for (const o of objectsOf(layer.doc)) {
+      if (typeof o.id === 'string' && typeof o.kind === 'string') kinds.set(o.id, o.kind);
+    }
+  }
+  // The draft's entry (override, tombstone or the tenant's own object) wins over the layers.
+  for (const o of objectsOf(target.doc)) {
+    if (typeof o.id === 'string' && typeof o.kind === 'string') kinds.set(o.id, o.kind);
+  }
+  const allowed = (kind: string): boolean => {
+    const grant = grantOfKind(kind);
+    return grant !== null && grants[grant] === true;
+  };
+  for (const [index, op] of ops.entries()) {
+    if (op.op === 'add') {
+      if (!allowed(op.object.kind)) return index;
+      kinds.set(op.object.id, op.object.kind);
+      continue;
+    }
+    const kind = kinds.get(op.id);
+    if (kind !== undefined && !allowed(kind)) return index;
+  }
+  return null;
+}
 
 /** Runs a store call and raises the contract error for what the store refused. */
 async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
@@ -31,6 +108,7 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
+    if (error instanceof DraftOpForbiddenError) throw raise.FORBIDDEN?.();
     if (error instanceof ConfigConflictError) {
       throw raise.CONFLICT?.({ data: { reason: error.reason } });
     }
@@ -92,10 +170,18 @@ export const builder = {
     }),
   ),
 
+  // Every operation needs the grant of the kind it touches, judged on the draft the store
+  // applies them to: the store runs the check under its lock, after `expectedRev` matched
+  // (else CONFLICT `draft_rev`), so no draft written in between is judged instead. One
+  // operation without its grant refuses the whole call with FORBIDDEN.
   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
-      return applyDraftOps(t.db, t.actor, { expectedRev: input.expectedRev, ops: input.ops });
+      const { ops } = input;
+      return applyDraftOps(t.db, t.actor, { expectedRev: input.expectedRev, ops }, (target) => {
+        const index = forbiddenOp(target, ops, t.grants);
+        if (index !== null) throw new DraftOpForbiddenError(index);
+      });
     }),
   ),
 

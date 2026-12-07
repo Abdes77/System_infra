@@ -5,10 +5,10 @@
 import { createHash } from 'node:crypto';
 import { ConfigConflictError, effectiveConfig, resolveConfig, toSchemaView } from '@erp/config';
 import { type Access, loadAccess, loadConfigInput } from '@erp/config/server';
-import { buildAccessPolicy, GRANT_KEYS } from '@erp/permissions';
+import { buildAccessPolicy, GRANT_KEYS, type GrantKey, type Grants } from '@erp/permissions';
 import type { RoleCache } from '@erp/permissions/server';
 import { createRecordStore } from '@erp/records';
-import type { RequestContext } from './middleware/context.ts';
+import { noGrants, type RequestContext } from './middleware/context.ts';
 
 /** The request header that asks for the answer to come from the open draft (§8). */
 export const PREVIEW_HEADER = 'x-config-preview';
@@ -44,8 +44,10 @@ export interface AccessOptions {
 
 /**
  * The context with its access parts. Without a tenant, a member and a database (an `app` or
- * `public` procedure) it is returned unchanged. The preview header is honoured only for a
- * tenant with the feature `builder` whose user holds `customize` in the published configuration.
+ * `public` procedure) it is returned unchanged. `grants` are always the user's own grants of the
+ * access loaded without preview: the published configuration (all `false` for a tenant without
+ * one), whatever the preview header asks. The preview header is honoured only for a tenant with
+ * the feature `builder` whose user holds `customize` in the published configuration.
  */
 export async function withAccess(
   ctx: RequestContext,
@@ -63,12 +65,15 @@ export async function withAccess(
   let preview = false;
   let access: Access;
   let configVersion = 0;
+  let grants: Grants = noGrants();
   try {
     access = await loadAccess(base);
+    // Read once, from the published configuration, before a preview can replace `access`.
+    grants = { ...access.config.grants };
     if (
       request.headers.get(PREVIEW_HEADER) === '1' &&
       ctx.features.includes('builder') &&
-      access.config.grants.customize === true
+      grants.customize === true
     ) {
       preview = true;
       access = await loadAccess({ ...base, preview });
@@ -77,6 +82,7 @@ export async function withAccess(
   } catch (error) {
     if (!isNotProvisioned(error)) throw error;
     access = emptyAccess(base.user, ctx.features);
+    grants = noGrants();
   }
   const store = createRecordStore({
     db,
@@ -91,11 +97,16 @@ export async function withAccess(
     policy: access.policy,
     store,
     configVersion,
+    grants,
   };
 }
 
-/** Whether the user holds a grant through their roles; the check of a procedure's `meta.grant`. */
+/**
+ * Whether the user holds a grant in the published configuration; the check of a procedure's
+ * `meta.grant`. Reads `ctx.grants` and nothing else (never `ctx.config`, which a preview fills
+ * from the draft).
+ */
 export async function holdsGrant(ctx: RequestContext, grant: string): Promise<boolean> {
   if (!(GRANT_KEYS as readonly string[]).includes(grant)) return false;
-  return ctx.config?.grants[grant as (typeof GRANT_KEYS)[number]] === true;
+  return ctx.grants[grant as GrantKey] === true;
 }

@@ -10,7 +10,13 @@
 //   - `previewApi` adds `config.resolved()`: the draft over its template layers, resolved for the
 //     features of the tenant. It gets no tenant records: the staff contract has no procedure that
 //     reads them, so the data hooks of the preview return empty results.
-import { type BuilderApi, type DraftSource, type PreviewApi, tenantSource } from '@erp/builder';
+import {
+  allGrants,
+  type BuilderApi,
+  type DraftSource,
+  type PreviewApi,
+  tenantSource,
+} from '@erp/builder';
 import { type ConfigDoc, type ConfigLayer, effectiveConfig, resolveConfig } from '@erp/config';
 import { api } from '../../api';
 
@@ -37,7 +43,8 @@ export function tenantEditor(tenantId: string, texts: EditorTexts): TenantEditor
     versions: () => api.tenantConfig.versions({ tenantId }),
     rollback: (input: object) => api.tenantConfig.rollback({ tenantId, ...input } as never),
   } as unknown as BuilderApi['builder'];
-  const source = tenantSource({ builder });
+  // Staff are checked by their permission `config.edit`; the builder shows them every section.
+  const source = tenantSource({ builder }, { grants: allGrants() });
 
   /** The draft over its layers, resolved for the features that are on for the tenant. */
   async function resolved() {

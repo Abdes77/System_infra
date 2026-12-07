@@ -5,10 +5,12 @@
 // `actor` the staff actor, which is all the builder handlers read. The access parts (`config`,
 // `schema`, `policy`, `store`) are those of nobody: no record type and no right, so the context
 // cannot read a record of the tenant. Every change leaves the tenant's `audit_log` row with the staff
-// id, and (written by the app) the `platform.staff_audit` row.
+// id, and (written by the app) the `platform.staff_audit` row. Its `grants` are every key `true`:
+// staff are checked by their own permission `config.edit`, so no builder grant or per-operation
+// check of the tenant handlers refuses them.
 import { effectiveConfig, resolveConfig, toSchemaView } from '@erp/config';
 import { type Actor, authDb, getTenantDb, platformApi } from '@erp/db';
-import { buildAccessPolicy } from '@erp/permissions';
+import { buildAccessPolicy, GRANT_KEYS, type Grants } from '@erp/permissions';
 import { createRecordStore } from '@erp/records';
 import { procedures, type TenantContext } from '@erp/server';
 import { call } from '@orpc/server';
@@ -18,6 +20,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const { builder } = procedures;
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+
+/** Every grant: the staff permission `config.edit` stands for all of them. */
+const STAFF_GRANTS = (): Grants =>
+  Object.fromEntries(GRANT_KEYS.map((key) => [key, true])) as Grants;
 
 /** The context the tenant `builder` handlers run with, for staff working on one tenant. */
 async function staffTenantContext(
@@ -92,6 +98,7 @@ async function staffTenantContext(
     policy,
     store: createRecordStore({ db, schema, policy, actor }),
     configVersion: 0,
+    grants: STAFF_GRANTS(),
   };
 }
 

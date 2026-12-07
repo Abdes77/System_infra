@@ -2,6 +2,7 @@
 import { grantsOf, type RoleDef } from '@erp/permissions';
 import { describe, expect, it } from 'vitest';
 import { holdsGrant, type RequestContext } from '../../src/context.ts';
+import { noGrants } from '../../src/middleware/context.ts';
 import { holdsAnyGrant } from '../../src/middleware/rpc.ts';
 
 const ctx = {} as RequestContext;
@@ -42,9 +43,12 @@ describe('holdsAnyGrant', () => {
 // The same check with the `holdsGrant` of the request path and the grants `grantsOf` gives.
 describe("holdsAnyGrant with the grants of the user's roles", () => {
   const R1 = '0190e000-0000-7000-8000-000000000001';
+  // `holdsGrant` reads `ctx.grants` (the published grants) only; `null`: a context without a
+  // configuration, whose grants are all false.
   const member = (grants: RoleDef['grants'] | null): RequestContext =>
     ({
-      config: grants === null ? null : { grants: grantsOf([{ id: R1, grants, rules: {} }]) },
+      grants: grants === null ? noGrants() : grantsOf([{ id: R1, grants, rules: {} }]),
+      config: null,
     }) as unknown as RequestContext;
   const builderKeys = ['config.edit.pages', 'config.publish'] as const;
 
@@ -71,5 +75,25 @@ describe("holdsAnyGrant with the grants of the user's roles", () => {
     expect(await holdsAnyGrant(member(null), builderKeys, holdsGrant)).toBe(false);
     expect(await holdsAnyGrant(member({ customize: true }), [], holdsGrant)).toBe(false);
     expect(await holdsAnyGrant(member({ customize: true }), ['toString'], holdsGrant)).toBe(false);
+  });
+});
+
+// The grants of a preview (`ctx.config.grants`, the draft's) never count.
+describe('holdsGrant reads the published grants only', () => {
+  const R1 = '0190e000-0000-7000-8000-000000000001';
+  it('refuses when only the configuration of a preview holds the key, and the reverse', async () => {
+    const drafted = grantsOf([{ id: R1, grants: { customize: true }, rules: {} }]);
+    const previewOnly = {
+      grants: noGrants(),
+      config: { grants: drafted },
+    } as unknown as RequestContext;
+    for (const key of ['customize', 'config.publish', 'config.edit.roles']) {
+      expect(await holdsGrant(previewOnly, key), key).toBe(false);
+    }
+    const publishedOnly = {
+      grants: drafted,
+      config: { grants: noGrants() },
+    } as unknown as RequestContext;
+    expect(await holdsGrant(publishedOnly, 'config.publish')).toBe(true);
   });
 });

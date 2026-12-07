@@ -4,6 +4,8 @@ export type {
   ApplyDraftOpsInput,
   CommitVersionInput,
   DiscardDraftInput,
+  DraftOpsCheck,
+  DraftOpsTarget,
   DraftView,
   PublishedConfig,
   PublishInput,

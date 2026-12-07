@@ -689,11 +689,21 @@
       "grants": "What the role may do in the builder and the workspace",
       "grant": {
         "customize": "Customize",
-        "manageMembers": "Manage members"
+        "manageMembers": "Manage members",
+        "config_edit_pages": "Edit pages and navigation",
+        "config_edit_data": "Edit record types and fields",
+        "config_edit_workflows": "Edit workflows",
+        "config_edit_roles": "Edit roles",
+        "config_publish": "Publish"
       },
       "grantHint": {
-        "customize": "Opens the builder and the preview.",
-        "manageMembers": "Invite people, change their roles, remove them."
+        "customize": "Everything in the builder (all five builder permissions) and the custom domain.",
+        "manageMembers": "Invite people, change their roles, remove them.",
+        "config_edit_pages": "Pages, navigation and the look of the workspace, in the draft.",
+        "config_edit_data": "Record types and their fields, in the draft.",
+        "config_edit_workflows": "Workflows, in the draft.",
+        "config_edit_roles": "Roles, their rules and permissions, in the draft.",
+        "config_publish": "Publish the draft, discard it and roll back to an earlier version."
       },
       "rules": "Rules per record type",
       "rulesHint": "A record type without a rule is not allowed at all. A field is visible unless you hide it or make it read-only.",

@@ -269,16 +269,19 @@ unsafe database role). Order of middleware:
    handler a later step adds. A procedure whose feature the tenant lacks answers `404`, exactly
    like an unknown path, as does a procedure of scope `app` on a tenant host and one of scope
    `tenant` or `public` on `app.<domain>`, and a contract procedure without a handler yet. A
-   `grant` is checked after item 8 against `config.grants` of the member's resolved
+   `grant` is checked after item 8 against `ctx.grants`, the member's grants in the published
    configuration (`holdsGrant` in `src/context.ts`); not held is `403`;
 8. per request the handler gets `ctx` (type `RequestContext` in `middleware/context.ts`):
    `{ requestId, scope, host, tenant, user, actor, headers, auth, features, limits, db, session,
-   runtime, config, schema, policy, store, configVersion }`. `withAccess` in `src/context.ts`
+   runtime, config, schema, policy, store, configVersion, grants }`. `withAccess` in `src/context.ts`
    fills `config` (the resolved configuration, §8), `schema`, `policy` (the access policy, §7)
    and `store` (the record store bound to both) for a member of a tenant; a tenant with no
    published configuration gets an empty access (no record type, no right, no grant,
    `configVersion` 0). The header `x-config-preview: 1` reads the open draft, honoured only for
-   a tenant with the feature `builder` whose user holds `customize`. Role assignments are cached
+   a tenant with the feature `builder` whose user holds `customize`. `grants` is the user's own
+   grants of the access loaded without preview (the published configuration; all `false`
+   without one, all `true` in the staff context of `tenantConfig.*`): `holdsGrant` and `me.get`
+   read it and nothing else (T04S02). Role assignments are cached
    30 s per tenant and user, the published configuration per tenant and version. Handlers reach
    record data only through `ctx.store`;
 9. usage (`middleware/usage.ts`), mounted right after item 3: the counters of a request of a
@@ -516,9 +519,13 @@ type LocalizedText = Record<string, string>      // language to text; 'en' alway
   caller checks these, otherwise the header is ignored.
 - **Builder.** `packages/builder` is browser code that the client app loads lazily for
   `/builder`; the route and the user menu entry "Customize" (`shell:builder`) exist only when
-  `me.get` lists the feature `builder` and the grant `customize`, else `/builder` is "Page not
-  found". The server checks the same on every `builder` procedure from its `meta` (no feature:
-  `NOT_FOUND`; no grant: `FORBIDDEN`); `packages/server/src/procedures/builder.ts` only calls
+  `me.get` lists the feature `builder` and one of the five `config.*` grants
+  (`canOpenBuilder`, `apps/client/src/views/builder-access.ts`), else `/builder` is "Page not
+  found". The server checks the feature and the grant of each `builder` procedure from its
+  `meta` (no feature: `NOT_FOUND`; no grant: `FORBIDDEN`), and `builder.draftApply` checks
+  every operation against the grant of the kind it touches (`grantOfKind`, run by the store
+  under its lock on the draft it writes); the builder shows a section only with its grant and
+  the publish, discard and rollback buttons only with `config.publish`; `packages/server/src/procedures/builder.ts` only calls
   the tenant store and maps its errors (`ConfigConflictError` to `CONFLICT`, format and
   validation errors to `VALIDATION`). `builder.draftGet` returns the draft view with the
   documents of its pinned layers (`{ draft, layers }`). `Builder({ api, registry, source?,
@@ -631,7 +638,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `ai` (feature `ai.chat`) | `ask` |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
-| `builder` (feature `builder`, grant `customize`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
+| `builder` (feature `builder`; grants by procedure, design part 4, 4.5: `draftGet`, `versions` any of the five `config.*` keys, `draftApply` any of the four edit keys and then per operation, `draftDiscard`, `publish`, `rollback` `config.publish`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
 | `billing` (lock-exempt) | `status`, `portal` |
 
 The contract is `packages/api-contract` (`contract`, `contractToJson`); every other procedure

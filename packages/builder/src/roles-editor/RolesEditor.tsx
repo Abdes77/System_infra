@@ -26,6 +26,7 @@ import {
   fieldAccess,
   GRANT_KEYS,
   type GrantKey,
+  grantCatalogKey,
   type RoleObject,
   RULE_ACTIONS,
   type RuleAction,
@@ -212,9 +213,9 @@ function RoleDetail({ role, types }: { role: RoleObject; types: readonly TypeVie
                 onChange={(e) => change(setGrant(body, key, e.target.checked))}
               />
               <span>
-                {t(`roles.grant.${key}`)}
+                {t(`roles.grant.${grantCatalogKey(key)}`)}
                 <span className="ms-2 text-xs text-muted-foreground">
-                  {t(`roles.grantHint.${key}`)}
+                  {t(`roles.grantHint.${grantCatalogKey(key)}`)}
                 </span>
               </span>
             </label>

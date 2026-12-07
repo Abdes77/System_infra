@@ -1,6 +1,7 @@
 // @erp/builder: the editing side of the app (docs/ARCHITECTURE.md §2). Browser code. The client
-// app loads `Builder` lazily, for `/builder`, when the user holds `customize` and the tenant has
-// the feature `builder`.
+// app loads `Builder` lazily, for `/builder`, when the user holds one of the five `config.*`
+// grants and the tenant has the feature `builder`.
+export { allGrants, canPublish, holdsAny, noGrants } from './access.ts';
 export { Builder, type BuilderProps } from './Builder.tsx';
 export { type BuilderContextValue, useBuilder } from './context.tsx';
 export * from './forms/index.ts';
@@ -14,6 +15,7 @@ export {
   type DraftIssue,
   type DraftSource,
   type DraftState,
+  type TenantSourceOptions,
   tenantSource,
   type VersionEntry,
 } from './source.ts';

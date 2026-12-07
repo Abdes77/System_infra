@@ -12,7 +12,7 @@ import type { MiddlewareHandler } from 'hono';
 import type { ClientAuth } from '../auth/index.ts';
 import { holdsGrant, withAccess } from '../context.ts';
 import { usageOf } from '../usage.ts';
-import type { AppEnv, RequestContext } from './context.ts';
+import { type AppEnv, noGrants, type RequestContext } from './context.ts';
 import { fail } from './errors.ts';
 import { authenticate } from './session.ts';
 import type { RuntimeReader } from './tenant-state.ts';
@@ -89,6 +89,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       policy: null,
       store: null,
       configVersion: 0,
+      grants: noGrants(),
       usage: usageOf(c.req.raw),
     };
 
