@@ -1,7 +1,7 @@
 # Design of part 1: launch
 
 Track **T01**. It starts when track T00 is merged. The requirements are in
-`autobuild/specs/T01/SPEC.md` (Q1.1 to Q1.14); steps are `T01S01` to `T01S25`.
+`autobuild/specs/T01/SPEC.md` (Q1.1 to Q1.14); steps are `T01S01` to `T01S26`.
 
 ## 1. What this part delivers, and what stays out
 
@@ -742,8 +742,8 @@ Lines to add (added, never rewriting what is there; each marked "(from T01)"):
 - **Checks**: fixtures for `ci-workflow` (no `deploy` job; `deploy` without `needs: migrate`)
   and `deploy-config` (automatic deployment of `main` not off).
 
-KPIs: K1 changes (12 tables, 36 procedures); K1 and K2 are run with `--gate`. K3 must reach its target. K4 is run because
-migrations and online steps are added. K5 to K7 are run once to show they are not worse.
+KPIs: K1 changes (12 tables, 36 procedures); K1 and K2 are run with `--gate`. K3 must reach
+its target. K4 is run because migrations and online steps are added. K5 to K7 are run once to show they are not worse.
 
 Acceptance: `pnpm verify`; `pnpm test:e2e`; `pnpm test:a11y`; `pnpm kpi:k1 --gate`;
 `pnpm kpi:k2 --gate`; `pnpm kpi:k3 --gate`; `pnpm kpi:k4 --gate`; `pnpm rehearse:restore`;
@@ -776,15 +776,15 @@ in the every-minute route within its 20-second budget. T00 is merged: the guard,
 
 ## 11. Corrections
 
-- **Size.** `autobuild/tracks.json` gives T01 9 steps. The work is 25 steps (8 of them with a
+- **Size.** `autobuild/tracks.json` gives T01 9 steps. The work is 26 steps (8 of them with a
   Fable review). The roadmap's upper sizes for 1.1 and 1.3 are right; its lower ones are not.
 - **Needs.** T01 needs T00 (the guard, `--gate`, the findings check, `ci.yml`). T02B, T05 and
   T06B rightly need T01.
-- **Split, proposed.** Steps T01S17 to T01S21 (the `staff` key and plan features, tax in
+- **Split, proposed.** Steps T01S18 to T01S22 (the `staff` key and plan features, tax in
   Checkout, the nightly copies, the recovery rehearsal, the hosted-restore command, uptime)
   use nothing of T00, change no frozen file, no isolation and no migration. They can run as a
   track **T01B "Launch operations"** with `needs: []`, 5 build steps plus its two acceptance
-  steps, and no migration block of its own. T01 then keeps 20 steps and no other track needs
+  steps, and no migration block of its own. T01 then keeps 21 steps and no other track needs
   T01B. If the chain prefers one track, the outline works as written.
 - **Item 1.10** says the pending hold and the limit of 10 are missing; both are built
   (`0007_custom_domains.sql`). What is missing is the expiry, the hourly check and the
