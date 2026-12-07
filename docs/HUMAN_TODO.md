@@ -75,6 +75,20 @@ developer may only make those changes after your written yes.
    item 8.
    - Confirm: `pnpm check:feature-keys` passes after the developer's change.
 
+1.6 **Which extras the plan includes, and two readings that got worse** (from S100). The plan
+   includes seven extras (R57 to R63), all built and off for every tenant until you switch their
+   feature key on (Tenants, the tenant, Overrides): `editor.visual` (drag-and-drop page editor),
+   `admin.core` (the staff API; the audit and usage screens of the admin app), `records.csv`, `ai.chat`, `domains.custom`,
+   `records.pdf` and `records.search`. Choose which to sell: each is a feature in a plan or an
+   override per tenant. `ai.chat` costs money per question (item 5.5) and `domains.custom` needs
+   the hosting token (item 5.5); leave both off until those are set. Also, the final acceptance
+   run after the extras found two things for a developer to look at before launch: four
+   accessibility scans of the client app fail (`pnpm test:a11y`, R27; it passed before the
+   extras), and `pnpm kpi:k3` stops on a statement timeout and records no new reading (the K3
+   miss of item 1.4 stands).
+   - Confirm: `pnpm test:a11y` passes and `pnpm kpi:k3` prints a reading; the feature switches
+     you chose show as overrides on the tenant.
+
 ## 2. Accounts
 
 Create each account with your company email and turn on two-factor sign-in for each.
@@ -172,6 +186,15 @@ explains each one in one line. Make each secret fresh, for example with
    once-per-minute schedule needs a Vercel plan that allows it.
    - Confirm (after item 6): Settings, Cron Jobs of the client project lists `/api/internal/cron`
      and its last run succeeded.
+
+5.5 (from S096, S097, S100) **Variables of the extras**, set only if you switch the extra on:
+   - `ANTHROPIC_API_KEY` and `AI_MODEL` in the client project, for the `ai.chat` feature (key from
+     console.anthropic.com; `AI_MODEL` is the id of a model your account may use that supports
+     tool calling; there is no default in code).
+   - `HOSTING_API_TOKEN`, `HOSTING_PROJECT_ID` (and `HOSTING_TEAM_ID` for a team project) in the
+     client project, for the `domains.custom` feature: a Vercel API token with access to that
+     project.
+   - Confirm: the live checks of items 9.6 and 9.7 pass.
 
 ## 6. First migration, seed and first deployment
 

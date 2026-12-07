@@ -908,8 +908,12 @@
       "review": "none"
     },
     "S100": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T08:48:52Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "S002a": {
       "status": "done",

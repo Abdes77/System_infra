@@ -1,23 +1,36 @@
-# Build report: core (R1 to R56)
+# Build report: core (R1 to R56) and extras (R57 to R63)
 
-Written by step S092 from the readings that step S105 recorded on 7 December 2026:
+Written by step S092 from the readings of step S105, and refreshed by step S100 from the readings
+of step S110 (the final acceptance run after the extras, 7 December 2026):
 `autobuild/kpi.json` (KPIs), `docs/acceptance/suites.json` (suites), `autobuild/state.json`
 (steps), `docs/security/findings.json` (security findings) and the reports in
-`autobuild/reports/`. Nothing was run again for this report. `node tools/checks/report.mjs`
+`autobuild/reports/`. Nothing was run again for this report. S110 is `done` in `autobuild/state.json`,
+so every suite of the extras has a reading. `node tools/checks/report.mjs`
 checks that this file matches the readings.
 
 ## In short
 
 - The core is built: 101 steps are done, none is left blocked. Three steps were blocked once and
-  were replaced by rescue steps that finished (see "Steps").
+  were replaced by rescue steps that finished (see "Steps"). All seven extras (S093 to S099,
+  R57 to R63) are built: each is `done` in `autobuild/state.json` and each has a green test
+  command in the final run (see "Extras").
 - Six of the seven measured KPIs meet their target. **K3 (speed at volume) misses its target**:
   a list page at 2,000,000 records takes 569.8 ms at p95 against a target of 300 ms. The grouped
   total meets its own target (851.4 ms against 1,000 ms). K8 is measured only after launch.
-- Every suite passed except `kpi:k3`, which fails because K3 is missed. The two live checks
-  (email, Stripe) were skipped because no account or key exists.
-- Every requirement R1 to R56 has a command that proves it, and it passed. R30 is "met with
-  exception" (the sign-in library's own tables, see below); the owner must confirm that
-  exception first in `docs/HUMAN_TODO.md`.
+- **Two readings got worse after the extras.** `pnpm test:a11y` passed at the core acceptance and
+  now fails: 4 of the 10 accessibility scans of the client app report findings
+  (`e2e/a11y/client.spec.ts`: CRM dashboard, companies list and deals board; record form and
+  record detail; billing and members; the builder's editors). `pnpm test:e2e` includes those
+  scans: 89 passed, the same 4 failed. This step ran nothing, so the findings were not examined;
+  R27 is reported as failing. And `pnpm kpi:k3` no longer finishes: in the final run it stopped
+  with "canceling statement due to statement timeout" and recorded no new reading, so the K3
+  figures are those of the core acceptance. Two further KPI readings moved the wrong way but
+  still meet their targets (K5 and the K6 shell size, see the table).
+- Every other suite passed. The live checks (email, Stripe, AI chat) were skipped because no
+  account or key exists; the custom-domain live check has no suite and is on the checklist.
+- Every requirement R1 to R63 has a command that proves it. All pass except R27 (see above).
+  R30 is "met with exception" (the sign-in library's own tables, see below); the owner must
+  confirm that exception first in `docs/HUMAN_TODO.md`.
 - Security: 16 findings, 12 closed by a test, 4 accepted, none open.
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
@@ -28,12 +41,12 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 
 | ID | KPI | Target | Reading | Verdict | How to rerun |
 | --- | --- | --- | --- | --- | --- |
-| K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 291 cases, 0 failed; tenant tables covered 8 of 8; tenant procedures covered 27 of 27 | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
+| K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35 (the extras added a table and procedures) | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
 | K2 | Permission correctness | 100% of >= 500 cases | 100%: 737 of 737 matrix cases pass, 0 fail | pass | `pnpm kpi:k2` |
-| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 569.8 ms (missed by 269.8 ms); grouped total 851.4 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 542.5 ms, page 21 p95 569.8 ms; count and money sum by status 851.4 ms, count by month 752.2 ms | fail | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
-| K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5471 requests (60/s over 97 s; build A 782, build B 4689; latency p50 5240 ms, p95 6811 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1493 ms | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
-| K5 | Signup to usable workspace | signup <= 60 s, provisioning <= 5 s | signup 2.99 s end to end, provisioning 0.66 s (mock payment, `e2e/signup.spec.ts`) | pass | `pnpm kpi:k5` |
-| K6 | Feel after first load | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 77.7 ms (visited 26.8 ms over 60, hovered 77.7 ms over 20, 7 pages); shell 259.49 kB gzip (production build) | pass | `pnpm kpi:k6` |
+| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 569.8 ms (missed by 269.8 ms; the figures are those of the core acceptance: the run after the extras stopped on a statement timeout and recorded no reading, which is worse than before); grouped total 851.4 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 542.5 ms, page 21 p95 569.8 ms; count and money sum by status 851.4 ms, count by month 752.2 ms | fail | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
+| K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5109 requests (60/s over 85 s; build A 798, build B 4311; latency p50 1828 ms, p95 3299 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1346 ms | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
+| K5 | Signup to usable workspace | signup <= 60 s, provisioning <= 5 s | signup 3.42 s end to end, provisioning 0.72 s (mock payment, `e2e/signup.spec.ts`); slower than at the core acceptance (2.99 s, 0.66 s), still within target | pass | `pnpm kpi:k5` |
+| K6 | Feel after first load | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 68.2 ms (visited 32 ms over 60, hovered 68.2 ms over 20, 7 pages); shell 265.98 kB gzip (production build); the shell grew from 259.49 kB at the core acceptance (worse), still within target | pass | `pnpm kpi:k6` |
 | K7 | Saved configuration still opens | 100% of fixtures | 100%: 13 of 13 fixture cases open, 0 fail | pass | `pnpm kpi:k7` |
 | K8 | Signup completion (live only) | >= 60% of started signups reach a first opened workspace | no reading: K8 can only be measured on real signups after launch; the build proves the three funnel events fire (R56, `pnpm test packages/server/test/signup`) | not built (S065) | after launch, from the three funnel events per tenant (R56); no build command |
 
@@ -52,36 +65,64 @@ only slower than the target at 2,000,000 records of one type.
 
 ## Suites
 
-From `docs/acceptance/suites.json` (one run of `pnpm accept:run` by S105). Rerun all with
+From `docs/acceptance/suites.json` (the run of S110 after the extras; every suite of the extras has a reading, none is "not run"). Rerun all with
 `pnpm accept:run`, or one with its command.
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
-| verify | `pnpm verify` | pass | 146.3 | typecheck, lint, the 21 registered checks, every fast test (no test is pending) |
-| test:e2e | `pnpm test:e2e` | pass | 568.7 | the browser suite of the client and admin apps |
-| test:a11y | `pnpm test:a11y` | pass | 70.6 | accessibility scan of the main screens (R27) |
-| test:pwa | `pnpm test:pwa` | pass | 20.3 | installability, offline shell, service worker rules (R25, R45) |
-| test:split | `pnpm test:split` | pass | 85.3 | the test suite with platform, tenant and one tenant in three databases (R30) |
-| check:selftest | `pnpm check:selftest` | pass | 6.7 | every check goes red on a planted fault |
-| rehearse:restore | `pnpm rehearse:restore` | pass | 7.8 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
-| kpi:k1 | `pnpm kpi:k1` | pass | 11.3 | K1 |
-| kpi:k2 | `pnpm kpi:k2` | pass | 5.7 | K2 |
-| kpi:k3 | `pnpm kpi:k3` | fail | 20.5 | K3: exits 1 because the list target is missed (see K3 above) |
-| kpi:k4 | `pnpm kpi:k4` | pass | 104.3 | K4 (upgrade rehearsal, R51) |
-| kpi:k5 | `pnpm kpi:k5` | pass | 15.8 | K5 |
-| kpi:k6 | `pnpm kpi:k6` | pass | 32.4 | K6 |
-| kpi:k7 | `pnpm kpi:k7` | pass | 1.7 | K7 |
-| kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 42.4 | the isolation suite turns red on each of three planted leaks |
+| verify | `pnpm verify` | pass | 174.9 | typecheck, lint, the 21 registered checks, every fast test (no test is pending) |
+| test:e2e | `pnpm test:e2e` | fail | 542.7 | the browser suite of the client and admin apps, extras included: 89 passed, 4 failed (the same four accessibility scans as `test:a11y`; worse than at the core acceptance) |
+| test:a11y | `pnpm test:a11y` | fail | 49.5 | accessibility scan of the main screens (R27): 6 scans passed, 4 of the client app report findings (worse than at the core acceptance) |
+| test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
+| test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
+| check:selftest | `pnpm check:selftest` | pass | 5.5 | every check goes red on a planted fault |
+| rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
+| kpi:k1 | `pnpm kpi:k1` | pass | 12.8 | K1 |
+| kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
+| kpi:k3 | `pnpm kpi:k3` | fail | 41.8 | K3: exits 1; at the core acceptance because the list target is missed, now because the run stopped on a statement timeout and recorded no reading (worse, see K3 above) |
+| kpi:k4 | `pnpm kpi:k4` | pass | 91.9 | K4 (upgrade rehearsal, R51) |
+| kpi:k5 | `pnpm kpi:k5` | pass | 15.6 | K5 |
+| kpi:k6 | `pnpm kpi:k6` | pass | 33.3 | K6 |
+| kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
+| kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
 | findings:schema | `node tools/checks/findings.mjs --schema` | pass | 0 | findings, their lock file and the threat model agree |
 | findings:closed:S089 | `node tools/checks/findings.mjs --closed S089` | pass | 0 | every finding of S089 is closed by its test |
 | findings:closed:S090 | `node tools/checks/findings.mjs --closed S090` | pass | 0 | every finding of S090 is closed by its test |
 | live:email | `pnpm test:live email` | skipped | 0 | live email through Resend; needs `RESEND_API_KEY`, `LIVE_EMAIL_TO` |
 | live:stripe | `pnpm test:live stripe` | skipped | 0 | live Stripe test mode; needs `STRIPE_SECRET_KEY` |
+| S093:test-packages/builder/test/puck | `pnpm test packages/builder/test/puck` | pass | 5.8 | the extra's tests |
+| S093:test:e2e-e2e/extras/puck.spec.ts | `pnpm test:e2e e2e/extras/puck.spec.ts` | pass | 20 | the extra's browser test |
+| S093:check | `pnpm check` | pass | 73.2 | typecheck, lint and every registered check after the step |
+| S094:test-packages/server-admin/test/audit-usage | `pnpm test packages/server-admin/test/audit-usage` | pass | 2.8 | the extra's tests |
+| S094:test:e2e-e2e/extras/admin-audit-usage.spec.ts | `pnpm test:e2e e2e/extras/admin-audit-usage.spec.ts` | pass | 10.7 | the extra's browser test |
+| S094:check | `pnpm check` | pass | 70.1 | typecheck, lint and every registered check after the step |
+| S095:test-packages/server/test/csv | `pnpm test packages/server/test/csv` | pass | 5.2 | the extra's tests |
+| S095:test:e2e-e2e/extras/csv.spec.ts | `pnpm test:e2e e2e/extras/csv.spec.ts` | pass | 16 | the extra's browser test |
+| S095:check | `pnpm check` | pass | 68.3 | typecheck, lint and every registered check after the step |
+| S096:test-packages/server/test/ai | `pnpm test packages/server/test/ai` | pass | 6.7 | the extra's tests |
+| S096:test-packages/blocks/test/chat | `pnpm test packages/blocks/test/chat` | pass | 2.7 | the extra's tests |
+| S096:check | `pnpm check` | pass | 69.6 | typecheck, lint and every registered check after the step |
+| S096:test:live-ai | `pnpm test:live ai` | skipped | 0 | live AI chat check; needs `ANTHROPIC_API_KEY`, `AI_MODEL` |
+| S097:test-packages/server/test/domains | `pnpm test packages/server/test/domains` | pass | 4.9 | the extra's tests |
+| S097:kpi:k1 | `pnpm kpi:k1` | pass | 12.2 | the KPI re-measured after the step |
+| S097:tools/kpi/validate.mjs---pass-K1 | `node tools/kpi/validate.mjs --pass K1` | pass | 0 | the recorded KPI reading still passes |
+| S097:test:contract-packages/db/test/contract/client-role.test.ts | `pnpm test:contract packages/db/test/contract/client-role.test.ts` | pass | 1.4 | frozen contract tests after the step |
+| S097:check | `pnpm check` | pass | 73.8 | typecheck, lint and every registered check after the step |
+| S098:test-packages/blocks/test/print | `pnpm test packages/blocks/test/print` | pass | 1 | the extra's tests |
+| S098:test:e2e-e2e/extras/pdf.spec.ts | `pnpm test:e2e e2e/extras/pdf.spec.ts` | pass | 17.3 | the extra's browser test |
+| S098:check | `pnpm check` | pass | 71.2 | typecheck, lint and every registered check after the step |
+| S099:test-packages/server/test/search | `pnpm test packages/server/test/search` | pass | 5.8 | the extra's tests |
+| S099:kpi:k1 | `pnpm kpi:k1` | pass | 13.2 | the KPI re-measured after the step |
+| S099:tools/kpi/validate.mjs---pass-K1 | `node tools/kpi/validate.mjs --pass K1` | pass | 0 | the recorded KPI reading still passes |
+| S099:kpi:k2 | `pnpm kpi:k2` | pass | 6.1 | the KPI re-measured after the step |
+| S099:tools/kpi/validate.mjs---pass-K2 | `node tools/kpi/validate.mjs --pass K2` | pass | 0 | the recorded KPI reading still passes |
+| S099:test:contract-packages/db/test/contract/rls-catalog.test.ts-packages/db/test/contract/client-role.test.ts-packages/db/test/contract/sql-isolation.test.ts | `pnpm test:contract packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts` | pass | 2.6 | frozen contract tests after the step |
+| S099:check | `pnpm check` | pass | 75.5 | typecheck, lint and every registered check after the step |
 
 ## Requirements
 
-"pass" means the command passed in the acceptance run: tests under `packages/` and `tools/` and
+"pass" means the command passed in the acceptance run (for R27, the final run is the one that counts): tests under `packages/` and `tools/` and
 the `check:*` commands are part of `pnpm verify`; files under `e2e/` are part of
 `pnpm test:e2e`. Run one test file or folder with `pnpm test <path>` (start the database first
 with `pg_ctlcluster 16 main start`).
@@ -114,7 +155,7 @@ with `pg_ctlcluster 16 main start`).
 | R24 | Polling every 30 s and on focus, optimistic changes corrected | `pnpm test packages/runtime/test/data/polling.test.tsx packages/runtime/test/data/changes.test.tsx`; `pnpm test:e2e e2e/live-data.spec.ts` | pass |
 | R25 | Installable web app, offline shell | `pnpm test:pwa` | pass |
 | R26 | Catalogs, language maps, logical layout, right-to-left test language | `pnpm check:logical-css`; `pnpm check:literal-text`; `pnpm test packages/i18n/test`; `pnpm test:e2e e2e/rtl.spec.ts` | pass |
-| R27 | No serious or critical accessibility findings | `pnpm test:a11y` | pass (automated scan; a person with a screen reader is still on the checklist) |
+| R27 | No serious or critical accessibility findings | `pnpm test:a11y` | fail in the final run: 4 of 10 automated scans report findings after the extras (it passed at the core acceptance); a person with a screen reader is still on the checklist |
 | R28 | `tenant_id` first in every primary key, row security forced | `pnpm test packages/db/test/contract/rls-catalog.test.ts` | pass |
 | R29 | Isolation through app, API and SQL | `pnpm kpi:k1`; `pnpm test packages/db/test/contract/sql-isolation.test.ts` | pass |
 | R30 | Separate schemas, `getTenantDb`, narrow functions for the client role, `SET LOCAL`, split databases | `pnpm test packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts packages/db/test/contract/tenant-context.test.ts packages/db/test/platform`; `pnpm check:db-access`; `pnpm check:auth-imports`; `pnpm test:split`; `pnpm kpi:k1` | met with exception (see below) |
@@ -144,6 +185,27 @@ with `pg_ctlcluster 16 main start`).
 | R54 | Deployment prepared: two projects in Frankfurt, CI, cron, error reporting, `.env.example` | `node tools/checks/deploy-config.mjs`; `node tools/checks/ci-workflow.mjs`; `node tools/checks/env-example.mjs` | pass (prepared, not deployed; the live deploy checks are on the checklist) |
 | R55 | Owner documents: `CLAUDE.md`, runbook, launch checklist | `node tools/checks/owner-docs.mjs`; `node tools/checks/report.mjs` | pass (checklist rewritten by S092) |
 | R56 | Signup funnel events per tenant | `pnpm test packages/server/test/signup/signup.test.ts` | pass |
+
+## Extras (R57 to R63)
+
+Built or not is read from `autobuild/state.json` (status `done`). Results are from S110
+(`docs/acceptance/suites.json`). Each extra is switched off until its feature key is switched on
+for a tenant (an override in the admin app; `pnpm seed` switches them on for acme only).
+
+| Requirement | Step | Built | Feature key | Command that proves it | Result | Skipped live checks |
+| --- | --- | --- | --- | --- | --- | --- |
+| R57 | Drag-and-drop page editor (Puck) with a two-way converter | S093: built (done) | `editor.visual` | `pnpm test packages/builder/test/puck`; `pnpm test:e2e e2e/extras/puck.spec.ts` | pass (both) | none |
+| R58 | Admin screens for the audit trail and per-tenant usage | S094: built (done) | `admin.core` | `pnpm test packages/server-admin/test/audit-usage`; `pnpm test:e2e e2e/extras/admin-audit-usage.spec.ts` | pass (both) | none |
+| R59 | CSV import and export for any record type | S095: built (done) | `records.csv` | `pnpm test packages/server/test/csv`; `pnpm test:e2e e2e/extras/csv.spec.ts` | pass (both) | none |
+| R60 | AI chat block, read-only, through the record store, usage counted | S096: built (done) | `ai.chat` | `pnpm test packages/server/test/ai`; `pnpm test packages/blocks/test/chat`; live: `pnpm test:live ai` | pass (both tests); live check skipped | `pnpm test:live ai`: no `ANTHROPIC_API_KEY`, `AI_MODEL` (checklist 9.6) |
+| R61 | Custom domain with DNS verification, hosting API behind an adapter | S097: built (done) | `domains.custom` | `pnpm test packages/server/test/domains`; `pnpm kpi:k1`; `pnpm test:contract packages/db/test/contract/client-role.test.ts` | pass (all three) | `pnpm test:live hosting`: no `HOSTING_API_TOKEN`, `HOSTING_PROJECT_ID`, `HOSTING_LIVE_DOMAIN` (checklist 9.7; the build has no suite for it) |
+| R62 | PDF of one record from a print layout | S098: built (done) | `records.pdf` | `pnpm test packages/blocks/test/print`; `pnpm test:e2e e2e/extras/pdf.spec.ts` | pass (both) | none |
+| R63 | Search across record types with full-text, through the record store | S099: built (done) | `records.search` | `pnpm test packages/server/test/search`; `pnpm kpi:k1`; `pnpm kpi:k2` | pass (all three) | none |
+
+No extra is blocked, skipped or left without its review: S096, S097 and S099 had their review
+held (outcome "applied"); the others had none in the plan. Each extra also ran `pnpm check` after
+its step, and all passed (see the `S09x:check` rows of "Suites"). K1 and K2 were measured again
+after S097 and S099 and still pass (K1 now with 343 cases).
 
 ### R30: met with exception
 
@@ -179,12 +241,13 @@ From `autobuild/state.json` (status and review of each step), not from the first
 | S042 | blocked, replaced | marked rescued; finished as S042a (done) |
 | S056 | blocked, replaced | marked rescued; finished as S056a (done). The blocked attempt left a test edit for a person (checklist item 11.1); the test as it is now passes |
 | S048, S065, S108 | done on attempt 2 | S065's first attempt timed out in `pnpm verify` because the fake inbox folder had grown to about 4,700 files; the test setup now clears old messages |
-| S093 to S099, S110, S100 | not run yet | the extras (R57 to R63) and the final acceptance come after this report |
+| S093 to S099 | done | the extras R57 to R63; S097 recorded `pnpm verify` as flaky; S099 on attempt 2; S096 and S097 and S099 reviews applied |
+| S110, S100 | done, writing | S110 ran the final acceptance; this refresh is S100 |
 
 No step was skipped. No review was dropped: all 26 reviews in the plan were held where the step
 has run (23 with the outcome "applied", on S002a, S003, S006, S008, S010, S014, S020, S022, S023,
 S028, S038, S039, S041, S059, S064, S069, S070, S075, S087, S088, S089, S090 and S106); the other
-three belong to the extras S096, S097 and S099, which have not run. The remaining 78 finished
+three belong to the extras S096, S097 and S099, which have run (outcome "applied"). The remaining 78 finished
 steps had no review in the plan.
 
 ## Flaky checks
@@ -194,6 +257,7 @@ steps had no review in the plan.
 | S038 | `pnpm verify` | recorded as flaky in `autobuild/state.json` |
 | S064 | `pnpm verify` | recorded as flaky in `autobuild/state.json` |
 | S074 | `pnpm verify` | recorded as flaky in `autobuild/state.json` |
+| S097 | `pnpm verify` | recorded as flaky in `autobuild/state.json` |
 | S056a | `pnpm test:e2e` | S056's report: `e2e/blocks-board.spec.ts` "the keyboard lifts a card" failed in one full browser run and passed alone; it passed in the acceptance run |
 
 ## Security findings
@@ -230,6 +294,8 @@ Each is on the launch checklist in `docs/HUMAN_TODO.md` with its command.
 | Error reports reach Sentry (S039) | no `SENTRY_DSN` | set `SENTRY_DSN`, make a server route throw, and see the event under Issues in Sentry | 9.3 |
 | Hosted deployment answers (S085) | nothing is deployed | `curl -i https://app.<domain>/api/health` and `curl -i https://admin.<domain>/api/health` | 9.4 |
 | CI workflow on a hosted runner (S005) | no GitHub run in the build | the Actions tab of the repository after the first push | 10 |
+| Live AI chat (S096) | no `ANTHROPIC_API_KEY`, `AI_MODEL` | `pnpm test:live ai` | 9.6 |
+| Live custom domain with the hosting API (S097) | no `HOSTING_API_TOKEN`, hosting account or domain | `pnpm test:live hosting` | 9.7 |
 | Screen-reader walk-through (S080) | needs a person | NVDA or VoiceOver over the main screens | 9.5 |
 | K8 signup completion | needs real signups | funnel events after launch | 12.7 |
 
@@ -242,3 +308,6 @@ Each is on the launch checklist in `docs/HUMAN_TODO.md` with its command.
 - Deleting a tenant does not cancel its Stripe subscription (S075). Checklist item 12.8.
 - Staff sign-in codes are emailed by the admin API, so the admin project also needs
   `RESEND_API_KEY` and `EMAIL_FROM`; `.env.example` marks both "client" only. Checklist item 5.2.
+- The accessibility scans of four client screens fail after the extras (R27, see "In short"), and
+  `pnpm kpi:k3` stops on a statement timeout instead of recording a reading. Neither was examined
+  by S100; both need a developer. Checklist item 1.6.
