@@ -39,6 +39,36 @@
 //   work(queue, handler)            the worker loop with the limits of design 2.5. A handler that
 //                                   throws a `JobFailure` fails the job with its code and message;
 //                                   anything else thrown fails it with code `internal`.
+//   beat(worker, { at? })           inserts or updates the row of `jobs.workers` (`seen_at` = `at` or now;
+//                                   `started_at` stays as first written).
+//   liveWorker(kind, seconds, { now?, ids? })
+//                                   true when a row of that kind was seen within `seconds` before
+//                                   `now` (default: the database's now). `ids` restricts the rows
+//                                   looked at; [] looks at none. `now` and `ids` are test seams.
+//   liveBuilds(seconds, { now?, ids? })
+//                                   the distinct non-null builds of `worker` and `drain` rows seen
+//                                   within the window, sorted.
+//   syncSchedules(defs)             `{ name, job, everySeconds }[]`: new names are due now; a changed
+//                                   job or interval is updated and `next_run_at` kept; other names
+//                                   are left alone.
+//   claimSchedules(names, { now? }) one `update ... returning`: claims the due schedules among
+//                                   `names` and sets `next_run_at` to now + every_seconds. Resolves
+//                                   to `{ name, job, dueAt }[]` (`dueAt`: the time it was due).
+//   failures.add(row)               one failure, one row (`on conflict do nothing`); true when it
+//                                   inserted. `message` is stored as given: scrub it first.
+//   failures.get(id)                the row (with `resolvedAt`, `resolvedBy`) or null.
+//   failures.list({ state?, tenantId?, cursor?, limit? })
+//                                   newest first; `limit` 1 to 100 (default 50); `cursor` opaque;
+//                                   resolves to `{ rows, nextCursor }` (the rows of design section 4,
+//                                   `jobs.failures`).
+//   failures.resolve(id, state, staffId)
+//                                   `retried` or `discarded`, only from `open`; true when it changed.
+//   failures.deleteOlderThan(days)  deletes rows failed more than `days` days ago; resolves to the
+//                                   number deleted.
+//   stats()                         the output of `jobs.overview` (design section 4): the workers seen
+//                                   in the last 24 hours, the waiting and active jobs of the six
+//                                   queues (counted from the queue's own job table, so the numbers
+//                                   are not delayed), the pointers of `jobs.due`, the open failures.
 //   close(opts?)                    stops pg-boss (graceful, up to `timeoutMs`) and ends the pool.
 //
 // Testing (`@erp/db/testing`): scratchQueue(options?) opens a private schema `pgboss_t_<unix
@@ -302,6 +332,145 @@ export interface OpenQueueOptions {
   onError?: (error: QueueError) => void;
 }
 
+/** The kinds of process that beat into `jobs.workers` (design 2.7). */
+export type WorkerKind = 'worker' | 'staff' | 'drain';
+
+/** The row `beat` writes into `jobs.workers`. */
+export interface WorkerBeat {
+  /** The process's id (a UUID, `newId()`). */
+  id: string;
+  kind: WorkerKind;
+  /** The queues it works. */
+  queues: readonly string[];
+  /** The build it runs, when known. */
+  build?: string | null;
+  /** When it started (default: the time of the first beat). */
+  startedAt?: Date;
+}
+
+/** Options of `beat`. */
+export interface BeatOptions {
+  /** The time to record as `seen_at` (default: the database's now). */
+  at?: Date;
+}
+
+/** Options of `liveWorker` and `liveBuilds`. Test seams: the table is shared by parallel tests. */
+export interface LiveOptions {
+  /** The time the window ends at (default: the database's now). */
+  now?: Date;
+  /** Look only at rows with these ids; an empty list looks at none. */
+  ids?: readonly string[];
+}
+
+/** A schedule as `syncSchedules` takes it (design 2.9). */
+export interface ScheduleDef {
+  name: string;
+  /** The job the schedule starts (a job name). */
+  job: string;
+  /** The interval, at least 60. */
+  everySeconds: number;
+}
+
+/** Options of `claimSchedules`. */
+export interface ClaimSchedulesOptions {
+  /** The time to claim at (default: the database's now). */
+  now?: Date;
+}
+
+/** A schedule `claimSchedules` claimed. */
+export interface ClaimedSchedule {
+  name: string;
+  job: string;
+  /** The time the schedule was due. */
+  dueAt: Date;
+}
+
+/** The states of a row of `jobs.failures`. */
+export type FailureState = 'open' | 'retried' | 'discarded';
+
+/** The row `failures.add` takes. */
+export interface FailureInput {
+  /** The queue job's id (a UUID). */
+  id: string;
+  queue: string;
+  job: string;
+  tenantId?: string | null;
+  outboxId?: string | null;
+  attempts: number;
+  code: string;
+  /** A cleaned message: it is stored as given. */
+  message: string;
+  /** When it failed (default: the database's now). */
+  failedAt?: Date;
+}
+
+/** A failure as staff see it (design section 4, `jobs.failures`). */
+export interface FailureRow {
+  id: string;
+  queue: string;
+  job: string;
+  tenantId: string | null;
+  outboxId: string | null;
+  attempts: number;
+  code: string;
+  message: string;
+  failedAt: Date;
+  state: FailureState;
+}
+
+/** A failure with who resolved it and when. */
+export interface FailureDetail extends FailureRow {
+  resolvedAt: Date | null;
+  resolvedBy: string | null;
+}
+
+/** Options of `failures.list`. */
+export interface ListFailuresOptions {
+  state?: FailureState;
+  tenantId?: string;
+  /** The `nextCursor` of the page before. */
+  cursor?: string;
+  /** 1 to 100 (default 50). */
+  limit?: number;
+}
+
+/** A page of failures, newest first; `nextCursor` is null on the last page. */
+export interface FailurePage {
+  rows: FailureRow[];
+  nextCursor: string | null;
+}
+
+/** The failures table of the queue connection. */
+export interface QueueFailures {
+  add(row: FailureInput): Promise<boolean>;
+  get(id: string): Promise<FailureDetail | null>;
+  list(options?: ListFailuresOptions): Promise<FailurePage>;
+  resolve(id: string, state: 'retried' | 'discarded', staffId: string): Promise<boolean>;
+  deleteOlderThan(days: number): Promise<number>;
+}
+
+/** The numbers of `stats()`: the output of `jobs.overview` (design section 4). */
+export interface QueueOverview {
+  workers: {
+    id: string;
+    kind: WorkerKind;
+    queues: string[];
+    build: string | null;
+    seenAt: Date;
+  }[];
+  queues: {
+    name: QueueName;
+    /** Jobs waiting (created or waiting to retry), delayed ones included. */
+    queued: number;
+    active: number;
+    /** Seconds the oldest ready job has waited; 0 when none. */
+    oldestQueuedSeconds: number;
+  }[];
+  /** The pointers of `jobs.due`. */
+  due: { count: number; oldestSeconds: number };
+  openFailures: number;
+}
+
 /** One pg-boss instance on one tenant database, as `erp_dispatch`. */
 export interface Queue {
   readonly databaseId: string;
@@ -315,6 +484,16 @@ export interface Queue {
   complete(queue: QueueName, id: string): Promise<boolean>;
   fail(queue: QueueName, id: string, failure: JobFailureInfo): Promise<boolean>;
   work(queue: QueueName, handler: WorkHandler): Promise<WorkerInfo>;
+  beat(worker: WorkerBeat, options?: BeatOptions): Promise<void>;
+  liveWorker(kind: WorkerKind, withinSeconds: number, options?: LiveOptions): Promise<boolean>;
+  liveBuilds(withinSeconds: number, options?: LiveOptions): Promise<string[]>;
+  syncSchedules(defs: readonly ScheduleDef[]): Promise<void>;
+  claimSchedules(
+    names: readonly string[],
+    options?: ClaimSchedulesOptions,
+  ): Promise<ClaimedSchedule[]>;
+  readonly failures: QueueFailures;
+  stats(): Promise<QueueOverview>;
   close(options?: CloseQueueOptions): Promise<void>;
 }
 
@@ -534,6 +713,87 @@ const CLAIM_DUE = `update jobs.due d
 
 const DELETE_DUE = 'delete from jobs.due where seq = any($1::bigint[])';
 
+const WORKER_KINDS: readonly WorkerKind[] = ['worker', 'staff', 'drain'];
+const FAILURE_STATES: readonly FailureState[] = ['open', 'retried', 'discarded'];
+const SCHEDULE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,199}$/;
+const MIN_SCHEDULE_SECONDS = 60;
+const DEFAULT_PAGE = 50;
+const MAX_PAGE = 100;
+const WORKER_WINDOW_SECONDS = 24 * 3600;
+
+function assertSeconds(seconds: unknown, what: string): asserts seconds is number {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) {
+    throw new TypeError(`${what} is a number of seconds from 0`);
+  }
+}
+
+function assertDateOrUndefined(value: unknown, what: string): void {
+  if (value !== undefined && !(value instanceof Date && !Number.isNaN(value.getTime()))) {
+    throw new TypeError(`${what} is a Date`);
+  }
+}
+
+function assertIds(ids: readonly string[] | undefined, what: string): void {
+  if (ids !== undefined && !ids.every(isUuid)) throw new TypeError(`${what}: ids are UUIDs`);
+}
+
+interface FailureDbRow {
+  id: string;
+  queue: string;
+  job: string;
+  tenant_id: string | null;
+  outbox_id: string | null;
+  attempts: number;
+  code: string;
+  message: string;
+  failed_at: Date;
+  state: FailureState;
+  resolved_at: Date | null;
+  resolved_by: string | null;
+}
+
+const FAILURE_COLUMNS = `id::text as id, queue, job, tenant_id::text as tenant_id,
+  outbox_id::text as outbox_id, attempts, code, message, failed_at, state, resolved_at,
+  resolved_by::text as resolved_by`;
+
+function failureRowOf(r: FailureDbRow): FailureRow {
+  return {
+    id: r.id,
+    queue: r.queue,
+    job: r.job,
+    tenantId: r.tenant_id,
+    outboxId: r.outbox_id,
+    attempts: Number(r.attempts),
+    code: r.code,
+    message: r.message,
+    failedAt: new Date(r.failed_at),
+    state: r.state,
+  };
+}
+
+/** The cursor of a page: the last row's `failed_at` (microseconds, as text) and id. */
+function encodeCursor(failedAt: string, id: string): string {
+  return Buffer.from(JSON.stringify([failedAt, id]), 'utf8').toString('base64url');
+}
+
+function decodeCursor(cursor: string): { failedAt: string; id: string } {
+  try {
+    const v: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (
+      Array.isArray(v) &&
+      v.length === 2 &&
+      typeof v[0] === 'string' &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(v[0]) &&
+      isUuid(v[1])
+    ) {
+      return { failedAt: v[0], id: v[1] };
+    }
+  } catch {
+    // falls through to the error below
+  }
+  throw new TypeError('failures.list: the cursor is not one this list returned');
+}
+
 /** Opens pg-boss on one tenant database as `erp_dispatch`. */
 export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> {
   const databaseId = (options.databaseId ?? 'main').toLowerCase();
@@ -699,6 +959,317 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
         },
       );
       return { id, queue: name, options: workOptions };
+    },
+
+    async beat(worker, beatOptions = {}) {
+      if (!isUuid(worker?.id)) throw new TypeError('beat: the worker id is a UUID');
+      if (!WORKER_KINDS.includes(worker.kind)) {
+        throw new TypeError(`beat: unknown worker kind "${String(worker.kind)}"`);
+      }
+      if (!Array.isArray(worker.queues) || !worker.queues.every((q) => typeof q === 'string')) {
+        throw new TypeError('beat: queues is a list of queue names');
+      }
+      assertDateOrUndefined(beatOptions.at, 'beat: at');
+      assertDateOrUndefined(worker.startedAt, 'beat: startedAt');
+      await db.executeSql(
+        `insert into jobs.workers (id, kind, queues, build, started_at, seen_at)
+         values ($1::uuid, $2, $3::text[], $4, coalesce($5::timestamptz, $6::timestamptz, now()),
+                 coalesce($6::timestamptz, now()))
+         on conflict (id) do update
+           set kind = excluded.kind, queues = excluded.queues, build = excluded.build,
+               seen_at = excluded.seen_at`,
+        [
+          worker.id,
+          worker.kind,
+          [...worker.queues],
+          worker.build ?? null,
+          worker.startedAt ?? null,
+          beatOptions.at ?? null,
+        ],
+      );
+    },
+
+    async liveWorker(kind, withinSeconds, liveOptions = {}) {
+      if (!WORKER_KINDS.includes(kind)) throw new TypeError(`liveWorker: unknown kind "${kind}"`);
+      assertSeconds(withinSeconds, 'liveWorker: withinSeconds');
+      assertDateOrUndefined(liveOptions.now, 'liveWorker: now');
+      assertIds(liveOptions.ids, 'liveWorker');
+      const { rows } = await db.executeSql(
+        `select exists (
+           select from jobs.workers
+            where kind = $1
+              and seen_at >= coalesce($3::timestamptz, now()) - make_interval(secs => $2::float8)
+              and ($4::uuid[] is null or id = any($4::uuid[]))) as live`,
+        [
+          kind,
+          withinSeconds,
+          liveOptions.now ?? null,
+          liveOptions.ids ? [...liveOptions.ids] : null,
+        ],
+      );
+      return (rows[0] as { live: boolean } | undefined)?.live === true;
+    },
+
+    async liveBuilds(withinSeconds, liveOptions = {}) {
+      assertSeconds(withinSeconds, 'liveBuilds: withinSeconds');
+      assertDateOrUndefined(liveOptions.now, 'liveBuilds: now');
+      assertIds(liveOptions.ids, 'liveBuilds');
+      const { rows } = await db.executeSql(
+        `select distinct build from jobs.workers
+          where kind in ('worker', 'drain') and build is not null
+            and seen_at >= coalesce($2::timestamptz, now()) - make_interval(secs => $1::float8)
+            and ($3::uuid[] is null or id = any($3::uuid[]))
+          order by build`,
+        [withinSeconds, liveOptions.now ?? null, liveOptions.ids ? [...liveOptions.ids] : null],
+      );
+      return (rows as { build: string }[]).map((r) => r.build);
+    },
+
+    async syncSchedules(defs) {
+      if (defs.length === 0) return;
+      const seen = new Set<string>();
+      for (const d of defs) {
+        if (typeof d?.name !== 'string' || !SCHEDULE_NAME.test(d.name)) {
+          throw new TypeError('syncSchedules: a schedule name is letters, digits and _ . : -');
+        }
+        if (seen.has(d.name)) throw new TypeError(`syncSchedules: "${d.name}" is listed twice`);
+        seen.add(d.name);
+        if (typeof d.job !== 'string' || !JOB_NAME.test(d.job)) {
+          throw new TypeError(`syncSchedules: "${d.name}" has no valid job name`);
+        }
+        if (!Number.isInteger(d.everySeconds) || d.everySeconds < MIN_SCHEDULE_SECONDS) {
+          throw new TypeError(
+            `syncSchedules: "${d.name}" runs every ${MIN_SCHEDULE_SECONDS} seconds or more`,
+          );
+        }
+      }
+      await db.executeSql(
+        `insert into jobs.schedules (name, job, every_seconds, next_run_at)
+         select n, j, e, now() from unnest($1::text[], $2::text[], $3::int[]) as t(n, j, e)
+         on conflict (name) do update
+           set job = excluded.job, every_seconds = excluded.every_seconds, updated_at = now()
+         where jobs.schedules.job is distinct from excluded.job
+            or jobs.schedules.every_seconds is distinct from excluded.every_seconds`,
+        [defs.map((d) => d.name), defs.map((d) => d.job), defs.map((d) => d.everySeconds)],
+      );
+    },
+
+    async claimSchedules(names, claimOptions = {}) {
+      if (!names.every((n) => typeof n === 'string')) {
+        throw new TypeError('claimSchedules: names are strings');
+      }
+      assertDateOrUndefined(claimOptions.now, 'claimSchedules: now');
+      if (names.length === 0) return [];
+      const { rows } = await db.executeSql(
+        `with t as (select coalesce($2::timestamptz, now()) as at)
+         update jobs.schedules s
+            set last_run_at = s.next_run_at,
+                next_run_at = t.at + make_interval(secs => s.every_seconds),
+                updated_at = now()
+           from t
+          where s.name = any($1::text[]) and s.next_run_at <= t.at
+          returning s.name, s.job, s.last_run_at as due_at`,
+        [[...names], claimOptions.now ?? null],
+      );
+      return (rows as { name: string; job: string; due_at: Date }[])
+        .map((r) => ({ name: r.name, job: r.job, dueAt: new Date(r.due_at) }))
+        .sort((a, b) => (a.name < b.name ? -1 : 1));
+    },
+
+    failures: {
+      async add(row) {
+        if (!isUuid(row?.id)) throw new TypeError('failures.add: the id is a UUID');
+        assertQueueName(row.queue);
+        if (typeof row.job !== 'string' || !JOB_NAME.test(row.job)) {
+          throw new TypeError('failures.add: job is not a job name');
+        }
+        for (const [k, v] of [
+          ['tenantId', row.tenantId],
+          ['outboxId', row.outboxId],
+        ] as const) {
+          if (v !== undefined && v !== null && !isUuid(v)) {
+            throw new TypeError(`failures.add: ${k} is a UUID or null`);
+          }
+        }
+        if (!Number.isInteger(row.attempts) || row.attempts < 0) {
+          throw new TypeError('failures.add: attempts is an integer from 0');
+        }
+        if (typeof row.code !== 'string' || !FAILURE_CODE.test(row.code)) {
+          throw new TypeError('failures.add: the code is not a failure code');
+        }
+        if (typeof row.message !== 'string') throw new TypeError('failures.add: message is text');
+        assertDateOrUndefined(row.failedAt, 'failures.add: failedAt');
+        const { rows } = await db.executeSql(
+          `with ins as (
+             insert into jobs.failures
+               (id, queue, job, tenant_id, outbox_id, attempts, code, message, failed_at)
+             values ($1::uuid, $2, $3, $4::uuid, $5::uuid, $6, $7, $8, coalesce($9::timestamptz, now()))
+             on conflict (id) do nothing
+             returning 1)
+           select count(*)::int as n from ins`,
+          [
+            row.id,
+            row.queue,
+            row.job,
+            row.tenantId ?? null,
+            row.outboxId ?? null,
+            row.attempts,
+            row.code,
+            row.message,
+            row.failedAt ?? null,
+          ],
+        );
+        return Number((rows[0] as { n: number } | undefined)?.n ?? 0) > 0;
+      },
+
+      async get(id) {
+        assertJobId(id);
+        const { rows } = await db.executeSql(
+          `select ${FAILURE_COLUMNS} from jobs.failures where id = $1::uuid`,
+          [id],
+        );
+        const r = rows[0] as FailureDbRow | undefined;
+        if (!r) return null;
+        return {
+          ...failureRowOf(r),
+          resolvedAt: r.resolved_at === null ? null : new Date(r.resolved_at),
+          resolvedBy: r.resolved_by,
+        };
+      },
+
+      async list(listOptions = {}) {
+        const limit = listOptions.limit ?? DEFAULT_PAGE;
+        if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE) {
+          throw new TypeError(`failures.list: limit is 1 to ${MAX_PAGE}`);
+        }
+        if (listOptions.state !== undefined && !FAILURE_STATES.includes(listOptions.state)) {
+          throw new TypeError(`failures.list: unknown state "${String(listOptions.state)}"`);
+        }
+        if (listOptions.tenantId !== undefined && !isUuid(listOptions.tenantId)) {
+          throw new TypeError('failures.list: tenantId is a UUID');
+        }
+        const after = listOptions.cursor === undefined ? null : decodeCursor(listOptions.cursor);
+        const { rows } = await db.executeSql(
+          `select ${FAILURE_COLUMNS},
+                  to_char(failed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at
+             from jobs.failures
+            where ($1::text is null or state = $1)
+              and ($2::uuid is null or tenant_id = $2::uuid)
+              and ($3::timestamptz is null or (failed_at, id) < ($3::timestamptz, $4::uuid))
+            order by failed_at desc, id desc
+            limit $5`,
+          [
+            listOptions.state ?? null,
+            listOptions.tenantId ?? null,
+            after?.failedAt ?? null,
+            after?.id ?? null,
+            limit + 1,
+          ],
+        );
+        const all = rows as (FailureDbRow & { cursor_at: string })[];
+        const page = all.slice(0, limit);
+        const last = page[page.length - 1];
+        return {
+          rows: page.map(failureRowOf),
+          nextCursor: all.length > limit && last ? encodeCursor(last.cursor_at, last.id) : null,
+        };
+      },
+
+      async resolve(id, state, staffId) {
+        assertJobId(id);
+        if (state !== 'retried' && state !== 'discarded') {
+          throw new TypeError('failures.resolve: state is retried or discarded');
+        }
+        if (!isUuid(staffId)) throw new TypeError('failures.resolve: staffId is a UUID');
+        const { rows } = await db.executeSql(
+          `with upd as (
+             update jobs.failures
+                set state = $2, resolved_at = now(), resolved_by = $3::uuid
+              where id = $1::uuid and state = 'open'
+              returning 1)
+           select count(*)::int as n from upd`,
+          [id, state, staffId],
+        );
+        return Number((rows[0] as { n: number } | undefined)?.n ?? 0) > 0;
+      },
+
+      async deleteOlderThan(days) {
+        if (typeof days !== 'number' || !Number.isInteger(days) || days < 1) {
+          throw new TypeError('failures.deleteOlderThan: days is an integer from 1');
+        }
+        const { rows } = await db.executeSql(
+          `with gone as (
+             delete from jobs.failures where failed_at < now() - make_interval(days => $1::int)
+             returning 1)
+           select count(*)::int as n from gone`,
+          [days],
+        );
+        return Number((rows[0] as { n: number } | undefined)?.n ?? 0);
+      },
+    },
+
+    async stats() {
+      const workers = await db.executeSql(
+        `select id::text as id, kind, queues, build, seen_at from jobs.workers
+          where seen_at > now() - make_interval(secs => $1::float8)
+          order by seen_at desc, id`,
+        [WORKER_WINDOW_SECONDS],
+      );
+      // Counted from the job table: `getQueueStats` serves numbers cached by the last monitor pass.
+      const jobs = await db.executeSql(
+        `select name,
+                count(*) filter (where state in ('created', 'retry'))::int as queued,
+                count(*) filter (where state = 'active')::int as active,
+                coalesce(floor(extract(epoch from now() - min(start_after)
+                  filter (where state in ('created', 'retry') and start_after <= now()))), 0)::int
+                  as oldest
+           from ${schema}.job
+          where name = any($1::text[])
+          group by name`,
+        [[...QUEUE_NAMES]],
+      );
+      const due = await db.executeSql(
+        `select count(*)::int as count,
+                coalesce(floor(extract(epoch from now() - min(created_at))), 0)::int as oldest
+           from jobs.due`,
+      );
+      const failed = await db.executeSql(
+        `select count(*)::int as n from jobs.failures where state = 'open'`,
+      );
+      const byName = new Map(
+        (jobs.rows as { name: string; queued: number; active: number; oldest: number }[]).map(
+          (r) => [r.name, r],
+        ),
+      );
+      const d = due.rows[0] as { count: number; oldest: number } | undefined;
+      return {
+        workers: (
+          workers.rows as {
+            id: string;
+            kind: WorkerKind;
+            queues: string[];
+            build: string | null;
+            seen_at: Date;
+          }[]
+        ).map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          queues: r.queues,
+          build: r.build,
+          seenAt: new Date(r.seen_at),
+        })),
+        queues: QUEUE_NAMES.map((name) => {
+          const r = byName.get(name);
+          return {
+            name,
+            queued: Number(r?.queued ?? 0),
+            active: Number(r?.active ?? 0),
+            oldestQueuedSeconds: Math.max(0, Number(r?.oldest ?? 0)),
+          };
+        }),
+        due: { count: Number(d?.count ?? 0), oldestSeconds: Math.max(0, Number(d?.oldest ?? 0)) },
+        openFailures: Number((failed.rows[0] as { n: number } | undefined)?.n ?? 0),
+      };
     },
 
     async close(closeOptions = {}) {
