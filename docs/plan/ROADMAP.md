@@ -118,7 +118,7 @@ This is neither scale nor features. It closes what the build left open, as the o
 | **One timed restore on the hosted database.** Follow `docs/RUNBOOK.md` once against the real Neon project and time it against the 4-hour target. Check that the Neon plan keeps enough history to restore to any minute (the 5-minute target). | The reliability targets (`docs/REQUIREMENTS.md` section 8) are only proven locally (`pnpm rehearse:restore`). | settings only | — |
 | | **Total before the first paying customer** | **≈1,800–3,550 (≈2,600)** | **≈1,450–2,750 (≈1,950)** |
 
-**Open questions to answer before launch** (`docs/OPEN_QUESTIONS.md`): D6 (a separate domain name for tenant addresses), C1 (the launch price), D5 (the real domain names), C7 (how far white-labelling goes), D3 (changes appear within about 15 seconds), and E4 (the hosting plan allows the every-minute cron). Before the first paying customer: B1 (how strict "EU data" is), B4 (retention after an account closes, for the privacy notice) and B5 (whether tenants approve staff access).
+**Open questions to answer before launch** (`docs/OPEN_QUESTIONS.md`): D6 (a separate domain name for tenant addresses), C1 (the launch price), D5 (the real domain names), C7 (how far white-labelling goes), D3 (changes by colleagues appear within about 30 seconds at launch), and E4 (the hosting plan allows the every-minute cron). Before the first paying customer: B1 (how strict "EU data" is), B4 (retention after an account closes, for the privacy notice) and B5 (whether tenants approve staff access).
 
 **Handled by hand until a group automates them:** creating the first staff owner on the hosted database (checklist item 7.1; a packaged command comes with F10) and cancelling the Stripe subscription of a deleted tenant (checklist item 12.8; automated in F16).
 
@@ -285,6 +285,7 @@ An online copy into a typed table created for that record type, then a switch of
 - Fields marked "must be unique".
 - Saves that are safe to repeat, so a save sent twice does not count twice.
 - Simple automatic numbering.
+- Two people saving the same record at once: their changes merged field by field where they do not touch the same field (`docs/plan/decisions/007-storage-of-custom-record-types-and-fields.md`, `013`). Today the second save is refused and the user reloads (R23).
 
 Why together: all of these change the single save transaction and its measured cost, and existing references must be copied into the relations table in the same migration.
 
@@ -336,7 +337,7 @@ Why together: all of these change the single save transaction and its measured c
 - Merging tenant changes *inside* a page, property by property. The MVP merges whole objects.
 - Upgrades reviewed item by item, comparing three versions (old template, new template, the tenant's changes).
 - **One app per role** (`docs/REQUIREMENTS.md` section 4.1). What is built: roles are data per tenant (SPEC R9); navigation items and pages can be limited to roles (R12; `docs/contracts/configuration.md` §2.4, §2.5, §5.6, §5.7); a user with several roles sees what any of them may see. So each role can already have its own navigation and its own pages. What is missing:
-  - **A home page per role.** Today the start address of a workspace shows the same welcome heading to everyone (`Welcome` in `apps/client/src/views/shell.tsx`). With several roles, the tenant sets an order that decides whose home page wins. This is the target design's *app profile* (navigation and home page per role, group or user, in priority order), together with a layer per user.
+  - **A home page per role.** Today the start address of a workspace shows the same welcome heading to everyone (`Welcome` in `apps/client/src/views/shell.tsx`). With several roles, the tenant sets an order that decides whose home page wins. A user still sees the combination of their roles (`docs/REQUIREMENTS.md` section 4.1); the order only decides what one role alone can have, such as the home page. A user's own display preferences stay preferences, not a configuration layer (`docs/plan/decisions/009-configuration-engine-versions-layers-rollout.md`).
   - **Blocks shown or hidden per role inside a page**, so a role's own block layout does not need its own copy of the page. Today a block's display condition can use the user's id but not the user's roles (`docs/contracts/records.md` §4.2).
   - **No fixed limits.** Today a tenant's configuration holds at most 2,000 objects (`CONFIG_OBJECTS_MAX`; every record type, field, navigation item, page and role is one object, so this also caps the number of roles), a page or navigation item can be given to at most 20 roles (`ROLE_LIST_MAX`), a page holds at most 500 blocks (`PAGE_NODES_MAX`) and navigation nests at most 4 levels (`NAV_DEPTH_MAX`), all fixed in `packages/config/src/contract.ts`. They become fair-use limits with a default per plan that staff raise per tenant (the plan limits and overrides of R18).
   - **A configuration that keeps growing stays fast**: the resolved configuration kept per tenant, version and set of roles; versions stored per object or as changes, not as a full copy of the whole document each time.
@@ -365,11 +366,11 @@ Why together: most of these change one rule compiler and the 737-case permission
 - Users can choose to stay signed in, within the tenant's policy.
 - Tenant policies: session length and required methods.
 - A list of signed-in devices that can be ended.
-- Most of this is plugins of the sign-in library already in use (Better Auth). Confirm its quality first (open question E1). The screens where people type credentials show the platform's name (open question C7).
+- Most of this is plugins of the sign-in library already in use (Better Auth). Confirm its quality first (open question E1). The sign-in page on a tenant's address keeps the tenant's logo and colours, as built (R5), with a small platform name so users can tell a real sign-in page from a fake one (open question C7).
 
 **F12. Enterprise and compliance pack**
 - Company single sign-on (SAML and OIDC) and automatic user provisioning (SCIM), **on higher plans only** (open question C1). Through Better Auth if open question E1 confirms it is good enough; otherwise a hosted sign-in vendor (WorkOS) behind the existing sign-in adapter, for these two only.
-- Staff access through time-limited grants with a reason, with optional prior approval by the tenant (open question B5).
+- Staff access through time-limited grants with a reason, with optional prior approval by the tenant (open question B5). With them, the staff database role loses its direct reach to tenant tables, which it has today (`docs/ARCHITECTURE.md` section 3), so the staff side can no longer read business data without a grant (`docs/plan/decisions/011-admin-boundary-control-plane-workspace-builder.md`, `012`).
 - Audit log export, and a tamper-evident chain on the audit log.
 - Network allow-lists.
 - GDPR: erasing one person (their history made unreadable by destroying its key) and exporting one person's data.
