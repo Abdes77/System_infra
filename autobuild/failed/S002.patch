@@ -1,0 +1,1056 @@
+diff --git a/.env.example b/.env.example
+new file mode 100644
+index 0000000..56a186e
+--- /dev/null
++++ b/.env.example
+@@ -0,0 +1,28 @@
++# Copy to .env for local work. Secrets are empty here and exist only in the environment;
++# `pnpm verify` needs none of them. Local database URLs match `pnpm db:setup`.
++APP_DOMAIN=localhost
++APP_ENV=development
++BUILD_ID=dev
++MIN_CLIENT_BUILD=0
++
++# Plain forms (used when the role-prefixed ones are absent, for example in hosting).
++PLATFORM_DATABASE_URL=
++TENANT_DATABASE_URL=
++# TENANT_DATABASE_URL_<ID>= for each further tenant database
++
++# Role-prefixed forms (win locally).
++CLIENT_PLATFORM_DATABASE_URL=postgres://erp_client:erp_client_local@localhost:5432/erp_dev
++CLIENT_TENANT_DATABASE_URL=postgres://erp_client:erp_client_local@localhost:5432/erp_dev
++ADMIN_PLATFORM_DATABASE_URL=postgres://erp_admin:erp_admin_local@localhost:5432/erp_dev
++ADMIN_TENANT_DATABASE_URL=postgres://erp_admin:erp_admin_local@localhost:5432/erp_dev
++MIGRATOR_PLATFORM_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_dev
++MIGRATOR_TENANT_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_dev
++
++AUTH_SECRET=
++ADMIN_AUTH_SECRET=
++CRON_SECRET=
++FAKE_INBOX_DIR=.local/inbox
++RESEND_API_KEY=
++STRIPE_SECRET_KEY=
++STRIPE_WEBHOOK_SECRET=
++SENTRY_DSN=
+diff --git a/.env.test b/.env.test
+new file mode 100644
+index 0000000..08dabaf
+--- /dev/null
++++ b/.env.test
+@@ -0,0 +1,10 @@
++# Local test environment, committed on purpose: these roles exist only on a developer or CI
++# machine (created by `pnpm db:setup`). One database serves platform and tenant data.
++APP_ENV=test
++APP_DOMAIN=localhost
++CLIENT_PLATFORM_DATABASE_URL=postgres://erp_client:erp_client_local@localhost:5432/erp_test
++CLIENT_TENANT_DATABASE_URL=postgres://erp_client:erp_client_local@localhost:5432/erp_test
++ADMIN_PLATFORM_DATABASE_URL=postgres://erp_admin:erp_admin_local@localhost:5432/erp_test
++ADMIN_TENANT_DATABASE_URL=postgres://erp_admin:erp_admin_local@localhost:5432/erp_test
++MIGRATOR_PLATFORM_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_test
++MIGRATOR_TENANT_DATABASE_URL=postgres://erp_migrator:erp_migrator_local@localhost:5432/erp_test
+diff --git a/package.json b/package.json
+index 11f1b1e..0580cc3 100644
+--- a/package.json
++++ b/package.json
+@@ -7,14 +7,22 @@
+     "node": ">=22"
+   },
+   "scripts": {
++    "verify": "node tools/verify.mjs",
+     "typecheck": "turbo run typecheck",
+     "lint": "biome check .",
++    "check": "node tools/checks/run.mjs",
++    "test": "vitest run",
++    "test:contract": "CONTRACT_ALL=1 vitest run",
++    "test:collect": "node tools/test-collect.mjs",
++    "db:setup": "node tools/db/setup.mjs",
+     "build": "turbo run build"
+   },
+   "devDependencies": {
+     "@biomejs/biome": "catalog:",
+     "@types/node": "catalog:",
++    "happy-dom": "catalog:",
+     "turbo": "catalog:",
+-    "typescript": "catalog:"
++    "typescript": "catalog:",
++    "vitest": "catalog:"
+   }
+ }
+diff --git a/packages/ui/test/dom.test.ts b/packages/ui/test/dom.test.ts
+new file mode 100644
+index 0000000..5894c57
+--- /dev/null
++++ b/packages/ui/test/dom.test.ts
+@@ -0,0 +1,8 @@
++import { expect, test } from 'vitest';
++
++test('the browser project provides a DOM', () => {
++  const element = document.createElement('div');
++  element.textContent = 'hello';
++  document.body.append(element);
++  expect(document.body.textContent).toBe('hello');
++});
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 6f4abd9..9f156d2 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -30,6 +30,9 @@ catalogs:
+     '@vitejs/plugin-react':
+       specifier: 6.3.1
+       version: 6.3.1
++    happy-dom:
++      specifier: 21.0.4
++      version: 21.0.4
+     hono:
+       specifier: 4.13.23
+       version: 4.13.23
+@@ -51,6 +54,9 @@ catalogs:
+     vite:
+       specifier: 8.4.1
+       version: 8.4.1
++    vitest:
++      specifier: 5.1.2
++      version: 5.1.2
+ 
+ importers:
+ 
+@@ -62,12 +68,18 @@ importers:
+       '@types/node':
+         specifier: 'catalog:'
+         version: 22.20.7
++      happy-dom:
++        specifier: 'catalog:'
++        version: 21.0.4
+       turbo:
+         specifier: 'catalog:'
+         version: 2.11.13
+       typescript:
+         specifier: 'catalog:'
+         version: 7.0.2
++      vitest:
++        specifier: 'catalog:'
++        version: 5.1.2(@types/node@22.20.7)(happy-dom@21.0.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15))
+ 
+   apps/admin:
+     dependencies:
+@@ -468,6 +480,16 @@ packages:
+     peerDependencies:
+       hono: ^4 || ^5.0.0-0
+ 
++  '@jridgewell/resolve-uri@3.1.3':
++    resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
++    engines: {node: '>=6.0.0'}
++
++  '@jridgewell/sourcemap-codec@1.6.0':
++    resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
++
++  '@jridgewell/trace-mapping@0.3.31':
++    resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
++
+   '@oxc-project/types@0.160.0':
+     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
+ 
+@@ -639,6 +661,15 @@ packages:
+     cpu: [arm64]
+     os: [win32]
+ 
++  '@types/chai@5.2.3':
++    resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
++
++  '@types/deep-eql@4.0.2':
++    resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
++
++  '@types/estree@1.0.11':
++    resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
++
+   '@types/node@22.20.7':
+     resolution: {integrity: sha512-F/Mcc4pD3YwXQCG50hb8BjB5RmrOere6hge7n2XHf0V8tpkZOVEjwYv9Ql7n0MpMn8Bv7+q12P9w6UHsBm0Sfw==}
+ 
+@@ -650,6 +681,12 @@ packages:
+   '@types/react@19.3.3':
+     resolution: {integrity: sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==}
+ 
++  '@types/whatwg-mimetype@3.0.2':
++    resolution: {integrity: sha512-c2AKvDT8ToxLIOUlN51gTiHXflsfIFisS4pO7pDPoKouJCESkhZnEy623gwP9laCy5lnLDAw1vAzu2vM2YLOrA==}
++
++  '@types/ws@8.18.2':
++    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
++
+   '@typescript/typescript-aix-ppc64@7.0.2':
+     resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
+     engines: {node: '>=16.20.0'}
+@@ -786,6 +823,32 @@ packages:
+       oxc-transform-react:
+         optional: true
+ 
++  '@vitest/mocker@5.1.2':
++    resolution: {integrity: sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==}
++    peerDependencies:
++      msw: ^2.4.9 || ^3.0.0
++      vite: ^6.0.0 || ^7.0.0 || ^8.0.0
++    peerDependenciesMeta:
++      msw:
++        optional: true
++      vite:
++        optional: true
++
++  '@vitest/spy@5.1.2':
++    resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
++
++  assertion-error@2.0.1:
++    resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
++    engines: {node: '>=12'}
++
++  buffer-image-size@0.6.4:
++    resolution: {integrity: sha512-nEh+kZOPY1w+gcCMobZ6ETUp9WfibndnosbpwB1iJk/8Gt5ZF2bhS6+B6bPYz424KtwsR6Rflc3tCz1/ghX2dQ==}
++    engines: {node: '>=4.0'}
++
++  chai@6.3.0:
++    resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
++    engines: {node: '>=18'}
++
+   cookie-es@3.1.1:
+     resolution: {integrity: sha512-UaXxwISYJPTr9hwQxMFYZ7kNhSXboMXP+Z3TRX6f1/NyaGPfuNUZOWP1pUEb75B2HjfklIYLVRfWiFZJyC6Npg==}
+ 
+@@ -796,11 +859,25 @@ packages:
+     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
+     engines: {node: '>=8'}
+ 
++  entities@7.0.1:
++    resolution: {integrity: sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA==}
++    engines: {node: '>=0.12'}
++
++  es-module-lexer@2.3.2:
++    resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
++
+   esbuild@0.28.2:
+     resolution: {integrity: sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==}
+     engines: {node: '>=18'}
+     hasBin: true
+ 
++  estree-walker@3.0.3:
++    resolution: {integrity: sha512-7RUKfXgSMMkzt6ZuXmqapOurLGPPfgj6l9uRZ7lRGolvk0y2yocc35LdcxKC5PQZdn2DMqioAQ2NoWcrTKmm6g==}
++
++  expect-type@1.4.0:
++    resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
++    engines: {node: '>=12.0.0'}
++
+   fdir@6.5.0:
+     resolution: {integrity: sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==}
+     engines: {node: '>=12.0.0'}
+@@ -815,6 +892,10 @@ packages:
+     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
+     os: [darwin]
+ 
++  happy-dom@21.0.4:
++    resolution: {integrity: sha512-tFm+GaLBgo6o0awHnvHaNoraVo27qJ+2tZEtZ+cIa08hXbeitrxAJajLI05hsUy/2/YTKcUjQYzHe5mCcraLBw==}
++    engines: {node: '>=20.0.0'}
++
+   hono@4.13.23:
+     resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
+     engines: {node: '>=16.9.0'}
+@@ -893,6 +974,9 @@ packages:
+     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
+     engines: {node: '>= 12.0.0'}
+ 
++  magic-string@1.4.5:
++    resolution: {integrity: sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w==}
++
+   nanoid@3.3.20:
+     resolution: {integrity: sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==}
+     engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
+@@ -904,6 +988,10 @@ packages:
+     cpu: [x64, arm64]
+     os: [win32]
+ 
++  obug@3.0.0:
++    resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
++    engines: {node: '>=12.20.0'}
++
+   picocolors@1.1.1:
+     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
+ 
+@@ -946,6 +1034,17 @@ packages:
+     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
+     engines: {node: '>=6.0.0'}
+ 
++  std-env@4.3.0:
++    resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
++
++  tinybench@6.2.5:
++    resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
++    engines: {node: '>=20.0.0'}
++
++  tinyexec@1.5.0:
++    resolution: {integrity: sha512-3ceVRkbEofk74zXCqiwhSlbxt62E8qveDnmC7Fn1d9FZ1cIgk1/fcZWzq+vBpWg+GRpQ8jbzDCFS/ZasEbkp6w==}
++    engines: {node: '>=18'}
++
+   tinyglobby@0.2.17:
+     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
+     engines: {node: '>=12.0.0'}
+@@ -1015,6 +1114,68 @@ packages:
+       yaml:
+         optional: true
+ 
++  vitest@5.1.2:
++    resolution: {integrity: sha512-VIa2wXV208WraXUbzH+dQUrGcFpPuaiRA8HlhXS8R6/sy9cynw6OMqGj8fmAlH1hot7huTCtWUE14+FdXU3eLw==}
++    engines: {node: ^22.12.0 || ^24.0.0 || >=26.0.0}
++    hasBin: true
++    peerDependencies:
++      '@edge-runtime/vm': '*'
++      '@opentelemetry/api': ^1.9.0
++      '@types/node': ^22.0.0 || >=24.0.0
++      '@vitest/browser-playwright': 5.1.2
++      '@vitest/browser-preview': 5.1.2
++      '@vitest/browser-webdriverio': ^5.0.0-beta.5 || >=5.0.0
++      '@vitest/coverage-istanbul': 5.1.2
++      '@vitest/coverage-v8': 5.1.2
++      '@vitest/ui': 5.1.2
++      happy-dom: '*'
++      jsdom: '*'
++      vite: ^6.4.0 || ^7.0.0 || ^8.0.0
++    peerDependenciesMeta:
++      '@edge-runtime/vm':
++        optional: true
++      '@opentelemetry/api':
++        optional: true
++      '@types/node':
++        optional: true
++      '@vitest/browser-playwright':
++        optional: true
++      '@vitest/browser-preview':
++        optional: true
++      '@vitest/browser-webdriverio':
++        optional: true
++      '@vitest/coverage-istanbul':
++        optional: true
++      '@vitest/coverage-v8':
++        optional: true
++      '@vitest/ui':
++        optional: true
++      happy-dom:
++        optional: true
++      jsdom:
++        optional: true
++
++  whatwg-mimetype@3.0.0:
++    resolution: {integrity: sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q==}
++    engines: {node: '>=12'}
++
++  why-is-node-running@3.2.1:
++    resolution: {integrity: sha512-Tb2FUhB4vUsGQlfSquQLYkApkuPAFQXGFzxWKHHumVz2dK+X1RUm/HnID4+TfIGYJ1kTcwOaCk/buYCEJr6YjQ==}
++    engines: {node: '>=20.11'}
++    hasBin: true
++
++  ws@8.23.1:
++    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
++    engines: {node: '>=10.0.0'}
++    peerDependencies:
++      bufferutil: ^4.0.1
++      utf-8-validate: '>=5.0.2'
++    peerDependenciesMeta:
++      bufferutil:
++        optional: true
++      utf-8-validate:
++        optional: true
++
+ snapshots:
+ 
+   '@biomejs/biome@2.6.10':
+@@ -1142,6 +1303,15 @@ snapshots:
+     dependencies:
+       hono: 4.13.23
+ 
++  '@jridgewell/resolve-uri@3.1.3': {}
++
++  '@jridgewell/sourcemap-codec@1.6.0': {}
++
++  '@jridgewell/trace-mapping@0.3.31':
++    dependencies:
++      '@jridgewell/resolve-uri': 3.1.3
++      '@jridgewell/sourcemap-codec': 1.6.0
++
+   '@oxc-project/types@0.160.0': {}
+ 
+   '@rolldown/binding-android-arm-eabi@1.3.4':
+@@ -1254,6 +1424,15 @@ snapshots:
+   '@turbo/windows-arm64@2.11.13':
+     optional: true
+ 
++  '@types/chai@5.2.3':
++    dependencies:
++      '@types/deep-eql': 4.0.2
++      assertion-error: 2.0.1
++
++  '@types/deep-eql@4.0.2': {}
++
++  '@types/estree@1.0.11': {}
++
+   '@types/node@22.20.7':
+     dependencies:
+       undici-types: 6.21.0
+@@ -1266,6 +1445,12 @@ snapshots:
+     dependencies:
+       csstype: 3.2.4
+ 
++  '@types/whatwg-mimetype@3.0.2': {}
++
++  '@types/ws@8.18.2':
++    dependencies:
++      '@types/node': 22.20.7
++
+   '@typescript/typescript-aix-ppc64@7.0.2':
+     optional: true
+ 
+@@ -1331,12 +1516,35 @@ snapshots:
+       '@rolldown/pluginutils': 1.1.1
+       vite: 8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15)
+ 
++  '@vitest/mocker@5.1.2(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15))':
++    dependencies:
++      '@jridgewell/trace-mapping': 0.3.31
++      '@vitest/spy': 5.1.2
++      estree-walker: 3.0.3
++      magic-string: 1.4.5
++    optionalDependencies:
++      vite: 8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15)
++
++  '@vitest/spy@5.1.2': {}
++
++  assertion-error@2.0.1: {}
++
++  buffer-image-size@0.6.4:
++    dependencies:
++      '@types/node': 22.20.7
++
++  chai@6.3.0: {}
++
+   cookie-es@3.1.1: {}
+ 
+   csstype@3.2.4: {}
+ 
+   detect-libc@2.1.2: {}
+ 
++  entities@7.0.1: {}
++
++  es-module-lexer@2.3.2: {}
++
+   esbuild@0.28.2:
+     optionalDependencies:
+       '@esbuild/aix-ppc64': 0.28.2
+@@ -1366,6 +1574,12 @@ snapshots:
+       '@esbuild/win32-ia32': 0.28.2
+       '@esbuild/win32-x64': 0.28.2
+ 
++  estree-walker@3.0.3:
++    dependencies:
++      '@types/estree': 1.0.11
++
++  expect-type@1.4.0: {}
++
+   fdir@6.5.0(picomatch@4.0.7):
+     optionalDependencies:
+       picomatch: 4.0.7
+@@ -1373,6 +1587,19 @@ snapshots:
+   fsevents@2.3.3:
+     optional: true
+ 
++  happy-dom@21.0.4:
++    dependencies:
++      '@types/node': 22.20.7
++      '@types/whatwg-mimetype': 3.0.2
++      '@types/ws': 8.18.2
++      buffer-image-size: 0.6.4
++      entities: 7.0.1
++      whatwg-mimetype: 3.0.0
++      ws: 8.23.1
++    transitivePeerDependencies:
++      - bufferutil
++      - utf-8-validate
++
+   hono@4.13.23: {}
+ 
+   isbot@5.2.5: {}
+@@ -1426,11 +1653,17 @@ snapshots:
+       lightningcss-win32-arm64-msvc: 1.33.0
+       lightningcss-win32-x64-msvc: 1.33.0
+ 
++  magic-string@1.4.5:
++    dependencies:
++      '@jridgewell/sourcemap-codec': 1.6.0
++
+   nanoid@3.3.20: {}
+ 
+   napi-windows-process-start-time@0.1.0:
+     optional: true
+ 
++  obug@3.0.0: {}
++
+   picocolors@1.1.1: {}
+ 
+   picomatch@4.0.7: {}
+@@ -1480,6 +1713,12 @@ snapshots:
+ 
+   source-map-js@1.3.0: {}
+ 
++  std-env@4.3.0: {}
++
++  tinybench@6.2.5: {}
++
++  tinyexec@1.5.0: {}
++
+   tinyglobby@0.2.17:
+     dependencies:
+       fdir: 6.5.0(picomatch@4.0.7)
+@@ -1542,3 +1781,31 @@ snapshots:
+       fsevents: 2.3.3
+       napi-windows-process-start-time: 0.1.0
+       tsx: 4.23.15
++
++  vitest@5.1.2(@types/node@22.20.7)(happy-dom@21.0.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15)):
++    dependencies:
++      '@types/chai': 5.2.3
++      '@vitest/mocker': 5.1.2(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15))
++      chai: 6.3.0
++      es-module-lexer: 2.3.2
++      expect-type: 1.4.0
++      magic-string: 1.4.5
++      obug: 3.0.0
++      picomatch: 4.0.7
++      std-env: 4.3.0
++      tinybench: 6.2.5
++      tinyexec: 1.5.0
++      tinyglobby: 0.2.17
++      vite: 8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15)
++      why-is-node-running: 3.2.1
++    optionalDependencies:
++      '@types/node': 22.20.7
++      happy-dom: 21.0.4
++    transitivePeerDependencies:
++      - msw
++
++  whatwg-mimetype@3.0.0: {}
++
++  why-is-node-running@3.2.1: {}
++
++  ws@8.23.1: {}
+diff --git a/pnpm-workspace.yaml b/pnpm-workspace.yaml
+index 15901f6..db821a8 100644
+--- a/pnpm-workspace.yaml
++++ b/pnpm-workspace.yaml
+@@ -27,6 +27,7 @@ catalog:
+   "dependency-cruiser": 18.9.0
+   "drizzle-kit": 0.31.11
+   "drizzle-orm": 0.45.4
++  "happy-dom": 21.0.4
+   "hono": 4.13.23
+   "i18next": 27.2.11
+   "license-checker-rseidelsohn": 5.0.1
+diff --git a/tools/checks/index.json b/tools/checks/index.json
+new file mode 100644
+index 0000000..66f1c5f
+--- /dev/null
++++ b/tools/checks/index.json
+@@ -0,0 +1 @@
++["layout", "pins"]
+diff --git a/tools/checks/pending.mjs b/tools/checks/pending.mjs
+new file mode 100644
+index 0000000..26c87ed
+--- /dev/null
++++ b/tools/checks/pending.mjs
+@@ -0,0 +1,36 @@
++// The list of contract tests that are still pending (tools/contract-pending.json).
++//   node tools/checks/pending.mjs                      validates the list's shape
++//   node tools/checks/pending.mjs --none               fails when the list is not empty
++//   node tools/checks/pending.mjs --none-under <path>  fails when an entry starts with <path>
++import { readFileSync } from 'node:fs';
++import { dirname, join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const file = join(dirname(fileURLToPath(import.meta.url)), '..', 'contract-pending.json');
++const fail = (message) => {
++  console.error(`pending check failed: ${message}`);
++  process.exit(1);
++};
++
++let list;
++try {
++  list = JSON.parse(readFileSync(file, 'utf8'));
++} catch (error) {
++  fail(`tools/contract-pending.json cannot be read: ${error.message}`);
++}
++if (!Array.isArray(list) || list.some((p) => typeof p !== 'string' || p === '')) {
++  fail('tools/contract-pending.json must be a JSON array of paths');
++}
++
++const args = process.argv.slice(2);
++if (args[0] === '--none') {
++  if (list.length) fail(`${list.length} pending: ${list.join(', ')}`);
++} else if (args[0] === '--none-under') {
++  const prefix = args[1];
++  if (!prefix) fail('--none-under needs a path prefix');
++  const hits = list.filter((p) => p.startsWith(prefix));
++  if (hits.length) fail(`pending under ${prefix}: ${hits.join(', ')}`);
++} else if (args.length) {
++  fail(`unknown argument ${args[0]}`);
++}
++console.log(`pending ok: ${list.length} pending`);
+diff --git a/tools/checks/run.mjs b/tools/checks/run.mjs
+new file mode 100644
+index 0000000..393f199
+--- /dev/null
++++ b/tools/checks/run.mjs
+@@ -0,0 +1,19 @@
++// pnpm check: runs every script named in tools/checks/index.json; fails when one fails.
++import { spawnSync } from 'node:child_process';
++import { readFileSync } from 'node:fs';
++import { dirname, join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const here = dirname(fileURLToPath(import.meta.url));
++const names = JSON.parse(readFileSync(join(here, 'index.json'), 'utf8'));
++const failed = [];
++for (const name of names) {
++  console.log(`-- check: ${name}`);
++  const result = spawnSync(process.execPath, [join(here, `${name}.mjs`)], { stdio: 'inherit' });
++  if (result.status !== 0) failed.push(name);
++}
++if (failed.length) {
++  console.error(`check failed: ${failed.join(', ')}`);
++  process.exit(1);
++}
++console.log(`check ok: ${names.length} checks`);
+diff --git a/tools/checks/verify-selftest.mjs b/tools/checks/verify-selftest.mjs
+new file mode 100644
+index 0000000..d15a5bb
+--- /dev/null
++++ b/tools/checks/verify-selftest.mjs
+@@ -0,0 +1,75 @@
++// Proves the gate: plants one violation per step of `pnpm verify`, expects it to fail at
++// that step, removes it, and finally expects `pnpm verify` to pass.
++import { spawnSync } from 'node:child_process';
++import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
++import { dirname, join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
++
++const cases = [
++  {
++    step: 'typecheck',
++    path: 'packages/db/src/zz-selftest-type.ts',
++    plant: (p) => writeFileSync(p, "export const selftest: number = 'text';\n"),
++  },
++  {
++    step: 'lint',
++    path: 'packages/db/src/zz-selftest-lint.ts',
++    plant: (p) => writeFileSync(p, 'debugger;\nexport {};\n'),
++  },
++  {
++    step: 'check',
++    path: 'packages/zz-selftest',
++    plant: (p) => mkdirSync(p),
++  },
++  {
++    step: 'test',
++    path: 'tools/db/zz-selftest.test.ts',
++    plant: (p) =>
++      writeFileSync(
++        p,
++        "import { expect, test } from 'vitest';\n\ntest('planted failure', () => {\n  expect(1).toBe(2);\n});\n",
++      ),
++  },
++];
++
++function verify() {
++  const result = spawnSync('pnpm', ['verify'], { cwd: root, encoding: 'utf8' });
++  return { status: result.status, output: `${result.stdout}\n${result.stderr}` };
++}
++
++function removeAll() {
++  for (const c of cases) rmSync(join(root, c.path), { recursive: true, force: true });
++}
++for (const signal of ['SIGINT', 'SIGTERM']) {
++  process.on(signal, () => {
++    removeAll();
++    process.exit(130);
++  });
++}
++
++const problems = [];
++try {
++  for (const c of cases) {
++    const path = join(root, c.path);
++    c.plant(path);
++    const { status, output } = verify();
++    rmSync(path, { recursive: true, force: true });
++    if (status === 0) problems.push(`${c.step}: verify passed with a planted violation`);
++    else if (!output.includes(`verify failed at: ${c.step}`)) {
++      problems.push(`${c.step}: verify failed, but not at the ${c.step} step`);
++    } else console.log(`ok: a planted ${c.step} violation fails verify at ${c.step}`);
++  }
++  const final = verify();
++  if (final.status !== 0) problems.push(`verify fails on the clean tree:\n${final.output}`);
++  else console.log('ok: verify passes on the clean tree');
++} finally {
++  removeAll();
++}
++
++if (problems.length) {
++  console.error(`verify selftest failed:\n${problems.map((p) => `  ${p}`).join('\n')}`);
++  process.exit(1);
++}
++console.log('verify selftest ok');
+diff --git a/tools/contract-pending.json b/tools/contract-pending.json
+new file mode 100644
+index 0000000..fe51488
+--- /dev/null
++++ b/tools/contract-pending.json
+@@ -0,0 +1 @@
++[]
+diff --git a/tools/db/db.test.ts b/tools/db/db.test.ts
+new file mode 100644
+index 0000000..742fc74
+--- /dev/null
++++ b/tools/db/db.test.ts
+@@ -0,0 +1,26 @@
++import { spawnSync } from 'node:child_process';
++import { expect, test } from 'vitest';
++
++function query(url: string | undefined, sql: string): string {
++  const result = spawnSync('psql', ['-X', '-A', '-t', url ?? '', '-c', sql], { encoding: 'utf8' });
++  expect(result.stderr).toBe('');
++  return result.stdout.trim();
++}
++
++test('the test environment reaches erp_test as each local role, none privileged', () => {
++  for (const name of ['CLIENT', 'ADMIN', 'MIGRATOR']) {
++    const row = query(
++      process.env[`${name}_PLATFORM_DATABASE_URL`],
++      'select current_database(), rolsuper, rolbypassrls from pg_roles where rolname = current_user',
++    );
++    expect(row).toBe('erp_test|f|f');
++  }
++});
++
++test('the migrator owns every local database', () => {
++  const owners = query(
++    process.env.MIGRATOR_PLATFORM_DATABASE_URL,
++    "select string_agg(distinct pg_get_userbyid(datdba), ',') from pg_database where datname like 'erp\\_%'",
++  );
++  expect(owners).toBe('erp_migrator');
++});
+diff --git a/tools/db/ensure.mjs b/tools/db/ensure.mjs
+new file mode 100644
+index 0000000..08df1ac
+--- /dev/null
++++ b/tools/db/ensure.mjs
+@@ -0,0 +1,53 @@
++// Makes sure the local PostgreSQL answers and holds the roles and databases the tests need.
++// Used by pnpm verify and by the test runner's global setup.
++import { spawnSync } from 'node:child_process';
++import { dirname, join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { answers, commandExists, databases, rolePsql, roles } from './lib.mjs';
++
++const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
++
++async function waitUntilAnswers(seconds) {
++  for (let i = 0; i < seconds * 2; i++) {
++    if (await answers()) return true;
++    await new Promise((r) => setTimeout(r, 500));
++  }
++  return false;
++}
++
++function complete() {
++  const list = (names) => names.map((n) => `'${n}'`).join(',');
++  const out = rolePsql(
++    'erp_migrator',
++    'erp_test',
++    `select (select count(*) from pg_database where datname in (${list(databases)})) || ',' || ` +
++      `(select count(*) from pg_roles where rolname in (${list(Object.keys(roles))}))`,
++  );
++  return out === `${databases.length},${Object.keys(roles).length}`;
++}
++
++export async function ensure() {
++  if (!(await answers())) {
++    if (commandExists('pg_ctlcluster')) {
++      spawnSync('pg_ctlcluster', ['16', 'main', 'start'], { stdio: 'inherit' });
++      await waitUntilAnswers(30);
++    }
++    if (!(await answers())) {
++      console.error('PostgreSQL is not running. Start it with: pg_ctlcluster 16 main start');
++      return false;
++    }
++  }
++  if (!complete()) {
++    console.log('Roles or databases are missing: running pnpm db:setup');
++    const result = spawnSync('pnpm', ['db:setup'], { cwd: root, stdio: 'inherit' });
++    if (result.status !== 0 || !complete()) {
++      console.error('pnpm db:setup did not produce the local roles and databases.');
++      return false;
++    }
++  }
++  return true;
++}
++
++if (process.argv[1] === fileURLToPath(import.meta.url)) {
++  process.exit((await ensure()) ? 0 : 1);
++}
+diff --git a/tools/db/global-setup.mjs b/tools/db/global-setup.mjs
+new file mode 100644
+index 0000000..16ad489
+--- /dev/null
++++ b/tools/db/global-setup.mjs
+@@ -0,0 +1,20 @@
++// Vitest global setup: the database is up, has its roles, and is migrated once it can be.
++import { spawnSync } from 'node:child_process';
++import { readFileSync } from 'node:fs';
++import { dirname, join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { ensure } from './ensure.mjs';
++
++const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
++
++export default async function setup() {
++  if (!(await ensure())) throw new Error('PostgreSQL is not ready for the tests');
++  const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {};
++  if (scripts['db:migrate']) {
++    const result = spawnSync('pnpm', ['db:migrate', '--target', 'test'], {
++      cwd: root,
++      stdio: 'inherit',
++    });
++    if (result.status !== 0) throw new Error('pnpm db:migrate --target test failed');
++  }
++}
+diff --git a/tools/db/lib.mjs b/tools/db/lib.mjs
+new file mode 100644
+index 0000000..a658ebc
+--- /dev/null
++++ b/tools/db/lib.mjs
+@@ -0,0 +1,74 @@
++// Shared helpers of the local database tools: who the roles are, how to reach the server.
++import { spawnSync } from 'node:child_process';
++import { connect } from 'node:net';
++
++export const port = Number(process.env.PGPORT ?? 5432);
++export const host = process.env.PGHOST_LOCAL ?? 'localhost';
++
++// Fixed local passwords: these roles exist only on a developer or CI machine.
++export const roles = {
++  erp_migrator: 'erp_migrator_local',
++  erp_client: 'erp_client_local',
++  erp_admin: 'erp_admin_local',
++};
++export const databases = [
++  'erp_dev',
++  'erp_test',
++  'erp_test_platform',
++  'erp_test_tenant',
++  'erp_test_tenant_b',
++];
++
++export function url(role, database) {
++  return `postgres://${role}:${roles[role]}@${host}:${port}/${database}`;
++}
++
++export function commandExists(name) {
++  return spawnSync('sh', ['-c', `command -v ${name}`], { stdio: 'ignore' }).status === 0;
++}
++
++// True when something accepts connections on the PostgreSQL port.
++export function answers(timeoutMs = 1500) {
++  return new Promise((resolve) => {
++    const socket = connect({ host, port });
++    const done = (ok) => {
++      socket.destroy();
++      resolve(ok);
++    };
++    socket.setTimeout(timeoutMs, () => done(false));
++    socket.once('connect', () => done(true));
++    socket.once('error', () => done(false));
++  });
++}
++
++// Runs psql as the local superuser. DB_SUPERUSER_URL wins; as root the postgres system user
++// is used over the socket; otherwise the postgres role over TCP (PGPASSWORD if it needs one).
++export function superPsql(sql, extraArgs = []) {
++  const base = ['-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', ...extraArgs, '-c', sql];
++  let command;
++  let args;
++  if (process.env.DB_SUPERUSER_URL) {
++    command = 'psql';
++    args = [process.env.DB_SUPERUSER_URL, ...base];
++  } else if (process.getuid?.() === 0 && commandExists('runuser')) {
++    command = 'runuser';
++    args = ['-u', 'postgres', '--', 'psql', '-p', String(port), '-d', 'postgres', ...base];
++  } else {
++    command = 'psql';
++    args = ['-h', host, '-p', String(port), '-U', 'postgres', '-d', 'postgres', ...base];
++  }
++  const result = spawnSync(command, args, { encoding: 'utf8', cwd: '/' });
++  if (result.status !== 0) {
++    throw new Error(`psql failed: ${(result.stderr || result.error?.message || '').trim()}`);
++  }
++  return result.stdout.trim();
++}
++
++// Runs psql as one of the local roles; returns null when the connection or statement fails.
++export function rolePsql(role, database, sql) {
++  const result = spawnSync('psql', ['-X', '-q', '-A', '-t', url(role, database), '-c', sql], {
++    encoding: 'utf8',
++    cwd: '/',
++  });
++  return result.status === 0 ? result.stdout.trim() : null;
++}
+diff --git a/tools/db/setup.mjs b/tools/db/setup.mjs
+new file mode 100644
+index 0000000..f858650
+--- /dev/null
++++ b/tools/db/setup.mjs
+@@ -0,0 +1,23 @@
++// pnpm db:setup: local roles and databases. Idempotent; runs as the local superuser.
++import { databases, port, roles, superPsql } from './lib.mjs';
++
++const lit = (s) => `'${s.replaceAll("'", "''")}'`;
++
++for (const [role, password] of Object.entries(roles)) {
++  const exists = superPsql(`select 1 from pg_roles where rolname = ${lit(role)}`) === '1';
++  const verb = exists ? 'alter' : 'create';
++  superPsql(
++    `${verb} role ${role} with login nosuperuser nobypassrls nocreatedb nocreaterole ` +
++      `password ${lit(password)}`,
++  );
++}
++
++for (const database of databases) {
++  const exists = superPsql(`select 1 from pg_database where datname = ${lit(database)}`) === '1';
++  if (!exists) superPsql(`create database ${database} owner erp_migrator`);
++  else superPsql(`alter database ${database} owner to erp_migrator`);
++}
++
++console.log(
++  `db:setup ok: roles ${Object.keys(roles).join(', ')}; databases ${databases.join(', ')} (port ${port})`,
++);
+diff --git a/tools/test-collect.mjs b/tools/test-collect.mjs
+new file mode 100644
+index 0000000..d689daf
+--- /dev/null
++++ b/tools/test-collect.mjs
+@@ -0,0 +1,22 @@
++// pnpm test:collect <paths>: loads the given test files without running them, nothing excluded.
++// Fails when a file cannot be loaded, holds no test, or a path matches no test at all.
++import { spawnSync } from 'node:child_process';
++
++const paths = process.argv.slice(2);
++if (!paths.length) {
++  console.error('test:collect needs at least one path');
++  process.exit(1);
++}
++const result = spawnSync('pnpm', ['exec', 'vitest', 'list', ...paths], {
++  encoding: 'utf8',
++  env: { ...process.env, CONTRACT_ALL: '1' },
++});
++process.stdout.write(result.stdout);
++process.stderr.write(result.stderr);
++if (result.status !== 0) process.exit(result.status || 1);
++const lines = result.stdout.split('\n').filter((l) => l.startsWith('['));
++const missing = paths.filter((p) => !lines.some((l) => l.includes(p.replace(/\/$/, ''))));
++if (missing.length) {
++  console.error(`test:collect found no test under: ${missing.join(', ')}`);
++  process.exit(1);
++}
+diff --git a/tools/verify.mjs b/tools/verify.mjs
+new file mode 100644
+index 0000000..6611bc7
+--- /dev/null
++++ b/tools/verify.mjs
+@@ -0,0 +1,27 @@
++// pnpm verify: install when needed, then database check, typecheck, lint, check, tests.
++// Stops at the first failure with a non-zero exit code. Plain Node, no dependencies.
++import { spawnSync } from 'node:child_process';
++import { existsSync } from 'node:fs';
++import { dirname, join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const root = join(dirname(fileURLToPath(import.meta.url)), '..');
++
++function run(label, command, args) {
++  console.log(`\n==> ${label}`);
++  const result = spawnSync(command, args, { cwd: root, stdio: 'inherit' });
++  if (result.status !== 0) {
++    console.error(`\nverify failed at: ${label}`);
++    process.exit(result.status || 1);
++  }
++}
++
++if (!existsSync(join(root, 'node_modules'))) {
++  run('pnpm install --frozen-lockfile', 'pnpm', ['install', '--frozen-lockfile']);
++}
++run('db', process.execPath, ['tools/db/ensure.mjs']);
++run('typecheck', 'pnpm', ['typecheck']);
++run('lint', 'pnpm', ['lint']);
++run('check', 'pnpm', ['check']);
++run('test', 'pnpm', ['test']);
++console.log('\nverify ok');
+diff --git a/vitest.config.ts b/vitest.config.ts
+new file mode 100644
+index 0000000..8fac580
+--- /dev/null
++++ b/vitest.config.ts
+@@ -0,0 +1,53 @@
++import { readFileSync } from 'node:fs';
++import { parseEnv } from 'node:util';
++import { defineConfig } from 'vitest/config';
++
++// Contract tests that are still pending are skipped by `pnpm test`; `pnpm test:contract` and
++// `pnpm test:collect` set CONTRACT_ALL=1 and skip nothing.
++const pending: string[] = JSON.parse(readFileSync('tools/contract-pending.json', 'utf8'));
++const skipPending = process.env.CONTRACT_ALL
++  ? []
++  : pending.map((p) => `${p.replace(/\/$/, '')}{,/**}`);
++
++const nodePackages = [
++  'db',
++  'records',
++  'permissions',
++  'config',
++  'api-contract',
++  'api-contract-admin',
++  'server',
++  'server-admin',
++];
++const browserPackages = ['ui', 'i18n', 'blocks', 'blocks-staff', 'runtime', 'builder'];
++const testFiles = '**/*.test.{ts,tsx}';
++
++export default defineConfig({
++  test: {
++    env: parseEnv(readFileSync('.env.test', 'utf8')),
++    globalSetup: ['./tools/db/global-setup.mjs'],
++    projects: [
++      {
++        extends: true,
++        test: {
++          name: 'node',
++          environment: 'node',
++          include: [...nodePackages.map((p) => `packages/${p}/${testFiles}`), `tools/${testFiles}`],
++          exclude: ['**/node_modules/**', ...skipPending],
++        },
++      },
++      {
++        extends: true,
++        test: {
++          name: 'browser',
++          environment: 'happy-dom',
++          include: [
++            ...browserPackages.map((p) => `packages/${p}/${testFiles}`),
++            `apps/${testFiles}`,
++          ],
++          exclude: ['**/node_modules/**', ...skipPending],
++        },
++      },
++    ],
++  },
++});

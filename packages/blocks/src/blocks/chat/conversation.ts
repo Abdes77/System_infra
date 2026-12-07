@@ -1,0 +1,27 @@
+// The pure part of the chat: what the conversation holds and how an error becomes a catalog key.
+import type { AskMessage } from '../../hooks.ts';
+
+/** The most messages the server takes in one call (the contract's limit); the oldest drop first. */
+export const MAX_MESSAGES = 40;
+
+/** The conversation after the user sent `text`: trimmed to what one call may carry. */
+export function withQuestion(messages: readonly AskMessage[], text: string): AskMessage[] {
+  const next: AskMessage[] = [...messages, { role: 'user', content: text }];
+  const cut = next.slice(-MAX_MESSAGES);
+  // A call starts with the user's turn, never with an answer whose question was cut away.
+  return cut[0]?.role === 'assistant' ? cut.slice(1) : cut;
+}
+
+/** The catalog key (under `records:chat.`) of what a failed question shows. */
+export function errorKey(code: string | undefined): string {
+  switch (code) {
+    case 'DAILY_LIMIT':
+      return 'error.dailyLimit';
+    case 'FORBIDDEN':
+      return 'error.forbidden';
+    case 'TENANT_LOCKED':
+      return 'error.locked';
+    default:
+      return 'error.failed';
+  }
+}

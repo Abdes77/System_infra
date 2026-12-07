@@ -1,0 +1,23 @@
+# Trust boundaries: inventory
+
+Written by S087 for the threat model (S088). One row per trust boundary: the control that guards
+it, with its file, and the tests that prove it (`no test` when none does yet, `not built` for a
+part of the product that does not exist). `node tools/checks/findings.mjs --inventory` checks that
+every test path below exists. The K1 isolation suite is `packages/server/test/isolation`
+(`pnpm kpi:k1`; `pnpm kpi:k1:selftest` proves it goes red on a planted leak).
+
+| Boundary | Control (file) | Test |
+| --- | --- | --- |
+| Hostname to tenant | `resolveTenant` (`packages/db/src/resolve-tenant.ts`), host stage (`packages/server/src/middleware/host.ts`); the preview tenant only outside production | `packages/db/test/contract/resolve-tenant.test.ts`, `packages/server/test/request-path/request-path.test.ts`, `packages/server/test/isolation/cross-cutting.test.ts` |
+| Session to tenant and membership | session tenant equal to host tenant, then membership (`packages/server/src/middleware/session.ts`); session tenant set at sign-in (`packages/server/src/auth/instance.ts`) | `packages/server/test/contract/session-tenant.test.ts`, `packages/server/test/isolation/procedures.test.ts`, `packages/server/test/isolation/cross-cutting.test.ts` |
+| Client database role to tenant rows | `tenant_fn.protect` policy on every tenant table (`packages/db/migrations/tenant/`), `getTenantDb` sets the tenant per transaction (`packages/db/src/tenant-db.ts`) | `packages/db/test/contract/sql-isolation.test.ts`, `packages/db/test/contract/rls-catalog.test.ts`, `packages/server/test/isolation/tables.test.ts` |
+| Client database role to platform and sign-in data | grants of `erp_client` (`packages/db/migrations/platform/`), `platform_api` functions (`packages/db/src/platform-api.ts`), allow-list of sign-in routes (`packages/server/src/auth/allow-list.ts`) | `packages/db/test/contract/client-role.test.ts`, `packages/server/test/isolation/client-role.test.ts`, `packages/server/test/isolation/sign-in-tables.test.ts`, `packages/server/test/isolation/platform-api.test.ts`, `packages/server/test/contract/auth-routes.test.ts` |
+| Role to record store | access policy (`packages/permissions/src/policy.ts`) enforced only by the record store (`packages/records/src/store/`) | `packages/permissions/test/contract/matrix.test.ts`, `packages/permissions/test/contract/enforce-read.test.ts`, `packages/permissions/test/contract/enforce-write.test.ts`, `packages/server/test/isolation/procedures.test.ts` |
+| Draft to published configuration | the preview header only with feature `builder` and grant `customize` (`packages/server/src/context.ts`); draft store (`packages/config/src/server/tenant-store.ts`) | `packages/server/test/procedures/builder.test.ts`, `packages/server/test/isolation/cross-cutting.test.ts` |
+| Client app to admin app | import rules (`.dependency-cruiser.cjs`), staff markers (`tools/checks/markers.mjs`), staff gate (`packages/server-admin/src/gate.ts`) | `packages/server-admin/test/coverage.test.ts`, `packages/server-admin/test/gate/gate.test.ts`, `packages/server/test/isolation/staff.test.ts` |
+| Hand-off and invitation tokens | one-time hashed hand-off redeemed only on its tenant's host (`packages/server/src/routes/handoff.ts`); invitation accepted only on its workspace's host (`packages/server/src/auth/instance.ts`) | `packages/server/test/contract/session-handoff.test.ts`, `packages/server/test/handoff.test.ts`, `packages/server/test/isolation/cross-cutting.test.ts` |
+| Webhook and cron routes | Stripe signature check (`packages/server/src/billing/webhook.ts`), cron secret (`packages/server/src/routes/cron.ts`) | `packages/server/test/billing/webhooks.test.ts`, `packages/server/test/background/cron-bearer.test.ts` |
+| Stored configuration and expressions as input | filters and conditions as JSON compiled to SQL parameters (`packages/records/src/expr/`), no `eval` (`tools/checks/no-eval.mjs`), unknown and hidden fields refused | `packages/records/test/contract/expr-sql.test.ts`, `packages/config/test/contract/format.test.ts`, `packages/server/test/isolation/cross-cutting.test.ts` |
+| Files | `/api/files/:id` of the host's tenant only (`packages/server/src/routes/files.ts`), type and size checks (`packages/server/src/adapters/files.ts`) | `packages/server/test/adapters/adapters.test.ts`, `packages/server/test/isolation/cross-cutting.test.ts` |
+| Emails with links | links built from the request's own origin (`packages/server/src/auth/instance.ts`), templates (`packages/server/src/emails/`) | `packages/server/test/auth/emails.test.ts` |
+| The service worker | caches the shell only, never `/api` answers (`apps/client/src/pwa/sw.ts`) | `e2e/pwa/pwa.spec.ts` |

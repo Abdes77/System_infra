@@ -1,0 +1,209 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000000101",
+      "kind": "record_type",
+      "key": "company",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Company"
+        },
+        "pluralName": {
+          "en": "Companies"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000011101"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011101",
+      "kind": "field",
+      "key": "name",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "text",
+        "name": {
+          "en": "Name"
+        },
+        "order": 10,
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011102",
+      "kind": "field",
+      "key": "website",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "url",
+        "name": {
+          "en": "Website"
+        },
+        "order": 20
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011103",
+      "kind": "field",
+      "key": "phone",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "phone",
+        "name": {
+          "en": "Phone"
+        },
+        "order": 30
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011104",
+      "kind": "field",
+      "key": "email",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "email",
+        "name": {
+          "en": "Email"
+        },
+        "order": 40
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011105",
+      "kind": "field",
+      "key": "industry",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "choice",
+        "name": {
+          "en": "Industry"
+        },
+        "order": 50,
+        "options": [
+          {
+            "id": "technology",
+            "label": {
+              "en": "Technology"
+            }
+          },
+          {
+            "id": "finance",
+            "label": {
+              "en": "Finance"
+            }
+          },
+          {
+            "id": "healthcare",
+            "label": {
+              "en": "Healthcare"
+            }
+          },
+          {
+            "id": "retail",
+            "label": {
+              "en": "Retail"
+            }
+          },
+          {
+            "id": "manufacturing",
+            "label": {
+              "en": "Manufacturing"
+            }
+          },
+          {
+            "id": "education",
+            "label": {
+              "en": "Education"
+            }
+          },
+          {
+            "id": "other",
+            "label": {
+              "en": "Other"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011106",
+      "kind": "field",
+      "key": "size",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "choice",
+        "name": {
+          "en": "Size"
+        },
+        "order": 60,
+        "options": [
+          {
+            "id": "s1_10",
+            "label": {
+              "en": "1-10"
+            }
+          },
+          {
+            "id": "s11_50",
+            "label": {
+              "en": "11-50"
+            }
+          },
+          {
+            "id": "s51_250",
+            "label": {
+              "en": "51-250"
+            }
+          },
+          {
+            "id": "s251_1000",
+            "label": {
+              "en": "251-1000"
+            }
+          },
+          {
+            "id": "s1000_plus",
+            "label": {
+              "en": "More than 1000"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011107",
+      "kind": "field",
+      "key": "address",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "longText",
+        "name": {
+          "en": "Address"
+        },
+        "order": 70
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011108",
+      "kind": "field",
+      "key": "owner",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "user",
+        "name": {
+          "en": "Owner"
+        },
+        "order": 80
+      }
+    }
+  ]
+}

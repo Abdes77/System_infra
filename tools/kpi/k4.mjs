@@ -1,0 +1,85 @@
+// K4: failed requests during an upgrade. Runs the upgrade rehearsal (`pnpm rehearse:upgrade`,
+// tools/rehearse/upgrade.mjs), reads the line `K4_RESULT {...}` it prints, writes
+// autobuild/kpi.json and a row of docs/KPI_LOG.md, and exits 0 whether or not the target is met.
+// It exits 1 and records nothing when the rehearsal did not run to the end, printed no result or
+// made fewer requests than the target asks for.
+import { spawn } from 'node:child_process';
+import { logRow } from './k3.mjs';
+import { isMain, repoRoot, writeReading } from './lib.mjs';
+
+export const MIN_REQUESTS = 5000;
+const MARKER = 'K4_RESULT ';
+
+/** The result line of the rehearsal's output, or null when there is none or it is incomplete. */
+export function parseResult(output) {
+  const line = output.split('\n').find((l) => l.startsWith(MARKER));
+  if (!line) return null;
+  try {
+    const r = JSON.parse(line.slice(MARKER.length));
+    const ok =
+      Number.isInteger(r.failed) && Number.isInteger(r.total) && typeof r.oldSession === 'boolean';
+    return ok ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The reading: the value is the number of failed requests; `pass` also needs the old session. */
+export function k4Reading(r) {
+  if (r.total < MIN_REQUESTS) {
+    throw new Error(`the rehearsal made ${r.total} requests, fewer than ${MIN_REQUESTS}`);
+  }
+  const pass = r.failed === 0 && r.oldSession === true;
+  const builds = r.byBuild ? `; A ${r.byBuild.A ?? 0}, B ${r.byBuild.B ?? 0}` : '';
+  const latency = r.latencyMs
+    ? `; latency p50 ${r.latencyMs.p50} ms, p95 ${r.latencyMs.p95} ms`
+    : '';
+  const detail =
+    `${r.failed} failed of ${r.total} requests (${r.rate ?? '?'}/s over ${r.seconds ?? '?'} s${builds}${latency}); ` +
+    `old browser session ${r.oldSession ? 'kept working' : 'FAILED'} after the switch ` +
+    '(edited a record, opened the deals board); migration under load, A drained ' +
+    `${r.openOnAAtSwitch ?? '?'} open request(s) in ${r.drainMs ?? '?'} ms`;
+  return { value: r.failed, pass, detail };
+}
+
+export function measureK4(output) {
+  const result = parseResult(output);
+  if (!result) throw new Error('the rehearsal printed no K4_RESULT line');
+  const reading = k4Reading(result);
+  writeReading('K4', reading);
+  const date = new Date().toISOString().slice(0, 10);
+  const note = process.env.K4_NOTE ? `; ${process.env.K4_NOTE}` : '';
+  logRow(
+    repoRoot,
+    `| ${date} | ${process.env.K4_STEP || 'S083'} | K4 | ${result.failed} failed of ${result.total}; old session ${result.oldSession ? 'worked' : 'failed'} | ${reading.pass ? 'target met' : 'target missed'}; pnpm rehearse:upgrade${note} |`,
+  );
+  return reading;
+}
+
+/** Runs the rehearsal, passing its output through, and resolves to `{ status, output }`. */
+function rehearse() {
+  return new Promise((resolve) => {
+    const child = spawn('pnpm', ['rehearse:upgrade'], {
+      cwd: repoRoot,
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    let output = '';
+    child.stdout.on('data', (chunk) => {
+      output += chunk;
+      process.stdout.write(chunk);
+    });
+    child.on('exit', (code) => resolve({ status: code ?? 1, output }));
+  });
+}
+
+if (isMain(import.meta.url)) {
+  const { status, output } = await rehearse();
+  try {
+    if (status !== 0) throw new Error(`\`pnpm rehearse:upgrade\` failed (${status})`);
+    const r = measureK4(output);
+    console.log(`K4: ${r.detail}; target ${r.pass ? 'met' : 'missed'}`);
+  } catch (error) {
+    console.error(`k4: ${error instanceof Error ? error.message : error}; no reading recorded`);
+    process.exit(1);
+  }
+}

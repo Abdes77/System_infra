@@ -1,0 +1,122 @@
+// The connection URLs of docs/ARCHITECTURE.md section 18. Only packages/db names them.
+import type { DbRole } from './contract.ts';
+
+export type Env = Record<string, string | undefined>;
+
+export interface DbEnv {
+  platformUrl: string;
+  /** Tenant database URLs by database id: `main`, and further ids such as `b`. */
+  tenantUrls: Record<string, string>;
+}
+
+export class DbEnvError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DbEnvError';
+  }
+}
+
+export const dbTargets = ['dev', 'test', 'split', 'e2e', 'perf', 'rehearsal'] as const;
+export type MigrateTarget = (typeof dbTargets)[number];
+
+const rolePrefix: Record<DbRole, string> = {
+  client: 'CLIENT',
+  admin: 'ADMIN',
+  migrator: 'MIGRATOR',
+};
+const nonEmpty = (v: string | undefined): string | undefined => (v ? v : undefined);
+
+/**
+ * Reads the URLs one role connects with. `<ROLE>_PLATFORM_DATABASE_URL`,
+ * `<ROLE>_TENANT_DATABASE_URL` and `<ROLE>_TENANT_DATABASE_URL_<ID>` win over the plain
+ * `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and `TENANT_DATABASE_URL_<ID>`; an empty
+ * value counts as unset.
+ */
+export function loadDbEnv(role: DbRole, env: Env = process.env): DbEnv {
+  const prefix = rolePrefix[role];
+  const platformUrl =
+    nonEmpty(env[`${prefix}_PLATFORM_DATABASE_URL`]) ?? nonEmpty(env.PLATFORM_DATABASE_URL);
+  if (!platformUrl) {
+    throw new DbEnvError(`${prefix}_PLATFORM_DATABASE_URL or PLATFORM_DATABASE_URL is not set`);
+  }
+  const main = nonEmpty(env[`${prefix}_TENANT_DATABASE_URL`]) ?? nonEmpty(env.TENANT_DATABASE_URL);
+  if (!main) {
+    throw new DbEnvError(`${prefix}_TENANT_DATABASE_URL or TENANT_DATABASE_URL is not set`);
+  }
+  const tenantUrls: Record<string, string> = { main };
+  const plain = /^TENANT_DATABASE_URL_([A-Z0-9_]+)$/;
+  const prefixed = new RegExp(`^${prefix}_TENANT_DATABASE_URL_([A-Z0-9_]+)$`);
+  // Plain names first, so the role's own form overrides them.
+  for (const re of [plain, prefixed]) {
+    for (const [name, value] of Object.entries(env)) {
+      const m = re.exec(name);
+      if (m?.[1] && value) tenantUrls[m[1].toLowerCase()] = value;
+    }
+  }
+  return { platformUrl, tenantUrls };
+}
+
+const localPasswords: Record<DbRole, string> = {
+  client: 'erp_client_local',
+  admin: 'erp_admin_local',
+  migrator: 'erp_migrator_local',
+};
+
+/**
+ * The variables of a local target: the roles and databases that `pnpm db:setup` creates (the
+ * local passwords protect only a development machine). `split` uses three databases.
+ */
+export function localDbEnv(target: MigrateTarget): Env {
+  const names: Record<MigrateTarget, { platform: string; main: string; b?: string }> = {
+    dev: { platform: 'erp_dev', main: 'erp_dev' },
+    test: { platform: 'erp_test', main: 'erp_test' },
+    split: { platform: 'erp_test_platform', main: 'erp_test_tenant', b: 'erp_test_tenant_b' },
+    e2e: { platform: 'erp_e2e', main: 'erp_e2e' },
+    perf: { platform: 'erp_perf', main: 'erp_perf' },
+    // `pnpm rehearse:upgrade` (tools/rehearse/upgrade.mjs) drops and rebuilds it on every run.
+    rehearsal: { platform: 'erp_rehearsal', main: 'erp_rehearsal' },
+  };
+  const db = names[target];
+  const out: Env = {};
+  for (const role of ['client', 'admin', 'migrator'] as const) {
+    const prefix = rolePrefix[role];
+    const url = (name: string): string =>
+      `postgres://erp_${role}:${localPasswords[role]}@localhost:5432/${name}`;
+    out[`${prefix}_PLATFORM_DATABASE_URL`] = url(db.platform);
+    out[`${prefix}_TENANT_DATABASE_URL`] = url(db.main);
+    if (db.b) out[`${prefix}_TENANT_DATABASE_URL_B`] = url(db.b);
+  }
+  return out;
+}
+
+export function isMigrateTarget(value: string): value is MigrateTarget {
+  return (dbTargets as readonly string[]).includes(value);
+}
+
+/**
+ * The environment a command runs with: a named target, else the process environment when it
+ * holds URLs, else the `dev` target.
+ */
+export function commandEnv(target: string | undefined, env: Env = process.env): Env {
+  if (target !== undefined) {
+    if (!isMigrateTarget(target)) {
+      throw new DbEnvError(`unknown target "${target}"; use one of ${dbTargets.join(', ')}`);
+    }
+    return localDbEnv(target);
+  }
+  const hasUrls =
+    nonEmpty(env.MIGRATOR_PLATFORM_DATABASE_URL) ?? nonEmpty(env.PLATFORM_DATABASE_URL);
+  return hasUrls ? env : localDbEnv('dev');
+}
+
+/** The value after `--target` in a command line, or undefined. */
+export function targetFromArgs(argv: string[]): string | undefined {
+  const i = argv.indexOf('--target');
+  if (i >= 0) {
+    const value = argv[i + 1];
+    if (!value) throw new DbEnvError('--target needs a value');
+    return value;
+  }
+  const inline = argv.find((a) => a.startsWith('--target='));
+  return inline?.slice('--target='.length);
+}

@@ -1,0 +1,413 @@
+// The staff API (docs/ARCHITECTURE.md section 13), under `/api/rpc` of the admin app. Every
+// procedure names the feature `admin.core` and one staff permission (`adminProcedure`). Handlers
+// live in packages/server-admin; a procedure without one answers 501. No procedure returns record
+// data, except `tenants.export`.
+import { schemas } from '@erp/api-contract';
+import { z } from 'zod';
+import { adminProcedure } from './meta.ts';
+
+const tenantId = z.object({ tenantId: z.string() });
+const opaque = z.record(z.string(), z.unknown());
+
+export const tenantSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  subdomain: z.string(),
+  status: z.enum(['active', 'closed']),
+  planKey: z.string(),
+});
+
+/** What the tenant page shows: the summary plus plan, hostnames, billing state, members and template. */
+export const tenantDetailSchema = tenantSummarySchema.extend({
+  planName: z.string(),
+  createdAt: z.string(),
+  closedAt: z.string().nullable(),
+  /** The workspace address of each hostname, with its scheme and (locally) its port. */
+  hostnames: z.array(
+    z.object({ hostname: z.string(), kind: z.string(), status: z.string(), url: z.string() }),
+  ),
+  billing: z.object({
+    pastDueSince: z.string().nullable(),
+    graceDays: z.number().int(),
+    graceUntil: z.string().nullable(),
+    locked: z.boolean(),
+    billingUserId: z.string().nullable(),
+  }),
+  features: z.array(z.string()),
+  limits: z.record(z.string(), z.number()),
+  members: z.array(
+    z.object({ userId: z.string(), name: z.string(), email: z.string(), joinedAt: z.string() }),
+  ),
+  /** The published configuration version and the template versions it is pinned to. */
+  config: z
+    .object({
+      version: z.number().int(),
+      pins: z.array(
+        z.object({ templateId: z.string(), key: z.string(), version: z.number().int() }),
+      ),
+    })
+    .nullable(),
+});
+
+export type TenantDetail = z.infer<typeof tenantDetailSchema>;
+
+export const staffMeSchema = z.object({
+  staffId: z.string(),
+  roleKey: z.string(),
+  permissions: z.array(z.string()),
+});
+
+const staff = {
+  /** Who the staff session is; both roles hold its permission. */
+  me: adminProcedure('tenants.read').output(staffMeSchema),
+};
+
+const tenants = {
+  list: adminProcedure('tenants.read')
+    .input(
+      z.object({
+        search: z.string().optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+        offset: z.number().int().min(0).optional(),
+      }),
+    )
+    .output(z.object({ tenants: z.array(tenantSummarySchema), total: z.number().int() })),
+  get: adminProcedure('tenants.read').input(tenantId).output(tenantDetailSchema),
+  /** The plans a new tenant can be given. */
+  plans: adminProcedure('tenants.read').output(
+    z.object({ plans: z.array(z.object({ key: z.string(), name: z.string() })) }),
+  ),
+  create: adminProcedure('tenants.write')
+    .input(
+      z.object({
+        name: z.string(),
+        subdomain: z.string(),
+        ownerEmail: z.string(),
+        planKey: z.string(),
+      }),
+    )
+    .output(tenantSummarySchema),
+  close: adminProcedure('tenants.write').input(tenantId).output(tenantSummarySchema),
+  export: adminProcedure('tenants.write').input(tenantId).output(opaque),
+  delete: adminProcedure('tenants.write')
+    .input(z.object({ tenantId: z.string(), confirmSubdomain: z.string() }))
+    .output(z.object({ deleted: z.boolean() })),
+};
+
+const templateRef = z.object({ templateId: z.string() });
+const issue = z.object({ path: z.string(), code: z.string(), message: z.string().optional() });
+export const templateSummarySchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: z.string(),
+  /** The newest published version; null for a template without one. */
+  latestVersion: z.number().int().nullable(),
+  /** Whether a draft row is open. */
+  draftOpen: z.boolean(),
+});
+export const templateVersionSchema = z.object({
+  version: z.number().int(),
+  /** ISO, UTC. */
+  publishedAt: z.string().nullable(),
+  publishedBy: z.string().nullable(),
+  /** The name of the staff member who published it, when known. */
+  author: z.string().nullable(),
+  /** How many tenants have this version pinned in their published configuration. */
+  pinnedBy: z.number().int(),
+});
+/** `TemplateDraft` of the template store (configuration.md §9.3). */
+export const templateDraftSchema = z.object({
+  templateId: z.string(),
+  version: z.number().int(),
+  baseVersion: z.number().int().nullable(),
+  open: z.boolean(),
+  doc: opaque,
+  issues: z.array(issue),
+});
+const templates = {
+  list: adminProcedure('templates.read').output(
+    z.object({ templates: z.array(templateSummarySchema) }),
+  ),
+  get: adminProcedure('templates.read').input(templateRef).output(templateSummarySchema),
+  create: adminProcedure('templates.write')
+    .input(z.object({ key: z.string(), name: z.string() }))
+    .output(z.object({ id: z.string(), key: z.string(), name: z.string() })),
+  draftGet: adminProcedure('templates.read').input(templateRef).output(templateDraftSchema),
+  /** `draftRev` is accepted for the shape of the tenant call; templates have no revision. */
+  draftApply: adminProcedure('templates.write')
+    .input(z.object({ templateId: z.string(), ops: z.array(opaque), draftRev: z.number().int() }))
+    .output(templateDraftSchema),
+  publish: adminProcedure('templates.write')
+    .input(templateRef)
+    .output(z.object({ templateId: z.string(), version: z.number().int() })),
+  versions: adminProcedure('templates.read')
+    .input(templateRef)
+    .output(z.object({ versions: z.array(templateVersionSchema) })),
+};
+
+export type TemplateSummary = z.infer<typeof templateSummarySchema>;
+export type TemplateVersion = z.infer<typeof templateVersionSchema>;
+export type TemplateDraft = z.infer<typeof templateDraftSchema>;
+
+const pin = z.object({ templateId: z.string(), version: z.number().int() });
+const upgradeTarget = pin;
+const upgradeInput = z.object({ tenantIds: z.array(z.string()), target: upgradeTarget });
+/** One row of the change list (configuration.md §10.2): what the upgrade does to one object. */
+export const changeItemSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  key: z.string(),
+  change: z.enum(['added', 'changed', 'removed', 'kept']),
+  /** Only with `kept`: the tenant changed it (`overridden`), hid it (`hidden`) or relies on it (`extended`). */
+  reason: z.enum(['overridden', 'hidden', 'extended']).optional(),
+  fromRev: z.number().int().optional(),
+  toRev: z.number().int().optional(),
+  /** With an open draft: it keeps its own entry, or will show the template's. */
+  draft: z.enum(['kept', 'restored']).optional(),
+});
+const upgradeFailure = z.object({
+  tenantId: z.string(),
+  ok: z.literal(false),
+  code: z.string(),
+  message: z.string(),
+  issues: z.array(issue).optional(),
+});
+/** The change list of one tenant; `issues` are what would refuse the upgrade for it. */
+export const upgradePlanResultSchema = z.union([
+  z.object({
+    tenantId: z.string(),
+    ok: z.literal(true),
+    from: pin,
+    to: pin,
+    items: z.array(changeItemSchema),
+    issues: z.array(issue),
+    hasDraft: z.boolean(),
+    draftIssues: z.array(issue),
+  }),
+  upgradeFailure,
+]);
+export const upgradeApplyResultSchema = z.union([
+  z.object({
+    tenantId: z.string(),
+    ok: z.literal(true),
+    version: z.number().int(),
+    from: pin,
+    to: pin,
+    items: z.array(changeItemSchema),
+  }),
+  upgradeFailure,
+]);
+/** An active tenant that has the template pinned. */
+export const upgradeCandidateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  subdomain: z.string(),
+  /** The template version the tenant runs. */
+  version: z.number().int(),
+});
+export type ChangeItem = z.infer<typeof changeItemSchema>;
+export type UpgradePlanResult = z.infer<typeof upgradePlanResultSchema>;
+export type UpgradeApplyResult = z.infer<typeof upgradeApplyResultSchema>;
+export type UpgradeCandidate = z.infer<typeof upgradeCandidateSchema>;
+
+const upgrades = {
+  /** The active tenants that run an older version than `version` of the template. */
+  candidates: adminProcedure('upgrades.run')
+    .input(z.object({ templateId: z.string(), version: z.number().int() }))
+    .output(z.object({ tenants: z.array(upgradeCandidateSchema) })),
+  plan: adminProcedure('upgrades.run')
+    .input(upgradeInput)
+    .output(z.object({ results: z.array(upgradePlanResultSchema) })),
+  apply: adminProcedure('upgrades.run')
+    .input(upgradeInput)
+    .output(z.object({ results: z.array(upgradeApplyResultSchema) })),
+  /** Undoes the newest upgrade of one tenant: a new version with the pins and document from before. */
+  rollback: adminProcedure('upgrades.run')
+    .input(tenantId)
+    .output(z.object({ tenantId: z.string(), version: z.number().int(), pins: z.array(pin) })),
+};
+
+/**
+ * The tenant `builder` procedures, for one chosen tenant with a staff actor: the inputs of the
+ * tenant contract plus `tenantId` (the `expectedRev` and `baseVersion` of a write are the ones the
+ * staff member's editor saw, as for a tenant's user). The answers are those of the tenant API.
+ */
+const tenantConfig = {
+  draftGet: adminProcedure('config.edit').input(tenantId).output(opaque),
+  draftApply: adminProcedure('config.edit')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        expectedRev: z.number().int(),
+        ops: z.array(schemas.draftOpSchema),
+      }),
+    )
+    .output(opaque),
+  draftDiscard: adminProcedure('config.edit')
+    .input(z.object({ tenantId: z.string(), expectedRev: z.number().int() }))
+    .output(opaque),
+  publish: adminProcedure('config.edit')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        baseVersion: z.number().int(),
+        expectedRev: z.number().int(),
+        note: z.string().optional(),
+      }),
+    )
+    .output(opaque),
+  versions: adminProcedure('config.edit').input(tenantId).output(opaque),
+  rollback: adminProcedure('config.edit')
+    .input(
+      z.object({ tenantId: z.string(), toVersion: z.number().int(), note: z.string().optional() }),
+    )
+    .output(opaque),
+};
+
+/** Where a feature of a tenant comes from: its plan, or a staff override on or off. */
+export const featureSourceSchema = z.enum(['plan', 'override_on', 'override_off']);
+/** The state of a tenant's payments. */
+export const billingStateSchema = z.enum(['ok', 'grace', 'locked']);
+
+/** What the plan and billing tabs show, computed on the admin server. */
+export const overridesSchema = z.object({
+  tenantId: z.string(),
+  planKey: z.string(),
+  planName: z.string(),
+  /** Every tenant feature (never `admin.core`) with whether it is on and why. */
+  features: z.array(
+    z.object({
+      key: z.string(),
+      description: z.string().nullable(),
+      /** The plan has it. */
+      inPlan: z.boolean(),
+      /** The override: true on, false off, null none. */
+      override: z.boolean().nullable(),
+      /** The result for the tenant. */
+      enabled: z.boolean(),
+      source: featureSourceSchema,
+    }),
+  ),
+  /** The plan's limits and the overrides, by key. */
+  limits: z.array(
+    z.object({
+      key: z.string(),
+      plan: z.number().nullable(),
+      override: z.number().nullable(),
+      effective: z.number(),
+    }),
+  ),
+  billing: z.object({
+    state: billingStateSchema,
+    pastDueSince: z.string().nullable(),
+    /** The `grace_days` override, else the default (14). */
+    graceDays: z.number().int(),
+    /** The `grace_until` override. */
+    graceUntil: z.string().nullable(),
+    /** When the workspace locks (`lockAtOf`); null while nothing is overdue. */
+    lockAt: z.string().nullable(),
+    /** Whole days left until `lockAt` (`daysLeft`), 0 once locked; null while nothing is overdue. */
+    daysLeft: z.number().int().nullable(),
+    locked: z.boolean(),
+  }),
+});
+export type Overrides = z.infer<typeof overridesSchema>;
+
+/** The setters answer with what `get` answers after the change (`Overrides`). */
+const overrides = {
+  get: adminProcedure('tenants.read').input(tenantId).output(overridesSchema),
+  setPlan: adminProcedure('plans.write')
+    .input(z.object({ tenantId: z.string(), planKey: z.string() }))
+    .output(opaque),
+  /** `enabled` true or false overrides the plan, null removes the override. */
+  setFeature: adminProcedure('plans.write')
+    .input(z.object({ tenantId: z.string(), key: z.string(), enabled: z.boolean().nullable() }))
+    .output(opaque),
+  /** `value` null removes the override of the limit. */
+  setLimit: adminProcedure('plans.write')
+    .input(z.object({ tenantId: z.string(), key: z.string(), value: z.number().int().nullable() }))
+    .output(opaque),
+  /** At least one of `graceDays` and `graceUntil` (null removes it); the other stays as it is. */
+  setGrace: adminProcedure('billing.override')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        graceDays: z.number().int().min(0).optional(),
+        graceUntil: z.string().nullable().optional(),
+      }),
+    )
+    .output(opaque),
+};
+
+const support = {
+  /** Opens a tenant's workspace as one of its users; the reason goes to the audit log. */
+  start: adminProcedure('support.signin')
+    .input(z.object({ tenantId: z.string(), userId: z.string(), reason: z.string() }))
+    .output(z.object({ url: z.string() })),
+};
+
+/** One row of a tenant's audit log, as staff see it: record values are removed from `detail`. */
+export const auditEntrySchema = z.object({
+  id: z.string(),
+  at: z.string(),
+  actorUserId: z.string().nullable(),
+  /** Set when staff made the change (also in a support session, next to the user). */
+  actorStaffId: z.string().nullable(),
+  action: z.string(),
+  objectKind: z.string(),
+  objectId: z.string(),
+  detail: z.unknown(),
+  requestId: z.string().nullable(),
+});
+export type AuditEntry = z.infer<typeof auditEntrySchema>;
+
+const audit = {
+  /** Newest first, keyset paging: pass `nextCursor` as `cursor` for the next page. */
+  list: adminProcedure('audit.read')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+        filter: z
+          .object({
+            action: z.string().optional(),
+            objectKind: z.string().optional(),
+            /** A user id or a staff id. */
+            actor: z.string().optional(),
+            from: z.string().optional(),
+            to: z.string().optional(),
+          })
+          .optional(),
+      }),
+    )
+    .output(z.object({ items: z.array(auditEntrySchema), nextCursor: z.string().nullable() })),
+};
+
+export const usageDaySchema = z.object({
+  day: z.string(),
+  apiCalls: z.number(),
+  seats: z.number(),
+  records: z.number(),
+});
+export type UsageDay = z.infer<typeof usageDaySchema>;
+
+const usage = {
+  /** One entry per day with usage between `from` and `to` (YYYY-MM-DD, both included), oldest first. */
+  daily: adminProcedure('usage.read')
+    .input(z.object({ tenantId: z.string(), from: z.string(), to: z.string() }))
+    .output(z.object({ days: z.array(usageDaySchema) })),
+};
+
+export const adminContract = {
+  staff,
+  tenants,
+  templates,
+  upgrades,
+  tenantConfig,
+  overrides,
+  support,
+  audit,
+  usage,
+};
+export type AdminContract = typeof adminContract;

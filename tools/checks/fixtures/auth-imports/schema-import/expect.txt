@@ -1,0 +1,1 @@
+packages/server/src/routes/me.ts:1: imports the table definitions ../../../db/src/schema/auth.ts

@@ -1,0 +1,456 @@
+// `/settings/members`: the people of the workspace, their roles and open invitations, the seats
+// used and the limit. Only for a user who holds `manageMembers`; everyone else gets the
+// not-found page. Data comes only from `api.members.*`; every change is shown at once and put
+// back when the API refuses it.
+import { type LocalizedText, text, useTranslation } from '@erp/i18n';
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Label,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@erp/ui';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useState } from 'react';
+import { api, configQuery, errorCode, meQuery } from '../../api';
+import { NotFound } from '../not-found';
+
+type Listing = Awaited<ReturnType<typeof api.members.list>>;
+type Member = Listing['members'][number];
+type Role = { id: string; name: LocalizedText };
+
+const KEY = ['members'] as const;
+const membersQuery = () => ({ queryKey: KEY, queryFn: () => api.members.list() });
+
+/** The translation key (under `shell:members.errors`) for what the API refused with. */
+function problemOf(error: unknown): { key: string; values?: Record<string, unknown> } {
+  const code = errorCode(error);
+  const data = (error as { data?: unknown } | null)?.data as
+    | { used?: number; limit?: number; issues?: { code?: string }[] }
+    | undefined;
+  if (code === 'SEAT_LIMIT') {
+    return { key: 'seatLimit', values: { used: data?.used ?? 0, limit: data?.limit ?? 0 } };
+  }
+  if (code === 'NOT_FOUND') return { key: 'notFound' };
+  if (code === 'FORBIDDEN') return { key: 'forbidden' };
+  if (code === 'VALIDATION') {
+    const issue = data?.issues?.[0]?.code ?? '';
+    if (issue.includes('already_invited')) return { key: 'alreadyInvited' };
+    if (issue.includes('already_a_member')) return { key: 'alreadyMember' };
+    if (issue.includes('invalid_email')) return { key: 'invalidEmail' };
+    if (issue === 'unknown_role') return { key: 'unknownRole' };
+    if (issue === 'self') return { key: 'self' };
+  }
+  return { key: 'generic' };
+}
+
+type Notice = { kind: 'error'; error: unknown } | { kind: 'done'; email: string } | null;
+
+/** A change to the listing: shown at once, put back when the call fails, refetched afterwards. */
+function useChange<V, R>(
+  run: (variables: V) => Promise<R>,
+  patch: (current: Listing, variables: V) => Listing,
+  onResult: (notice: Notice, variables: V) => void,
+) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: run,
+    onMutate: async (variables: V) => {
+      await client.cancelQueries({ queryKey: KEY });
+      const previous = client.getQueryData<Listing>(KEY);
+      if (previous) client.setQueryData<Listing>(KEY, patch(previous, variables));
+      return { previous };
+    },
+    onError: (error, variables, context) => {
+      if (context?.previous) client.setQueryData<Listing>(KEY, context.previous);
+      onResult({ kind: 'error', error }, variables);
+    },
+    onSuccess: (_result, variables) => onResult(null, variables),
+    onSettled: () => client.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+function RoleChoices({
+  idPrefix,
+  roles,
+  value,
+  onChange,
+  lang,
+}: {
+  idPrefix: string;
+  roles: Role[];
+  value: string[];
+  onChange: (next: string[]) => void;
+  lang: string;
+}) {
+  return (
+    <div className="flex flex-wrap gap-4">
+      {roles.map((role) => {
+        const id = `${idPrefix}-${role.id}`;
+        return (
+          <div key={role.id} className="flex items-center gap-2">
+            <Checkbox
+              id={id}
+              checked={value.includes(role.id)}
+              onCheckedChange={(on) =>
+                onChange(on === true ? [...value, role.id] : value.filter((r) => r !== role.id))
+              }
+            />
+            <Label htmlFor={id}>{text(role.name, lang)}</Label>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const sameSet = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((x) => b.includes(x));
+
+export function MembersPage() {
+  const { t, i18n } = useTranslation('shell');
+  const me = useQuery(meQuery());
+  const config = useQuery(configQuery());
+  const allowed = me.data?.grants.manageMembers === true;
+  const listing = useQuery({ ...membersQuery(), enabled: allowed });
+  const [notice, setNotice] = useState<Notice>(null);
+  const [email, setEmail] = useState('');
+  const [inviteRoles, setInviteRoles] = useState<string[]>([]);
+  const [editing, setEditing] = useState<Member | null>(null);
+  const [editRoles, setEditRoles] = useState<string[]>([]);
+  const [removing, setRemoving] = useState<Member | null>(null);
+
+  const invite = useChange(
+    (v: { email: string; roleIds: string[] }) => api.members.invite(v),
+    (current, v) => ({
+      ...current,
+      invitations: [
+        ...current.invitations,
+        {
+          id: 'optimistic',
+          email: v.email,
+          roleIds: v.roleIds,
+          createdAt: new Date().toISOString(),
+          expiresAt: new Date().toISOString(),
+        },
+      ],
+      seats: { ...current.seats, used: current.seats.used + 1 },
+    }),
+    (result, v) => {
+      setNotice(result ?? { kind: 'done', email: v.email });
+      if (result === null) {
+        setEmail('');
+        setInviteRoles([]);
+      }
+    },
+  );
+  const revoke = useChange(
+    (v: { invitationId: string }) => api.members.revokeInvitation(v),
+    (current, v) => ({
+      ...current,
+      invitations: current.invitations.filter((i) => i.id !== v.invitationId),
+      seats: { ...current.seats, used: current.seats.used - 1 },
+    }),
+    (result) => setNotice(result),
+  );
+  const remove = useChange(
+    (v: { userId: string }) => api.members.remove(v),
+    (current, v) => ({
+      ...current,
+      members: current.members.filter((m) => m.userId !== v.userId),
+      seats: { ...current.seats, used: current.seats.used - 1 },
+    }),
+    (result) => setNotice(result),
+  );
+  const setRoles = useChange(
+    (v: { userId: string; roleIds: string[] }) => api.members.setRoles(v),
+    (current, v) => ({
+      ...current,
+      members: current.members.map((m) =>
+        m.userId === v.userId ? { ...m, roleIds: v.roleIds } : m,
+      ),
+    }),
+    (result) => setNotice(result),
+  );
+
+  if (!me.data) return null;
+  if (!allowed) return <NotFound />;
+
+  const lang = i18n.language;
+  const roles: Role[] = config.data?.config.roles ?? [];
+  const roleName = (id: string) => {
+    const role = roles.find((r) => r.id === id);
+    return role ? text(role.name, lang) : id;
+  };
+  const data = listing.data;
+
+  function submitInvite(event: FormEvent) {
+    event.preventDefault();
+    setNotice(null);
+    invite.mutate({ email: email.trim(), roleIds: inviteRoles });
+  }
+
+  const problem = notice?.kind === 'error' ? problemOf(notice.error) : null;
+
+  return (
+    <section className="flex max-w-4xl flex-col gap-6" aria-labelledby="members-title">
+      <div className="flex flex-col gap-1">
+        <h1 id="members-title" className="text-xl font-semibold">
+          {t('members.title')}
+        </h1>
+        {data ? (
+          <p data-slot="seats" className="text-sm text-muted-foreground">
+            {data.seats.limit === null
+              ? t('members.seatsUnlimited', { used: data.seats.used })
+              : t('members.seats', { used: data.seats.used, limit: data.seats.limit })}
+          </p>
+        ) : null}
+        <p className="text-sm text-muted-foreground">{t('members.seatsHelp')}</p>
+      </div>
+
+      {problem ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {t(`members.errors.${problem.key}`, problem.values ?? {})}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {notice?.kind === 'done' ? (
+        <p role="status" className="text-sm">
+          {t('members.invited', { email: notice.email })}
+        </p>
+      ) : null}
+      {listing.isError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{t('members.loadFailed')}</AlertDescription>
+        </Alert>
+      ) : null}
+      {!data && !listing.isError ? (
+        <p className="text-sm text-muted-foreground">{t('members.loading')}</p>
+      ) : null}
+
+      <form
+        onSubmit={submitInvite}
+        className="flex flex-col gap-3"
+        aria-label={t('members.inviteHeading')}
+      >
+        <h2 className="text-lg font-medium">{t('members.inviteHeading')}</h2>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="invite-email">{t('members.inviteEmail')}</Label>
+          <Input
+            id="invite-email"
+            type="email"
+            autoComplete="off"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-sm font-medium">{t('members.inviteRoles')}</legend>
+          <RoleChoices
+            idPrefix="invite-role"
+            roles={roles}
+            value={inviteRoles}
+            onChange={setInviteRoles}
+            lang={lang}
+          />
+        </fieldset>
+        <div>
+          <Button type="submit" disabled={invite.isPending || inviteRoles.length === 0}>
+            {t('members.invite')}
+          </Button>
+        </div>
+      </form>
+
+      {data ? (
+        <>
+          <div className="flex flex-col gap-2">
+            <h2 className="text-lg font-medium">{t('members.membersHeading')}</h2>
+            <Table aria-label={t('members.membersHeading')}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('members.name')}</TableHead>
+                  <TableHead>{t('members.email')}</TableHead>
+                  <TableHead>{t('members.roles')}</TableHead>
+                  <TableHead>{t('members.actions')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.members.map((m) => {
+                  const own = m.userId === me.data?.user.id;
+                  return (
+                    <TableRow key={m.userId} data-member={m.email}>
+                      <TableCell>
+                        {m.name || m.email}
+                        {own ? (
+                          <span className="ms-2 text-xs text-muted-foreground">
+                            {t('members.you')}
+                          </span>
+                        ) : null}
+                      </TableCell>
+                      <TableCell>{m.email}</TableCell>
+                      <TableCell data-slot="member-roles">
+                        {m.roleIds.length > 0
+                          ? m.roleIds.map(roleName).join(', ')
+                          : t('members.noRoles')}
+                      </TableCell>
+                      <TableCell className="flex gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setNotice(null);
+                            setEditing(m);
+                            setEditRoles(m.roleIds);
+                          }}
+                        >
+                          {t('members.changeRoles')}
+                        </Button>
+                        {own ? null : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setNotice(null);
+                              setRemoving(m);
+                            }}
+                          >
+                            {t('members.remove')}
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <h2 className="text-lg font-medium">{t('members.invitationsHeading')}</h2>
+            {data.invitations.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t('members.noInvitations')}</p>
+            ) : (
+              <Table aria-label={t('members.invitationsHeading')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('members.email')}</TableHead>
+                    <TableHead>{t('members.roles')}</TableHead>
+                    <TableHead>{t('members.expires')}</TableHead>
+                    <TableHead>{t('members.actions')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.invitations.map((i) => (
+                    <TableRow key={`${i.id}:${i.email}`} data-invitation={i.email}>
+                      <TableCell>{i.email}</TableCell>
+                      <TableCell>{i.roleIds.map(roleName).join(', ')}</TableCell>
+                      <TableCell>
+                        {i.id === 'optimistic'
+                          ? ''
+                          : new Date(i.expiresAt).toLocaleDateString(lang)}
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={i.id === 'optimistic'}
+                          onClick={() => {
+                            setNotice(null);
+                            revoke.mutate({ invitationId: i.id });
+                          }}
+                        >
+                          {t('members.revoke')}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </div>
+        </>
+      ) : null}
+
+      <Dialog open={editing !== null} onOpenChange={(open) => (open ? null : setEditing(null))}>
+        <DialogContent closeLabel={t('common:close')}>
+          <DialogHeader>
+            <DialogTitle>
+              {t('members.changeRolesFor', { name: editing?.name || editing?.email })}
+            </DialogTitle>
+            <DialogDescription>{editing?.email}</DialogDescription>
+          </DialogHeader>
+          <RoleChoices
+            idPrefix="edit-role"
+            roles={roles}
+            value={editRoles}
+            onChange={setEditRoles}
+            lang={lang}
+          />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setEditing(null)}>
+              {t('members.cancel')}
+            </Button>
+            <Button
+              type="button"
+              disabled={editing === null || sameSet(editRoles, editing.roleIds)}
+              onClick={() => {
+                if (!editing) return;
+                setRoles.mutate({ userId: editing.userId, roleIds: editRoles });
+                setEditing(null);
+              }}
+            >
+              {t('members.saveRoles')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={removing !== null} onOpenChange={(open) => (open ? null : setRemoving(null))}>
+        <DialogContent closeLabel={t('common:close')}>
+          <DialogHeader>
+            <DialogTitle>
+              {t('members.removeTitle', { name: removing?.name || removing?.email })}
+            </DialogTitle>
+            <DialogDescription>
+              {t('members.removeText', { name: removing?.name || removing?.email })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setRemoving(null)}>
+              {t('members.cancel')}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                if (!removing) return;
+                remove.mutate({ userId: removing.userId });
+                setRemoving(null);
+              }}
+            >
+              {t('members.remove')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}

@@ -1,0 +1,226 @@
+// The tenant contract against docs/ARCHITECTURE.md section 10: the same procedures, the meta the
+// table names, a feature key from FEATURES on every procedure, every error code declared.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { FEATURES as CONFIG_FEATURES } from '@erp/config';
+import { GRANT_KEYS } from '@erp/permissions';
+import { isContractProcedure } from '@orpc/contract';
+import { describe, expect, it } from 'vitest';
+import {
+  contract,
+  ERROR_CODES,
+  ERROR_STATUS,
+  ERRORS,
+  eachProcedure,
+  FEATURES,
+  type ProcedureMeta,
+  procedurePaths,
+  SCOPES,
+  schemas,
+} from '../src/index.ts';
+
+const root = join(import.meta.dirname, '..', '..', '..');
+
+interface Row {
+  group: string;
+  procedures: string[];
+  note: string;
+  detail: string;
+}
+
+/** The rows of the procedure table of ARCHITECTURE section 10. */
+function architectureTable(): Row[] {
+  const doc = readFileSync(join(root, 'docs', 'ARCHITECTURE.md'), 'utf8');
+  const start = doc.indexOf('## 10. API contracts');
+  const section = doc.slice(start, doc.indexOf('\n## ', start + 1));
+  const rows: Row[] = [];
+  for (const line of section.split('\n')) {
+    const cells = line.split('|').map((c) => c.trim());
+    if (cells.length < 4 || !cells[1]?.startsWith('`')) continue;
+    const [, groupCell = '', procCell = ''] = cells;
+    const ticks = (t: string) => [...t.matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? '');
+    const paren = procCell.indexOf('(');
+    rows.push({
+      group: ticks(groupCell)[0] ?? '',
+      note: groupCell.slice(groupCell.indexOf(' ') + 1),
+      procedures: ticks(paren < 0 ? procCell : procCell.slice(0, paren)),
+      detail: paren < 0 ? '' : procCell.slice(paren + 1, procCell.lastIndexOf(')')),
+    });
+  }
+  return rows;
+}
+
+const metas = new Map<string, ProcedureMeta>();
+const errorMaps = new Map<string, Record<string, { status?: number } | undefined>>();
+eachProcedure(contract, (path, p) => {
+  if (!isContractProcedure(p)) return;
+  metas.set(path.join('.'), p['~orpc'].meta as ProcedureMeta);
+  errorMaps.set(path.join('.'), p['~orpc'].errorMap);
+});
+
+describe('tenant contract', () => {
+  const table = architectureTable();
+
+  it('reads the table of ARCHITECTURE section 10', () => {
+    expect(table.map((r) => r.group)).toContain('records');
+    expect(table.length).toBeGreaterThanOrEqual(9);
+  });
+
+  it('has exactly the procedures of ARCHITECTURE section 10', () => {
+    const expected = table.flatMap((r) => r.procedures.map((p) => `${r.group}.${p}`)).sort();
+    expect(procedurePaths(contract)).toEqual(expected);
+  });
+
+  it('gives each group the scope, feature, grant and lock exemption the table names', () => {
+    for (const row of table) {
+      const scope = /scope `(\w+)`/.exec(row.note)?.[1] ?? 'tenant';
+      const feature = /feature `([\w.]+)`/.exec(row.note)?.[1] ?? 'core';
+      const grant = /grant `(\w+)`/.exec(row.note)?.[1];
+      const exempt = row.note.includes('lock-exempt');
+      for (const p of row.procedures) {
+        const meta = metas.get(`${row.group}.${p}`);
+        expect(meta?.scope, `${row.group}.${p}`).toBe(scope);
+        expect(meta?.feature, `${row.group}.${p}`).toBe(feature);
+        if (grant) expect(meta?.grant, `${row.group}.${p}`).toBe(grant);
+        if (exempt) expect(meta?.lockExempt, `${row.group}.${p}`).toBe(true);
+      }
+    }
+  });
+
+  it('answers me.get with every member the table lists', () => {
+    const row = table.find((r) => r.group === 'me');
+    const keys = [...(row?.detail ?? '').matchAll(/`(\w+)`|\b(\w+)\b/g)].map((m) => m[1] ?? m[2]);
+    const shape = Object.keys(
+      (contract.me.get['~orpc'].outputSchema as typeof import('../src/contract/me.ts').meSchema)
+        .shape,
+    ).sort();
+    expect(shape).toEqual([...new Set(keys)].sort());
+  });
+
+  it('names a feature key of FEATURES on every procedure', () => {
+    const keys = new Set<string>(FEATURES.map((f) => f.key));
+    expect(metas.size).toBe(procedurePaths(contract).length);
+    for (const [path, meta] of metas) {
+      expect(keys.has(meta.feature), `${path}: feature ${meta.feature}`).toBe(true);
+      expect(SCOPES, path).toContain(meta.scope);
+      if (meta.grant !== undefined) expect(GRANT_KEYS, path).toContain(meta.grant);
+    }
+  });
+
+  it('keeps me.get answering while the tenant is locked', () => {
+    expect(metas.get('me.get')?.lockExempt).toBe(true);
+  });
+
+  it('declares every error code with its status on every procedure', () => {
+    for (const [path, map] of errorMaps) {
+      expect(Object.keys(map).sort(), path).toEqual([...ERROR_CODES].sort());
+      for (const code of ERROR_CODES)
+        expect(map[code]?.status, `${path} ${code}`).toBe(ERROR_STATUS[code]);
+    }
+  });
+});
+
+describe('feature keys', () => {
+  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom and records.search, re-exported unchanged from @erp/config', () => {
+    expect(FEATURES).toBe(CONFIG_FEATURES);
+    expect(FEATURES.map((f) => f.key)).toEqual([
+      'core',
+      'builder',
+      'admin.core',
+      'editor.visual',
+      'records.csv',
+      'records.pdf',
+      'ai.chat',
+      'domains.custom',
+      'records.search',
+    ]);
+    for (const f of FEATURES) {
+      expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);
+      expect(f.description.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('error codes', () => {
+  it('maps each code to its HTTP status', () => {
+    expect(ERROR_STATUS).toEqual({
+      UNAUTHENTICATED: 401,
+      FORBIDDEN: 403,
+      NOT_FOUND: 404,
+      VALIDATION: 422,
+      CONFLICT: 409,
+      TENANT_LOCKED: 402,
+      REFRESH_REQUIRED: 409,
+      SEAT_LIMIT: 402,
+    });
+  });
+
+  it('carries the current row on CONFLICT and the issues on VALIDATION', () => {
+    const current = {
+      id: '0190a0b0-0000-7000-8000-000000000001',
+      typeId: '0190a0b0-0000-7000-8000-000000000002',
+      ownerId: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      createdBy: null,
+      updatedAt: '2026-01-02T00:00:00.000Z',
+      updatedBy: null,
+      version: 3,
+      values: { a: 'x', b: { amount: 1050, currency: 'EUR' }, c: ['p', 'q'] },
+    };
+    expect(ERRORS.CONFLICT.data.parse({ current })).toEqual({ current });
+    expect(ERRORS.CONFLICT.data.safeParse({ current: { id: 1 } }).success).toBe(false);
+    const issues = [{ path: 'limit', code: 'out_of_range' }];
+    expect(ERRORS.VALIDATION.data.parse({ issues })).toEqual({ issues });
+    expect(ERRORS.SEAT_LIMIT.data.parse({ used: 5, limit: 5 })).toEqual({ used: 5, limit: 5 });
+  });
+});
+
+describe('schemas', () => {
+  it('accepts a list query with a nested filter and refuses a malformed one', () => {
+    const q = {
+      typeId: 't',
+      filter: {
+        v: 1,
+        root: {
+          op: 'and',
+          args: [
+            { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } },
+            { op: 'not', arg: { op: 'empty', arg: { field: 'f' } } },
+            { op: 'in', left: { field: 'g' }, right: [{ value: 'a' }, { var: 'page.stage' }] },
+          ],
+        },
+      },
+      sort: [{ field: 'createdAt', dir: 'desc' }],
+      limit: 20,
+    };
+    expect(schemas.listQuerySchema.parse(q)).toEqual(q);
+    const bad = { ...q, filter: { v: 1, root: { op: 'eq', left: { field: 'a' } } } };
+    expect(schemas.listQuerySchema.safeParse(bad).success).toBe(false);
+    const badVar = { ...q, filter: { v: 1, root: { op: 'empty', arg: { var: 'other' } } } };
+    expect(schemas.listQuerySchema.safeParse(badVar).success).toBe(false);
+  });
+
+  it('accepts each draft operation form', () => {
+    const page = {
+      title: { en: 'Deals' },
+      params: [],
+      vars: [{ name: 'tab', type: 'text', initial: 'open' }],
+      root: {
+        id: 'n1',
+        type: 'stack',
+        v: 1,
+        settings: { gap: 2, nested: { list: [1, null, 'x'] } },
+        on: { click: { do: 'openPage', pageId: 'p2', params: { id: { field: 'id' } } } },
+        children: [{ id: 'n2', type: 'text', v: 1, settings: {} }],
+      },
+    };
+    const ops = [
+      { op: 'add', object: { id: 'p1', kind: 'page', key: 'deals', body: page } },
+      { op: 'update', id: 'p1', body: page },
+      { op: 'remove', id: 'p1' },
+      { op: 'restore', id: 'p1' },
+    ];
+    for (const op of ops) expect(schemas.draftOpSchema.parse(op)).toEqual(op);
+    expect(schemas.draftOpSchema.safeParse({ op: 'rename', id: 'p1' }).success).toBe(false);
+  });
+});

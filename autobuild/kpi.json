@@ -1,0 +1,53 @@
+{
+  "K1": {
+    "value": 0,
+    "target": "0 leaks over >= 40 cases",
+    "pass": true,
+    "detail": "343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35"
+  },
+  "K2": {
+    "value": 100,
+    "target": "100% of >= 500 cases",
+    "pass": true,
+    "detail": "737 of 737 matrix cases pass, 0 fail"
+  },
+  "K3": {
+    "value": 569.8,
+    "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
+    "pass": false,
+    "detail": "list p95 569.8 ms, grouped total 851.4 ms (2000000 records, page 50; with the read condition; page 1 p95 542.5 ms; page 21 p95 569.8 ms; count and money sum by status 851.4 ms; count by month 752.2 ms)"
+  },
+  "K4": {
+    "value": 0,
+    "target": "0 failed of >= 5000",
+    "pass": true,
+    "detail": "0 failed of 5109 requests (60/s over 85 s; A 798, B 4311; latency p50 1828 ms, p95 3299 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1346 ms"
+  },
+  "K5": {
+    "value": 3.42,
+    "target": "signup <= 60 s, provisioning <= 5 s",
+    "pass": true,
+    "detail": "signup 3.42 s end to end, provisioning 0.72 s (mock payment, e2e/signup.spec.ts)"
+  },
+  "K6": {
+    "value": {
+      "navP95Ms": 68.2,
+      "shellKb": 265.98
+    },
+    "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
+    "pass": true,
+    "detail": "navigation p95 68.2 ms (visited 32 ms over 60, hovered 68.2 ms over 20, 7 pages); shell 265.98 kB gzip (production build)"
+  },
+  "K7": {
+    "value": 100,
+    "target": "100% of fixtures",
+    "pass": true,
+    "detail": "13 of 13 fixture cases open, 0 fail"
+  },
+  "K8": {
+    "value": null,
+    "pass": false,
+    "detail": "step S065 is not built or did not measure",
+    "notBuilt": "S065"
+  }
+}

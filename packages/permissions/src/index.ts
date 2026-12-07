@@ -1,0 +1,4 @@
+// @erp/permissions: the access policy computed from roles and rules
+// (docs/contracts/permissions.md §1, §2). Pure and safe for the browser.
+export * from './contract.ts';
+export { buildAccessPolicy, grantsOf } from './policy.ts';

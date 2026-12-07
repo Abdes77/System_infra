@@ -1,0 +1,35 @@
+import { pathToFileURL } from 'node:url';
+import { assertSafeDbRole, setDbRole, UnsafeDbRoleError } from '@erp/db';
+import { adminSecretProblem, createAdminApp } from '@erp/server-admin';
+import { serve } from '@hono/node-server';
+
+// The staff API at /api (`GET /api/health` included), staff sign-in at /api/auth, and the staff
+// session of `getStaffSession` (R21).
+export const app = createAdminApp();
+
+/**
+ * Refuses to run without its own signing secret (ADMIN_AUTH_SECRET unset or equal to AUTH_SECRET)
+ * or with a database role that could see across tenants (tenancy.md §4.3).
+ */
+export async function start(port: number): Promise<void> {
+  // Calls that name no role (`provision` of a new tenant) connect as the admin role.
+  setDbRole('admin');
+  const secretProblem = adminSecretProblem();
+  if (secretProblem) {
+    console.error(`admin API refuses to start: ${secretProblem}`);
+    process.exit(1);
+  }
+  try {
+    await assertSafeDbRole('admin');
+  } catch (error) {
+    const reason = error instanceof UnsafeDbRoleError ? error.reason : String(error);
+    console.error(`admin API refuses to start: unsafe database role (${reason})`);
+    process.exit(1);
+  }
+  serve({ fetch: app.fetch, port });
+  console.log(`admin API listening on ${port}`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await start(Number(process.env.PORT ?? 3101));
+}

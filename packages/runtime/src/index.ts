@@ -1,0 +1,31 @@
+// @erp/runtime: what runs the pages (docs/ARCHITECTURE.md section 9): the data layer, the page
+// runtime (`AppRuntime`, `PageView`, `DrawerHost`), the navigation and the five actions.
+
+export { AppRuntime, type AppRuntimeProps } from './AppRuntime.tsx';
+export {
+  type ActionEnv,
+  createActionRunner,
+  resolveOperand,
+  runAction,
+} from './actions.ts';
+export * from './data/index.ts';
+export { RuntimeShell, type RuntimeShellProps } from './nav/RuntimeShell.tsx';
+export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
+export * from './print/index.ts';
+export { BlockTree, isVisible } from './render/BlockTree.tsx';
+export { useOpenPage, useRuntime } from './render/context.tsx';
+export { DrawerHost } from './render/DrawerHost.tsx';
+export {
+  coerceParam,
+  DRAWER_PARAM,
+  DRAWER_PARAM_PREFIX,
+  drawerHref,
+  pageHref,
+  pageIdOf,
+  parseHref,
+  type RuntimeLocation,
+  readParams,
+} from './render/location.ts';
+export { initialVars } from './render/OpenPageProvider.tsx';
+export { PageNotFound, PageView, type PageViewProps } from './render/PageView.tsx';
+export { actionTargets, openablePages } from './render/reach.ts';

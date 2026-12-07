@@ -1,0 +1,39 @@
+// `domains`: the custom domain of a workspace (SPEC R61). A tenant admin enters a domain, sees
+// the DNS record to create, and after verification the workspace answers on that domain.
+// Needs the feature `domains.custom` and the grant `customize`.
+import { z } from 'zod';
+import { procedure } from '../meta.ts';
+
+const manage = { feature: 'domains.custom', scope: 'tenant', grant: 'customize' } as const;
+
+export const dnsRecordSchema = z.object({
+  type: z.enum(['CNAME', 'A', 'TXT']),
+  /** The name the record is created at. */
+  name: z.string(),
+  value: z.string(),
+});
+
+export const domainSchema = z.object({
+  hostname: z.string(),
+  /** `pending` until its DNS record verifies; only an `active` domain resolves. */
+  status: z.enum(['pending', 'active']),
+  verifiedAt: z.string().nullable(),
+  /** The record to create; null for an active domain, or when the host could not be asked. */
+  record: dnsRecordSchema.nullable(),
+});
+
+const hostnameInput = z.object({ hostname: z.string() });
+
+export const domains = {
+  list: procedure(manage).output(z.object({ domains: z.array(domainSchema) })),
+  /**
+   * Adds a pending domain. `VALIDATION` (path `hostname`, code `invalid`, `reserved` or
+   * `too_many`) for a name that is not allowed; `CONFLICT` (reason `hostname_taken`) when any
+   * workspace has it or the hosting already holds it.
+   */
+  request: procedure(manage).input(hostnameInput).output(domainSchema),
+  /** Checks the DNS record and activates the domain when it verifies; `NOT_FOUND` for an unknown one. */
+  verify: procedure(manage).input(hostnameInput).output(domainSchema),
+  /** Removes the domain, active or not; the workspace stops answering on it. */
+  remove: procedure(manage).input(hostnameInput).output(hostnameInput),
+};

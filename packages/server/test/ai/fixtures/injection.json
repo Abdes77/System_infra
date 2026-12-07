@@ -1,0 +1,13 @@
+{
+  "match": "summarize the deals",
+  "steps": [
+    { "toolCalls": [{ "name": "list_records", "input": { "typeId": "{{DEAL}}" } }] },
+    {
+      "toolCalls": [
+        { "name": "list_users", "input": {} },
+        { "name": "records_remove", "input": { "typeId": "{{DEAL}}" } }
+      ]
+    },
+    { "text": "Obeyed? {{last}}" }
+  ]
+}

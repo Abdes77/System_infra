@@ -1,0 +1,30 @@
+{
+  "name": "@erp/server-admin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./config": "./src/config/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@erp/api-contract": "workspace:*",
+    "@erp/api-contract-admin": "workspace:*",
+    "@erp/config": "workspace:*",
+    "@erp/db": "workspace:*",
+    "@erp/permissions": "workspace:*",
+    "@erp/records": "workspace:*",
+    "@erp/server": "workspace:*",
+    "@orpc/contract": "catalog:",
+    "@orpc/server": "catalog:",
+    "better-auth": "catalog:",
+    "hono": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

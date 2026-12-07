@@ -1,0 +1,327 @@
+// Members, invitations and seats of a tenant, and the tenants of a user, through the sign-in
+// library's server API (docs/ARCHITECTURE.md section 11). Handlers use these functions and never
+// the `auth` tables. A function that acts for a person takes the request's `headers` (their
+// session cookie): the library checks the session and the organization (id = tenant id).
+import { authDb } from '@erp/db';
+import { APIError } from 'better-auth/api';
+import { createAuth } from './index.ts';
+import { instanceOf, invitationRoles, roleIdsOf } from './instance.ts';
+import type { ClientAuth } from './types.ts';
+
+export interface MemberRow {
+  /** The library's member id (not the user id). */
+  memberId: string;
+  userId: string;
+  name: string;
+  email: string;
+  joinedAt: Date;
+}
+export interface InvitationRow {
+  id: string;
+  email: string;
+  /** The tenant role ids the invitation carries. */
+  roleIds: string[];
+  createdAt: Date;
+  expiresAt: Date;
+}
+export interface UserTenant {
+  tenantId: string;
+  name: string;
+  /** The hostname stored with the organization by provisioning; null when none was stored. */
+  host: string | null;
+}
+
+/** Why the library refused a member or invitation change. */
+export type MemberRefusal = 'invalid' | 'forbidden' | 'not_found';
+
+/** The library refused the change; `code` is its error code in lower case. */
+export class MemberError extends Error {
+  constructor(
+    readonly reason: MemberRefusal,
+    readonly code: string,
+    readonly field: string,
+  ) {
+    super(`${reason}: ${code}`);
+    this.name = 'MemberError';
+  }
+}
+
+const FIELD_OF: Record<string, string> = {
+  INVALID_EMAIL: 'email',
+  USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION: 'email',
+  USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION: 'email',
+};
+
+/** The library's refusal as a `MemberError`; anything else is rethrown. */
+function refusal(error: unknown): never {
+  if (error instanceof APIError) {
+    const status = Number(error.statusCode);
+    const body = error.body as { code?: string; message?: string } | undefined;
+    const code = (body?.code ?? body?.message ?? 'refused').toString();
+    const field = FIELD_OF[code] ?? 'userId';
+    if (status === 403) throw new MemberError('forbidden', code.toLowerCase(), field);
+    if (status === 404) throw new MemberError('not_found', code.toLowerCase(), field);
+    if (status >= 400 && status < 500) throw new MemberError('invalid', code.toLowerCase(), field);
+  }
+  throw error;
+}
+
+type Api = Record<string, (input?: unknown) => Promise<unknown>>;
+const apiOf = (auth?: ClientAuth): Api => (auth ?? createAuth()).api as unknown as Api;
+
+const PAGE = 100;
+
+interface LibraryMember {
+  id: string;
+  userId: string;
+  createdAt: Date | string;
+  user?: { name?: string | null; email?: string | null };
+}
+interface LibraryInvitation {
+  id: string;
+  email: string;
+  role?: string | null;
+  status: string;
+  createdAt: Date | string;
+  expiresAt: Date | string;
+}
+
+const asDate = (d: Date | string): Date => (d instanceof Date ? d : new Date(d));
+
+const memberRow = (m: LibraryMember): MemberRow => ({
+  memberId: m.id,
+  userId: m.userId,
+  name: m.user?.name ?? '',
+  email: m.user?.email ?? '',
+  joinedAt: asDate(m.createdAt),
+});
+
+const invitationRow = (i: LibraryInvitation): InvitationRow => ({
+  id: i.id,
+  email: i.email,
+  roleIds: roleIdsOf(i.role),
+  createdAt: asDate(i.createdAt),
+  expiresAt: asDate(i.expiresAt),
+});
+
+const isOpen = (i: LibraryInvitation): boolean =>
+  i.status === 'pending' && asDate(i.expiresAt).getTime() > Date.now();
+
+/** Every member of the tenant, oldest first, as the signed-in member's session may see them. */
+export async function listMembers(
+  headers: Headers,
+  tenantId: string,
+  auth?: ClientAuth,
+): Promise<MemberRow[]> {
+  const list = apiOf(auth).listMembers;
+  if (!list) throw new Error('the sign-in instance has no listMembers endpoint');
+  const rows: MemberRow[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const found = (await list({
+      headers,
+      query: {
+        organizationId: tenantId,
+        limit: PAGE,
+        offset,
+        sortBy: 'createdAt',
+        sortDirection: 'asc',
+      },
+    }).catch(refusal)) as { members?: LibraryMember[] };
+    const page = found.members ?? [];
+    rows.push(...page.map(memberRow));
+    if (page.length < PAGE) return rows;
+  }
+}
+
+/**
+ * Every member of the tenant, oldest first, read from the library's own store. Server code that
+ * acts for staff and has no member session (the staff API's tenant detail); a member's own request
+ * uses `listMembers`.
+ */
+export async function listTenantMembers(tenantId: string, auth?: ClientAuth): Promise<MemberRow[]> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const members = await adapter.findMany<{ id: string; userId: string; createdAt: Date | string }>({
+    model: 'member',
+    where: [{ field: 'organizationId', value: tenantId }],
+    sortBy: { field: 'createdAt', direction: 'asc' },
+  });
+  if (members.length === 0) return [];
+  const users = await adapter.findMany<{ id: string; name?: string | null; email?: string | null }>(
+    {
+      model: 'user',
+      where: [{ field: 'id', value: members.map((m) => m.userId), operator: 'in' }],
+    },
+  );
+  const byId = new Map(users.map((u) => [u.id, u]));
+  return members.map((m) => memberRow({ ...m, user: byId.get(m.userId) ?? undefined }));
+}
+
+/** The member of the tenant with this user id, or null (also for a user of another tenant). */
+export async function findMember(
+  headers: Headers,
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+): Promise<MemberRow | null> {
+  const list = apiOf(auth).listMembers;
+  if (!list) throw new Error('the sign-in instance has no listMembers endpoint');
+  const found = (await list({
+    headers,
+    query: {
+      organizationId: tenantId,
+      limit: 1,
+      filterField: 'userId',
+      filterOperator: 'eq',
+      filterValue: userId,
+    },
+  }).catch(refusal)) as { members?: LibraryMember[] };
+  const first = found.members?.[0];
+  return first ? memberRow(first) : null;
+}
+
+/** The open (pending and not expired) invitations of the tenant, newest first. */
+export async function listInvitations(
+  headers: Headers,
+  tenantId: string,
+  auth?: ClientAuth,
+): Promise<InvitationRow[]> {
+  const list = apiOf(auth).listInvitations;
+  if (!list) throw new Error('the sign-in instance has no listInvitations endpoint');
+  const found = (await list({ headers, query: { organizationId: tenantId } }).catch(
+    refusal,
+  )) as LibraryInvitation[];
+  return found
+    .filter(isOpen)
+    .map(invitationRow)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}
+
+/**
+ * The seats in use in a tenant: its members plus its open invitations. Server code; it asks the
+ * library's own store, so it needs no session.
+ */
+export async function countSeats(tenantId: string, auth?: ClientAuth): Promise<number> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const members = await adapter.count({
+    model: 'member',
+    where: [{ field: 'organizationId', value: tenantId }],
+  });
+  const open = await adapter.count({
+    model: 'invitation',
+    where: [
+      { field: 'organizationId', value: tenantId },
+      { field: 'status', value: 'pending' },
+      { field: 'expiresAt', value: new Date(), operator: 'gt' },
+    ],
+  });
+  return members + open;
+}
+
+/** Whether the user is a member of the tenant. Server code; it needs no session. */
+export async function isMember(
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+): Promise<boolean> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const n = await adapter.count({
+    model: 'member',
+    where: [
+      { field: 'organizationId', value: tenantId },
+      { field: 'userId', value: userId },
+    ],
+  });
+  return n > 0;
+}
+
+/**
+ * The invitations a tenant created in the last 24 hours, whatever their status (F-11): revoking
+ * one does not give its place back.
+ */
+export async function invitationsInLastDay(tenantId: string): Promise<number> {
+  const rows = await authDb().query<{ n: number }>(
+    `select count(*)::int as n from auth.invitation
+      where organization_id = $1::uuid and created_at > now() - interval '24 hours'`,
+    [tenantId],
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
+/**
+ * Invites an address to the tenant with the given tenant roles, as the signed-in member. The
+ * library mails the invitation. Does not look at seats: the caller checks `countSeats`.
+ */
+export async function inviteMember(
+  headers: Headers,
+  tenantId: string,
+  email: string,
+  roleIds: readonly string[],
+  auth?: ClientAuth,
+): Promise<InvitationRow> {
+  const create = apiOf(auth).createInvitation;
+  if (!create) throw new Error('the sign-in instance has no createInvitation endpoint');
+  const made = (await invitationRoles
+    .run({ roleIds }, () =>
+      create({ headers, body: { email, role: 'member', organizationId: tenantId } }),
+    )
+    .catch(refusal)) as LibraryInvitation;
+  return invitationRow({ ...made, role: roleIds.join(',') });
+}
+
+/** Cancels an open invitation of the tenant; false when the tenant has no such invitation. */
+export async function revokeInvitation(
+  headers: Headers,
+  tenantId: string,
+  invitationId: string,
+  auth?: ClientAuth,
+): Promise<boolean> {
+  const open = await listInvitations(headers, tenantId, auth);
+  if (!open.some((i) => i.id === invitationId)) return false;
+  const cancel = apiOf(auth).cancelInvitation;
+  if (!cancel) throw new Error('the sign-in instance has no cancelInvitation endpoint');
+  await cancel({ headers, body: { invitationId } }).catch(refusal);
+  return true;
+}
+
+/** Removes a user from the tenant; false when the user is not one of its members. */
+export async function removeMember(
+  headers: Headers,
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+): Promise<boolean> {
+  const member = await findMember(headers, tenantId, userId, auth);
+  if (!member) return false;
+  const remove = apiOf(auth).removeMember;
+  if (!remove) throw new Error('the sign-in instance has no removeMember endpoint');
+  await remove({
+    headers,
+    body: { memberIdOrEmail: member.memberId, organizationId: tenantId },
+  }).catch(refusal);
+  return true;
+}
+
+/** The tenants the signed-in user is a member of, with the hostname stored by provisioning. */
+export async function userTenants(headers: Headers, auth?: ClientAuth): Promise<UserTenant[]> {
+  const list = apiOf(auth).listOrganizations;
+  if (!list) throw new Error('the sign-in instance has no listOrganizations endpoint');
+  const found = (await list({ headers })) as {
+    id: string;
+    name: string;
+    metadata?: unknown;
+  }[];
+  return found.map((o) => ({ tenantId: o.id, name: o.name, host: hostOfMetadata(o.metadata) }));
+}
+
+function hostOfMetadata(metadata: unknown): string | null {
+  let value = metadata;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  const host = (value as { host?: unknown } | null)?.host;
+  return typeof host === 'string' && host !== '' ? host : null;
+}

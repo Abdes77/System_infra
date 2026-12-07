@@ -1,0 +1,29 @@
+// The handlers of the tenant API. A later step adds its procedures here, next to these.
+import { ai } from './ai.ts';
+import { billing } from './billing.ts';
+import { branding } from './branding.ts';
+import { builder } from './builder.ts';
+import { config } from './config.ts';
+import { csvProcedures } from './csv.ts';
+import { domains } from './domains.ts';
+import { me } from './me.ts';
+import { members } from './members.ts';
+import { records } from './records.ts';
+import { searchProcedures } from './search.ts';
+import { signup } from './signup.ts';
+import { tenants } from './tenants.ts';
+
+export { impl } from './base.ts';
+export const procedures = {
+  ai,
+  me,
+  billing,
+  branding,
+  builder,
+  config,
+  domains,
+  records: { ...records, ...csvProcedures, ...searchProcedures },
+  members,
+  signup,
+  tenants,
+};

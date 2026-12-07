@@ -1,0 +1,217 @@
+// The only way a block reaches data (docs/ARCHITECTURE.md §9, SPEC R41): hooks that read the
+// React context `@erp/runtime` provides. Blocks import no API client; the runtime supplies the
+// implementations (TanStack Query, actions, page state) through `BlockRuntimeContext`.
+import type { ResolvedRecordType } from '@erp/config';
+import type { Expr } from '@erp/records/expr';
+import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
+import { createContext, useContext } from 'react';
+import type {
+  Action,
+  EventPayload,
+  RecordSort,
+  RecordsQuery,
+  Scope,
+  ScopeValue,
+  TotalsQuery,
+} from './contract.ts';
+
+export type LoadStatus = 'pending' | 'success' | 'error';
+
+/** An error of a data call: the API error code (`CONFLICT`, `FORBIDDEN`, …) and its message. */
+export interface BlockDataError {
+  code: string;
+  message: string;
+  /** On `CONFLICT`: the record as it is now on the server. */
+  current?: RecordRow;
+}
+
+export interface RecordsState {
+  status: LoadStatus;
+  /** The rows of every page loaded so far. */
+  rows: RecordRow[];
+  error: BlockDataError | null;
+  /** True when a further page exists. */
+  hasMore: boolean;
+  /** Loads the next page (keyset cursor); does nothing when there is none. */
+  loadMore(): void;
+  refetch(): void;
+}
+export interface RecordState {
+  status: LoadStatus;
+  /** `null` when the record does not exist or the user may not read it. */
+  row: RecordRow | null;
+  error: BlockDataError | null;
+  refetch(): void;
+}
+export interface MeasureMoney {
+  currency: string;
+  amount: number;
+}
+export interface TotalsGroupState {
+  key: string | number | boolean | null;
+  /** One per measure, in the order of the query; money per currency. */
+  values: (number | null | MeasureMoney[])[];
+}
+export interface TotalsState {
+  status: LoadStatus;
+  groups: TotalsGroupState[];
+  truncated: boolean;
+  error: BlockDataError | null;
+}
+export interface LabelsState {
+  status: LoadStatus;
+  /** Record id to its label. */
+  labels: Readonly<Record<string, string>>;
+}
+
+/** What `useAction` gives a block: the five actions and the record changes. */
+export interface ActionRunner {
+  /** Runs one of the five actions; operands resolve against the payload and the page scope. */
+  run(action: Action, payload?: EventPayload): Promise<void>;
+  /** Shown at once, undone when the server refuses; rejects with a `BlockDataError`. */
+  createRecord(typeId: string, values: Values): Promise<RecordRow>;
+  /** Shown at once, undone when the server refuses; on `CONFLICT` rejects with `current`. */
+  updateRecord(
+    typeId: string,
+    id: string,
+    expectedVersion: number,
+    values: ValuesPatch,
+  ): Promise<RecordRow>;
+  removeRecord(typeId: string, id: string, expectedVersion: number): Promise<void>;
+  /** Prints the open page (PDF); absent where printing is not offered. */
+  printPage?(): void;
+}
+
+/** The query of a CSV export: the records of one type the user sees, as the list shows them. */
+export interface CsvExportQuery {
+  typeId: string;
+  filter?: Expr;
+  sort?: RecordSort[];
+}
+/** What a CSV export gives: the file's text and how many rows it holds. */
+export interface CsvExportResult {
+  csv: string;
+  rows: number;
+  /** True when more rows exist than one file holds. */
+  truncated: boolean;
+}
+export interface CsvImportRequest {
+  typeId: string;
+  mode: 'create' | 'upsert';
+  /** Validates and reports without writing. */
+  dryRun: boolean;
+  /** The text of the file. */
+  csv: string;
+}
+/** An import's answer: counts and the first row errors (the header is row 1). */
+export interface CsvImportResult {
+  dryRun: boolean;
+  rows: number;
+  created: number;
+  updated: number;
+  failed: number;
+  errors: { row: number; field: string | null; message: string }[];
+}
+/** CSV in and out of a record type, with the user's own permissions (feature `records.csv`). */
+export interface CsvTransfer {
+  /** Rejects with a `BlockDataError`. */
+  exportCsv(query: CsvExportQuery): Promise<CsvExportResult>;
+  /** Rejects with a `BlockDataError`; `FORBIDDEN` when the user may not write the type. */
+  importCsv(request: CsvImportRequest): Promise<CsvImportResult>;
+}
+
+/** One message of a chat: what the user wrote or what the assistant answered. */
+export interface AskMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+/** What a question gets: the answer text, and `step_limit` when the model gave none in six steps. */
+export interface AskAnswer {
+  answer: string;
+  stopped: 'done' | 'step_limit';
+}
+/**
+ * Read-only questions about the records the user may read (feature `ai.chat`). The server runs
+ * the model; the last message must be the user's.
+ */
+export interface AskRunner {
+  /** Rejects with a `BlockDataError`; its code is `DAILY_LIMIT` when the day's questions are used up. */
+  ask(messages: readonly AskMessage[]): Promise<AskAnswer>;
+}
+
+/** The open page as a block sees it. */
+export interface PageScope {
+  pageId: string;
+  /** User, time, page parameters and variables: what operands and expressions read. */
+  scope: Scope;
+  /** The record types and fields the user sees (from the resolved configuration). */
+  recordTypes: readonly ResolvedRecordType[];
+  setVariable(name: string, value: ScopeValue): void;
+}
+
+/**
+ * What the runtime provides. The `use*` members are React hooks and follow the hook rules; the
+ * block-facing hooks of this module call them and add nothing.
+ */
+export interface BlockRuntime {
+  /** The tenant's feature keys; a block whose feature is not among them renders nothing. */
+  features: readonly string[];
+  useRecords(query: RecordsQuery): RecordsState;
+  useRecord(typeId: string, id: string | null): RecordState;
+  useTotals(query: TotalsQuery): TotalsState;
+  useLabels(typeId: string, ids: readonly string[]): LabelsState;
+  useAction(): ActionRunner;
+  usePageScope(): PageScope;
+  /** CSV import and export; absent when the tenant does not have the feature `records.csv`. */
+  csv?: CsvTransfer;
+  /** The chat's question runner; absent when the tenant does not have the feature `ai.chat`. */
+  useAsk?(): AskRunner;
+}
+
+export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);
+BlockRuntimeContext.displayName = 'BlockRuntimeContext';
+
+/** The runtime of the surrounding page; throws a clear error outside one. */
+export function useBlockRuntime(hook = 'useBlockRuntime'): BlockRuntime {
+  const runtime = useContext(BlockRuntimeContext);
+  if (!runtime) {
+    throw new Error(
+      `${hook} must be used inside a block runtime: no BlockRuntimeContext provider (from @erp/runtime) is above this component`,
+    );
+  }
+  return runtime;
+}
+
+/** Records of one type, page by page. */
+export function useRecords(query: RecordsQuery): RecordsState {
+  return useBlockRuntime('useRecords').useRecords(query);
+}
+/** One record; `id` null reads nothing. */
+export function useRecord(typeId: string, id: string | null): RecordState {
+  return useBlockRuntime('useRecord').useRecord(typeId, id);
+}
+/** Totals computed on the server. */
+export function useTotals(query: TotalsQuery): TotalsState {
+  return useBlockRuntime('useTotals').useTotals(query);
+}
+/** The labels of records of one type (reference fields). */
+export function useLabels(typeId: string, ids: readonly string[]): LabelsState {
+  return useBlockRuntime('useLabels').useLabels(typeId, ids);
+}
+/** Runs actions and record changes. */
+export function useAction(): ActionRunner {
+  return useBlockRuntime('useAction').useAction();
+}
+/** CSV import and export; `null` when the tenant does not have `records.csv`. */
+export function useCsv(): CsvTransfer | null {
+  return useBlockRuntime('useCsv').csv ?? null;
+}
+/** Asks a question about the user's records; `null` when the tenant does not have `ai.chat`. */
+export function useAsk(): AskRunner | null {
+  const runtime = useBlockRuntime('useAsk');
+  return runtime.useAsk ? runtime.useAsk() : null;
+}
+/** Page parameters, variables, user and the visible record types. */
+export function usePageScope(): PageScope {
+  return useBlockRuntime('usePageScope').usePageScope();
+}

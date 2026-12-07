@@ -1,0 +1,40 @@
+{
+  "title": { "en": "List" },
+  "params": [{ "name": "item", "type": "id" }],
+  "vars": [],
+  "root": {
+    "id": "01a24af0-300f-77da-bd44-1092260385d3",
+    "type": "list",
+    "v": 1,
+    "settings": {
+      "typeId": "$id:x_item",
+      "columns": [
+        { "field": "$id:x_title", "total": "count" },
+        { "field": "$id:x_quantity", "total": "sum" },
+        { "field": "$id:x_price", "total": "sum" },
+        { "field": "$id:x_status" },
+        { "field": "$id:x_due" }
+      ],
+      "filter": {
+        "v": 1,
+        "root": {
+          "op": "or",
+          "args": [
+            { "op": "empty", "arg": { "var": "page.item" } },
+            { "op": "eq", "left": { "field": "id" }, "right": { "var": "page.item" } }
+          ]
+        }
+      },
+      "sort": [{ "field": "$id:x_quantity", "dir": "asc" }],
+      "pageSize": 10,
+      "userFilter": true
+    },
+    "on": {
+      "rowClick": {
+        "do": "openDrawer",
+        "pageId": "$id:x_list",
+        "params": { "item": { "field": "id" } }
+      }
+    }
+  }
+}

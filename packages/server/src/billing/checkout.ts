@@ -1,0 +1,97 @@
+// createCheckout and createPortalLink: the Stripe pages a user is sent to (docs/ARCHITECTURE.md
+// section 12). A signup pays through a Checkout session for its plan's per-seat price, quantity
+// = seats, card required, no trial; the session names the signup (`client_reference_id` and the
+// metadata of the session and its subscription), which is how the paid webhook finds it.
+import { platformApi } from '@erp/db';
+import type Stripe from 'stripe';
+import { customerOfTenant } from './store.ts';
+import { stripeClient } from './stripe.ts';
+import type { BillingDeps } from './types.ts';
+
+export type BillingRefusal = 'signup_not_found' | 'invalid_seats' | 'no_price' | 'no_customer';
+
+export class BillingError extends Error {
+  constructor(readonly reason: BillingRefusal) {
+    super(`billing: ${reason}`);
+    this.name = 'BillingError';
+  }
+}
+
+export interface CheckoutInput {
+  signupId: string;
+  seats: number;
+  successUrl: string;
+  cancelUrl: string;
+}
+
+export interface CheckoutParamsInput extends CheckoutInput {
+  email: string;
+  priceId: string;
+}
+
+/** The Checkout session of a signup: a subscription of `seats` units of the per-seat price. */
+export function checkoutParams(input: CheckoutParamsInput): Stripe.Checkout.SessionCreateParams {
+  return {
+    mode: 'subscription',
+    line_items: [{ price: input.priceId, quantity: input.seats }],
+    payment_method_collection: 'always',
+    client_reference_id: input.signupId,
+    customer_email: input.email,
+    success_url: input.successUrl,
+    cancel_url: input.cancelUrl,
+    metadata: { signupId: input.signupId },
+    subscription_data: { metadata: { signupId: input.signupId } },
+  };
+}
+
+const PRICE_TTL_MS = 5 * 60_000;
+const prices = new WeakMap<Stripe, Map<string, { id: string; at: number }>>();
+
+/** The active Stripe price whose lookup key is the plan key (cached five minutes). */
+export async function priceOf(stripe: Stripe, planKey: string): Promise<string> {
+  let known = prices.get(stripe);
+  if (!known) {
+    known = new Map();
+    prices.set(stripe, known);
+  }
+  const cached = known.get(planKey);
+  if (cached && Date.now() - cached.at < PRICE_TTL_MS) return cached.id;
+  const found = await stripe.prices.list({ lookup_keys: [planKey], active: true, limit: 1 });
+  const id = found.data[0]?.id;
+  if (!id) throw new BillingError('no_price');
+  known.set(planKey, { id, at: Date.now() });
+  return id;
+}
+
+/** A Checkout session for a started signup; its `url` is where the browser goes next. */
+export async function createCheckout(
+  input: CheckoutInput,
+  deps: BillingDeps = {},
+): Promise<{ id: string; url: string }> {
+  if (!Number.isInteger(input.seats) || input.seats < 1) throw new BillingError('invalid_seats');
+  const signup = await (deps.platform ?? platformApi()).signup_get(input.signupId);
+  if (!signup) throw new BillingError('signup_not_found');
+  const stripe = deps.stripe ?? stripeClient();
+  const priceId = await priceOf(stripe, signup.planKey);
+  const session = await stripe.checkout.sessions.create(
+    checkoutParams({ ...input, email: signup.email, priceId }),
+  );
+  if (!session.url) throw new Error('billing: the Checkout session has no URL');
+  return { id: session.id, url: session.url };
+}
+
+/** A billing portal session for the tenant's Stripe customer. */
+export async function createPortalLink(
+  tenantId: string,
+  returnUrl?: string,
+  deps: BillingDeps = {},
+): Promise<{ url: string }> {
+  const customer = await customerOfTenant(tenantId, deps.db);
+  if (!customer) throw new BillingError('no_customer');
+  const stripe = deps.stripe ?? stripeClient();
+  const portal = await stripe.billingPortal.sessions.create({
+    customer,
+    ...(returnUrl ? { return_url: returnUrl } : {}),
+  });
+  return { url: portal.url };
+}

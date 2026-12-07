@@ -1,0 +1,126 @@
+// pnpm seed:templates: for every folder under templates/, creates the template when it is
+// missing and publishes a new version when its content differs from the newest published one.
+// Runs as erp_admin on the platform database through the template store (configuration.md §9).
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseConfigDoc } from '../../packages/config/src/index.ts';
+import { commandEnv, loadDbEnv } from '../../packages/db/src/env.ts';
+import {
+  createTemplate,
+  getTemplateDraft,
+  publishTemplateVersion,
+  saveTemplateDraft,
+} from '../../packages/server-admin/src/config/index.ts';
+import { connectSeed } from './connect.mjs';
+
+export const templatesDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'templates');
+
+const asJson = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+
+/** Reads one template folder: `{ id, key, name, doc }`, the objects of every file ordered by id. */
+export function readTemplate(folder) {
+  const meta = readJson(join(folder, 'template.json'));
+  const objects = [];
+  const dir = join(folder, 'objects');
+  for (const file of readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .sort()) {
+    objects.push(...readJson(join(dir, file)).objects);
+  }
+  objects.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return { ...meta, doc: { schemaVersion: 1, objects } };
+}
+
+export function templateFolders(root = templatesDir) {
+  return readdirSync(root, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => join(root, e.name))
+    .sort();
+}
+
+const canonical = (v) =>
+  JSON.stringify(v, (_k, x) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : x,
+  );
+
+/** The operations that turn the document `base` into `want` (ids, kinds and keys are permanent). */
+export function opsBetween(base, want) {
+  const have = new Map(base.objects.map((o) => [o.id, o]));
+  const wanted = new Set(want.objects.map((o) => o.id));
+  const ops = [];
+  for (const o of want.objects) {
+    const old = have.get(o.id);
+    if (!old) ops.push({ op: 'add', object: { id: o.id, kind: o.kind, key: o.key, body: o.body } });
+    else if (canonical(old.body) !== canonical(o.body))
+      ops.push({ op: 'update', id: o.id, body: o.body });
+  }
+  for (const o of base.objects) if (!wanted.has(o.id)) ops.push({ op: 'remove', id: o.id });
+  return ops;
+}
+
+/** Seeds one template folder on `conn`; returns what happened. */
+export async function seedTemplate(conn, actor, folder) {
+  const t = readTemplate(folder);
+  const want = parseConfigDoc(t.doc);
+  const found = await conn.query('select id::text as id from platform.templates where key = $1', [
+    t.key,
+  ]);
+  let templateId = found[0]?.id;
+  if (!templateId) {
+    templateId = (await createTemplate(conn, actor, { id: t.id, key: t.key, name: t.name })).id;
+  }
+  const draft = await getTemplateDraft(conn, templateId);
+  const base =
+    draft.baseVersion === null
+      ? { schemaVersion: 1, objects: [] }
+      : parseConfigDoc(
+          asJson(
+            (
+              await conn.query(
+                `select doc from platform.template_versions
+                where template_id = $1 and version = $2`,
+                [templateId, draft.baseVersion],
+              )
+            )[0].doc,
+          ),
+        );
+  const ops = opsBetween(base, want);
+  if (ops.length === 0 && draft.baseVersion !== null) {
+    return { key: t.key, published: false, version: draft.baseVersion };
+  }
+  for (let i = 0; i < ops.length; i += 200) {
+    await saveTemplateDraft(conn, actor, templateId, ops.slice(i, i + 200));
+  }
+  const info = await publishTemplateVersion(conn, actor, templateId);
+  return { key: t.key, published: true, version: info.version };
+}
+
+async function main() {
+  const { platformUrl } = loadDbEnv('admin', commandEnv(undefined));
+  const sql = connectSeed(platformUrl);
+  const conn = {
+    query: async (text, params = []) => (await sql.unsafe(text, params)).map((r) => ({ ...r })),
+  };
+  const actor = { userId: null, staffId: null, requestId: 'seed-templates' };
+  try {
+    for (const folder of templateFolders()) {
+      const r = await seedTemplate(conn, actor, folder);
+      console.log(
+        `seed:templates ${r.key}: ${r.published ? 'published' : 'unchanged at'} version ${r.version}`,
+      );
+    }
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}

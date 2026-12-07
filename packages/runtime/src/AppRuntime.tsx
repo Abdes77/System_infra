@@ -1,0 +1,108 @@
+// The page runtime (docs/ARCHITECTURE.md §9): takes the resolved configuration, a block registry
+// and the API client, and provides the data (`RuntimeDataProvider`), the scope of each open page
+// and the actions. Navigation and pages are drawn from the configuration alone, so a new block
+// type needs no change here, and the builder's preview passes another configuration to the same
+// component.
+import type { BlockRegistry } from '@erp/blocks';
+import type { ResolvedConfig } from '@erp/config';
+import type { QueryClient } from '@tanstack/react-query';
+import { type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { type RuntimeApi, RuntimeDataProvider, type RuntimeExtension } from './data/index.ts';
+import { PageCtx, RuntimeCtx, type RuntimeShared } from './render/context.tsx';
+import { DrawerHost } from './render/DrawerHost.tsx';
+import { parseHref } from './render/location.ts';
+import { PageView } from './render/PageView.tsx';
+import { openablePages } from './render/reach.ts';
+
+export interface AppRuntimeProps {
+  config: ResolvedConfig;
+  registry: BlockRegistry;
+  api: RuntimeApi;
+  /**
+   * The current path with its query string (`/p/<id>?…`), from the app's router. Without it the
+   * runtime follows the browser's address itself (`history.pushState`, `popstate`).
+   */
+  location?: string;
+  /** Goes to a path with its query string; required together with `location`. */
+  navigate?: (href: string) => void;
+  /** What is shown inside the runtime; by default the `PageView` of the address. */
+  children?: ReactNode;
+  /** Shown until the runtime knows the user (`me.get`). */
+  fallback?: ReactNode;
+  /** A query client to use instead of a fresh one. */
+  queryClient?: QueryClient;
+}
+
+const currentHref = () =>
+  typeof window === 'undefined' ? '/' : window.location.pathname + window.location.search;
+
+/** The browser's address as state, for an app that passes no `location`. */
+function useBrowserLocation(): [string, (href: string) => void] {
+  const [href, setHref] = useState(currentHref);
+  useEffect(() => {
+    const onPop = () => setHref(currentHref());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  const navigate = useCallback((to: string) => {
+    window.history.pushState(null, '', to);
+    setHref(currentHref());
+  }, []);
+  return [href, navigate];
+}
+
+/** Blocks reach the open page's actions and scope through these (`useAction`, `usePageScope`). */
+const extension: RuntimeExtension = {
+  useAction(changes) {
+    const page = useContext(PageCtx);
+    return useMemo(
+      () =>
+        page?.runner ?? {
+          ...changes,
+          run: async (action) => {
+            console.warn('action ignored: no page is open', action);
+          },
+        },
+      [page, changes],
+    );
+  },
+  usePageScope() {
+    const page = useContext(PageCtx);
+    if (!page) throw new Error('usePageScope must be used inside an open page');
+    return page.pageScope;
+  },
+};
+
+export function AppRuntime({
+  config,
+  registry,
+  api,
+  location,
+  navigate,
+  children,
+  fallback = null,
+  queryClient,
+}: AppRuntimeProps) {
+  const [browserHref, browserNavigate] = useBrowserLocation();
+  const href = location ?? browserHref;
+  const go = location !== undefined && navigate ? navigate : browserNavigate;
+  const parsed = useMemo(() => parseHref(href), [href]);
+  const openable = useMemo(() => openablePages(config), [config]);
+  const shared = useMemo<RuntimeShared>(
+    () => ({ config, registry, api, location: parsed, navigate: go, openable }),
+    [config, registry, api, parsed, go, openable],
+  );
+  return (
+    <RuntimeCtx.Provider value={shared}>
+      <RuntimeDataProvider
+        api={api}
+        fallback={fallback}
+        extension={extension}
+        {...(queryClient ? { queryClient } : {})}
+      >
+        {children ?? <PageView />}
+        <DrawerHost />
+      </RuntimeDataProvider>
+    </RuntimeCtx.Provider>
+  );
+}

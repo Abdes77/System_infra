@@ -1,0 +1,486 @@
+// createAuth(deps): the client sign-in instance (docs/contracts/tenancy.md §6.1 and §7,
+// docs/ARCHITECTURE.md sections 11 and 12): Better Auth with the email-code, organization and
+// Stripe plugins on schema `auth`. Six-digit codes stored hashed, 30-day sessions, host-only cookies, ids from
+// newId(). Users cannot create organizations; the library's roles are never read by the product.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { authDb, getTenantDb, platformApi, resolveTenant } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { setUserRoles } from '@erp/permissions/server';
+import { betterAuth } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { emailOTP, organization } from 'better-auth/plugins';
+import { adminAc, ownerAc } from 'better-auth/plugins/organization/access';
+import { sendEmail } from '../adapters/email.ts';
+import { scrubSecrets } from '../adapters/scrub.ts';
+import { tenantLimits } from '../billing/index.ts';
+import { billingPlugin } from '../billing/plugin.ts';
+import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
+import { appDomain as domainOf } from '../domain.ts';
+import { invitationMessage, signInCodeMessage } from '../emails/index.ts';
+import { authAdapter } from './adapter.ts';
+import { AUTH_BASE_PATH } from './allow-list.ts';
+import { type RequestActor, recordChange } from './changes.ts';
+import { limitCodeRequests, rateLimitStorage } from './rate-limit.ts';
+import type { AuthDeps, AuthEndpoint, ClientAuth } from './types.ts';
+
+const DAY = 24 * 60 * 60;
+export const SESSION_SECONDS = 30 * DAY;
+export const CODE_SECONDS = 10 * 60;
+/** A support sign-in lasts at most one hour from its redemption and is never extended. */
+export const SUPPORT_SESSION_SECONDS = 60 * 60;
+const CODE_ATTEMPTS = 3;
+const INVITATION_SECONDS = 7 * DAY;
+
+/** The tenant `provisionOrganization` is creating an organization for, while it runs. */
+export const provisioning = new AsyncLocalStorage<{ tenantId: string }>();
+
+/**
+ * The tenant roles an invitation carries, while `inviteMember` creates it. The library only
+ * accepts its own role names, so the invitation is created as `member` and the hook below
+ * stores the tenant role ids (comma separated) in the invitation's `role` column instead.
+ */
+export const invitationRoles = new AsyncLocalStorage<{ roleIds: readonly string[] }>();
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The tenant role ids named in an invitation's `role` column; other values name none. */
+export function roleIdsOf(role: string | null | undefined): string[] {
+  return (role ?? '')
+    .split(',')
+    .map((r) => r.trim())
+    .filter((r) => UUID.test(r));
+}
+
+/** The headers of the request (or server call) the library is answering, for the actor. */
+const requestScope = new AsyncLocalStorage<{ headers: Headers }>();
+
+/** The context the library passes to its hooks, as far as this file reads it. */
+interface HookContext {
+  request?: Request | undefined;
+  headers?: Headers | undefined;
+}
+
+const appDomain = (): string => domainOf('localhost');
+
+/** The environments that run only on a developer's machine or in CI, never hosted. */
+const LOCAL_ENVS = new Set(['development', 'test']);
+
+/**
+ * AUTH_SECRET; a fixed, public secret only in a local environment. Hosted ones (production,
+ * preview, staging, ...) must set it: a known secret would let anyone sign session cookies.
+ */
+export function authSecret(): string {
+  const secret = process.env.AUTH_SECRET;
+  if (secret) return secret;
+  const env = (process.env.APP_ENV ?? '').trim().toLowerCase();
+  if (LOCAL_ENVS.has(env)) return `local-only-auth-secret-for-${env}-0123456789abcdef`;
+  throw new Error('AUTH_SECRET is not set');
+}
+
+/** Secure cookies everywhere but a plain-HTTP local domain. */
+function secureCookies(): boolean {
+  const domain = appDomain();
+  return !(domain === 'localhost' || domain.endsWith('.localhost'));
+}
+
+/** The hostname of the request a hook runs for, or null for a call from server code. */
+function hostOf(ctx: HookContext | null | undefined): string | null {
+  if (ctx?.request) return new URL(ctx.request.url).host;
+  return ctx?.headers?.get('host') ?? null;
+}
+
+/** §6.1: the tenant `resolveTenant` gives for the request's hostname (none on app.<domain>). */
+async function tenantOfHost(host: string): Promise<string | null> {
+  return (await resolveTenant(host))?.tenantId ?? null;
+}
+
+/** The route a signed-in user accepts an invitation through (allow-listed). */
+const ACCEPT_INVITATION_PATH = '/organization/accept-invitation';
+
+/** What the before hook reads of the library's endpoint context. */
+interface InvitationLookup {
+  body?: unknown;
+  context: {
+    adapter: {
+      findOne<T>(query: {
+        model: string;
+        where: { field: string; value: string }[];
+      }): Promise<T | null>;
+    };
+  };
+}
+
+/**
+ * An invitation is accepted on the host of the workspace it invites to. A session is bound to the
+ * tenant of its host (tenancy.md §6), so a session of another tenant's host (or of app.<domain>)
+ * must not change this workspace's members: refused before the library accepts anything.
+ */
+async function refuseForeignInvitation(ctx: HookContext & InvitationLookup): Promise<void> {
+  const host = hostOf(ctx);
+  if (host === null) return;
+  const invitationId = (ctx.body as { invitationId?: unknown } | undefined)?.invitationId;
+  if (typeof invitationId !== 'string' || !UUID.test(invitationId)) return;
+  const invitation = await ctx.context.adapter.findOne<{ organizationId: string }>({
+    model: 'invitation',
+    where: [{ field: 'id', value: invitationId }],
+  });
+  if (!invitation) return;
+  if (invitation.organizationId !== (await tenantOfHost(host))) {
+    throw new APIError('FORBIDDEN', {
+      message: 'an invitation is accepted on the host of its workspace',
+    });
+  }
+}
+
+function originOf(request: Request | undefined): string {
+  if (request) return new URL(request.url).origin;
+  return `${secureCookies() ? 'https' : 'http'}://app.${appDomain()}`;
+}
+
+function build(deps: AuthDeps) {
+  const self: {
+    instance?: {
+      api: { getSession: (input: never) => Promise<unknown> };
+      $context: Promise<{
+        adapter: {
+          update(input: {
+            model: string;
+            where: { field: string; value: string }[];
+            update: Record<string, unknown>;
+          }): Promise<unknown>;
+        };
+      }>;
+    };
+  } = {};
+
+  /**
+   * The actor of a change: the signed-in user of the current request, else `fallbackUserId`
+   * (the owner for provisioning, the new member for a server-side addition).
+   */
+  async function currentActor(fallbackUserId: string | null): Promise<RequestActor> {
+    const headers = requestScope.getStore()?.headers;
+    type Found = { user?: { id?: string }; session?: { supportStaffId?: string | null } } | null;
+    const input = { headers, query: { disableRefresh: true } } as never;
+    const found: Found =
+      headers?.get('cookie') && self.instance
+        ? ((await self.instance.api.getSession(input)) as Found)
+        : null;
+    return {
+      userId: found?.user?.id ?? fallbackUserId,
+      staffId: found?.session?.supportStaffId ?? null,
+      requestId: headers?.get('x-request-id') || newId(),
+    };
+  }
+
+  const sendCode =
+    deps.sendCode ??
+    (async ({ email, code }: { email: string; code: string }) =>
+      sendEmail(await signInCodeMessage(email, { code, minutes: CODE_SECONDS / 60 })));
+  // The member limit is the tenant's seat limit: the subscription's quantity, capped by
+  // `limits.seats` of its plan and overrides.
+  const seatLimit =
+    deps.seatLimit ??
+    (async (tenantId: string) => {
+      const runtime = await platformApi().tenant_runtime(tenantId);
+      if (!runtime) return Number.POSITIVE_INFINITY;
+      return (await tenantLimits(tenantId, runtime)).seats ?? Number.POSITIVE_INFINITY;
+    });
+
+  // The counts of the rate limits live in auth.verification, shared by every instance (F-03).
+  const limitsDb = authDb();
+
+  const instance = betterAuth({
+    appName: 'ERP',
+    secret: authSecret(),
+    basePath: AUTH_BASE_PATH,
+    // Every hostname of the product serves sign-in: tenant subdomains, custom domains and
+    // app.<domain>. The base URL is the request's own; server calls use app.<domain>.
+    baseURL: { allowedHosts: ['*'], protocol: 'auto', fallback: originOf(undefined) },
+    trustedOrigins: (request) => (request ? [new URL(request.url).origin] : []),
+    // Support sessions keep their expiry: the refresh below (`updateAge`) never extends them.
+    database: authAdapter({ schema: 'auth', supportSessions: true }),
+    telemetry: { enabled: false },
+    logger: {
+      level: 'error',
+      log: (level, message, ...args) =>
+        console.error(
+          `[auth] ${level}`,
+          scrubSecrets(message),
+          ...args.map((a) => scrubSecrets(String(a))),
+        ),
+    },
+    emailAndPassword: { enabled: false },
+    // Limits per client address and path, on in every environment and counted in the database,
+    // so every function instance on the host shares them (./rate-limit.ts). Answers above a
+    // limit are 429.
+    rateLimit: {
+      enabled: true,
+      window: 60,
+      max: 100,
+      customRules: {
+        '/email-otp/send-verification-otp': { window: 600, max: 5 },
+        '/sign-in/email-otp': { window: 600, max: 10 },
+      },
+      customStorage: rateLimitStorage('auth', limitsDb),
+    },
+    session: {
+      expiresIn: SESSION_SECONDS,
+      updateAge: DAY,
+      additionalFields: {
+        tenantId: { type: 'string', required: false, input: false },
+        supportStaffId: { type: 'string', required: false, input: false },
+        handoffId: { type: 'string', required: false, input: false },
+      },
+    },
+    advanced: {
+      cookiePrefix: 'erp',
+      useSecureCookies: secureCookies(),
+      // Host-only cookies: never a Domain attribute, never shared across subdomains.
+      crossSubDomainCookies: { enabled: false },
+      database: { generateId: () => newId() },
+      // The client address the host forwards; the key of the rate limits.
+      ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          // §6.1: the tenant of the hostname the session is issued on; nothing else sets it.
+          before: async (session, ctx) => {
+            const host = hostOf(ctx as HookContext | null);
+            const given = (session as { tenantId?: string | null }).tenantId ?? null;
+            const tenantId = host ? await tenantOfHost(host) : given;
+            return { data: { ...session, tenantId } };
+          },
+        },
+      },
+    },
+    hooks: {
+      // At most five sign-in codes an hour for one address, from any client address. An
+      // invitation is accepted only on its workspace's host. The Stripe webhook is answered
+      // here, before the plugin's handler: the signature is verified and the event applied once
+      // (../billing/webhook.ts).
+      before: createAuthMiddleware(async (ctx) => {
+        await limitCodeRequests(ctx, limitsDb, 'auth');
+        if (ctx.path === ACCEPT_INVITATION_PATH) {
+          await refuseForeignInvitation(ctx as unknown as HookContext & InvitationLookup);
+          return;
+        }
+        if (ctx.path !== STRIPE_WEBHOOK_PATH) return;
+        try {
+          return ctx.json(await receiveWebhook(ctx.request, deps.billing));
+        } catch (error) {
+          if (!(error instanceof WebhookError)) throw error;
+          const status = error.status === 400 ? 'BAD_REQUEST' : 'INTERNAL_SERVER_ERROR';
+          throw new APIError(status, { message: error.message });
+        }
+      }),
+      // Leaving has no hook of its own in the organization plugin.
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/organization/leave') return;
+        const left = ctx.context.returned as
+          | { id?: string; organizationId?: string; userId?: string }
+          | undefined;
+        if (!left || left instanceof Error || !left.id || !left.organizationId) return;
+        await recordChange(
+          left.organizationId,
+          await currentActor(left.userId ?? null),
+          'member.remove',
+          left.id,
+          { userId: left.userId ?? null, organizationId: left.organizationId },
+        );
+      }),
+    },
+    plugins: [
+      emailOTP({
+        otpLength: 6,
+        expiresIn: CODE_SECONDS,
+        allowedAttempts: CODE_ATTEMPTS,
+        storeOTP: 'hashed',
+        disableSignUp: false,
+        async sendVerificationOTP({ email, otp, type }, ctx) {
+          // Only sign-in codes are delivered: the product has no passwords and no email change.
+          if (type !== 'sign-in') return;
+          const host = hostOf(ctx as HookContext | undefined);
+          const tenantId = host ? await tenantOfHost(host) : null;
+          await sendCode({ email, code: otp, tenantId });
+        },
+      }),
+      organization({
+        allowUserToCreateOrganization: false,
+        disableOrganizationDeletion: true,
+        invitationExpiresIn: INVITATION_SECONDS,
+        membershipLimit: async (_user, org) => seatLimit(org.id),
+        // The library's own roles gate nothing: only allow-listed endpoints are reachable, and
+        // the product's access comes from tenant.user_roles. Every member may therefore call the
+        // server-side member and invitation functions; `members.*` checks `manageMembers`.
+        roles: { owner: ownerAc, admin: adminAc, member: adminAc },
+        async sendInvitationEmail(data, request) {
+          if (deps.sendInvitation) {
+            await deps.sendInvitation({
+              email: data.email,
+              invitationId: data.id,
+              tenantId: data.organization.id,
+              inviterUserId: data.inviter.user.id,
+            });
+            return;
+          }
+          const link = `${originOf(request)}/accept-invitation?id=${encodeURIComponent(data.id)}`;
+          const inviter = data.inviter.user.name || data.inviter.user.email;
+          await sendEmail(
+            await invitationMessage(data.email, {
+              inviter,
+              organization: data.organization.name,
+              link,
+            }),
+          );
+        },
+        organizationHooks: {
+          // §7.2: only provisionOrganization creates an organization, and its id is the tenant id.
+          async beforeCreateOrganization() {
+            const run = provisioning.getStore();
+            if (!run) {
+              throw new APIError('FORBIDDEN', {
+                message: 'organizations are created by provisioning only',
+              });
+            }
+            return { data: { id: run.tenantId, slug: run.tenantId } };
+          },
+          async afterCreateOrganization({ organization: org, user }) {
+            await recordChange(org.id, await currentActor(user.id), 'organization.create', org.id, {
+              name: org.name,
+            });
+          },
+          async afterUpdateOrganization({ organization: org, user }) {
+            if (!org) return;
+            await recordChange(org.id, await currentActor(user.id), 'organization.update', org.id, {
+              name: org.name,
+            });
+          },
+          async afterAddMember({ member, user }) {
+            await recordChange(
+              member.organizationId,
+              await currentActor(user.id),
+              'member.add',
+              member.id,
+              { userId: member.userId },
+            );
+          },
+          async afterUpdateMemberRole({ member, user }) {
+            await recordChange(
+              member.organizationId,
+              await currentActor(user.id),
+              'member.update',
+              member.id,
+              { userId: member.userId },
+            );
+          },
+          async afterRemoveMember({ member }) {
+            await recordChange(
+              member.organizationId,
+              await currentActor(null),
+              'member.remove',
+              member.id,
+              { userId: member.userId },
+            );
+          },
+          async beforeCreateInvitation() {
+            const carried = invitationRoles.getStore();
+            if (!carried || carried.roleIds.length === 0) return;
+            return { data: { role: carried.roleIds.join(',') } };
+          },
+          async afterCreateInvitation({ invitation, inviter }) {
+            await recordChange(
+              invitation.organizationId,
+              await currentActor(inviter.id),
+              'invitation.create',
+              invitation.id,
+              { email: invitation.email },
+            );
+          },
+          async afterCancelInvitation({ invitation, cancelledBy }) {
+            await recordChange(
+              invitation.organizationId,
+              await currentActor(cancelledBy.id),
+              'invitation.cancel',
+              invitation.id,
+              { email: invitation.email },
+            );
+          },
+          async afterRejectInvitation({ invitation, user }) {
+            await recordChange(
+              invitation.organizationId,
+              await currentActor(user.id),
+              'invitation.reject',
+              invitation.id,
+              { email: invitation.email },
+            );
+          },
+          async afterAcceptInvitation({ invitation, member, user }) {
+            const actor = await currentActor(user.id);
+            await recordChange(
+              invitation.organizationId,
+              actor,
+              'invitation.accept',
+              invitation.id,
+              { email: invitation.email },
+            );
+            await recordChange(member.organizationId, actor, 'member.add', member.id, {
+              userId: member.userId,
+            });
+            // The invitation named tenant roles: the new member gets them, and the library's
+            // own role of the member goes back to a name it knows.
+            const roleIds = roleIdsOf(invitation.role);
+            if (roleIds.length > 0) {
+              await setUserRoles(getTenantDb(member.organizationId), actor, user.id, roleIds);
+              await (await self.instance?.$context)?.adapter.update({
+                model: 'member',
+                where: [{ field: 'id', value: member.id }],
+                update: { role: 'member' },
+              });
+            }
+          },
+        },
+      }),
+      billingPlugin(deps.billing),
+    ],
+  });
+  self.instance = instance;
+  return instance;
+}
+
+export type ClientAuthInstance = ReturnType<typeof build>;
+
+const instances = new WeakMap<ClientAuth, ClientAuthInstance>();
+
+/**
+ * Builds the client instance. The returned object is the library's handler and endpoints, each
+ * run inside the request scope that tells the change hooks who acts.
+ */
+export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
+  const instance = build(deps);
+  const api: Record<string, AuthEndpoint> = {};
+  for (const [name, endpoint] of Object.entries(instance.api as Record<string, AuthEndpoint>)) {
+    const wrapped = ((input?: { headers?: HeadersInit }) =>
+      requestScope.run({ headers: new Headers(input?.headers) }, () =>
+        endpoint(input),
+      )) as AuthEndpoint;
+    api[name] = Object.assign(wrapped, endpoint, {
+      path: endpoint.path,
+      options: endpoint.options,
+    });
+  }
+  const auth: ClientAuth = {
+    handler: (request: Request) =>
+      requestScope.run({ headers: request.headers }, () => instance.handler(request)),
+    api,
+  };
+  instances.set(auth, instance);
+  return auth;
+}
+
+/** The typed library instance behind a `ClientAuth` made by `createAuth`. */
+export function instanceOf(auth: ClientAuth): ClientAuthInstance {
+  const instance = instances.get(auth);
+  if (!instance) throw new TypeError('auth: the instance was not made by createAuth');
+  return instance;
+}

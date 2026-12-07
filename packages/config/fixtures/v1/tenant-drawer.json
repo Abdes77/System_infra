@@ -1,0 +1,111 @@
+{
+  "about": "Tenant pages: a list whose row click opens a page in a drawer with parameters, a display condition, and a navigation item under a template group.",
+  "on": ["crm-template-v1.json"],
+  "doc": {
+    "schemaVersion": 1,
+    "objects": [
+      {
+        "id": "0190f100-0000-7000-8000-000000000b01",
+        "kind": "page",
+        "key": "x_quick_list",
+        "rev": 1,
+        "body": {
+          "title": {
+            "en": "Quick"
+          },
+          "params": [],
+          "vars": [
+            {
+              "name": "open",
+              "type": "boolean",
+              "initial": false
+            }
+          ],
+          "root": {
+            "id": "0190f100-0000-7000-8000-000000000b11",
+            "type": "list",
+            "v": 1,
+            "settings": {
+              "typeId": "0190f100-0000-7000-8000-000000000102"
+            },
+            "on": {
+              "rowClick": {
+                "do": "openDrawer",
+                "pageId": "0190f100-0000-7000-8000-000000000b02",
+                "params": {
+                  "dealId": {
+                    "field": "id"
+                  },
+                  "from": {
+                    "value": "quick"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000000b02",
+        "kind": "page",
+        "key": "x_quick_view",
+        "rev": 1,
+        "body": {
+          "title": {
+            "en": "Deal"
+          },
+          "params": [
+            {
+              "name": "dealId",
+              "type": "id",
+              "required": true
+            },
+            {
+              "name": "from",
+              "type": "text"
+            }
+          ],
+          "vars": [],
+          "root": {
+            "id": "0190f100-0000-7000-8000-000000000b21",
+            "type": "record_detail",
+            "v": 1,
+            "settings": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "recordId": {
+                "var": "page.dealId"
+              }
+            },
+            "visibleWhen": {
+              "v": 1,
+              "root": {
+                "op": "not",
+                "arg": {
+                  "op": "empty",
+                  "arg": {
+                    "var": "page.dealId"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000000b03",
+        "kind": "nav_item",
+        "key": "x_quick",
+        "rev": 1,
+        "body": {
+          "label": {
+            "en": "Quick deals"
+          },
+          "order": 15,
+          "parentId": "0190f100-0000-7000-8000-000000000302",
+          "pageId": "0190f100-0000-7000-8000-000000000b01",
+          "roles": ["0190f100-0000-7000-8000-000000000502"]
+        }
+      }
+    ]
+  }
+}

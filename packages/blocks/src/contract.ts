@@ -1,0 +1,204 @@
+// The block contract (docs/ARCHITECTURE.md §9). A block type is one object: type, version,
+// settings schema, migration, declared data needs, feature key, events, optional print renderer
+// and a lazy component. Adding a block type is adding one such object to a registry; nothing in
+// the runtime changes. Browser code: imports only the browser-safe entries of its dependencies.
+import {
+  type Action,
+  type BlockNode,
+  type FeatureKey,
+  isFeatureKey,
+  type ResolvedRecordType,
+} from '@erp/config';
+import type { Expr, Operand, Scope, ScopeValue } from '@erp/records/expr';
+import type { RecordRow } from '@erp/records/model';
+import type { ComponentType, ReactNode } from 'react';
+import { z } from 'zod';
+
+export type { Action, BlockNode, FeatureKey, Operand, Scope, ScopeValue };
+
+// ---------- data needs ----------
+
+/** A field id, or a system field name (`created_at`, …), as in records.md. */
+export type FieldRef = string;
+export interface RecordSort {
+  field: FieldRef;
+  dir: 'asc' | 'desc';
+}
+export type Period = 'day' | 'week' | 'month' | 'quarter' | 'year';
+export interface RecordGroupBy {
+  field: FieldRef;
+  period?: Period;
+}
+export type RecordMeasure = { fn: 'count' } | { fn: 'sum' | 'avg'; field: FieldRef };
+
+/** A page of records of one type: the `records.list` query a block reads. */
+export interface RecordsQuery {
+  typeId: string;
+  filter?: Expr;
+  sort?: RecordSort[];
+  /** Rows per page; the store's default when absent. */
+  limit?: number;
+}
+/** Server-side totals of one type: the `records.totals` query a block reads. */
+export interface TotalsQuery {
+  typeId: string;
+  filter?: Expr;
+  groupBy?: RecordGroupBy;
+  measures: RecordMeasure[];
+}
+
+/**
+ * What a block declares it reads, computed from its settings and the page scope. Every need
+ * names `source: 'records'`: block data comes from the record store and nowhere else.
+ */
+export type DataNeed =
+  | ({ source: 'records'; kind: 'list' } & RecordsQuery)
+  | { source: 'records'; kind: 'record'; typeId: string; id: string }
+  | ({ source: 'records'; kind: 'totals' } & TotalsQuery);
+
+// ---------- props, events and print ----------
+
+/** What an event hands to its action: named values (`id` of a clicked row, …). */
+export type EventPayload = Readonly<Record<string, ScopeValue>>;
+
+export interface BlockProps<S> {
+  /** The node's id, unique within the page. */
+  id: string;
+  /** The settings, migrated to the block's current version and validated. */
+  settings: S;
+  /** Fires one of the block's declared events; the runtime runs the action bound to it. */
+  emit(event: string, payload?: EventPayload): void;
+  /** The rendered child blocks, for a block with `slots: 'children'`. */
+  children?: ReactNode;
+  /** The rendered blocks of each named slot, for a block with named slots. */
+  slots?: Readonly<Record<string, ReactNode>>;
+}
+
+/** A print layout: plain data that a print renderer (PDF) turns into output. */
+export type PrintNode =
+  | { kind: 'text'; text: string; style?: 'title' | 'heading' | 'body' | 'muted' }
+  | { kind: 'field'; label: string; value: string }
+  | { kind: 'table'; columns: string[]; rows: string[][] }
+  | { kind: 'stack'; children: PrintNode[] }
+  | { kind: 'row'; children: PrintNode[] }
+  | { kind: 'divider' };
+
+/**
+ * What a print layout may read, loaded by the print renderer before it calls `print`: the records
+ * the block's `data` named (already limited to what the user sees), reference labels, the
+ * language and the user's record types. `print` stays a pure function of its props and this.
+ */
+export interface PrintContext {
+  lang: string;
+  scope: Scope;
+  recordTypes: readonly ResolvedRecordType[];
+  /** A record the block's `data` needs named, or `null` when it was not loaded. */
+  record(typeId: string, id: string): RecordRow | null;
+  /** The label of a referenced record, when it was loaded. */
+  label(typeId: string, id: string): string | undefined;
+  /** A text of the `records` catalog. */
+  t(key: string): string;
+}
+
+// ---------- the definition ----------
+
+export interface BlockDefinition<S> {
+  /** Matches `BLOCK_TYPE_PATTERN`; the `type` of the nodes that use the block. */
+  type: string;
+  /** The settings version; at least 1. Raised whenever stored settings need `migrate`. */
+  version: number;
+  /** A key of `FEATURES`; a tenant without it does not see the block at all. */
+  feature: FeatureKey;
+  /** Settings validation; the builder generates the settings form from it. */
+  settings: z.ZodType<S>;
+  /** Upgrades settings written for `fromVersion` (older than `version`) to the current form. */
+  migrate(settings: unknown, fromVersion: number): S;
+  /** The data the block reads; each need names `source: 'records'`. */
+  data?(settings: S, scope: Scope): DataNeed[];
+  /** The events a node may bind to an `Action` (`on`); unique names. */
+  events?: readonly string[];
+  /** Child blocks: one list (`'children'`) or named slots. */
+  slots?: 'children' | readonly string[];
+  /** The block in a printed page (PDF); a block without it is left out of print. */
+  print?(props: BlockProps<S>, ctx: PrintContext): PrintNode;
+  /** Lazy: the chunk is loaded only when the block is rendered. */
+  component: () => Promise<{ default: ComponentType<BlockProps<S>> }>;
+}
+
+/** Any block definition, whatever its settings type. */
+// biome-ignore lint/suspicious/noExplicitAny: a registry holds definitions of every settings type
+export type AnyBlockDefinition = BlockDefinition<any>;
+
+/** configuration.md §2.6: the `type` of a block node. */
+export const BLOCK_TYPE_PATTERN = /^[a-z][A-Za-z0-9_.-]{0,63}$/;
+/** configuration.md §2.6: an event name of `on`. */
+export const EVENT_NAME_PATTERN = /^[a-z][A-Za-z0-9]{0,39}$/;
+/** configuration.md §2.6: a slot name. */
+export const SLOT_NAME_PATTERN = /^[a-z][A-Za-z0-9_-]{0,39}$/;
+
+/** A block definition that breaks the contract. */
+export class BlockDefinitionError extends Error {
+  constructor(
+    readonly type: string,
+    message: string,
+  ) {
+    super(`block "${type}": ${message}`);
+    this.name = 'BlockDefinitionError';
+  }
+}
+
+function uniqueNames(type: string, what: string, names: readonly unknown[], pattern: RegExp): void {
+  const seen = new Set<string>();
+  for (const name of names) {
+    if (typeof name !== 'string' || !pattern.test(name)) {
+      throw new BlockDefinitionError(type, `invalid ${what} name ${JSON.stringify(name)}`);
+    }
+    if (seen.has(name)) throw new BlockDefinitionError(type, `${what} "${name}" is listed twice`);
+    seen.add(name);
+  }
+}
+
+/** Checks a definition against the contract and returns it; throws `BlockDefinitionError`. */
+export function defineBlock<S>(def: BlockDefinition<S>): BlockDefinition<S> {
+  const raw = def as unknown as Record<string, unknown>;
+  const type = typeof raw.type === 'string' ? raw.type : String(raw.type);
+  if (typeof raw.type !== 'string' || !BLOCK_TYPE_PATTERN.test(raw.type)) {
+    throw new BlockDefinitionError(type, 'the type must match BLOCK_TYPE_PATTERN');
+  }
+  if (raw.feature === undefined || raw.feature === null || raw.feature === '') {
+    throw new BlockDefinitionError(type, 'names no feature key');
+  }
+  if (!isFeatureKey(raw.feature)) {
+    throw new BlockDefinitionError(
+      type,
+      `feature key ${JSON.stringify(raw.feature)} is not in FEATURES`,
+    );
+  }
+  if (typeof raw.version !== 'number' || !Number.isInteger(raw.version) || raw.version < 1) {
+    throw new BlockDefinitionError(type, 'the version must be an integer of at least 1');
+  }
+  if (!(raw.settings instanceof z.ZodType)) {
+    throw new BlockDefinitionError(type, 'the settings must be a Zod schema');
+  }
+  for (const fn of ['migrate', 'component'] as const) {
+    if (typeof raw[fn] !== 'function') {
+      throw new BlockDefinitionError(type, `${fn} must be a function`);
+    }
+  }
+  for (const fn of ['data', 'print'] as const) {
+    if (raw[fn] !== undefined && typeof raw[fn] !== 'function') {
+      throw new BlockDefinitionError(type, `${fn} must be a function when present`);
+    }
+  }
+  if (raw.events !== undefined) {
+    if (!Array.isArray(raw.events)) throw new BlockDefinitionError(type, 'events must be a list');
+    uniqueNames(type, 'event', raw.events, EVENT_NAME_PATTERN);
+  }
+  if (raw.slots !== undefined && raw.slots !== 'children') {
+    if (!Array.isArray(raw.slots) || raw.slots.length === 0) {
+      throw new BlockDefinitionError(type, "slots must be 'children' or a list of slot names");
+    }
+    uniqueNames(type, 'slot', raw.slots, SLOT_NAME_PATTERN);
+  }
+  return def;
+}

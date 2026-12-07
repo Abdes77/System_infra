@@ -1,0 +1,1 @@
+the migration section does not contain the word "pooler"

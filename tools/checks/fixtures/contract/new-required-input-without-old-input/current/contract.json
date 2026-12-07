@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "procedures": [
+    {
+      "path": "ping",
+      "meta": {
+        "feature": "core"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": null,
+      "errors": {}
+    }
+  ]
+}

@@ -1,0 +1,189 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000000103",
+      "kind": "record_type",
+      "key": "deal",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Deal"
+        },
+        "pluralName": {
+          "en": "Deals"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000011301"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011301",
+      "kind": "field",
+      "key": "name",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000103",
+        "type": "text",
+        "name": {
+          "en": "Name"
+        },
+        "order": 10,
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011302",
+      "kind": "field",
+      "key": "company",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000103",
+        "type": "reference",
+        "name": {
+          "en": "Company"
+        },
+        "order": 20,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000101"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011303",
+      "kind": "field",
+      "key": "contact",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000103",
+        "type": "reference",
+        "name": {
+          "en": "Contact"
+        },
+        "order": 30,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000102"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011304",
+      "kind": "field",
+      "key": "amount",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000103",
+        "type": "money",
+        "name": {
+          "en": "Amount"
+        },
+        "order": 40
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011305",
+      "kind": "field",
+      "key": "stage",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000103",
+        "type": "choice",
+        "name": {
+          "en": "Stage"
+        },
+        "order": 50,
+        "required": true,
+        "indexed": true,
+        "options": [
+          {
+            "id": "lead",
+            "label": {
+              "en": "Lead"
+            }
+          },
+          {
+            "id": "qualified",
+            "label": {
+              "en": "Qualified"
+            }
+          },
+          {
+            "id": "proposal",
+            "label": {
+              "en": "Proposal"
+            }
+          },
+          {
+            "id": "negotiation",
+            "label": {
+              "en": "Negotiation"
+            }
+          },
+          {
+            "id": "won",
+            "label": {
+              "en": "Won"
+            }
+          },
+          {
+            "id": "lost",
+            "label": {
+              "en": "Lost"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011306",
+      "kind": "field",
+      "key": "expected_close",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000103",
+        "type": "date",
+        "name": {
+          "en": "Expected close"
+        },
+        "order": 60
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011307",
+      "kind": "field",
+      "key": "probability",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000103",
+        "type": "number",
+        "name": {
+          "en": "Probability"
+        },
+        "order": 70
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011308",
+      "kind": "field",
+      "key": "owner",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000103",
+        "type": "user",
+        "name": {
+          "en": "Owner"
+        },
+        "order": 80
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011309",
+      "kind": "field",
+      "key": "description",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000103",
+        "type": "longText",
+        "name": {
+          "en": "Description"
+        },
+        "order": 90
+      }
+    }
+  ]
+}

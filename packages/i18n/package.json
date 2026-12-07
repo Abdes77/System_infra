@@ -1,0 +1,22 @@
+{
+  "name": "@erp/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "@types/react": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "i18next": "catalog:",
+    "react": "catalog:",
+    "react-i18next": "catalog:"
+  }
+}

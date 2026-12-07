@@ -1,0 +1,134 @@
+// The client sign-in instance, contained (docs/contracts/tenancy.md §6 and §7).
+// createAuth builds it; authRouter is the only way an outside request reaches it; getSession reads
+// the session of a request; provisionOrganization is the only creator of organizations.
+
+import { createClientAuth, instanceOf, provisioning, SUPPORT_SESSION_SECONDS } from './instance.ts';
+import { routerOver } from './router.ts';
+import type { AuthDeps, AuthRouter, AuthSession, ClientAuth } from './types.ts';
+
+export { AUTH_ALLOWED, AUTH_BASE_PATH, AUTH_BLOCKED, type AuthRoute } from './allow-list.ts';
+export { createHandoffSession, createSupportSession, type HandoffSession } from './handoff.ts';
+export { CODE_SECONDS, SESSION_SECONDS, SUPPORT_SESSION_SECONDS } from './instance.ts';
+export {
+  countSeats,
+  findMember,
+  type InvitationRow,
+  invitationsInLastDay,
+  inviteMember,
+  isMember,
+  listInvitations,
+  listMembers,
+  listTenantMembers,
+  MemberError,
+  type MemberRefusal,
+  type MemberRow,
+  removeMember,
+  revokeInvitation,
+  type UserTenant,
+  userTenants,
+} from './members.ts';
+export type { AuthDeps, AuthEndpoint, AuthRouter, AuthSession, ClientAuth } from './types.ts';
+
+let shared: ClientAuth | undefined;
+const sharedAuth = (): ClientAuth => {
+  shared ??= createClientAuth();
+  return shared;
+};
+
+/** Builds the client instance. Without arguments the other functions share one instance. */
+export function createAuth(deps?: AuthDeps): ClientAuth {
+  if (deps === undefined) return sharedAuth();
+  return createClientAuth(deps);
+}
+
+/** The router mounted at /api/auth: allow-listed routes reach the library, the rest get 404. */
+export function authRouter(auth?: ClientAuth): AuthRouter {
+  return routerOver(() => auth ?? sharedAuth());
+}
+
+/**
+ * The session of a request's cookie, or null. A support session ends one hour after it was
+ * created whatever its row says, so nothing that touched the row can make it last longer.
+ */
+export async function getSession(request: Request, auth?: ClientAuth): Promise<AuthSession | null> {
+  const instance = instanceOf(auth ?? sharedAuth());
+  const headers = new Headers(request.headers);
+  headers.set('host', new URL(request.url).host);
+  const found = await instance.api.getSession({ headers });
+  if (!found) return null;
+  const session = found.session as typeof found.session & {
+    tenantId?: string | null;
+    supportStaffId?: string | null;
+  };
+  const supportStaffId = session.supportStaffId ?? null;
+  let expiresAt = new Date(session.expiresAt);
+  if (supportStaffId) {
+    const limit = new Date(session.createdAt).getTime() + SUPPORT_SESSION_SECONDS * 1000;
+    if (!(limit > Date.now())) return null;
+    if (expiresAt.getTime() > limit) expiresAt = new Date(limit);
+  }
+  return {
+    sessionId: session.id,
+    userId: found.user.id,
+    email: found.user.email,
+    tenantId: session.tenantId ?? null,
+    expiresAt,
+    supportStaffId,
+  };
+}
+
+/**
+ * The only way an organization is created: id = tenant id, with its first member. `host` is the
+ * tenant's hostname; it is kept with the organization so the tenant picker can name it.
+ */
+export async function provisionOrganization(
+  tenantId: string,
+  name: string,
+  ownerUserId: string,
+  auth?: ClientAuth,
+  host?: string,
+): Promise<void> {
+  const instance = instanceOf(auth ?? sharedAuth());
+  const context = await instance.$context;
+  const existing = await context.adapter.findOne({
+    model: 'organization',
+    where: [{ field: 'id', value: tenantId }],
+  });
+  if (existing) return;
+  await provisioning.run({ tenantId }, () =>
+    instance.api.createOrganization({
+      body: {
+        name,
+        slug: tenantId,
+        userId: ownerUserId,
+        ...(host ? { metadata: { host: host.toLowerCase() } } : {}),
+      },
+    }),
+  );
+}
+
+/**
+ * The user id of an email address, creating the user when the address is new (as a first
+ * sign-in would). Server code only: provisioning and seeds.
+ */
+export async function findOrCreateUser(email: string, auth?: ClientAuth): Promise<string> {
+  const context = await instanceOf(auth ?? sharedAuth()).$context;
+  const address = email.trim().toLowerCase();
+  const found = await context.internalAdapter.findUserByEmail(address);
+  if (found) return found.user.id;
+  const created = await context.internalAdapter.createUser(
+    { email: address, name: '', emailVerified: false },
+    { method: 'provisioning' },
+  );
+  return created.id;
+}
+
+/** Adds a user to a tenant's organization as a member (audited as `member.add`). */
+export async function addOrganizationMember(
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+): Promise<void> {
+  const instance = instanceOf(auth ?? sharedAuth());
+  await instance.api.addMember({ body: { userId, organizationId: tenantId, role: 'member' } });
+}

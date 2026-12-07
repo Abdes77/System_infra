@@ -1,0 +1,19 @@
+// @erp/records/expr: the expression format and its evaluation in the browser
+// (docs/contracts/records.md §4). Safe for the browser.
+export type {
+  CompareOp,
+  Expr,
+  ExprErrorReason,
+  ExprNode,
+  ExprRecord,
+  FieldRef,
+  ListOp,
+  Literal,
+  Operand,
+  Scope,
+  ScopeValue,
+  VarName,
+} from '../contract.ts';
+export { EXPR_MAX_DEPTH, EXPR_MAX_NODES, EXPR_VERSION, ExprError } from '../contract.ts';
+export { evaluate } from './evaluate.ts';
+export { parseExpr } from './schema.ts';

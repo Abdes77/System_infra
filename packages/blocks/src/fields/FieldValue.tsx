@@ -1,0 +1,114 @@
+// The display of one stored value, whatever the field type.
+import { text as pickText, useTranslation } from '@erp/i18n';
+import type { FieldValue as StoredValue } from '@erp/records/model';
+import { useLabels } from '../hooks.ts';
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  type WidgetField,
+} from './format.ts';
+
+export interface FieldValueProps {
+  field: WidgetField;
+  /** The stored value; `null` or `undefined` when the field has none. */
+  value: StoredValue | null | undefined;
+}
+
+function ReferenceValue({ typeId, id }: { typeId: string; id: string }) {
+  const { labels } = useLabels(typeId, [id]);
+  return <span>{labels[id] ?? id}</span>;
+}
+
+function isMoney(v: unknown): v is { amount: number; currency: string } {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) && 'amount' in v;
+}
+
+export function FieldValue({ field, value }: FieldValueProps) {
+  const { t, i18n } = useTranslation('records');
+  const lang = i18n.language;
+  const attrs = { 'data-slot': 'field-value', 'data-type': field.type };
+  if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) {
+    return (
+      <span {...attrs} data-empty="" className="text-muted-foreground">
+        {t('field.empty')}
+      </span>
+    );
+  }
+  const optionLabel = (id: string) => {
+    const o = field.options?.find((x) => x.id === id);
+    return o?.label ? pickText(o.label, lang) || id : id;
+  };
+  switch (field.type) {
+    case 'text':
+    case 'email':
+    case 'phone':
+    case 'url': {
+      const s = String(value);
+      if (field.type === 'email')
+        return (
+          <a {...attrs} href={`mailto:${s}`} className="underline">
+            {s}
+          </a>
+        );
+      if (field.type === 'phone')
+        return (
+          <a {...attrs} href={`tel:${s}`} dir="ltr" className="underline">
+            {s}
+          </a>
+        );
+      if (field.type === 'url' && /^https?:\/\//i.test(s))
+        return (
+          <a {...attrs} href={s} target="_blank" rel="noopener noreferrer" className="underline">
+            {s}
+          </a>
+        );
+      return <span {...attrs}>{s}</span>;
+    }
+    case 'longText':
+      return (
+        <span {...attrs} className="whitespace-pre-wrap">
+          {String(value)}
+        </span>
+      );
+    case 'number':
+      return <span {...attrs}>{formatNumber(Number(value), lang)}</span>;
+    case 'money':
+      return isMoney(value) ? <span {...attrs}>{formatMoney(value, lang)}</span> : null;
+    case 'date':
+      return <span {...attrs}>{formatDate(String(value), lang)}</span>;
+    case 'dateTime':
+      return <span {...attrs}>{formatDateTime(String(value), lang)}</span>;
+    case 'boolean':
+      return <span {...attrs}>{value === true ? t('field.yes') : t('field.no')}</span>;
+    case 'choice':
+      return <span {...attrs}>{optionLabel(String(value))}</span>;
+    case 'multiChoice':
+      return (
+        <span {...attrs} className="inline-flex flex-wrap gap-1">
+          {(Array.isArray(value) ? value : []).map((id) => (
+            <span key={id} className="rounded-md border px-1.5 text-xs">
+              {optionLabel(id)}
+            </span>
+          ))}
+        </span>
+      );
+    case 'reference':
+      return (
+        <span {...attrs}>
+          {field.targetTypeId ? (
+            <ReferenceValue typeId={field.targetTypeId} id={String(value)} />
+          ) : (
+            String(value)
+          )}
+        </span>
+      );
+    case 'user':
+      return (
+        <span {...attrs} dir="ltr">
+          {String(value)}
+        </span>
+      );
+  }
+}

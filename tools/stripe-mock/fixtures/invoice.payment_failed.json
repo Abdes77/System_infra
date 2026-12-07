@@ -1,0 +1,85 @@
+{
+  "id": "evt_1QmockInvoicePaymentFailed",
+  "object": "event",
+  "api_version": "2026-11-18.endive",
+  "created": 1767657600,
+  "data": {
+    "object": {
+      "id": "in_mockRenewal",
+      "object": "invoice",
+      "account_country": "DE",
+      "amount_due": 4500,
+      "amount_paid": 0,
+      "amount_remaining": 4500,
+      "attempt_count": 1,
+      "attempted": true,
+      "billing_reason": "subscription_cycle",
+      "collection_method": "charge_automatically",
+      "created": 1767657590,
+      "currency": "eur",
+      "customer": "cus_mockCustomer",
+      "customer_email": "owner@example.test",
+      "hosted_invoice_url": null,
+      "lines": {
+        "object": "list",
+        "data": [
+          {
+            "id": "il_mockLine",
+            "object": "line_item",
+            "amount": 4500,
+            "currency": "eur",
+            "description": "3 × Standard (at €15.00 / month)",
+            "parent": {
+              "type": "subscription_item_details",
+              "subscription_item_details": {
+                "subscription": "sub_mockSubscription",
+                "subscription_item": "si_mockItem",
+                "proration": false
+              }
+            },
+            "period": {
+              "end": 1767657590,
+              "start": 1764979190
+            },
+            "pricing": {
+              "type": "price_details",
+              "price_details": {
+                "price": "price_mock_standard",
+                "product": "prod_mock_standard"
+              }
+            },
+            "quantity": 3
+          }
+        ],
+        "has_more": false,
+        "url": "/v1/invoices/in_mockInvoice/lines"
+      },
+      "livemode": false,
+      "metadata": {},
+      "next_payment_attempt": 1767916800,
+      "number": "MOCK-0002",
+      "parent": {
+        "type": "subscription_details",
+        "quote_details": null,
+        "subscription_details": {
+          "metadata": {
+            "signupId": "0190f300-0000-7000-8000-00000000a001"
+          },
+          "subscription": "sub_mockSubscription"
+        }
+      },
+      "period_end": 1764979190,
+      "period_start": 1764979190,
+      "status": "open",
+      "subtotal": 4500,
+      "total": 4500
+    }
+  },
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "invoice.payment_failed"
+}

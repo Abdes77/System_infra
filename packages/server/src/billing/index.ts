@@ -1,0 +1,66 @@
+// Billing (docs/ARCHITECTURE.md section 12): Stripe through the plugin of the sign-in library,
+// subscriptions owned by the organization with quantity = seats, verified webhooks processed
+// once each, and the seat limit taken from the subscription.
+import type { TenantRuntime } from '@erp/db';
+import { subscriptionSeats } from './store.ts';
+import type { BillingDeps } from './types.ts';
+
+export {
+  BillingError,
+  type BillingRefusal,
+  type CheckoutInput,
+  checkoutParams,
+  createCheckout,
+  createPortalLink,
+  priceOf,
+} from './checkout.ts';
+export { HANDLED_EVENTS, onBillingEvent, subscriptionFields } from './events.ts';
+export {
+  billingChanges,
+  DAY_MS,
+  DEFAULT_GRACE_DAYS,
+  daysLeft,
+  lockAtOf,
+  noteBillingChange,
+} from './grace.ts';
+export { onPaid } from './hooks.ts';
+export { billingPlugin, PLAN_KEY } from './plugin.ts';
+export { customerOfTenant, subscriptionSeats } from './store.ts';
+export {
+  createStripeClient,
+  STRIPE_MOCK_URL,
+  STRIPE_MOCK_WEBHOOK_SECRET,
+  stripeClient,
+  stripeWebhookSecret,
+  usesStripeMock,
+} from './stripe.ts';
+export type { BillingDeps } from './types.ts';
+export {
+  receiveWebhook,
+  STRIPE_WEBHOOK_PATH,
+  verifiedEvent,
+  WebhookError,
+} from './webhook.ts';
+
+/**
+ * The limits with `seats` from the subscription: its quantity, capped by the plan's (and
+ * overrides') `seats` when those set one. Without a current subscription the limits stay as
+ * they are (a workspace made by staff or seeds).
+ */
+export function limitsWithSeats(
+  limits: Readonly<Record<string, number>>,
+  quantity: number | null,
+): Record<string, number> {
+  if (quantity === null) return { ...limits };
+  const cap = limits.seats;
+  return { ...limits, seats: typeof cap === 'number' ? Math.min(cap, quantity) : quantity };
+}
+
+/** The tenant's limits as the request context holds them (`limits.seats` from the subscription). */
+export async function tenantLimits(
+  tenantId: string,
+  runtime: Pick<TenantRuntime, 'limits'>,
+  deps: Pick<BillingDeps, 'db'> = {},
+): Promise<Record<string, number>> {
+  return limitsWithSeats(runtime.limits, await subscriptionSeats(tenantId, deps.db));
+}

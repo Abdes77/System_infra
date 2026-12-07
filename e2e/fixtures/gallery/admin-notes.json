@@ -1,0 +1,11 @@
+{
+  "title": { "en": "Admin notes" },
+  "params": [],
+  "vars": [],
+  "root": {
+    "id": "01a24a98-fa34-7006-a725-b995f7d2ec4a",
+    "type": "text",
+    "v": 1,
+    "settings": { "text": { "en": "Gallery admin notes" } }
+  }
+}

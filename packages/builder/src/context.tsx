@@ -1,0 +1,35 @@
+// What every section of the builder reads: the draft store, the block registry, the tenant's
+// features and the page being edited.
+import type { BlockRegistry } from '@erp/blocks';
+import { TENANT_KEY_PREFIX } from '@erp/config';
+import { createContext, useContext } from 'react';
+import type { DraftSource } from './source.ts';
+import type { DraftStore } from './store.ts';
+
+export interface BuilderContextValue {
+  store: DraftStore;
+  /** Where the document lives; the version history reads it too. */
+  source: DraftSource;
+  registry: BlockRegistry;
+  /** The feature keys that are on for the tenant: the blocks to offer. */
+  features: readonly string[];
+  /** The page open in the page editor and the preview. */
+  pageId: string | null;
+  setPageId(id: string | null): void;
+  /** The start of the key of an object the editor adds (`DraftSource.keyPrefix`). */
+  keyPrefix?: string | undefined;
+}
+
+const Context = createContext<BuilderContextValue | null>(null);
+export const BuilderProvider = Context.Provider;
+
+/** The start of the key of a new object: the tenant's `x_` unless the source says otherwise. */
+export function useKeyPrefix(): string {
+  return useContext(Context)?.keyPrefix ?? TENANT_KEY_PREFIX;
+}
+
+export function useBuilder(): BuilderContextValue {
+  const value = useContext(Context);
+  if (!value) throw new Error('useBuilder must be used inside Builder');
+  return value;
+}

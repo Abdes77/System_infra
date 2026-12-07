@@ -1,0 +1,47 @@
+// Error answers of the client API in the shape of the oRPC protocol, so a client decodes the ones
+// the middleware writes like the ones a handler raises.
+import { ERRORS, type ErrorCode } from '@erp/api-contract';
+import type { Context } from 'hono';
+import type { AppEnv } from './context.ts';
+
+/** The answer for one of the error codes of the contract (`errors.ts` of api-contract). */
+export function errorResponse(code: ErrorCode, data?: unknown, requestId?: string): Response {
+  const { status, message } = ERRORS[code];
+  const body = { json: { defined: true, code, status, message, data }, meta: [] };
+  const headers = new Headers({ 'content-type': 'application/json' });
+  if (requestId) headers.set('x-request-id', requestId);
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+/** `errorResponse` for the request of a Hono context. */
+export function fail(c: Context<AppEnv>, code: ErrorCode, data?: unknown): Response {
+  return errorResponse(code, data, c.get('requestId'));
+}
+
+export function internalError(requestId: string): Response {
+  const body = {
+    json: { defined: false, code: 'INTERNAL_SERVER_ERROR', status: 500, message: 'Internal error' },
+    meta: [],
+  };
+  return new Response(JSON.stringify(body), {
+    status: 500,
+    headers: { 'content-type': 'application/json', 'x-request-id': requestId },
+  });
+}
+
+/** `413`: the body of the request is larger than the API reads. */
+export function tooLarge(requestId: string): Response {
+  const body = {
+    json: {
+      defined: false,
+      code: 'PAYLOAD_TOO_LARGE',
+      status: 413,
+      message: 'Request too large',
+    },
+    meta: [],
+  };
+  return new Response(JSON.stringify(body), {
+    status: 413,
+    headers: { 'content-type': 'application/json', 'x-request-id': requestId },
+  });
+}

@@ -1,0 +1,762 @@
+{
+  "about": [
+    "Frozen. The shared filter, sort and total cases of docs/contracts/records.md §6 (R8, R36). Data only: the store tests of S103 run every case on the sample `json` type and on the sample `table` type, with `systemPolicy()`.",
+    "Rows are written with `insertRawRecord` in the order below, with ids that ascend in that order, so `r01` has the smallest id. `createdAt` is given; a row with `deleted` is written with a `deletedAt`. Values are keyed by sample short key.",
+    "A field name `$<key>` (in a filter, sort, group or measure) stands for the id of the sample field with that short key; any other name is passed on as it is.",
+    "The store is created with `actor.userId` = `userId` and a clock that returns `now`; `query.scope` is passed as the `scope` of the query.",
+    "A `list` entry is `{ name, clause, query: { filter?, sort?, scope? }, expected }` and `expected` is the keys of the rows in order, read to the end. A `totals` entry is `{ name, clause, query: { filter?, groupBy?, measures, scope? }, expected }` and `expected` is the whole result. The test adds `typeId`. `{ \"error\": <code> }` means a ValidationError whose first issue has that code."
+  ],
+  "userId": "018f3c00-0000-7000-8000-000000000001",
+  "now": "2026-02-01T00:00:00.000Z",
+  "rows": [
+    {
+      "key": "r01",
+      "createdAt": "2026-01-01T00:00:07.000Z",
+      "values": {
+        "text": "apple",
+        "number": 10,
+        "money": { "amount": 1000, "currency": "EUR" },
+        "date": "2026-01-05",
+        "date_time": "2026-01-05T09:00:00.000Z",
+        "boolean": true,
+        "choice": "todo",
+        "multi_choice": ["red"],
+        "user": "018f3c00-0000-7000-8000-000000000001"
+      }
+    },
+    {
+      "key": "r02",
+      "createdAt": "2026-01-01T00:00:06.000Z",
+      "values": {
+        "text": "Banana",
+        "number": 20,
+        "money": { "amount": 2500, "currency": "EUR" },
+        "date": "2026-01-20",
+        "date_time": "2026-01-11T23:30:00.000Z",
+        "boolean": false,
+        "choice": "doing",
+        "multi_choice": ["red", "green"],
+        "user": "018f3c00-0000-7000-8000-000000000002"
+      }
+    },
+    {
+      "key": "r03",
+      "createdAt": "2026-01-01T00:00:05.000Z",
+      "values": {
+        "text": "cherry",
+        "number": 20,
+        "money": { "amount": 700, "currency": "USD" },
+        "date": "2026-02-03",
+        "date_time": "2026-01-12T00:00:00.000Z",
+        "boolean": true,
+        "choice": "done",
+        "user": "018f3c00-0000-7000-8000-000000000001"
+      }
+    },
+    {
+      "key": "r04",
+      "createdAt": "2026-01-01T00:00:04.000Z",
+      "values": {
+        "text": "apple",
+        "money": { "amount": 300, "currency": "USD" },
+        "date": "2026-02-03",
+        "choice": "todo",
+        "multi_choice": ["blue"],
+        "user": "018f3c00-0000-7000-8000-000000000002"
+      }
+    },
+    {
+      "key": "r05",
+      "createdAt": "2026-01-01T00:00:03.000Z",
+      "values": { "number": 5, "date_time": "2026-04-01T12:00:00.000Z", "boolean": false }
+    },
+    {
+      "key": "r06",
+      "createdAt": "2026-01-01T00:00:02.000Z",
+      "values": {
+        "text": "Äpfel",
+        "number": -3.5,
+        "money": { "amount": 1000, "currency": "EUR" },
+        "date": "2025-12-31",
+        "date_time": "2025-12-31T23:59:59.999Z",
+        "boolean": true,
+        "choice": "doing",
+        "multi_choice": ["green", "blue"],
+        "user": "018f3c00-0000-7000-8000-000000000001"
+      }
+    },
+    {
+      "key": "r07",
+      "createdAt": "2026-01-01T00:00:01.000Z",
+      "values": {
+        "text": "banana",
+        "number": 20,
+        "money": { "amount": 0, "currency": "EUR" },
+        "date": "2026-03-31",
+        "date_time": "2026-03-31T22:00:00.000Z",
+        "choice": "done",
+        "user": "018f3c00-0000-7000-8000-000000000001"
+      }
+    },
+    {
+      "key": "r08",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "deleted": true,
+      "values": {
+        "text": "apple",
+        "number": 100,
+        "money": { "amount": 99999, "currency": "EUR" },
+        "date": "2026-01-05",
+        "date_time": "2026-01-05T09:00:00.000Z",
+        "boolean": true,
+        "choice": "todo",
+        "multi_choice": ["blue"],
+        "user": "018f3c00-0000-7000-8000-000000000001"
+      }
+    }
+  ],
+  "list": [
+    {
+      "name": "no filter, no sort: by id, without the deleted row",
+      "clause": "§6.3 §6.10 R8 R35",
+      "query": {},
+      "expected": ["r01", "r02", "r03", "r04", "r05", "r06", "r07"]
+    },
+    {
+      "name": "number ascending: missing values last, ties by id",
+      "clause": "§6.3 R8 R36",
+      "query": { "sort": [{ "field": "$number", "dir": "asc" }] },
+      "expected": ["r06", "r05", "r01", "r02", "r03", "r07", "r04"]
+    },
+    {
+      "name": "number descending: missing values still last, ties by id ascending",
+      "clause": "§6.3 R8 R36",
+      "query": { "sort": [{ "field": "$number", "dir": "desc" }] },
+      "expected": ["r02", "r03", "r07", "r01", "r05", "r06", "r04"]
+    },
+    {
+      "name": "text ascending in the und-x-icu order",
+      "clause": "§6.3 R8 R36",
+      "query": { "sort": [{ "field": "$text", "dir": "asc" }] },
+      "expected": ["r06", "r01", "r04", "r07", "r02", "r03", "r05"]
+    },
+    {
+      "name": "text descending",
+      "clause": "§6.3 R8 R36",
+      "query": { "sort": [{ "field": "$text", "dir": "desc" }] },
+      "expected": ["r03", "r02", "r07", "r01", "r04", "r06", "r05"]
+    },
+    {
+      "name": "two sort keys",
+      "clause": "§6.3 R8 R36",
+      "query": {
+        "sort": [{ "field": "$date", "dir": "asc" }, { "field": "$number", "dir": "desc" }]
+      },
+      "expected": ["r06", "r01", "r02", "r03", "r04", "r07", "r05"]
+    },
+    {
+      "name": "money ascending: currency, then amount",
+      "clause": "§6.3 R8 R36 R43",
+      "query": { "sort": [{ "field": "$money", "dir": "asc" }] },
+      "expected": ["r07", "r01", "r06", "r02", "r04", "r03", "r05"]
+    },
+    {
+      "name": "money descending",
+      "clause": "§6.3 R8 R36 R43",
+      "query": { "sort": [{ "field": "$money", "dir": "desc" }] },
+      "expected": ["r03", "r04", "r02", "r01", "r06", "r07", "r05"]
+    },
+    {
+      "name": "single choice in the order of its options",
+      "clause": "§6.3 R8 R36",
+      "query": { "sort": [{ "field": "$choice", "dir": "asc" }] },
+      "expected": ["r01", "r04", "r02", "r06", "r03", "r07", "r05"]
+    },
+    {
+      "name": "single choice descending",
+      "clause": "§6.3 R8 R36",
+      "query": { "sort": [{ "field": "$choice", "dir": "desc" }] },
+      "expected": ["r03", "r07", "r02", "r06", "r01", "r04", "r05"]
+    },
+    {
+      "name": "yes/no: no before yes",
+      "clause": "§6.3 R8 R36",
+      "query": { "sort": [{ "field": "$boolean", "dir": "asc" }] },
+      "expected": ["r02", "r05", "r01", "r03", "r06", "r04", "r07"]
+    },
+    {
+      "name": "date-time descending",
+      "clause": "§6.3 R8 R36 R43",
+      "query": { "sort": [{ "field": "$date_time", "dir": "desc" }] },
+      "expected": ["r05", "r07", "r03", "r02", "r01", "r06", "r04"]
+    },
+    {
+      "name": "id descending",
+      "clause": "§6.3 R8 R35",
+      "query": { "sort": [{ "field": "id", "dir": "desc" }] },
+      "expected": ["r07", "r06", "r05", "r04", "r03", "r02", "r01"]
+    },
+    {
+      "name": "a system column: created ascending",
+      "clause": "§6.3 R8 R35 R36",
+      "query": { "sort": [{ "field": "createdAt", "dir": "asc" }] },
+      "expected": ["r07", "r06", "r05", "r04", "r03", "r02", "r01"]
+    },
+    {
+      "name": "filter: single choice eq",
+      "clause": "§6.2 R8 R36 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "field": "$choice" }, "right": { "value": "doing" } }
+        }
+      },
+      "expected": ["r02", "r06"]
+    },
+    {
+      "name": "filter and sort",
+      "clause": "§6.2 §6.3 R8 R36 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": {
+            "op": "and",
+            "args": [
+              { "op": "gte", "left": { "field": "$number" }, "right": { "value": 10 } },
+              { "op": "eq", "left": { "field": "$boolean" }, "right": { "value": true } }
+            ]
+          }
+        },
+        "sort": [{ "field": "$number", "dir": "desc" }]
+      },
+      "expected": ["r03", "r01"]
+    },
+    {
+      "name": "filter: ne keeps rows without a value",
+      "clause": "§6.2 §4.5 R8 R36 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": { "op": "ne", "left": { "field": "$choice" }, "right": { "value": "todo" } }
+        }
+      },
+      "expected": ["r02", "r03", "r05", "r06", "r07"]
+    },
+    {
+      "name": "filter: contains",
+      "clause": "§6.2 R8 R36 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": { "op": "contains", "left": { "field": "$text" }, "right": { "value": "APP" } }
+        }
+      },
+      "expected": ["r01", "r04"]
+    },
+    {
+      "name": "filter: hasAny",
+      "clause": "§6.2 R8 R36 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": {
+            "op": "hasAny",
+            "left": { "field": "$multi_choice" },
+            "right": [{ "value": "blue" }]
+          }
+        }
+      },
+      "expected": ["r04", "r06"]
+    },
+    {
+      "name": "filter: money in one currency",
+      "clause": "§6.2 R8 R36 R37 R43",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": {
+            "op": "gt",
+            "left": { "field": "$money" },
+            "right": { "value": { "amount": 900, "currency": "EUR" } }
+          }
+        }
+      },
+      "expected": ["r01", "r02", "r06"]
+    },
+    {
+      "name": "filter: a date range, sorted by text",
+      "clause": "§6.2 §6.3 R8 R36 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": {
+            "op": "and",
+            "args": [
+              { "op": "gte", "left": { "field": "$date" }, "right": { "value": "2026-02-01" } },
+              { "op": "lt", "left": { "field": "$date" }, "right": { "value": "2026-03-01" } }
+            ]
+          }
+        },
+        "sort": [{ "field": "$text", "dir": "asc" }]
+      },
+      "expected": ["r04", "r03"]
+    },
+    {
+      "name": "filter: empty",
+      "clause": "§6.2 R8 R36 R37",
+      "query": { "filter": { "v": 1, "root": { "op": "empty", "arg": { "field": "$number" } } } },
+      "expected": ["r04"]
+    },
+    {
+      "name": "filter: the current user is the actor",
+      "clause": "§6.2 §4.2 R8 R36 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "field": "$user" }, "right": { "var": "user.id" } }
+        }
+      },
+      "expected": ["r01", "r03", "r06", "r07"]
+    },
+    {
+      "name": "filter: now is the clock of the store",
+      "clause": "§6.2 §4.2 R8 R36 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": { "op": "lt", "left": { "field": "$date_time" }, "right": { "var": "now" } }
+        }
+      },
+      "expected": ["r01", "r02", "r03", "r06"]
+    },
+    {
+      "name": "filter: a page variable from the query scope",
+      "clause": "§6.2 §4.2 R8 R36 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "field": "$choice" }, "right": { "var": "page.stage" } }
+        },
+        "scope": { "page": { "stage": "done" } }
+      },
+      "expected": ["r03", "r07"]
+    },
+    {
+      "name": "filter: not",
+      "clause": "§6.2 §4.5 R8 R36 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": {
+            "op": "not",
+            "arg": { "op": "eq", "left": { "field": "$boolean" }, "right": { "value": true } }
+          }
+        }
+      },
+      "expected": ["r02", "r04", "r05", "r07"]
+    },
+    {
+      "name": "filter: nothing matches",
+      "clause": "§6.2 R8 R36 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "field": "$text" }, "right": { "value": "zzz" } }
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "filter on an unknown field",
+      "clause": "§6.2 §4.6 R8 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "field": "nope" }, "right": { "value": "x" } }
+        }
+      },
+      "expected": { "error": "unknown_field" }
+    },
+    {
+      "name": "sort on an unknown field",
+      "clause": "§6.3 R8",
+      "query": { "sort": [{ "field": "nope", "dir": "asc" }] },
+      "expected": { "error": "unknown_field" }
+    },
+    {
+      "name": "sort on a multiple choice",
+      "clause": "§6.3 §2.1 R8",
+      "query": { "sort": [{ "field": "$multi_choice", "dir": "asc" }] },
+      "expected": { "error": "not_sortable" }
+    },
+    {
+      "name": "sort on a long text",
+      "clause": "§6.3 §2.1 R8",
+      "query": { "sort": [{ "field": "$long_text", "dir": "asc" }] },
+      "expected": { "error": "not_sortable" }
+    },
+    {
+      "name": "the same sort field twice",
+      "clause": "§6.3 R8",
+      "query": {
+        "sort": [{ "field": "$number", "dir": "asc" }, { "field": "$number", "dir": "desc" }]
+      },
+      "expected": { "error": "invalid_sort" }
+    }
+  ],
+  "totals": [
+    {
+      "name": "count of all rows, without the deleted one",
+      "clause": "§6.7 §6.10 R8 R35",
+      "query": { "measures": [{ "fn": "count" }] },
+      "expected": { "groups": [{ "key": null, "values": [7] }], "truncated": false }
+    },
+    {
+      "name": "no group, nothing matches: one group of zeros",
+      "clause": "§6.7 R8 R36",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "field": "$text" }, "right": { "value": "zzz" } }
+        },
+        "measures": [
+          { "fn": "count" },
+          { "fn": "sum", "field": "$number" },
+          { "fn": "avg", "field": "$number" },
+          { "fn": "sum", "field": "$money" },
+          { "fn": "avg", "field": "$money" }
+        ]
+      },
+      "expected": {
+        "groups": [{ "key": null, "values": [0, 0, null, [], []] }],
+        "truncated": false
+      }
+    },
+    {
+      "name": "sum of a number skips missing values",
+      "clause": "§6.7 R8 R36",
+      "query": { "measures": [{ "fn": "count" }, { "fn": "sum", "field": "$number" }] },
+      "expected": { "groups": [{ "key": null, "values": [7, 71.5] }], "truncated": false }
+    },
+    {
+      "name": "sum and average of a number under a filter",
+      "clause": "§6.7 R8 R36 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "field": "$number" }, "right": { "value": 10 } }
+        },
+        "measures": [
+          { "fn": "count" },
+          { "fn": "sum", "field": "$number" },
+          { "fn": "avg", "field": "$number" }
+        ]
+      },
+      "expected": { "groups": [{ "key": null, "values": [4, 70, 17.5] }], "truncated": false }
+    },
+    {
+      "name": "money sums and averages are per currency, in minor units",
+      "clause": "§6.7 R8 R36 R43",
+      "query": {
+        "measures": [{ "fn": "sum", "field": "$money" }, { "fn": "avg", "field": "$money" }]
+      },
+      "expected": {
+        "groups": [
+          {
+            "key": null,
+            "values": [
+              [{ "currency": "EUR", "amount": 4500 }, { "currency": "USD", "amount": 1000 }],
+              [{ "currency": "EUR", "amount": 1125 }, { "currency": "USD", "amount": 500 }]
+            ]
+          }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "a money average is rounded to a whole minor unit",
+      "clause": "§6.7 R8 R36 R43",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": {
+            "op": "lte",
+            "left": { "field": "$money" },
+            "right": { "value": { "amount": 1000, "currency": "EUR" } }
+          }
+        },
+        "measures": [
+          { "fn": "count" },
+          { "fn": "sum", "field": "$money" },
+          { "fn": "avg", "field": "$money" }
+        ]
+      },
+      "expected": {
+        "groups": [
+          {
+            "key": null,
+            "values": [
+              3,
+              [{ "currency": "EUR", "amount": 2000 }],
+              [{ "currency": "EUR", "amount": 667 }]
+            ]
+          }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "grouped by single choice, in option order, no value last",
+      "clause": "§6.7 R8 R36",
+      "query": {
+        "groupBy": { "field": "$choice" },
+        "measures": [{ "fn": "count" }, { "fn": "sum", "field": "$number" }]
+      },
+      "expected": {
+        "groups": [
+          { "key": "todo", "values": [2, 10] },
+          { "key": "doing", "values": [2, 16.5] },
+          { "key": "done", "values": [2, 40] },
+          { "key": null, "values": [1, 5] }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "grouped by yes/no",
+      "clause": "§6.7 R8 R36",
+      "query": { "groupBy": { "field": "$boolean" }, "measures": [{ "fn": "count" }] },
+      "expected": {
+        "groups": [
+          { "key": false, "values": [2] },
+          { "key": true, "values": [3] },
+          { "key": null, "values": [2] }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "grouped by text, in the und-x-icu order",
+      "clause": "§6.7 §6.3 R8 R36",
+      "query": { "groupBy": { "field": "$text" }, "measures": [{ "fn": "count" }] },
+      "expected": {
+        "groups": [
+          { "key": "Äpfel", "values": [1] },
+          { "key": "apple", "values": [2] },
+          { "key": "banana", "values": [1] },
+          { "key": "Banana", "values": [1] },
+          { "key": "cherry", "values": [1] },
+          { "key": null, "values": [1] }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "grouped by user",
+      "clause": "§6.7 R8 R36",
+      "query": { "groupBy": { "field": "$user" }, "measures": [{ "fn": "count" }] },
+      "expected": {
+        "groups": [
+          { "key": "018f3c00-0000-7000-8000-000000000001", "values": [4] },
+          { "key": "018f3c00-0000-7000-8000-000000000002", "values": [2] },
+          { "key": null, "values": [1] }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "grouped by number",
+      "clause": "§6.7 R8 R36",
+      "query": { "groupBy": { "field": "$number" }, "measures": [{ "fn": "count" }] },
+      "expected": {
+        "groups": [
+          { "key": -3.5, "values": [1] },
+          { "key": 5, "values": [1] },
+          { "key": 10, "values": [1] },
+          { "key": 20, "values": [3] },
+          { "key": null, "values": [1] }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "grouped by date",
+      "clause": "§6.7 R8 R36 R43",
+      "query": { "groupBy": { "field": "$date" }, "measures": [{ "fn": "count" }] },
+      "expected": {
+        "groups": [
+          { "key": "2025-12-31", "values": [1] },
+          { "key": "2026-01-05", "values": [1] },
+          { "key": "2026-01-20", "values": [1] },
+          { "key": "2026-02-03", "values": [2] },
+          { "key": "2026-03-31", "values": [1] },
+          { "key": null, "values": [1] }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "grouped by month of a date, with money sums",
+      "clause": "§6.7 R8 R36 R43",
+      "query": {
+        "groupBy": { "field": "$date", "period": "month" },
+        "measures": [{ "fn": "count" }, { "fn": "sum", "field": "$money" }]
+      },
+      "expected": {
+        "groups": [
+          { "key": "2025-12-01", "values": [1, [{ "currency": "EUR", "amount": 1000 }]] },
+          { "key": "2026-01-01", "values": [2, [{ "currency": "EUR", "amount": 3500 }]] },
+          { "key": "2026-02-01", "values": [2, [{ "currency": "USD", "amount": 1000 }]] },
+          { "key": "2026-03-01", "values": [1, [{ "currency": "EUR", "amount": 0 }]] },
+          { "key": null, "values": [1, []] }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "grouped by day of a date-time, in UTC",
+      "clause": "§6.7 R8 R36 R43",
+      "query": {
+        "groupBy": { "field": "$date_time", "period": "day" },
+        "measures": [{ "fn": "count" }]
+      },
+      "expected": {
+        "groups": [
+          { "key": "2025-12-31", "values": [1] },
+          { "key": "2026-01-05", "values": [1] },
+          { "key": "2026-01-11", "values": [1] },
+          { "key": "2026-01-12", "values": [1] },
+          { "key": "2026-03-31", "values": [1] },
+          { "key": "2026-04-01", "values": [1] },
+          { "key": null, "values": [1] }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "grouped by week: weeks start on Monday",
+      "clause": "§6.7 R8 R36 R43",
+      "query": {
+        "groupBy": { "field": "$date_time", "period": "week" },
+        "measures": [{ "fn": "count" }]
+      },
+      "expected": {
+        "groups": [
+          { "key": "2025-12-29", "values": [1] },
+          { "key": "2026-01-05", "values": [2] },
+          { "key": "2026-01-12", "values": [1] },
+          { "key": "2026-03-30", "values": [2] },
+          { "key": null, "values": [1] }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "grouped by quarter of a date",
+      "clause": "§6.7 R8 R36 R43",
+      "query": {
+        "groupBy": { "field": "$date", "period": "quarter" },
+        "measures": [{ "fn": "count" }]
+      },
+      "expected": {
+        "groups": [
+          { "key": "2025-10-01", "values": [1] },
+          { "key": "2026-01-01", "values": [5] },
+          { "key": null, "values": [1] }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "grouped by year of a date-time",
+      "clause": "§6.7 R8 R36 R43",
+      "query": {
+        "groupBy": { "field": "$date_time", "period": "year" },
+        "measures": [{ "fn": "count" }]
+      },
+      "expected": {
+        "groups": [
+          { "key": "2025-01-01", "values": [1] },
+          { "key": "2026-01-01", "values": [5] },
+          { "key": null, "values": [1] }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "grouped by month of a system column",
+      "clause": "§6.7 §2.5 R8 R35 R36",
+      "query": {
+        "groupBy": { "field": "createdAt", "period": "month" },
+        "measures": [{ "fn": "count" }]
+      },
+      "expected": { "groups": [{ "key": "2026-01-01", "values": [7] }], "truncated": false }
+    },
+    {
+      "name": "grouped, under a filter",
+      "clause": "§6.7 R8 R36 R37",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "field": "$user" }, "right": { "var": "user.id" } }
+        },
+        "groupBy": { "field": "$choice" },
+        "measures": [{ "fn": "count" }, { "fn": "avg", "field": "$number" }]
+      },
+      "expected": {
+        "groups": [
+          { "key": "todo", "values": [1, 10] },
+          { "key": "doing", "values": [1, -3.5] },
+          { "key": "done", "values": [2, 20] }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "grouped, nothing matches: no group",
+      "clause": "§6.7 R8 R36",
+      "query": {
+        "filter": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "field": "$text" }, "right": { "value": "zzz" } }
+        },
+        "groupBy": { "field": "$choice" },
+        "measures": [{ "fn": "count" }]
+      },
+      "expected": { "groups": [], "truncated": false }
+    },
+    {
+      "name": "sum of a text field",
+      "clause": "§6.7 §2.1 R8",
+      "query": { "measures": [{ "fn": "sum", "field": "$text" }] },
+      "expected": { "error": "not_totalable" }
+    },
+    {
+      "name": "grouped by a multiple choice",
+      "clause": "§6.7 §2.1 R8",
+      "query": { "groupBy": { "field": "$multi_choice" }, "measures": [{ "fn": "count" }] },
+      "expected": { "error": "not_groupable" }
+    },
+    {
+      "name": "grouped by a date-time without a period",
+      "clause": "§6.7 §2.1 R8",
+      "query": { "groupBy": { "field": "$date_time" }, "measures": [{ "fn": "count" }] },
+      "expected": { "error": "not_groupable" }
+    },
+    {
+      "name": "a period on a number",
+      "clause": "§6.7 §2.1 R8",
+      "query": {
+        "groupBy": { "field": "$number", "period": "month" },
+        "measures": [{ "fn": "count" }]
+      },
+      "expected": { "error": "not_groupable" }
+    },
+    {
+      "name": "a measure on an unknown field",
+      "clause": "§6.7 R8",
+      "query": { "measures": [{ "fn": "sum", "field": "nope" }] },
+      "expected": { "error": "unknown_field" }
+    }
+  ]
+}

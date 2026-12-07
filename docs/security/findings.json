@@ -1,0 +1,178 @@
+[
+  {
+    "id": "F-01",
+    "title": "The client database role reads and writes schema auth directly",
+    "severity": "high",
+    "boundary": "Client database role to platform and sign-in data",
+    "where": "packages/db/test/contract/client-role.allow.json, docs/contracts/tenancy.md, packages/db/migrations/platform/, packages/server/src/auth/adapter.ts",
+    "fix": "SPEC R30 puts users and sessions behind a short list of narrow functions, but tenancy.md §1.3 grants erp_client SELECT, INSERT, UPDATE (and DELETE on session, verification, member) on the tables of auth, so a bug or injected SQL in the client app can read every email address and forge a session or membership for any tenant. Owner decision first; then: a new additive migration adds SECURITY DEFINER functions in platform_api for exactly the reads and writes the auth adapter (packages/server/src/auth/adapter.ts) performs (by session token, by user id, by email, by organization id), each limited to the rows that call needs; the adapter calls them instead of table SQL; the migration revokes every table grant on auth from erp_client; client-role.allow.json and tenancy.md §1.3 list the functions instead of the tables.",
+    "test": "packages/db/test/contract/client-role.test.ts lists no table of auth for erp_client, and a select on auth.user, auth.session and auth.member as erp_client fails with SQLSTATE 42501 while sign-in, sign-out, invitations and the K1 suite still pass.",
+    "step": "accepted",
+    "reason": "needs owner-approved contract change"
+  },
+  {
+    "id": "F-02",
+    "title": "erp_client may call platform_api.branding_set for any tenant",
+    "severity": "low",
+    "boundary": "Client database role to platform and sign-in data",
+    "where": "packages/db/test/contract/client-role.allow.json, docs/contracts/tenancy.md, packages/db/migrations/platform/",
+    "fix": "No client code calls branding_set (only tools/seed, as the owner), yet tenancy.md §1.4 grants EXECUTE on it to erp_client, and the function trusts the tenant id it is given. After owner approval: a new migration runs `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`; remove the entry from client-role.allow.json and name the exception in tenancy.md §1.4.",
+    "test": "As erp_client, `select platform_api.branding_set(...)` fails with SQLSTATE 42501; as erp_admin it still works; the seed still sets the acme logo.",
+    "step": "accepted",
+    "reason": "needs owner-approved contract change"
+  },
+  {
+    "id": "F-03",
+    "title": "No shared rate limit on sending and trying sign-in codes",
+    "severity": "high",
+    "boundary": "Sign-in codes",
+    "where": "packages/server/src/auth/instance.ts, packages/server-admin/src/auth/instance.ts, packages/server/src/auth/rate-limit.ts",
+    "fix": "Each code allows 3 tries, but a new code can be requested without limit, which allows guessing by repetition and mail-bombing an address; the library's own limiter is off outside NODE_ENV=production and keeps counts in process memory, which is per function instance on the host. The installed better-auth (1.7) accepts only a custom storage of the shape `{ consume(key, rule: { window, max }): Promise<{ allowed: boolean; retryAfter: number | null }> }` (it no longer takes `get`/`set`), and its key is `<client address>|<path>`. Add packages/server/src/auth/rate-limit.ts exporting (1) `countRequest(db: SqlRunner, schema: 'auth' | 'staff', key: string, rule: { window: number; max: number })`, which counts in one statement on the table `<schema>.verification` (schema a fixed literal picked by the argument, never request text): `insert into <schema>.verification (id, identifier, value, expires_at) values ($1::uuid, $2, '1', now() + make_interval(secs => $3)) on conflict (id) do update set value = case when <schema>.verification.expires_at <= now() then '1' else (<schema>.verification.value::int + 1)::text end, expires_at = case when <schema>.verification.expires_at <= now() then excluded.expires_at else <schema>.verification.expires_at end, updated_at = now() returning value::int as count, expires_at` with identifier `rate-limit:<key>`, id `keyUuid(identifier)` from ./adapter.ts and $3 the rule's window, and returns `{ allowed: count <= rule.max, retryAfter: allowed ? null : whole seconds until expires_at }`; and (2) `rateLimitStorage(schema, db)` returning `{ consume }`, where consume answers `{ allowed: true, retryAfter: null }` without a query when the address part of the key (the text before the first `|`) is `127.0.0.1` or `no-trusted-ip` (a request without `x-forwarded-for`, which only local runs and the test suites send; the host always sets it), else calls countRequest. erp_client already holds every verb on auth.verification and erp_admin on staff.verification, so no grant changes. In both betterAuth options set `rateLimit: { enabled: true, window: 60, max: 100, customRules: { '/email-otp/send-verification-otp': { window: 600, max: 5 }, '/sign-in/email-otp': { window: 600, max: 10 } }, customStorage: rateLimitStorage(<schema>, <db>) }` (client: 'auth' and `authDb()`; staff: 'staff' and `authDb('admin')`) and `advanced.ipAddress: { ipAddressHeaders: ['x-forwarded-for'] }`. In both `hooks.before`, when ctx.path is `/email-otp/send-verification-otp` and the request (`ctx.request?.headers ?? ctx.headers`) carries `x-forwarded-for`, call `countRequest(<db>, <schema>, 'otp-email:' + the trimmed lower-case ctx.body.email, { window: 3600, max: 5 })` and, when not allowed, throw `new APIError('TOO_MANY_REQUESTS')` before the plugin creates or sends a code. Answers above a limit are 429.",
+    "test": "With an x-forwarded-for address unique to the test run (for example 198.18.<random>.<random>, so counts left in the database by an earlier run do not interfere) and unique addresses: the 6th send-verification-otp within 10 minutes answers 429 and the fake inbox holds 5 codes; the count is shared by two separate createAuth() instances; the 11th sign-in/email-otp attempt answers 429; a 6th code for one address requested from 6 different forwarded addresses within an hour answers 429 and sends no 6th email; requests without x-forwarded-for are not counted; the same holds for the staff instance; every other test that signs in stays green unchanged.",
+    "step": "S089",
+    "closedBy": "packages/server/test/security/F-03-rate-limit.test.ts"
+  },
+  {
+    "id": "F-04",
+    "title": "Acceptance of an invitation by a signed-in user who is not its recipient is unproven",
+    "severity": "medium",
+    "boundary": "Hand-off and invitation tokens",
+    "where": "packages/server/src/auth/instance.ts",
+    "fix": "The invitation id travels in the email link and is a UUID v7 (time-ordered); only the library's own recipient check binds it to the address, and no test proves it. Add the test below. If it fails, extend `refuseForeignInvitation` in packages/server/src/auth/instance.ts: read the invitation's email (select email from auth.invitation where id = $1) and throw `new APIError('FORBIDDEN')` when its lower-case value differs from the lower-case email of the session user, before the library handler runs.",
+    "test": "Invite x@ to tenant A; sign in as y@ on A's host; POST /api/auth/organization/accept-invitation with that id answers 403, no member row and no audit row is written, and x@ can still accept it afterwards.",
+    "step": "S089",
+    "closedBy": "packages/server/test/security/F-04-foreign-invitation.test.ts"
+  },
+  {
+    "id": "F-05",
+    "title": "A support session can open the Stripe billing portal of the tenant",
+    "severity": "medium",
+    "boundary": "Support sessions",
+    "where": "packages/server/src/procedures/billing.ts",
+    "fix": "SPEC R22 requires every change made in a support session to be audited with both identities, but changes made in the Stripe billing portal (payment method, seats, cancellation) never reach the audit. In the `billing.portal` handler of packages/server/src/procedures/billing.ts, throw `errors.FORBIDDEN()` before any Stripe call when the request's session is a support session (its `supportStaffId`, which middleware/session.ts puts into `actor.staffId`, is set).",
+    "test": "A support session of the tenant's billing user calling billing.portal answers 403 and the Stripe stand-in receives no portal-session request; the same user signed in by themselves gets the portal URL.",
+    "step": "S089",
+    "closedBy": "packages/server/test/security/F-05-support-billing-portal.test.ts"
+  },
+  {
+    "id": "F-06",
+    "title": "Sign-in by GET hand-off link allows login CSRF into the attacker's own workspace",
+    "severity": "low",
+    "boundary": "Hand-off and invitation tokens",
+    "where": "packages/server/src/routes/handoff.ts",
+    "fix": "None in this build: an attacker can send their own fresh hand-off link so that the victim is signed in as the attacker on the attacker's workspace. Redemption by GET is fixed by tenancy.md §6.3 and its frozen test; the token lives 60 seconds, works once and the workspace shows its name and the signed-in user.",
+    "test": "None.",
+    "step": "accepted",
+    "reason": "low: a victim lands only in the attacker's own workspace, signed in as the attacker, from a link that works once for 60 seconds; GET redemption is required by tenancy.md §6.3."
+  },
+  {
+    "id": "F-07",
+    "title": "No content security policy, frame or transport headers on the apps and APIs",
+    "severity": "medium",
+    "boundary": "Headers",
+    "where": "apps/client/vercel.json, apps/admin/vercel.json, packages/server/src/app.ts, packages/server-admin/src/app.ts",
+    "fix": "Both apps can be framed (clickjacking, also of the admin app) and run without a content security policy. In apps/client/vercel.json and apps/admin/vercel.json add a `headers` entry with source `/(.*)` carrying: `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=31536000; includeSubDomains` and `Permissions-Policy: camera=(), microphone=(), geolocation=()`. In packages/server/src/app.ts and packages/server-admin/src/app.ts the first `/api/*` middleware sets, after `next()`, `x-content-type-options: nosniff`, `x-frame-options: DENY` and `referrer-policy: no-referrer` on every answer where they are not set yet.",
+    "test": "Both vercel.json files carry the six headers for `/(.*)` with exactly the values above; GET /api/health of the client app and of the admin app answers with nosniff, DENY and no-referrer; the e2e smoke and pwa suites still pass.",
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-07-headers.test.ts"
+  },
+  {
+    "id": "F-08",
+    "title": "No origin check on state-changing API calls",
+    "severity": "medium",
+    "boundary": "Headers",
+    "where": "packages/server/src/app.ts, packages/server-admin/src/app.ts",
+    "fix": "Session cookies are SameSite=Lax, and every tenant host, app.<domain> and admin.<domain> are the same site, so Lax does not stop a request started from a sibling host. In packages/server/src/app.ts and packages/server-admin/src/app.ts add a middleware on `/api/*` right after the request id: for a method other than GET, HEAD and OPTIONS, when the `origin` header is present and its hostname differs from the request's hostname (`hostnameOf`; ports ignored, so the local dev proxy keeps working), answer `errorResponse('FORBIDDEN', undefined, requestId)` (403) without running anything else. A request without `origin` (server-to-server: Stripe, cron, tests) passes.",
+    "test": "A signed-in POST to /api/rpc/records/create on A's host with `origin: https://b.<APP_DOMAIN>` answers 403 and writes no record, audit or outbox row; the same call with A's own origin and with no origin succeeds; the admin app refuses a POST whose origin is a tenant host.",
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-08-origin.test.ts"
+  },
+  {
+    "id": "F-09",
+    "title": "No request body size limit on the APIs",
+    "severity": "medium",
+    "boundary": "Request size and query cost",
+    "where": "packages/server/src/app.ts, packages/server-admin/src/app.ts, packages/server/src/middleware/errors.ts",
+    "fix": "Bodies are read and parsed whatever their size (the host caps only at 4.5 MB). In packages/server/src/middleware/errors.ts add `tooLarge(requestId)`: status 413, body in the shape of `internalError` with code `PAYLOAD_TOO_LARGE` and message `Request too large`. In packages/server/src/app.ts and packages/server-admin/src/app.ts add, right after the request id middleware, `app.use('/api/*', bodyLimit({ maxSize: 2 * 1024 * 1024, onError: (c) => tooLarge(c.get('requestId')) }))` from `hono/body-limit`.",
+    "test": "A POST of 2 MB plus one byte to /api/rpc/records/create (and to /api/auth/sign-in/email-otp) answers 413 and no handler runs; a 100 kB body still reaches the handler; the same on the admin app.",
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-09-body-limit.test.ts"
+  },
+  {
+    "id": "F-10",
+    "title": "No statement timeout on tenant transactions",
+    "severity": "medium",
+    "boundary": "Request size and query cost",
+    "where": "packages/db/src/tenant-db.ts, .env.example",
+    "fix": "A costly filter or total on a tenant with millions of records can hold a pooled connection for the whole function time. In `inTenantTransaction` of packages/db/src/tenant-db.ts, after the `app.tenant_id` set_config and only when the role is not `migrator`, run `select set_config('statement_timeout', $1, true)` with `${ms}ms`, where ms is `TENANT_STATEMENT_TIMEOUT_MS` read at call time (a positive integer, else 10000). The setting is transaction-local like the tenant. Add `TENANT_STATEMENT_TIMEOUT_MS` with a one-line comment to .env.example.",
+    "test": "With TENANT_STATEMENT_TIMEOUT_MS=200: a read running `select pg_sleep(1)` rejects with SQLSTATE 57014; a commitChange whose apply sleeps 1 s rejects with 57014 and leaves no row, audit or outbox entry; the migrator role is not limited; poolProbe afterwards shows the server default statement_timeout on the pooled connection.",
+    "step": "S090",
+    "closedBy": "packages/db/test/security/F-10-statement-timeout.test.ts"
+  },
+  {
+    "id": "F-11",
+    "title": "Invitations can be sent without a daily limit",
+    "severity": "medium",
+    "boundary": "Emails with links",
+    "where": "packages/server/src/procedures/members.ts",
+    "fix": "A member with manageMembers can invite, revoke and invite again without limit, so our sending domain can be used to flood any address. In the `members.invite` handler of packages/server/src/procedures/members.ts, before `inviteMember`, count `select count(*) from auth.invitation where organization_id = $1::uuid and created_at > now() - interval '24 hours'` for the tenant; at 50 or more (constant `INVITATIONS_PER_DAY = 50`) throw the contract's VALIDATION error with the issue `{ path: 'email', code: 'rate_limited' }` and send nothing.",
+    "test": "On a tenant without a seat limit, 50 invitations within a day succeed and the 51st answers 422 with issue code rate_limited and no 51st email in the fake inbox, also when earlier ones were revoked; another tenant can still invite.",
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-11-invitation-limit.test.ts"
+  },
+  {
+    "id": "F-12",
+    "title": "Error reports and logs carry addresses, tokens and keys unfiltered",
+    "severity": "medium",
+    "boundary": "Secrets in logs and error reports",
+    "where": "packages/server/src/middleware/report.ts, packages/server/src/adapters/scrub.ts, packages/server/src/adapters/index.ts, packages/server-admin/src/app.ts, packages/server/src/auth/instance.ts, packages/server/src/provision.ts, packages/server/src/usage.ts, packages/server/src/routes/cron.ts",
+    "fix": "`envelopeOf` sends the error message and stack to Sentry as they are, and PostgreSQL and library errors can name email addresses, tokens and connection URLs. Add packages/server/src/adapters/scrub.ts exporting `scrubSecrets(text: string): string`, re-exported from packages/server/src/adapters/index.ts, which replaces email addresses with `[email]`, 64-character hex strings with `[token]`, the user and password of a URL (`scheme://user:password@`) with `scheme://[credentials]@`, `sk_live_`/`sk_test_`/`rk_live_`/`rk_test_` keys and `whsec_` secrets with `[secret]`. Apply it to `value` and `stack` in `envelopeOf`, to the default reporter of packages/server-admin/src/app.ts (log `scrubSecrets(String(error.stack ?? error))`), to the error argument of the console.error calls in provision.ts, usage.ts and routes/cron.ts, and give both betterAuth instances `logger: { level: 'error', log: (level, message, ...args) => console.error(`[auth] ${level}`, scrubSecrets(message), ...args.map((a) => scrubSecrets(String(a)))) }`.",
+    "test": "envelopeOf of an Error whose message and stack contain a@b.co, a 64-hex token, postgres://erp_client:pw@db/x, sk_test_abc123 and whsec_xyz contains none of them and contains [email], [token], [credentials] and [secret]; the admin default reporter writes the scrubbed text.",
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-12-scrub.test.ts"
+  },
+  {
+    "id": "F-13",
+    "title": "Hand-off and support tokens travel in the URL query",
+    "severity": "low",
+    "boundary": "Secrets in logs and error reports",
+    "where": "packages/server/src/routes/handoff.ts, packages/server-admin/src/procedures/support.ts",
+    "fix": "None in this build: the redemption URL `/api/handoff/redeem?token=` appears in the host's access logs. The token works once, for 60 seconds, only on its tenant's host, is stored hashed, and the redirect sends `referrer-policy: no-referrer`; the GET form is fixed by tenancy.md §6.3.",
+    "test": "None.",
+    "step": "accepted",
+    "reason": "low: a logged token is single-use, expires after 60 seconds and is useless once redeemed; the GET form is required by tenancy.md §6.3."
+  },
+  {
+    "id": "F-14",
+    "title": "/api/files/:id serves every stored file without a session",
+    "severity": "low",
+    "boundary": "Files",
+    "where": "packages/server/src/routes/files.ts",
+    "fix": "The route exists for the logo on the sign-in page, but it serves any row of tenant.files to anyone on the tenant host, so a later kind of file would be public by default. In packages/server/src/routes/files.ts answer `fail(c, 'NOT_FOUND')` unless `file.kind === 'logo'`; other kinds get a signed-in route of their own when they are built.",
+    "test": "A file stored with kind 'attachment' through storeFile answers 404 on its own tenant host, without and with a member cookie; a file of kind 'logo' answers 200 with nosniff.",
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-14-logo-only.test.ts"
+  },
+  {
+    "id": "F-15",
+    "title": "The preview tenant parameter depends on APP_ENV alone",
+    "severity": "low",
+    "boundary": "Preview mode",
+    "where": "packages/server/src/middleware/host.ts",
+    "fix": "A production deployment with APP_ENV missing counts as production, but one with APP_ENV mistyped (for example `prod`) honours `__tenant` and `x-tenant`. In packages/server/src/middleware/host.ts make `previewAllowed()` also return false when `(process.env.VERCEL_ENV ?? '').trim().toLowerCase() === 'production'`, and pass a preview tenant to `resolveTenant` only when `previewAllowed()` is true.",
+    "test": "With APP_ENV=preview and VERCEL_ENV=production a request with `__tenant=b` on A's host stays on A and `x-tenant: b` on app.<domain> does not reach B; with VERCEL_ENV=preview the parameter is honoured as before.",
+    "step": "S090",
+    "closedBy": "packages/server/test/security/F-15-preview-vercel-env.test.ts"
+  },
+  {
+    "id": "F-16",
+    "title": "The url field's refusal of javascript: links is untested",
+    "severity": "low",
+    "boundary": "Block settings and record values to the page",
+    "where": "packages/blocks/src/fields/FieldValue.tsx, packages/blocks/test/fields/fields.test.tsx",
+    "fix": "FieldValue renders a url value as a link only when it starts with http:// or https://, but no test keeps it so, and stored values can reach the page from imports or older data. Add the test below; if it fails, keep the `/^https?:\\/\\//i` check in FieldValue.tsx in front of every `href` built from a value.",
+    "test": "A url field with the values `javascript:alert(1)`, ` javascript:alert(1)` and `data:text/html,x` renders no `a` element and shows the text; `https://x.test` still renders a link with rel noopener noreferrer.",
+    "step": "S090",
+    "closedBy": "packages/blocks/test/security/F-16-url-field.test.tsx"
+  }
+]

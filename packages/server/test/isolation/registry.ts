@@ -1,0 +1,37 @@
+// The generator's sources: the tenant contract (every procedure, its scope), the registries of
+// packages/server/test/isolation-inputs (loaded whole, so a later step adds a file there without
+// touching this folder) and the row factories of packages/db/test/tenant-rows.ts.
+import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
+import type {
+  PlatformEntry,
+  PlatformInputs,
+  ProcedureEntry,
+  ProcedureInputs,
+} from '../isolation-inputs/types.ts';
+
+export { tenantRows } from '../../../db/test/tenant-rows.ts';
+
+interface InputsModule {
+  procedures?: ProcedureInputs;
+  functions?: PlatformInputs;
+}
+const modules = import.meta.glob<InputsModule>('../isolation-inputs/*.ts', { eager: true });
+
+/** Every procedure entry of the registry, in file order, then in the order of each file. */
+export const procedureInputs: [string, ProcedureEntry][] = Object.keys(modules)
+  .sort()
+  .flatMap((file) => Object.entries(modules[file]?.procedures ?? {}));
+
+/** Every platform function entry of the registry. */
+export const platformInputs: Record<string, PlatformEntry> = Object.assign(
+  {},
+  ...Object.values(modules).map((m) => m.functions ?? {}),
+);
+
+/** The procedures of the tenant contract: path and meta, in path order. */
+export const tenantProcedures: { path: string; meta: ProcedureMeta }[] = contractToJson(
+  contract,
+).procedures.map((p) => ({ path: p.path, meta: p.meta as unknown as ProcedureMeta }));
+
+export const entryOf = (path: string): ProcedureEntry | undefined =>
+  procedureInputs.find(([p]) => p === path)?.[1];

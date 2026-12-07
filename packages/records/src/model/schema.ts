@@ -1,0 +1,110 @@
+// Schema checks (docs/contracts/records.md §3.2, §3.3). Pure.
+import type { ValidationIssue } from '@erp/db';
+import type { FieldDef, RecordTypeDef, SchemaView } from '../contract.ts';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const KEY_RE = /^[a-z][a-z0-9_]{0,39}$/;
+const NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
+const OPTION_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const LABEL_TYPES = new Set(['text', 'email', 'phone', 'url']);
+
+const typePath = (type: RecordTypeDef) => `types.${type.id}`;
+const fieldPath = (type: RecordTypeDef, field: FieldDef) => `${typePath(type)}.fields.${field.id}`;
+
+/** records.md §3.2: what is wrong with a schema; empty when it is sound. */
+export function schemaIssues(schema: SchemaView): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const add = (path: string, code: string) => issues.push({ path, code });
+  const typeIds = new Set(schema.types.map((t) => t.id));
+  const seenTypeIds = new Set<string>();
+  const seenFieldIds = new Set<string>();
+  const seenTypeKeys = new Set<string>();
+  for (const type of schema.types) {
+    const here = typePath(type);
+    if (!UUID_RE.test(type.id)) add(here, 'invalid_id');
+    if (seenTypeIds.has(type.id)) add(here, 'duplicate_id');
+    seenTypeIds.add(type.id);
+    if (!KEY_RE.test(type.key)) add(here, 'invalid_key');
+    if (seenTypeKeys.has(type.key)) add(here, 'duplicate_key');
+    seenTypeKeys.add(type.key);
+    if (type.storage === 'table') {
+      if (typeof type.table !== 'string' || !NAME_RE.test(type.table)) add(here, 'invalid_storage');
+    } else if (type.table !== undefined) {
+      add(here, 'invalid_storage');
+    }
+    const label = type.labelFieldId;
+    if (label !== undefined) {
+      const f = type.fields.find((x) => x.id === label);
+      if (!f || !LABEL_TYPES.has(f.type)) add(here, 'invalid_label');
+    }
+    const seenKeys = new Set<string>();
+    const columns = new Set<string>();
+    for (const field of type.fields) {
+      const at = fieldPath(type, field);
+      if (!UUID_RE.test(field.id)) add(at, 'invalid_id');
+      if (seenFieldIds.has(field.id)) add(at, 'duplicate_id');
+      seenFieldIds.add(field.id);
+      if (!KEY_RE.test(field.key)) add(at, 'invalid_key');
+      if (seenKeys.has(field.key)) add(at, 'duplicate_key');
+      seenKeys.add(field.key);
+      if (field.column !== undefined) {
+        const used =
+          field.type === 'money' ? [field.column, `${field.column}_currency`] : [field.column];
+        if (
+          type.storage !== 'table' ||
+          !NAME_RE.test(field.column) ||
+          used.some((c) => columns.has(c))
+        ) {
+          add(at, 'invalid_column');
+        }
+        for (const c of used) columns.add(c);
+      }
+      const isChoice = field.type === 'choice' || field.type === 'multiChoice';
+      if (isChoice) {
+        const ids = (field.options ?? []).map((o) => o.id);
+        if (
+          ids.length === 0 ||
+          ids.some((id) => !OPTION_RE.test(id)) ||
+          new Set(ids).size !== ids.length
+        ) {
+          add(at, 'invalid_options');
+        }
+      } else if (field.options !== undefined) {
+        add(at, 'invalid_options');
+      }
+      if (field.type === 'reference') {
+        if (field.targetTypeId !== undefined && !typeIds.has(field.targetTypeId)) {
+          add(at, 'invalid_target');
+        }
+      } else if (field.targetTypeId !== undefined) {
+        add(at, 'invalid_target');
+      }
+    }
+  }
+  return issues;
+}
+
+/** records.md §3.3: the changes from `before` to `after` that are never allowed. */
+export function schemaChangeIssues(before: SchemaView, after: SchemaView): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const oldTypes = new Map(before.types.map((t) => [t.id, t]));
+  const oldFields = new Map(before.types.flatMap((t) => t.fields.map((f) => [f.id, f] as const)));
+  for (const type of after.types) {
+    const was = oldTypes.get(type.id);
+    if (was) {
+      if (was.key !== type.key) issues.push({ path: typePath(type), code: 'key_changed' });
+      if (was.storage !== type.storage || was.table !== type.table) {
+        issues.push({ path: typePath(type), code: 'storage_changed' });
+      }
+    }
+    for (const field of type.fields) {
+      const old = oldFields.get(field.id);
+      if (!old) continue;
+      const path = fieldPath(type, field);
+      if (old.key !== field.key) issues.push({ path, code: 'key_changed' });
+      if (old.type !== field.type) issues.push({ path, code: 'type_changed' });
+      if (old.column !== field.column) issues.push({ path, code: 'storage_changed' });
+    }
+  }
+  return issues;
+}

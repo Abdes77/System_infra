@@ -1,0 +1,37 @@
+// The settings form and the editors it is made of (S058). Used by the page editor and the admin app.
+export { ACTION_DOS, ActionEditor, type ActionEditorProps, newAction } from './ActionEditor.tsx';
+export {
+  type ErrorMap,
+  type FormLookups,
+  FormLookupsProvider,
+  type PickerField,
+  type PickerPage,
+  type PickerRecordType,
+  TypeScopeProvider,
+} from './context.tsx';
+export { ExprEditor, type ExprEditorProps } from './ExprEditor.tsx';
+export { exprToQuery, parseExprText, queryToExpr, type RuleField } from './expr-rules.ts';
+export { ListEditor, type ListEditorProps } from './ListEditor.tsx';
+export { LocalizedTextEditor, type LocalizedTextEditorProps } from './LocalizedTextEditor.tsx';
+export {
+  LiteralInput,
+  type LiteralKind,
+  OperandEditor,
+  type OperandEditorProps,
+  type OperandKindOption,
+} from './OperandEditor.tsx';
+export {
+  FieldListPicker,
+  type FieldListPickerProps,
+  FieldPicker,
+  type FieldPickerProps,
+  PagePicker,
+  RecordTypePicker,
+} from './pickers.tsx';
+export {
+  errorMap,
+  SettingsForm,
+  type SettingsFormProps,
+  STANDARD_FIELD_TYPES,
+} from './SettingsForm.tsx';
+export { defaultValueOf, emptySettings, type WidgetKind, widgetOf } from './schema.ts';

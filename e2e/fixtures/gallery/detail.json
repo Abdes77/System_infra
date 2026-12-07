@@ -1,0 +1,48 @@
+{
+  "title": {
+    "en": "Detail"
+  },
+  "params": [
+    {
+      "name": "item",
+      "type": "id"
+    }
+  ],
+  "vars": [],
+  "root": {
+    "id": "01a24b00-373b-7125-9e40-455e2bdf6a28",
+    "type": "detail",
+    "v": 1,
+    "settings": {
+      "typeId": "$id:x_item",
+      "recordId": {
+        "var": "page.item"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Main"
+          },
+          "fields": ["$id:x_title", "$id:x_description", "$id:x_quantity", "$id:x_status"]
+        },
+        {
+          "title": {
+            "en": "Details"
+          },
+          "fields": ["$id:x_due", "$id:x_active", "$id:x_email"]
+        }
+      ]
+    },
+    "on": {
+      "edit": {
+        "do": "openDrawer",
+        "pageId": "$id:x_form",
+        "params": {
+          "item": {
+            "field": "id"
+          }
+        }
+      }
+    }
+  }
+}

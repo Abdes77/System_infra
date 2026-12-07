@@ -1,0 +1,28 @@
+# Browser tests
+
+Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/pwa/` runs only with `pnpm test:pwa`: it needs a production build (`pnpm preview:client`), so `pnpm test:e2e` skips it. `e2e/perf/` (K6 navigation speed) is the same: `pnpm test:perf`, or `pnpm kpi:k6` with the bundle size.
+
+- Each run starts from a fresh `erp_e2e` (dropped, migrated and seeded), with its own servers.
+- A test never relies on rows a previous test changed; any test can run on its own.
+- A test that creates or changes data uses `unique()` names, and for signups `unique()` subdomains.
+- Requests from Node use `api(host, path)`; `*.localhost` only resolves in the browser. It
+  sends the `Host` header through `node:http` (Node's `fetch` drops it); bodies are strings.
+- `apiSignIn(email, host)` signs a user in from Node and returns `call(procedure, input)`:
+  "another user" changing data while the browser watches (`live-data.spec.ts`).
+- Data on screen refreshes every 30 s; wait for another user's change with a 35 s timeout,
+  never with a reload.
+- A keyboard drag on the board: wait for each announcement (`getByRole('status')`) before the
+  next key; the drag library listens for arrow keys only from the task after the lift.
+- Role changes are made on `sales2@acme.test` only; every other seeded user keeps its role.
+- `signIn(page, email, host)` leaves the session in the browser; `call(page, host, 'me.get')`.
+- Hosts look like `acme.localhost:3000`; the sign-in code arrives in the fake inbox.
+
+| Tenant | Host | Users (role) |
+| --- | --- | --- |
+| acme (CRM, logo and colours) | `acme.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
+| globex (CRM) | `globex.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
+| gallery (CRM + `item`, 30 items) | `gallery.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
+| acme and globex | both hosts | `multi@demo.test` (viewer in both) |
+
+Ten records per record type in acme and globex. The gallery has one page per file in
+`e2e/fixtures/gallery/`; see the README there.

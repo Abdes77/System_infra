@@ -1,0 +1,346 @@
+{
+  "kpiSteps": {
+    "K1": "S087",
+    "K2": "S023",
+    "K3": "S025",
+    "K4": "S083",
+    "K5": "S066",
+    "K6": "S081",
+    "K7": "S029",
+    "K8": "S065"
+  },
+  "suites": [
+    {
+      "id": "verify",
+      "command": "pnpm verify",
+      "step": "S002a",
+      "timeout": 600
+    },
+    {
+      "id": "test:e2e",
+      "command": "pnpm test:e2e",
+      "step": "S044",
+      "timeout": 1500
+    },
+    {
+      "id": "test:a11y",
+      "command": "pnpm test:a11y",
+      "step": "S080",
+      "timeout": 600
+    },
+    {
+      "id": "test:pwa",
+      "command": "pnpm test:pwa",
+      "step": "S077",
+      "timeout": 600
+    },
+    {
+      "id": "test:split",
+      "command": "pnpm test:split",
+      "step": "S010",
+      "timeout": 600
+    },
+    {
+      "id": "check:selftest",
+      "command": "pnpm check:selftest",
+      "step": "S003",
+      "timeout": 300
+    },
+    {
+      "id": "rehearse:restore",
+      "command": "pnpm rehearse:restore",
+      "step": "S084",
+      "timeout": 600
+    },
+    {
+      "id": "kpi:k1",
+      "command": "pnpm kpi:k1",
+      "step": "S087",
+      "timeout": 600,
+      "kpi": "K1"
+    },
+    {
+      "id": "kpi:k2",
+      "command": "pnpm kpi:k2",
+      "step": "S023",
+      "timeout": 600,
+      "kpi": "K2"
+    },
+    {
+      "id": "kpi:k3",
+      "command": "pnpm kpi:k3",
+      "step": "S025",
+      "timeout": 1200,
+      "kpi": "K3"
+    },
+    {
+      "id": "kpi:k4",
+      "command": "pnpm kpi:k4",
+      "step": "S083",
+      "timeout": 1200,
+      "kpi": "K4"
+    },
+    {
+      "id": "kpi:k5",
+      "command": "pnpm kpi:k5",
+      "step": "S066",
+      "timeout": 600,
+      "kpi": "K5"
+    },
+    {
+      "id": "kpi:k6",
+      "command": "pnpm kpi:k6",
+      "step": "S081",
+      "timeout": 900,
+      "kpi": "K6"
+    },
+    {
+      "id": "kpi:k7",
+      "command": "pnpm kpi:k7",
+      "step": "S029",
+      "timeout": 300,
+      "kpi": "K7"
+    },
+    {
+      "id": "kpi:k1:selftest",
+      "command": "pnpm kpi:k1:selftest",
+      "step": "S087",
+      "timeout": 600
+    },
+    {
+      "id": "pending:none",
+      "command": "node tools/checks/pending.mjs --none",
+      "step": "S002",
+      "timeout": 60
+    },
+    {
+      "id": "findings:schema",
+      "command": "node tools/checks/findings.mjs --schema",
+      "step": "S087",
+      "timeout": 60
+    },
+    {
+      "id": "findings:closed:S089",
+      "command": "node tools/checks/findings.mjs --closed S089",
+      "step": "S089",
+      "timeout": 60
+    },
+    {
+      "id": "findings:closed:S090",
+      "command": "node tools/checks/findings.mjs --closed S090",
+      "step": "S090",
+      "timeout": 60
+    },
+    {
+      "id": "live:email",
+      "command": "pnpm test:live email",
+      "step": "S012",
+      "timeout": 60,
+      "needs": ["RESEND_API_KEY", "LIVE_EMAIL_TO"]
+    },
+    {
+      "id": "live:stripe",
+      "command": "pnpm test:live stripe",
+      "step": "S064",
+      "timeout": 60,
+      "needs": ["STRIPE_SECRET_KEY"]
+    },
+    {
+      "id": "S093:test-packages/builder/test/puck",
+      "command": "pnpm test packages/builder/test/puck",
+      "step": "S093",
+      "timeout": 120,
+      "extras": true
+    },
+    {
+      "id": "S093:test:e2e-e2e/extras/puck.spec.ts",
+      "command": "pnpm test:e2e e2e/extras/puck.spec.ts",
+      "step": "S093",
+      "timeout": 240,
+      "extras": true
+    },
+    {
+      "id": "S093:check",
+      "command": "pnpm check",
+      "step": "S093",
+      "timeout": 200,
+      "extras": true
+    },
+    {
+      "id": "S094:test-packages/server-admin/test/audit-usage",
+      "command": "pnpm test packages/server-admin/test/audit-usage",
+      "step": "S094",
+      "timeout": 120,
+      "extras": true
+    },
+    {
+      "id": "S094:test:e2e-e2e/extras/admin-audit-usage.spec.ts",
+      "command": "pnpm test:e2e e2e/extras/admin-audit-usage.spec.ts",
+      "step": "S094",
+      "timeout": 240,
+      "extras": true
+    },
+    {
+      "id": "S094:check",
+      "command": "pnpm check",
+      "step": "S094",
+      "timeout": 200,
+      "extras": true
+    },
+    {
+      "id": "S095:test-packages/server/test/csv",
+      "command": "pnpm test packages/server/test/csv",
+      "step": "S095",
+      "timeout": 120,
+      "extras": true
+    },
+    {
+      "id": "S095:test:e2e-e2e/extras/csv.spec.ts",
+      "command": "pnpm test:e2e e2e/extras/csv.spec.ts",
+      "step": "S095",
+      "timeout": 240,
+      "extras": true
+    },
+    {
+      "id": "S095:check",
+      "command": "pnpm check",
+      "step": "S095",
+      "timeout": 200,
+      "extras": true
+    },
+    {
+      "id": "S096:test-packages/server/test/ai",
+      "command": "pnpm test packages/server/test/ai",
+      "step": "S096",
+      "timeout": 120,
+      "extras": true
+    },
+    {
+      "id": "S096:test-packages/blocks/test/chat",
+      "command": "pnpm test packages/blocks/test/chat",
+      "step": "S096",
+      "timeout": 120,
+      "extras": true
+    },
+    {
+      "id": "S096:check",
+      "command": "pnpm check",
+      "step": "S096",
+      "timeout": 200,
+      "extras": true
+    },
+    {
+      "id": "S096:test:live-ai",
+      "command": "pnpm test:live ai",
+      "step": "S096",
+      "timeout": 60,
+      "extras": true,
+      "needs": ["ANTHROPIC_API_KEY", "AI_MODEL"]
+    },
+    {
+      "id": "S097:test-packages/server/test/domains",
+      "command": "pnpm test packages/server/test/domains",
+      "step": "S097",
+      "timeout": 120,
+      "extras": true
+    },
+    {
+      "id": "S097:kpi:k1",
+      "command": "pnpm kpi:k1",
+      "step": "S097",
+      "timeout": 300,
+      "extras": true
+    },
+    {
+      "id": "S097:tools/kpi/validate.mjs---pass-K1",
+      "command": "node tools/kpi/validate.mjs --pass K1",
+      "step": "S097",
+      "timeout": 60,
+      "extras": true
+    },
+    {
+      "id": "S097:test:contract-packages/db/test/contract/client-role.test.ts",
+      "command": "pnpm test:contract packages/db/test/contract/client-role.test.ts",
+      "step": "S097",
+      "timeout": 120,
+      "extras": true
+    },
+    {
+      "id": "S097:check",
+      "command": "pnpm check",
+      "step": "S097",
+      "timeout": 200,
+      "extras": true
+    },
+    {
+      "id": "S098:test-packages/blocks/test/print",
+      "command": "pnpm test packages/blocks/test/print",
+      "step": "S098",
+      "timeout": 120,
+      "extras": true
+    },
+    {
+      "id": "S098:test:e2e-e2e/extras/pdf.spec.ts",
+      "command": "pnpm test:e2e e2e/extras/pdf.spec.ts",
+      "step": "S098",
+      "timeout": 240,
+      "extras": true
+    },
+    {
+      "id": "S098:check",
+      "command": "pnpm check",
+      "step": "S098",
+      "timeout": 200,
+      "extras": true
+    },
+    {
+      "id": "S099:test-packages/server/test/search",
+      "command": "pnpm test packages/server/test/search",
+      "step": "S099",
+      "timeout": 120,
+      "extras": true
+    },
+    {
+      "id": "S099:kpi:k1",
+      "command": "pnpm kpi:k1",
+      "step": "S099",
+      "timeout": 300,
+      "extras": true
+    },
+    {
+      "id": "S099:tools/kpi/validate.mjs---pass-K1",
+      "command": "node tools/kpi/validate.mjs --pass K1",
+      "step": "S099",
+      "timeout": 60,
+      "extras": true
+    },
+    {
+      "id": "S099:kpi:k2",
+      "command": "pnpm kpi:k2",
+      "step": "S099",
+      "timeout": 300,
+      "extras": true
+    },
+    {
+      "id": "S099:tools/kpi/validate.mjs---pass-K2",
+      "command": "node tools/kpi/validate.mjs --pass K2",
+      "step": "S099",
+      "timeout": 60,
+      "extras": true
+    },
+    {
+      "id": "S099:test:contract-packages/db/test/contract/rls-catalog.test.ts-packages/db/test/contract/client-role.test.ts-packages/db/test/contract/sql-isolation.test.ts",
+      "command": "pnpm test:contract packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts",
+      "step": "S099",
+      "timeout": 120,
+      "extras": true
+    },
+    {
+      "id": "S099:check",
+      "command": "pnpm check",
+      "step": "S099",
+      "timeout": 200,
+      "extras": true
+    }
+  ]
+}

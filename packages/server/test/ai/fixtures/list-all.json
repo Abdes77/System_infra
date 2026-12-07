@@ -1,0 +1,7 @@
+{
+  "match": "list my deals",
+  "steps": [
+    { "toolCalls": [{ "name": "list_records", "input": { "typeId": "{{DEAL}}" } }] },
+    { "text": "Rows: {{last}}" }
+  ]
+}

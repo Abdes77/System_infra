@@ -1,0 +1,93 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000000105",
+      "kind": "record_type",
+      "key": "note",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Note"
+        },
+        "pluralName": {
+          "en": "Notes"
+        },
+        "storage": "json"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011501",
+      "kind": "field",
+      "key": "body",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000105",
+        "type": "longText",
+        "name": {
+          "en": "Body"
+        },
+        "order": 10,
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011502",
+      "kind": "field",
+      "key": "author",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000105",
+        "type": "user",
+        "name": {
+          "en": "Author"
+        },
+        "order": 20
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011503",
+      "kind": "field",
+      "key": "company",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000105",
+        "type": "reference",
+        "name": {
+          "en": "Company"
+        },
+        "order": 30,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000101"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011504",
+      "kind": "field",
+      "key": "contact",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000105",
+        "type": "reference",
+        "name": {
+          "en": "Contact"
+        },
+        "order": 40,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000102"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011505",
+      "kind": "field",
+      "key": "deal",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000105",
+        "type": "reference",
+        "name": {
+          "en": "Deal"
+        },
+        "order": 50,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000103"
+      }
+    }
+  ]
+}

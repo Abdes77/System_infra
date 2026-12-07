@@ -1,0 +1,67 @@
+// `/` on `app.<domain>`: the workspaces of the signed-in user; picking one hands the session over.
+import { LanguageSwitch, useTranslation } from '@erp/i18n';
+import { AuthLayout, Button } from '@erp/ui';
+import { useQuery } from '@tanstack/react-query';
+import { useRouter } from '@tanstack/react-router';
+import { useState } from 'react';
+import { api, myTenantsQuery, signOut } from '../api';
+import { redeemUrl } from '../host';
+import { showSwitch } from './login';
+
+export function TenantPicker() {
+  const { t } = useTranslation(['shell', 'auth']);
+  const router = useRouter();
+  const mine = useQuery(myTenantsQuery());
+  const [failed, setFailed] = useState(false);
+  const [opening, setOpening] = useState<string | null>(null);
+
+  async function open(tenantId: string) {
+    setOpening(tenantId);
+    setFailed(false);
+    try {
+      const { url } = await api.tenants.handoff({ tenantId });
+      window.location.assign(redeemUrl(url));
+    } catch {
+      setFailed(true);
+      setOpening(null);
+    }
+  }
+
+  const workspaces = mine.data?.tenants ?? [];
+  return (
+    <AuthLayout title={t('shell:chooseWorkspace')}>
+      <div className="flex flex-col gap-3">
+        {mine.isSuccess && workspaces.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('shell:noWorkspaces')}</p>
+        ) : null}
+        {workspaces.map((w) => (
+          <Button
+            key={w.id}
+            variant="outline"
+            className="h-auto justify-between py-3"
+            disabled={opening !== null}
+            onClick={() => open(w.id)}
+          >
+            <span className="font-medium">{w.name}</span>
+            <span className="text-xs text-muted-foreground">{w.host}</span>
+          </Button>
+        ))}
+        {failed ? (
+          <p role="alert" className="text-sm text-destructive">
+            {t('shell:workspaceOpenFailed')}
+          </p>
+        ) : null}
+        <Button
+          variant="link"
+          onClick={async () => {
+            await signOut();
+            await router.navigate({ to: '/login' });
+          }}
+        >
+          {t('auth:signOut')}
+        </Button>
+        <LanguageSwitch appEnv={showSwitch} />
+      </div>
+    </AuthLayout>
+  );
+}

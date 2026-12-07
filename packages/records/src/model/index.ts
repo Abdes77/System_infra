@@ -1,0 +1,29 @@
+// @erp/records/model: field types, the schema view, value validation and the access policy types
+// (docs/contracts/records.md §2, §3). Safe for the browser.
+export type {
+  AccessPolicy,
+  AccessRule,
+  ChoiceOption,
+  ColumnKind,
+  FieldClass,
+  FieldDef,
+  FieldOp,
+  FieldTypeInfo,
+  FieldTypeKey,
+  FieldValue,
+  Money,
+  NormalizeResult,
+  RecordRow,
+  RecordTypeDef,
+  SchemaView,
+  StorageKind,
+  SystemFieldName,
+  TypePolicy,
+  ValueIssueCode,
+  Values,
+  ValuesPatch,
+  ValuesResult,
+} from '../contract.ts';
+export { FIELD_TYPE_KEYS, FIELD_TYPES, SYSTEM_FIELDS } from '../contract.ts';
+export { schemaChangeIssues, schemaIssues } from './schema.ts';
+export { normalizeValue, validateValues } from './values.ts';

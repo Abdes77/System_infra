@@ -1,0 +1,15 @@
+// @erp/blocks: the block contract, the registry, the data hooks and the block boundary
+// (docs/ARCHITECTURE.md §9). Browser code; blocks get data only through the hooks.
+export {
+  BlockBoundary,
+  type BlockBoundaryProps,
+  BlockChunkError,
+  BlockPlaceholder,
+  type PlaceholderReason,
+  preloadBlock,
+} from './Boundary.tsx';
+export * from './contract.ts';
+export * from './fields/index.ts';
+export * from './hooks.ts';
+export * from './registry.ts';
+export { registerStandardBlocks } from './standard.ts';

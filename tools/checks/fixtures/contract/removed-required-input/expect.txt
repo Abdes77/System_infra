@@ -1,0 +1,1 @@
+items.list: input.kind: required input field removed

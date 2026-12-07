@@ -1,0 +1,145 @@
+// Fails on a version range, on a dependency not taken from the catalog, and on a catalog
+// major version that differs from SPEC section 4.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+// Major version (or 0.minor for 0.x packages) named by SPEC section 4.
+const allowedMajor = {
+  typescript: '7',
+  turbo: '2',
+  '@biomejs/biome': '2',
+  vite: '8',
+  'create-better-t-stack': '3.49',
+  react: '19',
+  'react-dom': '19',
+  '@tanstack/react-router': '1',
+  '@tanstack/react-query': '5',
+  shadcn: '4',
+  tailwindcss: '4',
+  hono: '4',
+  '@orpc/server': '1',
+  '@orpc/contract': '1',
+  '@orpc/client': '1',
+  zod: '4',
+  'drizzle-orm': '0.45',
+  'drizzle-kit': '0.31',
+  'better-auth': '1',
+  stripe: '23',
+  '@better-auth/stripe': '1',
+  '@tanstack/react-table': '9',
+  'react-querybuilder': '8',
+  recharts: '3',
+  'react-email': '6',
+  i18next: '27',
+  'react-i18next': '18',
+  'vite-plugin-pwa': '2',
+  vitest: '5',
+  '@playwright/test': '1',
+  'squawk-cli': '2',
+  'dependency-cruiser': '18',
+  'license-checker-rseidelsohn': '5',
+  '@sentry/node': '11',
+  // Parser of dependency-cruiser: it cannot read TypeScript 7 itself (S003, docs/DECISIONS.md).
+  '@swc/core': '1',
+  '@puckeditor/core': '0.24',
+  ai: '7',
+  // The Anthropic provider of `ai` 7 for the AI chat (S096, docs/DECISIONS.md; Apache-2.0).
+  '@ai-sdk/anthropic': '4',
+  // The PostgreSQL driver of packages/db (Unlicense; S007, docs/DECISIONS.md).
+  postgres: '4',
+  '@react-pdf/renderer': '4',
+  // Not named in SPEC section 4: companions of the stack, kept on the major their host needs.
+  // Accessibility scan of `pnpm test:a11y` (S080); MPL-2.0, development only.
+  '@axe-core/playwright': '4',
+  '@vitejs/plugin-react': '6',
+  '@hono/node-server': '2',
+  '@types/node': '22',
+  '@types/react': '19',
+  '@types/react-dom': '19',
+  tsx: '4',
+  'happy-dom': '21',
+  'radix-ui': '1',
+  'lucide-react': '1',
+  'class-variance-authority': '0.7',
+  clsx: '2',
+  'tailwind-merge': '3',
+  sonner: '2',
+  cmdk: '1',
+  'react-day-picker': '10',
+  '@dnd-kit/core': '6',
+  'react-hook-form': '7',
+  'date-fns': '4',
+  'tw-animate-css': '1',
+  // Draws the authenticator enrolment QR code of the admin app (S071; MIT, no dependencies).
+  'qrcode-generator': '2',
+};
+
+const errors = [];
+const exact = /^\d+\.\d+\.\d+$/;
+
+// Catalog
+const yaml = readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8');
+const lines = yaml.split('\n');
+const start = lines.findIndex((l) => l.trim() === 'catalog:');
+if (start < 0) errors.push('pnpm-workspace.yaml has no catalog:');
+const catalog = {};
+for (let i = start + 1; i < lines.length; i++) {
+  const l = lines[i];
+  if (l.trim() === '' || l.trim().startsWith('#')) continue;
+  if (!/^\s/.test(l)) break;
+  const m = l.match(/^\s+(?:['"]([^'"]+)['"]|([^:\s]+)):\s*(\S+)\s*$/);
+  if (!m) {
+    errors.push(`unreadable catalog line: ${l}`);
+    continue;
+  }
+  catalog[m[1] ?? m[2]] = m[3];
+}
+for (const [name, ver] of Object.entries(catalog)) {
+  if (!exact.test(ver)) errors.push(`catalog ${name}: "${ver}" is not an exact version`);
+  const major = allowedMajor[name];
+  if (major === undefined) {
+    errors.push(`catalog ${name}: not in the SPEC section 4 list`);
+    continue;
+  }
+  if (!(ver === major || ver.startsWith(`${major}.`))) {
+    errors.push(`catalog ${name}: ${ver} is outside major ${major}`);
+  }
+}
+
+// Manifests
+const manifests = [join(root, 'package.json')];
+for (const d of ['apps', 'packages']) {
+  const base = join(root, d);
+  if (!existsSync(base)) continue;
+  for (const n of readdirSync(base)) {
+    const f = join(base, n, 'package.json');
+    if (existsSync(f)) manifests.push(f);
+  }
+}
+for (const f of manifests) {
+  const pkg = JSON.parse(readFileSync(f, 'utf8'));
+  const rel = f.slice(root.length + 1);
+  for (const field of [
+    'dependencies',
+    'devDependencies',
+    'peerDependencies',
+    'optionalDependencies',
+  ]) {
+    for (const [name, spec] of Object.entries(pkg[field] ?? {})) {
+      if (spec === 'workspace:*') continue;
+      if (spec !== 'catalog:') errors.push(`${rel}: ${name} is "${spec}", expected "catalog:"`);
+      else if (!(name in catalog)) errors.push(`${rel}: ${name} is not in the catalog`);
+    }
+  }
+}
+
+if (errors.length) {
+  console.error(`pins check failed:\n${errors.map((e) => `  ${e}`).join('\n')}`);
+  process.exit(1);
+}
+console.log(
+  `pins ok: ${Object.keys(catalog).length} catalog entries, ${manifests.length} manifests`,
+);

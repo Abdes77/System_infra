@@ -1,0 +1,48 @@
+// Which pages of a resolved configuration open, as a page or in the drawer: those the user's
+// navigation links to, and those that an `openPage` or `openDrawer` action of a page that itself
+// opens names. Every other page id is "not found", also when the configuration holds the page.
+import type { BlockNode, ResolvedConfig, ResolvedNavItem } from '@erp/config';
+
+function linkedPages(items: readonly ResolvedNavItem[], into: string[]): void {
+  for (const item of items) {
+    if (item.pageId) into.push(item.pageId);
+    linkedPages(item.children, into);
+  }
+}
+
+/** The page ids the actions of a block tree open. */
+export function actionTargets(root: BlockNode): string[] {
+  const out: string[] = [];
+  const visit = (node: BlockNode) => {
+    for (const action of Object.values(node.on ?? {})) {
+      if ((action.do === 'openPage' || action.do === 'openDrawer') && action.pageId) {
+        out.push(action.pageId);
+      }
+    }
+    for (const child of node.children ?? []) visit(child);
+    for (const nodes of Object.values(node.slots ?? {})) for (const child of nodes) visit(child);
+  };
+  visit(root);
+  return out;
+}
+
+/** Every page id that opens for this configuration. */
+export function openablePages(config: ResolvedConfig): ReadonlySet<string> {
+  const pages = new Map(config.pages.map((p) => [p.id, p]));
+  const open = new Set<string>();
+  const queue: string[] = [];
+  const reach = (id: string) => {
+    if (!open.has(id) && pages.has(id)) {
+      open.add(id);
+      queue.push(id);
+    }
+  };
+  const start: string[] = [];
+  linkedPages(config.navigation, start);
+  for (const id of start) reach(id);
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    const page = pages.get(next);
+    if (page) for (const id of actionTargets(page.root)) reach(id);
+  }
+  return open;
+}

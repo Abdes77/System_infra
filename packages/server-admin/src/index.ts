@@ -1,0 +1,36 @@
+export { type AdminDeps, createAdminApp, HEALTH_TTL_MS } from './app.ts';
+export {
+  changesSomething,
+  READ_ONLY_PROCEDURES,
+  type StaffAuditEntry,
+  type StaffAuditScope,
+  type StaffAuditWriter,
+  staffAudit,
+} from './audit.ts';
+export {
+  adminAuthSecret,
+  adminSecretProblem,
+  createStaffAuth,
+  ensureStaffUser,
+  getStaffSession,
+  SEEDED_STAFF,
+  STAFF_AUTH_BASE_PATH,
+  STAFF_SESSION_SECONDS,
+  type StaffAuth,
+  type StaffUserInput,
+  staffAuthRouter,
+} from './auth/index.ts';
+export {
+  type AdminEnv,
+  gateStage,
+  type RolePermissionReader,
+  requirePermission,
+  type StaffSession,
+  type StaffSessionReader,
+  seededRolePermissions,
+} from './gate.ts';
+export { STAFF_ONLY_MARKER } from './marker';
+export type { AdminContext } from './procedures/base.ts';
+export { type DeletedTenant, deleteTenant } from './procedures/delete.ts';
+export { exportTenant } from './procedures/export.ts';
+export { procedures } from './procedures/index.ts';

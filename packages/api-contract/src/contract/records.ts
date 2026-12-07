@@ -1,0 +1,102 @@
+// `records`: the record store of records.md §6 over the API; each procedure is one store method.
+import { z } from 'zod';
+import { procedure } from '../meta.ts';
+import {
+  exprSchema,
+  listQuerySchema,
+  listResultSchema,
+  recordRowSchema,
+  sortSchema,
+  totalsQuerySchema,
+  totalsResultSchema,
+  valuesPatchSchema,
+} from '../schemas/records.ts';
+
+const tenant = { feature: 'core', scope: 'tenant' } as const;
+const csv = { feature: 'records.csv', scope: 'tenant' } as const;
+const search = { feature: 'records.search', scope: 'tenant' } as const;
+
+export const records = {
+  list: procedure(tenant).input(listQuerySchema).output(listResultSchema),
+  /** `null` when no readable record of the type has the id. */
+  get: procedure(tenant)
+    .input(z.object({ typeId: z.string(), id: z.string() }))
+    .output(recordRowSchema.nullable()),
+  totals: procedure(tenant).input(totalsQuerySchema).output(totalsResultSchema),
+  /** Record id to label, for the ids of existing records. */
+  labels: procedure(tenant)
+    .input(z.object({ typeId: z.string(), ids: z.array(z.string()) }))
+    .output(z.record(z.string(), z.string())),
+  create: procedure(tenant)
+    .input(z.object({ typeId: z.string(), id: z.string().optional(), values: valuesPatchSchema }))
+    .output(recordRowSchema),
+  update: procedure(tenant)
+    .input(
+      z.object({
+        typeId: z.string(),
+        id: z.string(),
+        expectedVersion: z.number().int(),
+        values: valuesPatchSchema,
+      }),
+    )
+    .output(recordRowSchema),
+  /** Soft delete. */
+  remove: procedure(tenant)
+    .input(z.object({ typeId: z.string(), id: z.string(), expectedVersion: z.number().int() }))
+    .output(z.object({ id: z.string() })),
+  /**
+   * The records the user sees as CSV text: columns are the visible fields by short key, money as
+   * `<key>` (minor units) and `<key>_currency`; a value that starts like a formula is quoted.
+   */
+  exportCsv: procedure(csv)
+    .input(
+      z.object({
+        typeId: z.string(),
+        filter: exprSchema.optional(),
+        sort: z.array(sortSchema).optional(),
+      }),
+    )
+    .output(z.object({ csv: z.string(), rows: z.number().int(), truncated: z.boolean() })),
+  /**
+   * Creates or updates records from CSV text (at most 5,000 rows and 5 MB), each row through the
+   * record store. `dryRun` validates without writing. `errors` holds the first 100 row errors:
+   * `row` counts the header as row 1, `field` is a short key and `message` a reason code.
+   */
+  importCsv: procedure(csv)
+    .input(
+      z.object({
+        typeId: z.string(),
+        mode: z.enum(['create', 'upsert']),
+        dryRun: z.boolean(),
+        csv: z.string(),
+      }),
+    )
+    .output(
+      z.object({
+        dryRun: z.boolean(),
+        rows: z.number().int(),
+        created: z.number().int(),
+        updated: z.number().int(),
+        failed: z.number().int(),
+        errors: z.array(
+          z.object({ row: z.number().int(), field: z.string().nullable(), message: z.string() }),
+        ),
+      }),
+    ),
+  /**
+   * The records of every readable type (or of `typeIds`) whose indexed text fields (text, long
+   * text, email, phone, URL) hold every word of `query`, each word as a prefix, best match first.
+   * The rows come from the record store: only records the user may read, without hidden fields,
+   * and a record that matches only through a hidden field is left out. At most 50 rows; `limit`
+   * defaults to 50.
+   */
+  search: procedure(search)
+    .input(
+      z.object({
+        query: z.string().max(200),
+        typeIds: z.array(z.string()).max(50).optional(),
+        limit: z.number().int().min(1).max(50).optional(),
+      }),
+    )
+    .output(z.object({ rows: z.array(recordRowSchema) })),
+};

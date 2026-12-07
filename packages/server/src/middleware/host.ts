@@ -1,0 +1,71 @@
+// Item 3 of the request path: the hostname decides the tenant before anything else happens.
+import { resolveTenant } from '@erp/db';
+import type { MiddlewareHandler } from 'hono';
+import { appDomain } from '../domain.ts';
+import type { AppEnv, HostInfo, TenantInfo } from './context.ts';
+import { fail } from './errors.ts';
+
+/** The hostname of a request: lower case, no port. */
+export function hostnameOf(request: Request): string {
+  return new URL(request.url).hostname.toLowerCase();
+}
+
+/**
+ * Whether the preview tenant is allowed (tenancy.md §4.2): `APP_ENV` is set and not production,
+ * and the deployment is not a Vercel production one (F-15).
+ */
+function previewAllowed(): boolean {
+  if ((process.env.VERCEL_ENV ?? '').trim().toLowerCase() === 'production') return false;
+  const env = (process.env.APP_ENV ?? '').trim().toLowerCase();
+  return env !== '' && env !== 'production';
+}
+
+/** The preview tenant of a request: query `__tenant` or header `x-tenant`. */
+function previewTenantOf(request: Request): string | undefined {
+  const fromQuery = new URL(request.url).searchParams.get('__tenant');
+  const value = (fromQuery || request.headers.get('x-tenant') || '').trim();
+  return value === '' ? undefined : value;
+}
+
+function subdomainOf(hostname: string): string {
+  const domain = appDomain();
+  const suffix = domain ? `.${domain}` : '';
+  if (suffix && hostname.endsWith(suffix)) return hostname.slice(0, -suffix.length);
+  return hostname.split('.')[0] ?? hostname;
+}
+
+export function hostStage(): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const hostname = hostnameOf(c.req.raw);
+    const previewTenant = previewAllowed() ? previewTenantOf(c.req.raw) : undefined;
+    const ref = await resolveTenant(hostname, previewTenant ? { previewTenant } : undefined);
+    // A preview tenant that is honoured replaced the hostname (tenancy.md §4.2).
+    const honoured = previewTenant !== undefined;
+    let host: HostInfo;
+    if (ref) {
+      // A closed tenant is not found, on every route.
+      if (ref.status !== 'active') return fail(c, 'NOT_FOUND');
+      const tenant: TenantInfo = {
+        id: ref.tenantId,
+        name: ref.name,
+        subdomain: honoured ? (previewTenant as string).toLowerCase() : subdomainOf(hostname),
+        host: hostname,
+        databaseId: ref.databaseId,
+        region: ref.region,
+        branding: ref.branding,
+      };
+      host = { hostname, scope: 'tenant', tenant };
+    } else {
+      // `app.<domain>` has no tenant. A preview tenant that was honoured replaced the hostname,
+      // so it never falls back to the app host.
+      const domain = appDomain();
+      if (!honoured && domain !== '' && hostname === `app.${domain}`) {
+        host = { hostname, scope: 'app', tenant: null };
+      } else {
+        return fail(c, 'NOT_FOUND');
+      }
+    }
+    c.set('host', host);
+    return next();
+  };
+}

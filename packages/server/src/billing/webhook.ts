@@ -1,0 +1,50 @@
+// The Stripe webhook, POST /api/auth/stripe/webhook (the route of the Stripe plugin, allowed by
+// ../auth/allow-list.ts). The client instance answers the route from a `before` hook with
+// `receiveWebhook`, so the plugin's own handlers never run: they would write a repeated
+// delivery's payload again, while `onBillingEvent` processes each event id once. The signature
+// is always verified, with STRIPE_WEBHOOK_SECRET (or the stand-in's secret without a key);
+// without a secret every webhook is refused.
+import type Stripe from 'stripe';
+import { onBillingEvent } from './events.ts';
+import { stripeClient, stripeWebhookSecret } from './stripe.ts';
+import type { BillingDeps } from './types.ts';
+
+export const STRIPE_WEBHOOK_PATH = '/stripe/webhook';
+
+/** Why a webhook was refused; `status` is the HTTP answer. */
+export class WebhookError extends Error {
+  constructor(
+    readonly status: 400 | 500,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'WebhookError';
+  }
+}
+
+/** The event of a webhook request, once its `stripe-signature` header proved it. */
+export async function verifiedEvent(
+  request: Request | undefined,
+  deps: BillingDeps = {},
+): Promise<Stripe.Event> {
+  const secret = deps.webhookSecret ?? stripeWebhookSecret();
+  if (!secret) throw new WebhookError(500, 'no webhook secret is set');
+  const signature = request?.headers.get('stripe-signature');
+  if (!request || !signature) throw new WebhookError(400, 'missing signature');
+  const payload = await request.text();
+  const stripe = deps.stripe ?? stripeClient();
+  try {
+    return await stripe.webhooks.constructEventAsync(payload, signature, secret);
+  } catch {
+    throw new WebhookError(400, 'invalid signature');
+  }
+}
+
+/** Verifies a webhook request and applies its event. */
+export async function receiveWebhook(
+  request: Request | undefined,
+  deps: BillingDeps = {},
+): Promise<{ received: true; processed: boolean }> {
+  const event = await verifiedEvent(request, deps);
+  return { received: true, processed: await onBillingEvent(event, deps) };
+}

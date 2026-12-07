@@ -1,0 +1,29 @@
+{
+  "title": { "en": "Dashboard" },
+  "params": [],
+  "vars": [],
+  "root": {
+    "id": "01a24b12-3f09-7339-85c1-df5e6f0e4163",
+    "type": "figure",
+    "v": 1,
+    "settings": {
+      "typeId": "$id:x_item",
+      "measure": { "fn": "sum", "field": "$id:x_quantity" },
+      "label": { "en": "Total quantity" }
+    },
+    "children": [
+      {
+        "id": "01a24b12-3f0a-71b3-b14f-9c97f4299650",
+        "type": "chart",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "groupBy": { "field": "$id:x_status" },
+          "measure": { "fn": "count" },
+          "kind": "bar",
+          "label": { "en": "Items by status" }
+        }
+      }
+    ]
+  }
+}

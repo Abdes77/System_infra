@@ -1,0 +1,33 @@
+{
+  "name": "@erp/builder",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@erp/api-contract": "workspace:*",
+    "@erp/blocks": "workspace:*",
+    "@erp/config": "workspace:*",
+    "@erp/db": "workspace:*",
+    "@erp/i18n": "workspace:*",
+    "@erp/records": "workspace:*",
+    "@erp/runtime": "workspace:*",
+    "@erp/ui": "workspace:*",
+    "@orpc/contract": "catalog:",
+    "@puckeditor/core": "catalog:",
+    "react": "catalog:",
+    "react-querybuilder": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:"
+  }
+}

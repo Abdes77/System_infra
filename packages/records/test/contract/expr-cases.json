@@ -1,0 +1,1920 @@
+{
+  "about": [
+    "Frozen. The shared cases of docs/contracts/records.md §4 (R37): expr-browser.test.ts evaluates each one with both sample types, expr-sql.test.ts compiles each one and runs it on the JSON table and on the typed table (R36).",
+    "A field name `$<key>` stands for the id of the sample field with that short key (support.ts replaces it); any other name is passed on as it is. Record values are written under short keys and stored under field ids (R35).",
+    "A case without `scope` uses the scope below; a case scope replaces it whole. `record` names one of the records below; `null` evaluates without a record (in SQL: without a resolver, on the record `empty`).",
+    "A case is `{ name, clause, expr, record, scope?, expected }`: `expr` is the stored expression, `clause` cites the contract clauses and requirements it pins, `expected` is the result, or `{ \"error\": <reason> }` for an ExprError with that reason (§4.6)."
+  ],
+  "scope": {
+    "user": { "id": "018f3c00-0000-7000-8000-000000000001" },
+    "now": "2026-03-15T12:00:00.000Z",
+    "today": "2026-03-15",
+    "page": { "status": "doing", "limit": 40, "flag": true, "nothing": null },
+    "vars": {
+      "name": "acme",
+      "owner": "018f3c00-0000-7000-8000-000000000001",
+      "amount": { "amount": 12050, "currency": "EUR" },
+      "day": "2026-03-15"
+    }
+  },
+  "records": {
+    "full": {
+      "id": "018f3c00-0000-7000-8000-0000000000f1",
+      "ownerId": "018f3c00-0000-7000-8000-000000000001",
+      "createdBy": "018f3c00-0000-7000-8000-000000000001",
+      "updatedBy": "018f3c00-0000-7000-8000-000000000002",
+      "createdAt": "2026-01-10T08:00:00.000Z",
+      "updatedAt": "2026-02-01T09:00:00.000Z",
+      "version": 3,
+      "values": {
+        "text": "Acme GmbH",
+        "long_text": "First line\nSecond line with 100% effort",
+        "number": 42.5,
+        "money": { "amount": 12050, "currency": "EUR" },
+        "date": "2026-03-15",
+        "date_time": "2026-03-15T10:30:00.000Z",
+        "boolean": true,
+        "choice": "doing",
+        "multi_choice": ["red", "blue"],
+        "reference": "018f3c00-0000-7000-8000-0000000000a1",
+        "user": "018f3c00-0000-7000-8000-000000000001",
+        "email": "info@acme.example",
+        "phone": "+4930123456",
+        "url": "https://acme.example/about"
+      }
+    },
+    "other": {
+      "id": "018f3c00-0000-7000-8000-0000000000f2",
+      "ownerId": "018f3c00-0000-7000-8000-000000000002",
+      "createdBy": "018f3c00-0000-7000-8000-000000000002",
+      "updatedBy": "018f3c00-0000-7000-8000-000000000002",
+      "createdAt": "2025-12-01T00:00:00.000Z",
+      "updatedAt": "2025-12-01T00:00:00.000Z",
+      "version": 1,
+      "values": {
+        "text": "ÄRGER im Büro",
+        "number": -7,
+        "money": { "amount": 500, "currency": "USD" },
+        "date": "2025-12-31",
+        "date_time": "2025-12-31T23:59:59.999Z",
+        "boolean": false,
+        "choice": "todo",
+        "multi_choice": ["green"],
+        "user": "018f3c00-0000-7000-8000-000000000002"
+      }
+    },
+    "odd": {
+      "id": "018f3c00-0000-7000-8000-0000000000f3",
+      "ownerId": "018f3c00-0000-7000-8000-000000000001",
+      "createdBy": null,
+      "updatedBy": null,
+      "createdAt": "2026-03-01T00:00:00.000Z",
+      "updatedAt": "2026-03-01T00:00:00.000Z",
+      "version": 1,
+      "values": {
+        "text": "50%_off",
+        "number": 0.1,
+        "money": { "amount": 0, "currency": "EUR" },
+        "boolean": false
+      }
+    },
+    "empty": {
+      "id": "018f3c00-0000-7000-8000-0000000000f4",
+      "ownerId": null,
+      "createdBy": null,
+      "updatedBy": null,
+      "createdAt": "2026-03-02T00:00:00.000Z",
+      "updatedAt": "2026-03-02T00:00:00.000Z",
+      "version": 1,
+      "values": {}
+    }
+  },
+  "cases": [
+    {
+      "name": "and of nothing is true",
+      "clause": "§4.1 R37",
+      "expr": { "v": 1, "root": { "op": "and", "args": [] } },
+      "record": "empty",
+      "expected": true
+    },
+    {
+      "name": "or of nothing is false",
+      "clause": "§4.1 R37",
+      "expr": { "v": 1, "root": { "op": "or", "args": [] } },
+      "record": "empty",
+      "expected": false
+    },
+    {
+      "name": "and: all true",
+      "clause": "§4.1 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "and",
+          "args": [
+            { "op": "eq", "left": { "field": "$text" }, "right": { "value": "Acme GmbH" } },
+            { "op": "gt", "left": { "field": "$number" }, "right": { "value": 40 } }
+          ]
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "and: one false",
+      "clause": "§4.1 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "and",
+          "args": [
+            { "op": "eq", "left": { "field": "$text" }, "right": { "value": "Acme GmbH" } },
+            { "op": "eq", "left": { "field": "$text" }, "right": { "value": "nope" } }
+          ]
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "or: one true",
+      "clause": "§4.1 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "or",
+          "args": [
+            { "op": "eq", "left": { "field": "$text" }, "right": { "value": "nope" } },
+            { "op": "eq", "left": { "field": "$text" }, "right": { "value": "Acme GmbH" } }
+          ]
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "or: none true",
+      "clause": "§4.1 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "or",
+          "args": [
+            { "op": "eq", "left": { "field": "$text" }, "right": { "value": "nope" } },
+            { "op": "eq", "left": { "field": "$text" }, "right": { "value": "nope" } }
+          ]
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "not true",
+      "clause": "§4.1 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "not",
+          "arg": { "op": "eq", "left": { "field": "$text" }, "right": { "value": "Acme GmbH" } }
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "not false",
+      "clause": "§4.1 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "not",
+          "arg": { "op": "eq", "left": { "field": "$text" }, "right": { "value": "nope" } }
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "nested and, or, not",
+      "clause": "§4.1 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "and",
+          "args": [
+            {
+              "op": "or",
+              "args": [
+                { "op": "eq", "left": { "field": "$text" }, "right": { "value": "nope" } },
+                { "op": "eq", "left": { "field": "$text" }, "right": { "value": "Acme GmbH" } }
+              ]
+            },
+            {
+              "op": "not",
+              "arg": { "op": "eq", "left": { "field": "$text" }, "right": { "value": "nope" } }
+            }
+          ]
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "depth 10 is accepted",
+      "clause": "§4.1 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "not",
+          "arg": {
+            "op": "not",
+            "arg": {
+              "op": "not",
+              "arg": {
+                "op": "not",
+                "arg": {
+                  "op": "not",
+                  "arg": {
+                    "op": "not",
+                    "arg": {
+                      "op": "not",
+                      "arg": {
+                        "op": "not",
+                        "arg": {
+                          "op": "not",
+                          "arg": {
+                            "op": "eq",
+                            "left": { "field": "$text" },
+                            "right": { "value": "Acme GmbH" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "depth 11 is refused",
+      "clause": "§4.1 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "not",
+          "arg": {
+            "op": "not",
+            "arg": {
+              "op": "not",
+              "arg": {
+                "op": "not",
+                "arg": {
+                  "op": "not",
+                  "arg": {
+                    "op": "not",
+                    "arg": {
+                      "op": "not",
+                      "arg": {
+                        "op": "not",
+                        "arg": {
+                          "op": "not",
+                          "arg": {
+                            "op": "not",
+                            "arg": {
+                              "op": "eq",
+                              "left": { "field": "$text" },
+                              "right": { "value": "Acme GmbH" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "record": "full",
+      "expected": { "error": "too_complex" }
+    },
+    {
+      "name": "a custom field is named by its id, a json key or a column behind it",
+      "clause": "§4.2 §5 R35 R36",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$text" }, "right": { "value": "Acme GmbH" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "text eq is exact",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$text" }, "right": { "value": "acme gmbh" } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "text ne",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "ne", "left": { "field": "$text" }, "right": { "value": "acme gmbh" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "contains ignores case",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "contains", "left": { "field": "$text" }, "right": { "value": "gmbh" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "contains: no match",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "contains", "left": { "field": "$text" }, "right": { "value": "xyz" } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "startsWith ignores case",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "startsWith", "left": { "field": "$text" }, "right": { "value": "ACME" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "startsWith: not at the start",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "startsWith", "left": { "field": "$text" }, "right": { "value": "gmbh" } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "contains: % and _ are plain characters (match)",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "contains", "left": { "field": "$text" }, "right": { "value": "%_" } }
+      },
+      "record": "odd",
+      "expected": true
+    },
+    {
+      "name": "contains: % is no wildcard",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "contains", "left": { "field": "$text" }, "right": { "value": "%" } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "startsWith: _ is no wildcard",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "startsWith", "left": { "field": "$text" }, "right": { "value": "_cme" } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "contains ignores case beyond ASCII",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "contains", "left": { "field": "$text" }, "right": { "value": "ärger" } }
+      },
+      "record": "other",
+      "expected": true
+    },
+    {
+      "name": "contains: upper-case pattern beyond ASCII",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "contains", "left": { "field": "$text" }, "right": { "value": "BÜRO" } }
+      },
+      "record": "other",
+      "expected": true
+    },
+    {
+      "name": "contains: the empty string is in every value",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "contains", "left": { "field": "$text" }, "right": { "value": "" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "contains: the empty string is not in a missing value",
+      "clause": "§4.4 §4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "contains", "left": { "field": "$text" }, "right": { "value": "" } }
+      },
+      "record": "empty",
+      "expected": false
+    },
+    {
+      "name": "text in: one equal",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "in",
+          "left": { "field": "$text" },
+          "right": [{ "value": "x" }, { "value": "Acme GmbH" }]
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "text in: none equal",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "in",
+          "left": { "field": "$text" },
+          "right": [{ "value": "x" }, { "value": "acme gmbh" }]
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "email eq",
+      "clause": "§2.1 §4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "eq",
+          "left": { "field": "$email" },
+          "right": { "value": "info@acme.example" }
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "phone startsWith",
+      "clause": "§2.1 §4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "startsWith", "left": { "field": "$phone" }, "right": { "value": "+49" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "url contains",
+      "clause": "§2.1 §4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "contains",
+          "left": { "field": "$url" },
+          "right": { "value": "ACME.example" }
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "long text contains across lines",
+      "clause": "§2.1 §4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "contains",
+          "left": { "field": "$long_text" },
+          "right": { "value": "second line" }
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "long text contains a percent sign",
+      "clause": "§2.1 §4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "contains",
+          "left": { "field": "$long_text" },
+          "right": { "value": "100%" }
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "long text has no eq",
+      "clause": "§2.1 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "eq",
+          "left": { "field": "$long_text" },
+          "right": { "value": "First line" }
+        }
+      },
+      "record": "full",
+      "expected": { "error": "operator_not_allowed" }
+    },
+    {
+      "name": "a text value is a parameter, never SQL",
+      "clause": "§4.7 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$text" }, "right": { "value": "x' or '1'='1" } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "a contains pattern is a parameter, never SQL",
+      "clause": "§4.7 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "contains",
+          "left": { "field": "$text" },
+          "right": { "value": "'; drop table tenant.records; --" }
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "text compared with another text-class field",
+      "clause": "§4.3 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$email" }, "right": { "field": "$text" } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "number eq",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$number" }, "right": { "value": 42.5 } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "number ne",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "ne", "left": { "field": "$number" }, "right": { "value": 42.5 } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "number lt",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lt", "left": { "field": "$number" }, "right": { "value": 43 } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "number lte at the bound",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lte", "left": { "field": "$number" }, "right": { "value": 42.5 } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "number gt at the bound",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "gt", "left": { "field": "$number" }, "right": { "value": 42.5 } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "number gte at the bound",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "gte", "left": { "field": "$number" }, "right": { "value": 42.5 } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "number in",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "in",
+          "left": { "field": "$number" },
+          "right": [{ "value": 1 }, { "value": 42.5 }]
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "negative number",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lt", "left": { "field": "$number" }, "right": { "value": 0 } }
+      },
+      "record": "other",
+      "expected": true
+    },
+    {
+      "name": "decimal fraction eq",
+      "clause": "§2.1 §4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$number" }, "right": { "value": 0.1 } }
+      },
+      "record": "odd",
+      "expected": true
+    },
+    {
+      "name": "decimal fraction lt",
+      "clause": "§2.1 §4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lt", "left": { "field": "$number" }, "right": { "value": 0.10000001 } }
+      },
+      "record": "odd",
+      "expected": true
+    },
+    {
+      "name": "numbers compare as numbers, not as text",
+      "clause": "§2.1 §4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lt", "left": { "field": "$number" }, "right": { "value": 5 } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "the literal on the left",
+      "clause": "§4.3 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lt", "left": { "value": 40 }, "right": { "field": "$number" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "money eq: amount and currency",
+      "clause": "§2.1 §4.4 R37 R43",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "eq",
+          "left": { "field": "$money" },
+          "right": { "value": { "amount": 12050, "currency": "EUR" } }
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "money eq: other currency",
+      "clause": "§4.4 R37 R43",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "eq",
+          "left": { "field": "$money" },
+          "right": { "value": { "amount": 12050, "currency": "USD" } }
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "money ne: other currency",
+      "clause": "§4.4 R37 R43",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "ne",
+          "left": { "field": "$money" },
+          "right": { "value": { "amount": 12050, "currency": "USD" } }
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "money gt in the same currency",
+      "clause": "§4.4 R37 R43",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "gt",
+          "left": { "field": "$money" },
+          "right": { "value": { "amount": 10000, "currency": "EUR" } }
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "money gt across currencies is false",
+      "clause": "§4.4 R37 R43",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "gt",
+          "left": { "field": "$money" },
+          "right": { "value": { "amount": 10000, "currency": "USD" } }
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "money lt across currencies is false too",
+      "clause": "§4.4 R37 R43",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "lt",
+          "left": { "field": "$money" },
+          "right": { "value": { "amount": 99999999, "currency": "USD" } }
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "money lte at the bound",
+      "clause": "§4.4 R37 R43",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "lte",
+          "left": { "field": "$money" },
+          "right": { "value": { "amount": 12050, "currency": "EUR" } }
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "money eq a variable",
+      "clause": "§4.2 §4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$money" }, "right": { "var": "vars.amount" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "an amount of zero is a value",
+      "clause": "§4.5 R37 R43",
+      "expr": { "v": 1, "root": { "op": "empty", "arg": { "field": "$money" } } },
+      "record": "odd",
+      "expected": false
+    },
+    {
+      "name": "money against a number literal",
+      "clause": "§4.3 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$money" }, "right": { "value": 12050 } }
+      },
+      "record": "full",
+      "expected": { "error": "type_mismatch" }
+    },
+    {
+      "name": "money has no in",
+      "clause": "§4.4 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "in",
+          "left": { "field": "$money" },
+          "right": [{ "value": { "amount": 12050, "currency": "EUR" } }]
+        }
+      },
+      "record": "full",
+      "expected": { "error": "operator_not_allowed" }
+    },
+    {
+      "name": "date eq",
+      "clause": "§2.1 §4.4 R37 R43",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$date" }, "right": { "value": "2026-03-15" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "date lt",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lt", "left": { "field": "$date" }, "right": { "value": "2026-03-16" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "date eq today",
+      "clause": "§4.2 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$date" }, "right": { "var": "today" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "date gt today",
+      "clause": "§4.2 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "gt", "left": { "field": "$date" }, "right": { "var": "today" } }
+      },
+      "record": "other",
+      "expected": false
+    },
+    {
+      "name": "date in",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "in",
+          "left": { "field": "$date" },
+          "right": [{ "value": "2026-01-01" }, { "value": "2026-03-15" }]
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "today defaults to the UTC date of now",
+      "clause": "§4.2 R37 R43",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$date" }, "right": { "var": "today" } }
+      },
+      "record": "full",
+      "scope": {
+        "user": { "id": "018f3c00-0000-7000-8000-000000000001" },
+        "now": "2026-03-15T23:30:00.000Z"
+      },
+      "expected": true
+    },
+    {
+      "name": "date-time lt now",
+      "clause": "§4.2 R37 R43",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lt", "left": { "field": "$date_time" }, "right": { "var": "now" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "date-time gte at the bound",
+      "clause": "§4.4 R37 R43",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "gte",
+          "left": { "field": "$date_time" },
+          "right": { "value": "2026-03-15T10:30:00.000Z" }
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "date-time to the millisecond",
+      "clause": "§2.1 §4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "lt",
+          "left": { "field": "$date_time" },
+          "right": { "value": "2026-01-01T00:00:00.000Z" }
+        }
+      },
+      "record": "other",
+      "expected": true
+    },
+    {
+      "name": "date-time literal must be in the stored form",
+      "clause": "§4.3 §4.6 R37 R43",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "eq",
+          "left": { "field": "$date_time" },
+          "right": { "value": "2026-03-15T10:30:00Z" }
+        }
+      },
+      "record": "full",
+      "expected": { "error": "type_mismatch" }
+    },
+    {
+      "name": "date literal must be a real date",
+      "clause": "§4.3 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$date" }, "right": { "value": "2026-02-30" } }
+      },
+      "record": "full",
+      "expected": { "error": "type_mismatch" }
+    },
+    {
+      "name": "a date against now",
+      "clause": "§4.3 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lt", "left": { "field": "$date" }, "right": { "var": "now" } }
+      },
+      "record": "full",
+      "expected": { "error": "type_mismatch" }
+    },
+    {
+      "name": "system fields: created before updated",
+      "clause": "§2.5 §4.2 R35 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lt", "left": { "field": "createdAt" }, "right": { "field": "updatedAt" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "system field against now",
+      "clause": "§2.5 §4.2 R35 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lt", "left": { "field": "updatedAt" }, "right": { "var": "now" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "boolean eq true",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$boolean" }, "right": { "value": true } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "boolean ne true on false",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "ne", "left": { "field": "$boolean" }, "right": { "value": true } }
+      },
+      "record": "other",
+      "expected": true
+    },
+    {
+      "name": "boolean ne true on a missing value",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "ne", "left": { "field": "$boolean" }, "right": { "value": true } }
+      },
+      "record": "empty",
+      "expected": true
+    },
+    {
+      "name": "a missing boolean is not false",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$boolean" }, "right": { "value": false } }
+      },
+      "record": "empty",
+      "expected": false
+    },
+    {
+      "name": "boolean has no order",
+      "clause": "§4.4 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lt", "left": { "field": "$boolean" }, "right": { "value": true } }
+      },
+      "record": "full",
+      "expected": { "error": "operator_not_allowed" }
+    },
+    {
+      "name": "boolean eq a page variable",
+      "clause": "§4.2 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$boolean" }, "right": { "var": "page.flag" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "choice eq",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$choice" }, "right": { "value": "doing" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "choice in",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "in",
+          "left": { "field": "$choice" },
+          "right": [{ "value": "todo" }, { "value": "done" }]
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "choice eq a page variable",
+      "clause": "§4.2 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$choice" }, "right": { "var": "page.status" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "choice has no contains",
+      "clause": "§4.4 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "contains", "left": { "field": "$choice" }, "right": { "value": "do" } }
+      },
+      "record": "full",
+      "expected": { "error": "operator_not_allowed" }
+    },
+    {
+      "name": "choice against a text field",
+      "clause": "§4.3 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$choice" }, "right": { "field": "$text" } }
+      },
+      "record": "full",
+      "expected": { "error": "type_mismatch" }
+    },
+    {
+      "name": "hasAny: one of them",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "hasAny",
+          "left": { "field": "$multi_choice" },
+          "right": [{ "value": "blue" }, { "value": "green" }]
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "hasAny: none of them",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "hasAny",
+          "left": { "field": "$multi_choice" },
+          "right": [{ "value": "green" }]
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "hasAll: all of them",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "hasAll",
+          "left": { "field": "$multi_choice" },
+          "right": [{ "value": "red" }, { "value": "blue" }]
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "hasAll: one is absent",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "hasAll",
+          "left": { "field": "$multi_choice" },
+          "right": [{ "value": "red" }, { "value": "green" }]
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "hasAny on a missing value",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "hasAny",
+          "left": { "field": "$multi_choice" },
+          "right": [{ "value": "red" }]
+        }
+      },
+      "record": "empty",
+      "expected": false
+    },
+    {
+      "name": "hasAll when every entry is null",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "hasAll",
+          "left": { "field": "$multi_choice" },
+          "right": [{ "var": "page.missing" }]
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "hasAny with a variable entry",
+      "clause": "§4.2 §4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "hasAny",
+          "left": { "field": "$multi_choice" },
+          "right": [{ "var": "vars.colour" }]
+        }
+      },
+      "record": "full",
+      "scope": {
+        "user": { "id": "018f3c00-0000-7000-8000-000000000001" },
+        "now": "2026-03-15T12:00:00.000Z",
+        "vars": { "colour": "red" }
+      },
+      "expected": true
+    },
+    {
+      "name": "multiple choice has no eq",
+      "clause": "§4.4 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$multi_choice" }, "right": { "value": "red" } }
+      },
+      "record": "full",
+      "expected": { "error": "operator_not_allowed" }
+    },
+    {
+      "name": "hasAny on a text field",
+      "clause": "§4.4 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "hasAny",
+          "left": { "field": "$text" },
+          "right": [{ "value": "Acme GmbH" }]
+        }
+      },
+      "record": "full",
+      "expected": { "error": "operator_not_allowed" }
+    },
+    {
+      "name": "hasAny with a field entry",
+      "clause": "§4.4 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "hasAny",
+          "left": { "field": "$multi_choice" },
+          "right": [{ "field": "$choice" }]
+        }
+      },
+      "record": "full",
+      "expected": { "error": "type_mismatch" }
+    },
+    {
+      "name": "reference eq",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "eq",
+          "left": { "field": "$reference" },
+          "right": { "value": "018f3c00-0000-7000-8000-0000000000a1" }
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "reference in",
+      "clause": "§4.4 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "in",
+          "left": { "field": "$reference" },
+          "right": [{ "value": "018f3c00-0000-7000-8000-0000000000a2" }]
+        }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "user field eq the current user",
+      "clause": "§4.2 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$user" }, "right": { "var": "user.id" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "owner is the current user",
+      "clause": "§2.5 §4.2 R35 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "ownerId" }, "right": { "var": "user.id" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "owner is someone else",
+      "clause": "§2.5 §4.2 R35 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "ownerId" }, "right": { "var": "user.id" } }
+      },
+      "record": "other",
+      "expected": false
+    },
+    {
+      "name": "no owner: eq is false",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "ownerId" }, "right": { "var": "user.id" } }
+      },
+      "record": "empty",
+      "expected": false
+    },
+    {
+      "name": "no owner: ne is true",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "ne", "left": { "field": "ownerId" }, "right": { "var": "user.id" } }
+      },
+      "record": "empty",
+      "expected": true
+    },
+    {
+      "name": "no current user: eq is false",
+      "clause": "§4.2 §4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "ownerId" }, "right": { "var": "user.id" } }
+      },
+      "record": "full",
+      "scope": { "user": { "id": null }, "now": "2026-03-15T12:00:00.000Z" },
+      "expected": false
+    },
+    {
+      "name": "the record id",
+      "clause": "§2.5 R35 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "in",
+          "left": { "field": "id" },
+          "right": [{ "value": "018f3c00-0000-7000-8000-0000000000f1" }]
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "the version is a number",
+      "clause": "§2.5 R35 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "gte", "left": { "field": "version" }, "right": { "value": 3 } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "two system fields",
+      "clause": "§2.5 §4.3 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "createdBy" }, "right": { "field": "updatedBy" } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "a user field against a system field",
+      "clause": "§4.3 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$user" }, "right": { "field": "ownerId" } }
+      },
+      "record": "other",
+      "expected": true
+    },
+    {
+      "name": "an id literal must be a lower-case UUID",
+      "clause": "§4.3 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "eq",
+          "left": { "field": "$reference" },
+          "right": { "value": "not-a-uuid" }
+        }
+      },
+      "record": "full",
+      "expected": { "error": "type_mismatch" }
+    },
+    {
+      "name": "an id against a text field",
+      "clause": "§4.3 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$user" }, "right": { "field": "$text" } }
+      },
+      "record": "full",
+      "expected": { "error": "type_mismatch" }
+    },
+    {
+      "name": "a page variable as a number",
+      "clause": "§4.2 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "gt", "left": { "field": "$number" }, "right": { "var": "page.limit" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "a missing variable: eq is false",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$text" }, "right": { "var": "page.missing" } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "a missing variable: ne is true",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "ne", "left": { "field": "$text" }, "right": { "var": "page.missing" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "a null variable: lt is false",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lt", "left": { "field": "$number" }, "right": { "var": "page.nothing" } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "a null variable: not lt is true",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "not",
+          "arg": { "op": "lt", "left": { "field": "$number" }, "right": { "var": "page.nothing" } }
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "a variable of another type counts as null",
+      "clause": "§4.2 §4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$number" }, "right": { "var": "vars.name" } }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "a variable that is no real date counts as null",
+      "clause": "§4.2 §4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "ne", "left": { "field": "$date" }, "right": { "var": "vars.name" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "a date from a variable",
+      "clause": "§4.2 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$date" }, "right": { "var": "vars.day" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "an id from a variable",
+      "clause": "§4.2 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "ownerId" }, "right": { "var": "vars.owner" } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "empty: a missing variable",
+      "clause": "§4.5 R37",
+      "expr": { "v": 1, "root": { "op": "empty", "arg": { "var": "page.missing" } } },
+      "record": null,
+      "expected": true
+    },
+    {
+      "name": "empty: a present variable",
+      "clause": "§4.5 R37",
+      "expr": { "v": 1, "root": { "op": "empty", "arg": { "var": "vars.name" } } },
+      "record": null,
+      "expected": false
+    },
+    {
+      "name": "empty: a literal never is",
+      "clause": "§4.5 R37",
+      "expr": { "v": 1, "root": { "op": "empty", "arg": { "value": "" } } },
+      "record": null,
+      "expected": false
+    },
+    {
+      "name": "empty: a missing field",
+      "clause": "§4.5 R37",
+      "expr": { "v": 1, "root": { "op": "empty", "arg": { "field": "$text" } } },
+      "record": "empty",
+      "expected": true
+    },
+    {
+      "name": "empty: a present field",
+      "clause": "§4.5 R37",
+      "expr": { "v": 1, "root": { "op": "empty", "arg": { "field": "$text" } } },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "empty: a missing multiple choice",
+      "clause": "§4.5 R37",
+      "expr": { "v": 1, "root": { "op": "empty", "arg": { "field": "$multi_choice" } } },
+      "record": "empty",
+      "expected": true
+    },
+    {
+      "name": "empty: no owner",
+      "clause": "§2.5 §4.5 R37",
+      "expr": { "v": 1, "root": { "op": "empty", "arg": { "field": "ownerId" } } },
+      "record": "empty",
+      "expected": true
+    },
+    {
+      "name": "not empty",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "not", "arg": { "op": "empty", "arg": { "field": "$date" } } }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "no field: variable against literal",
+      "clause": "§4.3 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "var": "page.status" }, "right": { "value": "doing" } }
+      },
+      "record": null,
+      "expected": true
+    },
+    {
+      "name": "no field: two literals",
+      "clause": "§4.3 R37",
+      "expr": { "v": 1, "root": { "op": "lt", "left": { "value": 1 }, "right": { "value": 2 } } },
+      "record": null,
+      "expected": true
+    },
+    {
+      "name": "no field: now after a literal",
+      "clause": "§4.3 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "gt",
+          "left": { "var": "now" },
+          "right": { "value": "2026-01-01T00:00:00.000Z" }
+        }
+      },
+      "record": null,
+      "expected": true
+    },
+    {
+      "name": "no field: number variable against a text literal",
+      "clause": "§4.3 §4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "ne", "left": { "var": "page.limit" }, "right": { "value": "40" } }
+      },
+      "record": null,
+      "expected": true
+    },
+    {
+      "name": "a field without a record",
+      "clause": "§4.6 §4.7 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$text" }, "right": { "value": "Acme GmbH" } }
+      },
+      "record": null,
+      "expected": { "error": "unknown_field" }
+    },
+    {
+      "name": "in: null entries are skipped",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "in",
+          "left": { "field": "$text" },
+          "right": [{ "var": "page.missing" }, { "value": "Acme GmbH" }]
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "in: only null entries",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "in", "left": { "field": "$text" }, "right": [{ "var": "page.missing" }] }
+      },
+      "record": "full",
+      "expected": false
+    },
+    {
+      "name": "not in: only null entries",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "not",
+          "arg": { "op": "in", "left": { "field": "$text" }, "right": [{ "var": "page.missing" }] }
+        }
+      },
+      "record": "full",
+      "expected": true
+    },
+    {
+      "name": "in: a missing value is in nothing",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "in",
+          "left": { "field": "$choice" },
+          "right": [{ "value": "todo" }, { "value": "doing" }]
+        }
+      },
+      "record": "empty",
+      "expected": false
+    },
+    {
+      "name": "lt on a missing value is false",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "lt", "left": { "field": "$number" }, "right": { "value": 5 } }
+      },
+      "record": "empty",
+      "expected": false
+    },
+    {
+      "name": "gte on a missing value is false as well",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "gte", "left": { "field": "$number" }, "right": { "value": 5 } }
+      },
+      "record": "empty",
+      "expected": false
+    },
+    {
+      "name": "not lt on a missing value is true",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "not",
+          "arg": { "op": "lt", "left": { "field": "$number" }, "right": { "value": 5 } }
+        }
+      },
+      "record": "empty",
+      "expected": true
+    },
+    {
+      "name": "two missing values are not equal",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$text" }, "right": { "field": "$email" } }
+      },
+      "record": "empty",
+      "expected": false
+    },
+    {
+      "name": "two missing values: ne is true",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "ne", "left": { "field": "$text" }, "right": { "field": "$email" } }
+      },
+      "record": "empty",
+      "expected": true
+    },
+    {
+      "name": "or with a comparison on a missing value",
+      "clause": "§4.5 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "or",
+          "args": [
+            { "op": "gt", "left": { "field": "$number" }, "right": { "value": 0 } },
+            { "op": "empty", "arg": { "field": "$number" } }
+          ]
+        }
+      },
+      "record": "empty",
+      "expected": true
+    },
+    {
+      "name": "an unknown version",
+      "clause": "§4.6 §4.8 R37",
+      "expr": {
+        "v": 2,
+        "root": { "op": "eq", "left": { "field": "$text" }, "right": { "value": "Acme GmbH" } }
+      },
+      "record": "full",
+      "expected": { "error": "unsupported_version" }
+    },
+    {
+      "name": "no version",
+      "clause": "§4.1 §4.6 R37",
+      "expr": {
+        "root": { "op": "eq", "left": { "field": "$text" }, "right": { "value": "Acme GmbH" } }
+      },
+      "record": "full",
+      "expected": { "error": "invalid_shape" }
+    },
+    {
+      "name": "an unknown operator",
+      "clause": "§4.1 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "like", "left": { "field": "$text" }, "right": { "value": "A%" } }
+      },
+      "record": "full",
+      "expected": { "error": "invalid_shape" }
+    },
+    {
+      "name": "SQL text instead of a node",
+      "clause": "§4.1 §4.6 R37",
+      "expr": { "v": 1, "root": "text = 'Acme GmbH'" },
+      "record": "full",
+      "expected": { "error": "invalid_shape" }
+    },
+    {
+      "name": "an extra member on a node",
+      "clause": "§4.1 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "eq",
+          "left": { "field": "$text" },
+          "right": { "value": "Acme GmbH" },
+          "sql": "1 = 1"
+        }
+      },
+      "record": "full",
+      "expected": { "error": "invalid_shape" }
+    },
+    {
+      "name": "an operand with two members",
+      "clause": "§4.1 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "eq",
+          "left": { "field": "$text", "value": "x" },
+          "right": { "value": "x" }
+        }
+      },
+      "record": "full",
+      "expected": { "error": "invalid_shape" }
+    },
+    {
+      "name": "a null literal",
+      "clause": "§4.1 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$text" }, "right": { "value": null } }
+      },
+      "record": "full",
+      "expected": { "error": "invalid_shape" }
+    },
+    {
+      "name": "an unknown variable",
+      "clause": "§4.2 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$text" }, "right": { "var": "session.name" } }
+      },
+      "record": "full",
+      "expected": { "error": "invalid_shape" }
+    },
+    {
+      "name": "in without entries",
+      "clause": "§4.1 §4.6 R37",
+      "expr": { "v": 1, "root": { "op": "in", "left": { "field": "$text" }, "right": [] } },
+      "record": "full",
+      "expected": { "error": "invalid_shape" }
+    },
+    {
+      "name": "money literal with a fractional amount",
+      "clause": "§4.1 §4.6 R37 R43",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "eq",
+          "left": { "field": "$money" },
+          "right": { "value": { "amount": 1.5, "currency": "EUR" } }
+        }
+      },
+      "record": "full",
+      "expected": { "error": "invalid_shape" }
+    },
+    {
+      "name": "a field that the type does not have",
+      "clause": "§4.6 R35 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "nope" }, "right": { "value": "x" } }
+      },
+      "record": "full",
+      "expected": { "error": "unknown_field" }
+    },
+    {
+      "name": "a field is not reached by its short key",
+      "clause": "§4.2 §4.6 R35 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "text" }, "right": { "value": "Acme GmbH" } }
+      },
+      "record": "full",
+      "expected": { "error": "unknown_field" }
+    },
+    {
+      "name": "a text field against a number literal",
+      "clause": "§4.3 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$text" }, "right": { "value": 5 } }
+      },
+      "record": "full",
+      "expected": { "error": "type_mismatch" }
+    },
+    {
+      "name": "a number field against a text literal",
+      "clause": "§4.3 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$number" }, "right": { "value": "5" } }
+      },
+      "record": "full",
+      "expected": { "error": "type_mismatch" }
+    },
+    {
+      "name": "a text field against a number field",
+      "clause": "§4.3 §4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": { "op": "eq", "left": { "field": "$text" }, "right": { "field": "$number" } }
+      },
+      "record": "full",
+      "expected": { "error": "type_mismatch" }
+    },
+    {
+      "name": "an error in a branch that would not be reached",
+      "clause": "§4.6 R37",
+      "expr": {
+        "v": 1,
+        "root": {
+          "op": "or",
+          "args": [
+            { "op": "eq", "left": { "field": "$text" }, "right": { "value": "Acme GmbH" } },
+            { "op": "lt", "left": { "field": "$boolean" }, "right": { "value": true } }
+          ]
+        }
+      },
+      "record": "full",
+      "expected": { "error": "operator_not_allowed" }
+    }
+  ]
+}

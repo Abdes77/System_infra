@@ -1,0 +1,438 @@
+// The write side of the record store (docs/contracts/records.md §6.8 to §6.12). Every method is
+// one `Change` passed to `commitChange`: `authorize` asks the policy, `validate` checks the input,
+// `apply` writes the row, `audit` lists the changed field ids with old and new values and
+// `events` emits the record event. A refusal at any stage leaves no row, audit entry or event.
+import {
+  type Change,
+  commitChange,
+  ForbiddenError,
+  type Json,
+  type TenantWriteTx,
+  ValidationError,
+  type ValidationIssue,
+} from '@erp/db';
+import { newId } from '@erp/db/id';
+import {
+  ConflictError,
+  type CreateInput,
+  FIELD_TYPES,
+  type FieldDef,
+  type FieldValue,
+  NotFoundError,
+  type RecordRow,
+  type RecordTypeDef,
+  type RemoveInput,
+  type UpdateInput,
+  type Values,
+  type ValuesPatch,
+} from '../contract.ts';
+import { validateValues } from '../model/values.ts';
+import {
+  dropLocked,
+  holdsOn,
+  type WriteAccess,
+  type WriteAction,
+  writeAccessOrNull,
+} from './access.ts';
+import {
+  type ReadAccess,
+  readAccessOrNull,
+  rowColumns,
+  type StoreContext,
+  tableOf,
+  toRow,
+  typeOf,
+  UUID,
+} from './get.ts';
+import { removeSearchIndex, syncSearchIndex } from './search.ts';
+
+const VERSION_MAX = 2_147_483_647;
+const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
+const CASTS = {
+  text: 'text',
+  numeric: 'numeric',
+  date: 'date',
+  timestamptz: 'timestamptz',
+  boolean: 'boolean',
+  jsonb: 'jsonb',
+  uuid: 'uuid',
+} as const;
+
+type Changes = Record<string, [FieldValue | null, FieldValue | null]>;
+interface Written {
+  row: RecordRow;
+  changes: Changes;
+}
+type RawRow = Parameters<typeof toRow>[1];
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return (
+    ka.length === kb.length &&
+    ka.every((k) => sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+  );
+}
+
+/** The stored column text and cast of a field kind. */
+function columnOf(field: FieldDef): string | null {
+  if (field.column === undefined) return null;
+  if (!IDENT.test(field.column)) throw new Error(`field ${field.key} names no valid column`);
+  return field.column;
+}
+
+/**
+ * A values patch as writes on the row: `cols` (column, SQL cast, parameter) for typed columns,
+ * `json` for what lives in `data` or `extra` (a `null` clears a key).
+ */
+function splitValues(type: RecordTypeDef, values: ValuesPatch) {
+  const cols: { column: string; cast: string; value: unknown }[] = [];
+  const json: Record<string, unknown> = {};
+  const fields = new Map(type.fields.map((f) => [f.id, f]));
+  for (const [id, value] of Object.entries(values)) {
+    const field = fields.get(id);
+    if (!field) throw new Error(`type ${type.key} has no field ${id}`);
+    const column = type.storage === 'table' ? columnOf(field) : null;
+    if (column === null) {
+      json[id] = value;
+    } else if (field.type === 'money') {
+      const money = value as { amount: number; currency: string } | null;
+      cols.push({ column, cast: 'bigint', value: money ? money.amount : null });
+      cols.push({
+        column: `${column}_currency`,
+        cast: 'text',
+        value: money ? money.currency : null,
+      });
+    } else {
+      const kind = FIELD_TYPES[field.type].kind;
+      const cast = CASTS[kind as keyof typeof CASTS];
+      cols.push({
+        column,
+        cast,
+        value: kind === 'jsonb' && value !== null ? JSON.stringify(value) : value,
+      });
+    }
+  }
+  return { cols, json, jsonColumn: type.storage === 'json' ? 'data' : 'extra' };
+}
+
+const asJson = (changes: Changes): Json => changes as unknown as Json;
+
+/**
+ * The row of a record that exists and that the caller may read (permissions.md §4.3), locked for
+ * this transaction; null when there is none. The read condition is part of the `WHERE`, as in `get`.
+ */
+async function lockRow(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  id: unknown,
+  read: ReadAccess,
+): Promise<RawRow | null> {
+  if (typeof id !== 'string' || !UUID.test(id)) return null;
+  const params: unknown[] = [type.id, id];
+  const where = [
+    'r.type_id = $1::uuid',
+    'r.id = $2::uuid',
+    'r.deleted_at is null',
+    ...read.conditions(params),
+  ];
+  const [raw] = await tx.query<RawRow & Record<string, unknown>>(
+    `select ${rowColumns(type)} from ${tableOf(type)} r where ${where.join(' and ')}
+     for update of r`,
+    params,
+  );
+  return raw ?? null;
+}
+
+function expectedVersionIssues(expected: unknown): ValidationIssue[] {
+  const ok =
+    typeof expected === 'number' &&
+    Number.isInteger(expected) &&
+    expected >= 1 &&
+    expected <= VERSION_MAX;
+  return ok ? [] : [{ path: 'expectedVersion', code: 'out_of_range' }];
+}
+
+/**
+ * The write access for `action`, or `ForbiddenError`: no policy for the type, `allow` not `true`
+ * or a condition that does not compile (permissions.md §4.2, §4.3 step 1).
+ */
+function writeAccess(ctx: StoreContext, type: RecordTypeDef, action: WriteAction): WriteAccess {
+  const access = writeAccessOrNull(ctx, type, action);
+  if (!access) throw new ForbiddenError();
+  return access;
+}
+
+/**
+ * records.md §6.8 with permissions.md §4.2: the permission (a required field the caller may not
+ * give included) before validation, the condition against the new row after it. The read rule
+ * does not limit `create`.
+ */
+export async function create(
+  ctx: StoreContext,
+  typeId: string,
+  input: CreateInput,
+): Promise<RecordRow> {
+  const type = typeOf(ctx, typeId);
+  let access: WriteAccess | undefined;
+  const hasId = input.id !== undefined;
+  const id = hasId ? (input.id as string) : newId();
+  let values: ValuesPatch = {};
+
+  const change: Change<Written> = {
+    actor: ctx.actor,
+    action: 'record.create',
+    object: { kind: 'record', id },
+    authorize: async () => {
+      const allowed = writeAccess(ctx, type, 'create');
+      if (type.fields.some((f) => f.required && allowed.locked.has(f.id))) {
+        throw new ForbiddenError();
+      }
+      access = allowed;
+    },
+    validate: async (tx) => {
+      const issues: ValidationIssue[] = [];
+      if (hasId && (typeof id !== 'string' || !UUID.test(id))) {
+        issues.push({ path: 'id', code: 'invalid_id' });
+      } else if (hasId) {
+        const taken = await tx.query(`select 1 from ${tableOf(type)} where id = $1::uuid`, [id]);
+        if (taken.length > 0) issues.push({ path: 'id', code: 'id_taken' });
+      }
+      const sent = dropLocked(input.values ?? {}, (access as WriteAccess).locked);
+      const result = validateValues(type, sent, 'create');
+      issues.push(...result.issues);
+      if (issues.length > 0) throw new ValidationError(issues);
+      values = result.values;
+    },
+    apply: async (tx) => {
+      const { cols, json, jsonColumn } = splitValues(type, values);
+      const names = [
+        'tenant_id',
+        'id',
+        'type_id',
+        'owner_id',
+        'created_at',
+        'created_by',
+        'updated_at',
+        'updated_by',
+        'version',
+        jsonColumn,
+      ];
+      const marks = [
+        '$1::uuid',
+        '$2::uuid',
+        '$3::uuid',
+        '$4::uuid',
+        'now()',
+        '$4::uuid',
+        'now()',
+        '$4::uuid',
+        '1',
+        '$5::jsonb',
+      ];
+      const params: unknown[] = [tx.tenantId, id, type.id, ctx.actor.userId, JSON.stringify(json)];
+      for (const c of cols) {
+        params.push(c.value);
+        names.push(c.column);
+        marks.push(`$${params.length}::${c.cast}`);
+      }
+      let raw: (RawRow & Record<string, unknown>) | undefined;
+      try {
+        [raw] = await tx.query<RawRow & Record<string, unknown>>(
+          `insert into ${tableOf(type)} as r (${names.join(', ')}) values (${marks.join(', ')})
+           returning ${rowColumns(type)}`,
+          params,
+        );
+      } catch (e) {
+        if ((e as { code?: string }).code === '23505') {
+          throw new ValidationError([{ path: 'id', code: 'id_taken' }]);
+        }
+        throw e;
+      }
+      if (!raw) throw new Error('record insert returned no row');
+      const allowed = access as WriteAccess;
+      // The condition holds on the row as it is stored, or the insert is rolled back.
+      if (!(await holdsOn(tx, type, id, allowed.condition))) throw new ForbiddenError();
+      // The search index follows the stored row in the same transaction.
+      await syncSearchIndex(tx, type, id, raw.vals);
+      const changes: Changes = {};
+      for (const [field, value] of Object.entries(values)) changes[field] = [null, value];
+      const row = toRow(type, raw, allowed);
+      // The changes are listed in stored form; the row is what the caller may see.
+      return { row, changes };
+    },
+    audit: (w) => ({ typeId: type.id, version: w.row.version, changes: asJson(w.changes) }),
+    events: (w) => [
+      {
+        topic: 'record.created',
+        payload: { typeId: type.id, id: w.row.id, version: w.row.version },
+      },
+    ],
+  };
+  return (await commitChange(ctx.db, change)).row;
+}
+
+/**
+ * Shared by `update` and `remove` (permissions.md §4.3): find the record as `get` would and lock
+ * it, then ask the action's permission and condition on the stored row; `write` checks
+ * `expectedVersion`.
+ */
+function locked(ctx: StoreContext, type: RecordTypeDef, id: string, action: WriteAction) {
+  const state: { raw?: RawRow; read?: ReadAccess; access?: WriteAccess } = {};
+  /** A stored row as this caller may see it: without hidden fields (§3.4, §4.4). */
+  const row = (raw: RawRow): RecordRow => toRow(type, raw, state.read as ReadAccess);
+  return {
+    state,
+    row,
+    async authorize(tx: TenantWriteTx): Promise<void> {
+      // A record the caller may not read does not exist for them, on an unreadable type too.
+      const read = readAccessOrNull(ctx, type);
+      const raw = read ? await lockRow(tx, type, id, read) : null;
+      if (!read || !raw) throw new NotFoundError('record not found');
+      const access = writeAccess(ctx, type, action);
+      if (!(await holdsOn(tx, type, id, access.condition))) throw new ForbiddenError();
+      state.raw = raw;
+      state.read = read;
+      state.access = access;
+    },
+    /** The locked fields of the action; known once `authorize` passed. */
+    locked(): ReadonlySet<string> {
+      return (state.access as WriteAccess).locked;
+    },
+    /** The write that needs the stored version to be `expected`; conflict when it is not. */
+    async write(
+      tx: TenantWriteTx,
+      expected: number,
+      sets: string[],
+      params: unknown[],
+    ): Promise<RawRow> {
+      const base = params.length;
+      const [raw] = await tx.query<RawRow & Record<string, unknown>>(
+        `update ${tableOf(type)} as r set ${sets.join(', ')}
+         where r.type_id = $${base + 1}::uuid and r.id = $${base + 2}::uuid
+           and r.deleted_at is null and r.version = $${base + 3}::int
+         returning ${rowColumns(type)}`,
+        [...params, type.id, id, expected],
+      );
+      // The stored row was found through the read rule, so the caller may read it (§4.4).
+      if (!raw) throw new ConflictError(row(state.raw as RawRow));
+      return raw;
+    },
+  };
+}
+
+/**
+ * records.md §6.9 in the order of permissions.md §4.3: the record as `get` finds it, the rule on
+ * the stored row, validation without the locked keys, the version, the rule on the new row.
+ */
+export async function update(
+  ctx: StoreContext,
+  typeId: string,
+  id: string,
+  input: UpdateInput,
+): Promise<RecordRow> {
+  const type = typeOf(ctx, typeId);
+  const step = locked(ctx, type, id, 'update');
+  let values: ValuesPatch = {};
+
+  const change: Change<Written> = {
+    actor: ctx.actor,
+    action: 'record.update',
+    object: { kind: 'record', id },
+    authorize: (tx) => step.authorize(tx),
+    validate: async () => {
+      const issues = expectedVersionIssues(input.expectedVersion);
+      const sent = dropLocked(input.values ?? {}, step.locked());
+      const result = validateValues(type, sent, 'update');
+      if (issues.length + result.issues.length > 0) {
+        throw new ValidationError([...issues, ...result.issues]);
+      }
+      values = result.values;
+    },
+    apply: async (tx) => {
+      const before = step.state.raw as RawRow;
+      const { cols, json, jsonColumn } = splitValues(type, values);
+      const params: unknown[] = [ctx.actor.userId];
+      const sets = ['updated_at = now()', 'updated_by = $1::uuid', 'version = r.version + 1'];
+      for (const c of cols) {
+        params.push(c.value);
+        sets.push(`${c.column} = $${params.length}::${c.cast}`);
+      }
+      if (Object.keys(json).length > 0) {
+        params.push(JSON.stringify(json));
+        sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
+      }
+      const raw = await step.write(tx, input.expectedVersion, sets, params);
+      // A user cannot move a record out of what they may update: the new row decides too.
+      const condition = (step.state.access as WriteAccess).condition;
+      if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
+      await syncSearchIndex(tx, type, id, raw.vals);
+      const old: Values = before.vals ?? {};
+      const changes: Changes = {};
+      for (const [field, value] of Object.entries(values)) {
+        const was = old[field] ?? null;
+        if (!sameValue(was, value)) changes[field] = [was, value];
+      }
+      return { row: step.row(raw), changes };
+    },
+    audit: (w) => ({ typeId: type.id, version: w.row.version, changes: asJson(w.changes) }),
+    events: (w) => [
+      {
+        topic: 'record.updated',
+        payload: { typeId: type.id, id: w.row.id, version: w.row.version },
+      },
+    ],
+  };
+  return (await commitChange(ctx.db, change)).row;
+}
+
+/**
+ * records.md §6.10: a soft delete under the version rule of `update`; the `delete` rule is checked
+ * against the stored row only (permissions.md §4.3).
+ */
+export async function remove(
+  ctx: StoreContext,
+  typeId: string,
+  id: string,
+  input: RemoveInput,
+): Promise<void> {
+  const type = typeOf(ctx, typeId);
+  const step = locked(ctx, type, id, 'delete');
+
+  const change: Change<Written> = {
+    actor: ctx.actor,
+    action: 'record.delete',
+    object: { kind: 'record', id },
+    authorize: (tx) => step.authorize(tx),
+    validate: async () => {
+      const issues = expectedVersionIssues(input.expectedVersion);
+      if (issues.length > 0) throw new ValidationError(issues);
+    },
+    apply: async (tx) => {
+      const raw = await step.write(
+        tx,
+        input.expectedVersion,
+        [
+          'deleted_at = now()',
+          'updated_at = now()',
+          'updated_by = $1::uuid',
+          'version = r.version + 1',
+        ],
+        [ctx.actor.userId],
+      );
+      await removeSearchIndex(tx, type.id, id);
+      return { row: step.row(raw), changes: {} };
+    },
+    audit: (w) => ({ typeId: type.id, version: w.row.version, changes: {} }),
+    events: (w) => [
+      {
+        topic: 'record.deleted',
+        payload: { typeId: type.id, id: w.row.id, version: w.row.version },
+      },
+    ],
+  };
+  await commitChange(ctx.db, change);
+}

@@ -1,0 +1,38 @@
+{
+  "title": {
+    "en": "Form"
+  },
+  "params": [
+    {
+      "name": "item",
+      "type": "id"
+    }
+  ],
+  "vars": [],
+  "root": {
+    "id": "01a24b00-33c8-7585-b47a-9bd43d0cd384",
+    "type": "form",
+    "v": 1,
+    "settings": {
+      "typeId": "$id:x_item",
+      "mode": "edit",
+      "recordId": {
+        "var": "page.item"
+      },
+      "sections": [
+        {
+          "title": {
+            "en": "Main"
+          },
+          "fields": ["$id:x_title", "$id:x_description", "$id:x_quantity", "$id:x_status"]
+        },
+        {
+          "title": {
+            "en": "Details"
+          },
+          "fields": ["$id:x_due", "$id:x_active", "$id:x_email"]
+        }
+      ]
+    }
+  }
+}

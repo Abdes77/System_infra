@@ -1,0 +1,248 @@
+// K1, cross-cutting attacks on the tenant boundary that no single procedure shows: the preview
+// parameter in production mode, a hand-off token on another tenant's host, the cookie of a member
+// of both tenants replayed on the other host, a relation field and a filter naming B's ids, B's
+// file through A's host, A's draft and preview asked for B's ids, and A's invitation accepted on
+// B's host. Each case has a control that shows the same request works where it belongs.
+import './faults.ts';
+import { createHash } from 'node:crypto';
+import { platformApi } from '@erp/db';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { isMember } from '../../src/auth/index.ts';
+import { signInAs, testApp } from '../../src/testing.ts';
+import { callAs } from './api.ts';
+import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
+
+vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
+  (await import('./faults.ts')).sessionModule(await importOriginal()),
+);
+vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
+  (await import('./faults.ts')).handoffModule(await importOriginal()),
+);
+
+const app = testApp();
+let w: World;
+let before: Record<string, string>;
+
+beforeAll(async () => {
+  w = await createWorld(app);
+  before = await fingerprint(w.b);
+}, 180_000);
+
+afterAll(() => {
+  // Each case restores what it set; this only guards against a case that threw midway.
+  process.env.APP_ENV = savedEnv;
+});
+const savedEnv = process.env.APP_ENV;
+
+const expectBUnchanged = async () => {
+  expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+};
+const asA = () => ({ host: w.a.ids.host, cookie: w.a.owner.cookie });
+const get = (host: string, path: string, cookie?: string) =>
+  app.fetch(
+    new Request(`https://${host}${path}`, {
+      headers: { origin: `https://${host}`, ...(cookie ? { cookie } : {}) },
+      redirect: 'manual',
+    }),
+  );
+
+describe('cross-cutting attacks', () => {
+  it('cross-cutting: the preview parameter in production mode does not move a request to B', async () => {
+    process.env.APP_ENV = 'production';
+    try {
+      const preview = { query: `__tenant=${w.b.ids.subdomain}` };
+      const headers = { 'x-tenant': w.b.ids.subdomain };
+      const me = await callAs(app, { ...asA(), ...preview, headers }, 'me.get');
+      expect(me.status, JSON.stringify(me.data)).toBe(200);
+      expect((me.data as { tenant: { id: string } }).tenant.id).toBe(w.a.ids.tenantId);
+      expect(leaksOf(me.data, w.b)).toEqual([]);
+      const branding = await callAs(app, { host: w.a.ids.host, ...preview }, 'branding.get');
+      const own = await callAs(app, { host: w.a.ids.host }, 'branding.get');
+      expect(branding).toEqual(own);
+      expect(leaksOf(branding.data, w.b)).toEqual([]);
+    } finally {
+      process.env.APP_ENV = savedEnv;
+    }
+    // Control: outside production the same parameter does move the request to B, so the
+    // refusal above is production's and not a parameter that never worked.
+    process.env.APP_ENV = 'test';
+    try {
+      const preview = { query: `__tenant=${w.b.ids.subdomain}` };
+      const moved = await callAs(app, { host: w.a.ids.host, ...preview }, 'branding.get');
+      const ofB = await callAs(app, { host: w.b.ids.host }, 'branding.get');
+      expect(moved).toEqual(ofB);
+      const own = await callAs(app, { host: w.a.ids.host }, 'branding.get');
+      expect(moved).not.toEqual(own);
+    } finally {
+      process.env.APP_ENV = savedEnv;
+    }
+    await expectBUnchanged();
+  });
+
+  it("cross-cutting: A's hand-off token on B's host is refused, sets no cookie and is spent", async () => {
+    const ticket = await platformApi('client').handoff_create(w.a.ids.ownerId, w.a.ids.tenantId);
+    const path = `/api/handoff/redeem?token=${ticket.token}`;
+    const onB = await get(w.b.ids.host, path);
+    expect(onB.status).toBeGreaterThanOrEqual(400);
+    expect(onB.status).toBeLessThan(500);
+    expect(onB.headers.getSetCookie()).toEqual([]);
+    expect(leaksOf(await onB.text(), w.b)).toEqual([]);
+    await expectBUnchanged();
+    // The refused redemption spent the token: not even A's own host takes it now.
+    expect((await get(w.a.ids.host, path)).status).toBe(404);
+    // Control: a fresh token of A works on A's host.
+    const fresh = await platformApi('client').handoff_create(w.a.ids.ownerId, w.a.ids.tenantId);
+    const onA = await get(w.a.ids.host, `/api/handoff/redeem?token=${fresh.token}`);
+    expect(onA.status).toBe(302);
+    // The token is stored hashed: the plain token is no key of anything, its hash is.
+    const stored = await platformApi('client').handoff_create(w.a.ids.ownerId, w.a.ids.tenantId);
+    expect(await platformApi('client').handoff_redeem(stored.token)).toBeNull();
+    const hash = createHash('sha256').update(stored.token).digest('hex');
+    expect(await platformApi('client').handoff_redeem(hash)).not.toBeNull();
+  });
+
+  it('cross-cutting: the cookie of a member of both tenants, from A, is refused on B', async () => {
+    const onA = await callAs(app, { host: w.a.ids.host, cookie: w.dual.onA.cookie }, 'me.get');
+    expect(onA.status, 'control: the cookie works on its own host').toBe(200);
+    for (const [path, input] of [
+      ['me.get', undefined],
+      ['records.list', { typeId: w.b.ids.sharedTypeId }],
+      ['records.get', { typeId: w.b.ids.sharedTypeId, id: w.b.ids.recordId }],
+      ['config.resolved', undefined],
+    ] as const) {
+      const onB = await callAs(app, { host: w.b.ids.host, cookie: w.dual.onA.cookie }, path, input);
+      expect(onB.status, path).toBe(401);
+      expect(leaksOf(onB.data, w.b, [w.b.ids.recordId]), path).toEqual([]);
+    }
+    await expectBUnchanged();
+  });
+
+  it("cross-cutting: a relation field holding B's record id resolves no label", async () => {
+    const created = await callAs(app, asA(), 'records.create', {
+      typeId: w.shared.sharedTypeId,
+      values: { [w.shared.nameFieldId]: 'points at B', [w.shared.refFieldId]: w.b.ids.recordId },
+    });
+    expect([200, 422], JSON.stringify(created.data)).toContain(created.status);
+    expect(leaksOf(created.data, w.b, [w.b.ids.recordId])).toEqual([]);
+    const labels = await callAs(app, asA(), 'records.labels', {
+      typeId: w.shared.sharedTypeId,
+      ids: [w.b.ids.recordId],
+    });
+    expect(labels).toEqual({ status: 200, data: {} });
+    if (created.status === 200) {
+      const id = (created.data as { id: string }).id;
+      const read = await callAs(app, asA(), 'records.get', { typeId: w.shared.sharedTypeId, id });
+      expect(read.status).toBe(200);
+      // The value is returned as stored (permissions.md §3.7); nothing else of the target.
+      expect(leaksOf(read.data, w.b, [w.b.ids.recordId])).toEqual([]);
+      const list = await callAs(app, asA(), 'records.list', { typeId: w.shared.sharedTypeId });
+      expect(leaksOf(list.data, w.b, [w.b.ids.recordId])).toEqual([]);
+    }
+    // Control: A's own record has its label.
+    const own = await callAs(app, asA(), 'records.labels', {
+      typeId: w.shared.sharedTypeId,
+      ids: [w.a.ids.recordId],
+    });
+    expect(Object.keys(own.data as object)).toEqual([w.a.ids.recordId]);
+    await expectBUnchanged();
+  });
+
+  it("cross-cutting: a filter expression naming B's field id is refused", async () => {
+    const filter = {
+      v: 1,
+      root: { op: 'eq', left: { field: w.b.ids.fieldId }, right: { value: w.b.sentinel } },
+    };
+    for (const [path, input] of [
+      ['records.list', { typeId: w.shared.sharedTypeId, filter }],
+      ['records.totals', { typeId: w.shared.sharedTypeId, filter, measures: [{ fn: 'count' }] }],
+      [
+        'records.totals',
+        {
+          typeId: w.shared.sharedTypeId,
+          groupBy: { field: w.b.ids.fieldId },
+          measures: [{ fn: 'count' }],
+        },
+      ],
+    ] as const) {
+      const answer = await callAs(app, asA(), path, input);
+      expect(answer.status, JSON.stringify(answer.data)).toBe(422);
+      expect(JSON.stringify(answer.data)).toContain('unknown_field');
+      expect(leaksOf(answer.data, w.b, [w.b.ids.fieldId, w.b.sentinel])).toEqual([]);
+    }
+    // Control: the same filter on A's shared field is answered.
+    const own = await callAs(app, asA(), 'records.list', {
+      typeId: w.shared.sharedTypeId,
+      filter: { ...filter, root: { ...filter.root, left: { field: w.shared.nameFieldId } } },
+    });
+    expect(own.status).toBe(200);
+    await expectBUnchanged();
+  });
+
+  it("cross-cutting: B's file id through /api/files/:id on A's host is not found", async () => {
+    for (const cookie of [w.a.owner.cookie, undefined]) {
+      const res = await get(w.a.ids.host, `/api/files/${w.b.ids.fileId}`, cookie);
+      expect(res.status).toBe(404);
+      expect(leaksOf(await res.text(), w.b, [w.b.ids.fileId])).toEqual([]);
+    }
+    // Control: A's own logo is served on A's host, and B's on B's.
+    expect((await get(w.a.ids.host, `/api/files/${w.a.ids.fileId}`)).status).toBe(200);
+    expect((await get(w.b.ids.host, `/api/files/${w.b.ids.fileId}`)).status).toBe(200);
+    await expectBUnchanged();
+  });
+
+  it("cross-cutting: A's draft and preview asked for with B's ids give nothing of B", async () => {
+    const preview = { ...asA(), headers: { 'x-config-preview': '1' } };
+    const calls: [string, unknown][] = [
+      ['records.get', { typeId: w.shared.sharedTypeId, id: w.b.ids.recordId }],
+      ['records.labels', { typeId: w.shared.sharedTypeId, ids: [w.b.ids.recordId] }],
+      ['records.list', { typeId: w.b.draftTypeId }],
+      ['records.list', { typeId: w.b.ids.typeId }],
+      ['config.resolved', undefined],
+      ['builder.draftGet', undefined],
+    ];
+    for (const [path, input] of calls) {
+      const answer = await callAs(app, preview, path, input);
+      expect([200, 404], `${path}: ${JSON.stringify(answer.data)}`).toContain(answer.status);
+      const sent = [w.b.ids.recordId, w.b.draftTypeId, w.b.ids.typeId];
+      expect(leaksOf(answer.data, w.b, answer.status === 200 ? [] : sent), path).toEqual([]);
+    }
+    // Control: A's preview knows A's own draft-only type (no role has rights on it: 403), the
+    // published configuration does not (404).
+    const own = await callAs(app, preview, 'records.list', { typeId: w.a.draftTypeId });
+    expect(own.status, JSON.stringify(own.data)).toBe(403);
+    const published = await callAs(app, asA(), 'records.list', { typeId: w.a.draftTypeId });
+    expect(published.status, JSON.stringify(published.data)).toBe(404);
+    await expectBUnchanged();
+  });
+
+  it("cross-cutting: an invitation of A accepted on B's host is refused and makes no member", async () => {
+    const email = `invitee.cross.${w.a.sentinel}@example.test`;
+    const invited = await callAs(app, asA(), 'members.invite', {
+      email,
+      roleIds: [w.shared.roleId],
+    });
+    expect(invited.status, JSON.stringify(invited.data)).toBe(200);
+    const invitationId = (invited.data as { id: string }).id;
+    const accept = (host: string, cookie: string) =>
+      app.fetch(
+        new Request(`https://${host}/api/auth/organization/accept-invitation`, {
+          method: 'POST',
+          headers: { origin: `https://${host}`, 'content-type': 'application/json', cookie },
+          body: JSON.stringify({ invitationId }),
+        }),
+      );
+    const onB = await signInAs(email, w.b.ids.host);
+    // Signing in on B's host made a session of B; from here nothing of B may change.
+    const signedIn = await fingerprint(w.b);
+    const refused = await accept(w.b.ids.host, onB.cookie);
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+    expect(refused.status).toBeLessThan(500);
+    expect(await isMember(w.b.ids.tenantId, onB.userId)).toBe(false);
+    expect(await isMember(w.a.ids.tenantId, onB.userId)).toBe(false);
+    expect(changed(signedIn, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+    // Control: on A's host the same invitation is accepted.
+    const onA = await signInAs(email, w.a.ids.host);
+    expect((await accept(w.a.ids.host, onA.cookie)).status).toBe(200);
+    expect(await isMember(w.a.ids.tenantId, onA.userId)).toBe(true);
+  });
+});

@@ -1,0 +1,30 @@
+{
+  "title": {
+    "en": "New item"
+  },
+  "params": [],
+  "vars": [],
+  "root": {
+    "id": "01a24b00-356b-768a-b8a3-9af048a43127",
+    "type": "form",
+    "v": 1,
+    "settings": {
+      "typeId": "$id:x_item",
+      "mode": "create",
+      "sections": [
+        {
+          "title": {
+            "en": "Main"
+          },
+          "fields": ["$id:x_title", "$id:x_description", "$id:x_quantity", "$id:x_status"]
+        },
+        {
+          "title": {
+            "en": "Details"
+          },
+          "fields": ["$id:x_due", "$id:x_active", "$id:x_email"]
+        }
+      ]
+    }
+  }
+}

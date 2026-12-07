@@ -1,0 +1,1 @@
+Proves F-01: a session is refused on another host.

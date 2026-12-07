@@ -1,0 +1,11 @@
+{
+  "title": { "en": "Home" },
+  "params": [],
+  "vars": [],
+  "root": {
+    "id": "01a24a98-fa34-7005-8f16-863b809b5a85",
+    "type": "text",
+    "v": 1,
+    "settings": { "text": { "en": "Gallery home" } }
+  }
+}

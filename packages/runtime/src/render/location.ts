@@ -1,0 +1,133 @@
+// Where pages live in the address (docs/ARCHITECTURE.md §9): a page is `/p/<pageId>` with its
+// parameters in the query string; a drawer is the query parameter `drawer=<pageId>` with its own
+// parameters as `drawer.<name>`. Values are read by the type the page declares; a value that does
+// not fit its type counts as null, as an unfit `page.<name>` does in an expression.
+import type { PageParam, ParamType } from '@erp/config';
+import type { ScopeValue } from '@erp/records/expr';
+
+export interface RuntimeLocation {
+  pathname: string;
+  query: URLSearchParams;
+}
+
+/** The query parameter that names the page shown in the drawer. */
+export const DRAWER_PARAM = 'drawer';
+/** The prefix of the drawer page's parameters in the query string. */
+export const DRAWER_PARAM_PREFIX = 'drawer.';
+
+const PAGE_PATH = /^\/p\/([^/]+)\/?$/;
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Splits a path with its query string (`/p/x?a=1`) into path and query. */
+export function parseHref(href: string): RuntimeLocation {
+  const url = new URL(href, 'http://runtime.invalid');
+  return { pathname: url.pathname, query: url.searchParams };
+}
+
+/** The page id of `/p/<pageId>`; null for any other path. */
+export function pageIdOf(pathname: string): string | null {
+  const match = PAGE_PATH.exec(pathname);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+function realDate(raw: string): boolean {
+  const m = DATE.exec(raw);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
+}
+
+/** A query-string value read as a parameter of `type`; null when absent or unfit. */
+export function coerceParam(type: ParamType, raw: string | null): ScopeValue {
+  if (raw === null) return null;
+  switch (type) {
+    case 'text':
+      return raw;
+    case 'number': {
+      if (raw.trim() === '') return null;
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : null;
+    }
+    case 'boolean':
+      return raw === 'true' ? true : raw === 'false' ? false : null;
+    case 'date':
+      return realDate(raw) ? raw : null;
+    case 'id':
+      return UUID.test(raw) ? raw : null;
+    default:
+      return null;
+  }
+}
+
+/** The declared parameters of a page, read from the query string (`prefix` for the drawer). */
+export function readParams(
+  params: readonly PageParam[],
+  query: URLSearchParams,
+  prefix = '',
+): Record<string, ScopeValue> {
+  const out: Record<string, ScopeValue> = {};
+  for (const p of params) out[p.name] = coerceParam(p.type, query.get(prefix + p.name));
+  return out;
+}
+
+/** A value as it is written into the query string; null for nothing to write. */
+export function encodeParam(value: ScopeValue | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return null;
+}
+
+function appendParams(
+  query: URLSearchParams,
+  params: Readonly<Record<string, ScopeValue>>,
+  prefix: string,
+): void {
+  for (const [name, value] of Object.entries(params)) {
+    const encoded = encodeParam(value);
+    if (encoded !== null) query.set(prefix + name, encoded);
+  }
+}
+
+function hrefOf(pathname: string, query: URLSearchParams): string {
+  const search = query.toString();
+  return search ? `${pathname}?${search}` : pathname;
+}
+
+/** `/p/<pageId>` with the given parameters; null values are left out. */
+export function pageHref(
+  pageId: string,
+  params: Readonly<Record<string, ScopeValue>> = {},
+): string {
+  const query = new URLSearchParams();
+  appendParams(query, params, '');
+  return hrefOf(`/p/${encodeURIComponent(pageId)}`, query);
+}
+
+/**
+ * The current address with the drawer replaced: `pageId` null closes it. The open page and its
+ * parameters stay as they are.
+ */
+export function drawerHref(
+  location: RuntimeLocation,
+  pageId: string | null,
+  params: Readonly<Record<string, ScopeValue>> = {},
+): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of location.query) {
+    if (key === DRAWER_PARAM || key.startsWith(DRAWER_PARAM_PREFIX)) continue;
+    query.append(key, value);
+  }
+  if (pageId !== null) {
+    query.set(DRAWER_PARAM, pageId);
+    appendParams(query, params, DRAWER_PARAM_PREFIX);
+  }
+  return hrefOf(location.pathname, query);
+}

@@ -1,0 +1,463 @@
+// pnpm rehearse:upgrade: a release goes out while people work (SPEC R51, KPI K4).
+//
+//  1. Database `erp_rehearsal` is rebuilt (dropped, migrated, seeded); build A of the current tree
+//     is made and its API and files are put behind the switch proxy (tools/rehearse/proxy.mjs).
+//  2. The load (tools/rehearse/load.mjs) starts: mixed reads and writes as three seeded users,
+//     at LOAD_RATE requests per second, until the end.
+//  3. A browser session opens on build A and visits the dashboard only.
+//  4. The rehearsal migration (tools/rehearse/migrations/9999_rehearsal.sql, an additive column)
+//     is applied with `pnpm db:migrate`.
+//  5. Build B (a later build id) is made and its API started; the proxy switches to B; A is sent
+//     SIGTERM, answers its open requests and stops.
+//  6. The old browser session edits a record and opens the deals board, a block it had not loaded.
+//  7. Once the load made at least MIN_REQUESTS requests it stops; the totals are printed, with the
+//     line `K4_RESULT {...}` for tools/kpi/k4.mjs.
+//
+// Exits 0 when the script ran to the end, whatever the failure count; 1 when a step of the
+// rehearsal itself failed (no result line then).
+import { fork, spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildId, buildTimestamp } from '../build/build-id.mjs';
+import { psql } from '../db/lib.mjs';
+import { freePorts, root } from '../dev/lib.mjs';
+import { codeFor, hostRequest, inboxFor, sleep } from './lib.mjs';
+
+export const DATABASE = 'erp_rehearsal';
+export const MIN_REQUESTS = 5000;
+export const MIN_RATE = 50;
+const RATE = Math.max(MIN_RATE, Number(process.env.LOAD_RATE || 60));
+const PORT = Number(process.env.REHEARSAL_PORT || 3400);
+const API_PORT = { A: PORT + 10, B: PORT + 11 };
+const TENANT = 'acme';
+const HOST = `${TENANT}.localhost:${PORT}`;
+/** The users of the load (three seeded users, two workspaces) and of the browser session. */
+export const LOAD_USERS = [
+  { email: 'sales@acme.test', host: HOST },
+  { email: 'sales2@acme.test', host: HOST },
+  { email: 'admin@globex.test', host: `globex.localhost:${PORT}` },
+];
+const BROWSER_USER = 'admin@acme.test';
+const WORK = join(root, '.tmp', 'rehearse');
+const INBOX = join(WORK, 'inbox');
+const MIGRATION = 'tools/rehearse/migrations/9999_rehearsal.sql';
+
+const PASSWORDS = {
+  client: 'erp_client_local',
+  admin: 'erp_admin_local',
+  migrator: 'erp_migrator_local',
+};
+
+/** The connection variables of the rehearsal database (the `rehearsal` target of @erp/db). */
+export function rehearsalDbEnv() {
+  const out = {};
+  for (const [role, password] of Object.entries(PASSWORDS)) {
+    const url = `postgres://erp_${role}:${password}@localhost:5432/${DATABASE}`;
+    out[`${role.toUpperCase()}_PLATFORM_DATABASE_URL`] = url;
+    out[`${role.toUpperCase()}_TENANT_DATABASE_URL`] = url;
+  }
+  return out;
+}
+
+const env = {
+  ...process.env,
+  ...rehearsalDbEnv(),
+  APP_DOMAIN: `localhost:${PORT}`,
+  APP_ENV: 'development',
+  FAKE_INBOX_DIR: INBOX,
+  RESEND_API_KEY: '',
+  STRIPE_SECRET_KEY: '',
+  MIN_CLIENT_BUILD: '', // a compatible release: build A's pages keep working against B
+};
+delete env.BUILD_ID;
+
+const log = (line) => console.log(`rehearse: ${line}`);
+const started = Date.now();
+const since = () => `${((Date.now() - started) / 1000).toFixed(1)} s`;
+
+function run(command, args, extra = {}) {
+  const r = spawnSync(command, args, { cwd: root, env: { ...env, ...extra }, stdio: 'inherit' });
+  if (r.status !== 0) throw new Error(`"${command} ${args.join(' ')}" failed (${r.status})`);
+}
+
+/**
+ * The id of the next build at `now` (docs/ARCHITECTURE.md §4 item 2). Ids are compared as
+ * strings, so the next one must sort after `previous`: within the same second it takes the
+ * second after.
+ */
+export function nextBuildId(previous, now = new Date()) {
+  const id = buildId({}, now);
+  if (id > previous) return id;
+  const stamp = previous.slice(0, previous.indexOf('-'));
+  const at = Date.UTC(
+    Number(stamp.slice(0, 4)),
+    Number(stamp.slice(4, 6)) - 1,
+    Number(stamp.slice(6, 8)),
+    Number(stamp.slice(9, 11)),
+    Number(stamp.slice(11, 13)),
+    Number(stamp.slice(13, 15)) + 1,
+  );
+  return `${buildTimestamp(new Date(at))}${id.slice(id.indexOf('-'))}`;
+}
+
+const children = new Set();
+function track(child) {
+  children.add(child);
+  child.on('exit', () => children.delete(child));
+  return child;
+}
+
+function exited(child) {
+  return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) resolve(child.exitCode);
+    else child.once('exit', (code) => resolve(code));
+  });
+}
+
+async function waitFor(what, test, timeoutMs = 120_000) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    if (await test()) return;
+    await sleep(250);
+  }
+  throw new Error(`${what}: not ready after ${timeoutMs / 1000} s`);
+}
+
+function startApi(name, id) {
+  const child = track(
+    spawn(process.execPath, ['--import', 'tsx', 'apps/client/server/index.ts'], {
+      cwd: root,
+      env: {
+        ...env,
+        PORT: String(API_PORT[name]),
+        BUILD_ID: id,
+        TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
+      },
+      stdio: ['ignore', 'inherit', 'inherit'],
+    }),
+  );
+  return child;
+}
+
+async function apiReady(name) {
+  await waitFor(`API ${name}`, async () => {
+    try {
+      const r = await hostRequest(API_PORT[name], `localhost:${PORT}`, '/api/health', {
+        timeoutMs: 2000,
+      });
+      return r.status === 200;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** The child process of the switch proxy, with `ask(message)` that awaits its answer. */
+async function startProxy() {
+  const child = track(fork(join(root, 'tools/rehearse/proxy.mjs'), ['--port', String(PORT)]));
+  let next = 0;
+  const waiting = new Map();
+  child.on('message', (m) => {
+    if (m?.type === 'ok') {
+      waiting.get(m.id)?.(m);
+      waiting.delete(m.id);
+    }
+  });
+  await new Promise((resolve, reject) => {
+    child.once('message', (m) =>
+      m?.type === 'listening' ? resolve() : reject(new Error('proxy')),
+    );
+    child.once('exit', () => reject(new Error('the proxy stopped')));
+  });
+  return {
+    child,
+    ask(message) {
+      const id = ++next;
+      return new Promise((resolve) => {
+        waiting.set(id, resolve);
+        child.send({ ...message, id });
+      });
+    },
+  };
+}
+
+/** The child process of the load; resolves once its users are signed in. */
+async function startLoad() {
+  const options = {
+    port: PORT,
+    users: LOAD_USERS,
+    inboxDir: INBOX,
+    rate: RATE,
+    label: 'Rehearsal',
+  };
+  const child = track(fork(join(root, 'tools/rehearse/load.mjs'), [JSON.stringify(options)]));
+  const state = { total: 0, failed: 0, done: null };
+  await new Promise((resolve, reject) => {
+    child.on('message', (m) => {
+      if (m?.type === 'ready') resolve();
+      else if (m?.type === 'error') reject(new Error(`load: ${m.message}`));
+      else if (m?.type === 'progress') Object.assign(state, { total: m.total, failed: m.failed });
+      else if (m?.type === 'done') state.done = m.stats;
+    });
+    child.once('exit', (code) => reject(new Error(`the load stopped (${code})`)));
+  });
+  return {
+    state,
+    async stop() {
+      child.send({ type: 'stop' });
+      await exited(child);
+      if (!state.done) throw new Error('the load sent no totals');
+      return state.done;
+    },
+  };
+}
+
+/** The main script of a build's start page (its name changes with the build id). */
+function mainScriptOf(html) {
+  return html.match(/<script[^>]+type="module"[^>]+src="([^"]+)"/)?.[1] ?? null;
+}
+
+/** Steps 3 and 6: the browser session; `before` runs on A, `after` on B. */
+async function browserSession() {
+  const { chromium } = await import('@playwright/test');
+  const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const context = await browser.newContext({ baseURL: `http://${HOST}` });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+
+  const inPage = (path, body) =>
+    page.evaluate(
+      async ({ path, body }) => {
+        const res = await fetch(path, {
+          method: body === undefined ? 'GET' : 'POST',
+          headers: body === undefined ? {} : { 'content-type': 'application/json' },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        });
+        const text = await res.text();
+        return { status: res.status, body: text ? JSON.parse(text) : null };
+      },
+      { path, body },
+    );
+
+  // Sign in from the page, so the session cookie is the browser's.
+  await page.goto('/api/health');
+  const before = inboxFor(INBOX, BROWSER_USER).length;
+  const sent = await inPage('/api/auth/email-otp/send-verification-otp', {
+    email: BROWSER_USER,
+    type: 'sign-in',
+  });
+  if (sent.status !== 200)
+    throw new Error(`browser sign-in: sending a code answered ${sent.status}`);
+  const otp = await codeFor(INBOX, BROWSER_USER, before);
+  const verified = await inPage('/api/auth/sign-in/email-otp', { email: BROWSER_USER, otp });
+  if (verified.status !== 200) throw new Error(`browser sign-in answered ${verified.status}`);
+  const resolved = await inPage('/api/rpc/config/resolved', { json: {} });
+  const config = resolved.body.json.config;
+  const pageId = (key) => config.pages.find((p) => p.key === key)?.id;
+  const task = config.recordTypes.find((t) => t.key === 'task');
+  const titleField = task.fields.find((f) => f.key === 'title').id;
+  const dashboard = pageId('dashboard');
+  const boardPage = pageId('deals_board');
+
+  // Build A: the dashboard only, and the service worker in control with build A's files.
+  await page.goto(`/p/${dashboard}`);
+  await page.getByRole('heading', { level: 1, name: 'Dashboard' }).waitFor();
+  await page.locator('[data-slot="list-block"] [data-row-id]').first().waitFor();
+  await page.waitForFunction(() => navigator.serviceWorker?.controller !== null, null, {
+    timeout: 60_000,
+  });
+  await page.evaluate(() => {
+    window.__rehearsalDocument = 'opened on build A';
+  });
+  const scriptA = await page.evaluate(
+    () => document.querySelector('script[type="module"][src]')?.getAttribute('src') ?? null,
+  );
+  log(`browser: dashboard open on build A (${scriptA}) at ${since()}`);
+
+  return {
+    scriptA,
+    /** Step 6, after the switch: edit a record, then open the deals board. */
+    async after() {
+      const result = { edited: false, board: false, sameDocument: false, errors };
+      try {
+        // A task of "My open tasks": its detail in the drawer, then the form, then save.
+        const row = page.locator('[data-slot="list-block"] [data-row-id]').first();
+        const taskId = await row.getAttribute('data-row-id');
+        await row.click();
+        const drawer = page.locator('[data-slot="drawer-page"]');
+        await drawer.getByRole('button', { name: 'Edit' }).click();
+        const form = drawer.locator('[data-slot="form-block"]');
+        const input = form.locator(`[data-field="${titleField}"]`).locator('input');
+        await input.waitFor();
+        const title = `Rehearsal edit ${Date.now()}`;
+        await input.fill(title);
+        await form.getByRole('button', { name: 'Save' }).click();
+        // Saved: the form says so, or the drawer goes back to the detail with the new title.
+        await page
+          .locator(
+            `[data-slot="form-saved"], [data-slot="drawer-page"] [data-slot="detail-block"]:has-text("${title}")`,
+          )
+          .first()
+          .waitFor();
+        const stored = await inPage('/api/rpc/records/get', {
+          json: { typeId: task.id, id: taskId },
+        });
+        result.edited = stored.status === 200 && stored.body.json.values[titleField] === title;
+        if (!result.edited) throw new Error(`the edit was not stored (${stored.status})`);
+        log(`browser: record edited on the old session at ${since()}`);
+        await page.keyboard.press('Escape');
+        await drawer.waitFor({ state: 'detached', timeout: 10_000 });
+
+        // The deals board through the sidebar: a block this page had not loaded.
+        const sidebar = page.locator('[data-slot="sidebar"]').first();
+        const link = sidebar.locator(`a[href="/p/${boardPage}"]`);
+        for (const group of ['Sales', 'Deals']) {
+          if (await link.isVisible()) break;
+          await sidebar.getByText(group, { exact: true }).first().click();
+        }
+        await link.click();
+        await page
+          .getByRole('main')
+          .locator('[data-slot="board-block"] [data-slot="board-column"]')
+          .first()
+          .waitFor();
+        result.board = true;
+        log(`browser: deals board open on the old session at ${since()}`);
+      } catch (error) {
+        result.error = error instanceof Error ? error.message.split('\n')[0] : String(error);
+        await page.screenshot({ path: join(WORK, 'old-session.png') }).catch(() => {});
+      }
+      result.sameDocument = await page
+        .evaluate(() => window.__rehearsalDocument === 'opened on build A')
+        .catch(() => false);
+      result.script = await page
+        .evaluate(() => document.querySelector('script[type="module"][src]')?.getAttribute('src'))
+        .catch(() => null);
+      result.refreshPrompt = await page
+        .getByText(/refresh|reload/i)
+        .count()
+        .catch(() => 0);
+      return result;
+    },
+    close: () => browser.close(),
+  };
+}
+
+async function rehearse() {
+  const ids = { A: buildId({}), B: '' };
+  log(`build A has id ${ids.A}`);
+
+  // 1. The database, build A, its API and the proxy.
+  await freePorts([PORT, API_PORT.A, API_PORT.B]);
+  run(process.execPath, [join(root, 'tools/db/ensure.mjs')]);
+  psql(`drop database if exists ${DATABASE} with (force)`);
+  psql(`create database ${DATABASE} owner erp_migrator`);
+  run('pnpm', ['db:migrate', '--target', 'rehearsal']);
+  run('pnpm', ['seed', '--target', 'rehearsal']);
+  rmSync(WORK, { recursive: true, force: true });
+  mkdirSync(INBOX, { recursive: true });
+
+  run(process.execPath, ['tools/rehearse/build.mjs', '--out', join(WORK, 'A')], {
+    BUILD_ID: ids.A,
+  });
+  const apiA = startApi('A', ids.A);
+  await apiReady('A');
+  const proxy = await startProxy();
+  await proxy.ask({ type: 'use', build: { name: 'A', dir: join(WORK, 'A'), apiPort: API_PORT.A } });
+  log(`build A serves on ${PORT} at ${since()}`);
+
+  // 2. The load.
+  const load = await startLoad();
+  log(`load running at ${RATE} requests per second at ${since()}`);
+
+  // 3. The browser session on build A.
+  const session = await browserSession();
+
+  // 4. The rehearsal migration, under load.
+  const t4 = Date.now();
+  run('pnpm', ['db:migrate', '--target', 'rehearsal', '--extra', `tenant=${MIGRATION}`]);
+  const migrationMs = Date.now() - t4;
+  log(`migration applied in ${migrationMs} ms at ${since()}`);
+
+  // 5. Build B, its API, the switch, A stops after its open requests.
+  ids.B = nextBuildId(ids.A);
+  log(`build B has id ${ids.B}`);
+  run(process.execPath, ['tools/rehearse/build.mjs', '--out', join(WORK, 'B')], {
+    BUILD_ID: ids.B,
+  });
+  const apiB = startApi('B', ids.B);
+  await apiReady('B');
+  await proxy.ask({ type: 'use', build: { name: 'B', dir: join(WORK, 'B'), apiPort: API_PORT.B } });
+  const switchedAt = load.state.total;
+  const openOnA = (await proxy.ask({ type: 'inFlight', name: 'A' })).inFlight;
+  log(`switched to build B at ${since()} (${openOnA} request(s) open on A)`);
+  apiA.kill('SIGTERM');
+  const t5 = Date.now();
+  const codeA = await exited(apiA);
+  const drainMs = Date.now() - t5;
+  log(`API A stopped (exit ${codeA}) after ${drainMs} ms`);
+  const page = await hostRequest(PORT, HOST, '/');
+  const scriptB = mainScriptOf(page.text);
+
+  // 6. The old browser session.
+  const old = await session.after();
+  await session.close();
+  const oldSession = old.edited && old.board && old.sameDocument && old.script === session.scriptA;
+
+  // 7. The load stops after at least MIN_REQUESTS requests.
+  await waitFor('the load', async () => load.state.total >= MIN_REQUESTS + RATE, 30 * 60_000);
+  const stats = await load.stop();
+  apiB.kill('SIGTERM');
+  await exited(apiB);
+  proxy.child.kill('SIGTERM');
+  await exited(proxy.child);
+
+  const result = {
+    failed: stats.failed,
+    total: stats.total,
+    oldSession,
+    rate: RATE,
+    seconds: Math.round(stats.seconds),
+    latencyMs: stats.latencyMs,
+    byBuild: stats.byBuild,
+    byOp: stats.byOp,
+    beforeSwitch: switchedAt,
+    openOnAAtSwitch: openOnA,
+    drainMs,
+    migrationMs,
+    builds: { A: ids.A, B: ids.B },
+    scripts: { A: session.scriptA, B: scriptB },
+    old,
+    failures: stats.failures.slice(0, 10),
+  };
+  if (scriptB === session.scriptA) log('warning: build B has the same start script as build A');
+  log(
+    `totals: ${stats.total} requests, ${stats.failed} failed (${RATE}/s over ${result.seconds} s; ` +
+      `A ${stats.byBuild.A ?? 0}, B ${stats.byBuild.B ?? 0}); old session ${oldSession ? 'worked' : 'FAILED'}`,
+  );
+  for (const f of stats.failures.slice(0, 10)) log(`failed: ${JSON.stringify(f)}`);
+  console.log(`K4_RESULT ${JSON.stringify(result)}`);
+}
+
+function stopAll() {
+  for (const child of children) if (child.exitCode === null) child.kill('SIGKILL');
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, () => {
+      stopAll();
+      process.exit(1);
+    });
+  }
+  rehearse().then(
+    () => process.exit(0),
+    (error) => {
+      console.error(`rehearse: ${error instanceof Error ? error.stack : error}`);
+      stopAll();
+      process.exit(1);
+    },
+  );
+}

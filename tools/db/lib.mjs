@@ -1,0 +1,75 @@
+// Shared by tools/db/*.mjs: how to reach the local PostgreSQL as its superuser, and the fixed
+// local roles and databases. Local passwords are not secrets: they only protect a dev machine.
+import { spawnSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+export const roles = {
+  erp_migrator: 'erp_migrator_local',
+  erp_client: 'erp_client_local',
+  erp_admin: 'erp_admin_local',
+};
+
+// A login superuser for the tests of the role checks (assertSafeDbRole); no app code uses it.
+// Its name does not start with `erp_`, so queries over the roles of the application skip it.
+export const superuser = { name: 'local_superuser', password: 'local_superuser_pw' };
+
+export const databases = [
+  'erp_dev',
+  'erp_test',
+  'erp_test_platform',
+  'erp_test_tenant',
+  'erp_test_tenant_b',
+];
+
+export function hasCommand(name) {
+  return spawnSync('sh', ['-c', `command -v ${name}`], { stdio: 'ignore' }).status === 0;
+}
+
+// Runs psql as the local superuser. As root (the build machine) that is the `postgres`
+// operating-system user over the socket; elsewhere the current user is expected to be one.
+export function psql(sql, { db = 'postgres' } = {}) {
+  const args = ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', db, '-c', sql];
+  const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+  const [cmd, cmdArgs] =
+    asRoot && hasCommand('runuser')
+      ? ['runuser', ['-u', 'postgres', '--', 'psql', ...args]]
+      : ['psql', args];
+  const r = spawnSync(cmd, cmdArgs, { cwd: '/', encoding: 'utf8' });
+  if (r.error || r.status !== 0) {
+    const why = r.error ? r.error.message : r.stderr.trim();
+    throw new Error(`psql failed: ${why}`);
+  }
+  return r.stdout.trim();
+}
+
+export function literal(value) {
+  return `'${String(value).replaceAll("'", "''")}'`;
+}
+
+// True when the server accepts connections.
+export function answers() {
+  if (hasCommand('pg_isready')) {
+    return spawnSync('pg_isready', ['-q'], { stdio: 'ignore' }).status === 0;
+  }
+  try {
+    psql('select 1');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Names of the roles and databases that do not exist yet.
+export function missing() {
+  const haveRoles = psql('select rolname from pg_roles').split('\n');
+  const haveDbs = psql('select datname from pg_database').split('\n');
+  return [
+    ...[...Object.keys(roles), superuser.name]
+      .filter((r) => !haveRoles.includes(r))
+      .map((r) => `role ${r}`),
+    ...databases.filter((d) => !haveDbs.includes(d)).map((d) => `database ${d}`),
+  ];
+}

@@ -1,0 +1,11 @@
+diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -45,7 +45,6 @@
+     "chokidar": "^5.0.0",
+     "commander": "^13.0.0",
+     "conf": "^15.0.2",
+-    "css-tree": "3.2.1",
+     "esbuild": "^0.28.0",
+     "jiti": "2.6.1",
+     "log-symbols": "^7.0.0",

@@ -1,0 +1,130 @@
+// The scheduled route: secret, budget and cursor, and outbox delivery once.
+import { commitChange, getTenantDb, platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { enqueueJob } from '../../src/adapters/index.ts';
+import { type CronJob, outboxJob } from '../../src/cron.ts';
+import { CRON_CURSOR, cronRoute } from '../../src/routes/cron.ts';
+import { testApp } from '../../src/testing.ts';
+
+const SECRET = 'cron-secret-for-tests';
+const APP_HOST = `app.${process.env.APP_DOMAIN ?? 'erp.test'}`;
+
+const call = (app: ReturnType<typeof testApp>, secret?: string) =>
+  app.fetch(
+    new Request(`https://${APP_HOST}/api/internal/cron`, {
+      method: 'POST',
+      headers: secret === undefined ? {} : { 'x-cron-secret': secret },
+    }),
+  );
+
+let tenants: TestTenant[] = [];
+beforeAll(async () => {
+  vi.stubEnv('CRON_SECRET', SECRET);
+  for (let i = 0; i < 4; i++) tenants.push(await createTestTenant());
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  for (const t of tenants) await purgeTenant(t.tenantId);
+  tenants = [];
+});
+
+/** A job that only acts on the test tenants, so other tests' tenants are left alone. */
+function recordingJob(visits: string[], clock: { t: number }, stepMs: number): CronJob {
+  const mine = new Set(tenants.map((t) => t.tenantId));
+  return {
+    name: 'record',
+    async run(tenantId) {
+      // Only the test tenants cost time; the others in the shared database are free.
+      if (!mine.has(tenantId)) return;
+      clock.t += stepMs;
+      visits.push(tenantId);
+    },
+  };
+}
+
+describe('the cron route', () => {
+  it('refuses a missing or wrong secret', async () => {
+    const visits: string[] = [];
+    const app = testApp({ routes: [cronRoute({ jobs: [recordingJob(visits, { t: 0 }, 0)] })] });
+    expect((await call(app)).status).toBe(401);
+    expect((await call(app, 'wrong')).status).toBe(401);
+    expect((await call(app, `${SECRET}x`)).status).toBe(401);
+    vi.stubEnv('CRON_SECRET', '');
+    expect((await call(app, '')).status).toBe(401);
+    vi.stubEnv('CRON_SECRET', SECRET);
+    expect(visits).toEqual([]);
+  });
+
+  it('two calls with a small budget together process every tenant once', async () => {
+    const visits: string[] = [];
+    const clock = { t: 1_000 };
+    // Every tenant costs 10 ms of a 25 ms budget: a call stops after a few tenants.
+    const app = testApp({
+      routes: [
+        cronRoute({
+          jobs: [recordingJob(visits, clock, 10)],
+          budgetMs: 25,
+          now: () => clock.t,
+        }),
+      ],
+    });
+    await platformApi('migrator').job_cursor_set(CRON_CURSOR, '');
+    let calls = 0;
+    let seen = 0;
+    for (;;) {
+      const res = await call(app, SECRET);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { done: boolean };
+      calls++;
+      expect(visits.length - seen).toBeLessThanOrEqual(3);
+      seen = visits.length;
+      if (body.done) break;
+      expect(calls).toBeLessThan(20);
+    }
+    expect(calls).toBeGreaterThanOrEqual(2);
+    expect([...visits].sort()).toEqual(tenants.map((t) => t.tenantId).sort());
+    // The walk finished, so the cursor is back at the start.
+    expect(await platformApi().job_cursor_get(CRON_CURSOR)).toBeFalsy();
+  });
+
+  it('a second call delivers nothing twice', async () => {
+    const mine = new Set(tenants.map((t) => t.tenantId));
+    const delivered: string[] = [];
+    const handlers = {
+      'job.s107': async (e: { id: string }) => void delivered.push(e.id),
+    };
+    const base = outboxJob(handlers);
+    const job: CronJob = {
+      name: 'outbox-mine',
+      run: (tenantId, budget) =>
+        mine.has(tenantId) ? base.run(tenantId, budget) : Promise.resolve(),
+    };
+    const ids: string[] = [];
+    for (const t of tenants) {
+      ids.push(
+        await commitChange(getTenantDb(t.tenantId), {
+          actor: { userId: null, staffId: newId(), requestId: newId() },
+          action: 'test.s107',
+          object: { kind: 'test', id: newId() },
+          authorize: async () => {},
+          validate: async () => {},
+          apply: async (tx) => enqueueJob(tx, 's107', { n: 1 }),
+          audit: () => ({}),
+          events: () => [{ topic: 'test.s107', payload: {} }],
+        }),
+      );
+    }
+    const app = testApp({ routes: [cronRoute({ jobs: [job] })] });
+    const run = async () => {
+      await platformApi('migrator').job_cursor_set(CRON_CURSOR, '');
+      const body = (await (await call(app, SECRET)).json()) as { done: boolean };
+      expect(body.done).toBe(true);
+    };
+    await run();
+    expect(delivered.sort()).toEqual([...ids].sort());
+    await run();
+    expect(delivered).toHaveLength(ids.length);
+  });
+});

@@ -1,0 +1,22 @@
+// @erp/api-contract: the typed oRPC contract of the tenant API (docs/ARCHITECTURE.md section 10),
+// its error codes and the feature keys. Browser-safe. Blocks never import it; they take the
+// feature keys from `@erp/config`.
+export {
+  FEATURE_KEYS,
+  FEATURES,
+  type FeatureInfo,
+  type FeatureKey,
+  isFeatureKey,
+} from '@erp/config';
+export { contract, type TenantContract } from './contract/index.ts';
+export * from './errors.ts';
+export {
+  type ContractJson,
+  contractToJson,
+  eachProcedure,
+  type JsonValue,
+  type ProcedureJson,
+  procedurePaths,
+} from './json.ts';
+export { type ProcedureMeta, type ProcedureScope, procedure, SCOPES } from './meta.ts';
+export * as schemas from './schemas/index.ts';

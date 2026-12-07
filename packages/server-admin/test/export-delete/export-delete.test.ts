@@ -1,0 +1,397 @@
+// Tenant export and deletion (S075): the archive of one tenant holds every row of it and nothing of
+// another; deleting a closed tenant leaves no row of it in any table and none of another changed.
+import { gunzipSync } from 'node:zlib';
+import type { DbTarget } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { seedTenant } from '@erp/server/testing';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { tenantRows } from '../../../db/test/tenant-rows.ts';
+import {
+  ADMIN_TEST_HOST,
+  type StaffTestSession,
+  signInStaff,
+  staffApp,
+} from '../../src/testing.ts';
+
+const unique = (prefix: string): string =>
+  `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
+const app = staffApp();
+const TARGET: DbTarget = 'tenant';
+
+interface Tenant {
+  tenantId: string;
+  subdomain: string;
+  stripeCustomerId: string;
+  stripeSubscriptionId: string;
+  subscriptionId: string;
+  users: Record<string, string>;
+  fileId: string;
+  ids: string[];
+}
+
+const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+
+async function tenantTables(): Promise<string[]> {
+  const rows = await withConn('migrator', TARGET, (c) =>
+    c.query<{ name: string }>(
+      `select c.relname::text as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`,
+    ),
+  );
+  return rows.map((r) => r.name);
+}
+
+/** Row count of every table of schema tenant for one tenant. */
+async function tenantCounts(tenantId: string): Promise<Record<string, number>> {
+  const tables = await tenantTables();
+  return withConn('migrator', TARGET, async (c) => {
+    const out: Record<string, number> = {};
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    for (const t of tables) {
+      const [row] = await c.query<{ n: number }>(
+        `select count(*)::int as n from tenant.${quote(t)} where tenant_id = $1::uuid`,
+        [tenantId],
+      );
+      out[t] = row?.n ?? 0;
+    }
+    await c.query('commit');
+    return out;
+  });
+}
+
+/** `count(*)` of `from <sql>` on the platform database, `$1` being the tenant id. */
+const platformCount = async (sql: string, tenantId: string): Promise<number> =>
+  (
+    await withConn('migrator', 'platform', (c) =>
+      c.query<{ n: number }>(`select count(*)::int as n from ${sql}`, [tenantId]),
+    )
+  )[0]?.n ?? -1;
+
+/** One row of every tenant table (the row factories of the isolation test), and one more file. */
+async function fillTenant(tenantId: string): Promise<{ fileId: string; ids: string[] }> {
+  const tables = await tenantTables();
+  const ids: string[] = [tenantId];
+  const fileId = newId();
+  await withConn('migrator', TARGET, async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const put = async (table: string, row: Record<string, unknown>) => {
+      // Only the columns the row names: the others take their defaults.
+      const columns = Object.keys(row).map(quote).join(', ');
+      await c.query(
+        `insert into tenant.${quote(table)} (${columns})
+         select ${columns} from jsonb_populate_record(null::tenant.${quote(table)}, $1::jsonb)`,
+        [JSON.stringify(row)],
+      );
+      for (const value of Object.values(row)) {
+        if (typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value)) ids.push(value);
+      }
+    };
+    for (const table of tables) {
+      const factory = tenantRows[table];
+      if (!factory) throw new Error(`no row factory for tenant.${table}`);
+      const made = factory(tenantId);
+      for (const p of [...(made.parents ?? []), { table, row: made.row }]) {
+        await put(p.table, p.row);
+      }
+    }
+    await put('files', {
+      tenant_id: tenantId,
+      id: fileId,
+      kind: 'test',
+      content_type: 'text/plain',
+      size: 5,
+      bytes: '\\x68656c6c6f',
+    });
+    await c.query('commit');
+  });
+  return { fileId, ids };
+}
+
+async function makeTenant(label: string, emails: string[]): Promise<Tenant> {
+  const subdomain = unique(label);
+  const seeded = await seedTenant({ subdomain, plan: 'standard', users: emails });
+  const { tenantId } = seeded;
+  const stripeCustomerId = `cus_${unique(label)}`;
+  const stripeSubscriptionId = `sub_${unique(label)}`;
+  const subscriptionId = newId();
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query('update auth.organization set stripe_customer_id = $2 where id = $1::uuid', [
+      tenantId,
+      stripeCustomerId,
+    ]);
+    await c.query(
+      `insert into auth.subscription
+         (id, plan, reference_id, stripe_customer_id, stripe_subscription_id, status, seats)
+       values ($1, 'standard', $2, $3, $4, 'active', 2)`,
+      [subscriptionId, tenantId, stripeCustomerId, stripeSubscriptionId],
+    );
+    await c.query(
+      `insert into platform.usage_daily (tenant_id, day, metric, value)
+       values ($1, '2026-01-02', 'api_calls', 4200000000)`,
+      [tenantId],
+    );
+    await c.query('insert into platform.tenant_overrides (tenant_id) values ($1)', [tenantId]);
+  });
+  const filled = await fillTenant(tenantId);
+  return {
+    tenantId,
+    subdomain,
+    stripeCustomerId,
+    stripeSubscriptionId,
+    subscriptionId,
+    users: seeded.users,
+    fileId: filled.fileId,
+    ids: [...filled.ids, subscriptionId, ...Object.values(seeded.users)],
+  };
+}
+
+/** The entries of a gzip-compressed tar archive: name to bytes. */
+function untar(archive: Buffer): Map<string, Buffer> {
+  const tar = gunzipSync(archive);
+  const entries = new Map<string, Buffer>();
+  let at = 0;
+  while (at + 512 <= tar.length) {
+    const header = tar.subarray(at, at + 512);
+    if (header.every((b) => b === 0)) break;
+    const text = (from: number, to: number) =>
+      header.subarray(from, to).toString('utf8').replace(/\0.*$/s, '');
+    const name = text(0, 100);
+    const size = Number.parseInt(text(124, 136), 8);
+    let sum = 0;
+    for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : (header[i] as number);
+    expect(sum, `checksum of ${name}`).toBe(Number.parseInt(text(148, 154), 8));
+    entries.set(name, Buffer.from(tar.subarray(at + 512, at + 512 + size)));
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return entries;
+}
+
+const lines = (entry: Buffer | undefined): Record<string, unknown>[] =>
+  (entry?.toString('utf8') ?? '')
+    .split('\n')
+    .filter((l) => l !== '')
+    .map((l) => JSON.parse(l) as Record<string, unknown>);
+
+describe('tenant export and deletion', () => {
+  let owner: StaffTestSession;
+  let support: StaffTestSession;
+  let a: Tenant;
+  let b: Tenant;
+  const shared = `${unique('shared')}@example.test`;
+  const onlyA = `${unique('a')}@example.test`;
+  const onlyB = `${unique('b')}@example.test`;
+
+  const exportOf = (session: StaffTestSession, tenantId: string) =>
+    app.fetch(
+      new Request(`https://${ADMIN_TEST_HOST}/api/rpc/tenants/export`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: `https://${ADMIN_TEST_HOST}`,
+          cookie: session.cookie,
+        },
+        body: JSON.stringify({ json: { tenantId } }),
+      }),
+    );
+  const del = (session: StaffTestSession, tenantId: string, confirmSubdomain: string) =>
+    app.call('tenants.delete', { tenantId, confirmSubdomain }, session.cookie);
+  const auditRows = (action: string, tenantId: string) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query<{ detail: Record<string, unknown>; staff_id: string }>(
+        'select detail, staff_id from platform.staff_audit where action = $1 and target = $2',
+        [action, `tenant:${tenantId}`],
+      ),
+    );
+
+  beforeAll(async () => {
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
+      ),
+    );
+    owner = await signInStaff('owner');
+    support = await signInStaff('support');
+    a = await makeTenant('xa', [shared, onlyA]);
+    b = await makeTenant('xb', [shared, onlyB]);
+  });
+
+  it('archives every table of A with counts that match, files as entries, and nothing of B', async () => {
+    const res = await exportOf(owner, a.tenantId);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/gzip');
+    expect(res.headers.get('content-disposition')).toContain(`tenant-${a.subdomain}.tar.gz`);
+    const entries = untar(Buffer.from(await res.arrayBuffer()));
+
+    const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
+      tenantId: string;
+      counts: Record<string, number>;
+    };
+    expect(manifest.tenantId).toBe(a.tenantId);
+    const counts = await tenantCounts(a.tenantId);
+    for (const [table, n] of Object.entries(counts)) {
+      expect(n, table).toBeGreaterThan(0);
+      expect(manifest.counts[`tenant.${table}`], table).toBe(n);
+      expect(lines(entries.get(`tenant/${table}.jsonl`)), table).toHaveLength(n);
+    }
+    expect(Object.keys(manifest.counts).filter((k) => k.startsWith('tenant.'))).toHaveLength(
+      Object.keys(counts).length,
+    );
+    const platform = (table: string, column = 'tenant_id') =>
+      platformCount(`platform.${table} where ${column} = $1::uuid`, a.tenantId);
+    expect(manifest.counts).toMatchObject({
+      'platform.tenants': 1,
+      'platform.tenant_domains': await platform('tenant_domains'),
+      'platform.tenant_overrides': 1,
+      'platform.tenant_billing': await platform('tenant_billing'),
+      'platform.usage_daily': 1,
+      'auth.organization': 1,
+      'auth.members': 2,
+      'auth.invitations': 0,
+      'auth.subscriptions': 1,
+    });
+    expect(manifest.counts['platform.tenant_domains']).toBeGreaterThan(0);
+
+    // Files are entries of their own, and the lines of the table hold no bytes.
+    expect(entries.get(`files/${a.fileId}`)?.toString('utf8')).toBe('hello');
+    expect(entries.size).toBe(
+      1 + Object.keys(manifest.counts).length + (manifest.counts['tenant.files'] as number),
+    );
+    expect(lines(entries.get('tenant/files.jsonl')).every((f) => !('bytes' in f))).toBe(true);
+    expect(lines(entries.get('platform/usage_daily.jsonl'))[0]).toMatchObject({
+      value: '4200000000',
+    });
+
+    // A's subscription and customer are in, B's are not, and no id of B appears anywhere.
+    expect(lines(entries.get('auth/subscriptions.jsonl'))).toHaveLength(1);
+    expect(lines(entries.get('auth/subscriptions.jsonl'))[0]).toMatchObject({
+      stripe_subscription_id: a.stripeSubscriptionId,
+      reference_id: a.tenantId,
+    });
+    expect(lines(entries.get('auth/organization.jsonl'))[0]).toMatchObject({
+      id: a.tenantId,
+      stripe_customer_id: a.stripeCustomerId,
+    });
+    const text = [...entries.values()].map((e) => e.toString('latin1')).join('\n');
+    expect(text).toContain(a.stripeSubscriptionId);
+    expect(text).toContain(shared);
+    const theirs = [b.stripeSubscriptionId, b.stripeCustomerId, b.subdomain, onlyB, ...b.ids];
+    for (const id of theirs.filter((x) => !a.ids.includes(x))) expect(text, id).not.toContain(id);
+  });
+
+  it('refuses support on both procedures, and a bad or unknown id', async () => {
+    expect((await exportOf(support, a.tenantId)).status).toBe(403);
+    expect((await del(support, a.tenantId, a.subdomain)).status).toBe(403);
+    expect((await exportOf(owner, 'x')).status).toBe(422);
+    expect((await exportOf(owner, newId())).status).toBe(404);
+    expect((await auditRows('tenants.export', a.tenantId)).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('refuses to delete an active tenant, or with a wrong subdomain, and deletes nothing', async () => {
+    const active = await del(owner, a.tenantId, a.subdomain);
+    expect(active.status).toBe(422);
+    expect(active.data).toMatchObject({ data: { issues: [{ code: 'not_closed' }] } });
+    expect((await app.call('tenants.close', { tenantId: a.tenantId }, owner.cookie)).status).toBe(
+      200,
+    );
+    const wrong = await del(owner, a.tenantId, b.subdomain);
+    expect(wrong.status).toBe(422);
+    expect(wrong.data).toMatchObject({ data: { issues: [{ code: 'subdomain_mismatch' }] } });
+    expect((await del(owner, a.tenantId, '')).status).toBe(422);
+    expect((await del(owner, newId(), a.subdomain)).status).toBe(404);
+    expect((await tenantCounts(a.tenantId)).files).toBe(2);
+    expect(await platformCount('auth.subscription where reference_id = $1::uuid', a.tenantId)).toBe(
+      1,
+    );
+    expect(await auditRows('tenants.delete', a.tenantId)).toHaveLength(0);
+  });
+
+  it('deletes A completely and changes nothing of B', async () => {
+    const before = await tenantCounts(b.tenantId);
+    const members = (id: string) =>
+      platformCount('auth.member where organization_id = $1::uuid', id);
+    const membersOfB = await members(b.tenantId);
+    // Sign-in codes: those of the user of A alone go; those of a user whose address merely ends
+    // with that address, of a user who asked to move to it, and of the shared user stay.
+    const codes = {
+      gone: [
+        `sign-in-otp-${onlyA}`,
+        `forget-password-otp-${onlyA}`,
+        `change-email-otp-${a.users[onlyA]}:new-${onlyA}`,
+      ],
+      kept: [
+        `sign-in-otp-x${onlyA}`,
+        `change-email-otp-${b.users[onlyB]}:${onlyA}`,
+        `sign-in-otp-${shared}`,
+      ],
+    };
+    await withConn('migrator', 'platform', async (c) => {
+      for (const identifier of [...codes.gone, ...codes.kept]) {
+        await c.query(
+          `insert into auth.verification (id, identifier, value, expires_at)
+           values ($1, $2, 'hash', now() + interval '5 minutes')`,
+          [newId(), identifier],
+        );
+      }
+    });
+    const res = await del(owner, a.tenantId, a.subdomain);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toEqual({ deleted: true });
+
+    for (const [table, n] of Object.entries(await tenantCounts(a.tenantId))) {
+      expect(n, `tenant.${table}`).toBe(0);
+    }
+    expect(await tenantCounts(b.tenantId)).toEqual(before);
+    for (const sql of [
+      'platform.tenants where id = $1::uuid',
+      'platform.tenant_domains where tenant_id = $1::uuid',
+      'platform.tenant_overrides where tenant_id = $1::uuid',
+      'platform.tenant_billing where tenant_id = $1::uuid',
+      'platform.usage_daily where tenant_id = $1::uuid',
+      'auth.subscription where reference_id = $1::uuid',
+      'auth.organization where id = $1::uuid',
+      'auth.member where organization_id = $1::uuid',
+    ]) {
+      expect(await platformCount(sql, a.tenantId), sql).toBe(0);
+    }
+    for (const sql of [
+      'platform.tenants where id = $1::uuid',
+      'platform.tenant_domains where tenant_id = $1::uuid',
+      'platform.tenant_overrides where tenant_id = $1::uuid',
+      'platform.usage_daily where tenant_id = $1::uuid',
+      'auth.subscription where reference_id = $1::uuid',
+      'auth.organization where id = $1::uuid',
+    ]) {
+      expect(await platformCount(sql, b.tenantId), sql).toBe(1);
+    }
+    expect(await members(b.tenantId)).toBe(membersOfB);
+    const [org] = await withConn('migrator', 'platform', (c) =>
+      c.query('select stripe_customer_id from auth.organization where id = $1::uuid', [b.tenantId]),
+    );
+    expect(org?.stripe_customer_id).toBe(b.stripeCustomerId);
+
+    // The user of two tenants keeps the account; the user of A alone is gone.
+    const user = (id: string | undefined) =>
+      platformCount('auth."user" where id = $1::uuid', id ?? '');
+    expect(await user(a.users[shared])).toBe(1);
+    expect(await user(a.users[onlyA])).toBe(0);
+    expect(await user(b.users[onlyB])).toBe(1);
+    const code = (identifier: string) =>
+      platformCount('auth.verification where identifier = $1', identifier);
+    for (const identifier of codes.gone) expect(await code(identifier), identifier).toBe(0);
+    for (const identifier of codes.kept) expect(await code(identifier), identifier).toBe(1);
+  });
+
+  it('names the Stripe ids of the deleted tenant in the staff audit, and a second delete is not found', async () => {
+    const rows = await auditRows('tenants.delete', a.tenantId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.staff_id).toBe(owner.staffId);
+    expect(rows[0]?.detail).toMatchObject({
+      stripeCustomerId: a.stripeCustomerId,
+      stripeSubscriptionIds: [a.stripeSubscriptionId],
+    });
+    expect((await del(owner, a.tenantId, a.subdomain)).status).toBe(404);
+  });
+});

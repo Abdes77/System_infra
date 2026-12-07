@@ -1,0 +1,166 @@
+// The authenticated layout of a workspace: the page runtime (`AppRuntime`) with the standard
+// blocks, the sidebar it draws from the resolved navigation, the user menu with sign-out, and the
+// content area where the runtime's `PageView` answers `/p/<pageId>`.
+import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+import { LanguageSwitch, useTranslation } from '@erp/i18n';
+import { AppRuntime, RuntimeShell } from '@erp/runtime';
+import { useQuery } from '@tanstack/react-query';
+import { Outlet, useRouter, useRouterState } from '@tanstack/react-router';
+import { useCallback, useEffect, useRef } from 'react';
+import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
+import { LockedLayout } from './billing/billing';
+import { BillingAlert } from './billing/billing-alert';
+import { showSwitch } from './login';
+import { SearchBox } from './search';
+import { SupportBanner } from './support-banner';
+
+/** The client's block registry: the standard blocks. */
+export const registry = createRegistry();
+registerStandardBlocks(registry);
+
+/** How often the shell asks who the user is and what they may do (permissions.md §7.5). */
+const ME_POLL_MS = 30_000;
+
+export function TenantShell() {
+  const { t } = useTranslation(['shell', 'auth']);
+  const router = useRouter();
+  const me = useQuery({ ...meQuery(), refetchInterval: ME_POLL_MS });
+  // A locked workspace answers 402 to everything but billing and `me.get`: nothing else is asked.
+  const open = me.data?.locked === false;
+  const config = useQuery({ ...configQuery(), enabled: open });
+  // A new `permissionsVersion` (another role, another published version) changes what the user
+  // may do: the resolved configuration is read again, so buttons and fields follow within a poll.
+  const permissionsVersion = me.data?.permissionsVersion;
+  const seenVersion = useRef(permissionsVersion);
+  useEffect(() => {
+    if (permissionsVersion === undefined) return;
+    if (seenVersion.current !== undefined && seenVersion.current !== permissionsVersion) {
+      void queryClient.invalidateQueries({ queryKey: configQuery().queryKey });
+    }
+    seenVersion.current = permissionsVersion;
+  }, [permissionsVersion]);
+  const branding = useQuery({ ...brandingQuery(), enabled: open });
+  const href = useRouterState({ select: (s) => s.location.href });
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useCallback((to: string) => router.history.push(to), [router]);
+  const locked = me.data?.locked === true;
+  // A workspace that locks while it is open goes to the payment page.
+  useEffect(() => {
+    if (locked && pathname !== '/billing') void router.navigate({ to: '/billing' });
+  }, [locked, pathname, router]);
+
+  // Paid again while looking at the payment page: the workspace opens on its first page.
+  const wasLocked = useRef(false);
+  useEffect(() => {
+    if (me.data?.locked) wasLocked.current = true;
+    else if (me.data && wasLocked.current) {
+      wasLocked.current = false;
+      if (pathname === '/billing') void router.navigate({ to: '/' });
+    }
+  }, [me.data, pathname, router]);
+
+  if (!me.data) return null;
+  // A staff member signed in as this user: said on every page, with a way to end it.
+  const supportBanner = me.data.support ? (
+    <SupportBanner
+      support={me.data.support}
+      userName={me.data.user.name || me.data.user.email}
+      onEnded={() => void router.navigate({ to: '/login' })}
+    />
+  ) : null;
+  if (me.data.locked) {
+    return (
+      <LockedLayout
+        name={me.data.tenant.name}
+        signOutLabel={t('auth:signOut')}
+        onSignedOut={() => void router.navigate({ to: '/login' })}
+      >
+        {supportBanner}
+        <Outlet />
+      </LockedLayout>
+    );
+  }
+  if (!config.data) return null;
+  const name = branding.data?.name ?? me.data.tenant.name;
+  const logoUrl = branding.data?.logoUrl;
+
+  return (
+    <AppRuntime
+      config={config.data.config}
+      registry={registry}
+      api={api}
+      location={href}
+      navigate={navigate}
+    >
+      <RuntimeShell
+        toggleLabel={t('shell:toggleSidebar')}
+        sidebarTitle={t('common:sidebarTitle')}
+        sidebarDescription={t('common:sidebarDescription')}
+        closeLabel={t('common:close')}
+        brand={
+          <div className="flex items-center gap-2 px-2 py-1">
+            {logoUrl ? <img src={logoUrl} alt="" className="size-6 shrink-0" /> : null}
+            <span className="truncate font-semibold">{name}</span>
+          </div>
+        }
+        user={{ name: me.data.user.name || me.data.user.email, email: me.data.user.email }}
+        userMenu={[
+          ...(me.data.features.includes('builder') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'builder',
+                  label: t('shell:builder'),
+                  onSelect: () => router.navigate({ to: '/builder' }),
+                },
+              ]
+            : []),
+          ...(me.data.grants.manageMembers === true
+            ? [
+                {
+                  key: 'members',
+                  label: t('shell:members.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/members' }),
+                },
+              ]
+            : []),
+          ...(me.data.features.includes('domains.custom') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'domain',
+                  label: t('shell:domain.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/domain' }),
+                },
+              ]
+            : []),
+          {
+            key: 'sign-out',
+            label: t('auth:signOut'),
+            onSelect: async () => {
+              await signOut();
+              await router.navigate({ to: '/login' });
+            },
+          },
+        ]}
+        headerStart={
+          <>
+            <LanguageSwitch appEnv={showSwitch} />
+            {me.data.features.includes('records.search') ? <SearchBox /> : null}
+          </>
+        }
+      >
+        {supportBanner}
+        {me.data.billingAlert && pathname !== '/billing' ? (
+          <BillingAlert alert={me.data.billingAlert} />
+        ) : null}
+        <Outlet />
+      </RuntimeShell>
+    </AppRuntime>
+  );
+}
+
+/** `/` of a workspace. */
+export function Welcome() {
+  const { t } = useTranslation('shell');
+  const me = useQuery(meQuery());
+  return <h1 className="text-xl font-semibold">{t('welcome', { name: me.data?.tenant.name })}</h1>;
+}

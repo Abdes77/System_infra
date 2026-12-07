@@ -1,0 +1,243 @@
+// The permission gate of the staff API: no session is 401 on every procedure of the contract, a
+// role without the permission of a procedure's meta is 403, and the two seeded roles are held to
+// ARCHITECTURE §13. The tests walk the contract, so a procedure added to it is covered at once.
+import {
+  type AdminMeta,
+  adminContract,
+  contractToJson,
+  permissionProblems,
+  STAFF_PERMISSIONS,
+  STAFF_ROLES,
+} from '@erp/api-contract-admin';
+import { adminTestApp } from '@erp/server-admin/testing';
+import { oc } from '@orpc/contract';
+import { describe, expect, it } from 'vitest';
+import { createAdminApp } from '../../src/app.ts';
+import { implemented } from '../../src/procedures/index.ts';
+
+type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
+
+/** The smallest valid value of a JSON Schema made of objects, strings, numbers, booleans, arrays. */
+function sample(schema: Schema | null): unknown {
+  if (!schema) return undefined;
+  switch (schema.type) {
+    case 'object':
+      return Object.fromEntries(
+        (schema.required ?? []).map((k) => [k, sample(schema.properties?.[k] ?? {})]),
+      );
+    case 'string':
+      return 'x';
+    case 'integer':
+    case 'number':
+      return 1;
+    case 'boolean':
+      return true;
+    case 'array':
+      return [];
+    default:
+      return null;
+  }
+}
+
+const procedures = contractToJson(adminContract).procedures.map((p) => ({
+  path: p.path,
+  permission: (p.meta as unknown as AdminMeta).permission,
+  /** An input the procedure accepts, so it gets past validation to its handler. */
+  input: sample(p.input as Schema | null),
+}));
+
+/** The dotted paths of the procedures that have a handler. */
+const handled = (tree: Record<string, unknown>, path: string[] = []): string[] =>
+  Object.entries(tree).flatMap(([key, child]) =>
+    child && typeof child === 'object' && !('~orpc' in child)
+      ? handled(child as Record<string, unknown>, [...path, key])
+      : [[...path, key].join('.')],
+  );
+const withHandler = new Set(handled(implemented));
+
+const session = (roleKey: string) => ({ staffId: 'staff-1', roleKey, secondFactor: true as const });
+
+/** A role that holds every permission except one, and one that holds only that one. */
+const rolesAround = (permission: string) => ({
+  without: STAFF_PERMISSIONS.filter((p) => p !== permission),
+  only: [permission],
+});
+
+describe('the gate', () => {
+  it('walks a contract with procedures', () => {
+    expect(procedures.length).toBeGreaterThan(20);
+  });
+
+  it('refuses a request without a session with 401 on every procedure', async () => {
+    const app = adminTestApp({ session: null });
+    for (const p of procedures) {
+      const res = await app.call(p.path, p.input);
+      expect(res.status, p.path).toBe(401);
+      expect(res.data).toMatchObject({ code: 'UNAUTHENTICATED', status: 401 });
+    }
+  });
+
+  it('refuses a session without the second factor with 401', async () => {
+    const weak = { staffId: 's', roleKey: 'owner', secondFactor: false } as never;
+    const res = await adminTestApp({ session: weak }).call('staff.me');
+    expect(res.status).toBe(401);
+  });
+
+  it('refuses a session whose role lacks the permission with 403 on every procedure', async () => {
+    for (const p of procedures) {
+      const { without } = rolesAround(p.permission);
+      const app = adminTestApp({
+        session: session('almost-owner'),
+        rolePermissions: (key) => (key === 'almost-owner' ? without : []),
+      });
+      const res = await app.call(p.path, p.input);
+      expect(res.status, p.path).toBe(403);
+      expect(res.data).toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    }
+  });
+
+  it('refuses a role that does not exist with 403 on every procedure', async () => {
+    const app = adminTestApp({ session: session('ghost') });
+    for (const p of procedures) expect((await app.call(p.path, p.input)).status, p.path).toBe(403);
+  });
+
+  it('lets a role that holds exactly the permission through the gate', async () => {
+    for (const p of procedures) {
+      const { only } = rolesAround(p.permission);
+      const app = adminTestApp({
+        session: session('one'),
+        rolePermissions: () => only,
+      });
+      const res = await app.call(p.path, p.input);
+      expect(res.status, p.path).not.toBe(401);
+      expect(res.status, p.path).not.toBe(403);
+      expect(res.status, p.path).not.toBe(404);
+    }
+  });
+
+  it('answers 501 for every procedure without a handler, owner included', async () => {
+    const app = adminTestApp({ session: session('owner') });
+    expect([...withHandler].sort()).toEqual([
+      'audit.list',
+      'overrides.get',
+      'overrides.setFeature',
+      'overrides.setGrace',
+      'overrides.setLimit',
+      'overrides.setPlan',
+      'staff.me',
+      'support.start',
+      'templates.create',
+      'templates.draftApply',
+      'templates.draftGet',
+      'templates.get',
+      'templates.list',
+      'templates.publish',
+      'templates.versions',
+      'tenantConfig.draftApply',
+      'tenantConfig.draftDiscard',
+      'tenantConfig.draftGet',
+      'tenantConfig.publish',
+      'tenantConfig.rollback',
+      'tenantConfig.versions',
+      'tenants.close',
+      'tenants.create',
+      'tenants.delete',
+      'tenants.export',
+      'tenants.get',
+      'tenants.list',
+      'tenants.plans',
+      'upgrades.apply',
+      'upgrades.candidates',
+      'upgrades.plan',
+      'upgrades.rollback',
+      'usage.daily',
+    ]);
+    for (const p of procedures.filter((x) => !withHandler.has(x.path))) {
+      const res = await app.call(p.path, p.input);
+      expect(res.status, p.path).toBe(501);
+      expect(res.data).toMatchObject({ code: 'NOT_IMPLEMENTED' });
+    }
+  });
+
+  it('answers an unknown path with 404, also without a session', async () => {
+    const app = adminTestApp({ session: null });
+    expect((await app.call('tenants.nope')).status).toBe(404);
+    expect((await app.get('/api/elsewhere')).status).toBe(404);
+  });
+
+  it('carries a request id, the caller’s when it is well formed', async () => {
+    const app = adminTestApp({ session: null });
+    const own = await app.fetch(
+      new Request('https://admin.erp.test/api/rpc/staff/me', {
+        method: 'POST',
+        headers: { 'x-request-id': 'req-1234abcd' },
+      }),
+    );
+    expect(own.headers.get('x-request-id')).toBe('req-1234abcd');
+    const made = await app.call('staff.me');
+    expect(made.status).toBe(401);
+    const res = await app.get('/api/elsewhere');
+    expect(res.headers.get('x-request-id')).toMatch(/^[\w.-]{8,64}$/);
+  });
+
+  it('maps an error no handler answered to 500 without its text', async () => {
+    const reported: unknown[] = [];
+    const app = createAdminApp({
+      getStaffSession: () => session('owner'),
+      reportError: (e) => reported.push(e),
+      rolePermissions: () => {
+        throw new Error('secret detail');
+      },
+    });
+    const res = await app.fetch(
+      new Request('https://admin.erp.test/api/rpc/staff/me', { method: 'POST' }),
+    );
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain('secret detail');
+    expect(reported).toHaveLength(1);
+  });
+});
+
+describe('the seeded roles', () => {
+  it('support is refused a procedure that needs tenants.write and allowed staff.me', async () => {
+    const app = adminTestApp({ session: session('support') });
+    const write = procedures.filter((p) => p.permission === 'tenants.write');
+    expect(write.length).toBeGreaterThan(0);
+    for (const p of write) expect((await app.call(p.path, p.input)).status, p.path).toBe(403);
+    const me = await app.call('staff.me');
+    expect(me.status).toBe(200);
+    expect(me.data).toEqual({
+      staffId: 'staff-1',
+      roleKey: 'support',
+      permissions: [...STAFF_ROLES.support],
+    });
+  });
+
+  it('support may call the procedures of its permissions', async () => {
+    const app = adminTestApp({ session: session('support') });
+    for (const p of procedures.filter((x) =>
+      (STAFF_ROLES.support as readonly string[]).includes(x.permission),
+    )) {
+      const status = (await app.call(p.path, p.input)).status;
+      expect([200, 422, 501], p.path).toContain(status);
+    }
+  });
+
+  it('owner is allowed every procedure at the gate', async () => {
+    const app = adminTestApp({ session: session('owner') });
+    for (const p of procedures) {
+      const status = (await app.call(p.path, p.input)).status;
+      expect(status, p.path).not.toBe(403);
+      expect(status, p.path).not.toBe(401);
+    }
+    expect((await app.call('staff.me')).data).toMatchObject({ roleKey: 'owner' });
+  });
+});
+
+describe('a procedure added to the contract', () => {
+  it('without a permission fails the contract rule', () => {
+    const grown = { ...adminContract, extra: { run: oc.$meta({ feature: 'admin.core' }) } };
+    expect(permissionProblems(adminContract)).toEqual([]);
+    expect(permissionProblems(grown)).toEqual(['extra.run: names no permission']);
+  });
+});

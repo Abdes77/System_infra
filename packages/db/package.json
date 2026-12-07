@@ -1,0 +1,22 @@
+{
+  "name": "@erp/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts",
+    "./id": "./src/id.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "drizzle-orm": "catalog:",
+    "postgres": "catalog:",
+    "tsx": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

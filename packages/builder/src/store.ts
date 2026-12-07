@@ -1,0 +1,333 @@
+// The draft as the editors see it: loaded from a `DraftSource`, changed by edits to a page that
+// become `DraftOp`s. Edits show at once; a flush sends the changed pages in one `draftApply`
+// (typing is debounced, a structural change goes at once), one flush at a time, each with the
+// `rev` the one before returned. A refused write reloads the draft and drops the unsent edits.
+// A page with an invalid edit (settings its block's schema refuses, a half-typed name) is held
+// back whole until every such edit on it is valid again or gone: the draft never receives it.
+import {
+  type ConfigDoc,
+  type DraftOp,
+  effectiveConfig,
+  type LiveObject,
+  type PageBody,
+} from '@erp/config';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { DraftSource, DraftState } from './source.ts';
+
+export interface PageObject {
+  id: string;
+  key: string;
+  body: PageBody;
+}
+
+export interface EditOptions {
+  /** Wait this long for more edits before sending; 0 sends at once. */
+  delayMs?: number;
+  /** False keeps the edit on screen but does not send it (a half-typed name). */
+  valid?: boolean;
+  /** Names the cause of an invalid edit, so that the cause can clear again. */
+  source?: string;
+}
+
+export interface DraftStore {
+  status: 'loading' | 'ready' | 'failed';
+  state: DraftState | null;
+  /** The last problem, as text; cleared by the next successful call. */
+  error: string | null;
+  /** Every live object of the stack under the draft (the pages carry the unsent edits). */
+  objects: LiveObject[];
+  pages: PageObject[];
+  /** Edits that are on screen and not yet in the draft, or that cannot be sent. */
+  dirty: boolean;
+  /** Causes of edits that cannot be sent yet. */
+  invalid: ReadonlySet<string>;
+  /** The pages held back because an edit of theirs is invalid. */
+  held: ReadonlySet<string>;
+  saving: boolean;
+  editPage(id: string, change: (body: PageBody) => PageBody | undefined, o?: EditOptions): void;
+  /**
+   * Sends operations on any object (navigation, record types, fields, roles, new pages) in one
+   * `draftApply`, after the page edits that wait. Resolves to false when the draft refused them;
+   * the draft is shown as it is then.
+   */
+  applyOps(ops: DraftOp[]): Promise<boolean>;
+  /**
+   * Marks a cause of invalid input (or clears it) without an edit. With `pageId`, that page is
+   * held back while the cause is invalid.
+   */
+  setInvalid(source: string, invalid: boolean, pageId?: string): void;
+  flush(): Promise<void>;
+  publish(note?: string): Promise<boolean>;
+  discard(): Promise<boolean>;
+  reload(): Promise<void>;
+}
+
+const EMPTY_DOC: ConfigDoc = { schemaVersion: 1, objects: [] };
+
+export function describeError(error: unknown): string {
+  const e = error as { message?: unknown; data?: { issues?: unknown; reason?: unknown } } | null;
+  const message = typeof e?.message === 'string' ? e.message : String(error);
+  const issues = Array.isArray(e?.data?.issues)
+    ? (e.data.issues as { path?: unknown; code?: unknown }[])
+        .map((i) => `${String(i.path)}: ${String(i.code)}`)
+        .join(', ')
+    : '';
+  const reason = typeof e?.data?.reason === 'string' ? e.data.reason : '';
+  return [message, reason, issues].filter(Boolean).join(' (') + (reason || issues ? ')' : '');
+}
+
+/** The live objects of the stack; an unreadable document gives none (the issues say why). */
+function liveObjects(state: DraftState | null): LiveObject[] {
+  if (!state) return [];
+  try {
+    return effectiveConfig({ layers: state.layers, doc: state.doc ?? EMPTY_DOC }).objects;
+  } catch {
+    return [];
+  }
+}
+
+export function useDraftStore(source: DraftSource): DraftStore {
+  const [status, setStatus] = useState<DraftStore['status']>('loading');
+  const [state, setState] = useState<DraftState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [working, setWorking] = useState<ReadonlyMap<string, PageBody>>(new Map());
+  const [invalid, setInvalidSet] = useState<ReadonlySet<string>>(new Set());
+  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+
+  const stateRef = useRef<DraftState | null>(null);
+  const baseRef = useRef<Map<string, PageBody>>(new Map());
+  const workingRef = useRef(new Map<string, PageBody>());
+  const pendingRef = useRef(new Set<string>());
+  const invalidRef = useRef(new Set<string>());
+  /** Cause of an invalid edit -> the page it holds back. */
+  const heldRef = useRef(new Map<string, string>());
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
+
+  const live = useMemo(() => liveObjects(state), [state]);
+  baseRef.current = useMemo(
+    () =>
+      new Map(
+        live.flatMap((o) => (o.kind === 'page' ? [[o.id, o.body as PageBody] as const] : [])),
+      ),
+    [live],
+  );
+
+  const adopt = useCallback((next: DraftState) => {
+    stateRef.current = next;
+    setState(next);
+  }, []);
+
+  const dropEdits = useCallback(() => {
+    clearTimeout(timer.current);
+    workingRef.current.clear();
+    pendingRef.current.clear();
+    invalidRef.current.clear();
+    heldRef.current.clear();
+    setWorking(new Map());
+    setInvalidSet(new Set());
+    setHeld(new Set());
+  }, []);
+
+  const reload = useCallback(async () => {
+    try {
+      adopt(await sourceRef.current.load());
+      setStatus('ready');
+      setError(null);
+    } catch (e) {
+      setError(describeError(e));
+      setStatus((s) => (s === 'loading' ? 'failed' : s));
+    }
+  }, [adopt]);
+
+  useEffect(() => {
+    void reload();
+    return () => clearTimeout(timer.current);
+  }, [reload]);
+
+  const flush = useCallback((): Promise<void> => {
+    clearTimeout(timer.current);
+    const run = chain.current.then(async () => {
+      while (pendingRef.current.size > 0 && stateRef.current) {
+        // A held page stays pending; it goes with the flush after its edits are valid again.
+        const holding = new Set(heldRef.current.values());
+        const ready = [...pendingRef.current].filter((id) => !holding.has(id));
+        if (ready.length === 0) break;
+        const sent = ready.flatMap((id) => {
+          const body = workingRef.current.get(id);
+          return body ? [[id, body] as const] : [];
+        });
+        for (const id of ready) pendingRef.current.delete(id);
+        const ops: DraftOp[] = sent.map(([id, body]) => ({ op: 'update', id, body }));
+        if (ops.length === 0) break;
+        setSaving(true);
+        try {
+          adopt(await sourceRef.current.apply(stateRef.current, ops));
+          setError(null);
+          for (const [id, body] of sent) {
+            if (!pendingRef.current.has(id) && workingRef.current.get(id) === body) {
+              workingRef.current.delete(id);
+            }
+          }
+          setWorking(new Map(workingRef.current));
+        } catch (e) {
+          // What the server refused is not kept: the draft is shown as it is.
+          dropEdits();
+          setError(describeError(e));
+          try {
+            adopt(await sourceRef.current.load());
+          } catch {
+            /* the error above stays */
+          }
+        } finally {
+          setSaving(false);
+        }
+      }
+    });
+    chain.current = run.catch(() => undefined);
+    return run;
+  }, [adopt, dropEdits]);
+
+  const applyOps = useCallback(
+    async (ops: DraftOp[]): Promise<boolean> => {
+      if (ops.length === 0) return true;
+      await flush();
+      const run = chain.current.then(async () => {
+        const now = stateRef.current;
+        if (!now) return false;
+        setSaving(true);
+        try {
+          adopt(await sourceRef.current.apply(now, ops));
+          setError(null);
+          return true;
+        } catch (e) {
+          setError(describeError(e));
+          try {
+            adopt(await sourceRef.current.load());
+          } catch {
+            /* the error above stays */
+          }
+          return false;
+        } finally {
+          setSaving(false);
+        }
+      });
+      chain.current = run.catch(() => undefined);
+      return run;
+    },
+    [adopt, flush],
+  );
+
+  const setInvalid = useCallback(
+    (cause: string, flag: boolean, pageId?: string) => {
+      const holds = heldRef.current;
+      const wasHeld = holds.size;
+      if (flag && pageId) holds.set(cause, pageId);
+      if (!flag) holds.delete(cause);
+      if (holds.size !== wasHeld || (flag && pageId)) setHeld(new Set(holds.values()));
+      // A page that is no longer held goes out with the next flush.
+      if (holds.size < wasHeld && pendingRef.current.size > 0) {
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => void flush(), 0);
+      }
+      const set = invalidRef.current;
+      if (flag === set.has(cause)) return;
+      if (flag) set.add(cause);
+      else set.delete(cause);
+      setInvalidSet(new Set(set));
+    },
+    [flush],
+  );
+
+  const editPage = useCallback<DraftStore['editPage']>(
+    (id, change, options = {}) => {
+      const current = workingRef.current.get(id) ?? baseRef.current.get(id);
+      if (!current) return;
+      const next = change(current);
+      if (!next) return;
+      workingRef.current.set(id, next);
+      setWorking(new Map(workingRef.current));
+      const cause = options.source ?? id;
+      const valid = options.valid ?? true;
+      setInvalid(cause, !valid, id);
+      if (!valid) return;
+      pendingRef.current.add(id);
+      const delay = options.delayMs ?? 0;
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => void flush(), delay);
+    },
+    [flush, setInvalid],
+  );
+
+  const publish = useCallback(
+    async (note?: string) => {
+      await flush();
+      const now = stateRef.current;
+      if (!now || invalidRef.current.size > 0) return false;
+      try {
+        await sourceRef.current.publish(now, note);
+      } catch (e) {
+        await reload();
+        setError(describeError(e));
+        return false;
+      }
+      await reload();
+      return true;
+    },
+    [flush, reload],
+  );
+
+  const discard = useCallback(async () => {
+    await chain.current;
+    const now = stateRef.current;
+    if (!now) return false;
+    dropEdits();
+    try {
+      adopt(await sourceRef.current.discard(now));
+      setError(null);
+      return true;
+    } catch (e) {
+      setError(describeError(e));
+      await reload();
+      return false;
+    }
+  }, [adopt, dropEdits, reload]);
+
+  const objects = useMemo(
+    () =>
+      live.map((o) => {
+        const edited = o.kind === 'page' ? working.get(o.id) : undefined;
+        return edited ? ({ ...o, body: edited } as LiveObject) : o;
+      }),
+    [live, working],
+  );
+  const pages = useMemo(
+    () =>
+      objects.flatMap((o) =>
+        o.kind === 'page' ? [{ id: o.id, key: o.key, body: o.body as PageBody }] : [],
+      ),
+    [objects],
+  );
+
+  return {
+    status,
+    state,
+    error,
+    objects,
+    pages,
+    dirty: working.size > 0,
+    invalid,
+    held,
+    saving,
+    editPage,
+    applyOps,
+    setInvalid,
+    flush,
+    publish,
+    discard,
+    reload,
+  };
+}

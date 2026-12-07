@@ -1,0 +1,138 @@
+// The filter editor of the list block: `react-querybuilder` over the fields of the record type,
+// with the operators each field type allows. Every change is turned into an expression
+// (filter.ts) and handed on after a short pause, so typing does not send a request per key.
+import { text as pickText, useTranslation } from '@erp/i18n';
+import type { Expr } from '@erp/records/expr';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { type Field, QueryBuilder, type RuleGroupType } from 'react-querybuilder';
+import { type FilterField, type FilterOp, filterToExpr, operatorsOf } from './filter.ts';
+import type { ListField } from './query.ts';
+
+/** How long the editor waits after the last change before the list asks the server. */
+export const FILTER_DELAY_MS = 300;
+
+const EMPTY_QUERY: RuleGroupType = { combinator: 'and', rules: [] };
+
+export interface FilterEditorProps {
+  fields: readonly ListField[];
+  onChange(filter: Expr | undefined): void;
+}
+
+function inputTypeOf(type: ListField['field']['type']): string {
+  switch (type) {
+    case 'number':
+      return 'number';
+    case 'date':
+      return 'date';
+    case 'dateTime':
+      return 'datetime-local';
+    default:
+      return 'text';
+  }
+}
+
+export function FilterEditor({ fields, onChange }: FilterEditorProps) {
+  const { t, i18n } = useTranslation('records');
+  const lang = i18n.language;
+  const [query, setQuery] = useState<RuleGroupType>(EMPTY_QUERY);
+
+  const filterFields: FilterField[] = useMemo(
+    () =>
+      fields.map((f) => ({
+        id: f.ref,
+        type: f.field.type,
+        ...(f.field.options ? { options: f.field.options.map((o) => o.id) } : {}),
+      })),
+    [fields],
+  );
+
+  const qbFields: Field[] = useMemo(
+    () =>
+      fields.map((f) => {
+        const type = f.field.type;
+        const options = (f.field.options ?? []).map((o) => ({
+          name: o.id,
+          value: o.id,
+          label: o.label ? pickText(o.label, lang) || o.id : o.id,
+        }));
+        const operators = operatorsOf(type).map((op: FilterOp) => ({
+          name: op,
+          value: op,
+          label: t(`list.op.${op}`),
+          ...(op === 'empty' || op === 'notEmpty' ? { arity: 'unary' as const } : {}),
+        }));
+        const label = f.system ? t(`list.system.${f.ref}`) : pickText(f.name ?? {}, lang) || f.ref;
+        const base = { name: f.ref, value: f.ref, label, operators };
+        if (type === 'boolean')
+          return { ...base, valueEditorType: 'checkbox', defaultValue: false };
+        if (type === 'choice') {
+          return { ...base, valueEditorType: 'select', values: options };
+        }
+        if (type === 'multiChoice') {
+          return { ...base, valueEditorType: 'multiselect', values: options };
+        }
+        return { ...base, inputType: inputTypeOf(type) };
+      }),
+    [fields, lang, t],
+  );
+
+  // Hand the expression on once the user pauses; only when it changed.
+  const sent = useRef<string | undefined>(undefined);
+  const latest = useRef(onChange);
+  latest.current = onChange;
+  useEffect(() => {
+    const expr = filterToExpr(query, filterFields);
+    const key = JSON.stringify(expr);
+    if (key === sent.current) return;
+    const timer = setTimeout(() => {
+      sent.current = key;
+      latest.current(expr);
+    }, FILTER_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [query, filterFields]);
+
+  const translations = useMemo(
+    () => ({
+      addRule: { label: t('list.editor.addRule'), title: t('list.editor.addRule') },
+      addGroup: { label: t('list.editor.addGroup'), title: t('list.editor.addGroup') },
+      removeRule: { label: '×', title: t('list.editor.removeRule') },
+      removeGroup: { label: '×', title: t('list.editor.removeGroup') },
+      fields: { title: t('list.editor.fields') },
+      operators: { title: t('list.editor.operators') },
+      value: { title: t('list.editor.value') },
+      combinators: { title: t('list.editor.combinators') },
+      notToggle: { label: t('list.editor.not'), title: t('list.editor.not') },
+    }),
+    [t],
+  );
+  const combinators = useMemo(
+    () => [
+      { name: 'and', value: 'and', label: t('list.editor.and') },
+      { name: 'or', value: 'or', label: t('list.editor.or') },
+    ],
+    [t],
+  );
+
+  return (
+    <div data-slot="list-filter" className="flex flex-col gap-2 rounded-md border p-2 text-sm">
+      <QueryBuilder
+        fields={qbFields}
+        query={query}
+        onQueryChange={setQuery}
+        combinators={combinators}
+        translations={translations}
+      />
+      {query.rules.length > 0 ? (
+        <div>
+          <button
+            type="button"
+            className="text-muted-foreground underline"
+            onClick={() => setQuery(EMPTY_QUERY)}
+          >
+            {t('list.clearFilter')}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

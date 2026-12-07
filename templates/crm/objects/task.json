@@ -1,0 +1,141 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000000104",
+      "kind": "record_type",
+      "key": "task",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Task"
+        },
+        "pluralName": {
+          "en": "Tasks"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000011401"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011401",
+      "kind": "field",
+      "key": "title",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000104",
+        "type": "text",
+        "name": {
+          "en": "Title"
+        },
+        "order": 10,
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011402",
+      "kind": "field",
+      "key": "due",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000104",
+        "type": "date",
+        "name": {
+          "en": "Due"
+        },
+        "order": 20
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011403",
+      "kind": "field",
+      "key": "done",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000104",
+        "type": "boolean",
+        "name": {
+          "en": "Done"
+        },
+        "order": 30
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011404",
+      "kind": "field",
+      "key": "assignee",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000104",
+        "type": "user",
+        "name": {
+          "en": "Assignee"
+        },
+        "order": 40
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011405",
+      "kind": "field",
+      "key": "priority",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000104",
+        "type": "choice",
+        "name": {
+          "en": "Priority"
+        },
+        "order": 50,
+        "options": [
+          {
+            "id": "low",
+            "label": {
+              "en": "Low"
+            }
+          },
+          {
+            "id": "medium",
+            "label": {
+              "en": "Medium"
+            }
+          },
+          {
+            "id": "high",
+            "label": {
+              "en": "High"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011406",
+      "kind": "field",
+      "key": "deal",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000104",
+        "type": "reference",
+        "name": {
+          "en": "Deal"
+        },
+        "order": 60,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000103"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000011407",
+      "kind": "field",
+      "key": "contact",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000104",
+        "type": "reference",
+        "name": {
+          "en": "Contact"
+        },
+        "order": 70,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000102"
+      }
+    }
+  ]
+}

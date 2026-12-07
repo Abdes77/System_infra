@@ -1,0 +1,42 @@
+{
+  "name": "@erp/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./auth": "./src/auth/index.ts",
+    "./testing": "./src/testing.ts",
+    "./adapters": "./src/adapters/index.ts",
+    "./auth/adapter": "./src/auth/adapter.ts",
+    "./auth/rate-limit": "./src/auth/rate-limit.ts",
+    "./emails": "./src/emails/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "catalog:",
+    "@better-auth/stripe": "catalog:",
+    "@erp/api-contract": "workspace:*",
+    "@erp/config": "workspace:*",
+    "@erp/db": "workspace:*",
+    "@erp/permissions": "workspace:*",
+    "@erp/records": "workspace:*",
+    "@orpc/server": "catalog:",
+    "ai": "catalog:",
+    "better-auth": "catalog:",
+    "hono": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-email": "catalog:",
+    "stripe": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "drizzle-orm": "catalog:",
+    "typescript": "catalog:"
+  }
+}

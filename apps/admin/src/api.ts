@@ -1,0 +1,126 @@
+// The client of the staff API (`/api/rpc`) with TanStack Query, and the calls of the staff sign-in
+// (`/api/auth`): the email code, then the authenticator code; a first sign-in enrols an
+// authenticator. An answer of `UNAUTHENTICATED` becomes an app event that the shell listens to.
+import type { AdminContract } from '@erp/api-contract-admin';
+import { createORPCClient } from '@orpc/client';
+import { RPCLink } from '@orpc/client/fetch';
+import type { ContractRouterClient } from '@orpc/contract';
+import { QueryClient, queryOptions } from '@tanstack/react-query';
+
+const events = new EventTarget();
+
+/** Tells every listener that the staff session is gone. */
+export function emitUnauthenticated(): void {
+  events.dispatchEvent(new Event('unauthenticated'));
+}
+
+/** Listens to the end of the staff session; returns the function that stops listening. */
+export function onUnauthenticated(listener: () => void): () => void {
+  events.addEventListener('unauthenticated', listener);
+  return () => events.removeEventListener('unauthenticated', listener);
+}
+
+/** The error code of an API answer, when it is one of ours. */
+export function errorCode(error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+/** The `issues` of a `VALIDATION` answer: which field, and why. */
+export function issuesOf(error: unknown): { path: string; code: string }[] {
+  const data = (error as { data?: { issues?: unknown } } | null)?.data;
+  return Array.isArray(data?.issues) ? (data.issues as { path: string; code: string }[]) : [];
+}
+
+const link = new RPCLink({
+  url: () => `${window.location.origin}/api/rpc`,
+  interceptors: [
+    async ({ next }) => {
+      try {
+        return await next();
+      } catch (error) {
+        if (errorCode(error) === 'UNAUTHENTICATED') emitUnauthenticated();
+        throw error;
+      }
+    },
+  ],
+});
+
+export const api: ContractRouterClient<AdminContract> = createORPCClient(link);
+
+export const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+});
+
+export const PAGE_SIZE = 20;
+
+export const meQuery = () =>
+  queryOptions({ queryKey: ['me'], queryFn: () => api.staff.me(), staleTime: 30_000 });
+export const tenantsQuery = (search: string, page: number) =>
+  queryOptions({
+    queryKey: ['tenants', 'list', search, page],
+    queryFn: () =>
+      api.tenants.list({
+        ...(search ? { search } : {}),
+        limit: PAGE_SIZE,
+        offset: page * PAGE_SIZE,
+      }),
+  });
+export const tenantQuery = (tenantId: string) =>
+  queryOptions({
+    queryKey: ['tenants', 'get', tenantId],
+    queryFn: () => api.tenants.get({ tenantId }),
+  });
+export const plansQuery = () =>
+  queryOptions({ queryKey: ['tenants', 'plans'], queryFn: () => api.tenants.plans() });
+
+// ---------- sign-in (the routes of the staff instance) ----------
+
+async function post(path: string, body: unknown): Promise<Response> {
+  return fetch(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Asks for a sign-in code to be emailed; false when the server refused. */
+export async function sendCode(email: string): Promise<boolean> {
+  return (await post('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' })).ok;
+}
+
+/**
+ * Signs in with the emailed code. `authenticator`: the account has an authenticator, whose code
+ * comes next. `enrol`: it has none yet and must set one up. `refused`: the code was not accepted.
+ */
+export async function verifyEmailCode(
+  email: string,
+  otp: string,
+): Promise<'authenticator' | 'enrol' | 'refused'> {
+  const res = await post('/api/auth/sign-in/email-otp', { email, otp });
+  if (!res.ok) return 'refused';
+  const body = (await res.json().catch(() => null)) as { twoFactorRedirect?: boolean } | null;
+  return body?.twoFactorRedirect === true ? 'authenticator' : 'enrol';
+}
+
+/** Starts the enrolment of an authenticator; the `otpauth://` address of its secret, or null. */
+export async function startEnrolment(): Promise<string | null> {
+  const res = await post('/api/auth/two-factor/enable', { method: 'totp' });
+  if (!res.ok) return null;
+  const body = (await res.json().catch(() => null)) as { totpURI?: string } | null;
+  return body?.totpURI ?? null;
+}
+
+/** The authenticator code: finishes a sign-in, or an enrolment. False when it was refused. */
+export async function verifyAuthenticatorCode(code: string): Promise<boolean> {
+  return (await post('/api/auth/two-factor/verify-totp', { code })).ok;
+}
+
+/** Ends the session and forgets everything fetched while it lasted. */
+export async function signOut(): Promise<void> {
+  try {
+    await post('/api/auth/sign-out', {});
+  } finally {
+    queryClient.clear();
+  }
+}

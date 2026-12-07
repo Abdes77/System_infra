@@ -1,0 +1,69 @@
+// What the parts of the visual editor share: the tenant's lookups for the settings form and a
+// block runtime for the design canvas. The canvas draws the real blocks in preview mode: their
+// components run as in the app, but the runtime hands them no records and no network, and an
+// action does nothing. Data still reaches a block only through the hooks of `@erp/blocks`.
+import {
+  type ActionRunner,
+  type BlockRegistry,
+  type BlockRuntime,
+  BlockRuntimeContext,
+} from '@erp/blocks';
+import { createContext, type ReactNode, useContext, useMemo } from 'react';
+import type { FormLookups } from '../forms/index.ts';
+
+export interface VisualEnv {
+  lookups: FormLookups;
+  registry: BlockRegistry;
+}
+
+const Env = createContext<VisualEnv | null>(null);
+export const VisualEnvProvider = Env.Provider;
+
+export function useVisualEnv(): VisualEnv {
+  const value = useContext(Env);
+  if (!value) throw new Error('useVisualEnv must be used inside the visual editor');
+  return value;
+}
+
+const none = () => {};
+const idle: ActionRunner = {
+  run: async () => {},
+  createRecord: () => Promise.reject(new Error('preview mode: nothing is changed')),
+  updateRecord: () => Promise.reject(new Error('preview mode: nothing is changed')),
+  removeRecord: () => Promise.reject(new Error('preview mode: nothing is changed')),
+};
+
+/** A block runtime for the canvas: no data, no actions, the tenant's features. */
+export function designRuntime(features: readonly string[], pageId: string): BlockRuntime {
+  const now = new Date().toISOString();
+  const scope = { user: { id: null }, now, page: {}, vars: {} };
+  return {
+    features,
+    useRecords: () => ({
+      status: 'success',
+      rows: [],
+      error: null,
+      hasMore: false,
+      loadMore: none,
+      refetch: none,
+    }),
+    useRecord: () => ({ status: 'success', row: null, error: null, refetch: none }),
+    useTotals: () => ({ status: 'success', groups: [], truncated: false, error: null }),
+    useLabels: () => ({ status: 'success', labels: {} }),
+    useAction: () => idle,
+    usePageScope: () => ({ pageId, scope, recordTypes: [], setVariable: none }),
+  };
+}
+
+export function DesignRuntime({
+  features,
+  pageId,
+  children,
+}: {
+  features: readonly string[];
+  pageId: string;
+  children: ReactNode;
+}) {
+  const runtime = useMemo(() => designRuntime(features, pageId), [features, pageId]);
+  return <BlockRuntimeContext.Provider value={runtime}>{children}</BlockRuntimeContext.Provider>;
+}

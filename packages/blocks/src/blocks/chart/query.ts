@@ -1,0 +1,65 @@
+// Pure helpers of the chart block: the totals query and the rows of the chart and its table.
+import type { Scope } from '@erp/records/expr';
+import type { DataNeed, TotalsQuery } from '../../contract.ts';
+import type { TotalsGroupState } from '../../hooks.ts';
+import { toMeasure } from '../figure/query.ts';
+import { bindScope } from '../list/query.ts';
+import type { ChartSettings } from './settings.ts';
+
+export function chartQuery(settings: ChartSettings, scope: Scope): TotalsQuery {
+  const filter = bindScope(settings.filter, scope);
+  return {
+    typeId: settings.typeId,
+    ...(filter ? { filter } : {}),
+    groupBy: {
+      field: settings.groupBy.field,
+      ...(settings.groupBy.period ? { period: settings.groupBy.period } : {}),
+    },
+    measures: [toMeasure(settings.measure)],
+  };
+}
+
+export function chartNeeds(settings: ChartSettings, scope: Scope): DataNeed[] {
+  return [{ source: 'records', kind: 'totals', ...chartQuery(settings, scope) }];
+}
+
+/** One drawn series: a number measure has one; a money measure has one per currency. */
+export interface Series {
+  /** The key of the series in each row. */
+  key: string;
+  /** The currency of a money series. */
+  currency?: string;
+}
+export interface ChartRow {
+  name: string;
+  [series: string]: number | string;
+}
+export interface ChartData {
+  series: Series[];
+  rows: ChartRow[];
+}
+
+/** Turns the totals groups into rows with one number per series (money: per currency). */
+export function chartData(
+  groups: readonly TotalsGroupState[],
+  name: (key: TotalsGroupState['key']) => string,
+): ChartData {
+  const currencies = new Set<string>();
+  for (const g of groups) {
+    const v = g.values[0];
+    if (Array.isArray(v)) for (const m of v) currencies.add(m.currency);
+  }
+  const money = groups.some((g) => Array.isArray(g.values[0]));
+  const series: Series[] = money
+    ? [...currencies].sort().map((currency) => ({ key: `c:${currency}`, currency }))
+    : [{ key: 'value' }];
+  const rows = groups.map((g) => {
+    const row: ChartRow = { name: name(g.key) };
+    const v = g.values[0];
+    if (Array.isArray(v)) {
+      for (const m of v) row[`c:${m.currency}`] = m.amount;
+    } else if (typeof v === 'number') row.value = v;
+    return row;
+  });
+  return { series, rows };
+}

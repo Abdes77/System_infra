@@ -1,0 +1,166 @@
+// The builder (docs/ARCHITECTURE.md §2): the lazy entry the client app loads for `/builder`. It
+// holds the draft (a `DraftSource`), the sections (`pages` now), the preview toggle and the
+// publish and discard buttons.
+import type { BlockRegistry } from '@erp/blocks';
+import { useTranslation } from '@erp/i18n';
+import { Button } from '@erp/ui';
+import { useEffect, useMemo, useState } from 'react';
+import { BuilderProvider } from './context.tsx';
+import { Preview, type PreviewApi } from './preview/Preview.tsx';
+import { type BuilderSection, defaultSections } from './sections.ts';
+import { type BuilderApi, type DraftSource, tenantSource } from './source.ts';
+import { useDraftStore } from './store.ts';
+
+export interface BuilderProps {
+  api: BuilderApi;
+  registry: BlockRegistry;
+  /** Where the document is: by default the tenant's draft through `api`. */
+  source?: DraftSource;
+  /** The client whose requests carry `x-config-preview: 1`; without it there is no preview. */
+  previewApi?: PreviewApi;
+  /** The tabs; by default `defaultSections`. */
+  sections?: readonly BuilderSection[];
+}
+
+export function Builder({
+  api,
+  registry,
+  source,
+  previewApi,
+  sections = defaultSections,
+}: BuilderProps) {
+  const { t } = useTranslation('builder');
+  const own = useMemo(() => source ?? tenantSource(api), [source, api]);
+  const store = useDraftStore(own);
+  const [features, setFeatures] = useState<readonly string[]>([]);
+  const [pageId, setPageId] = useState<string | null>(null);
+  const [sectionKey, setSectionKey] = useState(sections[0]?.key ?? '');
+  const [previewing, setPreviewing] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    api.me
+      .get()
+      .then((me) => current && setFeatures(me.features))
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [api]);
+
+  const section = sections.find((s) => s.key === sectionKey) ?? sections[0];
+  const state = store.state;
+  const blocked = store.invalid.size > 0;
+  const canPublish =
+    state?.open === true && !store.saving && !blocked && (state?.issues.length ?? 0) === 0;
+
+  if (store.status === 'loading') {
+    return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
+  }
+  if (store.status === 'failed' || !state || !section) {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        {t('loadFailed')} {store.error ?? ''}
+      </p>
+    );
+  }
+
+  return (
+    <BuilderProvider
+      value={{
+        store,
+        source: own,
+        registry,
+        features,
+        pageId,
+        setPageId,
+        keyPrefix: own.keyPrefix,
+      }}
+    >
+      <div data-slot="builder" className="flex flex-col gap-4">
+        <header className="flex flex-wrap items-center gap-3">
+          <h1 className="m-0 me-auto text-xl font-semibold">{t('title')}</h1>
+          <span data-slot="draft-state" className="text-sm text-muted-foreground">
+            {store.saving
+              ? t('saving')
+              : state.open || store.dirty
+                ? t('stateOpen')
+                : t('stateClean')}
+          </span>
+          {previewApi ? (
+            <Button
+              type="button"
+              variant={previewing ? 'secondary' : 'outline'}
+              aria-pressed={previewing}
+              onClick={async () => {
+                if (!previewing) await store.flush();
+                setPreviewing(!previewing);
+              }}
+            >
+              {previewing ? t('backToEditor') : t('preview')}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!state.open || store.saving}
+            onClick={async () => {
+              if (await store.discard()) setPreviewing(false);
+            }}
+          >
+            {t('discard')}
+          </Button>
+          <Button type="button" disabled={!canPublish} onClick={() => void store.publish()}>
+            {t('publish')}
+          </Button>
+        </header>
+
+        {sections.length > 1 ? (
+          <nav aria-label={t('sections.label')} className="flex gap-1">
+            {sections.map((s) => (
+              <Button
+                key={s.key}
+                type="button"
+                size="sm"
+                variant={s.key === section.key ? 'secondary' : 'ghost'}
+                aria-current={s.key === section.key ? 'page' : undefined}
+                onClick={() => setSectionKey(s.key)}
+              >
+                {t(`sections.${s.key}`, { defaultValue: s.key })}
+              </Button>
+            ))}
+          </nav>
+        ) : null}
+
+        {store.error ? (
+          <p role="alert" data-slot="builder-error" className="text-sm text-destructive">
+            {store.error}
+          </p>
+        ) : null}
+        {blocked ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t('invalidSettings')}
+          </p>
+        ) : null}
+        {state.issues.length > 0 ? (
+          <div role="alert" data-slot="draft-issues" className="text-sm text-destructive">
+            <p className="m-0 font-medium">{t('issuesTitle')}</p>
+            <ul className="m-0 ps-5">
+              {state.issues.map((i) => (
+                <li key={`${i.path}:${i.code}`}>
+                  {i.path}: {i.code}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {previewing && previewApi ? (
+          <Preview api={previewApi} registry={registry} pageId={pageId} rev={state.rev} />
+        ) : (
+          <section.Component />
+        )}
+      </div>
+    </BuilderProvider>
+  );
+}

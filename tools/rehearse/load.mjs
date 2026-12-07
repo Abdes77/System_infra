@@ -1,0 +1,209 @@
+// The load of `pnpm rehearse:upgrade`: mixed reads and writes as seeded users through the API, at
+// a fixed rate (open loop: a slow answer does not slow the next request down), counting every
+// answer that is not 2xx and every connection error or time-out as failed.
+//
+// Run as a child of the rehearsal (`node tools/rehearse/load.mjs '<json options>'`): it signs the
+// users in, sends `{ type: 'ready' }`, then `{ type: 'progress', total, failed }` every second,
+// and on `{ type: 'stop' }` waits for its open requests and sends `{ type: 'done', stats }`.
+import { Agent } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { apiSession } from './lib.mjs';
+
+/** The operations in the order they are issued: 30% list, 20% get, 10% me, 10% configuration
+ * (reads), 10% create and 20% update (writes). */
+export const MIX = [
+  'list',
+  'get',
+  'create',
+  'list',
+  'me',
+  'update',
+  'get',
+  'list',
+  'update',
+  'config',
+];
+
+export const isOk = (status) => status >= 200 && status < 300;
+
+/** p50, p95 and the maximum of a list of durations, in whole milliseconds. */
+export function percentiles(values) {
+  if (values.length === 0) return { p50: null, p95: null, max: null };
+  const sorted = [...values].sort((a, b) => a - b);
+  const at = (q) =>
+    Math.round(sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)]);
+  return { p50: at(0.5), p95: at(0.95), max: Math.round(sorted[sorted.length - 1]) };
+}
+
+/** What one session needs: the record type it writes, the one it lists and ids to read. */
+export async function prepare(session) {
+  const resolved = await session.call('config.resolved');
+  if (resolved.status !== 200) {
+    throw new Error(`${session.email}: config.resolved answered ${resolved.status}`);
+  }
+  const types = resolved.data.config.recordTypes;
+  const byKey = (key) => {
+    const type = types.find((t) => t.key === key);
+    if (!type) throw new Error(`${session.email}: no record type "${key}"`);
+    return type;
+  };
+  const written = byKey('company');
+  const nameField = written.fields.find((f) => f.key === 'name')?.id;
+  const listed = byKey('deal');
+  const seeded = await session.call('records.list', { typeId: written.id, limit: 20 });
+  if (seeded.status !== 200 || seeded.data.rows.length === 0) {
+    throw new Error(`${session.email}: no record to read (${seeded.status})`);
+  }
+  return {
+    session,
+    writtenType: written.id,
+    nameField,
+    listedType: listed.id,
+    readIds: seeded.data.rows.map((r) => r.id),
+    /** Records this load created that no request is changing now: `{ id, version }`. */
+    idle: [],
+  };
+}
+
+/**
+ * The load over prepared sessions (`prepare`). `start()` issues `rate` requests per second until
+ * `stop()`, which resolves to the totals once every open request has ended.
+ */
+export function createLoad(states, { rate = 60, label = 'load' } = {}) {
+  const stats = { total: 0, failed: 0, byOp: {}, byBuild: {}, failures: [] };
+  const latencies = [];
+  const open = new Set();
+  let issued = 0;
+  let timer = null;
+  let started = 0;
+
+  function record(op, outcome, ms) {
+    stats.total++;
+    latencies.push(ms);
+    stats.byOp[op] ??= { total: 0, failed: 0 };
+    const o = stats.byOp[op];
+    o.total++;
+    if (outcome.build) stats.byBuild[outcome.build] = (stats.byBuild[outcome.build] ?? 0) + 1;
+    if (outcome.ok) return;
+    stats.failed++;
+    o.failed++;
+    if (stats.failures.length < 50) {
+      stats.failures.push({
+        op,
+        at: new Date().toISOString(),
+        status: outcome.status ?? null,
+        build: outcome.build ?? null,
+        error: outcome.error ?? null,
+      });
+    }
+  }
+
+  async function run(op, state) {
+    const { session } = state;
+    const n = issued;
+    const t0 = performance.now();
+    const took = () => performance.now() - t0;
+    let taken = null;
+    try {
+      let r;
+      if (op === 'list') {
+        r = await session.call('records.list', { typeId: state.listedType, limit: 20 });
+      } else if (op === 'get') {
+        const id = state.readIds[n % state.readIds.length];
+        r = await session.call('records.get', { typeId: state.writtenType, id });
+      } else if (op === 'me') {
+        r = await session.call('me.get');
+      } else if (op === 'config') {
+        r = await session.call('config.resolved');
+      } else if (op === 'update' && state.idle.length > 0) {
+        taken = state.idle.shift();
+        r = await session.call('records.update', {
+          typeId: state.writtenType,
+          id: taken.id,
+          expectedVersion: taken.version,
+          values: { [state.nameField]: `${label} ${n} changed` },
+        });
+        if (isOk(r.status)) state.idle.push({ id: taken.id, version: r.data.version });
+        taken = null;
+      } else {
+        // `create`, and `update` while no record of this load is idle.
+        r = await session.call('records.create', {
+          typeId: state.writtenType,
+          values: { [state.nameField]: `${label} ${n}` },
+        });
+        if (isOk(r.status)) state.idle.push({ id: r.data.id, version: r.data.version });
+      }
+      const detail = isOk(r.status) ? undefined : r.text.slice(0, 300);
+      record(op, { ok: isOk(r.status), status: r.status, build: r.build, error: detail }, took());
+    } catch (error) {
+      if (taken) state.idle.push(taken);
+      record(
+        op,
+        { ok: false, error: error instanceof Error ? error.message : String(error) },
+        took(),
+      );
+    }
+  }
+
+  function issue() {
+    const state = states[issued % states.length];
+    const op = MIX[Math.floor(issued / states.length) % MIX.length];
+    issued++;
+    const p = run(op, state).finally(() => open.delete(p));
+    open.add(p);
+  }
+
+  return {
+    stats,
+    open: () => open.size,
+    start() {
+      started = Date.now();
+      timer = setInterval(() => {
+        const due = Math.floor(((Date.now() - started) * rate) / 1000);
+        while (issued < due) issue();
+      }, 5);
+    },
+    async stop() {
+      if (timer) clearInterval(timer);
+      timer = null;
+      while (open.size > 0) await Promise.allSettled([...open]);
+      return {
+        ...stats,
+        seconds: (Date.now() - started) / 1000,
+        rate,
+        latencyMs: percentiles(latencies),
+      };
+    },
+  };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const options = JSON.parse(process.argv[2] ?? '{}');
+  const agent = new Agent({ keepAlive: true, maxSockets: 128 });
+  try {
+    const sessions = [];
+    for (const { email, host } of options.users) {
+      sessions.push(await apiSession(options.port, host, email, options.inboxDir, { agent }));
+    }
+    const states = [];
+    for (const s of sessions) states.push(await prepare(s));
+    const load = createLoad(states, { rate: options.rate, label: options.label });
+    process.send?.({ type: 'ready', users: sessions.map((s) => s.email) });
+    load.start();
+    const progress = setInterval(() => {
+      process.send?.({ type: 'progress', total: load.stats.total, failed: load.stats.failed });
+    }, 1000);
+    process.on('message', async (message) => {
+      if (message?.type !== 'stop') return;
+      clearInterval(progress);
+      const stats = await load.stop();
+      process.send?.({ type: 'done', stats }, () => process.exit(0));
+    });
+  } catch (error) {
+    process.send?.({
+      type: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    });
+    process.exit(1);
+  }
+}

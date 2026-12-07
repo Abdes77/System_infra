@@ -1,0 +1,62 @@
+// The feature keys of docs/ARCHITECTURE.md section 10. `pnpm seed:platform` copies them into
+// `platform.features`; a key is on for a tenant only through its plan or an override. Every block
+// and API procedure names one (`pnpm check` runs `feature-keys`). A key added later starts off:
+// no plan has it until one is given it. Browser-safe; `@erp/api-contract` re-exports it.
+
+export interface FeatureInfo {
+  /** Matches `FEATURE_PATTERN`. */
+  key: string;
+  /** What the feature gives, for staff (platform data, not shown to tenants). */
+  description: string;
+}
+
+export const FEATURES = [
+  {
+    key: 'core',
+    description: 'Records, pages, navigation, members, billing: what every workspace has',
+  },
+  {
+    key: 'builder',
+    description: 'Changing the configuration in the workspace: drafts, publishing, rollback',
+  },
+  {
+    key: 'admin.core',
+    description: 'The staff API of the admin app: tenants, templates, upgrades, overrides, support',
+  },
+  {
+    key: 'editor.visual',
+    description: 'The drag-and-drop page editor next to the tree editor (R57); off unless granted',
+  },
+  {
+    key: 'records.csv',
+    description: 'Export the records a user sees as CSV and import a CSV file into a record type',
+  },
+  {
+    key: 'records.pdf',
+    description:
+      'Download one record as a PDF laid out from the page that shows it, through the block print renderer',
+  },
+  {
+    key: 'ai.chat',
+    description:
+      'Chat block that answers read-only questions about the records a user may read (R60); off unless granted',
+  },
+  {
+    key: 'domains.custom',
+    description:
+      'The workspace answers on its own domain after the DNS record is verified (R61); off unless granted',
+  },
+  {
+    key: 'records.search',
+    description:
+      'Search across all record types from the app shell; shows only the records and fields a user may see; off unless granted',
+  },
+] as const satisfies readonly FeatureInfo[];
+
+export type FeatureKey = (typeof FEATURES)[number]['key'];
+
+export const FEATURE_KEYS: readonly FeatureKey[] = FEATURES.map((f) => f.key);
+
+export function isFeatureKey(value: unknown): value is FeatureKey {
+  return typeof value === 'string' && (FEATURE_KEYS as readonly string[]).includes(value);
+}

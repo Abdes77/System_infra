@@ -1,0 +1,161 @@
+{
+  "about": "Template with navigation four levels deep: a group in a group, an item with a page and its subpage limited to a role.",
+  "templateId": "0190f100-0000-7000-8000-00000000a002",
+  "version": 1,
+  "doc": {
+    "schemaVersion": 1,
+    "objects": [
+      {
+        "id": "0190f100-0000-7000-8000-000000001101",
+        "kind": "role",
+        "key": "staff",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Staff"
+          },
+          "grants": {},
+          "rules": {}
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000001201",
+        "kind": "nav_item",
+        "key": "work",
+        "rev": 1,
+        "body": {
+          "label": {
+            "en": "Work"
+          },
+          "order": 10,
+          "icon": "folder"
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000001202",
+        "kind": "nav_item",
+        "key": "projects",
+        "rev": 1,
+        "body": {
+          "label": {
+            "en": "Projects"
+          },
+          "order": 10,
+          "parentId": "0190f100-0000-7000-8000-000000001201"
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000001203",
+        "kind": "nav_item",
+        "key": "overview",
+        "rev": 1,
+        "body": {
+          "label": {
+            "en": "Overview"
+          },
+          "order": 10,
+          "parentId": "0190f100-0000-7000-8000-000000001202",
+          "pageId": "0190f100-0000-7000-8000-000000001301"
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000001204",
+        "kind": "nav_item",
+        "key": "overview_details",
+        "rev": 1,
+        "body": {
+          "label": {
+            "en": "Details"
+          },
+          "order": 10,
+          "parentId": "0190f100-0000-7000-8000-000000001203",
+          "pageId": "0190f100-0000-7000-8000-000000001302",
+          "roles": ["0190f100-0000-7000-8000-000000001101"]
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000001205",
+        "kind": "nav_item",
+        "key": "reports",
+        "rev": 1,
+        "body": {
+          "label": {
+            "en": "Reports"
+          },
+          "order": 20,
+          "parentId": "0190f100-0000-7000-8000-000000001201",
+          "pageId": "0190f100-0000-7000-8000-000000001303"
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000001301",
+        "kind": "page",
+        "key": "overview",
+        "rev": 1,
+        "body": {
+          "title": {
+            "en": "Overview"
+          },
+          "params": [],
+          "vars": [],
+          "root": {
+            "id": "0190f100-0000-7000-8000-000000001401",
+            "type": "text",
+            "v": 1,
+            "settings": {
+              "text": {
+                "en": "Overview"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000001302",
+        "kind": "page",
+        "key": "overview_details",
+        "rev": 1,
+        "body": {
+          "title": {
+            "en": "Details"
+          },
+          "params": [],
+          "vars": [],
+          "root": {
+            "id": "0190f100-0000-7000-8000-000000001402",
+            "type": "text",
+            "v": 1,
+            "settings": {
+              "text": {
+                "en": "Details"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000001303",
+        "kind": "page",
+        "key": "reports",
+        "rev": 1,
+        "body": {
+          "title": {
+            "en": "Reports"
+          },
+          "params": [],
+          "vars": [],
+          "root": {
+            "id": "0190f100-0000-7000-8000-000000001403",
+            "type": "text",
+            "v": 1,
+            "settings": {
+              "text": {
+                "en": "Reports"
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

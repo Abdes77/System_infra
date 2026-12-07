@@ -1,0 +1,466 @@
+// `overrides.*` and `tenantConfig.*` of the staff API (step S074): switching one feature of a
+// tenant off and on again, an override for a key the plan lacks, the grace period (the lock date and
+// the days left are computed by `overrides.get`), plan and limit changes, the permissions, the audit
+// rows, and the tenant's own configuration edited by staff with the staff id in its audit log. A
+// test that looks at the client server moves its clock past the 30 s cache of the tenant state.
+import { platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { testApp } from '@erp/server/testing';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import {
+  auditRows,
+  COMPANY,
+  COMPANY_FIELDS,
+  crmWorkspace,
+  staffAuditRows,
+  unique,
+  type Workspace,
+} from './support.ts';
+
+const DAY = 86_400_000;
+const CACHE_MS = 30_000;
+
+const staff = staffApp();
+let clock = Date.now();
+/** The client API; its tenant-state cache runs on `clock`. */
+const client = testApp({ now: () => clock });
+const pastCache = (): void => {
+  clock += CACHE_MS + 1_000;
+};
+
+interface Overrides {
+  tenantId: string;
+  planKey: string;
+  features: {
+    key: string;
+    inPlan: boolean;
+    override: boolean | null;
+    enabled: boolean;
+    source: string;
+  }[];
+  limits: { key: string; plan: number | null; override: number | null; effective: number }[];
+  billing: {
+    state: string;
+    pastDueSince: string | null;
+    graceDays: number;
+    graceUntil: string | null;
+    lockAt: string | null;
+    daysLeft: number | null;
+    locked: boolean;
+  };
+}
+interface Me {
+  features: string[];
+}
+
+let owner: StaffTestSession;
+let support: StaffTestSession;
+
+beforeAll(async () => {
+  owner = await signInStaff('owner');
+  support = await signInStaff('support');
+});
+
+const call = (name: string, input: unknown, as = owner) => staff.call(name, input, as.cookie);
+const get = async (tenantId: string): Promise<Overrides> => {
+  const res = await call('overrides.get', { tenantId });
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
+  return res.data as Overrides;
+};
+const feature = (o: Overrides, key: string) => o.features.find((f) => f.key === key);
+const setFeature = (tenantId: string, key: string, enabled: boolean | null) =>
+  call('overrides.setFeature', { tenantId, key, enabled });
+
+describe('features', () => {
+  let ws: Workspace;
+  const as = () => client.as(ws.session, ws.host);
+  const featuresOfMe = async () => ((await as().call('me.get')).data as Me).features;
+
+  beforeAll(async () => {
+    ws = await crmWorkspace();
+  });
+
+  it('switching builder off makes its procedures 404 and removes it from me.get within the cache time', async () => {
+    expect(await featuresOfMe()).toContain('builder');
+    expect((await as().call('builder.draftGet')).status).toBe(200);
+
+    const off = await setFeature(ws.tenantId, 'builder', false);
+    expect(off.status, JSON.stringify(off.data)).toBe(200);
+    const after = await get(ws.tenantId);
+    expect(feature(after, 'builder')).toMatchObject({
+      inPlan: true,
+      override: false,
+      enabled: false,
+      source: 'override_off',
+    });
+    expect(feature(after, 'core')).toMatchObject({ enabled: true, source: 'plan' });
+
+    pastCache();
+    expect(await featuresOfMe()).not.toContain('builder');
+    expect(await featuresOfMe()).toContain('core');
+    for (const [name, input] of [
+      ['builder.draftGet', {}],
+      ['builder.versions', {}],
+      ['builder.draftDiscard', { expectedRev: 0 }],
+      ['builder.publish', { baseVersion: 1, expectedRev: 0 }],
+      ['builder.rollback', { toVersion: 1 }],
+    ] as [string, unknown][]) {
+      expect((await as().call(name, input)).status, name).toBe(404);
+    }
+
+    // Removing the override puts the plan's answer back.
+    expect((await setFeature(ws.tenantId, 'builder', null)).status).toBe(200);
+    expect(feature(await get(ws.tenantId), 'builder')).toMatchObject({
+      override: null,
+      enabled: true,
+      source: 'plan',
+    });
+    pastCache();
+    expect(await featuresOfMe()).toContain('builder');
+    expect((await as().call('builder.draftGet')).status).toBe(200);
+  });
+
+  it('an override on for a key the plan lacks turns it on', async () => {
+    const planKey = unique('plan');
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('insert into platform.plans (key, name) values ($1, $1)', [planKey]);
+      await c.query('insert into platform.plan_features (plan_key, feature_key) values ($1, $2)', [
+        planKey,
+        'core',
+      ]);
+    });
+    const plain = await crmWorkspace(planKey);
+    const mine = () => client.as(plain.session, plain.host);
+    const features = async () => ((await mine().call('me.get')).data as Me).features;
+
+    const before = await get(plain.tenantId);
+    expect(feature(before, 'builder')).toMatchObject({
+      inPlan: false,
+      enabled: false,
+      source: 'plan',
+    });
+    expect(await features()).not.toContain('builder');
+
+    expect((await setFeature(plain.tenantId, 'builder', true)).status).toBe(200);
+    expect(feature(await get(plain.tenantId), 'builder')).toMatchObject({
+      inPlan: false,
+      override: true,
+      enabled: true,
+      source: 'override_on',
+    });
+    pastCache();
+    expect(await features()).toContain('builder');
+    expect((await mine().call('builder.draftGet')).status).toBe(200);
+  });
+
+  it('refuses an unknown feature, the staff feature and a malformed tenant id', async () => {
+    for (const key of ['no.such.feature', 'admin.core']) {
+      const res = await setFeature(ws.tenantId, key, true);
+      expect(res.status, key).toBe(422);
+      expect(JSON.stringify(res.data)).toContain('unknown_feature');
+    }
+    expect((await setFeature('not-an-id', 'builder', true)).status).toBe(422);
+    expect((await setFeature(newId(), 'builder', true)).status).toBe(404);
+    expect((await call('overrides.get', { tenantId: newId() })).status).toBe(404);
+  });
+});
+
+describe('plan and limits', () => {
+  let ws: Workspace;
+  beforeAll(async () => {
+    ws = await crmWorkspace();
+  });
+
+  it('changes the plan of the tenant and refuses an unknown one', async () => {
+    const planKey = unique('plan');
+    await withConn('migrator', 'platform', (c) =>
+      c.query("insert into platform.plans (key, name) values ($1, 'Second')", [planKey]),
+    );
+    const res = await call('overrides.setPlan', { tenantId: ws.tenantId, planKey });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(await get(ws.tenantId)).toMatchObject({ planKey });
+    const [row] = await withConn('migrator', 'platform', (c) =>
+      c.query('select plan_key from platform.tenants where id = $1::uuid', [ws.tenantId]),
+    );
+    expect(row?.plan_key).toBe(planKey);
+    const bad = await call('overrides.setPlan', { tenantId: ws.tenantId, planKey: 'nope' });
+    expect(bad.status).toBe(422);
+    expect(JSON.stringify(bad.data)).toContain('unknown_plan');
+  });
+
+  it('sets and removes a limit', async () => {
+    const key = 'projects';
+    const set = await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: 7 });
+    expect(set.status, JSON.stringify(set.data)).toBe(200);
+    expect((await get(ws.tenantId)).limits.find((l) => l.key === key)).toMatchObject({
+      override: 7,
+      effective: 7,
+    });
+    const runtime = await platformApi('admin').tenant_runtime(ws.tenantId);
+    expect(runtime?.limits[key]).toBe(7);
+    expect(
+      (await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: null })).status,
+    ).toBe(200);
+    expect((await get(ws.tenantId)).limits.find((l) => l.key === key)).toBeUndefined();
+    for (const bad of [
+      { key: 'Bad Key', value: 1 },
+      { key, value: -1 },
+    ]) {
+      expect((await call('overrides.setLimit', { tenantId: ws.tenantId, ...bad })).status).toBe(
+        422,
+      );
+    }
+  });
+});
+
+describe('the grace period', () => {
+  let ws: Workspace;
+  /** Puts the start of the overdue payment `days` days back (the row exists after the first call). */
+  const pastDue = async (days: number) => {
+    await platformApi('migrator').billing_set_past_due(ws.tenantId, new Date());
+    await withConn('migrator', 'platform', (c) =>
+      c.query('update platform.tenant_billing set past_due_since = $2 where tenant_id = $1::uuid', [
+        ws.tenantId,
+        new Date(Date.now() - days * DAY),
+      ]),
+    );
+  };
+  beforeAll(async () => {
+    ws = await crmWorkspace();
+  });
+
+  it('shows nothing before a payment is overdue', async () => {
+    expect((await get(ws.tenantId)).billing).toMatchObject({
+      state: 'ok',
+      pastDueSince: null,
+      lockAt: null,
+      daysLeft: null,
+      graceDays: 14,
+      locked: false,
+    });
+  });
+
+  it('graceDays and graceUntil each move the lock date and the days left', async () => {
+    await pastDue(3);
+    const base = (await get(ws.tenantId)).billing;
+    expect(base).toMatchObject({ state: 'grace', graceDays: 14, graceUntil: null, daysLeft: 11 });
+    const past = new Date(base.pastDueSince as string).getTime();
+    expect(new Date(base.lockAt as string).getTime()).toBe(past + 14 * DAY);
+
+    const days = await call('overrides.setGrace', { tenantId: ws.tenantId, graceDays: 20 });
+    expect(days.status, JSON.stringify(days.data)).toBe(200);
+    const longer = (await get(ws.tenantId)).billing;
+    expect(longer).toMatchObject({ graceDays: 20, daysLeft: 17, state: 'grace' });
+    expect(new Date(longer.lockAt as string).getTime()).toBe(past + 20 * DAY);
+
+    const until = new Date(Date.now() + 5 * DAY).toISOString();
+    const set = await call('overrides.setGrace', { tenantId: ws.tenantId, graceUntil: until });
+    expect(set.status, JSON.stringify(set.data)).toBe(200);
+    const fixed = (await get(ws.tenantId)).billing;
+    expect(fixed).toMatchObject({ graceDays: 20, graceUntil: until, lockAt: until, daysLeft: 5 });
+
+    // Removing the date returns to the days.
+    await call('overrides.setGrace', { tenantId: ws.tenantId, graceUntil: null });
+    expect((await get(ws.tenantId)).billing).toMatchObject({ graceUntil: null, daysLeft: 17 });
+  });
+
+  it('a lock is lifted by a later date and set again by an earlier one', async () => {
+    await pastDue(30);
+    expect((await get(ws.tenantId)).billing).toMatchObject({
+      state: 'locked',
+      locked: true,
+      daysLeft: 0,
+    });
+    const until = new Date(Date.now() + 2 * DAY).toISOString();
+    await call('overrides.setGrace', { tenantId: ws.tenantId, graceUntil: until });
+    expect((await get(ws.tenantId)).billing).toMatchObject({
+      state: 'grace',
+      locked: false,
+      daysLeft: 2,
+    });
+    const earlier = new Date(Date.now() - DAY).toISOString();
+    await call('overrides.setGrace', { tenantId: ws.tenantId, graceUntil: earlier });
+    expect((await get(ws.tenantId)).billing).toMatchObject({ state: 'locked', daysLeft: 0 });
+  });
+
+  it('the client server follows the override within its cache time', async () => {
+    await pastDue(30);
+    await call('overrides.setGrace', { tenantId: ws.tenantId, graceUntil: null });
+    pastCache();
+    expect(
+      ((await client.as(ws.session, ws.host).call('me.get')).data as { locked: boolean }).locked,
+    ).toBe(true);
+    await call('overrides.setGrace', {
+      tenantId: ws.tenantId,
+      graceUntil: new Date(Date.now() + 3 * DAY).toISOString(),
+    });
+    pastCache();
+    expect(
+      ((await client.as(ws.session, ws.host).call('me.get')).data as { locked: boolean }).locked,
+    ).toBe(false);
+  });
+
+  it('refuses a call without a value and a bad date', async () => {
+    const none = await call('overrides.setGrace', { tenantId: ws.tenantId });
+    expect(none.status).toBe(422);
+    const bad = await call('overrides.setGrace', {
+      tenantId: ws.tenantId,
+      graceUntil: 'tomorrow-ish',
+    });
+    expect(bad.status).toBe(422);
+    const huge = await call('overrides.setGrace', { tenantId: ws.tenantId, graceDays: 100000 });
+    expect(huge.status).toBe(422);
+  });
+});
+
+describe('permissions and audit', () => {
+  let ws: Workspace;
+  beforeAll(async () => {
+    ws = await crmWorkspace();
+  });
+
+  it('support may read and change the grace period, and nothing else', async () => {
+    expect((await call('overrides.get', { tenantId: ws.tenantId }, support)).status).toBe(200);
+    expect(
+      (await call('overrides.setGrace', { tenantId: ws.tenantId, graceDays: 30 }, support)).status,
+    ).toBe(200);
+    const denied: [string, unknown][] = [
+      ['overrides.setPlan', { tenantId: ws.tenantId, planKey: 'standard' }],
+      ['overrides.setFeature', { tenantId: ws.tenantId, key: 'builder', enabled: false }],
+      ['overrides.setLimit', { tenantId: ws.tenantId, key: 'projects', value: 1 }],
+      ['tenantConfig.draftGet', { tenantId: ws.tenantId }],
+      ['tenantConfig.versions', { tenantId: ws.tenantId }],
+    ];
+    for (const [name, input] of denied) {
+      expect((await call(name, input, support)).status, name).toBe(403);
+    }
+    expect(feature(await get(ws.tenantId), 'builder')?.override).toBeNull();
+  });
+
+  it('every change leaves a staff_audit row with the staff id and the tenant', async () => {
+    const target = `tenant:${ws.tenantId}`;
+    await setFeature(ws.tenantId, 'builder', false);
+    await call('overrides.setLimit', { tenantId: ws.tenantId, key: 'projects', value: 3 });
+    await call('overrides.setGrace', { tenantId: ws.tenantId, graceDays: 21 }, support);
+    const rows = await staffAuditRows(owner.staffId, target);
+    expect(rows.map((r) => r.action)).toEqual(['overrides.setFeature', 'overrides.setLimit']);
+    expect(JSON.parse(String(rows[0]?.detail)).input).toMatchObject({
+      key: 'builder',
+      enabled: false,
+    });
+    // The first test of this block made the other `setGrace` row.
+    expect((await staffAuditRows(support.staffId, target)).map((r) => r.action)).toEqual([
+      'overrides.setGrace',
+      'overrides.setGrace',
+    ]);
+    // A read and a refused call leave no row.
+    await call('overrides.get', { tenantId: ws.tenantId });
+    await call('overrides.setFeature', { tenantId: ws.tenantId, key: 'nope', enabled: true });
+    expect(await staffAuditRows(owner.staffId, target)).toHaveLength(2);
+  });
+});
+
+describe('the tenant configuration edited by staff', () => {
+  let ws: Workspace;
+  beforeAll(async () => {
+    ws = await crmWorkspace();
+  });
+
+  const field = (key: string) => ({
+    op: 'add' as const,
+    object: {
+      id: newId(),
+      kind: 'field' as const,
+      key,
+      body: { typeId: COMPANY, type: 'text', name: { en: key }, order: 900 },
+    },
+  });
+
+  it('edits, publishes and rolls back, with the staff id in the tenant audit log', async () => {
+    const start = (await call('tenantConfig.draftGet', { tenantId: ws.tenantId })).data as {
+      draft: { rev: number; baseVersion: number; open: boolean };
+      layers: unknown[];
+    };
+    expect(start.layers.length).toBeGreaterThan(0);
+    const applied = await call('tenantConfig.draftApply', {
+      tenantId: ws.tenantId,
+      expectedRev: start.draft.rev,
+      ops: [field('x_staff_note')],
+    });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    const view = applied.data as { rev: number; open: boolean };
+    expect(view.open).toBe(true);
+
+    const stale = await call('tenantConfig.draftApply', {
+      tenantId: ws.tenantId,
+      expectedRev: start.draft.rev,
+      ops: [field('x_other')],
+    });
+    expect(stale.status).toBe(409);
+
+    const published = await call('tenantConfig.publish', {
+      tenantId: ws.tenantId,
+      baseVersion: start.draft.baseVersion,
+      expectedRev: view.rev,
+      note: 'by staff',
+    });
+    expect(published.status, JSON.stringify(published.data)).toBe(200);
+    const version = (published.data as { version: number }).version;
+
+    const versions = (await call('tenantConfig.versions', { tenantId: ws.tenantId })).data as {
+      versions: { version: number; source: string }[];
+    };
+    expect(versions.versions[0]).toMatchObject({ version, source: 'publish' });
+    const back = await call('tenantConfig.rollback', { tenantId: ws.tenantId, toVersion: 1 });
+    expect(back.status, JSON.stringify(back.data)).toBe(200);
+
+    const rows = await auditRows(
+      ws.tenantId,
+      `object_kind = 'config' and action in ('config.publish', 'config.rollback')`,
+    );
+    expect(rows.map((r) => r.action)).toEqual(['config.publish', 'config.rollback']);
+    for (const row of rows) {
+      expect(row.staff_id).toBe(owner.staffId);
+      expect(row.user_id).toBeNull();
+    }
+    const staffRows = await staffAuditRows(owner.staffId, `tenant:${ws.tenantId}`);
+    expect(staffRows.map((r) => r.action)).toEqual([
+      'tenantConfig.draftApply',
+      'tenantConfig.publish',
+      'tenantConfig.rollback',
+    ]);
+
+    // A draft that is opened and then dropped.
+    const open = (await call('tenantConfig.draftGet', { tenantId: ws.tenantId })).data as {
+      draft: { rev: number };
+    };
+    const second = await call('tenantConfig.draftApply', {
+      tenantId: ws.tenantId,
+      expectedRev: open.draft.rev,
+      ops: [field('x_dropped')],
+    });
+    const discard = await call('tenantConfig.draftDiscard', {
+      tenantId: ws.tenantId,
+      expectedRev: (second.data as { rev: number }).rev,
+    });
+    expect(discard.status, JSON.stringify(discard.data)).toBe(200);
+    expect((discard.data as { open: boolean }).open).toBe(false);
+  });
+
+  it('works for a tenant whose plan lacks the builder, and refuses a bad op and an unknown tenant', async () => {
+    await setFeature(ws.tenantId, 'builder', false);
+    const draft = await call('tenantConfig.draftGet', { tenantId: ws.tenantId });
+    expect(draft.status).toBe(200);
+    const bad = await call('tenantConfig.draftApply', {
+      tenantId: ws.tenantId,
+      expectedRev: 0,
+      ops: [{ op: 'remove', id: newId() }],
+    });
+    expect([409, 422]).toContain(bad.status);
+    expect((await call('tenantConfig.draftGet', { tenantId: newId() })).status).toBe(404);
+    expect((await call('tenantConfig.draftGet', { tenantId: 'x' })).status).toBe(422);
+    expect(COMPANY_FIELDS.name).toBeTruthy();
+  });
+});

@@ -1,0 +1,187 @@
+// No staff procedure returns the records of a tenant (docs/ARCHITECTURE.md section 13). A tenant
+// holds one record whose every text value contains a sentinel string; every procedure of the staff
+// contract is called for that tenant and the sentinel appears in no answer, whatever the status.
+// The one exception is `tenants.export`, whose archive holds the tenant's records by design: it is
+// called too, and must contain the sentinel, which shows that the sentinel would be seen. The
+// tenant is closed and deleted last. Every call that changed something left its
+// `platform.staff_audit` row, and no read left one.
+import { gunzipSync } from 'node:zlib';
+import { adminContract, procedurePaths } from '@erp/api-contract-admin';
+import { commitChange, getTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { testApp } from '@erp/server/testing';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { changesSomething } from '../../src/audit.ts';
+import {
+  ADMIN_TEST_HOST,
+  type StaffTestSession,
+  signInStaff,
+  staffApp,
+} from '../../src/testing.ts';
+import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
+
+const SENTINEL = 'zq9sentinel7x4k';
+/** Returns record data by design (S075): its archive must hold the sentinel. */
+const EXPORT = 'tenants.export';
+/** Called after every other procedure, in this order: they end the tenant. */
+const LAST = ['tenants.close', 'tenants.delete'];
+
+const staff = staffApp();
+let ws: Workspace;
+let owner: StaffTestSession;
+
+beforeAll(async () => {
+  ws = await crmWorkspace();
+  owner = await signInStaff('owner');
+  const created = await testApp()
+    .as(ws.session, ws.host)
+    .call('records.create', {
+      typeId: COMPANY,
+      values: {
+        [COMPANY_FIELDS.name]: `Acme ${SENTINEL}`,
+        [COMPANY_FIELDS.website]: `https://${SENTINEL}.example.test`,
+        [COMPANY_FIELDS.email]: `${SENTINEL}@example.test`,
+        [COMPANY_FIELDS.address]: `${SENTINEL} street 1`,
+      },
+    });
+  expect(created.status, JSON.stringify(created.data)).toBe(200);
+  // A sentinel written straight into the audit log, under keys of every kind.
+  await commitChange(getTenantDb(ws.tenantId), {
+    actor: { userId: null, staffId: null, requestId: 'sentinel-audit' },
+    action: 'sentinel.write',
+    object: { kind: 'sentinel', id: newId() },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async () => 'ok',
+    audit: () => ({
+      note: SENTINEL,
+      title: `Acme ${SENTINEL}`,
+      changes: { [COMPANY_FIELDS.name]: [null, `Acme ${SENTINEL}`] },
+      nested: { list: [SENTINEL], deep: { website: SENTINEL } },
+    }),
+    events: () => [{ topic: 'sentinel.write', payload: {} }],
+  });
+});
+
+describe('no record data in a staff answer', () => {
+  it('audit.list returns the changed field ids and never a value', async () => {
+    const res = await staff.call('audit.list', { tenantId: ws.tenantId }, owner.cookie);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const text = JSON.stringify(res.data).toLowerCase();
+    expect(text).not.toContain(SENTINEL);
+    const items = (res.data as { items: { action: string; detail: unknown }[] }).items;
+    expect(items.some((i) => i.action === 'sentinel.write')).toBe(true);
+    const created = items.find((i) => i.action === 'record.create');
+    expect(JSON.stringify(created?.detail)).toContain(COMPANY_FIELDS.name);
+  });
+
+  it('the tenant holds the record', async () => {
+    const listed = await testApp()
+      .as(ws.session, ws.host)
+      .call('records.list', { typeId: COMPANY });
+    expect(JSON.stringify(listed.data)).toContain(SENTINEL);
+  });
+
+  it('every staff procedure but the export answers without the sentinel', async () => {
+    const tenantId = ws.tenantId;
+    const crm = (await staff.call('templates.list', {}, owner.cookie)).data as {
+      templates: { id: string; key: string; latestVersion: number }[];
+    };
+    const template = crm.templates.find((t) => t.key === 'crm');
+    const templateId = template?.id as string;
+    const version = template?.latestVersion as number;
+    const member = (await staff.call('tenants.get', { tenantId }, owner.cookie)).data as {
+      members: { userId: string }[];
+    };
+    const other = { subdomain: unique('nr'), ownerEmail: `${unique('o')}@example.test` };
+
+    const inputs: Record<string, unknown> = {
+      'staff.me': undefined,
+      'tenants.list': { search: ws.host.split('.')[0] },
+      'tenants.get': { tenantId },
+      'tenants.plans': undefined,
+      'tenants.create': { name: 'Other', planKey: 'standard', ...other },
+      'tenants.close': { tenantId },
+      'tenants.delete': { tenantId, confirmSubdomain: ws.host.split('.')[0] },
+      'templates.list': undefined,
+      'templates.get': { templateId },
+      'templates.create': { key: unique('k').slice(0, 16), name: 'Throwaway' },
+      'templates.draftGet': { templateId },
+      'templates.draftApply': { templateId, draftRev: 0, ops: [] },
+      'templates.publish': { templateId: newId() },
+      'templates.versions': { templateId },
+      'upgrades.candidates': { templateId, version },
+      'upgrades.plan': { tenantIds: [tenantId], target: { templateId, version } },
+      'upgrades.apply': { tenantIds: [tenantId], target: { templateId, version } },
+      'upgrades.rollback': { tenantId },
+      'tenantConfig.draftGet': { tenantId },
+      'tenantConfig.draftApply': { tenantId, expectedRev: 0, ops: [] },
+      'tenantConfig.draftDiscard': { tenantId, expectedRev: 0 },
+      'tenantConfig.publish': { tenantId, baseVersion: 1, expectedRev: 0 },
+      'tenantConfig.versions': { tenantId },
+      'tenantConfig.rollback': { tenantId, toVersion: 1 },
+      'overrides.get': { tenantId },
+      'overrides.setPlan': { tenantId, planKey: 'standard' },
+      'overrides.setFeature': { tenantId, key: 'builder', enabled: null },
+      'overrides.setLimit': { tenantId, key: 'projects', value: null },
+      'overrides.setGrace': { tenantId, graceDays: 14 },
+      'audit.list': { tenantId },
+      'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
+      'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
+    };
+    // A procedure added to the contract must be listed here.
+    const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);
+    expect(Object.keys(inputs).sort()).toEqual([...paths].sort());
+
+    const succeeded: string[] = [];
+    const callOne = async (name: string) => {
+      const res = await staff.call(name, inputs[name], owner.cookie);
+      expect(res.status, `${name}: ${JSON.stringify(res.data)}`).toBeLessThan(500);
+      expect(res.status, name).not.toBe(501);
+      expect(JSON.stringify(res.data).toLowerCase(), name).not.toContain(SENTINEL);
+      if (res.status === 200) succeeded.push(name);
+    };
+    for (const name of Object.keys(inputs).filter((n) => !LAST.includes(n))) await callOne(name);
+
+    // The export is the one answer with record data: the archive holds the sentinel.
+    const exported = await staff.fetch(
+      new Request(`https://${ADMIN_TEST_HOST}/api/rpc/tenants/export`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: `https://${ADMIN_TEST_HOST}`,
+          cookie: owner.cookie,
+        },
+        body: JSON.stringify({ json: { tenantId } }),
+      }),
+    );
+    expect(exported.status).toBe(200);
+    const archive = gunzipSync(Buffer.from(await exported.arrayBuffer())).toString('utf8');
+    expect(archive).toContain(SENTINEL);
+    succeeded.push(EXPORT);
+
+    for (const name of LAST) await callOne(name);
+    expect(succeeded).toEqual(expect.arrayContaining(['tenants.close', 'tenants.delete']));
+
+    // Every success that changed something left its audit row; no read left one.
+    const actions = new Set(
+      (
+        await withConn('migrator', 'platform', (c) =>
+          c.query<{ action: string }>(
+            'select action from platform.staff_audit where staff_id = $1',
+            [owner.staffId],
+          ),
+        )
+      ).map((r) => r.action),
+    );
+    for (const name of succeeded) {
+      expect(actions.has(name), name).toBe(changesSomething(name));
+    }
+    // The rows named after a procedure of the contract are all changes (the template store adds
+    // rows of its own, `template.*`).
+    for (const name of [...actions].filter((a) => procedurePaths(adminContract).includes(a))) {
+      expect(changesSomething(name), name).toBe(true);
+    }
+  });
+});

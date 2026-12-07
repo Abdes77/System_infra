@@ -1,0 +1,578 @@
+// The tenant configuration store (docs/contracts/configuration.md §7): immutable versions, one
+// draft, publish, rollback and the writing of a version with new pins. Every write is one
+// `commitChange` that first locks the state row of the tenant. Server only.
+import {
+  type Actor,
+  type Change,
+  commitChange,
+  type Json,
+  platformApi,
+  type SqlRunner,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
+import {
+  applyOps,
+  ConfigConflictError,
+  type ConfigConflictReason,
+  type ConfigDoc,
+  ConfigFormatError,
+  type ConfigIssue,
+  type ConfigLayer,
+  changeIssues,
+  ID_PATTERN,
+  NOTE_MAX,
+  PINS_MAX,
+  type Pin,
+  parseConfigDoc,
+  rebaseDraft,
+  stackIssues,
+  type VersionSource,
+} from '../index.ts';
+import type {
+  ApplyDraftOpsInput,
+  CommitVersionInput,
+  DiscardDraftInput,
+  DraftView,
+  PublishedConfig,
+  PublishInput,
+  RollbackInput,
+  VersionInfo,
+} from './contract.ts';
+
+// ---------- rows ----------
+
+const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
+const STATE_COLUMNS = `published_version, draft, draft_pins, draft_base_version, draft_rev,
+  draft_updated_by::text as draft_updated_by,
+  to_char(draft_updated_at at time zone 'UTC', ${ISO}) as draft_updated_at`;
+const VERSION_COLUMNS = `version, source, note, pins, created_by::text as created_by,
+  to_char(created_at at time zone 'UTC', ${ISO}) as created_at`;
+
+interface State {
+  publishedVersion: number;
+  draft: ConfigDoc | null;
+  draftPins: Pin[] | null;
+  draftBaseVersion: number | null;
+  draftRev: number;
+  draftUpdatedBy: string | null;
+  draftUpdatedAt: string | null;
+}
+
+const json = <T>(value: unknown): T => (typeof value === 'string' ? JSON.parse(value) : value) as T;
+const jsonOrNull = <T>(value: unknown): T | null => (value == null ? null : json<T>(value));
+
+function stateOf(row: Record<string, unknown>): State {
+  return {
+    publishedVersion: Number(row.published_version),
+    draft: jsonOrNull<ConfigDoc>(row.draft),
+    draftPins: jsonOrNull<Pin[]>(row.draft_pins),
+    draftBaseVersion: row.draft_base_version == null ? null : Number(row.draft_base_version),
+    draftRev: Number(row.draft_rev),
+    draftUpdatedBy: (row.draft_updated_by as string | null) ?? null,
+    draftUpdatedAt: (row.draft_updated_at as string | null) ?? null,
+  };
+}
+
+function infoOf(row: Record<string, unknown>): VersionInfo {
+  return {
+    version: Number(row.version),
+    source: row.source as VersionSource,
+    note: (row.note as string | null) ?? null,
+    pins: json<Pin[]>(row.pins),
+    createdBy: (row.created_by as string | null) ?? null,
+    createdAt: String(row.created_at),
+  };
+}
+
+async function loadState(q: SqlRunner, lock = false): Promise<State | null> {
+  const rows = await q.query(
+    `select ${STATE_COLUMNS} from tenant.config_state${lock ? ' for update' : ''}`,
+  );
+  return rows[0] ? stateOf(rows[0]) : null;
+}
+
+async function loadVersion(q: SqlRunner, version: number): Promise<PublishedConfig | null> {
+  const rows = await q.query(
+    `select ${VERSION_COLUMNS}, doc from tenant.config_versions where version = $1`,
+    [version],
+  );
+  const row = rows[0];
+  return row ? { ...infoOf(row), doc: parseConfigDoc(json(row.doc)) } : null;
+}
+
+// ---------- template layers ----------
+
+/** Published template versions never change (§9.1), so they are kept for the life of the process. */
+const layerCache = new Map<string, ConfigLayer>();
+
+async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
+  if (typeof pin?.templateId !== 'string' || !ID_PATTERN.test(pin.templateId)) return null;
+  if (!Number.isInteger(pin.version) || pin.version < 1) return null;
+  const key = `${pin.templateId}:${pin.version}`;
+  const cached = layerCache.get(key);
+  if (cached) return cached;
+  const found = await platformApi().template_version(pin.templateId, pin.version);
+  if (!found) return null;
+  const layer = { templateId: found.templateId, version: found.version, doc: found.doc };
+  layerCache.set(key, layer);
+  return layer;
+}
+
+/** The documents of stored pins; a pin that names no template version is a broken store. */
+export async function layersOf(pins: readonly Pin[]): Promise<ConfigLayer[]> {
+  const layers: ConfigLayer[] = [];
+  for (const pin of pins) {
+    const layer = await layerOf(pin);
+    if (!layer) throw new Error(`template version ${pin.templateId}@${pin.version} is missing`);
+    layers.push(layer);
+  }
+  return layers;
+}
+
+// ---------- the view ----------
+
+interface Shown {
+  open: boolean;
+  baseVersion: number;
+  pins: Pin[];
+  doc: ConfigDoc;
+  rev: number;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+/** §7.11: what is shown of the state; `published` is the document and pins of the published version. */
+function shownOf(state: State, published: PublishedConfig): Shown {
+  if (state.draft && state.draftPins && state.draftBaseVersion !== null) {
+    return {
+      open: true,
+      baseVersion: state.draftBaseVersion,
+      pins: state.draftPins,
+      doc: parseConfigDoc(state.draft),
+      rev: state.draftRev,
+      updatedBy: state.draftUpdatedBy,
+      updatedAt: state.draftUpdatedAt,
+    };
+  }
+  return {
+    open: false,
+    baseVersion: state.publishedVersion,
+    pins: published.pins,
+    doc: published.doc,
+    rev: state.draftRev,
+    updatedBy: null,
+    updatedAt: null,
+  };
+}
+
+/** The issues of a document on pins and its changes against the published stack (§4). */
+async function issuesOf(
+  pins: readonly Pin[],
+  doc: ConfigDoc,
+  published: PublishedConfig,
+): Promise<ConfigIssue[]> {
+  const layers = await layersOf(pins);
+  const after = { layers, doc };
+  const before = { layers: await layersOf(published.pins), doc: published.doc };
+  return [...stackIssues(after), ...changeIssues(before, after)];
+}
+
+async function viewOf(state: State, published: PublishedConfig): Promise<DraftView> {
+  const shown = shownOf(state, published);
+  return { ...shown, issues: await issuesOf(shown.pins, shown.doc, published) };
+}
+
+// ---------- reads ----------
+
+/** configuration.md §7.10: the published version; null before the tenant has one. */
+export function getPublished(db: TenantDb): Promise<PublishedConfig | null> {
+  return db.read(async (tx) => {
+    const state = await loadState(tx);
+    return state ? loadVersion(tx, state.publishedVersion) : null;
+  });
+}
+
+/** configuration.md §7.10: every version, newest first, without documents. */
+export function listVersions(db: TenantDb): Promise<VersionInfo[]> {
+  return db.read(async (tx) => {
+    const rows = await tx.query(
+      `select ${VERSION_COLUMNS} from tenant.config_versions order by version desc`,
+    );
+    return rows.map(infoOf);
+  });
+}
+
+/** configuration.md §7.11: the draft, or the published version as a draft that is not open. */
+export async function getDraft(db: TenantDb): Promise<DraftView | null> {
+  const loaded = await db.read(async (tx) => {
+    const state = await loadState(tx);
+    const published = state ? await loadVersion(tx, state.publishedVersion) : null;
+    return state && published ? { state, published } : null;
+  });
+  return loaded ? viewOf(loaded.state, loaded.published) : null;
+}
+
+// ---------- writes ----------
+
+const object = (db: TenantDb) => ({ kind: 'config', id: db.tenantId });
+const noAuthorize = async (): Promise<void> => {};
+const conflict = (reason: ConfigConflictReason): ConfigConflictError =>
+  new ConfigConflictError(reason);
+const invalid = (path: string, code: ConfigIssue['code']): ValidationError =>
+  new ValidationError([{ path, code }]);
+const noteOf = (note: string | undefined): string | null => note ?? null;
+const checkNote = (note: string | undefined): void => {
+  if (note !== undefined && [...note].length > NOTE_MAX) throw invalid('note', 'too_long');
+};
+
+/** What a write inside the transaction decided; `apply` writes it. */
+interface Locked {
+  state: State;
+  published: PublishedConfig;
+}
+
+/** Locks the state row and reads the published version. Null before the first version. */
+async function lock(tx: SqlRunner): Promise<Locked | null> {
+  const state = await loadState(tx, true);
+  if (!state) return null;
+  const published = await loadVersion(tx, state.publishedVersion);
+  if (!published) throw new Error(`config version ${state.publishedVersion} is missing`);
+  return { state, published };
+}
+
+async function locked(tx: SqlRunner): Promise<Locked> {
+  const found = await lock(tx);
+  if (!found) throw conflict('not_provisioned');
+  return found;
+}
+
+const opened = (state: State): boolean => state.draft !== null;
+
+/** Writes the version after the published one and moves the state to it, closing no draft. */
+async function insertVersion(
+  tx: TenantWriteTx,
+  actor: Actor,
+  version: number,
+  source: VersionSource,
+  doc: ConfigDoc,
+  pins: readonly Pin[],
+  note: string | undefined,
+): Promise<VersionInfo> {
+  const rows = await tx.query(
+    `insert into tenant.config_versions (tenant_id, version, doc, pins, source, note, created_by)
+     values ($1::uuid, $2, $3::jsonb, $4::jsonb, $5, $6, $7::uuid)
+     returning ${VERSION_COLUMNS}`,
+    [
+      tx.tenantId,
+      version,
+      JSON.stringify(doc),
+      JSON.stringify(pins),
+      source,
+      noteOf(note),
+      actor.userId,
+    ],
+  );
+  return infoOf(rows[0] as Record<string, unknown>);
+}
+
+/** §7.7: the new version is published and an open draft is rebased onto it; it stays open. */
+async function moveTo(tx: TenantWriteTx, from: Locked, to: VersionInfo, doc: ConfigDoc) {
+  const { state } = from;
+  if (!state.draft) {
+    await tx.query(`update tenant.config_state set published_version = $1`, [to.version]);
+    return;
+  }
+  const rebased = rebaseDraft(from.published.doc, doc, state.draft);
+  await tx.query(
+    `update tenant.config_state set published_version = $1, draft = $2::jsonb,
+       draft_pins = $3::jsonb, draft_base_version = $1, draft_rev = draft_rev + 1`,
+    [to.version, JSON.stringify(rebased), JSON.stringify(to.pins)],
+  );
+}
+
+const draftChanged = (rev: number) => [{ topic: 'config.draft.changed', payload: { rev } }];
+const published = (version: number, source: VersionSource) => [
+  { topic: 'config.published', payload: { version, source } },
+];
+
+/** configuration.md §7.12. */
+export function applyDraftOps(
+  db: TenantDb,
+  actor: Actor,
+  input: ApplyDraftOpsInput,
+): Promise<DraftView> {
+  let next: { doc: ConfigDoc; pins: Pin[]; layers: ConfigLayer[] } | undefined;
+  let current: Locked | undefined;
+  const change: Change<DraftView> = {
+    actor,
+    action: 'config.draft.apply',
+    object: object(db),
+    authorize: noAuthorize,
+    async validate(tx) {
+      current = await locked(tx);
+      const { state } = current;
+      if (input.expectedRev !== state.draftRev) throw conflict('draft_rev');
+      const shown = shownOf(state, current.published);
+      const layers = await layersOf(shown.pins);
+      try {
+        const doc = applyOps(
+          { owner: 'tenant', layers, base: current.published.doc, doc: shown.doc },
+          input.ops,
+        );
+        next = { doc, pins: shown.pins, layers };
+      } catch (error) {
+        if (error instanceof ConfigFormatError) throw new ValidationError(error.issues);
+        throw error;
+      }
+    },
+    async apply(tx) {
+      if (!next || !current) throw new Error('apply before validate');
+      const baseVersion = current.state.publishedVersion;
+      const rows = await tx.query(
+        `update tenant.config_state set draft = $1::jsonb, draft_pins = $2::jsonb,
+           draft_base_version = $3, draft_rev = draft_rev + 1, draft_updated_by = $4::uuid,
+           draft_updated_at = now() returning ${STATE_COLUMNS}`,
+        [JSON.stringify(next.doc), JSON.stringify(next.pins), baseVersion, actor.userId],
+      );
+      return viewOf(stateOf(rows[0] as Record<string, unknown>), current.published);
+    },
+    audit: (view) => ({
+      baseVersion: view.baseVersion,
+      rev: view.rev,
+      ops: input.ops.map((op) => ({ op: op.op, id: op.op === 'add' ? op.object.id : op.id })),
+    }),
+    events: (view) => draftChanged(view.rev),
+  };
+  return commitChange(db, change);
+}
+
+/** configuration.md §7.13. */
+export function discardDraft(
+  db: TenantDb,
+  actor: Actor,
+  input: DiscardDraftInput,
+): Promise<DraftView> {
+  let current: Locked | undefined;
+  const change: Change<DraftView> = {
+    actor,
+    action: 'config.draft.discard',
+    object: object(db),
+    authorize: noAuthorize,
+    async validate(tx) {
+      current = await locked(tx);
+      if (!opened(current.state)) throw conflict('no_draft');
+      if (input.expectedRev !== current.state.draftRev) throw conflict('draft_rev');
+    },
+    async apply(tx) {
+      if (!current) throw new Error('apply before validate');
+      const rows = await tx.query(
+        `update tenant.config_state set draft = null, draft_pins = null, draft_base_version = null,
+           draft_rev = draft_rev + 1, draft_updated_by = null, draft_updated_at = null
+         returning ${STATE_COLUMNS}`,
+      );
+      return viewOf(stateOf(rows[0] as Record<string, unknown>), current.published);
+    },
+    audit: (view) => ({ baseVersion: view.baseVersion, rev: view.rev }),
+    events: (view) => draftChanged(view.rev),
+  };
+  return commitChange(db, change);
+}
+
+/** configuration.md §7.14. */
+export function publish(db: TenantDb, actor: Actor, input: PublishInput): Promise<VersionInfo> {
+  let current: Locked | undefined;
+  const change: Change<VersionInfo> = {
+    actor,
+    action: 'config.publish',
+    object: object(db),
+    authorize: noAuthorize,
+    async validate(tx) {
+      current = await locked(tx);
+      const { state, published: head } = current;
+      if (!state.draft || !state.draftPins) throw conflict('no_draft');
+      if (
+        input.baseVersion !== state.publishedVersion ||
+        state.draftBaseVersion !== state.publishedVersion
+      ) {
+        throw conflict('stale_base');
+      }
+      if (input.expectedRev !== state.draftRev) throw conflict('draft_rev');
+      checkNote(input.note);
+      const issues = await issuesOf(state.draftPins, parseConfigDoc(state.draft), head);
+      if (issues.length > 0) throw new ValidationError(issues);
+    },
+    async apply(tx) {
+      const state = current?.state;
+      if (!state?.draft || !state.draftPins) throw new Error('apply before validate');
+      const info = await insertVersion(
+        tx,
+        actor,
+        state.publishedVersion + 1,
+        'publish',
+        parseConfigDoc(state.draft),
+        state.draftPins,
+        input.note,
+      );
+      await tx.query(
+        `update tenant.config_state set published_version = $1, draft = null, draft_pins = null,
+           draft_base_version = null, draft_rev = draft_rev + 1, draft_updated_by = null,
+           draft_updated_at = null`,
+        [info.version],
+      );
+      return info;
+    },
+    audit: (info) => ({
+      version: info.version,
+      baseVersion: input.baseVersion,
+      note: noteOf(input.note),
+    }),
+    events: (info) => published(info.version, 'publish'),
+  };
+  return commitChange(db, change);
+}
+
+/** configuration.md §7.15. */
+export function rollback(db: TenantDb, actor: Actor, input: RollbackInput): Promise<VersionInfo> {
+  let current: Locked | undefined;
+  let target: PublishedConfig | null = null;
+  const change: Change<VersionInfo> = {
+    actor,
+    action: 'config.rollback',
+    object: object(db),
+    authorize: noAuthorize,
+    async validate(tx) {
+      current = await locked(tx);
+      const { toVersion } = input;
+      if (
+        !Number.isInteger(toVersion) ||
+        toVersion < 1 ||
+        toVersion >= current.state.publishedVersion
+      ) {
+        throw invalid('toVersion', 'unknown_version');
+      }
+      target = await loadVersion(tx, toVersion);
+      if (!target) throw invalid('toVersion', 'unknown_version');
+      checkNote(input.note);
+    },
+    async apply(tx) {
+      if (!current || !target) throw new Error('apply before validate');
+      const info = await insertVersion(
+        tx,
+        actor,
+        current.state.publishedVersion + 1,
+        'rollback',
+        target.doc,
+        target.pins,
+        input.note,
+      );
+      await moveTo(tx, current, info, target.doc);
+      return info;
+    },
+    audit: (info) => ({
+      version: info.version,
+      toVersion: input.toVersion,
+      note: noteOf(input.note),
+    }),
+    events: (info) => published(info.version, 'rollback'),
+  };
+  return commitChange(db, change);
+}
+
+/** configuration.md §7.16: the first version of a tenant, or a template upgrade. */
+export function commitVersion(
+  db: TenantDb,
+  actor: Actor,
+  input: CommitVersionInput,
+): Promise<VersionInfo> {
+  const { source, expectedVersion } = input;
+  let current: Locked | null = null;
+  let next: { doc: ConfigDoc; pins: Pin[] } | undefined;
+  const change: Change<VersionInfo> = {
+    actor,
+    action: source === 'provision' ? 'config.provision' : 'config.upgrade',
+    object: object(db),
+    authorize: noAuthorize,
+    async validate(tx) {
+      const paired =
+        (source === 'provision' && expectedVersion === null) ||
+        (source === 'upgrade' && typeof expectedVersion === 'number');
+      if (!paired) throw invalid('source', 'invalid_shape');
+      current = await lock(tx);
+      if ((current?.state.publishedVersion ?? null) !== expectedVersion)
+        throw conflict('stale_base');
+      const pins = Array.isArray(input.pins) ? [...input.pins] : [];
+      if (pins.length > PINS_MAX) throw invalid('pins', 'out_of_range');
+      const layers: ConfigLayer[] = [];
+      for (const pin of pins) {
+        const layer = await layerOf(pin);
+        if (!layer) throw invalid('pins', 'unknown_template_version');
+        layers.push(layer);
+      }
+      checkNote(input.note);
+      let doc: ConfigDoc;
+      try {
+        const parsed = parseConfigDoc(input.doc);
+        doc = { ...parsed, objects: [...parsed.objects].sort((a, b) => (a.id < b.id ? -1 : 1)) };
+        const after = { layers, doc };
+        const issues = stackIssues(after);
+        if (current) {
+          const before = {
+            layers: await layersOf(current.published.pins),
+            doc: current.published.doc,
+          };
+          issues.push(...changeIssues(before, after));
+        }
+        if (issues.length > 0) throw new ValidationError(issues);
+      } catch (error) {
+        if (error instanceof ConfigFormatError) throw new ValidationError(error.issues);
+        throw error;
+      }
+      next = { doc, pins: pins.map((p) => ({ templateId: p.templateId, version: p.version })) };
+    },
+    async apply(tx) {
+      if (!next) throw new Error('apply before validate');
+      if (!current) {
+        try {
+          const info = await insertVersion(
+            tx,
+            actor,
+            1,
+            'provision',
+            next.doc,
+            next.pins,
+            input.note,
+          );
+          await tx.query(
+            `insert into tenant.config_state (tenant_id, published_version) values ($1::uuid, 1)`,
+            [tx.tenantId],
+          );
+          return info;
+        } catch (error) {
+          // A second writer provisioned the tenant first.
+          if ((error as { code?: string }).code === '23505') throw conflict('stale_base');
+          throw error;
+        }
+      }
+      const info = await insertVersion(
+        tx,
+        actor,
+        current.state.publishedVersion + 1,
+        'upgrade',
+        next.doc,
+        next.pins,
+        input.note,
+      );
+      await moveTo(tx, current, info, next.doc);
+      return info;
+    },
+    audit: (info): Json => ({
+      version: info.version,
+      pins: info.pins as unknown as Json,
+      note: noteOf(input.note),
+    }),
+    events: (info) => published(info.version, source),
+  };
+  return commitChange(db, change);
+}

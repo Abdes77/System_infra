@@ -1,0 +1,118 @@
+// The handlers of the staff API. A later step adds its procedures to `implemented`; every
+// procedure of the contract without one answers `501` (`NOT_IMPLEMENTED`).
+import { adminContract } from '@erp/api-contract-admin';
+import { isContractProcedure } from '@orpc/contract';
+import type { Router } from '@orpc/server';
+import { auditList } from './audit.ts';
+import { type AdminContext, impl } from './base.ts';
+import { tenantsDelete } from './delete.ts';
+import { tenantsExport } from './export.ts';
+import {
+  overridesGet,
+  overridesSetFeature,
+  overridesSetGrace,
+  overridesSetLimit,
+  overridesSetPlan,
+} from './overrides.ts';
+import { staffMe } from './staff-me.ts';
+import { supportStart } from './support.ts';
+import {
+  templatesCreate,
+  templatesDraftApply,
+  templatesDraftGet,
+  templatesGet,
+  templatesList,
+  templatesPublish,
+  templatesVersions,
+} from './templates.ts';
+import {
+  tenantConfigDraftApply,
+  tenantConfigDraftDiscard,
+  tenantConfigDraftGet,
+  tenantConfigPublish,
+  tenantConfigRollback,
+  tenantConfigVersions,
+} from './tenant-config.ts';
+import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
+import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
+import { usageDaily } from './usage.ts';
+
+type Tree = { [key: string]: Tree | unknown };
+
+/** The handlers written so far, in the shape of the contract. */
+export const implemented: Tree = {
+  staff: { me: staffMe },
+  tenants: {
+    list: tenantsList,
+    get: tenantsGet,
+    plans: tenantsPlans,
+    create: tenantsCreate,
+    close: tenantsClose,
+    export: tenantsExport,
+    delete: tenantsDelete,
+  },
+  templates: {
+    list: templatesList,
+    get: templatesGet,
+    create: templatesCreate,
+    draftGet: templatesDraftGet,
+    draftApply: templatesDraftApply,
+    publish: templatesPublish,
+    versions: templatesVersions,
+  },
+  upgrades: {
+    candidates: upgradesCandidates,
+    plan: upgradesPlan,
+    apply: upgradesApply,
+    rollback: upgradesRollback,
+  },
+  tenantConfig: {
+    draftGet: tenantConfigDraftGet,
+    draftApply: tenantConfigDraftApply,
+    draftDiscard: tenantConfigDraftDiscard,
+    publish: tenantConfigPublish,
+    versions: tenantConfigVersions,
+    rollback: tenantConfigRollback,
+  },
+  overrides: {
+    get: overridesGet,
+    setPlan: overridesSetPlan,
+    setFeature: overridesSetFeature,
+    setLimit: overridesSetLimit,
+    setGrace: overridesSetGrace,
+  },
+  support: { start: supportStart },
+  audit: { list: auditList },
+  usage: { daily: usageDaily },
+};
+
+type Implementer = {
+  handler(fn: (opts: { errors: Record<string, () => Error> }) => never): unknown;
+};
+
+function build(contract: Tree, done: Tree | undefined, path: string[]): Tree {
+  const out: Tree = {};
+  for (const [key, child] of Object.entries(contract)) {
+    const here = [...path, key];
+    const have = done?.[key];
+    if (isContractProcedure(child)) {
+      if (have) {
+        out[key] = have;
+        continue;
+      }
+      const node = here.reduce<unknown>((n, k) => (n as Record<string, unknown>)[k], impl);
+      out[key] = (node as Implementer).handler(({ errors }) => {
+        throw (errors.NOT_IMPLEMENTED as () => Error)();
+      });
+    } else {
+      out[key] = build(child as Tree, have as Tree | undefined, here);
+    }
+  }
+  return out;
+}
+
+export const procedures = build(
+  adminContract as unknown as Tree,
+  implemented,
+  [],
+) as unknown as Router<never, AdminContext>;

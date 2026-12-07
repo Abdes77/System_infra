@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "procedures": [
+    {
+      "path": "ping",
+      "meta": {
+        "feature": "core"
+      },
+      "input": null,
+      "output": null,
+      "errors": {}
+    }
+  ]
+}

@@ -1,0 +1,137 @@
+// What the admin app gives the builder to edit a template draft (step S072), the three props of
+// `Builder` of its own: `source`, `api` and `previewApi`. The tenant API is never called.
+//   - `source` is a `DraftSource` over `templates.draftGet`, `draftApply` and `publish`. A template
+//     has no `draft_rev` (configuration.md §9.4), so `rev` is a counter this module raises with
+//     every write; the preview draws again when it changes. A template has no versions of the
+//     builder's kind (they are on the detail screen) and no discard (§9.3).
+//   - `api` answers `me.get` in the shape of the tenant contract with every feature key, as a
+//     template is not bound to one plan; the staff member holds every role of the draft.
+//   - `previewApi` adds `config.resolved()`: the draft alone as a stack of its one layer under the
+//     empty document (§3.1, §5), with every feature on, so every page can be drawn. A template has
+//     no records, so its `records` calls answer empty.
+import type { BuilderApi, DraftSource, DraftState, PreviewApi } from '@erp/builder';
+import { type ConfigDoc, FEATURE_KEYS, resolveConfig } from '@erp/config';
+import { api } from '../../api';
+
+type Me = Awaited<ReturnType<BuilderApi['me']['get']>>;
+
+/** The catalog texts the editor shows as errors; read when needed, in the current language. */
+export interface EditorTexts {
+  discardRefused(): string;
+  recordsRefused(): string;
+}
+
+export interface TemplateEditor {
+  source: DraftSource;
+  api: BuilderApi;
+  previewApi: PreviewApi;
+}
+
+const EMPTY: ConfigDoc = { schemaVersion: 1, objects: [] };
+
+export function templateEditor(templateId: string, texts: EditorTexts): TemplateEditor {
+  let rev = 0;
+
+  const state = (d: Awaited<ReturnType<typeof api.templates.draftGet>>): DraftState => ({
+    open: d.open,
+    baseVersion: d.baseVersion ?? 0,
+    rev,
+    doc: d.doc as unknown as ConfigDoc,
+    layers: [],
+    issues: d.issues,
+  });
+
+  const source: DraftSource = {
+    // A template's own keys never start with `x_` (configuration.md §1.4).
+    keyPrefix: '',
+    async load() {
+      return state(await api.templates.draftGet({ templateId }));
+    },
+    async apply(current, ops) {
+      const draft = await api.templates.draftApply({
+        templateId,
+        ops: ops as unknown as Record<string, unknown>[],
+        draftRev: current.rev,
+      });
+      rev += 1;
+      return state(draft);
+    },
+    async discard() {
+      throw new Error(texts.discardRefused());
+    },
+    async publish() {
+      await api.templates.publish({ templateId });
+      rev += 1;
+    },
+  };
+
+  /** The draft as the one layer of a stack, read by every staff member who may edit it. */
+  async function resolved() {
+    const [staff, draft] = await Promise.all([
+      api.staff.me(),
+      api.templates.draftGet({ templateId }),
+    ]);
+    const doc = draft.doc as unknown as ConfigDoc;
+    const roleIds = doc.objects.filter((o) => o.kind === 'role').map((o) => o.id);
+    const config = resolveConfig(
+      { layers: [{ templateId, version: draft.version, doc }], doc: EMPTY, features: FEATURE_KEYS },
+      roleIds,
+      { id: staff.staffId },
+    );
+    return { staff, version: draft.version, config };
+  }
+
+  const me = async (): Promise<Me> => {
+    const { staff, version, config } = await resolved();
+    return {
+      user: { id: staff.staffId, email: '', name: staff.roleKey },
+      tenant: { id: templateId, name: templateId, subdomain: '' },
+      roles: config.roles,
+      grants: config.grants,
+      features: [...FEATURE_KEYS],
+      permissionsVersion: rev,
+      configVersion: version,
+      billingAlert: null,
+      locked: false,
+      support: null,
+    };
+  };
+
+  const refuse = async (): Promise<never> => {
+    throw new Error(texts.recordsRefused());
+  };
+
+  const builderApi: BuilderApi = {
+    me: { get: me },
+    // The default `tenantSource` is the only caller, and `source` replaces it.
+    builder: new Proxy({} as BuilderApi['builder'], {
+      get: (_target, name) => {
+        throw new Error(`the tenant builder API is not used for a template: ${String(name)}`);
+      },
+    }),
+  };
+
+  const previewApi: PreviewApi = {
+    me: builderApi.me,
+    records: {
+      list: async () => ({ rows: [], nextCursor: null }),
+      get: async () => null,
+      totals: async () => ({ groups: [], truncated: false }),
+      labels: async () => ({}),
+      create: refuse,
+      update: refuse,
+      remove: refuse,
+      exportCsv: refuse,
+      importCsv: refuse,
+      search: refuse,
+    },
+    config: {
+      async resolved() {
+        const { version, config } = await resolved();
+        return { version, config };
+      },
+    },
+  };
+
+  return { source, api: builderApi, previewApi };
+}
