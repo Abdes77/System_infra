@@ -21,6 +21,7 @@
     "@erp/api-contract": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/jobs": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/records": "workspace:*",
     "@orpc/server": "catalog:",

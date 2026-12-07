@@ -623,6 +623,16 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/jobs:
+    dependencies:
+      '@erp/db':
+        specifier: workspace:*
+        version: link:../db
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   packages/permissions:
     dependencies:
       '@erp/db':
@@ -718,6 +728,9 @@ importers:
       '@erp/db':
         specifier: workspace:*
         version: link:../db
+      '@erp/jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions
@@ -779,6 +792,9 @@ importers:
       '@erp/db':
         specifier: workspace:*
         version: link:../db
+      '@erp/jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions

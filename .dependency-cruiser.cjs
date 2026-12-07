@@ -1,4 +1,4 @@
-// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all sixteen
+// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all seventeen
 // folders. Used by tools/checks/imports.mjs (`pnpm check:imports`), which also fails when an
 // app or package folder is missing from `folders`.
 
@@ -13,6 +13,7 @@ const folders = [
   'packages/config',
   'packages/db',
   'packages/i18n',
+  'packages/jobs',
   'packages/permissions',
   'packages/records',
   'packages/runtime',
@@ -40,6 +41,7 @@ const allowed = {
   'packages/db': [],
   'packages/i18n': [],
   'packages/ui': [T('i18n')],
+  'packages/jobs': [T('db')],
   'packages/records': [T('db')],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
@@ -74,11 +76,19 @@ const allowed = {
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
   ],
-  'packages/server': [T('db'), T('records'), T('permissions'), T('config'), T('api-contract')],
+  'packages/server': [
+    T('db'),
+    T('jobs'),
+    T('records'),
+    T('permissions'),
+    T('config'),
+    T('api-contract'),
+  ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
     T('server'),
     T('db'),
+    T('jobs'),
     T('records'),
     T('permissions'),
     T('config'),
