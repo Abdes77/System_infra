@@ -16,7 +16,7 @@ import {
   MAX_STEPS,
   SYSTEM_PROMPT,
 } from '../../src/procedures/ai.ts';
-import { testApp } from '../../src/testing.ts';
+import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import {
   AMOUNT,
   answer,
@@ -373,6 +373,29 @@ describe('the tenant of the request is the only one reachable', () => {
         .call('ai.ask', { messages: [{ role: 'user', content: 'List my deals' }] }),
     );
     expect([401, 403, 404]).toContain(res.status);
+    expect(turns).not.toHaveBeenCalled();
+  });
+
+  it('is off in a plan the test helpers create: a feature added later starts off', async () => {
+    const tag = () => crypto.randomUUID().replaceAll('-', '').slice(0, 12);
+    const plan = `plan${tag()}`;
+    const owner = `owner${tag()}@example.test`;
+    const tenant = await seedTenant({ subdomain: `ai${tag()}`, plan, users: [owner] });
+    const keys = await withConn('migrator', 'platform', (c) =>
+      c.query<{ feature_key: string }>(
+        'select feature_key from platform.plan_features where plan_key = $1',
+        [plan],
+      ),
+    );
+    expect(keys.map((k) => k.feature_key)).toContain('core');
+    expect(keys.map((k) => k.feature_key)).not.toContain('ai.chat');
+    const session = await signInAs(owner, tenant.host);
+    const res = await answer<Asked>(
+      app
+        .as(session, tenant.host)
+        .call('ai.ask', { messages: [{ role: 'user', content: 'How many deals do we have?' }] }),
+    );
+    expect(res.status).toBe(404);
     expect(turns).not.toHaveBeenCalled();
   });
 
