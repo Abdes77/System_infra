@@ -52,6 +52,11 @@ describe('the platform functions, as erp_client', () => {
   it('reads the functions from the catalog, and the registry names no other', () => {
     expect(catalog.length).toBeGreaterThan(10);
     expect(Object.keys(platformInputs).filter((n) => !catalog.includes(n))).toEqual([]);
+    // An entry that swaps no id would make no case: the function would be covered in name only.
+    const swapless = Object.entries(platformInputs)
+      .filter(([, e]) => !e.args.some((a) => (a.swap ?? []).length > 0))
+      .map(([n]) => n);
+    expect(swapless, 'functions whose entry swaps no id of B').toEqual([]);
   });
 
   for (const name of catalog) {

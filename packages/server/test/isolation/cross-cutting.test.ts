@@ -63,6 +63,19 @@ describe('cross-cutting attacks', () => {
     } finally {
       process.env.APP_ENV = savedEnv;
     }
+    // Control: outside production the same parameter does move the request to B, so the
+    // refusal above is production's and not a parameter that never worked.
+    process.env.APP_ENV = 'test';
+    try {
+      const preview = { query: `__tenant=${w.b.ids.subdomain}` };
+      const moved = await callAs(app, { host: w.a.ids.host, ...preview }, 'branding.get');
+      const ofB = await callAs(app, { host: w.b.ids.host }, 'branding.get');
+      expect(moved).toEqual(ofB);
+      const own = await callAs(app, { host: w.a.ids.host }, 'branding.get');
+      expect(moved).not.toEqual(own);
+    } finally {
+      process.env.APP_ENV = savedEnv;
+    }
     await expectBUnchanged();
   });
 
@@ -81,9 +94,11 @@ describe('cross-cutting attacks', () => {
     const fresh = await platformApi('client').handoff_create(w.a.ids.ownerId, w.a.ids.tenantId);
     const onA = await get(w.a.ids.host, `/api/handoff/redeem?token=${fresh.token}`);
     expect(onA.status).toBe(302);
-    // The token is stored hashed: the plain token is no key of anything.
-    const hash = createHash('sha256').update(fresh.token).digest('hex');
-    expect(await platformApi('client').handoff_redeem(hash)).toBeNull();
+    // The token is stored hashed: the plain token is no key of anything, its hash is.
+    const stored = await platformApi('client').handoff_create(w.a.ids.ownerId, w.a.ids.tenantId);
+    expect(await platformApi('client').handoff_redeem(stored.token)).toBeNull();
+    const hash = createHash('sha256').update(stored.token).digest('hex');
+    expect(await platformApi('client').handoff_redeem(hash)).not.toBeNull();
   });
 
   it('cross-cutting: the cookie of a member of both tenants, from A, is refused on B', async () => {
