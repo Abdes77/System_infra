@@ -607,17 +607,9 @@ Work that needs no code but is on the path to paying and to large customers. Cla
 
 ## A suggested order
 
-1. **Before the first paying customer**: answer open questions D6, C1, D5, C7, D3 and D9 before launch, and B1, B4 and B5 before the first paying customer (checklist section 0). Then checklist section 1 (items 1.1 to 1.10) and the timed restore (item 12.9), with the rest of `docs/HUMAN_TODO.md`.
-2. **S2 and S1** while there is almost no data.
-3. **F1 and F9** (cheap now, expensive later; F9 also gives every role its own home page), and **F11** (the sign-in methods every user should have).
-4. **S3 and S4** before about 100 active tenants.
-5. **F4 and F3**, then **F5, F6, F7 and F16**: what tier-2 and tier-3 buyers ask for first, and the plans, trials and non-payment settings.
-6. **S5 and S8** as you pass a few hundred tenants.
-7. **F10, F12 and the recovery part of S7** with the first enterprise prospects. **S6 and the second-region part of S7** when their triggers arrive.
-8. **L1, L2**, then the modules.
-9. **V1 and V2**.
+The order is now in `docs/plan/BUILD_ORDER.md` (proposed 7 December 2026): 22 parts, each leaving a usable app, with what each part interrupts for people already using the app. It replaces the nine-step list that stood here, which left S9 and S10 without a place and put F8, F15 and F17 after groups that need them.
 
-The other feature groups come when customers ask for them: F2, F8, F13, F15, F17; F14 with the first customer who needs a language other than English; F18 with the first tier-3 need that formulas, workflows and connectors cannot meet.
+That file also lists what an audit of the same day found in this roadmap: it was not updated after the owner's answers of 7 December 2026, so several lines above still call answered questions open, and the recovery part of S7, S8's uptime line, S10 and the launch list (which stops at checklist item 1.10) no longer match `docs/REQUIREMENTS.md`. Part 0 of the build order corrects them. Until then, where this file disagrees with `docs/REQUIREMENTS.md`, the requirements win (rule 6 below).
 
 ---
 

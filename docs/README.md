@@ -14,11 +14,12 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | Document | What it is for |
 | --- | --- |
 | `REQUIREMENTS.md` | What the platform must do. |
-| `OPEN_QUESTIONS.md` | Decisions still open, each with a default (today only checks with vendors). |
+| `OPEN_QUESTIONS.md` | Decisions still open, each with a default (today four owner questions and the checks with vendors). |
 | `HUMAN_TODO.md` | The launch checklist: one ordered list, with how to confirm each step. |
 | `BUILD_REPORT.md` | What the MVP build delivered and measured. |
 | `RUNBOOK.md` | Day-to-day operations after launch: deploy, roll back, restore. |
-| `plan/ROADMAP.md` | What is left to build after the MVP, in groups, with sizes and an order. |
+| `plan/ROADMAP.md` | What is left to build after the MVP, in groups, with sizes. |
+| `plan/BUILD_ORDER.md` | The order of that work, in parts that each leave a usable app; what each part interrupts for people using the app; what the audit of 7 December 2026 found. |
 | `plan/COSTS.md` | Monthly running cost at 100, 1,000 and 5,000 tenants. |
 | `plan/RISKS.md` | The largest risks and their mitigations. |
 
