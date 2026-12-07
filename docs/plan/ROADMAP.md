@@ -392,7 +392,7 @@ Why together: most of these change one rule compiler and the 737-case permission
 **F15. Email from the tenant's own domain**
 - Domain setup (DKIM, SPF, DMARC) with automatic checks, and the platform sender as fallback.
 - A message log with delivery status, and bounce and complaint suppression per tenant.
-- An email provider that accepts thousands of sending domains (open question E2).
+- Thousands of sending domains, each tenant's reputation kept apart. Resend's domain count is already checked (`docs/plan/STACK.md`); reputation isolation per domain is still open (open question E2).
 
 **F16. Billing, part 2**
 - Several plans matching the three tiers (open question C1).
