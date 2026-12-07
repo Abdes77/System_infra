@@ -198,6 +198,7 @@ Built together:
 - Tenant deletion in small batches. Today it is one function call, which for a large tenant becomes one long transaction that slows every other tenant.
 - Tenant export read from a temporary copy of the database, not from the live one.
 - Automatic deletion of accounts that were closed, after the retention period the owner decided (`docs/REQUIREMENTS.md` section 14, B4). Non-payment never deletes data by itself (`docs/REQUIREMENTS.md` section 9).
+
 The independent nightly backup copies are no longer part of this group: the owner wants them from launch, so they are checklist item 1.12. The batched deletion and the archiving above follow their schedule, so deleted data leaves the last copy after about four months (`docs/REQUIREMENTS.md` section 14, B4).
 
 ### S6. Several databases and dedicated databases

@@ -128,9 +128,11 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    - Confirm: the project shows "Waiting for events".
 2.6 **GitHub**: the repository with this code, with Actions switched on.
    - Confirm: the Actions tab lists the workflow `ci`.
-2.7 **Backup storage** at the provider `docs/plan/STACK.md` names for backup copies, in an EU
-   region other than Frankfurt, with write-once storage switched on (item 1.12).
-   - Confirm: the storage exists in the chosen region and refuses to delete a test file.
+2.7 **Backup storage: Amazon Web Services** (aws.amazon.com), an account of your company's own,
+   for the nightly copies of item 1.12 (`docs/plan/STACK.md`): Claude Code sets up an S3 bucket
+   in Stockholm (`eu-north-1`) with write-once storage (Object Lock) and the nightly copy job.
+   You create the account and turn on two-factor sign-in for its root user.
+   - Confirm: the bucket exists in Stockholm and refuses to delete a test file.
 
 ## 3. Database roles and the direct URL for migrations
 
@@ -218,8 +220,8 @@ explains each one in one line. Make each secret fresh, for example with
 
 5.5 (from S096, S097, S100) **Variables of the extras**, set only if you switch the extra on:
    - `ANTHROPIC_API_KEY` and `AI_MODEL` in the client project, for the `ai.chat` feature (key from
-     console.anthropic.com; `AI_MODEL` is the id of a model your account may use that supports
-     tool calling; there is no default in code).
+     console.anthropic.com). `AI_MODEL=claude-opus-5-5`: the best model, as the owner decided
+     (`docs/REQUIREMENTS.md` section 10, C2); there is no default in code.
    - `HOSTING_API_TOKEN`, `HOSTING_PROJECT_ID` (and `HOSTING_TEAM_ID` for a team project) in the
      client project, for the `domains.custom` feature: a Vercel API token with access to that
      project. Also `HOSTING_CNAME_TARGET`, the name under your main domain that tenants point
@@ -312,8 +314,8 @@ Each needs an account from item 2. The commands run from a computer with the rep
    the keyboard) and the builder with a screen reader (NVDA or VoiceOver) in English, and note
    anything that is unclear or out of order.
 9.6 (from S096) **Live AI chat check.** Needs an Anthropic account and API key. Set
-   `ANTHROPIC_API_KEY` and `AI_MODEL` (the id of a model your account may use that supports tool
-   calling; there is no default in code), then run `pnpm test:live ai`. The check creates a
+   `ANTHROPIC_API_KEY` and `AI_MODEL` (`claude-opus-5-5`, item 5.5; there is no default in
+   code), then run `pnpm test:live ai`. The check creates a
    workspace with three deals, asks the chat how many deals exist and expects the number three.
    For the hosted client project set both variables too; every tenant on the paid plan then has
    AI chat (item 1.6). Skipped in the build because no key exists.
