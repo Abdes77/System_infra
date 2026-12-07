@@ -1,0 +1,646 @@
+[
+  {
+    "name": "names: id is the record itself",
+    "formula": "id",
+    "env": "deal",
+    "record": {
+      "id": "0190a5e4-0000-7000-8000-0000000000d1",
+      "ownerId": "0190a5e0-0000-7000-8000-00000000aaaa",
+      "createdAt": {
+        "dateTime": "2026-01-05T08:00:00.000Z"
+      },
+      "createdBy": "0190a5e0-0000-7000-8000-00000000bbbb",
+      "updatedAt": {
+        "dateTime": "2026-03-14T17:45:00.000Z"
+      },
+      "updatedBy": "0190a5e0-0000-7000-8000-00000000aaaa"
+    },
+    "expected": {
+      "type": {
+        "record": "0190a5e1-0000-7000-8000-000000000001"
+      },
+      "value": "0190a5e4-0000-7000-8000-0000000000d1"
+    }
+  },
+  {
+    "name": "names: owner is a user",
+    "formula": "owner",
+    "env": "deal",
+    "record": {
+      "id": "0190a5e4-0000-7000-8000-0000000000d1",
+      "ownerId": "0190a5e0-0000-7000-8000-00000000aaaa",
+      "createdAt": {
+        "dateTime": "2026-01-05T08:00:00.000Z"
+      },
+      "createdBy": "0190a5e0-0000-7000-8000-00000000bbbb",
+      "updatedAt": {
+        "dateTime": "2026-03-14T17:45:00.000Z"
+      },
+      "updatedBy": "0190a5e0-0000-7000-8000-00000000aaaa"
+    },
+    "expected": {
+      "type": "user",
+      "value": "0190a5e0-0000-7000-8000-00000000aaaa"
+    }
+  },
+  {
+    "name": "names: created_at is a date-time",
+    "formula": "created_at",
+    "env": "deal",
+    "record": {
+      "id": "0190a5e4-0000-7000-8000-0000000000d1",
+      "ownerId": "0190a5e0-0000-7000-8000-00000000aaaa",
+      "createdAt": {
+        "dateTime": "2026-01-05T08:00:00.000Z"
+      },
+      "createdBy": "0190a5e0-0000-7000-8000-00000000bbbb",
+      "updatedAt": {
+        "dateTime": "2026-03-14T17:45:00.000Z"
+      },
+      "updatedBy": "0190a5e0-0000-7000-8000-00000000aaaa"
+    },
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-01-05T08:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "names: created_by is a user",
+    "formula": "created_by",
+    "env": "deal",
+    "record": {
+      "id": "0190a5e4-0000-7000-8000-0000000000d1",
+      "ownerId": "0190a5e0-0000-7000-8000-00000000aaaa",
+      "createdAt": {
+        "dateTime": "2026-01-05T08:00:00.000Z"
+      },
+      "createdBy": "0190a5e0-0000-7000-8000-00000000bbbb",
+      "updatedAt": {
+        "dateTime": "2026-03-14T17:45:00.000Z"
+      },
+      "updatedBy": "0190a5e0-0000-7000-8000-00000000aaaa"
+    },
+    "expected": {
+      "type": "user",
+      "value": "0190a5e0-0000-7000-8000-00000000bbbb"
+    }
+  },
+  {
+    "name": "names: updated_at is a date-time",
+    "formula": "updated_at",
+    "env": "deal",
+    "record": {
+      "id": "0190a5e4-0000-7000-8000-0000000000d1",
+      "ownerId": "0190a5e0-0000-7000-8000-00000000aaaa",
+      "createdAt": {
+        "dateTime": "2026-01-05T08:00:00.000Z"
+      },
+      "createdBy": "0190a5e0-0000-7000-8000-00000000bbbb",
+      "updatedAt": {
+        "dateTime": "2026-03-14T17:45:00.000Z"
+      },
+      "updatedBy": "0190a5e0-0000-7000-8000-00000000aaaa"
+    },
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-03-14T17:45:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "names: updated_by is a user",
+    "formula": "updated_by",
+    "env": "deal",
+    "record": {
+      "id": "0190a5e4-0000-7000-8000-0000000000d1",
+      "ownerId": "0190a5e0-0000-7000-8000-00000000aaaa",
+      "createdAt": {
+        "dateTime": "2026-01-05T08:00:00.000Z"
+      },
+      "createdBy": "0190a5e0-0000-7000-8000-00000000bbbb",
+      "updatedAt": {
+        "dateTime": "2026-03-14T17:45:00.000Z"
+      },
+      "updatedBy": "0190a5e0-0000-7000-8000-00000000aaaa"
+    },
+    "expected": {
+      "type": "user",
+      "value": "0190a5e0-0000-7000-8000-00000000aaaa"
+    }
+  },
+  {
+    "name": "names: system fields in an expression",
+    "formula": "updated_at - created_at",
+    "env": "deal",
+    "record": {
+      "id": "0190a5e4-0000-7000-8000-0000000000d1",
+      "ownerId": "0190a5e0-0000-7000-8000-00000000aaaa",
+      "createdAt": {
+        "dateTime": "2026-01-05T08:00:00.000Z"
+      },
+      "createdBy": "0190a5e0-0000-7000-8000-00000000bbbb",
+      "updatedAt": {
+        "dateTime": "2026-03-14T17:45:00.000Z"
+      },
+      "updatedBy": "0190a5e0-0000-7000-8000-00000000aaaa"
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "5910300000"
+      }
+    }
+  },
+  {
+    "name": "names: an unknown name",
+    "formula": "nope",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 4,
+          "span": "nope",
+          "name": "nope"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: a misspelt field",
+    "formula": "titel & \"x\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 5,
+          "span": "titel",
+          "name": "titel"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: an unknown first segment",
+    "formula": "nope.title",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 10,
+          "span": "nope.title",
+          "name": "nope"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: a segment after a text field",
+    "formula": "title.length",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 12,
+          "span": "title.length",
+          "name": "length"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: where in lower case is a name",
+    "formula": "where",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 5,
+          "span": "where",
+          "name": "where"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: and in lower case is a name",
+    "formula": "TRUE = and",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 7,
+          "to": 10,
+          "span": "and",
+          "name": "and"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: __proto__ is only a name",
+    "formula": "__proto__",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 9,
+          "span": "__proto__",
+          "name": "__proto__"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: constructor is only a name",
+    "formula": "constructor",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 11,
+          "span": "constructor",
+          "name": "constructor"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: a path through __proto__",
+    "formula": "__proto__.polluted",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 18,
+          "span": "__proto__.polluted",
+          "name": "__proto__"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: an underscore alone",
+    "formula": "_",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 1,
+          "span": "_",
+          "name": "_"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: a reverse relation alone is not a value",
+    "formula": "task",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 4,
+          "span": "task",
+          "name": "task"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: a reverse relation cannot start a path",
+    "formula": "task.title",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 10,
+          "span": "task.title",
+          "name": "task"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: the bare key of a type with two references is no name",
+    "formula": "handover",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 8,
+          "span": "handover",
+          "name": "handover"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: a _by_ name alone is not a value",
+    "formula": "handover_by_from_deal",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 21,
+          "span": "handover_by_from_deal",
+          "name": "handover_by_from_deal"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: a field key of another type",
+    "formula": "hours",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 5,
+          "span": "hours",
+          "name": "hours"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: the first issue is reported",
+    "formula": "nope + other",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 4,
+          "span": "nope",
+          "name": "nope"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: a name in the right operand is found before the type of the left",
+    "formula": "TRUE + nope",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 7,
+          "to": 11,
+          "span": "nope",
+          "name": "nope"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: an unusable field",
+    "formula": "contract",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 8,
+          "span": "contract"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: an unusable field inside a join",
+    "formula": "\"file: \" & contract",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 11,
+          "to": 19,
+          "span": "contract"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: an unknown function",
+    "formula": "FOO(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_function",
+          "from": 0,
+          "to": 3,
+          "span": "FOO"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: a function close to a known one",
+    "formula": "SUMM(1, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_function",
+          "from": 0,
+          "to": 4,
+          "span": "SUMM"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: an unknown function without arguments",
+    "formula": "TODAY2()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_function",
+          "from": 0,
+          "to": 6,
+          "span": "TODAY2"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: the function name is checked before its arguments",
+    "formula": "FOO(nope)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_function",
+          "from": 0,
+          "to": 3,
+          "span": "FOO"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: a name before an unknown function",
+    "formula": "nope + FOO(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 4,
+          "span": "nope",
+          "name": "nope"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: an unknown function before a later name",
+    "formula": "FOO(1) + nope",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_function",
+          "from": 0,
+          "to": 3,
+          "span": "FOO"
+        }
+      ]
+    }
+  },
+  {
+    "name": "names: a field key wins over a variable",
+    "formula": "title",
+    "env": "contact",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000701": "Ms Rivera",
+      "ownerId": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": "text",
+      "value": "Ms Rivera"
+    },
+    "ctx": {
+      "vars": {
+        "title": {
+          "num": "7"
+        }
+      }
+    }
+  },
+  {
+    "name": "names: a system name wins over a variable",
+    "formula": "owner",
+    "env": "contact",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000701": "Ms Rivera",
+      "ownerId": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": "user",
+      "value": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "ctx": {
+      "vars": {
+        "owner": {
+          "num": "7"
+        }
+      }
+    }
+  },
+  {
+    "name": "names: a variable wins over a reverse type key",
+    "formula": "note",
+    "env": "contact",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000701": "Ms Rivera",
+      "ownerId": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": "text",
+      "value": "hello"
+    },
+    "ctx": {
+      "vars": {
+        "note": "hello"
+      }
+    }
+  },
+  {
+    "name": "names: a variable without a value is empty",
+    "formula": "note",
+    "env": "contact",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000701": "Ms Rivera",
+      "ownerId": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  }
+]
