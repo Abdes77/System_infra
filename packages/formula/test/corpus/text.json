@@ -1165,5 +1165,197 @@
         }
       ]
     }
+  },
+  {
+    "name": "text: UPPER with two arguments",
+    "formula": "UPPER(\"a\", \"b\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 15,
+          "span": "UPPER(\"a\", \"b\")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: TRIM without arguments",
+    "formula": "TRIM()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 6,
+          "span": "TRIM()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: CONTAINS with one argument",
+    "formula": "CONTAINS(\"abc\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 15,
+          "span": "CONTAINS(\"abc\")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: ENDSWITH with three arguments",
+    "formula": "ENDSWITH(\"abc\", \"c\", \"x\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 25,
+          "span": "ENDSWITH(\"abc\", \"c\", \"x\")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: VALUE without arguments",
+    "formula": "VALUE()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 7,
+          "span": "VALUE()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: LABEL with two arguments",
+    "formula": "LABEL(stage, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 15,
+          "span": "LABEL(stage, 1)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: LOWER takes text only",
+    "formula": "LOWER(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 14,
+          "span": "quantity"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: RIGHT of a number",
+    "formula": "RIGHT(1, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 7,
+          "span": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: MID a start of text",
+    "formula": "MID(\"abc\", \"1\", 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 11,
+          "to": 14,
+          "span": "\"1\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: STARTSWITH of a date",
+    "formula": "STARTSWITH(close_date, \"2026\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 11,
+          "to": 21,
+          "span": "close_date"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: REPLACE a find of a number",
+    "formula": "REPLACE(\"abc\", 1, \"x\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 15,
+          "to": 16,
+          "span": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "text: PAD a width of text",
+    "formula": "PAD(\"a\", \"5\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 9,
+          "to": 12,
+          "span": "\"5\""
+        }
+      ]
+    }
   }
 ]

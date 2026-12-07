@@ -298,5 +298,21 @@
         }
       ]
     }
+  },
+  {
+    "name": "volatile: CURRENT_USER with an argument",
+    "formula": "CURRENT_USER(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 15,
+          "span": "CURRENT_USER(1)"
+        }
+      ]
+    }
   }
 ]

@@ -1118,5 +1118,37 @@
         }
       ]
     }
+  },
+  {
+    "name": "logic: OR call without arguments",
+    "formula": "OR()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 4,
+          "span": "OR()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: ISBLANK with two arguments",
+    "formula": "ISBLANK(title, quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 24,
+          "span": "ISBLANK(title, quantity)"
+        }
+      ]
+    }
   }
 ]

@@ -1008,5 +1008,21 @@
         "cross": false
       }
     }
+  },
+  {
+    "name": "rollups: AVG without arguments",
+    "formula": "AVG()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 5,
+          "span": "AVG()"
+        }
+      ]
+    }
   }
 ]

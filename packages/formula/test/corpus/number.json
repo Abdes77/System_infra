@@ -912,5 +912,197 @@
         }
       ]
     }
+  },
+  {
+    "name": "number: ROUNDUP with three arguments",
+    "formula": "ROUNDUP(1, 2, 3)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 16,
+          "span": "ROUNDUP(1, 2, 3)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: ABS without arguments",
+    "formula": "ABS()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 5,
+          "span": "ABS()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: MIN without arguments",
+    "formula": "MIN()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 5,
+          "span": "MIN()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: FLOOR with three arguments",
+    "formula": "FLOOR(1, 2, 3)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 14,
+          "span": "FLOOR(1, 2, 3)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: CEILING without arguments",
+    "formula": "CEILING()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 9,
+          "span": "CEILING()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: ROUNDUP of text",
+    "formula": "ROUNDUP(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 8,
+          "to": 13,
+          "span": "title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: ROUNDDOWN of a date",
+    "formula": "ROUNDDOWN(close_date)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 10,
+          "to": 20,
+          "span": "close_date"
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: SIGN of text",
+    "formula": "SIGN(\"1\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 5,
+          "to": 8,
+          "span": "\"1\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: FLOOR of text",
+    "formula": "FLOOR(\"7\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 9,
+          "span": "\"7\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: CEILING a step of text",
+    "formula": "CEILING(7, \"1\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 11,
+          "to": 14,
+          "span": "\"1\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: MOD of text",
+    "formula": "MOD(\"7\", 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 7,
+          "span": "\"7\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "number: POWER an exponent of text",
+    "formula": "POWER(2, \"3\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 9,
+          "to": 12,
+          "span": "\"3\""
+        }
+      ]
+    }
   }
 ]

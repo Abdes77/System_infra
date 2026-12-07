@@ -519,6 +519,25 @@ describe('formula corpus: examples', () => {
     expect(FORMULA_ISSUE_CODES.filter((c) => !codes.has(c))).toEqual([]);
     expect(FORMULA_ERROR_CODES.filter((c) => !codes.has(c))).toEqual([]);
   });
+
+  it('every function has a wrong_arguments example, and a type_mismatch one where it has a type rule', () => {
+    // ISBLANK and CONCAT take any type; NOW, TODAY and CURRENT_USER take no argument.
+    const anyType = new Set(['ISBLANK', 'CONCAT', 'NOW', 'TODAY', 'CURRENT_USER']);
+    const arity = new Set<string>();
+    const typed = new Set<string>();
+    for (const e of loadCorpus()) {
+      if (!('issues' in e.expected)) continue;
+      for (const issue of e.expected.issues) {
+        if (issue.code === 'wrong_arguments') {
+          const fn = /^([A-Z][A-Z0-9_]*)\(/.exec(issue.span)?.[1];
+          if (fn !== undefined) arity.add(fn);
+        }
+        if (issue.code === 'type_mismatch') for (const fn of callsOf(e.formula)) typed.add(fn);
+      }
+    }
+    expect(FUNCTION_NAMES.filter((name) => !arity.has(name))).toEqual([]);
+    expect(FUNCTION_NAMES.filter((name) => !anyType.has(name) && !typed.has(name))).toEqual([]);
+  });
 });
 
 describe('formula corpus: helpers', () => {

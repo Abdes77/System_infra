@@ -1354,5 +1354,309 @@
         }
       ]
     }
+  },
+  {
+    "name": "dates: YEAR with three arguments",
+    "formula": "YEAR(close_date, \"UTC\", 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 26,
+          "span": "YEAR(close_date, \"UTC\", 1)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: MONTH without arguments",
+    "formula": "MONTH()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 7,
+          "span": "MONTH()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DAY with three arguments",
+    "formula": "DAY(starts_at, \"UTC\", \"UTC\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 28,
+          "span": "DAY(starts_at, \"UTC\", \"UTC\")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: WEEKDAY without arguments",
+    "formula": "WEEKDAY()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 9,
+          "span": "WEEKDAY()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: HOUR without arguments",
+    "formula": "HOUR()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 6,
+          "span": "HOUR()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: MINUTE with three arguments",
+    "formula": "MINUTE(starts_at, \"UTC\", 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 27,
+          "span": "MINUTE(starts_at, \"UTC\", 1)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DAYS with two arguments",
+    "formula": "DAYS(1, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 10,
+          "span": "DAYS(1, 2)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: HOURS without arguments",
+    "formula": "HOURS()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 7,
+          "span": "HOURS()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: STARTOFMONTH without arguments",
+    "formula": "STARTOFMONTH()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 14,
+          "span": "STARTOFMONTH()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: ENDOFMONTH with three arguments",
+    "formula": "ENDOFMONTH(close_date, \"UTC\", 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 32,
+          "span": "ENDOFMONTH(close_date, \"UTC\", 1)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DATE a month of text",
+    "formula": "DATE(2026, \"3\", 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 11,
+          "to": 14,
+          "span": "\"3\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DATETIME of a number",
+    "formula": "DATETIME(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 9,
+          "to": 10,
+          "span": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DAY of text",
+    "formula": "DAY(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 9,
+          "span": "title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: WEEKDAY of a number",
+    "formula": "WEEKDAY(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 8,
+          "to": 16,
+          "span": "quantity"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: MINUTE of a date",
+    "formula": "MINUTE(close_date)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 7,
+          "to": 17,
+          "span": "close_date"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: HOURS of text",
+    "formula": "HOURS(\"2\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 9,
+          "span": "\"2\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: MINUTES of text",
+    "formula": "MINUTES(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 8,
+          "to": 13,
+          "span": "title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: ADDMONTHS a count of text",
+    "formula": "ADDMONTHS(close_date, \"1\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 22,
+          "to": 25,
+          "span": "\"1\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: STARTOFMONTH of text",
+    "formula": "STARTOFMONTH(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 13,
+          "to": 18,
+          "span": "title"
+        }
+      ]
+    }
   }
 ]
