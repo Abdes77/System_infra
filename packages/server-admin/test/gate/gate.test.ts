@@ -118,6 +118,7 @@ describe('the gate', () => {
   it('answers 501 for every procedure without a handler, owner included', async () => {
     const app = adminTestApp({ session: session('owner') });
     expect([...withHandler].sort()).toEqual([
+      'audit.list',
       'overrides.get',
       'overrides.setFeature',
       'overrides.setGrace',
@@ -149,6 +150,7 @@ describe('the gate', () => {
       'upgrades.candidates',
       'upgrades.plan',
       'upgrades.rollback',
+      'usage.daily',
     ]);
     for (const p of procedures.filter((x) => !withHandler.has(x.path))) {
       const res = await app.call(p.path, p.input);

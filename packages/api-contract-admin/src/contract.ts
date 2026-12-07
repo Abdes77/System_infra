@@ -346,6 +346,59 @@ const support = {
     .output(z.object({ url: z.string() })),
 };
 
+/** One row of a tenant's audit log, as staff see it: record values are removed from `detail`. */
+export const auditEntrySchema = z.object({
+  id: z.string(),
+  at: z.string(),
+  actorUserId: z.string().nullable(),
+  /** Set when staff made the change (also in a support session, next to the user). */
+  actorStaffId: z.string().nullable(),
+  action: z.string(),
+  objectKind: z.string(),
+  objectId: z.string(),
+  detail: z.unknown(),
+  requestId: z.string().nullable(),
+});
+export type AuditEntry = z.infer<typeof auditEntrySchema>;
+
+const audit = {
+  /** Newest first, keyset paging: pass `nextCursor` as `cursor` for the next page. */
+  list: adminProcedure('audit.read')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+        filter: z
+          .object({
+            action: z.string().optional(),
+            objectKind: z.string().optional(),
+            /** A user id or a staff id. */
+            actor: z.string().optional(),
+            from: z.string().optional(),
+            to: z.string().optional(),
+          })
+          .optional(),
+      }),
+    )
+    .output(z.object({ items: z.array(auditEntrySchema), nextCursor: z.string().nullable() })),
+};
+
+export const usageDaySchema = z.object({
+  day: z.string(),
+  apiCalls: z.number(),
+  seats: z.number(),
+  records: z.number(),
+});
+export type UsageDay = z.infer<typeof usageDaySchema>;
+
+const usage = {
+  /** One entry per day with usage between `from` and `to` (YYYY-MM-DD, both included), oldest first. */
+  daily: adminProcedure('usage.read')
+    .input(z.object({ tenantId: z.string(), from: z.string(), to: z.string() }))
+    .output(z.object({ days: z.array(usageDaySchema) })),
+};
+
 export const adminContract = {
   staff,
   tenants,
@@ -354,5 +407,7 @@ export const adminContract = {
   tenantConfig,
   overrides,
   support,
+  audit,
+  usage,
 };
 export type AdminContract = typeof adminContract;

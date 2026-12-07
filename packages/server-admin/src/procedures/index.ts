@@ -3,6 +3,7 @@
 import { adminContract } from '@erp/api-contract-admin';
 import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
+import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
 import { tenantsDelete } from './delete.ts';
 import { tenantsExport } from './export.ts';
@@ -34,6 +35,7 @@ import {
 } from './tenant-config.ts';
 import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
+import { usageDaily } from './usage.ts';
 
 type Tree = { [key: string]: Tree | unknown };
 
@@ -80,6 +82,8 @@ export const implemented: Tree = {
     setGrace: overridesSetGrace,
   },
   support: { start: supportStart },
+  audit: { list: auditList },
+  usage: { daily: usageDaily },
 };
 
 type Implementer = {

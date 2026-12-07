@@ -748,6 +748,8 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `overrides.setPlan`, `setFeature`, `setLimit` | `plans.write` |
 | `overrides.setGrace` | `billing.override` |
 | `support.start` | `support.signin` |
+| `audit.list` (one tenant's `audit_log`, keyset paging, record values removed) | `audit.read` |
+| `usage.daily` (`platform.usage_daily` of one tenant) | `usage.read` |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,

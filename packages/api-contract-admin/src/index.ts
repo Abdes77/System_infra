@@ -4,7 +4,9 @@ export { type ContractJson, contractToJson, procedurePaths } from '@erp/api-cont
 export { permissionProblems } from './check.ts';
 export {
   type AdminContract,
+  type AuditEntry,
   adminContract,
+  auditEntrySchema,
   type ChangeItem,
   changeItemSchema,
   type Overrides,
@@ -22,9 +24,11 @@ export {
   type UpgradeApplyResult,
   type UpgradeCandidate,
   type UpgradePlanResult,
+  type UsageDay,
   upgradeApplyResultSchema,
   upgradeCandidateSchema,
   upgradePlanResultSchema,
+  usageDaySchema,
 } from './contract.ts';
 export { STAFF_ONLY_MARKER } from './marker';
 export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';

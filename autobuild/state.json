@@ -840,8 +840,12 @@
       "review": "none"
     },
     "S094": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T05:16:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "S095": {
       "status": "todo",

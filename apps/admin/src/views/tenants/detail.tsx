@@ -1,19 +1,22 @@
 // `/tenants/<id>`: the tenant with tabs: overview, members, configuration (the builder on this
-// tenant's draft), plan and features, and billing (the non-payment clock).
+// tenant's draft), plan and features, billing (the non-payment clock), audit and usage (shown to
+// staff holding `audit.read` and `usage.read`).
 import { useTranslation } from '@erp/i18n';
 import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { meQuery, tenantQuery } from '../../api';
+import { AuditTab } from './audit';
 import { BillingTab } from './billing';
 import { ConfigurationTab } from './configuration';
 import { StatusBadge } from './list';
 import { MembersTab } from './members';
 import { OverviewTab } from './overview';
 import { PlanTab } from './plan';
+import { UsageTab } from './usage';
 
-const TABS = ['overview', 'members', 'configuration', 'plan', 'billing'] as const;
+const TABS = ['overview', 'members', 'configuration', 'plan', 'billing', 'audit', 'usage'] as const;
 type Tab = (typeof TABS)[number];
 
 export function TenantPage({ tenantId }: { tenantId: string }) {
@@ -48,7 +51,11 @@ export function TenantPage({ tenantId }: { tenantId: string }) {
       </div>
       <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
         <TabsList>
-          {TABS.map((key) => (
+          {TABS.filter(
+            (key) =>
+              (key !== 'audit' || permissions.includes('audit.read')) &&
+              (key !== 'usage' || permissions.includes('usage.read')),
+          ).map((key) => (
             <TabsTrigger key={key} value={key}>
               {t(`tenant.tabs.${key}`)}
             </TabsTrigger>
@@ -75,6 +82,12 @@ export function TenantPage({ tenantId }: { tenantId: string }) {
         </TabsContent>
         <TabsContent value="billing">
           <BillingTab tenantId={data.id} canWrite={permissions.includes('billing.override')} />
+        </TabsContent>
+        <TabsContent value="audit">
+          <AuditTab tenantId={data.id} />
+        </TabsContent>
+        <TabsContent value="usage">
+          <UsageTab tenantId={data.id} />
         </TabsContent>
       </Tabs>
     </div>

@@ -766,7 +766,9 @@
         "members": "Members",
         "configuration": "Configuration",
         "plan": "Plan",
-        "billing": "Billing"
+        "billing": "Billing",
+        "audit": "Audit",
+        "usage": "Usage"
       }
     },
     "overview": {
@@ -991,6 +993,40 @@
       "saveDays": "Save the grace period",
       "failed": "The change could not be made. Try again.",
       "delay": "A change reaches the workspace within 30 seconds."
+    },
+    "audit": {
+      "title": "Audit trail",
+      "none": "No audit entries match.",
+      "loadFailed": "The audit trail could not be loaded.",
+      "time": "Time",
+      "actor": "Actor",
+      "staffActor": "Staff actor",
+      "action": "Action",
+      "object": "Object",
+      "noUser": "None",
+      "filterAction": "Action",
+      "filterObjectKind": "Object kind",
+      "filterActor": "User or staff id",
+      "filterFrom": "From",
+      "filterTo": "To",
+      "apply": "Apply filters",
+      "reset": "Reset",
+      "more": "Load more",
+      "detailTitle": "Audit entry",
+      "detailDescription": "Record values are never shown here.",
+      "close": "Close"
+    },
+    "usage": {
+      "title": "Usage per day",
+      "none": "No usage in this period.",
+      "loadFailed": "The usage could not be loaded.",
+      "from": "From",
+      "to": "To",
+      "apiCalls": "API calls",
+      "seats": "Seats",
+      "records": "Records",
+      "day": "Day",
+      "chart": "API calls per day"
     }
   },
   "emails": {

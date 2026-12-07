@@ -13,9 +13,19 @@ import {
 } from '../src/index.ts';
 
 describe('staff contract', () => {
-  it('has the groups staff, tenants, templates, upgrades, tenantConfig, overrides and support', () => {
+  it('has the groups staff, tenants, templates, upgrades, tenantConfig, overrides, support, audit and usage', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
-      ['overrides', 'staff', 'support', 'templates', 'tenantConfig', 'tenants', 'upgrades'].sort(),
+      [
+        'audit',
+        'overrides',
+        'staff',
+        'support',
+        'templates',
+        'tenantConfig',
+        'tenants',
+        'upgrades',
+        'usage',
+      ].sort(),
     );
     expect(procedurePaths(adminContract)).toContain('staff.me');
   });

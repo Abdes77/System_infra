@@ -7,6 +7,7 @@
 // `platform.staff_audit` row, and no read left one.
 import { gunzipSync } from 'node:zlib';
 import { adminContract, procedurePaths } from '@erp/api-contract-admin';
+import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { testApp } from '@erp/server/testing';
@@ -45,9 +46,36 @@ beforeAll(async () => {
       },
     });
   expect(created.status, JSON.stringify(created.data)).toBe(200);
+  // A sentinel written straight into the audit log, under keys of every kind.
+  await commitChange(getTenantDb(ws.tenantId), {
+    actor: { userId: null, staffId: null, requestId: 'sentinel-audit' },
+    action: 'sentinel.write',
+    object: { kind: 'sentinel', id: newId() },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async () => 'ok',
+    audit: () => ({
+      note: SENTINEL,
+      title: `Acme ${SENTINEL}`,
+      changes: { [COMPANY_FIELDS.name]: [null, `Acme ${SENTINEL}`] },
+      nested: { list: [SENTINEL], deep: { website: SENTINEL } },
+    }),
+    events: () => [{ topic: 'sentinel.write', payload: {} }],
+  });
 });
 
 describe('no record data in a staff answer', () => {
+  it('audit.list returns the changed field ids and never a value', async () => {
+    const res = await staff.call('audit.list', { tenantId: ws.tenantId }, owner.cookie);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const text = JSON.stringify(res.data).toLowerCase();
+    expect(text).not.toContain(SENTINEL);
+    const items = (res.data as { items: { action: string; detail: unknown }[] }).items;
+    expect(items.some((i) => i.action === 'sentinel.write')).toBe(true);
+    const created = items.find((i) => i.action === 'record.create');
+    expect(JSON.stringify(created?.detail)).toContain(COMPANY_FIELDS.name);
+  });
+
   it('the tenant holds the record', async () => {
     const listed = await testApp()
       .as(ws.session, ws.host)
@@ -98,6 +126,8 @@ describe('no record data in a staff answer', () => {
       'overrides.setFeature': { tenantId, key: 'builder', enabled: null },
       'overrides.setLimit': { tenantId, key: 'projects', value: null },
       'overrides.setGrace': { tenantId, graceDays: 14 },
+      'audit.list': { tenantId },
+      'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
       'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
     };
     // A procedure added to the contract must be listed here.

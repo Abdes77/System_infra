@@ -1,0 +1,49 @@
+// `usage.daily` (docs/ARCHITECTURE.md section 13): the metrics of one tenant in `platform.usage_daily`
+// (`api_calls`, `seats`, `records`), one entry per day that has any, oldest first.
+import { authDb } from '@erp/db';
+import { impl } from './base.ts';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const validDay = (v: string): boolean => DAY.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+const MAX_DAYS = 366;
+
+export const usageDaily = impl.usage.daily.handler(async ({ input, errors }) => {
+  const issues: { path: string; code: string }[] = [];
+  if (!UUID.test(input.tenantId)) issues.push({ path: 'tenantId', code: 'invalid_id' });
+  if (!validDay(input.from)) issues.push({ path: 'from', code: 'invalid_date' });
+  if (!validDay(input.to)) issues.push({ path: 'to', code: 'invalid_date' });
+  if (issues.length === 0 && input.from > input.to) {
+    issues.push({ path: 'to', code: 'before_from' });
+  }
+  if (
+    issues.length === 0 &&
+    (Date.parse(input.to) - Date.parse(input.from)) / 86_400_000 >= MAX_DAYS
+  ) {
+    issues.push({ path: 'to', code: 'range_too_long' });
+  }
+  if (issues.length > 0) throw errors.VALIDATION({ data: { issues } });
+
+  const db = authDb('admin');
+  const [tenant] = await db.query('select 1 from platform.tenants where id = $1::uuid', [
+    input.tenantId,
+  ]);
+  if (!tenant) throw errors.NOT_FOUND();
+  const rows = await db.query<{ day: string; metric: string; value: string | number }>(
+    `select day::text as day, metric, value from platform.usage_daily
+      where tenant_id = $1::uuid and day between $2::date and $3::date
+      order by day, metric`,
+    [input.tenantId, input.from, input.to],
+  );
+  const days = new Map<string, { day: string; apiCalls: number; seats: number; records: number }>();
+  for (const r of rows) {
+    const entry = days.get(r.day) ?? { day: r.day, apiCalls: 0, seats: 0, records: 0 };
+    const value = Number(r.value);
+    if (r.metric === 'api_calls') entry.apiCalls = value;
+    else if (r.metric === 'seats') entry.seats = value;
+    else if (r.metric === 'records') entry.records = value;
+    else continue;
+    days.set(r.day, entry);
+  }
+  return { days: [...days.values()] };
+});
