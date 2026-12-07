@@ -277,8 +277,13 @@ unsafe database role). Order of middleware:
    fills `config` (the resolved configuration, §8), `schema`, `policy` (the access policy, §7)
    and `store` (the record store bound to both) for a member of a tenant; a tenant with no
    published configuration gets an empty access (no record type, no right, no grant,
-   `configVersion` 0). The header `x-config-preview: 1` reads the open draft, honoured only for
-   a tenant with the feature `builder` whose user holds `customize`. `grants` is the user's own
+   `configVersion` 0). The header `x-config-preview` (`1` or `live`) asks for a preview, honoured
+   only for a tenant with the feature `builder` whose user holds one of the five `config.*`
+   grants in the published configuration (`previewOptions`, T04S03): a holder of
+   `config.publish` gets the whole draft, anyone else the published configuration with the
+   draft's pages and navigation items (`previewDoc`); `policy` and `store` are read-only
+   (`readOnlyPolicy`: every record write is `FORBIDDEN`) unless the header is `live` and the
+   user holds `config.publish`. `grants` is the user's own
    grants of the access loaded without preview (the published configuration; all `false`
    without one, all `true` in the staff context of `tenantConfig.*`): `holdsGrant` and `me.get`
    read it and nothing else (T04S02). Role assignments are cached
@@ -514,9 +519,14 @@ type LocalizedText = Record<string, string>      // language to text; 'en' alway
   template documents are read with `platformApi().template_version` and kept for the life of
   the process (a published template version never changes); role assignments come from the
   30-second role cache of `@erp/permissions/server`. Preview: a request is answered from the
-  draft (`preview: true`) only when it carries `x-config-preview: 1`, the tenant has the
-  feature `builder` and the user's roles give `customize` in the published configuration; the
-  caller checks these, otherwise the header is ignored.
+  draft (`preview: { stack: 'full' | 'pages', readOnly }`, T04S03) only when it carries
+  `x-config-preview: 1` or `live`, the tenant has the feature `builder` and the user's roles
+  give one of the five `config.*` grants in the published configuration; the caller checks
+  these (`previewOptions` in `packages/server/src/context.ts`), otherwise the header is
+  ignored. `full` is the whole draft, for a holder of `config.publish`; `pages` is the
+  published stack with `previewDoc(published, draft)` as its document, so roles, record types
+  and fields stay the published ones. With `readOnly`, `loadAccess` returns
+  `readOnlyPolicy(policy)`; only `live` with `config.publish` is not read-only.
 - **Builder.** `packages/builder` is browser code that the client app loads lazily for
   `/builder`; the route and the user menu entry "Customize" (`shell:builder`) exist only when
   `me.get` lists the feature `builder` and one of the five `config.*` grants
@@ -540,7 +550,9 @@ type LocalizedText = Record<string, string>      // language to text; 'en' alway
   holds its page back from the draft and blocks publishing until it is valid or removed. A
   refused write reloads the draft. Block settings forms are generated from each block's
   settings schema. The preview draws the open page through `previewApi`, a client whose
-  requests carry `x-config-preview: 1`. Publish and rollback go through the source; the
+  requests carry `x-config-preview: 1`; it is read-only, and with `previewApiFor` a holder of
+  `config.publish` can switch on "Live actions" (`x-config-preview: live`), off again each
+  time the preview opens (T04S03). Publish and rollback go through the source; the
   version history lists versions newest first, and a rollback writes a new version.
 - **Templates.** Staff edit a `draft` row of `platform.template_versions` and publish it; a
   published row never changes. A tenant changes only when its pins change. The template
