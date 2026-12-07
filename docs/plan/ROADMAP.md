@@ -276,7 +276,7 @@ An online copy into a typed table created for that record type, then a switch of
 | F15 | Email from the tenant's own domain | S2 | 2–3k | 1.5–2k |
 | F16 | Billing, part 2: plans, trials, non-payment stages | S2 | 2.5–3.5k | 2–2.5k |
 | F17 | Device cache for an instant start (step 1 towards offline use) | S3 | 1.5–2.5k | 1–1.5k |
-| F18 | Staff scripts and the staff-only workspace | F5, F6, F8 | 3–5k | 2–3k |
+| F18 | Staff scripts and the staff-only workspace | F5, F6, F8, F11, F12 | 3–5k | 2–3k |
 | | **Total** | | **54.5–81k (≈68k)** | **40–56k (≈48k)** |
 
 **F1. Record engine, part 2**
