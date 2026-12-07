@@ -1,10 +1,10 @@
 # Decisions
 
-Decisions made without the owner, one line each, newest last. The owner's own decisions are in `docs/SPEC.md` sections 4 to 7.
+Decisions made while building, one line each, newest last. The owner's own decisions are the `OWNER:` lines in the last section of this file (launch checklist) and `docs/REQUIREMENTS.md` (what the product must do); `docs/SPEC.md` sections 4 to 7 hold the owner's decisions for the MVP build.
 
 - Delivery: one pull request at the end of the run, not merged by the run (SPEC 7.9).
 - Model policy: `fable` is used only where SPEC section 6 permits it; `autobuild/ab.mjs validate` enforces this through `plan.fable_policy` (SPEC 9).
-- The planner and the plan critics read only `docs/SPEC.md` from the owner's documents; the two `ERP-*.md` files in the repository root are not read by anyone in the run.
+- The planner and the plan critics read only `docs/SPEC.md` from the owner's documents; the two briefs then in the repository root (since replaced by `docs/REQUIREMENTS.md`) were not read by anyone in the run.
 - PostgreSQL is started with `pg_ctlcluster 16 main start` in every session that needs it, because the container starts with it stopped (SPEC 9).
 
 ## Architecture and plan (planning agent, 5 December 2026)
@@ -507,3 +507,15 @@ S066: no availability procedure exists in the signup contract and the server is 
 - S099: the online step `0002_search_index` is a thin file in `packages/db/online` that calls `tools/search/backfill.ts`, because the step needs the configuration and the record store and `packages/db` may import neither (ARCHITECTURE section 2); `tools/**` is exempt from that table. The backfill reads through the record store with a policy that reads everything, built in the file: `systemPolicy()` may not be imported there (permissions.md §6.2). It writes one `commitChange` per page of 200 records (`search.reindex`, event `search.indexed`) and inserts only missing rows, so a record written during the run keeps its newer entry and a repeat changes nothing. `OnlineStepContext` gets the additive member `platform` (the migrator's `PlatformApi`) to fetch the template layers of a tenant's configuration.
 - S099: the search box shows the detail page of a result by looking for a page with a `detail` block of the type whose `recordId` is `page.<param>`; a result without such a page is shown as plain text. `records.search` is off in every test plan and on for `acme` in the seed.
 - S099 (review): `pnpm db:online` failed on the first tenant with records (`commitChange: the database handle is not from getTenantDb`): `tsImport` loads the step file with its own copy of `packages/db`, whose write path does not know the runner's handle. `OnlineStepContext` gets the additive member `env` (the target's database settings) and the backfill opens each tenant's handle in its own copy with `tenantDbFor(tenantId, 'migrator', ctx.env)`; a test runs the step as `loadSteps` loads it.
+
+## Owner decisions on the launch checklist (7 December 2026)
+
+Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed there.
+
+- OWNER: R30 / F-01: close it before launch. The client database role loses its table grants on schema `auth`; the sign-in adapter reaches those tables only through narrow `platform_api` functions (fix of F-01 in `docs/security/findings.json`). R30 then counts as met without exception.
+- OWNER: F-02: yes. `erp_client` loses execute on `platform_api.branding_set`.
+- OWNER: F-06 and F-13: accepted as they are (one-time support link, 60 seconds, one tenant's address).
+- OWNER: K3: add the shared index table for filtered fields now, before launch, so a filtered, sorted list over 2,000,000 records answers within 300 ms at p95.
+- OWNER: `staff` entitlement: add the feature key `staff` now (off by default) and switch it on for tenant number one only.
+- OWNER: the paid plan includes all seven extras: `editor.visual`, `admin.core`, `records.csv`, `ai.chat`, `domains.custom`, `records.pdf`, `records.search`. `ai.chat` and `domains.custom` stay off in practice until their keys are set (`docs/HUMAN_TODO.md` item 5.5).
+- OWNER: no human developer or security reviewer. Every item this checklist gave to "a developer" is done by Claude Code, and the security review is an independent Claude review (`docs/REQUIREMENTS.md` section 12).

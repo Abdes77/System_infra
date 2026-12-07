@@ -1,6 +1,6 @@
 # Project rules
 
-Short rules for every builder. The spec is docs/SPEC.md; the design is docs/ARCHITECTURE.md.
+Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it wins over every other document); open owner questions are docs/OPEN_QUESTIONS.md. The MVP spec is docs/SPEC.md; the built design is docs/ARCHITECTURE.md; what comes next is docs/plan/ROADMAP.md. Map of all documents: docs/README.md.
 
 ## Commands
 

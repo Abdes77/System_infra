@@ -59,8 +59,8 @@ The K3 target was missed in every reading of `docs/KPI_LOG.md`. The history of t
 the acceptance run. The grouped total went from 5,413 ms to 851 ms and meets its target.
 What is left is a parallel sequential scan of about 1.4 GB (about 490 ms) that only an index can
 remove: the shared index table for filtered fields that SPEC section 3 names, or fields marked
-`indexed` (the flag exists but has no effect yet). This is an owner decision in
-`docs/HUMAN_TODO.md` (item 1.4). The miss does not affect correctness: the same list is correct,
+`indexed` (the flag exists but has no effect yet). The owner decided on 7 December 2026 to add
+the index before launch (`docs/HUMAN_TODO.md` item 1.3). The miss does not affect correctness: the same list is correct,
 only slower than the target at 2,000,000 records of one type.
 
 ## Suites
@@ -266,19 +266,19 @@ From `docs/security/findings.json`. None is open.
 
 | Finding | Severity | Title | State |
 | --- | --- | --- | --- |
-| F-01 | high | The client database role reads and writes schema `auth` directly | accepted: needs an owner-approved contract change (the R30 exception, checklist item 1.1) |
-| F-02 | low | `erp_client` may call `platform_api.branding_set` for any tenant | accepted: needs an owner-approved contract change (checklist item 1.2) |
+| F-01 | high | The client database role reads and writes schema `auth` directly | open: the owner decided to fix it before launch (checklist item 1.1) |
+| F-02 | low | `erp_client` may call `platform_api.branding_set` for any tenant | open: the owner decided to fix it before launch (checklist item 1.2) |
 | F-03 | high | No shared rate limit on sending and trying sign-in codes | closed by S089 (`packages/server/test/security/F-03-rate-limit.test.ts`) |
 | F-04 | medium | Acceptance of an invitation by a signed-in user who is not its recipient is unproven | closed by S089 (`F-04-foreign-invitation.test.ts`) |
 | F-05 | medium | A support session can open the Stripe billing portal of the tenant | closed by S089 (`F-05-support-billing-portal.test.ts`) |
-| F-06 | low | Sign-in by GET hand-off link allows login CSRF into the attacker's own workspace | accepted: the link works once for 60 seconds and lands only in the attacker's own workspace; GET is fixed by the contract (checklist item 1.3) |
+| F-06 | low | Sign-in by GET hand-off link allows login CSRF into the attacker's own workspace | accepted: the link works once for 60 seconds and lands only in the attacker's own workspace; GET is fixed by the contract; accepted by the owner (checklist item 1.7) |
 | F-07 | medium | No content security policy, frame or transport headers | closed by S090 (`F-07-headers.test.ts`) |
 | F-08 | medium | No origin check on state-changing API calls | closed by S090 (`F-08-origin.test.ts`) |
 | F-09 | medium | No request body size limit on the APIs | closed by S090 (`F-09-body-limit.test.ts`) |
 | F-10 | medium | No statement timeout on tenant transactions | closed by S090 (`packages/db/test/security/F-10-statement-timeout.test.ts`) |
 | F-11 | medium | Invitations can be sent without a daily limit | closed by S090 (`F-11-invitation-limit.test.ts`) |
 | F-12 | medium | Error reports and logs carry addresses, tokens and keys unfiltered | closed by S090 (`F-12-scrub.test.ts`) |
-| F-13 | low | Hand-off and support tokens travel in the URL query | accepted: single use, 60 seconds, stored hashed, `no-referrer`; GET is fixed by the contract (checklist item 1.3) |
+| F-13 | low | Hand-off and support tokens travel in the URL query | accepted: single use, 60 seconds, stored hashed, `no-referrer`; GET is fixed by the contract; accepted by the owner (checklist item 1.7) |
 | F-14 | low | `/api/files/:id` serves every stored file without a session | closed by S090 (`F-14-logo-only.test.ts`) |
 | F-15 | low | The preview tenant parameter depends on `APP_ENV` alone | closed by S090 (`F-15-preview-vercel-env.test.ts`) |
 | F-16 | low | The url field's refusal of `javascript:` links is untested | closed by S090 (`packages/blocks/test/security/F-16-url-field.test.tsx`) |
@@ -310,4 +310,4 @@ Each is on the launch checklist in `docs/HUMAN_TODO.md` with its command.
   `RESEND_API_KEY` and `EMAIL_FROM`; `.env.example` marks both "client" only. Checklist item 5.2.
 - The accessibility scans of four client screens fail after the extras (R27, see "In short"), and
   `pnpm kpi:k3` stops on a statement timeout instead of recording a reading. Neither was examined
-  by S100; both need a developer. Checklist item 1.6.
+  by S100; both are fixed by Claude Code before launch. Checklist items 1.3 and 1.4.

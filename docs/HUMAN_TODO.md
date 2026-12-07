@@ -1,8 +1,9 @@
 # Launch checklist
 
 One ordered list for the owner. Work through it from top to bottom: each item says what to do,
-where, and how to see that it worked. Items marked "developer" need someone who can run commands
-in a copy of this repository; everything else is done in a web browser. Nothing has been
+where, and how to see that it worked. Items marked "Claude Code" are run by Claude Code in a copy of
+this repository (the owner decided that no human developer is involved); everything else is done in a
+web browser. Nothing has been
 deployed or bought by the build. `docs/BUILD_REPORT.md` says what was built and measured;
 `docs/RUNBOOK.md` covers day-to-day operations after launch.
 
@@ -12,82 +13,44 @@ for your staff app at `admin.<domain>`.
 
 Each entry an earlier build step added is kept here, marked "(from S0xx)".
 
-## 1. Decisions for the owner to confirm (first: the R30 decision)
+## 1. Work from the owner's decisions (first: the R30 fix)
 
-Read each one and write down yes or no. Items 1.1 and 1.2 change frozen contract files, so a
-developer may only make those changes after your written yes.
+The owner answered the decisions of this section on 7 December 2026; the answers are the
+`OWNER:` lines at the end of `docs/DECISIONS.md`. What follows is the work they cause, done by
+Claude Code before launch, in this order. Items 1.1, 1.2 and 1.5 change frozen contract files;
+the owner's written yes for them is those `OWNER:` lines.
 
-1.1 **R30 decision: accept the sign-in library's direct table access, or have it closed.**
-   SPEC R30 asks that the client app's database role reaches platform data only through a short
-   list of narrow functions. That is true for every platform table except the sign-in library's
-   own tables in schema `auth` (users, sessions, codes, organizations, members, invitations,
-   subscriptions): the library reads and writes them directly as the client role. The build
-   reports R30 as "met with exception". The controls in place:
-   - the allowed verbs per table are pinned by a frozen test
-     (`packages/db/test/contract/client-role.test.ts`), which fails on any other privilege;
-   - only `packages/server/src/auth/**`, `packages/server/src/billing/**` and
-     `packages/server-admin/src/auth/**` may name those tables, enforced by the registered check
-     `pnpm check:auth-imports` inside `pnpm verify`;
-   - the isolation suite (K1) attacks another tenant's member, invitation and subscription ids.
-
-   The risk if accepted: a bug or injected SQL in the client app could read every email address
-   or forge a session for any tenant (security finding F-01, high). The alternative (developer):
-   the fix in F-01 of `docs/security/findings.json` (narrow `platform_api` functions for exactly
-   what the sign-in adapter does, and no table grant on `auth` for `erp_client`).
-   - Where: your decision, written into `docs/DECISIONS.md` as one line starting `OWNER:`.
-   - Confirm: if you choose the fix, after it is built
-     `pnpm test packages/db/test/contract/client-role.test.ts` passes, `pnpm kpi:k1` passes and
-     sign-in still works (`pnpm test:e2e e2e/signin.spec.ts`).
-
-1.2 **F-02: take the branding function away from the client role** (from S088). `erp_client` may
-   call `platform_api.branding_set` for any tenant, although no client code uses it. Recommended:
-   yes. Developer: a new migration
-   `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`, remove
-   the entry from `packages/db/test/contract/client-role.allow.json` and name it in
+1.1 **R30: close the sign-in library's direct table access (F-01, high).** Replace the client
+   role's table grants on schema `auth` with narrow `platform_api` functions for exactly what the
+   sign-in adapter does (fix of F-01 in `docs/security/findings.json`), update
+   `packages/db/test/contract/client-role.allow.json` and `docs/contracts/tenancy.md` §1.3, and
+   change the R30 row of `docs/BUILD_REPORT.md` from "met with exception" to "met" together with
+   the check in `tools/checks/report.mjs` that expects the old wording.
+   - Confirm: `pnpm test packages/db/test/contract/client-role.test.ts`, `pnpm kpi:k1` and
+     `pnpm test:e2e e2e/signin.spec.ts` pass.
+1.2 **F-02: take the branding function away from the client role.** A new migration
+   `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`; remove
+   the entry from `packages/db/test/contract/client-role.allow.json`; name it in
    `docs/contracts/tenancy.md` §1.4.
-   - Confirm: `pnpm test packages/db/test/contract/client-role.test.ts` and `pnpm seed` (local)
-     still set the acme logo.
-
-   The S088 note in full: F-01 (high): `packages/db/test/contract/client-role.allow.json` and
-   `docs/contracts/tenancy.md` §1.3 must drop the client role's table grants on schema `auth` in
-   favour of narrow functions, because SPEC R30 puts users and sessions behind such functions.
-   F-02 (low): the same file and tenancy.md §1.4 must stop granting `platform_api.branding_set`
-   to `erp_client`, because no client code calls it and it trusts any tenant id. Fix and test of
-   both: `docs/security/findings.json`.
-
-1.3 **Accept two low findings about the support hand-off link (F-06, F-13).** The one-time link
-   that opens a workspace is redeemed by a normal link click (GET) and carries its token in the
-   address. It works once, for 60 seconds, on one tenant's address only. Recommended: accept.
-   - Confirm: nothing to run; record the yes in `docs/DECISIONS.md`.
-
-1.4 **K3 speed target missed: accept or fund an index.** A filtered, sorted list of one record
-   type with 2,000,000 records answers in 570 ms at p95; the target is 300 ms. Totals meet their
-   target. Smaller tenants are not affected. Choose: accept for launch (recommended unless a
-   customer brings millions of records), or have a developer add the shared index table for
-   filtered fields that SPEC section 3 names.
-   - Confirm (after an index is built): `pnpm kpi:k3` prints a list p95 at or below 300 ms.
-
-1.5 **The `staff` entitlement of tenant number one.** SPEC section 5 says your own company is an
-   ordinary tenant with a `staff` entitlement. No such feature exists in this build (the
-   features are `core`, `builder` and `admin.core`), and nothing in the product needs it yet.
-   Choose: run tenant number one without it (recommended for launch), or have a developer add a
-   feature key `staff` (it starts switched off) and switch it on for tenant number one only in
-   item 8.
-   - Confirm: `pnpm check:feature-keys` passes after the developer's change.
-
-1.6 **Which extras the plan includes, and two readings that got worse** (from S100). The plan
-   includes seven extras (R57 to R63), all built and off for every tenant until you switch their
-   feature key on (Tenants, the tenant, Overrides): `editor.visual` (drag-and-drop page editor),
-   `admin.core` (the staff API; the audit and usage screens of the admin app), `records.csv`, `ai.chat`, `domains.custom`,
-   `records.pdf` and `records.search`. Choose which to sell: each is a feature in a plan or an
-   override per tenant. `ai.chat` costs money per question (item 5.5) and `domains.custom` needs
-   the hosting token (item 5.5); leave both off until those are set. Also, the final acceptance
-   run after the extras found two things for a developer to look at before launch: four
-   accessibility scans of the client app fail (`pnpm test:a11y`, R27; it passed before the
-   extras), and `pnpm kpi:k3` stops on a statement timeout and records no new reading (the K3
-   miss of item 1.4 stands).
-   - Confirm: `pnpm test:a11y` passes and `pnpm kpi:k3` prints a reading; the feature switches
-     you chose show as overrides on the tenant.
+   - Confirm: `pnpm test packages/db/test/contract/client-role.test.ts` passes and `pnpm seed`
+     (local) still sets the acme logo.
+1.3 **K3: add the shared index table for filtered fields** that SPEC section 3 names, so a
+   filtered, sorted list of one record type with 2,000,000 records answers within 300 ms at p95
+   (it was 570 ms). Also find why `pnpm kpi:k3` now stops on a statement timeout.
+   - Confirm: `pnpm kpi:k3` prints a list p95 at or below 300 ms.
+1.4 **Accessibility scans fail after the extras (R27).** Four scans of the client app fail
+   `pnpm test:a11y`; WCAG 2.2 AA is a requirement (`docs/REQUIREMENTS.md` section 8).
+   - Confirm: `pnpm test:a11y` passes.
+1.5 **The `staff` entitlement of tenant number one.** Add the feature key `staff` (off by
+   default); it is switched on for tenant number one only in item 8.2.
+   - Confirm: `pnpm check:feature-keys` passes.
+1.6 **The seven extras belong to the paid plan.** Add `editor.visual`, `admin.core`,
+   `records.csv`, `ai.chat`, `domains.custom`, `records.pdf` and `records.search` to the
+   features of plan `standard` in the platform seed (`pnpm seed:platform`, item 6.2). `ai.chat`
+   and `domains.custom` only work once their variables are set (item 5.5).
+   - Confirm: a new tenant created in item 8.1 shows CSV import, PDF and search without any
+     override.
+1.7 **Nothing to do for F-06 and F-13** (the one-time support link): accepted as they are.
 
 ## 2. Accounts
 
@@ -198,11 +161,11 @@ explains each one in one line. Make each secret fresh, for example with
 
 ## 6. First migration, seed and first deployment
 
-6.1 (from S085, developer) **First migration**, before the first deploy, from a computer with this
+6.1 (from S085, Claude Code) **First migration**, before the first deploy, from a computer with this
    repository and Node 22 + pnpm 10:
    `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:migrate`
    - Confirm: it ends with `migrate: ok`; running it again applies 0 files.
-6.2 (developer) **Seed the platform data**: features, the plan `standard`, the staff roles
+6.2 (Claude Code) **Seed the platform data**: features, the plan `standard`, the staff roles
    `owner` and `support`, and the CRM template. These two commands are safe on a hosted database
    (unlike `pnpm seed`, which makes demo tenants and test staff and must never run there):
    `PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_PLATFORM_DATABASE_URL=<erp_admin URL> pnpm seed:platform`
@@ -219,8 +182,8 @@ explains each one in one line. Make each secret fresh, for example with
 
 ## 7. Create the first staff owner and enrol the authenticator
 
-7.1 (developer, once) There is no screen or packaged command to create the very first staff user
-   on a hosted database. A developer runs this one-off with your email and name, as `erp_admin`,
+7.1 (Claude Code, once) There is no screen or packaged command to create the very first staff user
+   on a hosted database. Claude Code runs this one-off with your email and name, as `erp_admin`,
    with the same `ADMIN_AUTH_SECRET` as the admin project (it encrypts the authenticator data):
 
    ```sh
@@ -247,7 +210,7 @@ explains each one in one line. Make each secret fresh, for example with
    example your company's short name) and Owner email (your own work address), then "Create".
    - Confirm: the tenant's page opens with its name as the heading and the link
      `<subdomain>.<domain>`; the Members tab lists you.
-8.2 If you chose to add the `staff` entitlement in item 1.5: Tenants, your tenant, Overrides,
+8.2 Switch on the `staff` entitlement added in item 1.5: Tenants, your tenant, Overrides,
    switch the feature `staff` on.
    - Confirm: the override is listed for that tenant only.
 8.3 Open `https://<subdomain>.<domain>`, sign in with your owner email and the code, and check
@@ -267,7 +230,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    session for that price, reads it back and archives the product and price; it refuses any key
    that is not a test key. Skipped in the build because no key exists.
    - Confirm: the command passes.
-9.3 (from S039) **Error reports reach Sentry.** Set `SENTRY_DSN` in both projects. A developer can
+9.3 (from S039) **Error reports reach Sentry.** Set `SENTRY_DSN` in both projects. Claude Code can
    check it locally: start a server with `SENTRY_DSN=<dsn>` and make a route throw, as described
    in the S039 report.
    - Confirm: the event shows under Issues in the Sentry project, with no email address, token or
