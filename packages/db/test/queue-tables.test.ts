@@ -196,6 +196,26 @@ describe('schedules', () => {
     ).rejects.toThrow(TypeError);
   });
 
+  it('concurrent syncSchedules with the names in different orders all succeed', async () => {
+    // Processes of two builds may sync the same names at once, each in its own order: the rows
+    // are locked in one order, so no call fails with a deadlock.
+    const names = Array.from({ length: 100 }, (_, i) => scheduleName(`sync${i}`));
+    for (const [job, everySeconds] of [
+      ['test.sync', 60],
+      ['test.sync2', 120],
+    ] as const) {
+      const defs = names.map((name) => ({ name, job, everySeconds }));
+      await Promise.all(
+        Array.from({ length: 12 }, (_, i) =>
+          queue.syncSchedules(i % 2 === 0 ? defs : [...defs].reverse()),
+        ),
+      );
+      const rows = await read(names);
+      expect(rows).toHaveLength(100);
+      expect(rows.every((r) => r.job === job && r.every_seconds === everySeconds)).toBe(true);
+    }
+  });
+
   it('twenty concurrent claims return a due schedule once; the next claim comes after every_seconds', async () => {
     const name = scheduleName('claim');
     await queue.syncSchedules([{ name, job: 'test.claim', everySeconds: 60 }]);

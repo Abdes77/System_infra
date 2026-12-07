@@ -1043,6 +1043,9 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
           );
         }
       }
+      // In name order, so two processes syncing the same names lock the rows in one order and
+      // never deadlock (each may list them in its own order).
+      const sorted = [...defs].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
       await db.executeSql(
         `insert into jobs.schedules (name, job, every_seconds, next_run_at)
          select n, j, e, now() from unnest($1::text[], $2::text[], $3::int[]) as t(n, j, e)
@@ -1050,7 +1053,7 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
            set job = excluded.job, every_seconds = excluded.every_seconds, updated_at = now()
          where jobs.schedules.job is distinct from excluded.job
             or jobs.schedules.every_seconds is distinct from excluded.every_seconds`,
-        [defs.map((d) => d.name), defs.map((d) => d.job), defs.map((d) => d.everySeconds)],
+        [sorted.map((d) => d.name), sorted.map((d) => d.job), sorted.map((d) => d.everySeconds)],
       );
     },
 
@@ -1224,7 +1227,7 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
                   filter (where state in ('created', 'retry') and start_after <= now()))), 0)::int
                   as oldest
            from ${schema}.job
-          where name = any($1::text[])
+          where name = any($1::text[]) and state in ('created', 'retry', 'active')
           group by name`,
         [[...QUEUE_NAMES]],
       );
