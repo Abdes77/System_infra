@@ -882,7 +882,7 @@ cannot use `domains.custom` and has the offer's limits. The stage matrix
 (`packages/server/test/billing-stage/matrix.test.ts`) covers six states × `read`, `change`,
 `spend`, `lockExempt` × billing user, admin, member.
 
-**K2.** Client matrix rows for the four billing procedures; staff matrix rows for the ten staff
+**K2.** Client matrix rows for the four billing procedures; staff matrix rows for the twelve staff
 procedures of 4.3.
 
 **The reviewer examines:** `0641` to `0643` (each function's `security definer`, search path
