@@ -23,6 +23,7 @@ const rolePrefix: Record<DbRole, string> = {
   client: 'CLIENT',
   admin: 'ADMIN',
   migrator: 'MIGRATOR',
+  dispatch: 'DISPATCH',
 };
 const nonEmpty = (v: string | undefined): string | undefined => (v ? v : undefined);
 
@@ -33,6 +34,7 @@ const nonEmpty = (v: string | undefined): string | undefined => (v ? v : undefin
  * value counts as unset.
  */
 export function loadDbEnv(role: DbRole, env: Env = process.env): DbEnv {
+  if (role === 'dispatch') return loadDispatchEnv(env);
   const prefix = rolePrefix[role];
   const platformUrl =
     nonEmpty(env[`${prefix}_PLATFORM_DATABASE_URL`]) ?? nonEmpty(env.PLATFORM_DATABASE_URL);
@@ -56,10 +58,27 @@ export function loadDbEnv(role: DbRole, env: Env = process.env): DbEnv {
   return { platformUrl, tenantUrls };
 }
 
+/**
+ * The URLs of `erp_dispatch` (tenancy.md §1.8): only `DISPATCH_TENANT_DATABASE_URL` and
+ * `DISPATCH_TENANT_DATABASE_URL_<ID>`. On a host the plain names hold the URL of another role, so
+ * they are never read; the role reaches no platform database, so `platformUrl` is empty.
+ */
+function loadDispatchEnv(env: Env): DbEnv {
+  const main = nonEmpty(env.DISPATCH_TENANT_DATABASE_URL);
+  if (!main) throw new DbEnvError('DISPATCH_TENANT_DATABASE_URL is not set');
+  const tenantUrls: Record<string, string> = { main };
+  for (const [name, value] of Object.entries(env)) {
+    const m = /^DISPATCH_TENANT_DATABASE_URL_([A-Z0-9_]+)$/.exec(name);
+    if (m?.[1] && value) tenantUrls[m[1].toLowerCase()] = value;
+  }
+  return { platformUrl: '', tenantUrls };
+}
+
 const localPasswords: Record<DbRole, string> = {
   client: 'erp_client_local',
   admin: 'erp_admin_local',
   migrator: 'erp_migrator_local',
+  dispatch: 'erp_dispatch_local',
 };
 
 /**
@@ -78,11 +97,12 @@ export function localDbEnv(target: MigrateTarget): Env {
   };
   const db = names[target];
   const out: Env = {};
-  for (const role of ['client', 'admin', 'migrator'] as const) {
+  for (const role of ['client', 'admin', 'migrator', 'dispatch'] as const) {
     const prefix = rolePrefix[role];
     const url = (name: string): string =>
       `postgres://erp_${role}:${localPasswords[role]}@localhost:5432/${name}`;
-    out[`${prefix}_PLATFORM_DATABASE_URL`] = url(db.platform);
+    // erp_dispatch reaches the tenant databases only (tenancy.md §1.8).
+    if (role !== 'dispatch') out[`${prefix}_PLATFORM_DATABASE_URL`] = url(db.platform);
     out[`${prefix}_TENANT_DATABASE_URL`] = url(db.main);
     if (db.b) out[`${prefix}_TENANT_DATABASE_URL_B`] = url(db.b);
   }
@@ -105,7 +125,9 @@ export function commandEnv(target: string | undefined, env: Env = process.env): 
     return localDbEnv(target);
   }
   const hasUrls =
-    nonEmpty(env.MIGRATOR_PLATFORM_DATABASE_URL) ?? nonEmpty(env.PLATFORM_DATABASE_URL);
+    nonEmpty(env.MIGRATOR_PLATFORM_DATABASE_URL) ??
+    nonEmpty(env.PLATFORM_DATABASE_URL) ??
+    nonEmpty(env.DISPATCH_TENANT_DATABASE_URL);
   return hasUrls ? env : localDbEnv('dev');
 }
 

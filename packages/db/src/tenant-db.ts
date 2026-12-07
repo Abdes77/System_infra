@@ -4,7 +4,7 @@
 import postgres from 'postgres';
 import type { DbRole, Row, TenantDb, TenantReadTx, TenantWriteTx } from './contract.ts';
 import { TenantNotFoundError } from './contract.ts';
-import { currentDbRole } from './db-role.ts';
+import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { platformApi } from './platform-api.ts';
 
@@ -112,6 +112,7 @@ export function tenantDbFor(tenantId: string, role: DbRole, env?: Env): TenantDb
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
     throw new TypeError('getTenantDb: the tenant id must be a UUID');
   }
+  assertNotDispatch(role, 'getTenantDb');
   const context: TenantContext = { role, env };
   const db: TenantDb = {
     tenantId,

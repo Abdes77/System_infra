@@ -3,7 +3,7 @@
 
 export * from './contract.ts';
 
-export { setDbRole } from './db-role.ts';
+export { currentDbRole, setDbRole } from './db-role.ts';
 export { processOutbox } from './outbox.ts';
 export { type AuthDb, authDb, platformApi } from './platform-api.ts';
 export { resolveTenant } from './resolve-tenant.ts';

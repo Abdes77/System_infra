@@ -25,6 +25,7 @@ const ENTRY_FUNCTIONS = [
   'assertSafeDbRole',
   'authDb',
   'commitChange',
+  'currentDbRole',
   'getTenantDb',
   'platformApi',
   'processOutbox',

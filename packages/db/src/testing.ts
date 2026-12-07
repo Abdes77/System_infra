@@ -18,6 +18,10 @@ import { tenantPool } from './tenant-db.ts';
 
 /** The connection URL of one role to one target, from the environment of the run. */
 function urlOf(role: DbRole, target: DbTarget): string {
+  // erp_dispatch has no platform URL and nothing to reach there (tenancy.md §1.8).
+  if (role === 'dispatch' && target === 'platform') {
+    throw new TypeError('withConn: the role "dispatch" has no platform connection');
+  }
   const { platformUrl, tenantUrls } = loadDbEnv(role, commandEnv(undefined));
   if (target === 'platform') return platformUrl;
   const id = target === 'tenant' ? 'main' : target.slice('tenant:'.length).toLowerCase();

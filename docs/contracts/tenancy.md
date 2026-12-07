@@ -4,7 +4,7 @@ Pins R28 to R31, R33 and R34. Types: `packages/db/src/contract.ts`. The frozen t
 
 ## 1. Roles and grants
 
-Three login roles, created by `pnpm db:setup`. `erp_migrator` owns every schema, table and function and runs migrations; it is neither superuser nor `BYPASSRLS`, so the forced policy of §2 binds it too. The app roles are `erp_client` and `erp_admin`.
+Four login roles, created by `pnpm db:setup`. `erp_migrator` owns every schema, table and function and runs migrations; it is neither superuser nor `BYPASSRLS`, so the forced policy of §2 binds it too. The app roles are `erp_client` and `erp_admin`. `erp_dispatch` moves work into the job queue (§1.8).
 
 - **1.1** An app role is not superuser, has no `BYPASSRLS`, `CREATEROLE`, `CREATEDB` or `REPLICATION`, is a member of no role, owns no object and holds `CREATE` on no database.
 - **1.2** `erp_client` holds nothing outside `packages/db/test/contract/client-role.allow.json` plus `packages/db/test/client-role.extras.json` (same format, `"VERB, VERB on schema.object"` or `"USAGE on schema <name>"`; empty, extended only by a step whose brief says so). The comparison counts grants to `PUBLIC`, default privileges and column grants, in every database. So the first migration runs `alter default privileges for role erp_migrator revoke execute on functions from public`, and functions are granted by name. Functions of `platform_api` are never overloaded.
@@ -22,10 +22,11 @@ Three login roles, created by `pnpm db:setup`. `erp_migrator` owns every schema,
   | `subscription` | `SELECT, INSERT, UPDATE` | billing plugin |
 
   Sign-in codes are stored hashed: the email-code plugin runs with `storeOTP: 'hashed'`. Columns of `auth` are the library's field names in snake case (`user_id`, `expires_at`, `active_organization_id`) plus, on `session`, `tenant_id`, `support_staff_id` and `handoff_id`.
-- **1.4** `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `INSERT` only on `audit_log`; `SELECT, INSERT` only on `config_versions`. `platform_api`: `EXECUTE` on the functions of §3 except `signup_create_staff`. Schema `USAGE` on `auth`, `platform_api`, `tenant` (and the default on `public`).
+- **1.4** `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `INSERT` only on `audit_log`; `SELECT, INSERT` only on `config_versions`. `platform_api`: `EXECUTE` on the functions of §3 except `signup_create_staff`. Schema `USAGE` on `auth`, `jobs`, `platform_api`, `tenant` (and the default on `public`). `jobs`: `INSERT` only on `jobs.due`, never for a topic `job.staff.*`.
 - **1.5** Never, whatever the extras say: `TRUNCATE`, `REFERENCES`, `TRIGGER` or `CREATE` on anything; anything in `platform`, `staff`, `tenant_fn` or `meta`; `DELETE` on `auth.user`, `auth.organization`, `auth.subscription`; `UPDATE` or `DELETE` on `tenant.config_versions`; more than `INSERT` on `tenant.audit_log`; a column-level grant.
 - **1.6** `erp_client` is refused with SQLSTATE `42501` when it creates a table, schema, function or policy, disables or un-forces row-level security, drops the policy, truncates, runs `set role erp_migrator`, calls `tenant_fn.purge_tenant`, or reads a tenant table after `set row_security = off`.
 - **1.7** `erp_admin`: table privileges on `staff`, `platform` and `auth`; `EXECUTE` on every `platform_api` function and on `tenant_fn.purge_tenant`; `tenant` as `erp_client` plus `SELECT` on `audit_log`. No `UPDATE`, `DELETE` or `TRUNCATE` on `tenant.audit_log` and `platform.staff_audit`. It reaches tenant data one tenant at a time through §4, like the client.
+- **1.8** `erp_dispatch` moves work into the job queue. It holds `USAGE` on schemas `jobs` and `pgboss`, table privileges there, and nothing else: no privilege on `tenant`, `tenant_part`, `platform`, `staff`, `auth`, `tenant_fn`, `platform_api`. It is not superuser, has no `BYPASSRLS`, owns nothing.
 
 Residual risk of the direct `auth` access: a bug or injected SQL in the client app could read every email address and forge a session or membership for any tenant, because sign-in tables are not behind narrow functions.
 Limits on it: no destructive verbs, hashed codes, the allow-list (§7), and the session-tenant rule (§6); tenant data still needs `app.tenant_id` set by that same code.

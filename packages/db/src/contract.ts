@@ -5,8 +5,12 @@ export type Json = string | number | boolean | null | Json[] | { [key: string]: 
 export type JsonObject = { [key: string]: Json };
 export type Row = Record<string, unknown>;
 
-/** The three database roles: `erp_client`, `erp_admin`, `erp_migrator` (tenancy.md §1). */
-export type DbRole = 'client' | 'admin' | 'migrator';
+/**
+ * The four database roles: `erp_client`, `erp_admin`, `erp_migrator` and `erp_dispatch`
+ * (tenancy.md §1). `dispatch` reaches only schemas `jobs` and `pgboss` of a tenant database
+ * (§1.8): no tenant data, no platform database.
+ */
+export type DbRole = 'client' | 'admin' | 'migrator' | 'dispatch';
 
 /** Runs one SQL statement. A failed statement rejects with an Error whose `code` is the SQLSTATE. */
 export interface SqlRunner {

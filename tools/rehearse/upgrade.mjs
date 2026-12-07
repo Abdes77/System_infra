@@ -57,6 +57,8 @@ export function rehearsalDbEnv() {
     out[`${role.toUpperCase()}_PLATFORM_DATABASE_URL`] = url;
     out[`${role.toUpperCase()}_TENANT_DATABASE_URL`] = url;
   }
+  // The queue's role reaches the tenant database only (tenancy.md §1.8): no platform URL.
+  out.DISPATCH_TENANT_DATABASE_URL = `postgres://erp_dispatch:erp_dispatch_local@localhost:5432/${DATABASE}`;
   return out;
 }
 
