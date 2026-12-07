@@ -122,6 +122,15 @@ export function TenantShell() {
                 },
               ]
             : []),
+          ...(me.data.features.includes('domains.custom') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'domain',
+                  label: t('shell:domain.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/domain' }),
+                },
+              ]
+            : []),
           {
             key: 'sign-out',
             label: t('auth:signOut'),

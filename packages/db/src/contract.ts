@@ -139,6 +139,29 @@ export interface PlatformApi {
   sweep_tenants(after: string | null, limit: number): Promise<string[]>;
   job_cursor_get(name: string): Promise<string | null>;
   job_cursor_set(name: string, cursor: string): Promise<void>;
+  /**
+   * Adds a pending custom domain to the tenant and returns it. `INVALID_HOSTNAME`,
+   * `RESERVED_HOSTNAME` (the app domain or a name under it), `HOSTNAME_TAKEN` (any tenant has
+   * it), `TOO_MANY_DOMAINS`, `TENANT_NOT_FOUND`.
+   */
+  domain_request(tenantId: string, hostname: string): Promise<CustomDomain>;
+  /**
+   * Activates the tenant's pending custom domain (the caller has verified its DNS), or with
+   * `remove` deletes it; another tenant's hostname changes nothing. Returns the tenant's custom
+   * domains afterwards, so a null hostname lists them.
+   */
+  domain_activate(
+    tenantId: string,
+    hostname: string | null,
+    remove?: boolean,
+  ): Promise<CustomDomain[]>;
+}
+
+/** A custom domain of a tenant (`platform.tenant_domains`, kind `custom`). */
+export interface CustomDomain {
+  hostname: string;
+  status: 'pending' | 'active';
+  verifiedAt: Date | null;
 }
 
 export type PlatformErrorCode =
@@ -154,7 +177,10 @@ export type PlatformErrorCode =
   | 'INVALID_BRANDING'
   | 'INVALID_BATCH'
   | 'UNKNOWN_EVENT'
-  | 'INVALID_LIMIT';
+  | 'INVALID_LIMIT'
+  | 'RESERVED_HOSTNAME'
+  | 'HOSTNAME_TAKEN'
+  | 'TOO_MANY_DOMAINS';
 
 // ---------- write path (tenancy.md §5) ----------
 

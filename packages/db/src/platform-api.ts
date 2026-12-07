@@ -4,6 +4,7 @@
 import postgres from 'postgres';
 import type {
   Branding,
+  CustomDomain,
   DbRole,
   FunnelEvent,
   Handoff,
@@ -38,6 +39,9 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_BATCH',
   'UNKNOWN_EVENT',
   'INVALID_LIMIT',
+  'RESERVED_HOSTNAME',
+  'HOSTNAME_TAKEN',
+  'TOO_MANY_DOMAINS',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -75,6 +79,12 @@ const signupOf = (r: Row): Signup => ({
   status: r.status as Signup['status'],
   tenantId: r.tenant_id as string | null,
   createdAt: r.created_at as Date,
+});
+
+const domainOf = (r: Row): CustomDomain => ({
+  hostname: r.hostname as string,
+  status: r.status as CustomDomain['status'],
+  verifiedAt: r.verified_at as Date | null,
 });
 
 const templateOf = (r: Row): TemplateVersion => ({
@@ -248,6 +258,20 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async job_cursor_set(name, cursor) {
       await rows('select platform_api.job_cursor_set($1::text, $2::text)', [name, cursor]);
+    },
+    async domain_request(tenantId, hostname) {
+      const r = await first('select * from platform_api.domain_request($1::uuid, $2::text)', [
+        tenantId,
+        hostname,
+      ]);
+      return domainOf(r as Row);
+    },
+    async domain_activate(tenantId, hostname, remove = false) {
+      const result = await rows(
+        'select * from platform_api.domain_activate($1::uuid, $2::text, $3::boolean)',
+        [tenantId, hostname, remove],
+      );
+      return result.map(domainOf);
     },
   };
 }

@@ -36,6 +36,11 @@ export const FEATURES = [
     description:
       'Chat block that answers read-only questions about the records a user may read (R60); off unless granted',
   },
+  {
+    key: 'domains.custom',
+    description:
+      'The workspace answers on its own domain after the DNS record is verified (R61); off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

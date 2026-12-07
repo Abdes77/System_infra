@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/domain` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView } from '@erp/runtime';
 import {
   createRootRoute,
@@ -19,6 +19,7 @@ import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
+import { DomainPage } from './views/settings/domain';
 import { MembersPage } from './views/settings/members';
 import { TenantShell, Welcome } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
@@ -92,6 +93,12 @@ const membersRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <MembersPage />),
 });
 
+const domainRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/domain',
+  component: () => (isAppHost() ? <NotFound /> : <DomainPage />),
+});
+
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
@@ -143,7 +150,14 @@ export const router = createRouter({
     acceptInvitationRoute,
     signupRoute,
     signupDoneRoute,
-    authRoute.addChildren([indexRoute, pageRoute, builderRoute, membersRoute, billingRoute]),
+    authRoute.addChildren([
+      indexRoute,
+      pageRoute,
+      builderRoute,
+      membersRoute,
+      domainRoute,
+      billingRoute,
+    ]),
   ]),
   defaultNotFoundComponent: NotFound,
   defaultErrorComponent: ErrorView,

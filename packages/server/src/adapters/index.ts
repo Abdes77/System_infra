@@ -7,6 +7,17 @@ export {
   type StoreFileInput,
   storeFile,
 } from './files.ts';
+export {
+  addDomain,
+  checkDomain,
+  type DnsRecord,
+  type DomainCheck,
+  type MockDomain,
+  type MockDomains,
+  mockHostedDomains,
+  removeDomain,
+  setMockDomains,
+} from './hosting.ts';
 export { enqueueJob } from './jobs.ts';
 export {
   type AskModelInput,

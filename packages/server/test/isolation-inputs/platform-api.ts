@@ -133,4 +133,18 @@ export const functions: PlatformInputs = {
     // Event ids are Stripe's and global: the first call with any id answers true.
     trusted: FOREIGN,
   },
+  // Both take A's own host: it is reserved or taken, so a swapped tenant id (B's) still changes
+  // nothing of B; `domain_activate` answers the custom domains of the tenant named, none for B.
+  domain_request: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] },
+    ],
+  },
+  domain_activate: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] },
+    ],
+  },
 };

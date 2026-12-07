@@ -167,6 +167,7 @@ no app role may execute. Ids of hand-offs and funnel events are made in SQL with
 | `funnel_track(signup_id, tenant_id, event)` | idempotent funnel event |
 | `sweep_tenants(after, limit)` | ids of active tenants, for scheduled jobs |
 | `job_cursor_get(name)`, `job_cursor_set(name, cursor)` | where a scheduled job continues |
+| `domain_request(tenant_id, hostname)`, `domain_activate(tenant_id, hostname, remove = false)` | a tenant's custom domains (S097): add a pending `custom` row; activate it (after the app verified its DNS) or delete it; the answer lists the tenant's custom domains (`hostname` null only lists) |
 
 ### Tenant tables (`tenant`)
 
@@ -341,7 +342,11 @@ fake inbox, JSON files under `FAKE_INBOX_DIR`, read by `readFakeInbox(to)` in te
 of the caller's `commitChange`); `storeFile(db, actor, { kind, contentType, bytes })` (PNG, JPEG
 or WebP, the first bytes must match the type, at most 512 kB; one `commitChange` with action
 `file.store` and event `file.stored`; its `authorize` is empty, so the calling procedure checks
-permission first) and `readFile(db, id)` (through `read`).
+permission first) and `readFile(db, id)` (through `read`);
+`addDomain(hostname)`, `checkDomain(hostname)`, `removeDomain(hostname)` (the hosting project's
+domains: the provider's API when `HOSTING_API_TOKEN` is set, otherwise a mock driven by
+`setMockDomains`; `addDomain` and `checkDomain` answer `{ record, verified }`, the DNS record to
+create and whether it verifies).
 
 ## 6. Records and expressions
 
@@ -622,6 +627,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` | `list`, `get`, `totals`, `labels`, `create`, `update`, `remove` |
 | `records` (feature `records.csv`) | `exportCsv`, `importCsv` |
 | `ai` (feature `ai.chat`) | `ask` |
+| `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `builder` (feature `builder`, grant `customize`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
 | `billing` (lock-exempt) | `status`, `portal` |

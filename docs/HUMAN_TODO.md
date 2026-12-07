@@ -265,6 +265,18 @@ Each needs an account from item 2. The commands run from a computer with the rep
    For the hosted client project set both variables too; switch the feature on for a tenant with
    an override of `ai.chat` (acme has it in the seed). Skipped in the build because no key exists.
    - Confirm: the command passes.
+9.7 (from S097) **Live custom-domain check.** Needs the hosting account of the client project
+   (Vercel) and a domain you control. Create an API token with access to that project and set
+   `HOSTING_API_TOKEN`, `HOSTING_PROJECT_ID` (and `HOSTING_TEAM_ID` when the project belongs to a
+   team) in the client project's environment, and locally. Then set `HOSTING_LIVE_DOMAIN` to a
+   name under your domain (it is added to the project and removed again) and run
+   `pnpm test:live hosting`. By hand: switch `domains.custom` on for a tenant (acme has it in the
+   seed), open `/settings/domain`, add a real name, create the CNAME (or TXT) record the screen
+   shows at your DNS provider, press Verify, and open the name in a browser: it must show that
+   workspace. The adapter's calls follow the provider's documented endpoints but were never run
+   against it; if an answer differs, fix `packages/server/src/adapters/hosting.ts`. Skipped in the
+   build because no hosting account exists.
+   - Confirm: the command passes and the verified name opens the workspace.
 
 ## 10. CI workflow
 
