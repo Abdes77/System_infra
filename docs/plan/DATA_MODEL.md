@@ -74,8 +74,8 @@ Built: schemas `platform`, `auth` (the client sign-in library's tables), `staff`
 | `membership` | Person ↔ tenant | status (invited / active / suspended), source (invitation / SSO / directory). Becomes active only when the person accepts | `auth.member`, `auth.invitation` and `auth.organization` (one per tenant, same id). The person responsible for payment is `platform.tenant_billing.billing_user_id` |
 | Sign-in codes and hand-offs | Short-lived sign-in state | single-use sign-in codes; one-time links that carry a session from the shared address, or from the staff app for support, to a tenant's address | `auth.verification` (codes); `platform.handoffs` (one use, valid 60 seconds) |
 | `staff_user`, `staff_role` | The owner's staff and their customizable roles, as many roles as wanted (`docs/REQUIREMENTS.md` section 4.1) | same grant model as tenant roles (decision 012) | `staff.user` (with `role_key`), `staff.roles` (`owner` and `support` today); an editor for staff roles with F10 |
-| `tenant_access_grant` | A staff member's time-limited permission to enter a tenant | staff user, tenant, role inside the tenant, reason, expiry, approver (`docs/OPEN_QUESTIONS.md`, B5), when used | Support sign-in through a one-time `support` hand-off, at most one hour; grants with F12 |
-| `plan`, `feature`, `plan_feature` | What each plan includes: on/off features and numeric limits | feature key, limit value | `platform.plans`, `features`, `plan_features`; one plan at launch, more with F16 (`docs/OPEN_QUESTIONS.md`, C1) |
+| `tenant_access_grant` | A staff member's time-limited permission to enter a tenant | staff user, tenant, role inside the tenant, reason, expiry, approver (prior approval is an option on enterprise plans; `docs/REQUIREMENTS.md` section 14, B5), when used | Support sign-in through a one-time `support` hand-off, at most one hour; grants with F12 |
+| `plan`, `feature`, `plan_feature` | What each plan includes: on/off features and numeric limits | feature key, limit value | `platform.plans`, `features`, `plan_features`; one paid plan at launch, priced per seat, more with F16 (`docs/REQUIREMENTS.md` section 14, C1); which features each plan holds is data, changed by staff (C6) |
 | `tenant_entitlement_override` | Staff exceptions for one tenant | feature key, value, expiry, reason | `platform.tenant_overrides` (features, limits, grace period); tenant number one's `staff` entitlement is set here |
 | `subscription` | Mirror of the payment provider's subscription | provider ids, status, current period end, seats | `auth.subscription` (Stripe, through the sign-in library's Stripe plugin) |
 | `billing_policy` | Non-payment rules (`docs/REQUIREMENTS.md` section 9): alert, grace period, what stays available when access is restricted, when access is shut | default policy plus per-tenant overrides; staff change stages and timings | `platform.tenant_overrides.grace_days` and `grace_until`; full policies with F16 |
@@ -178,7 +178,7 @@ A tenant that changes this page stores, in its own layer, a whole copy of the pa
 
 ### 5.4 Logical versus physical
 
-Record types and fields are configuration and are versioned. **Where a field's values physically live cannot be changed by a publish.** Built: a record type's storage mode and table, and a field's column in a typed table, are set when the object is created and never change; a field removed from configuration keeps its values in `data` until an explicit purge. A configuration rollback therefore never moves data. Moving a very large record type to its own table (S10) is a staff operation: an online copy into a typed table created for that type, then a switch of its storage setting. The first version of this design recorded storage in a separate `field_storage` table; it is not built, and S10 decides whether it needs one.
+Record types and fields are configuration and are versioned. **Where a field's values physically live cannot be changed by a publish.** Built: a record type's storage mode and table, and a field's column in a typed table, are set when the object is created and never change; a field removed from configuration keeps its values in `data` until an explicit purge. A configuration rollback therefore never moves data. Moving a very large record type to its own table (S10) is automatic (`docs/REQUIREMENTS.md` section 14, D2): the platform detects the type and prepares the move, staff confirm it with at most one click, and the move is an online copy into a typed table created for that type by a generated, additive migration, then a switch of its storage setting. The first version of this design recorded storage in a separate `field_storage` table; it is not built, and S10 decides whether it needs one.
 
 ---
 
@@ -207,7 +207,7 @@ Indexes, all limited to rows that are not deleted and all ending in `id` so that
 - `(tenant_id, type_id, number)` (F1);
 - the index table's own index by tenant, type, field and value (before launch).
 
-Honest ceiling: roughly one to five million records of one type in one tenant; beyond that staff move the type to its own table (S10; `docs/OPEN_QUESTIONS.md`, D2). The MVP measured a list over 2,000,000 records of one type at 570 ms at p95 without the index table, against a target of 300 ms.
+Honest ceiling: roughly one to five million records of one type in one tenant; beyond that the type moves to its own table automatically, with at most one click from staff (S10; `docs/REQUIREMENTS.md` section 14, D2). The MVP measured a list over 2,000,000 records of one type at 570 ms at p95 without the index table, against a target of 300 ms.
 
 ### 6.2 Side tables
 
@@ -278,7 +278,7 @@ Besides `rt_sample`, none exist yet. The first arrive with the financial documen
 
 ### How long things are kept
 
-These are the defaults until the owner answers `docs/OPEN_QUESTIONS.md` B4, which wins where it differs.
+The rows for the audit log, record history, a closed account and backups follow the owner's decision on closed accounts (`docs/REQUIREMENTS.md` section 14, B4), and the trial row follows C9; the other rows are the plan's own defaults. `docs/REQUIREMENTS.md` section 9 wins where it differs.
 
 | Data | Default | Can the tenant change it? |
 | --- | --- | --- |
@@ -290,9 +290,9 @@ These are the defaults until the owner answers `docs/OPEN_QUESTIONS.md` B4, whic
 | On-demand exports and report PDFs | 7 days unless attached to a record | No |
 | AI conversations | 90 days; usage figures kept for billing | Yes |
 | A tenant at any stage of non-payment | Kept in full: non-payment never deletes data, and paying restores access (`docs/REQUIREMENTS.md` section 9) | No |
-| A trial that ended without payment | Read-only for 30 days, then closed and deleted as a closed account (default of open question C9; the owner has not decided yet) | No |
+| A trial that ended without payment | Read-only for 30 days, then closed and deleted as a closed account (`docs/REQUIREMENTS.md` section 14, C9) | No; staff can extend |
 | A tenant that closed its account | Deleted 30 days after closing | Staff can extend |
-| Backups | 30 daily and 3 monthly copies, so deleted data leaves the last backup after about four months | No |
+| Backups | 30 daily and 3 monthly copies (S5; until then, the database host's restore history of up to 30 days), so deleted data leaves the last backup after about four months. The standby copy in a second region (checklist item 1.12) follows the live data, so deleted data leaves it at once | No |
 | Old months of history and logs | Moved from the database to file storage after 13 months (S5) | No |
 
 ---

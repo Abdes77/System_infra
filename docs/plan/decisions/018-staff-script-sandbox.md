@@ -1,6 +1,6 @@
 # 018. The sandbox for staff scripts
 
-**Status (7 December 2026): Holds, with changes.** Nothing of it is built (the MVP runs no code supplied by anyone, R48). The sandbox is roadmap group F18, after workflows (F5), the public API (F6) and data sources (F8); it also relies on passkeys for staff (F11) and time-limited access grants for staff (F12), neither built yet. Two things changed around it: Cloudflare is not part of the stack the platform keeps, so Workers for Platforms would be a new vendor (`docs/plan/ROADMAP.md`, "Where the MVP's stack runs out"); and there is no human reviewer of any kind (`docs/REQUIREMENTS.md` sections 1 and 12), so flagged single-person publishes are checked by an independent Claude review, not by a person. Open question B6 (scripts for tenants with strict data-location needs) still applies.
+**Status (7 December 2026): Holds, with changes.** Nothing of it is built (the MVP runs no code supplied by anyone, R48). The sandbox is roadmap group F18, after workflows (F5), the public API (F6) and data sources (F8); it also relies on passkeys for staff (F11) and time-limited access grants for staff (F12), neither built yet. Two things changed around it: Cloudflare is not part of the stack the platform keeps, so Workers for Platforms would be a new vendor (`docs/plan/ROADMAP.md`, "Where the MVP's stack runs out"); and there is no human reviewer of any kind (`docs/REQUIREMENTS.md` sections 1 and 12), so flagged single-person publishes are checked by an independent Claude review, not by a person. The owner decided that scripts may run for tenants with strict data-location rules, with a per-tenant switch that turns them off where a contract requires (`docs/REQUIREMENTS.md` section 14, B6).
 
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** medium. Scripts are plain TypeScript that call the platform's public API, so they can be moved to another sandbox; the script SDK they are written against should stay stable.
@@ -119,7 +119,7 @@ Staff write TypeScript in an editor inside the admin app against a typed SDK (`r
 - Tier 3 is on sale before the sandbox exists only as "staff customization through configuration and connectors". Script-based customization is promised to a customer only once F18 is scheduled.
 - Scripts cost a network round trip per API call, so they suit integration and glue work, not tight loops over thousands of records. Bulk operations get dedicated API endpoints.
 - 128 MB and 5 s of CPU are hard ceilings. A requirement beyond them is a signal that it needs a proper block, step type or module.
-- Script payloads pass through Cloudflare's network. For tenants with strict residency requirements scripts can be disabled per tenant (`docs/OPEN_QUESTIONS.md`, B6).
+- Script payloads pass through Cloudflare's network. For tenants whose contract requires it, scripts are turned off per tenant (`docs/REQUIREMENTS.md` section 14, B6).
 
 ## When to revisit
 

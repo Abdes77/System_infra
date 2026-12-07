@@ -71,7 +71,7 @@ Email templates are configuration objects like print templates: translatable, pr
 
 If points 1, 2 or 4 fail, the fallback is SES's standard records, which the tenant creates in the same self-service flow. Everything else in this decision stays the same; the cost is a harder exit from SES, because every tenant would have to change DNS records if the vendor changed.
 
-**Fallback sender:** `"Acme Ltd via Platform" <acme@mail.platform-mail.example>` on a domain bought only for this, with replies directed to the tenant's own address. A separate domain is used so that tenants' sending behaviour cannot damage the reputation of the platform's main domain.
+**Fallback sender:** `"Acme Ltd via Platform" <acme@mail.platform-mail.example>` on a domain bought only for this (the owner buys it now; its name is still to be chosen, `docs/REQUIREMENTS.md` section 14, D5), with replies directed to the tenant's own address. A separate domain is used so that tenants' sending behaviour cannot damage the reputation of the platform's main domain.
 
 **Sender names have a fixed form.** On the fallback sender the name is always the tenant's registered name followed by "via" and the platform's name. A tenant cannot type a free sender name there, and a user's own name is never used as the sender. On the tenant's own verified domain the tenant chooses the sender names, because the domain and its reputation are then its own, but mail can only be sent from the sender addresses the admin registered in step 1.
 

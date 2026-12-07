@@ -1,6 +1,6 @@
 # 025. Operations: monitoring, security, recovery and compliance
 
-**Status (7 December 2026): Superseded in part.** Owner decisions replace three parts, and the body has been corrected for them: the reliability targets are 99.9 % availability, at most 5 minutes of data lost and back online within 4 hours (`docs/REQUIREMENTS.md` section 8), with the loss of a whole region open as D4 (default: up to a day at launch, rehearsed before the first enterprise contract; a standby region as a priced enterprise option) and no contractual figure at launch (B3); there is no human security engineer, standing reviewer or paid penetration test, and security review is an independent Claude review plus the automated isolation and permission tests and the threat model (`docs/REQUIREMENTS.md` sections 1 and 12), with the residual risk stated in section 5; and certification (SOC 2 Type II, ISO 27001) comes later, if pursued, with an external auditor as the only outside party. Built in the MVP: error reports to Sentry (inactive until `SENTRY_DSN` is set), restore to a point in time at the database host onto a copy beside the live data (`docs/RUNBOOK.md`, rehearsed by `pnpm rehearse:restore`), export and deletion of one tenant from the staff app, an append-only audit log, and a threat model with its findings closed by tests (`docs/THREAT_MODEL.md`, `docs/security/`). Not built: uptime checks, status page, plain-language alerts and the hourly isolation check in production (roadmap group S8), batched deletion and retention (S5), erasure of one person and the audit chain (F12), and the independent nightly copy at a second provider (roadmap S7, recovery part). The vendors named in the threat model and the compliance table (Cloudflare, Render, AWS, WorkOS, Better Stack) are those of the first plan; the platform keeps the MVP's stack (`docs/plan/STACK.md`).
+**Status (7 December 2026): Superseded in part.** Owner decisions replace three parts, and the body has been corrected for them: the reliability targets are 99.9 % availability, at most 5 minutes of data lost and back online within 4 hours (`docs/REQUIREMENTS.md` section 8), and, by the owner's answers of the same day (`docs/REQUIREMENTS.md` section 14), the 4 hours also cover the loss of a whole region from launch (D4) and the 99.9 % is promised in customer contracts from launch with service credits (B3); there is no human security engineer, standing reviewer or paid penetration test, and security review is an independent Claude review plus the automated isolation and permission tests and the threat model (`docs/REQUIREMENTS.md` sections 1 and 12), with the residual risk stated in section 5; and certification (SOC 2 Type II, ISO 27001) comes later, if pursued, with an external auditor as the only outside party. Built in the MVP: error reports to Sentry (inactive until `SENTRY_DSN` is set), restore to a point in time at the database host onto a copy beside the live data (`docs/RUNBOOK.md`, rehearsed by `pnpm rehearse:restore`), export and deletion of one tenant from the staff app, an append-only audit log, and a threat model with its findings closed by tests (`docs/THREAT_MODEL.md`, `docs/security/`). Not built: the standby copy in a second region and its rehearsed switch-over, and outside uptime checks with a status page and phone alerts (both before the first paying customer, `docs/HUMAN_TODO.md` items 1.12 and 12.12), plain-language alerts and the hourly isolation check in production (roadmap group S8), batched deletion and retention (S5), erasure of one person and the audit chain (F12), and the independent nightly copy at a second provider (S5). The vendors named in the threat model and the compliance table (Cloudflare, Render, AWS, WorkOS) are those of the first plan, and Better Stack is kept; the platform keeps the MVP's stack (`docs/plan/STACK.md`).
 
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** easy for tools; hard for habits. The targets and the split of responsibilities below are commitments.
@@ -12,8 +12,8 @@ This record answers four questions. How will the owner know something is wrong, 
 
 Three points were settled by the owner on 7 December 2026, and are stated plainly:
 
-- The availability target is **99.9 %**, with at most 5 minutes of data lost and service back within 4 hours (`docs/REQUIREMENTS.md` section 8). The independent review had lowered the launch target to 99.5 % because the platform depends on a chain of vendors; that concern is why no figure is promised in contracts at launch (open question B3).
-- Recovery after losing a whole region is open question D4. Default: **up to a day** at launch, a **target that still has to be proven** by a full-size rehearsal before the first enterprise contract, and not promised to any customer before that; a standby in a second region becomes a priced enterprise option.
+- The availability target is **99.9 %**, with at most 5 minutes of data lost and service back within 4 hours (`docs/REQUIREMENTS.md` section 8), **promised in customer contracts from launch, with service credits** when it is missed (section 14, B3). The independent review had lowered the launch target to 99.5 % because the platform depends on a chain of vendors; that concern stands, and none of the vendors' own commitments backs the credits (section 1).
+- **The 4 hours also cover the loss of a whole region, from launch** (D4): a standby copy of the database runs in a second region, and a rehearsed switch-over moves the platform to it (section 4). Where the standby lives is open question D10.
 - **There is no human security expert.** All review, security review included, is done by Claude: independent review agents that have not seen the work, the automated isolation and permission tests and the threat model (`docs/REQUIREMENTS.md` sections 1 and 12). An AI reviewer shares blind spots with the AI that wrote the code; that residual risk is accepted, not removed (section 5).
 
 ## 1. Targets (availability, data loss and recovery set by the owner, `docs/REQUIREMENTS.md` section 8; the rest proposed)
@@ -21,18 +21,28 @@ Three points were settled by the owner on 7 December 2026, and are stated plainl
 | Target | Value | Meaning |
 | --- | --- | --- |
 | Availability | 99.9 % per month | At most about 45 minutes of downtime a month |
-| Availability promised in contracts | None at launch | Measured uptime is published; a written commitment once a year of measurements shows the target holds (open question B3) |
+| Availability promised in contracts | 99.9 % per month from launch, with service credits (B3) | Measured from outside the platform; downtime and the credits are defined in the terms of service ("What the contracts promise" below) |
 | Data-loss window, normal failure (RPO) | 5 minutes or less | Restore to any moment in the retained history |
 | Time to recover, normal failure (RTO) | 4 hours or less | Database restored or code rolled back |
-| Data-loss window, loss of a whole region or of the database vendor | 24 hours or less while nightly copies are used; minutes once a standby copy exists (section 4) | Restore from the independent copy |
-| Time to recover from that | Up to a day (open question D4, default): **a target, not yet a fact** | A manual procedure; to be proven by a production-size rehearsal before the first enterprise contract and before it is promised to anyone |
+| Data-loss window, loss of a whole region (RPO) | 5 minutes or less; normally under a minute (D4) | What the standby copy had not yet received (section 4) |
+| Time to recover, loss of a whole region (RTO) | 4 hours or less (D4) | Switch to the standby copy and redeploy the functions next to it; timed in a rehearsal before the first paying customer and twice a year after |
+| Loss of the database vendor or the account | Up to 24 hours of data and up to a day to recover, from the independent nightly copies (S5); as for a region if the standby is at another host (D10) | Restore from the independent copy at the exit-path host |
 | Navigation to a screen already visited | under 100 ms | Served from the device |
 | First load at the start of a session | under 2.5 s | On a normal connection |
 | API read / write, 95 % of calls | under 300 ms / 500 ms | Measured at the server |
 | KPI tile / interactive report | under 500 ms / 3 s | Slower work becomes a background job; totals may be up to a minute old (decision 022) |
-| A colleague's change appears | within about 30 s at launch; about 15 s after S3 | At launch the app re-reads visible data every 30 s and when its window comes back into focus; the change feed (roadmap group S3) brings it to about 15 s (open question D3) |
+| A colleague's change appears | within about 30 s at launch; about 15 s after S3 | At launch the app re-reads visible data every 30 s and when its window comes back into focus; the change feed (roadmap group S3) brings it to about 15 s (`docs/REQUIREMENTS.md` section 14, D3) |
 
-The platform depends on several vendors in a chain (front door, servers, database, sign-in), and only some of their plans carry an uptime commitment. No contractual uptime figure is offered at launch; measured uptime is published; a written commitment can be offered once a year of measurements shows the target holds (open question B3).
+### What the contracts promise
+
+The platform depends on several vendors in a chain, and their own commitments do not add up to 99.9 % on the plans used (checked 7 December 2026; `docs/plan/STACK.md`, "Threat model, disaster recovery"): Vercel Pro makes none (Enterprise: 99.99 % for serving content, https://vercel.com/legal/sla); Neon commits to 99.95 % for compute on Scale, with "commercially reasonable efforts", credits of 10 % to 80 % of its own bill and outages of the underlying cloud excluded (https://neon.com/docs/legal/sla); Stripe provides its services "as is", with no commitment (https://stripe.com/en-se/legal/ssa, section 8.2); Resend commits to 99.99 % only on Enterprise (https://resend.com/legal/enterprise-terms). So the 99.9 % is the platform's own promise, and its credits are paid from its own margin.
+
+What the platform needs from launch to keep that promise honestly:
+
+- **Outside monitoring:** checks of the client and admin apps' health address (`/api/health`, which reaches the database) from several locations every 30 to 60 seconds (Better Stack; `docs/HUMAN_TODO.md` item 12.12). Its record is the measurement the credits are worked out from.
+- **A public status page** on the main domain, updated during incidents, and **phone alerts** to the owner for *act now* alerts.
+- **Terms of service** that define downtime (for example: the apps cannot be used, as the outside checks measure it, counted per calendar month, with announced maintenance up to a stated limit left out), how a customer claims, and the credit for each shortfall (`docs/HUMAN_TODO.md` item 12.3).
+- **A rehearsed switch-over** to the standby region (section 4).
 
 ### What keeps working when a part fails (degraded modes)
 
@@ -42,7 +52,8 @@ The platform depends on several vendors in a chain (front door, servers, databas
 | The control plane (admin API, platform database) | Tenants keep working. Signup, billing changes, new custom domains and staff access wait. |
 | The job system (worker or queue) | Screens and saving keep working. Every save writes its follow-up work (emails, webhooks, history tasks) to the outbox in the same transaction, and that work waits there until the job system returns; nothing is lost (decision 004; `docs/ARCHITECTURE.md` section 5). This record first switched the app to read-only with a banner here; the outbox already keeps every save's follow-up work safe. |
 | One tenant overloading the database | That tenant is slowed by its **cap on simultaneous database work** and its rate limits; others are unaffected (decision 006). |
-| The database of one cell | That cell is down until restore or failover. Other cells are unaffected. |
+| The database of one cell | That cell is down until it recovers, is restored, or the platform switches to its standby copy (section 4). Other cells are unaffected. |
+| The whole Frankfurt region | Everything is down until the switch-over to the standby region, started by hand and rehearsed to finish within 4 hours (section 4). |
 
 ## 2. Monitoring
 
@@ -119,8 +130,9 @@ The application is instrumented with **OpenTelemetry**, a vendor-neutral standar
 ### Backups
 
 - **Continuous history in the database host:** restore to any moment in the last 7 days (30 days on the Scale plan). This meets the 5-minute target for ordinary failures and mistakes.
-- **An independent nightly copy.** Every night each database is exported to write-once storage in a second region of the same jurisdiction, in a separate AWS account. The export reads from a **database branch** (an instant copy made by the database host), not from the live database, so production is not slowed. The export job runs **inside AWS**, next to the storage it writes to. Kept: 30 daily and 3 monthly copies, so the oldest copy is about four months old. This protects against loss of the database vendor, a locked account, or a destructive mistake that is noticed late.
-- **Above roughly 500 GB per database, nightly dumps stop being practical** (they take too long to write and far too long to restore). From that size a **continuously replicated standby copy at a second provider** replaces the nightly dump for that database. It also shrinks the data-loss window after a regional failure from a day to minutes. Its cost is in `docs/plan/COSTS.md`.
+- **A standby copy in a second region**, from the first paying customer: every production database copied continuously by logical replication, normally less than a minute behind (decision 005). It covers the loss of a whole region (below).
+- **An independent nightly copy** (roadmap group S5, before the first enterprise contract). Every night each database is exported to write-once storage in a second region of the same jurisdiction, in a separate AWS account. The export reads from a **database branch** (an instant copy made by the database host), not from the live database, so production is not slowed. The export job runs **inside AWS**, next to the storage it writes to. Kept: 30 daily and 3 monthly copies, so the oldest copy is about four months old. This protects against loss of the database vendor, a locked account, or a destructive mistake that is noticed late.
+- **Above roughly 500 GB per database, nightly dumps stop being practical** (they take too long to write and far too long to restore). From that size a **continuously replicated copy at a second provider** replaces the nightly dump for that database; a standby at another host (D10) already is that copy. Its cost is in `docs/plan/COSTS.md`.
 - **Tested restore, automatically:** once a month a job restores the latest independent copy into a scratch database, runs verification queries and the isolation catalogue test, and reports the result on the Operations page. A backup that has not been restored is not counted as a backup.
 
 ### Rules for any restore
@@ -139,7 +151,7 @@ A restore **never rewinds live data in place**. The recovered data is opened sid
 ### One tenant, one person
 
 - **Export for one tenant:** a portable archive (structured data files, attachments, a manifest) on request, from the admin app or by the tenant's admin. Large exports read from a database branch, like backups. This also serves the EU rules on data portability and on switching providers.
-- **Deletion for one tenant:** after the tenant is closed, its data is kept for the period listed in `docs/plan/DATA_MODEL.md` section 8 (30 days by default, open question B4), then removed from every table by tenant identifier, in batches so that the deletion itself cannot slow other tenants, and from file storage, search and the edge routing table, with a deletion certificate. Remaining copies age out of backups within about four months; this is stated in the data-processing agreement.
+- **Deletion for one tenant:** after the tenant is closed, its data is kept for the period listed in `docs/plan/DATA_MODEL.md` section 8 (30 days, as the owner decided, `docs/REQUIREMENTS.md` section 14, B4), then removed from every table by tenant identifier, in batches so that the deletion itself cannot slow other tenants, and from file storage, search and the edge routing table, with a deletion certificate. Remaining copies age out of backups within about four months; this is stated in the data-processing agreement.
 - **Erasure of one person** (the GDPR "right to be forgotten", for a tenant's contact, customer or former employee):
   - current values of personal fields are cleared by an ordinary, audited update;
   - the **history** of fields tagged `personal` cannot be edited, because history is append-only. It is stored encrypted with a per-record key (`record_key`); erasing the person **destroys the keys** of their records' personal history, which makes it permanently unreadable without touching the history tables;
@@ -148,11 +160,25 @@ A restore **never rewinds live data in place**. The recovered data is opened sid
   - documents the law obliges the tenant to keep (posted invoices, for example) are kept for their legal period, and the tenant is told which.
 - **Tenant export and tenant deletion are in the MVP** (the staff app; `docs/RUNBOOK.md`); deletion in small batches is roadmap group S5 and erasure of one person is F12. All retention periods are listed in one place: `docs/plan/DATA_MODEL.md` section 8.
 
-### Loss of a whole region or vendor
+### Loss of a whole region
 
-Restore the independent copy (or promote the standby) at the exit-path database host in another region of the same jurisdiction and redeploy the application there. This is the same procedure as leaving the vendor, written as a runbook and rehearsed twice a year on staging. It is manual.
+The owner wants service back within 4 hours, with at most 5 minutes of data lost, even when the whole Frankfurt region is lost, from launch (`docs/REQUIREMENTS.md` section 14, D4). Built before the first paying customer (`docs/HUMAN_TODO.md` item 1.12):
 
-**24 hours is a target, not a measured fact.** Restoring a database of several hundred gigabytes from an export can by itself take most of a day. Before any recovery time is promised to a customer, the procedure must be rehearsed once at production size and timed; the first such rehearsal is due before the first enterprise contract or when a database passes 200 GB, whichever comes first. A continuously running standby in a second region is a priced enterprise option (open question D4, default).
+- **The standby copy** of every production database in a second region, watched every minute (decision 005).
+- **A switch-over command:** stop the copy, check row counts, point the platform at the standby (the connection settings in the hosting provider's environment) and redeploy the functions and the scheduled call to the hosting region next to it. On Vercel Pro this is a redeploy started by hand: functions that move to another region by themselves are an Enterprise feature, while Vercel's CDN sends traffic for the app files to the next closest region on every plan (https://vercel.com/docs/functions/configuring-functions/region, https://vercel.com/docs/regions, read 7 December 2026). **No DNS change:** every address, tenant subdomains and custom domains included, points at Vercel, which serves from any region. The platform's own CNAME target (`HOSTING_CNAME_TARGET`) is for leaving Vercel, not for losing a region.
+- **A switch-back command:** the old database is rebuilt as the new standby by a fresh copy, then a planned switch-over at a quiet hour.
+- **A timed rehearsal** on staging before the first paying customer, then twice a year, at production size once a database passes 200 GB; each time is written into `docs/KPI_LOG.md`.
+- **Every later group that adds something running in Frankfurt joins the switch-over:** the job worker of S2 (Render's only European region is Frankfurt, https://render.com/docs/regions, so it needs a second place to run) and file storage of F2 (whose files already have a copy in a second region).
+
+**Where the standby lives is open question D10.** Neon's only EU region is Frankfurt, and its only other European region is London (https://neon.com/docs/introduction/regions, read 7 December 2026). The options:
+
+1. **Neon in London** (`aws-eu-west-2`), with functions in Vercel's London region (`lhr1`): one vendor and its tools. A copy of EU tenants' data sits in the UK, outside the EU; the EU's adequacy decision for the UK allows it and runs until 27 December 2031 (https://hunton.com/privacy-and-information-security-law/european-commission-renews-uk-data-adequacy-decisions, read 7 December 2026). The privacy notice and the data-processing agreement say so.
+2. **Another PostgreSQL 16 host in an EU region**, for example Amazon RDS in Stockholm, Paris or Dublin, with functions in Vercel's `arn1`, `cdg1` or `dub1`: the data stays in the EU, and it also covers losing Neon or the Neon account. One more vendor and set of tools, and no automatic scaling of compute, so it is sized for full load (`docs/plan/COSTS.md`).
+3. **Ask Neon for a second EU region:** Neon takes such requests, with no date or commitment.
+
+### Loss of the database vendor or the account
+
+Restore the independent copy (S5) at the exit-path database host in an EU region and redeploy the application next to it, unless the standby already runs at another host (option 2 above). This is the same procedure as leaving the vendor, written as a runbook and rehearsed on staging with the region switch-over. For a database of several hundred gigabytes it can take most of a day.
 
 ## 5. Proof and review
 
@@ -168,7 +194,7 @@ Restore the independent copy (or promote the standby) at the exit-path database 
 | Audit and evidence | Append-only, tamper-evident audit logs; configuration history; proof reports from automated checks | Keeping evidence for the audit period; an auditor |
 | Change management | Every change goes through automated checks, a preview and a recorded approval; production reachable only through the pipeline; one-click rollback | A written change policy. **A second reviewer**: auditors expect changes to be approved by someone other than their author. Here that is the independent Claude review; whether an auditor accepts it is settled only if and when certification is pursued. |
 | Data protection | Encryption, isolation, region choice, per-tenant export and deletion, per-person erasure, retention settings, telemetry without personal data | Data-processing agreement; published subprocessor list; records of processing; impact assessment for AI features; an EU representative if the company is outside the EU |
-| Availability | Backups with tested restores, monitoring, status page, degraded modes | Incident response plan; business continuity plan; customer communication; the production-size recovery rehearsal |
+| Availability | Backups with tested restores, a standby region with a rehearsed switch-over, outside monitoring, status page, degraded modes | Incident response plan; business continuity plan; customer communication; the production-size recovery rehearsal |
 | Vulnerability management | Dependency and secret scanning; isolation tests; hourly production check | The independent Claude security reviews above; a way to report vulnerabilities. No paid penetration test is planned (owner decision) |
 | Vendor management | Few vendors, each replaceable, all with security attestations | Vendor reviews; signed agreements with each (today Vercel, Neon, Stripe, Resend and Sentry, and Anthropic once AI chat is on; `docs/HUMAN_TODO.md` items 12.4 and 12.5) |
 | People | — | Security training, background checks, managed laptops |
@@ -179,14 +205,14 @@ Restore the independent copy (or promote the standby) at the exit-path database 
 ## Consequences
 
 - Two monitoring tools, both replaceable, at tens of dollars a month to start.
-- The availability target is 99.9 % (owner decision); nothing is promised in contracts at launch. Large customers that need recovery within hours after a regional failure need a standby, at extra cost.
-- Regional disaster recovery in v1 is slow by enterprise standards (a day as a target, unproven until rehearsed). It is stated openly in `docs/plan/RISKS.md`.
+- The availability target is 99.9 %, promised in contracts from launch with service credits that no vendor backs; a missed month is paid from the platform's own margin (`docs/plan/RISKS.md`, risk 7).
+- The standby copy runs from launch: about $160, $650 and $2,750 a month at 100, 1,000 and 5,000 tenants, roughly half again the database bill, or double if it must run at full size (`docs/plan/COSTS.md`). The switch-over is started by hand on Vercel Pro.
 - When the job system is down, saving continues and the follow-up work waits in the outbox until it returns (section 1). No save can lose its follow-up work, because the outbox row is written in the same transaction as the save. (This record first made the app read-only then.)
 - Restores are side-by-side, never in place. Recovering from a mistake therefore takes a deliberate copy-back step, and never undoes numbers, postings or sent messages.
 - The software alone will not pass an audit. The organisational column is real work and real cost, listed in `docs/plan/COSTS.md`. It includes no human security review (owner decision); an external auditor is needed only if certification is pursued.
 
 ## When to revisit
 
-- A customer contract requires a recovery time of minutes after a regional failure: add a standby in a second region for that cell (or that tenant's dedicated database).
-- A year of measured uptime at or above 99.9 %: consider offering it in contracts (open question B3), on plans that include a standby.
+- A customer contract requires recovery within minutes after a regional failure, or switch-overs use up the month's allowed downtime: move to Vercel Enterprise, whose functions move to another region by themselves, and automate the switch-over.
+- Measured uptime below 99.9 % in any month: find the cause and weigh the vendors' higher plans against the credits paid.
 - Monitoring bills grow faster than usage: move the telemetry destination to Grafana Cloud.

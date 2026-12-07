@@ -1,6 +1,6 @@
 # 004. Hosting and runtime topology
 
-**Status (7 December 2026): Superseded in part.** The MVP was built on, and the plan keeps, Vercel and Neon instead of Render, Cloudflare and AWS: two Vercel projects (client app, admin app), each serving static files and one Node function with its API, with functions in Frankfurt; Neon PostgreSQL 16 in Frankfurt; Better Auth instead of WorkOS (decision 014); Resend, Stripe and Sentry (`docs/SPEC.md` section 4 and R54; `docs/ARCHITECTURE.md` section 14; `docs/RUNBOOK.md`). There is no edge router and no separate worker, sign-in service or PDF container; background work runs from a once-a-minute scheduled call. Platform and tenant data share one database at launch, and the admin app's database role reaches tenant tables one tenant at a time through row-level security (`docs/ARCHITECTURE.md` section 3), so the admin API does hold a tenant credential. The availability target is the owner's 99.9 % (`docs/REQUIREMENTS.md` section 8), not 99.5 %. The kept stack changes only where it runs out: a worker host or managed queue (S2), a process or small Redis for the change feed (S3), a second deployment with routing for North America (S7), a PDF rendering container (F7) and a sandbox service for staff scripts (F18) (`docs/plan/ROADMAP.md`, "Where the MVP's stack runs out"). The split into regions and a control plane below is the shape S6 and S7 grow into; the vendor names in it are the original plan.
+**Status (7 December 2026): Superseded in part.** The MVP was built on, and the plan keeps, Vercel and Neon instead of Render, Cloudflare and AWS: two Vercel projects (client app, admin app), each serving static files and one Node function with its API, with functions in Frankfurt; Neon PostgreSQL 16 in Frankfurt; Better Auth instead of WorkOS (decision 014); Resend, Stripe and Sentry (`docs/SPEC.md` section 4 and R54; `docs/ARCHITECTURE.md` section 14; `docs/RUNBOOK.md`). There is no edge router and no separate worker, sign-in service or PDF container; background work runs from a once-a-minute scheduled call. Platform and tenant data share one database at launch, and the admin app's database role reaches tenant tables one tenant at a time through row-level security (`docs/ARCHITECTURE.md` section 3), so the admin API does hold a tenant credential. The availability target is the owner's 99.9 % (`docs/REQUIREMENTS.md` section 8), not 99.5 %, promised in contracts from launch with service credits (`docs/REQUIREMENTS.md` section 14, B3). Service comes back within 4 hours also when the whole Frankfurt region is lost (D4): before the first paying customer a standby copy of the database runs in a second region, and the functions are redeployed next to it on a switch-over (`docs/HUMAN_TODO.md` item 1.12; where the standby lives is open question D10). The kept stack changes only where it runs out: a worker host or managed queue (S2), a process or small Redis for the change feed (S3), a second deployment with routing for North America (S7), a PDF rendering container (F7) and a sandbox service for staff scripts (F18) (`docs/plan/ROADMAP.md`, "Where the MVP's stack runs out"). The split into regions and a control plane below is the shape S6 and S7 grow into; the vendor names in it are the original plan.
 
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** medium. The services are standard containers and static files; moving them is days of work, not a redesign. The split into edge, regions and control plane is the lasting part.
@@ -56,7 +56,7 @@ Cloudflare is chosen in decision 015 because of custom domains. It also serves t
                                           │
         ┌─────────────────────────────────▼──────────────────────────────────┐
         │  EDGE — Cloudflare                                                  │
-        │  TLS for app.mydomain.com, *.mydomain.com, custom domains           │
+        │  TLS for app.vanyretechnologies.com, *.vanyreapp.com, custom domains│
         │  firewall, rate limits · static app files                           │
         │  hostname or API key → tenant → region · signs what it forwards     │
         └───────┬───────────────────────┬────────────────────────┬───────────┘
@@ -128,7 +128,7 @@ Some decisions are made in the control plane and must take effect inside a regio
 
 ### Availability target and what happens when a part is down
 
-The design target is **99.9 % availability** (about 45 minutes of downtime a month at most), with at most 5 minutes of data lost and service back within 4 hours (`docs/REQUIREMENTS.md` section 8; whether the 4 hours also cover the loss of a whole region is open question D4). This record first set 99.5 %; the owner set 99.9 % on 7 December 2026. What is promised in contracts is open question B3: by default no contractual figure until a year of measurements shows the target holds. The chain still matters: a request depends on the hosting provider and Neon at once, and the platform cannot be more available than both together.
+The design target is **99.9 % availability** (about 45 minutes of downtime a month at most), with at most 5 minutes of data lost and service back within 4 hours (`docs/REQUIREMENTS.md` section 8), and the 4 hours also cover the loss of a whole region (`docs/REQUIREMENTS.md` section 14, D4). This record first set 99.5 %; the owner set 99.9 % on 7 December 2026, promised in customer contracts from launch with service credits (B3). The chain still matters: a request depends on the hosting provider and Neon at once, and the platform cannot be more available than both together.
 
 | If this is down | What users notice |
 | --- | --- |
@@ -138,7 +138,8 @@ The design target is **99.9 % availability** (about 45 minutes of downtime a mon
 | The PDF renderer | PDFs wait; everything else works. |
 | The AI provider | The assistant says it is unavailable; everything else works. |
 | File storage | Files cannot be opened or uploaded; records work. |
-| A region's database | That region's tenants are down until it recovers or is restored (decision 025). |
+| A region's database | That region's tenants are down until it recovers, is restored, or the platform switches to the standby copy in a second region (decision 025). |
+| A whole region | Everything in it is down until the switch-over to the standby region, which is started by hand and rehearsed against the 4 hours (decision 025). Vercel's CDN keeps serving the app files from the next region by itself; the functions move only by a redeploy, because automatic function failover is an Enterprise feature. |
 | The edge (Cloudflare) | Everything is unreachable. This is the one dependency with no degraded mode. |
 
 One tenant cannot take a region down for the others: the API caps how much simultaneous database work any single tenant may hold (decision 006), on top of rate limits, statement time limits and fair queues.
@@ -175,12 +176,12 @@ These consequences follow from the original topology. With the kept stack, the o
 - A dedicated database is not a separate set of servers. It adds a database and a small connection pool to the regional processes, and has its own running cost (`docs/plan/COSTS.md`); the regional processes are shared.
 - Changes made in the control plane take up to a minute to bite inside a region. A suspended tenant or a removed user can therefore keep working for up to 60 seconds. This is stated in the security documentation rather than hidden.
 - Every data request crosses the edge and then the public internet to Render (encrypted, signed and verified). The added latency is a few milliseconds within a region.
-- Requests are processed at the Cloudflare location nearest the user. Guaranteeing that *processing in transit* stays inside the EU needs Cloudflare's Enterprise data-localisation add-on (https://developers.cloudflare.com/data-localization/). Data *at rest* is in the tenant's region regardless. Logged as open question B1 (`docs/OPEN_QUESTIONS.md`), which now asks it of the hosting provider's edge.
+- Requests are processed at the Cloudflare location nearest the user. Guaranteeing that *processing in transit* stays inside the EU needs Cloudflare's Enterprise data-localisation add-on (https://developers.cloudflare.com/data-localization/). Data *at rest* is in the tenant's region regardless. The owner accepted that traffic may be opened at the nearest edge location (`docs/REQUIREMENTS.md` section 14, B1); whether the hosting provider can keep it in the EU is vendor check E4.
 
 ## When to revisit
 
 - A large customer requires everything on one hyperscale cloud: move API and worker containers to AWS ECS in the same regions. Nothing else changes.
 - Render shows repeated incidents or changes its terms: same exit.
 - More than a few hundred dedicated databases in one region: give them their own API and worker processes (decision 006).
-- Measured availability over a year supports the 99.9 % target: offer it in contracts (`docs/OPEN_QUESTIONS.md`, B3) and consider a standby region (decision 025; D4).
+- Measured availability falls short of the 99.9 % promised in contracts (B3), or a switch-over takes too long: move to Vercel Enterprise (99.99 % commitment, functions that move to another region by themselves) and shorten the switch-over (decision 025).
 - Monthly edge request charges become material (see `docs/plan/COSTS.md`): replace change-feed polling with a held-open stream.
