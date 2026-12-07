@@ -502,6 +502,15 @@ Characters are counted in Unicode code points.
 
 ### Rollups
 
+| Function | Meaning |
+| --- | --- |
+| `COUNT(relation [WHERE condition])`, `COUNT(relation.field [WHERE condition])` | rollup only: the number of related records (with a field: those where the field has a value). |
+| `SUM(a [, b ...])`, `SUM(relation.field [WHERE condition])` | the sum of number or money values (one type; money in one currency, else `currency_mix`); empties skipped; none left: 0 for numbers, empty for money. Money keeps. |
+| `AVG(a [, b ...])`, `AVG(relation.field [WHERE condition])` | the sum of the values left after skipping empties divided by their count, with 20 places; none left: empty. Money in one currency; the result is not rounded money. |
+| `MIN(relation.field [WHERE condition])`, `MAX(relation.field [WHERE condition])` | the smallest or largest related value; the ordinary forms are in "Number functions". |
+
+The rules below define these forms.
+
 - A rollup is a call of `COUNT`, `SUM`, `AVG`, `MIN` or `MAX` whose first argument is a reverse
   relation, alone or with one field of the related type, optionally followed by `WHERE` and a
   condition over the related type's fields: `COUNT(task)`, `COUNT(task WHERE status = "Open")`,
