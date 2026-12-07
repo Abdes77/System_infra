@@ -151,7 +151,7 @@ export const SETTLE_JOB = '@settle';
 export interface QueueOverrides {
   /** Replaces the 30 s expiry of every queue. */
   expireInSeconds?: number;
-  /** Replaces the first retry delay of the work queues. */
+  /** Replaces the first retry delay of the work queues; 0 retries at once (no back-off). */
   retryDelay?: number;
   /** Replaces the number of retries (attempts - 1) of the work queues. */
   retryLimit?: number;
@@ -374,10 +374,23 @@ export function queueOptionsFor(
     };
   }
   const retryDelay = overrides.retryDelay ?? s.retryDelaySeconds;
+  const retryLimit = overrides.retryLimit ?? s.attempts - 1;
+  if (retryDelay === 0) {
+    // pg-boss's back-off waits at least 1 s (`greatest(retry_delay, 1)`), so a zero delay (tests
+    // only) is a plain retry without back-off: the retry is due at once.
+    return {
+      policy: QUEUE_POLICY,
+      expireInSeconds,
+      retryLimit,
+      retryDelay,
+      retryBackoff: false,
+      deadLetter: DEAD_QUEUE,
+    };
+  }
   return {
     policy: QUEUE_POLICY,
     expireInSeconds,
-    retryLimit: overrides.retryLimit ?? s.attempts - 1,
+    retryLimit,
     retryDelay,
     retryBackoff: true,
     retryDelayMax: Math.max(retryDelay, s.retryDelayMaxSeconds),
@@ -583,6 +596,9 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
         const { policy: _policy, ...changeable } = opts;
         await boss.updateQueue(name, {
           ...changeable,
+          // null clears a value an earlier ensureQueues left (pg-boss refuses a maximum without
+          // back-off).
+          retryDelayMax: changeable.retryDelayMax ?? null,
           deadLetter: name === DEAD_QUEUE ? null : DEAD_QUEUE,
         } as Parameters<typeof boss.updateQueue>[1]);
         ensured.push({ name, options: opts });

@@ -323,6 +323,42 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
   }, 20_000);
 });
 
+describe('a scratch queue with retryDelay 0 (the zero delays of later test helpers)', () => {
+  let scratch: ScratchQueue;
+  beforeAll(async () => {
+    scratch = await scratchQueue({ retryDelay: 0, retryLimit: 1, expireInSeconds: 2 });
+  }, 30_000);
+  afterAll(async () => {
+    await scratch?.drop();
+  }, 30_000);
+
+  it('retries a failed job at once, and ensureQueues switches back-off on and off again', async () => {
+    const { queue } = scratch;
+    const zero = (await queueRows(scratch.schema)).find((r) => r.name === 'interactive');
+    expect([zero?.retry_delay, zero?.retry_backoff, zero?.retry_delay_max]).toEqual([
+      0,
+      false,
+      null,
+    ]);
+
+    const id = (await queue.send('interactive', data({ job: 'test.zero' }))) as string;
+    const [first] = await queue.fetch('interactive');
+    expect(first?.id).toBe(id);
+    await queue.fail('interactive', id, { code: 'test_failed', message: 'again' });
+    // pg-boss's back-off would wait at least 1 s; without it the retry is due now.
+    const [second] = await queue.fetch('interactive');
+    expect([second?.id, second?.attempt, second?.lastAttempt]).toEqual([id, 2, true]);
+    await queue.complete('interactive', id);
+
+    await queue.ensureQueues({ retryDelay: 1 });
+    const on = (await queueRows(scratch.schema)).find((r) => r.name === 'interactive');
+    expect([on?.retry_delay, on?.retry_backoff, on?.retry_delay_max]).toEqual([1, true, 300]);
+    await queue.ensureQueues({ retryDelay: 0 });
+    const off = (await queueRows(scratch.schema)).find((r) => r.name === 'interactive');
+    expect([off?.retry_delay, off?.retry_backoff, off?.retry_delay_max]).toEqual([0, false, null]);
+  }, 20_000);
+});
+
 describe('pointers of jobs.due as erp_dispatch', () => {
   let tenant: TestTenant;
   let queue: Queue;
