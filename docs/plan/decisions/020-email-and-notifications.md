@@ -1,8 +1,10 @@
 # 020. Email from the platform and from tenants' own domains; notifications
 
+**Status (7 December 2026): Superseded in part.** The email provider is **Resend**, as built in the MVP, behind the `sendEmail` adapter (R44, `docs/ARCHITECTURE.md` §5; a fake inbox in tests). **Amazon SES**, which this record chose, is now the exit path: if Resend cannot hold thousands of verified tenant sending domains in one account, the adapter switches to SES before tenant domains are built (open question E2; roadmap group F15). The MVP sends only sign-in codes and invitations from the platform's own domain; Stripe sends the payment reminders (`docs/SPEC.md` section 7). Not built: the outbox-driven sending pipeline below (it needs the job system, S2), tenant sending domains and the fallback sender (F15), and in-app, email and push notifications (F3). The pipeline, the permission rules for rendering, the fallback sender's fixed name, the trial restriction (trials are now offered only sometimes, by staff) and the DNS design that keeps the exit open hold for whichever provider is in use; the DNS design is proven with that provider before F15. Invoices from the tenant's own domain are a requirement (`docs/REQUIREMENTS.md` section 7).
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** easy for platform email; medium for tenant-domain email, because every tenant has created DNS records. The design below reduces that cost.
-- **Covers:** Part 4 point 10 of the brief; email from the platform and from tenant domains; in-app and push notifications.
+- **Covers:** email from the platform and from tenant domains (`docs/REQUIREMENTS.md` section 7); in-app and push notifications.
 
 ## In plain language
 
@@ -10,19 +12,19 @@ Two kinds of email leave the platform. **Platform email** (sign-in codes, billin
 
 For the second kind, the tenant must prove to the world's mail systems that the platform is allowed to send in its name. That is done with three DNS records, known by their abbreviations: **DKIM** (a signature on every message), **SPF** (a list of permitted senders) and **DMARC** (the domain owner's policy on what to do with mail that fails the first two). The platform generates the records, shows them to the tenant admin, checks them automatically and switches the tenant over when they are correct. Until then, and for tenants who never do it, mail goes out through a **fallback sender** on a platform-owned domain with the tenant's name and reply address.
 
-The sending itself is bought from Amazon SES.
+The sending itself is bought: from Resend in the MVP, with Amazon SES, chosen here on 5 December 2026, as the exit path (open question E2).
 
-Three safeguards were added after the independent review. **A tenant on a free trial cannot email anyone outside its own team,** so a throwaway signup cannot be used to send spam or fake invoices in the platform's name. **The sender name on the fallback address always has the same form,** "Acme Ltd via Platform", so a tenant cannot pass itself off as someone else. And **the DNS arrangement described below is tested for real in roadmap phase 0,** before anything is built on it.
+Three safeguards were added after the independent review. **A tenant on a free trial cannot email anyone outside its own team,** so a throwaway signup cannot be used to send spam or fake invoices in the platform's name. **The sender name on the fallback address always has the same form,** "Acme Ltd via Platform", so a tenant cannot pass itself off as someone else. And **the DNS arrangement described below is tested for real before tenant sending domains are built** (roadmap group F15), with the provider then in use.
 
 ## Options considered (facts checked 5 December 2026)
 
 | Option | Sending domains allowed | Price at 2 million emails/month | Other | Verdict |
 | --- | --- | --- | --- | --- |
-| **Amazon SES** | 10,000 verified identities per region by default, adjustable on request | About $200 ($0.10 per 1,000) plus $0.12 per GB of attachments | Regions in Frankfurt and the US, matching the cells. A built-in *tenants* feature isolates each tenant's sending reputation and lets one tenant be paused ($0.005 per tenant per month). Setup calls limited to 1 per second. New accounts start in a restricted "sandbox" (200 emails/day) until Amazon approves production use. https://docs.aws.amazon.com/ses/latest/dg/quotas.html , https://aws.amazon.com/ses/pricing/ | **Chosen** |
-| Resend | 10 on Pro; 1,000 on Scale; then $20/month per extra 100 | About $650 plan + about $800 for 5,000 domains | Pleasant to work with. https://resend.com/pricing | Runner-up and exit path |
+| **Amazon SES** | 10,000 verified identities per region by default, adjustable on request | About $200 ($0.10 per 1,000) plus $0.12 per GB of attachments | Regions in Frankfurt and the US, matching the cells. A built-in *tenants* feature isolates each tenant's sending reputation and lets one tenant be paused ($0.005 per tenant per month). Setup calls limited to 1 per second. New accounts start in a restricted "sandbox" (200 emails/day) until Amazon approves production use. https://docs.aws.amazon.com/ses/latest/dg/quotas.html , https://aws.amazon.com/ses/pricing/ | **Chosen** on 5 December 2026; now the exit path (E2) |
+| Resend | 10 on Pro; 1,000 on Scale; then $20/month per extra 100 | About $650 plan + about $800 for 5,000 domains | Pleasant to work with. https://resend.com/pricing | Runner-up on 5 December 2026; **in use since the MVP**. Its domain limit is open question E2 |
 | Postmark | Unlimited only on the top "Platform" plan | About $930 at 1.5 million | No EU sending region listed on the pricing page. https://postmarkapp.com/pricing | Rejected |
 
-SES wins on the limit that matters (thousands of domains), on regions, on price, and because AWS is already a vendor for file storage (decision 021).
+SES wins on the limit that matters (thousands of domains), on regions, on price, and because AWS was then to be a vendor for file storage (decision 021). The platform now keeps the MVP's stack, in which Resend is in use and AWS is not a vendor; this comparison decides only if Resend's domain limit does not fit (E2).
 
 ## Decision
 
@@ -59,7 +61,7 @@ Email templates are configuration objects like print templates: translatable, pr
 
 **Design choice that keeps the exit open:** the tenant's records point at names the *platform* owns, and the platform holds the signing keys (SES supports this as "bring your own DKIM"). The platform can then change email vendor, or rotate keys, without any tenant touching DNS again.
 
-**To be confirmed in phase 0, before anything depends on it.** This arrangement is a design, not yet a tested fact. In roadmap phase 0, with a real test domain, the following must be shown to work:
+**To be confirmed before F15, before anything depends on it.** This arrangement is a design, not yet a tested fact. Before tenant sending domains are built, with a real test domain and the provider then in use (the points below name SES, as chosen here), the following must be shown to work:
 
 1. SES accepts a domain whose DKIM record is an alias to a platform-owned name, with the signing key held by the platform.
 2. The bounce subdomain set up as an alias passes SES's own checks and makes SPF line up with the tenant's domain.
@@ -84,11 +86,13 @@ If points 1, 2 or 4 fail, the fallback is SES's standard records, which the tena
 
 ### Limits checked against 5,000 tenants
 
+These are SES's limits; they apply if SES replaces Resend (E2).
+
 | Limit | Handling |
 | --- | --- |
 | 10,000 identities per region (adjustable) | Tenants are split between the EU and NA regions; request an increase before 5,000 verified domains in one region |
 | Setup calls 1 per second, not adjustable | Domain onboarding and re-checks go through the job queue; a daily re-check of 5,000 domains takes well under two hours |
-| Sandbox until approved | Request production access in phase 0; approval takes days and needs a working unsubscribe/bounce process described |
+| Sandbox until approved | Request production access before F15; approval takes days and needs a working unsubscribe/bounce process described |
 | 50 dedicated address pools | Not needed; shared addresses with per-tenant reputation isolation are used |
 
 ### In-app and push notifications
@@ -105,23 +109,26 @@ If points 1, 2 or 4 fail, the fallback is SES's standard records, which the tena
 
 ### When each part is built
 
-| Roadmap phase | What |
+| When | What |
 | --- | --- |
-| 0 | Request SES production access; run the DNS proof above |
-| 2 | The sending pipeline and platform email (system notices, invitations) |
-| 4 | Tenant sending domains, the fallback sender, in-app, email and push notifications |
+| MVP (built) | Platform email through Resend: sign-in codes and invitations |
+| S2 | The sending pipeline through the outbox and the job system |
+| Before F15 | Settle the provider (open question E2; SES production access if SES); run the DNS proof above |
+| F15 | Tenant sending domains and the fallback sender |
+| F3 | In-app, email and push notifications |
 
 ## Consequences
 
-- Tenant-domain email works for thousands of tenants at low cost (see `COSTS.md`).
+- Tenant-domain email works for thousands of tenants at low cost (see `docs/plan/COSTS.md`).
 - The platform keeps no copy of the text of sent emails, only what was sent to whom about which record. A tenant that needs a word-for-word archive of outgoing mail does not get one in v1. Legal documents are unaffected: the PDF attached to an invoice email is the stored, unalterable render (decision 021).
 - A trial user cannot try "send this quote to my customer" for real; they can send it to themselves or a colleague. This is a deliberate cost to the trial experience.
 - Tenants must create DNS records. Some will find it hard: the setup page needs per-provider instructions, and staff need a view showing exactly which record is wrong.
-- AWS account hygiene matters: the SES account's standing with Amazon is shared by all tenants in a region. Per-tenant pausing is the main safeguard.
+- Account hygiene matters: the sending account's standing with the provider (Resend today, Amazon if SES is adopted) is shared by all tenants in a region. Per-tenant pausing is the main safeguard.
 
 ## When to revisit
 
-- SES refuses or delays production access or a quota increase: switch the adapter to Resend.
+- Resend's limit on verified sending domains per account does not fit thousands of tenants (open question E2): switch the adapter to SES before F15.
+- If SES is in use and refuses or delays production access or a quota increase: switch the adapter back to Resend.
 - Tenants ask for marketing email or inbound email: scope as a module.
 - Tenants ask for an archive of the exact text of sent mail: store rendered messages as files in the tenant's own storage, under the tenant's retention rules.
-- The phase-0 proof fails: adopt SES's standard records and record the harder exit in `RISKS.md`.
+- The proof before F15 fails: adopt the provider's standard records and record the harder exit in `docs/plan/RISKS.md`.

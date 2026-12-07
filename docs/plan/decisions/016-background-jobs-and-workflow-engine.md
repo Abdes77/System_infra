@@ -1,5 +1,7 @@
 # 016. Background jobs and the workflow engine
 
+**Status (7 December 2026): Holds, with changes.** The MVP has the transactional outbox but no job system: each change writes its outbox rows inside `commitChange`, and a scheduled call once a minute (`/api/internal/cron`) works through them in batches, with retries and repeat-safe handlers (`docs/ARCHITECTURE.md` §4 and §5; R44). Its handlers run inside the transaction that claims the rows, so the rule "no waiting on the outside world inside a transaction" below applies from the job system on. pg-boss, the dispatcher, the always-running worker and the `app_dispatch` login are roadmap group S2; Vercel functions do not run all the time, so S2 adds a small container host (for example Render or Fly) or a managed queue beside the MVP's stack (`docs/plan/ROADMAP.md`, "Where the MVP's hosting runs out"). The role names here (`app_client`, `app_dispatch`) are those of the target design (decision 006); the MVP's logins are `erp_client`, `erp_admin` and `erp_migrator`. Workflows, automations and approvals are roadmap group F5; the MVP has none.
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** medium. The job queue sits behind a small interface and can be swapped; the workflow definition format and the run tables are harder to change once tenants have built automations.
 - **Covers:** workflow and automation engine (triggers, schedules, approval chains, retries, long-running steps); background jobs and queues.
@@ -52,7 +54,7 @@ Needs: adding work atomically with a data change; per-tenant fairness so one ten
 - A run is pinned to the version of the definition it started with.
 - **Limits** (per plan, enforced): runs per month, steps per run (default 100), loop size, and a maximum chain depth of five so that automations triggering each other cannot loop forever.
 - **Whose rights a workflow uses** (decision 012): the user who triggered it, or a named service role that an admin attached when publishing. Nobody can attach a role that holds more than they hold themselves. Incoming webhook triggers must be signed and run as a declared role.
-- The visual workflow editor arrives with the builder in roadmap phase 5. Before that, workflows are configuration files like everything else. The AI step arrives in phase 6 and the staff-script step in phase 8.
+- Workflows and their visual editor are roadmap group F5 (the MVP has neither). The AI step comes with F13 and the staff-script step with F18.
 - Tenant admins see the run history of their own workflows, with the reason for any failure.
 
 ### Why the workflow state is not bought
@@ -63,8 +65,8 @@ An approval that waits five days must be listed in someone's inbox, filtered by 
 
 - No additional vendor and no per-execution fee. The cost is database capacity.
 - Job data follows the tenant: region, backup, export, deletion and dedicated databases all work without special cases.
-- The dispatcher checks every database it serves about once a second. This is trivial for a handful of shared databases. Each dedicated database adds a loop of its own, and a database that is asked a question every second never goes to sleep. So for a dedicated database whose tenant has nobody signed in and nothing due soon, the dispatcher notes the next due time, stops checking, and lets the database suspend; a new request or the due time wakes it. A dedicated database in daily use is awake during that tenant's working hours and is priced accordingly (`COSTS.md`).
-- Every save writes several rows: the record, its history entry, the change-feed entry and the outbox entry. This "write amplification" is measured per save in roadmap phase 1 and has a budget; the audit hash chain is computed afterwards in batches, not inside the save (decision 025).
+- The dispatcher checks every database it serves about once a second. This is trivial for a handful of shared databases. Each dedicated database adds a loop of its own, and a database that is asked a question every second never goes to sleep. So for a dedicated database whose tenant has nobody signed in and nothing due soon, the dispatcher notes the next due time, stops checking, and lets the database suspend; a new request or the due time wakes it. A dedicated database in daily use is awake during that tenant's working hours and is priced accordingly (`docs/plan/COSTS.md`).
+- Every save writes several rows: the record, its history entry, the change-feed entry and the outbox entry. This "write amplification" is measured per save when history and the change feed arrive (roadmap groups F1 and S3) and has a budget; the MVP's save writes the record, one audit row and its outbox rows; the audit hash chain is computed afterwards in batches, not inside the save (decision 025).
 - The platform owns a workflow interpreter. It is deliberately small: a state machine over step rows, with the difficult parts (timers, retries, fairness) delegated to pg-boss.
 - pg-boss documents that concurrent fetches can briefly exceed a group limit. Limits are therefore fairness controls, not exact guarantees; anything that must be strictly one-at-a-time (gap-free numbering) is protected by a database lock instead.
 

@@ -1,14 +1,16 @@
 # 021. File storage, and PDF and print output
 
+**Status (7 December 2026): Superseded in part.** Built in the MVP: small images only (logos; PNG, JPEG or WebP up to 512 kB) kept in the tenant's database through the `storeFile` adapter and served by the API on the tenant's own address (`docs/ARCHITECTURE.md` §4 and §5); and the PDF of one record (extra `records.pdf`, part of the paid plan, R62), drawn **in the browser with `@react-pdf/renderer`**, the library this record rejected, from the detail block's print layout, with the standard Helvetica font only, so Arabic and other non-Latin text are not drawn (`docs/DECISIONS.md`, S098). That is enough for English only at launch. Still the plan: file storage, scanning and one-minute download links from a separate domain (roadmap group F2: object storage behind the existing `storeFile` adapter; Amazon S3, chosen here, is not part of the kept stack yet, so it would add AWS as a vendor), and the browser-engine renderer for print templates, reports and legal documents (F7, which adds a PDF rendering container beside the MVP's hosting, `docs/plan/ROADMAP.md`, "Where the MVP's hosting runs out"). Stored, unalterable PDFs of posted documents belong to the financial foundations (roadmap section B2, group E2) and e-invoice files to the invoicing module (M2).
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** easy to medium. Both sit behind adapters. Moving stored files to another provider is a copy job; print templates do not change if the PDF renderer is swapped.
 - **Covers:** file storage; PDF generation and print templates; document rendering for reports and legal documents.
 
 ## In plain language
 
-**Files** (attachments, images, imports, exports, generated PDFs) are kept in Amazon S3, a storage service, in the same region as the tenant's database. Every file is checked for viruses before anyone can download it, belongs to exactly one tenant, and can only be fetched through a short-lived link that the platform issues after checking the user's permissions.
+**Files** (attachments, images, imports, exports, generated PDFs) are to be kept in Amazon S3, a storage service (roadmap group F2; the MVP keeps only logos, in its database), in the same region as the tenant's database. Every file is checked for viruses before anyone can download it, belongs to exactly one tenant, and can only be fetched through a short-lived link that the platform issues after checking the user's permissions.
 
-**PDFs** (invoices, quotes, reports) are produced by laying the document out as a web page and letting a real browser engine "print" it to PDF on the server. This gives the same output as the screen preview and handles every language, including Arabic, correctly, because browsers are the best text-layout engines available.
+**PDFs** (invoices, quotes, reports) are to be produced (roadmap group F7; the MVP's PDF of one record is simpler, see the status) by laying the document out as a web page and letting a real browser engine "print" it to PDF on the server. This gives the same output as the screen preview and handles every language, including Arabic, correctly, because browsers are the best text-layout engines available.
 
 Three points were tightened after the independent review. **The PDF engine is cut off from the network:** it is handed a complete document with every image already inside it and is set to refuse any attempt to fetch anything, so a cleverly crafted document cannot make it reach into the platform or out to the internet. **No file, preview or thumbnail is ever kept in a shared cache** between the platform and the user; each is fetched through its own one-minute link. And **file storage is organised per region, not per database,** so moving a tenant to a different database in the same region does not move its files.
 
@@ -47,7 +49,7 @@ Write-once retention is what makes "the PDF of a posted invoice can never be alt
 | --- | --- | --- |
 | **A browser engine (Chromium) printing HTML to PDF, run as Gotenberg in each region** | Gotenberg 9 is an open-source (MIT) packaged service around Chromium. It also produces the archival format PDF/A-3 with an embedded data file, which is what the Franco-German e-invoice format (Factur-X / ZUGFeRD) requires. It runs as one small container per region next to the API and worker, so documents never leave the tenant's region, and the identical container runs on the developer machine and in automated tests. https://gotenberg.dev/docs/cookbook/e-invoice | **Chosen** |
 | The same engine as a hosted service (Cloudflare Browser Run) | Nothing to deploy; $0.09 per browser-hour after 10 free hours; 60-second limit per document. Documents are processed outside the tenant's region, no archival PDF format, and tests would depend on a network service. https://developers.cloudflare.com/browser-rendering/pricing/ , https://developers.cloudflare.com/browser-rendering/limits/ | Runner-up; usable as overflow |
-| A PDF library with its own layout engine (`@react-pdf/renderer`) | Fast, no browser. Long-standing open problems with Arabic and right-to-left text; layout differs from the screen. https://github.com/diegomura/react-pdf/issues | Rejected |
+| A PDF library with its own layout engine (`@react-pdf/renderer`) | Fast, no browser. Long-standing open problems with Arabic and right-to-left text; layout differs from the screen. https://github.com/diegomura/react-pdf/issues | Rejected for documents; **used by the MVP** for the PDF of one record, in the browser, with Latin text only (R62) |
 | Typst (a modern typesetting system) | Fast, good right-to-left support, archival output. Templates would be written in its own language, not shared with screen blocks. https://typst.app/docs/changelog/ | Rejected for v1; an option for very high-volume batch runs |
 | Commercial print engines (Prince, DocRaptor) | Best print-specific layout; priced per document or per server. | Rejected: cost, extra vendor |
 
@@ -68,7 +70,7 @@ Gotenberg is a container the platform deploys, which is a small exception to "ma
   - it accepts requests only from the worker, over the private network;
   - text that comes from records is escaped (shown as text, never interpreted as page code) and rich text is cleaned by the same sanitiser the app uses.
 
-  An automated test renders a hostile document containing links to an outside address, to the hosting provider's internal addresses and to the platform's own internal service names, and passes only if no request leaves the renderer. The exact renderer and network settings that achieve this are to be confirmed when the renderer is first deployed (phase 2), and the test is what decides.
+  An automated test renders a hostile document containing links to an outside address, to the hosting provider's internal addresses and to the platform's own internal service names, and passes only if no request leaves the renderer. The exact renderer and network settings that achieve this are to be confirmed when the renderer is first deployed (roadmap group F7), and the test is what decides.
 - **Fonts** for Latin, Arabic and other scripts are built into the renderer, so output is identical everywhere.
 - **Right-to-left** documents use the same direction-neutral layout rules as the app.
 - **Reports to PDF:** each report block has a print form (decision 010); a report page is rendered through the same path. Large reports run as background jobs and arrive as a notification with the file.
@@ -87,7 +89,7 @@ Gotenberg is a container the platform deploys, which is a small exception to "ma
 
 ## Consequences
 
-- One more small service per region (cost in `COSTS.md`).
+- One more small service per region (cost in `docs/plan/COSTS.md`).
 - Browser-based rendering is slower than a pure PDF library. Acceptable for documents; very large batch runs are background jobs by design.
 - Download charges from S3 are the cost to watch, and nothing is cached at the edge to soften them: that was given up deliberately, because a shared cache holding one tenant's files is a way for them to reach another. The levers are small preview images, made once, and Cloudflare R2 for files that do not need write-once retention (below).
 - Print templates cannot pull images from the web. Everything a document shows must first be uploaded, and therefore scanned and owned by the tenant.
@@ -95,12 +97,14 @@ Gotenberg is a container the platform deploys, which is a small exception to "ma
 
 ## When each part is built
 
-| Roadmap phase | What |
+| When | What |
 | --- | --- |
-| 2 | File storage, upload scanning, download links; the renderer and its lock-down test; a first print template |
-| 4 | Print templates and PDF for quotes; reports to PDF |
-| 7 | Stored, unalterable PDFs of posted documents (with the financial foundations) |
-| 9 onward | E-invoice files embedded in the PDF, with the invoicing module |
+| MVP (built) | Logos in the database; the PDF of one record, drawn in the browser |
+| F2 | File storage, upload scanning, download links |
+| F7 | The renderer and its lock-down test; print templates; reports to PDF |
+| M1 | PDF for quotes |
+| E2 (roadmap section B2) | Stored, unalterable PDFs of posted documents (with the financial foundations) |
+| M2 onward | E-invoice files embedded in the PDF, with the invoicing module |
 
 ## When to revisit
 

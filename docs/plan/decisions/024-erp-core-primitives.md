@@ -1,8 +1,10 @@
 # 024. ERP primitives that belong in the core
 
+**Status (7 December 2026): Holds, with changes.** The rule and the list hold. In the MVP so far: the money and date types (money as whole minor units with a currency code, not decimal text; see the table), CSV import and export with a dry run (R59), and an append-only audit log that records every change, data changes included (R33). The rest is in the roadmap (`docs/plan/ROADMAP.md`): record history, repeat-safe saves and simple numbering in group F1; org units in F10; attachments in F2; comments and activity in F3; the tamper-evident chain and erasure of one person in F12; legal entities, exchange rates and numbering schemes in group E1, and the document lifecycle, gap-free numbering, period locks, stored PDFs and the tax interface in group E2 (the roadmap's section B2, financial foundations; not the vendor questions E1 and E2 of `docs/OPEN_QUESTIONS.md`); country packs with the modules (section B3). Which country comes first for invoicing is open question C4; its default is now Sweden and the EU's common e-invoicing format (EN 16931) first, with the mandate dates re-checked then.
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** hard. These are the foundations every later module stands on; retrofitting them under live financial data is the expensive path.
-- **Covers:** Part 4 point 8 of the brief; the tax layer; numbering; period locking; the audit trail for financial documents.
+- **Covers:** the ERP foundations of `docs/REQUIREMENTS.md` section 7; the tax layer; numbering; period locking; the audit trail for financial documents.
 
 ## In plain language
 
@@ -12,7 +14,7 @@ One requirement cannot be met literally and is stated here plainly: **"tax modul
 
 ## Context
 
-The owner has decided the order: platform core first, then one module at a time, CRM first. The question here is narrower: which ERP foundations must exist *before* the first module, because adding them under live data later would mean rewriting tables, reports and history. The brief also asks for everything to be configurable, for one codebase with no forks, and for one person to be able to verify the result.
+The owner has decided the order: platform core first, then one module at a time, CRM first. The question here is narrower: which ERP foundations must exist *before* the first module, because adding them under live data later would mean rewriting tables, reports and history. The requirements (`docs/REQUIREMENTS.md`) also ask for everything to be configurable, for one codebase with no forks, and for one person to be able to verify the result.
 
 ## Options considered (facts checked 5 December 2026)
 
@@ -32,7 +34,7 @@ The owner has decided the order: platform core first, then one module at a time,
 | --- | --- | --- |
 | **Legal entities** | Several companies inside one tenant, each with its own base currency, tax registrations, fiscal calendar and numbering | Every financial record belongs to exactly one. Adding the column later means rewriting every table and report. |
 | **Org units** | Tree of branches, departments, teams and warehouses | Drives permissions (decision 012) and reporting scope in every module. |
-| **Money and exchange rates** | A money type: an exact decimal amount plus a currency code. In typed tables it is stored as an exact decimal column; **inside flexible (JSONB) documents it is stored as a decimal written as text with its currency code, never as a JSON number**, because JSON numbers are read as floating-point by most software and silently lose cents. Rate tables by date and rate type; conversion functions for formulas and reports. Rates come through a **provider interface** (see "Exchange rates" below) | Multi-currency cannot be bolted onto amounts stored as plain numbers. |
+| **Money and exchange rates** | A money type: an exact amount plus a currency code. **The MVP stores it as whole minor units** (cents) with the currency code: a `bigint` column in typed tables, a JSON integer in flexible (JSONB) records (`docs/contracts/records.md` §2, R43). Whole numbers are read back exactly, so no cents are lost; this record had proposed a decimal written as text, because JSON numbers with decimals are read as floating-point by most software. Rate tables by date and rate type; conversion functions for formulas and reports. Rates come through a **provider interface** (see "Exchange rates" below) | Multi-currency cannot be bolted onto amounts stored as plain numbers. |
 | **Business dates** | A `date` field type: a calendar day with no time and no time zone (invoice date, due date, birthday), beside the date-time type | An invoice dated 31 March must be 31 March for everyone. Stored as a moment in time, it would shift to 30 March or 1 April for users in other time zones and land in the wrong fiscal period. |
 | **Numbering sequences** | Configurable patterns (prefix, year, entity, branch, padding, reset rule) in two modes: *fast* (gaps possible) and *gap-free* (the next number is taken inside the posting transaction under a lock on the counter) | EU law requires invoices to carry "a sequential number, based on one or more series" (VAT Directive Art. 226(2)); France and Spain require continuity within a series. Germany requires uniqueness only. Gap-free is the default for fiscal documents. |
 | **Document lifecycle** | Draft → posted → cancelled or reversed. A posted document is immutable: corrections are made by a reversing document, never by editing or deleting. Drafts have no legal number. | The basis of trustworthy accounts and of the audit trail. Enforced by the database, not only by the application. |
@@ -74,14 +76,14 @@ The owner has decided the order: platform core first, then one module at a time,
 | EU VAT determination on tenants' invoices | **Build** the rules; tenants keep their rates | Standard ERP practice; rules are stable and few |
 | VAT-number validation | **Build** against VIES, with caching and retries | Official service has no availability guarantee: https://ec.europa.eu/taxation_customs/vies/ |
 | US and Canadian sales tax | **Connect**: the tenant links its own account with a tax service (Avalara covers 12,000+ US jurisdictions and Canada, https://www.avalara.com/us/en/products/pricing.html); manual rates remain possible for simple cases | Rates and rules across thousands of jurisdictions change constantly. Stripe Tax for this purpose would require each tenant to be a Stripe Connect account (https://docs.stripe.com/tax/tax-for-platforms). |
-| E-invoice creation and delivery (Peppol, national platforms) | **Buy** network access through one provider API (Invopop: from €500/month plus usage, 30+ countries, https://www.invopop.com/pricing ; Storecove: quote, 31 countries, https://www.storecove.com/); **build** the invoice data model on the European standard EN 16931 so any provider can be fed | Mandates are arriving and shifting: Belgium since 1 January 2026; Poland during 2026; France receive-all and large issuers from 1 September 2026, smaller issuers from 1 September 2027; Germany issuing from 1 January 2027 above €800,000 turnover and from 2028 for all; Spain from October 2027; EU-wide digital reporting from 1 July 2030. Sources in `STACK.md`. |
+| E-invoice creation and delivery (Peppol, national platforms) | **Buy** network access through one provider API (Invopop: from €500/month plus usage, 30+ countries, https://www.invopop.com/pricing ; Storecove: quote, 31 countries, https://www.storecove.com/); **build** the invoice data model on the European standard EN 16931 so any provider can be fed | Mandates are arriving and shifting: Belgium since 1 January 2026; Poland during 2026; France receive-all and large issuers from 1 September 2026, smaller issuers from 1 September 2027; Germany issuing from 1 January 2027 above €800,000 turnover and from 2028 for all; Spain from October 2027; EU-wide digital reporting from 1 July 2030. Sources in `docs/plan/STACK.md`. |
 | Filing returns | **Out of scope**; export the figures; partner referral | Liability and local expertise |
 
-E-invoicing is not needed for the CRM module. It becomes mandatory work the moment the invoicing module is sold in Germany, France, Belgium, Poland, Italy or Spain.
+E-invoicing is not needed for the CRM module. It becomes mandatory work the moment the invoicing module is sold in Germany, France, Belgium, Poland, Italy or Spain. Until the owner answers open question C4, Sweden and the EU's common e-invoicing format come first.
 
 ## Consequences
 
-- The core phases include unglamorous work before any module needs it: legal entities, org units, the money and date types, exchange rates and fast numbering in phase 2 (part A); the document lifecycle, gap-free numbering, period locks, the tax interface and the audit chain in phase 7 (part B), immediately before the first financial module. Skipping it would force a rewrite at the first finance module.
+- The plan includes unglamorous work before any module needs it: the money and date types (in the MVP); legal entities, exchange rates and numbering schemes (roadmap group E1) and org units (F10); the document lifecycle, gap-free numbering, period locks and the tax interface (group E2) and the audit chain (F12), immediately before the first financial module. Skipping it would force a rewrite at the first finance module.
 - Tenants trading in currencies outside the ECB list enter rates by hand until a paid provider is connected.
 - Posted documents cannot be "fixed" in place, which occasionally surprises users of informal tools. This is the correct behaviour for an ERP and must be explained in the product.
 - Gap-free numbering serialises postings within one series (one at a time). At ERP volumes this is not noticeable; very high-volume series can use the fast mode where the law allows.
@@ -89,5 +91,5 @@ E-invoicing is not needed for the CRM module. It becomes mandatory work the mome
 
 ## When to revisit
 
-- Before building the invoicing module: re-check every mandate date above, because several moved during 2026, and choose the e-invoicing provider then.
+- Before building the invoicing module: re-check every mandate date above, because several moved during 2026, and choose the e-invoicing provider then. Sweden and the EU's common format come first unless the owner answers C4 otherwise.
 - If many tenants ask for filing: evaluate partner integrations for returns.

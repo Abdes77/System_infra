@@ -1,5 +1,7 @@
 # 022. Search, reports and KPI aggregation
 
+**Status (7 December 2026): Superseded in part** (the search design; the rest holds). Search and reports stay inside PostgreSQL and pass through the record store, as decided. The search the MVP built (extra `records.search`, part of the paid plan, R63; `docs/DECISIONS.md`, S099; `docs/ARCHITECTURE.md` §3 and §10) works differently from the design below: a separate `search_index` table (tenant, type, record, word list in the `simple` configuration) is kept up to date in the record's own change and holds **every** text, long text, email, phone and URL field, hidden ones included; every match is then tested again on the values the searching user may see, and a match found only in a hidden field is dropped (`docs/contracts/permissions.md` §5.2). Results are ordered by a score computed from visible values only, at most 50; every word is matched as a prefix; there is no typo tolerance and no per-tenant language. So the rule "sensitive fields never enter the shared index", and the refusal at publish that goes with it, are replaced by that re-test. Not built: the guard on large record types and capped counts (roadmap group S1), the shared short cache for totals (S3), rollups and the reporting copy (S9), report pages (F7) and the visual query builder (F8); the MVP refreshes visible lists and totals by polling every 30 seconds (R24). Before launch the owner decided to add a shared index table for filtered fields, so that a filtered, sorted list over 2,000,000 records answers within 300 ms at p95 (`docs/DECISIONS.md`, `OWNER:` lines; open question D2).
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** easy to medium. Both sit behind the record engine; an outside engine can be added later without changing blocks.
 - **Covers:** search; reporting and KPI aggregation over large data; the visual query builder.
@@ -10,7 +12,7 @@ Search and reports both stay **inside the main PostgreSQL database** for v1. The
 
 Three limits are stated up front, because they are the price of keeping this safe and fast:
 
-1. **Sensitive fields are not part of free-text search.** A field that any role is not allowed to see is left out of the shared search index, so searching can never reveal that a hidden value exists. Such fields can still be filtered exactly by people who may see them.
+1. **Free-text search never reveals a hidden value.** In the MVP every match is tested again on the fields the user may see, so a match found only in a hidden field is dropped (see the status). This record had proposed instead to leave such fields out of the shared search index. Hidden fields can still be filtered exactly by people who may see them.
 2. **Large lists must be filtered on indexed fields.** Past a stated size the platform first warns, then limits how long an unindexed query may run, then refuses it and names the field to index.
 3. **Totals on screen can be up to a minute old,** and very large lists show "10,000+" instead of an exact count.
 
@@ -46,6 +48,8 @@ Three limits are stated up front, because they are the price of keeping this saf
 
 ### Search
 
+*The design as decided on 5 December 2026. The MVP's search replaced its exclusion rule with a re-test of every match (see the status at the top).*
+
 - Every row of the generic `record` table has a `search` column (a *search vector*: a pre-processed list of the words in the record) built from the fields its record type marks as searchable, with field weights (title above body).
 - **Sensitive fields never enter the shared search vector.** A field is excluded if it carries a classification tag (`personal`, `financial`, `secret`, or one the tenant defined) or if any role hides it. The reason: one search column is shared by everyone in the tenant, so a hidden value inside it could be detected by searching for it, even though it is never displayed. **Publishing a configuration that marks such a field as searchable is refused** with a message naming the field. A user who may see the field can still filter on it exactly ("equals", "starts with") through the normal field filter, which is permission-checked field by field.
 - **Global search** (the search box) and **in-list search** both run through the record engine: the tenant condition and the user's row scope apply to the results, and the snippet shown under each result is built only from fields that user may see.
@@ -78,11 +82,11 @@ A filter or sort on a field that has no index forces the database to read every 
   - A rollup is used for a user **only when that user's row scope maps exactly onto the rollup's dimensions** ("my own records" needs the owner dimension; "my branch and below" needs the org-unit dimension) **and the measured field is visible to them**.
   - Otherwise the query runs live inside the guard above, or is refused with a message to the person who built the page. The platform never answers from a rollup that is only approximately right for the user's permissions.
   - Row scopes written as free conditions on arbitrary fields cannot be mapped to dimensions. On large record types, KPI blocks therefore accept only the mappable scope shapes; the builder says so when the page is designed, not when a user opens it.
-- **Heavy reports and exports** run as background jobs with a strict time limit and deliver a file with a notification. Each tenant has a cap on simultaneous database work (decision 006), so one tenant's reports cannot crowd out others. From phase 8 these jobs read from a **read-only reporting copy** of the database; until then they run on the main database inside the same limits.
+- **Heavy reports and exports** run as background jobs with a strict time limit and deliver a file with a notification. Each tenant has a cap on simultaneous database work (decision 006), so one tenant's reports cannot crowd out others. With roadmap group S9 these jobs read from a **read-only reporting copy** of the database; until then they run on the main database inside the same limits.
 - **Budgets:** KPI on screen under 500 ms; interactive report under 3 seconds; anything slower becomes a background job by design.
-- Rollups and the reporting copy are built in phase 8, when their triggers are reached. The guard, capped counts, the aggregate cache and the refresh limit exist from phase 1.
+- Rollups and the reporting copy are roadmap group S9, built when their triggers are reached. The guard and capped counts are part of S1 and the shared aggregate cache part of S3; none of them is in the MVP, which refreshes visible lists and totals by polling every 30 seconds (R24).
 
-### The visual query builder (phase 5)
+### The visual query builder (roadmap group F8)
 
 Tenant admins and staff build their own lists, charts and KPIs without writing queries. The user picks a record type, the fields to show, filters, grouping and a chart type from lists. The result is a **saved-query object**: the same structured description that the API's query endpoint accepts and that views and KPI blocks already use.
 

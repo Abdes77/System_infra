@@ -1,12 +1,14 @@
 # 015. Hostnames, custom domains, certificates and finding the tenant
 
+**Status (7 December 2026): Superseded in part.** The platform keeps the MVP's hosting, Vercel, so Cloudflare for SaaS, the edge Worker with its key-value lookup and signed header, and the central sign-in address below are not used. What is built (`docs/ARCHITECTURE.md` §4 and §11; `docs/DECISIONS.md`, S097): the client project serves `app.<domain>` and the wildcard `*.<domain>`, with certificates issued by Vercel, and the admin project serves `admin.<domain>`; the API itself turns the hostname into a tenant through `tenant_domains`; `app.<domain>` holds signup and the tenant picker, which hands the user to the tenant's own address with a one-time link (there is no tenant path such as `/t/acme/`); sessions are host-only cookies, each tied to the tenant it was issued for; the reserved names are the five of R31, not the long list below. Custom domains are the extra `domains.custom`, part of the paid plan (`docs/DECISIONS.md`, `OWNER:` lines): the tenant enters a name, is shown the record Vercel asks for (an ownership TXT record, then a CNAME), and the name goes live once Vercel reports it verified. Three safety rules below are not in the build, and no roadmap group lists them yet: proof before reservation (a pending request already holds the name; at most 10 per tenant), the hourly check of connected domains, and deactivation with all sessions ended after 48 hours of failure. Still open: D6 (a separate domain name for tenant addresses; until answered the build keeps one domain) and E4 (Vercel's custom-domain limits at thousands of tenants; if they do not fit, a front door such as Cloudflare comes back). The three kinds of hostname, the shared-parent-domain analysis, the rule that a hostname is a routing hint and never a permission, and the caching rules hold as written.
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
-- **Reversibility:** medium. Tenants point their DNS at a name the platform owns, so the service behind that name can be changed without asking any tenant to touch their DNS again. The address scheme itself (tenant subdomains under the platform's main domain) is hard to change once tenants use it.
+- **Reversibility:** medium. Tenants point their DNS at a name the platform owns, so the service behind that name can be changed without asking any tenant to touch their DNS again. In the build this is not yet so: tenants are shown the CNAME target Vercel recommends (fallback `cname.vercel-dns.com`, `docs/DECISIONS.md` S097), not a name the platform owns, so a change of provider would today mean asking each such tenant to change their DNS. The address scheme itself (tenant subdomains under the platform's main domain) is hard to change once tenants use it.
 - **Covers:** subdomains, custom domains, automatic TLS, tenant resolution from the hostname.
 
 ## In plain language
 
-A tenant can be reached in three ways at once: the shared address (`app.mydomain.com`), its own subdomain (`acme.mydomain.com`) and, as a premium option, its own domain (`erp.acme.com`). Every one of those needs a valid security certificate (the padlock in the browser), issued and renewed automatically, for thousands of names. This is a specialised job that Cloudflare sells as a product called **Cloudflare for SaaS**. It is the reason Cloudflare is the platform's front door.
+A tenant can be reached in three ways at once: the shared address (`app.mydomain.com`), its own subdomain (`acme.mydomain.com`) and, as a premium option, its own domain (`erp.acme.com`). Every one of those needs a valid security certificate (the padlock in the browser), issued and renewed automatically, for thousands of names. This is a specialised job. In the MVP the hosting provider, Vercel, does it for the wildcard subdomain and for each custom domain. This record had chosen a product built for it, **Cloudflare for SaaS**, as the platform's front door; it comes back only if Vercel's limits require a front door (open question E4).
 
 Two things in this record deserve the owner's attention. First, a client's own domain is connected only **after** the client has proved it controls that domain, and is switched off if the domain stops pointing at the platform. Second, putting every tenant's subdomain under the same main domain as the staff console and the sign-in page carries a known, manageable risk that is spelled out below.
 
@@ -16,8 +18,8 @@ Two things in this record deserve the owner's attention. First, a client's own d
 
 | Option | Limit and price for custom domains | Other | Verdict |
 | --- | --- | --- | --- |
-| **Cloudflare for SaaS** | 100 included on every plan, then $0.10 each; maximum 50,000 on self-serve plans, unlimited on Enterprise. 5,000 domains ≈ $490/month. | Certificates issued and renewed automatically. Root ("apex") domains, wildcard custom hostnames and per-hostname metadata are Enterprise-only. https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/ | **Chosen** |
-| Vercel (multi-tenant platforms) | Unlimited per project on Pro, soft limit 100,000. https://vercel.com/docs/platforms/multi-tenant-platforms/limits | Very good product, but it presumes the app is hosted on Vercel, which decision 004 rejects for the API and worker. | Rejected |
+| **Cloudflare for SaaS** | 100 included on every plan, then $0.10 each; maximum 50,000 on self-serve plans, unlimited on Enterprise. 5,000 domains ≈ $490/month. | Certificates issued and renewed automatically. Root ("apex") domains, wildcard custom hostnames and per-hostname metadata are Enterprise-only. https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/ | **Chosen** on 5 December 2026; now the front door to add if Vercel's limits do not fit (E4) |
+| Vercel (multi-tenant platforms) | Unlimited per project on Pro, soft limit 100,000. https://vercel.com/docs/platforms/multi-tenant-platforms/limits | Very good product; it presumes the app is hosted on Vercel, which decision 004 rejected for the API and worker. | Rejected on 5 December 2026; **in use since the MVP**, which is hosted on Vercel |
 | AWS CloudFront SaaS Manager | 1,000,000 tenants per account by default. https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cloudfront-limits.html | Capable; considerably more to set up and operate. | Runner-up and exit path |
 | Render custom domains | 15–25 included, then $0.25 each: about $1,244/month at 5,000. https://render.com/pricing | No edge logic, no firewall. | Rejected |
 | Fly.io certificates | $0.10 per certificate per month. https://fly.io/docs/about/pricing/ | Hosting rejected in decision 004. | Rejected |
@@ -44,6 +46,8 @@ On subdomains and custom domains the API path still names the tenant, and it mus
 
 ### Connecting a custom domain (self-service or by staff)
 
+*This is the target design. The MVP's flow is described in the status at the top.*
+
 Ownership is proved **before** anything is reserved. Otherwise one tenant could claim a hostname it does not own and block, or later impersonate, the real owner.
 
 1. The tenant admin enters the hostname. The platform checks that it is a subdomain (not a root domain, see limits) and is allowed by the tenant's plan. Nothing is reserved at this point.
@@ -57,12 +61,16 @@ Registration calls go through the job queue, so bulk onboarding cannot exceed th
 
 ### Keeping a connected domain safe
 
+*Not built yet (see the status at the top).*
+
 - **Checked every hour.** If the hostname's DNS no longer points at the platform, the tenant admin is warned at once.
 - **Deactivated after about 48 hours of continuous failure.** The hostname is taken out of the routing directory and removed from Cloudflare, and **every session on that hostname is ended**. The tenant stays reachable on its subdomain. The reason for acting this quickly: a name that no longer points at the platform may have lapsed, been sold or been taken over, and whoever controls it now must not inherit a working, signed-in address.
 - **Reconnecting needs the proof again.** A deactivated or disconnected hostname is not held for the tenant; anyone connecting it later, including the same tenant, repeats the TXT step.
 - **Removed immediately on disconnect or tenant deletion.** The hostname is deleted from Cloudflare at once, so that nobody else can take over a name that still points at the platform.
 
 ### Finding the tenant for a request
+
+*The edge design below is not used: in the MVP the API resolves the hostname itself (`resolveTenant`, `docs/ARCHITECTURE.md` §4). The last bullet holds as built.*
 
 - A small program at the edge (a Cloudflare Worker) looks the hostname up in an edge key-value store: hostname → tenant, region, status. Known hostnames are cached for at most a minute. **"Unknown hostname" answers are never cached** (no negative caching), so a domain that has just been connected works on the next request. Unknown hostnames get a plain "not found" page that reveals nothing.
 - Changes to the directory (a hostname connected, deactivated or removed; a tenant suspended or moved) are pushed from the control plane and take effect within 60 seconds (decision 004).
@@ -99,7 +107,7 @@ None of this lets one tenant read another's data by itself. Each is a way of tur
 | Slugs never recycled; the long reserved list; look-alike names blocked. | Addresses that impersonate the platform or a former tenant |
 | HTTPS only, with strict transport security on the whole domain. | Downgrade to an unencrypted connection |
 
-**What was not adopted.** The clean structural fix is to put tenant subdomains on a *different* registrable domain from the staff console and the sign-in page (for example `acme.mydomain-apps.com`), so that browsers treat tenants and the platform's own services as unrelated sites. The brief fixes the address scheme as `acme.mydomain.com` with `admin.mydomain.com`, so this design follows it and relies on the mitigations above. The separate domain is recommended to the owner in `OPEN_QUESTIONS.md`, question D6. It is a cheap change before the first tenant exists and an expensive one afterwards.
+**What was not adopted.** The clean structural fix is to put tenant subdomains on a *different* registrable domain from the staff console and the sign-in page (for example `acme.mydomain-apps.com`), so that browsers treat tenants and the platform's own services as unrelated sites. The requirements fix the address scheme as `acme.<domain>` with `admin.<domain>` (`docs/REQUIREMENTS.md` section 3), so this design follows it and relies on the mitigations above. The separate domain is recommended to the owner in `docs/OPEN_QUESTIONS.md`, question D6, which is still open. It is a cheap change before the first tenant exists and an expensive one afterwards.
 
 ## Limits checked, and what they mean
 
@@ -109,19 +117,20 @@ None of this lets one tenant read another's data by itself. Each is a way of tur
 | Root domains (`acme.com` itself) need an Enterprise add-on | A tenant cannot put the ERP on its bare domain | Stated in the product. The tenant uses a subdomain (`erp.acme.com`); a redirect from the root can be set at the tenant's own DNS provider. |
 | Wildcard custom hostnames are Enterprise-only | A tenant cannot bring `*.acme.com` | Not needed in v1. Relevant for v2 portals; add single hostnames instead. |
 | Per-hostname metadata is Enterprise-only | The edge cannot read the tenant from the hostname record | Solved with the key-value lookup above |
-| Requests are handled at the Cloudflare location nearest the user | Decryption in transit is not guaranteed to stay in the EU | Enterprise data-localisation add-on if a customer requires it (`OPEN_QUESTIONS.md`) |
+| Requests are handled at the Cloudflare location nearest the user | Decryption in transit is not guaranteed to stay in the EU | Enterprise data-localisation add-on if a customer requires it (`docs/OPEN_QUESTIONS.md`, B1) |
 
 ## Consequences
 
-- Cost grows by $0.10 per custom domain per month. The premium option should be priced well above that.
+- With Cloudflare for SaaS, cost grows by $0.10 per custom domain per month; on Vercel the table above lists no fee per domain. The premium option should be priced well above either.
 - Connecting a domain takes the client two visits to its DNS settings (the proof, then the alias) instead of one. That is the price of not reserving names for people who have not shown they own them.
 - A client whose DNS breaks for two days loses its custom address until it reconnects; its subdomain keeps working throughout. This is deliberate and is stated in the product.
-- Cloudflare becomes a critical dependency: if it is down, every hostname is down. It is among the most widely used services of its kind; a Business plan adds an uptime commitment.
-- Tenants' DNS points at `customers.mydomain.com`, a name the platform controls. Changing the provider behind it does not involve the tenants.
-- The shared parent domain remains a standing risk that depends on the mitigations being kept. They are covered by automated tests (cookie scope, response headers, reserved names) and are a named subject for the human security review at the end of phase 1 and for the penetration test before launch.
+- The hosting provider (Vercel in the MVP; Cloudflare as well if a front door is added) is a critical dependency: if it is down, every hostname is down. For Cloudflare, a Business plan adds an uptime commitment.
+- Tenants' DNS points at `customers.mydomain.com`, a name the platform controls. Changing the provider behind it does not involve the tenants. (This is the target; in the MVP tenants point at Vercel's own name, see "Reversibility" above.)
+- The shared parent domain remains a standing risk that depends on the mitigations being kept. They are covered by automated tests (cookie scope, response headers, reserved names) and are a named subject for the independent Claude security review before launch (`docs/REQUIREMENTS.md` section 12). There is no human security review and no paid penetration test (owner decision, 7 December 2026); a weakness that both the tests and the Claude review miss would go unnoticed, a residual risk the owner accepted.
 
 ## When to revisit
 
 - The owner answers question D6 in favour of a separate domain for tenant subdomains: change the address scheme before the first tenant is created.
 - A signed customer needs a root domain, a wildcard, or EU-only traffic handling: price the Cloudflare Enterprise plan against that contract.
-- Cloudflare changes the product or price materially: move to AWS CloudFront SaaS Manager behind the same `customers.mydomain.com` name.
+- Vercel's custom-domain limits do not fit thousands of tenants (open question E4): put a front door such as Cloudflare for SaaS in front of it.
+- If Cloudflare is in use and changes the product or price materially: move to AWS CloudFront SaaS Manager behind the same `customers.mydomain.com` name.

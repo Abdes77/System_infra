@@ -1,5 +1,7 @@
 # 023. The AI layer
 
+**Status (7 December 2026): Holds, with changes.** The principle holds and is built: the AI reads only through the record store with the user's own permissions. Built in the MVP (extra `ai.chat`, part of the paid plan and on in practice once `ANTHROPIC_API_KEY` and `AI_MODEL` are set, R60; `docs/DECISIONS.md`, S096): a read-only chat block whose tools list, total and describe records through the record store; the provider sits behind the `askModel` adapter, built with the Vercel AI SDK (`ai` 7.1 with `@ai-sdk/anthropic`), not the official Anthropic SDK, and calls Anthropic's own API, not Amazon Bedrock's EU profile; the server keeps no conversation (the block holds it on screen); at most six model turns per question; a daily limit per tenant (`limits.aiRequests`, default 200); requests and tokens counted per tenant and day. Models, decided by default (open question C2): Claude Sonnet 5.5 for the chat on the launch plan, Claude Opus 5.5 for upper plans once they exist, Claude Haiku 5.5 for background tasks; the code has no default (`AI_MODEL`). Not built: actions with confirmation, help for builders, usage limits by plan, the evaluation set, stored conversations and a model route that keeps EU data in the EU (roadmap group F13). Until that route exists, EU tenants' AI requests are processed outside the EU (open question B1); zero data retention at the provider is open question E5.
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** easy for the model and provider (they sit behind an adapter); hard for the principle that the AI acts only through the user's permissions, which must never be relaxed.
 - **Covers:** provider access, grounding in tenant data, permission checks, metering, evaluation; the AI chat block.
@@ -18,8 +20,8 @@ Models are rented from a provider through an adapter, so the provider can be cha
 
 | Option | Finding | Verdict |
 | --- | --- | --- |
-| **Claude through the official Anthropic TypeScript SDK, behind the platform's own adapter interface** | Current models and list prices per million tokens (input / output): Claude Opus 5.5 `claude-opus-5-5` $4 / $20; Claude Sonnet 5.5 `claude-sonnet-5-5` $2 / $10; Claude Haiku 5.5 `claude-haiku-5-5` $0.10 / $0.50 (prompts up to 100k tokens). Repeated context can be cached and re-read at a small fraction of the input price. API data is not used for training without permission. https://platform.claude.com/docs/en/about-claude/pricing | **Chosen** |
-| Vercel AI SDK 7 (one library for many providers) | Version 7.1, Apache-2.0, provider-neutral tool calling and chat streaming helpers. https://github.com/vercel/ai/releases | Runner-up. The platform already isolates every vendor behind its own adapter; the official SDK receives new model features first. Adopt if a second provider must be supported in production. |
+| **Claude through the official Anthropic TypeScript SDK, behind the platform's own adapter interface** | Current models and list prices per million tokens (input / output): Claude Opus 5.5 `claude-opus-5-5` $4 / $20; Claude Sonnet 5.5 `claude-sonnet-5-5` $2 / $10; Claude Haiku 5.5 `claude-haiku-5-5` $0.10 / $0.50 (prompts up to 100k tokens). Repeated context can be cached and re-read at a small fraction of the input price. API data is not used for training without permission. https://platform.claude.com/docs/en/about-claude/pricing | **Chosen** on 5 December 2026; the MVP uses the Vercel AI SDK instead, behind the same kind of adapter |
+| Vercel AI SDK 7 (one library for many providers) | Version 7.1, Apache-2.0, provider-neutral tool calling and chat streaming helpers. https://github.com/vercel/ai/releases | Runner-up. The platform already isolates every vendor behind its own adapter; the official SDK receives new model features first. Adopt if a second provider must be supported in production. **Used by the MVP** inside the `askModel` adapter (`docs/SPEC.md` section 4). |
 | A gateway service in front of the models (Cloudflare AI Gateway, Vercel AI Gateway, OpenRouter) | Adds another party that sees prompts; logging is on by default on some. https://developers.cloudflare.com/ai-gateway/observability/logging/ | Rejected: not needed, widens data exposure |
 
 ### Where EU tenants' AI requests are processed
@@ -31,15 +33,15 @@ Models are rented from a provider through an adapter, so the provider can be cha
 | Claude on Google Cloud, `eu` multi-region | Equivalent; about 10 % dearer. https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed |
 | OpenAI, Mistral | Both offer EU processing at a similar 10 % uplift. Available as alternative adapters. |
 
-**Decision:** EU-cell tenants are served through **Amazon Bedrock's EU profile** (AWS is already a vendor for email and file storage, decisions 020 and 021); North American tenants through Anthropic's API with inference pinned to the US. The official SDK has a client for each, so this is configuration per cell, not different code.
+**Decision:** EU-cell tenants are served through **Amazon Bedrock's EU profile** (AWS is already a vendor for email and file storage, decisions 020 and 021); North American tenants through Anthropic's API with inference pinned to the US. The official SDK has a client for each, so this is configuration per cell, not different code. This is the target for roadmap group F13; the MVP calls Anthropic's API directly.
 
 ## Decision
 
 ### Models
 
-- **Assistant (chat, actions, builder help):** Claude Opus 5.5 by default.
+- **Assistant (chat, actions, builder help):** Claude Sonnet 5.5 on the launch plan; Claude Opus 5.5, about twice the price per answer, reserved for upper plans once they exist.
 - **High-volume background tasks** (classifying, summarising, extracting fields from documents, drafting translations of labels): Claude Haiku 5.5.
-- The model used by each AI feature is a setting, not code. Claude Sonnet 5.5 is the half-price middle option for the assistant. Which tier each plan gets is a cost decision for the owner (`OPEN_QUESTIONS.md`).
+- The model used by each AI feature is a setting, not code (in the MVP the variable `AI_MODEL`, with no default in code). These are the defaults of open question C2 in `docs/OPEN_QUESTIONS.md`; which model each plan gets is the owner's cost decision.
 - A model can decline a request; the adapter always checks for this and shows a clear message.
 
 ### How the assistant is grounded in a tenant's data
@@ -66,7 +68,7 @@ The assistant never writes directly. It produces a **proposed command** (the sam
 
 ### Help for builders
 
-For staff and tenant admins building pages, the assistant produces **proposed edits to a draft** (the same draft a person edits in the builder, decision 009): validated against the configuration schemas, shown in preview, applied or discarded by the person. It cannot publish, and it can only propose what the person themselves is allowed to change. This arrives with the AI phase (phase 6), after the visual builder (phase 5).
+For staff and tenant admins building pages, the assistant produces **proposed edits to a draft** (the same draft a person edits in the builder, decision 009): validated against the configuration schemas, shown in preview, applied or discarded by the person. It cannot publish, and it can only propose what the person themselves is allowed to change. This is roadmap group F13; the builder it works on exists since the MVP.
 
 ### Isolation, privacy, retention
 
@@ -74,12 +76,12 @@ For staff and tenant admins building pages, the assistant produces **proposed ed
 - **Conversations are stored per user** in the tenant's own database, visible to that user only, subject to the tenant's retention settings, export and deletion.
 - **Re-opening a conversation re-checks permissions.** The components in old answers load their data again through the record engine, so they show only what the user may see today. Text the model wrote can paraphrase data, and text cannot be re-checked field by field, so a stricter rule covers it: every conversation records the user's permission counter (`authz_epoch`, decision 012) at the time it was held, and **when that counter changes the conversation is closed**. A closed conversation cannot be continued (so earlier tool results are never fed back to the model), and its text is no longer shown to that user. The user simply starts a new one.
 - Tenants can switch AI off entirely; plans can exclude it.
-- **Provider retention.** Anthropic's API deletes inputs and outputs within 30 days by default; zero retention is a contract option (https://platform.claude.com/docs/en/manage-claude/api-and-data-retention). On Bedrock, AWS's terms apply. **Zero data retention is to be requested from each model provider before the AI phase starts**; the request and the answer are tracked in `OPEN_QUESTIONS.md` (item E5). Until it is confirmed in writing, the default (up to 30 days at the provider) is what the data-processing agreement states. Both providers go in the subprocessor list.
+- **Provider retention.** Anthropic's API deletes inputs and outputs within 30 days by default; zero retention is a contract option (https://platform.claude.com/docs/en/manage-claude/api-and-data-retention). On Bedrock, AWS's terms apply. **Zero data retention is to be requested from each model provider before AI chat is switched on**; the request and the answer are tracked in `docs/OPEN_QUESTIONS.md` (E5). Until it is confirmed in writing, the default (up to 30 days at the provider) is what the data-processing agreement states. Each provider in use goes in the subprocessor list (`docs/HUMAN_TODO.md` item 12.4).
 
 ### Metering and limits
 
 - Every model call records tokens in and out, model, feature, user and tenant into `ai_usage`, summed daily and reported to the platform's `usage_daily` through the authenticated internal call that carries all usage figures (decision 006).
-- **What one question costs is a range, not a number: about $0.06 to $0.25** on list prices, depending on the model, how much of the tenant's metadata and conversation is in context, and how many tool calls the answer needs. The low end assumes the mid-priced model or a short question with prompt caching working; the high end is the best model with several tool calls and little caching. Plans are priced against the upper half of the range until real usage is measured (`COSTS.md`).
+- **What one question costs is a range, not a number: about $0.06 to $0.25** on list prices, depending on the model, how much of the tenant's metadata and conversation is in context, and how many tool calls the answer needs. The low end assumes the mid-priced model or a short question with prompt caching working; the high end is the best model with several tool calls and little caching. Plans are priced against the upper half of the range until real usage is measured (`docs/plan/COSTS.md`).
 - Each plan includes a monthly AI allowance; beyond it the tenant is either stopped or billed per use through Stripe meters, per plan.
 - Per-user and per-tenant rate limits (applied in the API, where the user is known) prevent runaway loops; each conversation has a maximum number of tool steps and a maximum length.
 - Stable context (instructions, the tenant's metadata) is placed first so the provider's prompt caching applies; this is the main cost control. Metadata is trimmed per role set, so users with the same roles share a cached prefix and users with different roles never do.
@@ -97,7 +99,7 @@ For staff and tenant admins building pages, the assistant produces **proposed ed
 ## Consequences
 
 - The AI cannot exceed the user's permissions, by construction rather than by instruction.
-- Every assistant answer costs several model calls: about $0.06 to $0.25 per question. At scale this is the largest variable cost (see `COSTS.md`) and must be priced into plans.
+- Every assistant answer costs several model calls: about $0.06 to $0.25 per question. At scale this is the largest variable cost (see `docs/plan/COSTS.md`) and must be priced into plans.
 - Answers are plainer than in consumer chat products: no pictures from the web, no rich embedded content. That is the price of closing the data-smuggling route.
 - A change to a user's roles ends their open conversations. This is occasionally inconvenient and always safe.
 - The chat streaming and tool loop are built on the official SDK inside the adapter: a few hundred lines owned by the platform.
