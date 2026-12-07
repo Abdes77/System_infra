@@ -175,4 +175,4 @@ changes up at step 1 of each run. Nobody but the chain and its build sessions pu
 | Part | Run | State | Merged into `main` |
 | --- | --- | --- | --- |
 | MVP | `mvp` | finished (111 steps) | yes (pull request 1) |
-| 0 | `part-00` | being planned (checks and CI only; the document work of part 0 follows pull request 3) | |
+| 0 | `part-00` | being planned (checks and CI only; the plan documents were corrected and merged with pull request 3 on 7 December 2026) | |

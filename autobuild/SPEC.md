@@ -23,13 +23,15 @@ trust a green result. The finished MVP run is archived in `autobuild/archive/mvp
   file differs from the manifest, when a listed file is gone, and when a file exists in those
   folders that the manifest does not list. The owner gave standing consent for changes
   (`docs/DECISIONS.md`, `OWNER:` line D11): a frozen file may change when the work needs it, if
-  the change is recorded and independently reviewed. So the manifest may change only together
-  with an entry in a change record, `docs/contracts/CHANGES.md`: the date, each file with its
-  new hash, the clause, the reason, and the path of the independent review report. The check
-  fails for a manifest entry that differs from the baseline of this run and has no matching
-  record entry. One command (`pnpm contract:record`) updates the manifest and adds the skeleton
-  of the record entry. The check has selftest fixtures like the other checks
-  (`tools/checks/selftest.mjs`). `docs/HOWTO.md` gains "How to change a frozen contract".
+  the change is recorded and independently reviewed (`CLAUDE.md`: "record the clause and the
+  reason in docs/DECISIONS.md, and have it independently reviewed"). So the manifest may change
+  only together with a record line in `docs/DECISIONS.md`, in one fixed form the check can
+  read: the date, the file with its new hash, the clause, the reason, and the path of the
+  independent review report. The check fails for a manifest entry that differs from the
+  baseline of this run and has no matching record line. One command (`pnpm contract:record`)
+  updates the manifest and prints the skeleton of the record line. The check has selftest
+  fixtures like the other checks (`tools/checks/selftest.mjs`). `docs/HOWTO.md` gains "How to
+  change a frozen contract". No file is added under `docs/contracts/`: that folder is frozen.
 - **Q0.2 The accessibility scans pass, and they scan every screen.** The four failing scans
   have one cause: the search box of the top bar (`apps/client/src/views/search.tsx`) carries an
   attribute its role does not allow. After the fix a screen-reader user still learns that
@@ -85,8 +87,7 @@ Nothing visible, except that the search box is announced correctly by screen rea
 
 ## Frozen clauses changed
 
-None. This run changes no file under `packages/*/test/contract/` or `docs/contracts/`, except
-adding `docs/contracts/CHANGES.md` (the change record, empty of entries).
+None. This run changes no file under `packages/*/test/contract/` or `docs/contracts/`.
 
 ## Out of scope
 
@@ -94,13 +95,14 @@ adding `docs/contracts/CHANGES.md` (the change record, empty of entries).
 - These files are being rewritten elsewhere and are not edited by this run: `CLAUDE.md`,
   `docs/REQUIREMENTS.md`, `docs/OPEN_QUESTIONS.md`, `docs/README.md`, everything under
   `docs/plan/`, and `docs/HUMAN_TODO.md` except for adding a line a step needs.
-  `docs/DECISIONS.md` only gets new lines at its end.
+  `docs/DECISIONS.md` only gets new lines at its end. (`main`, with the corrected plan documents,
+  was merged into the build branch on 7 December 2026, after this spec was first written.)
 - Making the deployment wait for the migration (part 1).
 - Deploys, hosted databases, accounts: none exists and none is created.
 
 ## Decisions taken by default
 
-- The manifest and the change record are the mechanism of the guard; the old
+- The manifest and the record lines in `docs/DECISIONS.md` are the mechanism of the guard; the old
   `tools/contract-pending.json` (tests still pending) keeps its meaning.
 - The browser suite is not added to `pnpm verify`, to keep the per-step gate fast.
 - Step ids of this run are `P00S01`, `P00S02`, and so on.
