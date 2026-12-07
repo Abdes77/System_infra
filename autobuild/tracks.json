@@ -16,16 +16,42 @@
    "pr": null
   },
   {
-   "id": "T01",
+   "id": "T01A",
    "part": 1,
-   "name": "Launch items",
-   "groups": "docs/HUMAN_TODO.md items 1.1 to 1.13, a release waits for its migration (10.2)",
+   "name": "Launch items: sign-in and tenancy",
+   "groups": "docs/HUMAN_TODO.md items 1.1, 1.2, 1.6, 1.8, 1.9, 1.12 and a release waits for its migration (10.2)",
    "needs": [
     "T00"
    ],
-   "steps_estimate": 9,
-   "state": "waiting",
-   "branch": "claude/final-build-t01",
+   "steps_estimate": 17,
+   "state": "prepared",
+   "branch": "claude/final-build-t01a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T01B",
+   "part": 1,
+   "name": "Launch items: record index and K3",
+   "groups": "docs/HUMAN_TODO.md item 1.3 (the K3 repair)",
+   "needs": [
+    "T00"
+   ],
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-t01b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T01C",
+   "part": 1,
+   "name": "Launch items: plan extras, tax, nightly copies, recovery",
+   "groups": "docs/HUMAN_TODO.md items 1.5, 1.7, 1.10, 1.11, 1.13 (uptime from outside)",
+   "needs": [],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-t01c",
    "session": null,
    "pr": null
   },
@@ -48,7 +74,7 @@
    "groups": "S1",
    "needs": [
     "T02A",
-    "T01"
+    "T01B"
    ],
    "steps_estimate": 5,
    "state": "waiting",
@@ -76,8 +102,8 @@
    "name": "One app per role",
    "groups": "F9",
    "needs": [],
-   "steps_estimate": 13,
-   "state": "waiting",
+   "steps_estimate": 26,
+   "state": "prepared",
    "branch": "claude/final-build-t04",
    "session": null,
    "pr": null
@@ -88,7 +114,7 @@
    "name": "Every sign-in method",
    "groups": "F11",
    "needs": [
-    "T01"
+    "T01A"
    ],
    "steps_estimate": 6,
    "state": "waiting",
@@ -116,7 +142,8 @@
    "name": "Plans, trials and billing stages",
    "groups": "F16",
    "needs": [
-    "T01"
+    "T01A",
+    "T01C"
    ],
    "steps_estimate": 6,
    "state": "waiting",
@@ -234,7 +261,8 @@
    "groups": "F10, F12",
    "needs": [
     "T03",
-    "T05"
+    "T05",
+    "T04"
    ],
    "steps_estimate": 21,
    "state": "waiting",
@@ -440,7 +468,8 @@
    "name": "Standby copy in a second region",
    "groups": "S7, standby part",
    "needs": [
-    "T02A"
+    "T02A",
+    "T01C"
    ],
    "steps_estimate": 3,
    "state": "waiting",

@@ -1,7 +1,20 @@
 # Design of part 1: launch
 
-Track **T01**. It starts when track T00 is merged. The requirements are in
-`autobuild/specs/T01/SPEC.md` (Q1.1 to Q1.14); steps are `T01S01` to `T01S26`.
+Three tracks build this part side by side: **T01A**, **T01B** and **T01C**. The requirements
+(Q1.1 to Q1.14) are in `autobuild/specs/T01A/SPEC.md`, `autobuild/specs/T01B/SPEC.md` and
+`autobuild/specs/T01C/SPEC.md`.
+
+| Track | Needs | Builds | Requirements | Sections here | Steps | Migrations, online steps |
+| --- | --- | --- | --- | --- | --- | --- |
+| T01A, sign-in and tenancy | T00 | F-01 (1.1), F-02 (1.2), the read-only stage (1.8), custom-domain safety (1.10), the tenant domain (1.11), staff access (1.13), a release waits for its migration (10.2) | Q1.1, Q1.2, Q1.6, Q1.8, Q1.9, Q1.12, Q1.13 | 2.1, 2.2, 2.5, 2.7, 2.8, 2.10, 2.11; 3.1; 3.2 (`0110`); 3.3 (`0100`); 4.1, 4.2, 4.4 to 4.6; the last point of 4.8; 5; 6 | `T01AS01` to `T01AS17` | platform `0100` to `0106`, tenant `0110`, online `0100` |
+| T01B, record index and K3 | T00 | The shared index table and K3 (1.3) | Q1.3, Q1.4 | 2.3; 3.2 (`0111`); 3.3 (`0101`); 4.7 | `T01BS01` to `T01BS07` | tenant `0111`, online `0101` |
+| T01C, plan extras, tax, nightly copies, recovery | none; starts before T00 is merged | The `staff` key and plan extras (1.5, 1.6), tax (1.9), nightly copies and recovery (1.12), the hosted-restore command (12.9), monitors and health (12.12) | Q1.5, Q1.7, Q1.10, Q1.11, Q1.14 | 2.4, 2.6, 2.9, 2.12; 4.3; 4.8 without its last point | `T01CS01` to `T01CS08` | none |
+
+No track of the three depends on another. Where two of them add lines to the same file
+(`packages/server/src/cron.ts`, `packages/db/test/client-role.extras.json`,
+`packages/db/test/tenant-rows.ts`, `packages/server/src/routes/health.ts`, the shared
+documents), a conflict when `main` is merged is resolved by keeping both sides. T01C uses
+nothing T00 adds and changes no frozen file.
 
 ## 1. What this part delivers, and what stays out
 
@@ -587,7 +600,7 @@ fields on the session, refuses a session with `automatic_tax` and no way to get 
 
 - `tools/backup/store.mjs` (drivers `file`, `s3`), `run.mjs` (`pnpm backup:run`), `verify.mjs`
   (`pnpm backup:verify`), `restore.mjs` (`pnpm backup:restore --to <url> [--date
-  YYYY-MM-DD]`). Keys: `<name>/daily/<YYYY-MM-DD>.dump` and, on the first of a month,
+  YYYY-MM-DD]`), `live.mjs` (`pnpm backup:live`, the live check of the `s3` driver). Keys: `<name>/daily/<YYYY-MM-DD>.dump` and, on the first of a month,
   `<name>/monthly/<YYYY-MM>.dump`, each with `<key>.json` (size, sha256, PostgreSQL version,
   row count of every table). Environment: `BACKUP_DATABASES` (`name=url`, comma-separated),
   `BACKUP_STORE` (`file:<folder>` or `s3://<bucket>`), `BACKUP_REGION`, `BACKUP_SCRATCH_URL`,
@@ -693,10 +706,10 @@ a release.
 | Second database host | A second local database in `pnpm rehearse:recovery` |
 | DNS for the tenant domain | `ws.localhost` |
 
-Lines to add (added, never rewriting what is there; each marked "(from T01)"):
+Lines to add (added, never rewriting what is there; each marked with its track, "(from T01A)" or "(from T01C)"):
 
 - 2.7: Claude Code creates the bucket and the nightly job from `tools/backup/aws/backup.yml`
-  and the role `erp_backup`. Confirm: `pnpm test:live backup` writes a copy, reads it back and
+  and the role `erp_backup`. Confirm: `pnpm backup:live` writes a copy, reads it back and
   is refused when it deletes it.
 - 3: the role `erp_backup` (login, `BYPASSRLS`, member of `pg_read_all_data`) with the direct
   address.
@@ -745,7 +758,8 @@ Lines to add (added, never rewriting what is there; each marked "(from T01)"):
 KPIs: K1 changes (12 tables, 36 procedures); K1 and K2 are run with `--gate`. K3 must reach
 its target. K4 is run because migrations and online steps are added. K5 to K7 are run once to show they are not worse.
 
-Acceptance: `pnpm verify`; `pnpm test:e2e`; `pnpm test:a11y`; `pnpm kpi:k1 --gate`;
+Acceptance, all three tracks together (each spec lists its own share; T01C runs its commands
+without `--gate`): `pnpm verify`; `pnpm test:e2e`; `pnpm test:a11y`; `pnpm kpi:k1 --gate`;
 `pnpm kpi:k2 --gate`; `pnpm kpi:k3 --gate`; `pnpm kpi:k4 --gate`; `pnpm rehearse:restore`;
 `pnpm rehearse:recovery --log`; `node tools/checks/frozen.mjs --reviewed`;
 `node tools/checks/findings.mjs --closed <step>` for the steps that close F-01 and F-02 (the
@@ -771,21 +785,28 @@ closing test file must contain the finding's id);
   `tenantAdmins`. `session.host` exists.
 
 Assumed about parts not built: the job worker of S2 is absent, so everything scheduled runs
-in the every-minute route within its 20-second budget. T00 is merged: the guard, `--gate`,
-`--closed`, the job `e2e`.
+in the every-minute route within its 20-second budget. For T01A and T01B, T00 is merged: the
+guard, `--gate`, `--closed`, the job `e2e`. T01C assumes none of that.
 
 ## 11. Corrections
 
-- **Size.** `autobuild/tracks.json` gives T01 9 steps. The work is 26 steps (8 of them with a
-  Fable review). The roadmap's upper sizes for 1.1 and 1.3 are right; its lower ones are not.
-- **Needs.** T01 needs T00 (the guard, `--gate`, the findings check, `ci.yml`). T02B, T05 and
-  T06B rightly need T01.
-- **Split, proposed.** Steps T01S18 to T01S22 (the `staff` key and plan features, tax in
-  Checkout, the nightly copies, the recovery rehearsal, the hosted-restore command, uptime)
-  use nothing of T00, change no frozen file, no isolation and no migration. They can run as a
-  track **T01B "Launch operations"** with `needs: []`, 5 build steps plus its two acceptance
-  steps, and no migration block of its own. T01 then keeps 21 steps and no other track needs
-  T01B. If the chain prefers one track, the outline works as written.
+- **Split.** `autobuild/tracks.json` had one track T01 with 9 steps. The work is 26 build and
+  review steps, so the part is three tracks that run side by side: T01A (17 steps, 8 of them
+  with a Fable review; needs T00), T01B (7 steps; needs T00), T01C (8 steps; needs nothing).
+  The roadmap's upper sizes for 1.1 and 1.3 are right; its lower ones are not.
+- **Needs of later tracks.** T02B (records table split) needs T01B, for the index tables and
+  `planList`. T05 (every sign-in method) needs T01A, for the function adapter, `keys.ts`,
+  `session.host` and `tenantDomain()`. T06B (plans, trials, billing stages) needs T01A, for
+  `billing_stage`, `effect` and `TENANT_READ_ONLY`, and T01C, for `STANDARD_PLAN` and the tax
+  fields of `checkoutParams`. TS7A (standby copy) should also need T01C: it reuses the
+  recovery procedure and `tools/backup`. TS6 (several databases) extends `BACKUP_DATABASES`
+  and `tenantDomain()`; its need of T06A already puts it after both. No other track needs
+  one of the three directly.
+- **Unverified vendor details.** The `vercel.json` property and the Vercel command line
+  (T01A), and the Neon role, the S3 settings, the Stripe parameters and the heartbeat
+  addresses (T01C) were written from memory. Each spec tells the builder to check the
+  vendor's documentation if it can be reached, and otherwise to keep the stand-in and add the
+  line to `docs/HUMAN_TODO.md`.
 - **Item 1.10** says the pending hold and the limit of 10 are missing; both are built
   (`0007_custom_domains.sql`). What is missing is the expiry, the hourly check and the
   deactivation.
@@ -793,5 +814,7 @@ in the every-minute route within its 20-second budget. T00 is merged: the guard,
   935 ms against 1,000 ms) is close to its limit and is not improved by this part.
 - **`docs/plan/STACK.md`** names an export from a database branch for the nightly copy; this
   part dumps directly (section 2.9).
+- **The live backup check** is `pnpm backup:live`, not `pnpm test:live backup`: live tests
+  found by `pnpm test:live` live under `packages/*/test/live/`, and the tool does not.
 - **T00's design** says the next online step is `0003_…`; by `autobuild/CHAIN.md` rule 1 this
   part uses `0100_` and `0101_`.

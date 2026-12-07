@@ -229,7 +229,7 @@ interface ObjectPatch {
   options?: Record<string, null | OptionPatch>;  // fields: option id -> removed, or its changes
 }
 interface NodePatch {
-  add?: { type: string; v: number; settings: JsonObject; on?: ...; visibleWhen?: Expr; roles?: string[] };
+  add?: { type: string; v: number; settings: JsonObject; on?: Record<string, Action>; visibleWhen?: Expr; roles?: string[] };
   place?: { parent: string; slot?: string; after: string | null };
   type?: string;
   settings?: { v: number; set?: Record<string, Json>; unset?: string[] } | { v: number; all: JsonObject };
@@ -694,7 +694,7 @@ No account is needed and nothing is stood in for. Lines to add:
   fixed seed), `merge.test.ts` (hand-written cases per unit), `limits.test.ts`,
   `preview-doc.test.ts`, `resolve-roles.test.ts` (trimming, home page, equal role sets).
 - Stores: the frozen lifecycle suite on both storages; `packages/config/test/server/
-  object-store.test.ts` (what a publish writes), `convert.test.ts`.
+  object-store.test.ts` (what a publish writes), `resolve-cache.test.ts`, `convert.test.ts`.
 - Conversion rehearsal: `packages/config/fixtures/convert/*.json`, one customized tenant per
   file (`{ about, on, versions: [{ pins, source, doc }], draft? }`), at least: every tenant
   fixture of `fixtures/v1/`, a tenant with overrides of all five kinds, one whose override is
