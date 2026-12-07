@@ -263,6 +263,8 @@ export interface OnlineStepContext {
   /** What the step saved last, or null on its first run. */
   state: Json | null;
   saveState(state: Json): Promise<void>;
+  /** The platform functions as the migrator role (for example the template versions of a tenant's configuration). */
+  platform: PlatformApi;
   /** Runs `fn` once per active tenant, in id order, resuming after the last finished one. */
   forEachTenant(fn: (db: TenantDb, tenantId: string) => Promise<void>): Promise<void>;
 }

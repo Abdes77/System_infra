@@ -11,6 +11,7 @@ import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
 import { showSwitch } from './login';
+import { SearchBox } from './search';
 import { SupportBanner } from './support-banner';
 
 /** The client's block registry: the standard blocks. */
@@ -140,7 +141,12 @@ export function TenantShell() {
             },
           },
         ]}
-        headerStart={<LanguageSwitch appEnv={showSwitch} />}
+        headerStart={
+          <>
+            <LanguageSwitch appEnv={showSwitch} />
+            {me.data.features.includes('records.search') ? <SearchBox /> : null}
+          </>
+        }
       >
         {supportBanner}
         {me.data.billingAlert && pathname !== '/billing' ? (

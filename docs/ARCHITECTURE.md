@@ -190,6 +190,7 @@ migration file.
 | `rt_sample` | the one typed table (§6): the same system columns, plus one real column per supported column kind and `extra jsonb` |
 | `config_versions` | `version int`, `doc jsonb`, `pins jsonb`, `source` (`provision`, `publish`, `rollback`, `upgrade`), `note`, `created_by`, `created_at`; never updated or deleted by app roles |
 | `config_state` | `published_version`, `draft jsonb`, `draft_pins jsonb`, `draft_base_version`, `draft_rev int`, `draft_updated_by`, `draft_updated_at` |
+| `search_index` | `type_id`, `record_id`, `tsv tsvector` (`simple`; extra `records.search`, kept by the record store in the record's own change; a copy of record data, read only through `getMany`, permissions.md §5.2) |
 | `user_roles` | `user_id`, `role_id` |
 | `audit_log` | `id`, `at`, `actor_user_id`, `actor_staff_id`, `action`, `object_kind`, `object_id`, `detail jsonb`, `request_id` |
 | `outbox` | `id`, `topic`, `payload jsonb`, `created_at`, `available_at`, `attempts`, `processed_at` |
@@ -626,6 +627,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `config` | `resolved` |
 | `records` | `list`, `get`, `totals`, `labels`, `create`, `update`, `remove` |
 | `records` (feature `records.csv`) | `exportCsv`, `importCsv` |
+| `records` (feature `records.search`) | `search` (`query`, `typeIds?`, `limit?`; at most 50 rows, each through `getMany`, matches tested again on the visible fields) |
 | `ai` (feature `ai.chat`) | `ask` |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |

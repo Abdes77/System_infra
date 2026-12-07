@@ -14,6 +14,7 @@ import {
 
 const tenant = { feature: 'core', scope: 'tenant' } as const;
 const csv = { feature: 'records.csv', scope: 'tenant' } as const;
+const search = { feature: 'records.search', scope: 'tenant' } as const;
 
 export const records = {
   list: procedure(tenant).input(listQuerySchema).output(listResultSchema),
@@ -82,4 +83,20 @@ export const records = {
         ),
       }),
     ),
+  /**
+   * The records of every readable type (or of `typeIds`) whose indexed text fields (text, long
+   * text, email, phone, URL) hold every word of `query`, each word as a prefix, best match first.
+   * The rows come from the record store: only records the user may read, without hidden fields,
+   * and a record that matches only through a hidden field is left out. At most 50 rows; `limit`
+   * defaults to 50.
+   */
+  search: procedure(search)
+    .input(
+      z.object({
+        query: z.string().max(200),
+        typeIds: z.array(z.string()).max(50).optional(),
+        limit: z.number().int().min(1).max(50).optional(),
+      }),
+    )
+    .output(z.object({ rows: z.array(recordRowSchema) })),
 };

@@ -4,7 +4,16 @@
   "started_at": "2026-12-05T22:49:41Z",
   "runner": "016VpDmmxTxm2USHDNPpHrWp",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "S099",
+    "phase": "review",
+    "attempt": 2,
+    "base": "9a22fc68ce3e6548f79e2e36eea5b6996f13616b",
+    "issued": false,
+    "issued_at": "2026-12-07T07:24:39Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "S001": {
       "status": "done",
@@ -893,7 +902,7 @@
     },
     "S099": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "S110": {
       "status": "todo",
@@ -1055,5 +1064,13 @@
   "watchdog": "trig_018USncAtT94WHbzxDvPEc9Q",
   "report_to": "016VpDmk4GAmscAdiy8FRyJ1",
   "handed_off_at": "2026-12-05T22:49:57Z",
-  "runner_started_at": "2026-12-05T22:50:03Z"
+  "runner_started_at": "2026-12-05T22:50:03Z",
+  "last_failure": {
+    "id": "S099",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder changed files but wrote no report at autobuild/reports/S099.md.",
+    "log": null,
+    "at": "2026-12-07T07:24:39Z"
+  }
 }

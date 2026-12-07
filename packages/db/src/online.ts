@@ -87,7 +87,9 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
           result.skipped.push(step.id);
           continue;
         }
+        const api = platformApi('migrator', env);
         const ctx: OnlineStepContext = {
+          platform: api,
           state: (row?.state ?? null) as Json | null,
           async saveState(state) {
             await sql.unsafe(
@@ -99,7 +101,6 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
           async forEachTenant(fn) {
             // The last finished tenant is kept as a job cursor of the platform database, apart
             // from the state of the step; an empty cursor means the pass is complete.
-            const api = platformApi('migrator', env);
             const cursor = `online:${schema}:${step.id}`;
             let after = (await api.job_cursor_get(cursor)) || null;
             for (;;) {

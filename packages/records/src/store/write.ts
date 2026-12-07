@@ -44,6 +44,7 @@ import {
   typeOf,
   UUID,
 } from './get.ts';
+import { removeSearchIndex, syncSearchIndex } from './search.ts';
 
 const VERSION_MAX = 2_147_483_647;
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
@@ -255,6 +256,8 @@ export async function create(
       const allowed = access as WriteAccess;
       // The condition holds on the row as it is stored, or the insert is rolled back.
       if (!(await holdsOn(tx, type, id, allowed.condition))) throw new ForbiddenError();
+      // The search index follows the stored row in the same transaction.
+      await syncSearchIndex(tx, type, id, raw.vals);
       const changes: Changes = {};
       for (const [field, value] of Object.entries(values)) changes[field] = [null, value];
       const row = toRow(type, raw, allowed);
@@ -366,6 +369,7 @@ export async function update(
       // A user cannot move a record out of what they may update: the new row decides too.
       const condition = (step.state.access as WriteAccess).condition;
       if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
+      await syncSearchIndex(tx, type, id, raw.vals);
       const old: Values = before.vals ?? {};
       const changes: Changes = {};
       for (const [field, value] of Object.entries(values)) {
@@ -419,6 +423,7 @@ export async function remove(
         ],
         [ctx.actor.userId],
       );
+      await removeSearchIndex(tx, type.id, id);
       return { row: step.row(raw), changes: {} };
     },
     audit: (w) => ({ typeId: type.id, version: w.row.version, changes: {} }),

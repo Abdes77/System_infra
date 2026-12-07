@@ -263,22 +263,22 @@ async function main() {
     console.log('seed: acme branding set');
   }
 
-  // acme has the visual page editor (R57), CSV import and export, PDF of a record, the AI chat (R60) and
-  // the custom domain (R61) by override; no plan has `editor.visual`, `records.csv`, `ai.chat` or
-  // `domains.custom`.
+  // acme has the visual page editor (R57), CSV import and export, PDF of a record, the AI chat (R60), the
+  // custom domain (R61) and search across record types by override; no plan has `editor.visual`,
+  // `records.csv`, `records.pdf`, `ai.chat`, `domains.custom` or `records.search`.
   {
     const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
     try {
       await sql.unsafe(
         `insert into platform.tenant_overrides (tenant_id, features)
-         values ($1::uuid, '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true}'::jsonb)
+         values ($1::uuid, '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true}'::jsonb)
          on conflict (tenant_id) do update
            set features = platform.tenant_overrides.features
-             || '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true}'::jsonb`,
+             || '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true}'::jsonb`,
         [acme.tenantId],
       );
       console.log(
-        'seed: acme has editor.visual, records.csv, records.pdf, ai.chat and domains.custom',
+        'seed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom and records.search',
       );
     } finally {
       await sql.end({ timeout: 5 });

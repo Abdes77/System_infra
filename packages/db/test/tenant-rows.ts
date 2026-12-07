@@ -45,6 +45,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   }),
   records: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
   rt_sample: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
+  search_index: (tenantId) => ({
+    row: { tenant_id: tenantId, type_id: newId(), record_id: newId(), tsv: "'test'" },
+  }),
   config_versions: (tenantId) => ({
     row: {
       tenant_id: tenantId,

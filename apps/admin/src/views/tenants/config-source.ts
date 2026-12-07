@@ -101,6 +101,7 @@ export function tenantEditor(tenantId: string, texts: EditorTexts): TenantEditor
       remove: refuse,
       exportCsv: refuse,
       importCsv: refuse,
+      search: refuse,
     },
     config: {
       async resolved() {

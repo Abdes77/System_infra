@@ -46,6 +46,11 @@ export const FEATURES = [
     description:
       'The workspace answers on its own domain after the DNS record is verified (R61); off unless granted',
   },
+  {
+    key: 'records.search',
+    description:
+      'Search across all record types from the app shell; shows only the records and fields a user may see; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

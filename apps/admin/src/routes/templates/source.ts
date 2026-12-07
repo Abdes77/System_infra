@@ -123,6 +123,7 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
       remove: refuse,
       exportCsv: refuse,
       importCsv: refuse,
+      search: refuse,
     },
     config: {
       async resolved() {
