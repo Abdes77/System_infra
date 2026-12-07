@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-07T21:27:36Z",
+  "runner": "016VpDmmjxQ6JeqrQG57m2JP",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T02AS01",
+    "T02AS02",
+    "T02AS03",
+    "T02AS04",
+    "T02AS05",
+    "T02AS06",
+    "T02AS07",
+    "T02AS08",
+    "T02AS09",
+    "T02AS10",
+    "T02AS11",
+    "T02AS12",
+    "T02AS13",
+    "T02AS14",
+    "T02AS15",
+    "T02AS16",
+    "T02AS17",
+    "T02AS18",
+    "T02AS19",
+    "T02AS20",
+    "T02AS21"
+  ],
+  "watchdog": null
+}
