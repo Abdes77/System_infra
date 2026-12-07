@@ -62,9 +62,9 @@
    "groups": "S2",
    "needs": [],
    "steps_estimate": 16,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t02a",
-   "session": null,
+   "session": "session_016VpDmmjxQ6JeqrQG57m2JP",
    "pr": null
   },
   {
