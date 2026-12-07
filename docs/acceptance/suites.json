@@ -401,5 +401,23 @@
     "exitCode": 0,
     "seconds": 75.5,
     "tail": "selftest: env-example/missing-var fails as expected\nselftest: feature-keys/admin-procedure fails as expected\nselftest: feature-keys/block-unknown-feature fails as expected\nselftest: feature-keys/block-without-feature fails as expected\nselftest: feature-keys/procedure-without-feature fails as expected\nselftest: feature-keys/unknown-feature fails as expected\nselftest: contract/admin-missing-procedure fails as expected\nselftest: contract/input-became-required fails as expected\nselftest: contract/input-type-changed fails as expected\nselftest: contract/missing-nested-output-field fails as expected\nselftest: contract/missing-output-field fails as expected\nselftest: contract/missing-procedure fails as expected\nselftest: contract/narrowed-enum fails as expected\nselftest: contract/new-required-input fails as expected\nselftest: contract/new-required-input-without-old-input fails as expected\nselftest: contract/output-type-changed fails as expected\nselftest: contract/removed-required-input fails as expected\nselftest: pending/listed fails as expected\nselftest ok: 72 fixtures of 20 checks\ncheck ok: layout, pins, licences, imports, db-access, auth-imports, migrations, markers, no-eval, logical-css, literal-text, no-crm-code, claude-md, ci-workflow, deploy-config, runbook, env-example, feature-keys, contract, pending, selftest"
+  },
+  {
+    "id": "frozen:reviewed",
+    "command": "node tools/checks/frozen.mjs --reviewed",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 0.1,
+    "at": "2026-12-07T22:45:56.499Z",
+    "tail": "frozen ok: 52 frozen files match the manifest and are reviewed"
+  },
+  {
+    "id": "e2e-gate:reviewed",
+    "command": "node tools/checks/e2e-gate.mjs --reviewed",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 0,
+    "at": "2026-12-07T22:45:56.542Z",
+    "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   }
 ]

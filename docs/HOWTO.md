@@ -114,6 +114,8 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
 | `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them |
 | `pnpm kpi:k1:selftest` | plants three leaks and requires the isolation suite to fail on each |
 | `pnpm accept:run [--extras]` | runs every suite and records the result in `docs/acceptance/suites.json` |
+| `pnpm accept:run --only <ids> --strict` | runs the named suites (comma-separated ids), merges their entries into `docs/acceptance/suites.json`, and exits 1 when one is fail, missed or not built |
+| `node tools/accept/run.mjs --floor [--raise]` | runs nothing: checks that every browser suite has a passing entry with its full count of tests; `--raise` lifts `minPassed` in `tools/accept/suites.json` to the count that passed |
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals |
 | `pnpm contract:record` | rebuilds the frozen-contract manifest and prints the record lines to append to `docs/DECISIONS.md` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export; gzipped client shell size |

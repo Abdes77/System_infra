@@ -116,6 +116,18 @@
       "timeout": 60
     },
     {
+      "id": "frozen:reviewed",
+      "command": "node tools/checks/frozen.mjs --reviewed",
+      "step": "P00S02",
+      "timeout": 60
+    },
+    {
+      "id": "e2e-gate:reviewed",
+      "command": "node tools/checks/e2e-gate.mjs --reviewed",
+      "step": "P00S07",
+      "timeout": 60
+    },
+    {
       "id": "findings:schema",
       "command": "node tools/checks/findings.mjs --schema",
       "step": "S087",
@@ -251,7 +263,8 @@
       "command": "pnpm kpi:k1",
       "step": "S097",
       "timeout": 300,
-      "extras": true
+      "extras": true,
+      "kpi": "K1"
     },
     {
       "id": "S097:tools/kpi/validate.mjs---pass-K1",
@@ -307,7 +320,8 @@
       "command": "pnpm kpi:k1",
       "step": "S099",
       "timeout": 300,
-      "extras": true
+      "extras": true,
+      "kpi": "K1"
     },
     {
       "id": "S099:tools/kpi/validate.mjs---pass-K1",
@@ -321,7 +335,8 @@
       "command": "pnpm kpi:k2",
       "step": "S099",
       "timeout": 300,
-      "extras": true
+      "extras": true,
+      "kpi": "K2"
     },
     {
       "id": "S099:tools/kpi/validate.mjs---pass-K2",

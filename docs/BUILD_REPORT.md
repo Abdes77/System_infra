@@ -48,12 +48,14 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 | --- | --- | --- | --- | --- | --- |
 | K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35 (the extras added a table and procedures) | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
 | K2 | Permission correctness | 100% of >= 500 cases | 100%: 737 of 737 matrix cases pass, 0 fail | pass | `pnpm kpi:k2` |
-| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 569.8 ms (missed by 269.8 ms; the figures are those of the core acceptance: the run after the extras stopped on a statement timeout and recorded no reading, which is worse than before); grouped total 851.4 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 542.5 ms, page 21 p95 569.8 ms; count and money sum by status 851.4 ms, count by month 752.2 ms | fail | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
+| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 569.8 ms (missed by 269.8 ms; the figures are those of the core acceptance: the run after the extras stopped on a statement timeout and recorded no reading, which is worse than before); grouped total 851.4 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 542.5 ms, page 21 p95 569.8 ms; count and money sum by status 851.4 ms, count by month 752.2 ms | missed | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
 | K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5109 requests (60/s over 85 s; build A 798, build B 4311; latency p50 1828 ms, p95 3299 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1346 ms | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
 | K5 | Signup to usable workspace | signup <= 60 s, provisioning <= 5 s | signup 3.42 s end to end, provisioning 0.72 s (mock payment, `e2e/signup.spec.ts`); slower than at the core acceptance (2.99 s, 0.66 s), still within target | pass | `pnpm kpi:k5` |
 | K6 | Feel after first load | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 68.2 ms (visited 32 ms over 60, hovered 68.2 ms over 20, 7 pages); shell 265.98 kB gzip (production build); the shell grew from 259.49 kB at the core acceptance (worse), still within target | pass | `pnpm kpi:k6` |
 | K7 | Saved configuration still opens | 100% of fixtures | 100%: 13 of 13 fixture cases open, 0 fail | pass | `pnpm kpi:k7` |
 | K8 | Signup completion (live only) | >= 60% of started signups reach a first opened workspace | no reading: K8 can only be measured on real signups after launch; the build proves the three funnel events fire (R56, `pnpm test packages/server/test/signup`) | not built (S065) | after launch, from the three funnel events per tenant (R56); no build command |
+
+`missed` means the KPI was measured, it has a value, and the value does not meet the target; `fail` means no value was recorded (the measurement did not run or stopped before it could record one).
 
 ### K3: what was tried and what is left
 
@@ -91,6 +93,8 @@ From `docs/acceptance/suites.json` (the run of S110 after the extras; every suit
 | kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
+| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0.1 | every frozen file matches its manifest and its changes have a review report |
+| e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 | every recorded browser-test exception has a review report |
 | findings:schema | `node tools/checks/findings.mjs --schema` | pass | 0 | findings, their lock file and the threat model agree |
 | findings:closed:S089 | `node tools/checks/findings.mjs --closed S089` | pass | 0 | every finding of S089 is closed by its test |
 | findings:closed:S090 | `node tools/checks/findings.mjs --closed S090` | pass | 0 | every finding of S090 is closed by its test |
