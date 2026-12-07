@@ -89,6 +89,8 @@ tracks and merges each finished track into `main`.
    of `docs/acceptance/suites.json` and run the track's own suites again
    (`pnpm accept:run --only <suite>`); regenerate the security line of `docs/BUILD_REPORT.md`
    with `node tools/checks/findings.mjs --report --write`. Never keep both sides of those.
+   For the floor of passed browser tests (`minPassed` in `tools/accept/suites.json`): take the
+   larger number, run the suite, then `node tools/accept/run.mjs --floor --raise`.
 9. **Track T00 is merged first.** It holds the baseline of the frozen-contract guard and the
    checks every other track is measured with. Tracks may run beside it, but none is merged
    before it.

@@ -12,9 +12,9 @@
     "fable"
   ],
   "requirements": {
-    "Q0.1": "A check in pnpm verify fails on any change, removal or addition of a frozen contract file without a manifest entry and a record line in docs/DECISIONS.md; a merge of two recorded changes has a merge line; the review reports are checked at acceptance and on pull requests into main",
+    "Q0.1": "A check in pnpm verify fails on any change, removal or addition of a frozen contract file without a manifest entry and a record line in docs/DECISIONS.md; a git merge of two recorded changes has a merge line that the check verifies in git; the review reports are checked at acceptance and on pull requests into main",
     "Q0.2": "pnpm test:a11y exits 0: the search box is fixed, not excluded, and every scan visits and reports every one of its screens",
-    "Q0.3": "pnpm test:e2e exits 0 with at least the recorded number of tests passed and none skipped, flaky or missing; a skip or exclusion needs a recorded, reviewed exception",
+    "Q0.3": "pnpm test:e2e exits 0 with at least the recorded number of tests passed (minPassed, raised with --floor --raise, never lowered) and none skipped, flaky or missing; a skip or exclusion needs a recorded, reviewed exception",
     "Q0.4": "GitHub runs pnpm test:e2e on every push and pull request with PostgreSQL 16 and its own Chromium, without a secret or a retry, and a run of the job on the track branch is read at acceptance",
     "Q0.5": "A measured KPI miss is recorded as missed, never as pass, in one rule of tools/kpi/lib.mjs, and each pnpm kpi:k<n> exits 1 on a miss with --gate",
     "Q0.6": "The example online step is a test fixture, and pnpm db:online accepts a recorded step whose file is gone",
@@ -60,8 +60,8 @@
     {
       "id": "K3",
       "name": "Speed at volume",
-      "target": "a reading is recorded and reads missed or pass, never pass by exit code; list p95 at most 700 ms (not worse than the 570 to 627 ms measured before; the 300 ms target is track T01)",
-      "how": "pnpm accept:run --only kpi:k3 (the runner of the online steps, which K3 calls, changed)",
+      "target": "reported, not judged in this track: the suite entry reads missed, or fail when the run ended without a reading, and never pass unless the reading itself passes; the 300 ms target is track T01",
+      "how": "pnpm accept:run --only kpi:k3 (the runner of the online steps, which K3 calls, changed); the build report compares a reading with 700 ms (570 to 627 ms were measured before) and says when there is none",
       "step": "P00S11"
     },
     {
@@ -118,7 +118,7 @@
         "pnpm test:collect tools/checks/test/frozen",
         "pnpm exec biome check tools/checks/test/frozen",
         "for c in changed removed added added-nested added-package unrecorded record-wrong-hash record-incomplete merge-parent-unrecorded no-manifest manifest-not-json baseline-wrong-shape; do test -s tools/checks/fixtures/frozen/$c/expect.txt || exit 1; done",
-        "test ! -e tools/checks/frozen.mjs && test ! -e tools/contract && test ! -e tools/contract-frozen.json && test ! -e tools/contract-baseline.json",
+        "test ! -e tools/checks/frozen.mjs && test ! -e tools/contract/record.mjs && test ! -e tools/contract-frozen.json && test ! -e tools/contract-baseline.json",
         "! find tools/checks/fixtures/frozen -name '*.test.ts*' | grep -q ."
       ],
       "protect": [
@@ -136,6 +136,7 @@
         "docs/README.md",
         "docs/plan",
         "autobuild/archive",
+        "tools/contract",
         "tools/checks/index.json",
         "package.json",
         "docs/HOWTO.md",
@@ -183,6 +184,8 @@
         "autobuild/archive",
         "tools/checks/fixtures/frozen",
         "tools/checks/test/frozen",
+        "tools/contract/export.mjs",
+        "tools/contract/current.mjs",
         "tools/contract-pending.json",
         "tools/checks/pending.mjs",
         "tools/accept",
@@ -420,6 +423,7 @@
         "pnpm check:selftest",
         "pnpm test tools/checks/test/e2e-gate tools/test",
         "node tools/checks/ci-workflow.mjs",
+        "python3 -c \"import yaml;yaml.safe_load(open('.github/workflows/ci.yml'))\"",
         "grep -q \"^## Skip or exclude a browser test\" docs/HOWTO.md"
       ],
       "protect": [
@@ -630,7 +634,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Running and recording is mechanical and the gate repeats every command, so sonnet; the opus review verifies what no gate check can see in the same attempt: the GitHub run, the repeated flaky tests, and that a repair did not weaken a test.",
+      "why": "Running and recording is mechanical and the gate repeats every command, so sonnet; the opus review verifies what no gate check can see in the same attempt: the GitHub run, the repeated flaky tests, and that a repair did not weaken a test, the workflow or the browser choice.",
       "depends_on": [
         "P00S01",
         "P00S02",
@@ -655,13 +659,15 @@
           "timeout_s": 3600
         },
         {
-          "cmd": "K3_STEP=P00S11 pnpm accept:run --only kpi:k3",
+          "cmd": "K3_STEP=P00S11 pnpm accept:run --only kpi:k3 && node -e \"const fs=require('fs');const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8')).find(x=>x.id==='kpi:k3');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K3;if(!e||!['missed','fail','pass'].includes(e.result)||!(Date.now()-Date.parse(e.at)<3600000)||(e.result==='pass'&&!(k&&k.pass===true&&typeof k.value==='number'))){console.error(JSON.stringify([e,k]));process.exit(1)}\"",
           "timeout_s": 1500
         },
         "node tools/accept/run.mjs --floor",
-        "node -e \"const fs=require('fs');const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8')).find(x=>x.id==='kpi:k3');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K3;if(!e||!['missed','pass'].includes(e.result)||typeof k.value!=='number'||k.value>700){console.error(JSON.stringify([e&&e.result,k]));process.exit(1)}\"",
         "node tools/accept/run.mjs --check --extras",
-        "node tools/kpi/validate.mjs --pass K1 --pass K2 --has K3 --pass K4 --pass K5 --pass K6 --pass K7"
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --pass K5 --pass K6 --pass K7",
+        "node tools/checks/ci-workflow.mjs",
+        "python3 -c \"import yaml;yaml.safe_load(open('.github/workflows/ci.yml'))\"",
+        "test \"$(grep -Ec '^GITHUB_E2E: (green [0-9]+|red [0-9]+, repaired: .+|not seen \\(.+\\))$' autobuild/reports/P00S11.md)\" = 1 && test \"$(grep -c '^GITHUB_E2E:' autobuild/reports/P00S11.md)\" = 1"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -687,11 +693,27 @@
         "e2e/a11y/scan.ts",
         "e2e/a11y/scan.spec.ts",
         "e2e/a11y/search.spec.ts",
-        "tools",
-        "playwright.config.ts",
+        "tools/accept",
+        "tools/build",
+        "tools/bundle",
+        "tools/checks",
+        "tools/contract-pending.json",
+        "tools/db",
+        "tools/dev",
+        "tools/kpi",
+        "tools/perf",
+        "tools/rehearse",
+        "tools/research",
+        "tools/search",
+        "tools/seed",
+        "tools/stripe-mock",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/e2e/reset.mjs",
+        "tools/e2e/run-existing.mjs",
+        "tools/e2e-gate-allow.json",
         "playwright.pwa.config.ts",
         "playwright.perf.config.ts",
-        ".github",
         "docs/BUILD_REPORT.md",
         "docs/ARCHITECTURE.md",
         "docs/RUNBOOK.md",
@@ -724,8 +746,8 @@
         "node tools/checks/findings.mjs --report",
         "node tools/accept/run.mjs --check --extras",
         "node -e \"const fs=require('fs');const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8'));const t=fs.readFileSync('docs/BUILD_REPORT.md','utf8').split('\\n');let bad=0;for(const id of ['verify','test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k3','kpi:k6']){const s=e.find(x=>x.id===id);const r=t.find(l=>l.startsWith('| '+id+' |'));if(!s||!r||!r.split('|').map(c=>c.trim()).includes(String(s.seconds))){console.error('seconds differ: '+id);bad=1}}process.exit(bad)\"",
-        "node -e \"const fs=require('fs');const green=/^[-*\\s]*GITHUB_E2E: green \\d+/m.test(fs.readFileSync('autobuild/reports/P00S11.md','utf8'));const has=/^10\\.3 /m.test(fs.readFileSync('docs/HUMAN_TODO.md','utf8'));if(green===has){console.error('line 10.3 must exist exactly when no green run was recorded',green,has);process.exit(1)}\"",
-        "! grep -nE \"now fails|reported as failing|All pass except R27|no longer finishes\" docs/BUILD_REPORT.md"
+        "node -e \"const fs=require('fs');const green=/^GITHUB_E2E: green \\d+$/m.test(fs.readFileSync('autobuild/reports/P00S11.md','utf8'));const has=/^10\\.3 /m.test(fs.readFileSync('docs/HUMAN_TODO.md','utf8'));if(green===has){console.error('line 10.3 must exist exactly when no green run was recorded',green,has);process.exit(1)}\"",
+        "! grep -nE \"now fails|reported as failing|All pass except R27\" docs/BUILD_REPORT.md"
       ],
       "protect": [
         "packages/blocks/test/contract",

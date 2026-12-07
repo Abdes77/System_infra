@@ -10,7 +10,7 @@
    "groups": "GitHub checks, frozen-contract guard, KPI verdicts",
    "needs": [],
    "steps_estimate": 13,
-   "state": "waiting",
+   "state": "prepared",
    "branch": "claude/final-build-t00",
    "session": null,
    "pr": null
