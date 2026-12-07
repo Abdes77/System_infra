@@ -96,13 +96,24 @@ tracks and merges each finished track into `main`.
 The session is told its track id. Its branch is `claude/final-build-<track id in lower case>`,
 already checked out. Before any database command: `pg_ctlcluster 16 main start`.
 
-1. **Check-in.** Run `node autobuild/ab.mjs checkin`, create the scheduled task it prints
-   (it fires into this session and restarts the work after a usage limit or an error), keep
-   its id.
+1. **Check-in.** Create one scheduled task that fires into this session (`create_trigger`
+   without a session id): name `Track <track id> check-in`, cron `0 * * * *`, initiation
+   `own_followup`, prompt: "Automatic check-in of track <track id>, not a message from the
+   user. If an agent you started is still running, or you are in the middle of the build loop,
+   answer with one short line and do nothing else. Otherwise read autobuild/CHAIN.md, section
+   "A track session, step by step", find how far the track is (git log, autobuild/state.json,
+   autobuild/archive/<track id>/, the pull request) and carry on from there to the end." It
+   restarts the work after a usage limit or an error. Keep its id; after `init` (step 5) run
+   `node autobuild/ab.mjs watchdog <id>`. Do not use the task `ab.mjs checkin` prints: it
+   would stop the track before its closing.
 2. **Prepared material.** Copy (do not move) the files of `autobuild/specs/<track id>/` into
    `autobuild/` (`cp -r autobuild/specs/<track id>/. autobuild/`). Read `autobuild/SPEC.md` and
    `docs/design/part-<NN>.md`.
-3. **Plan**, unless `autobuild/plan.json` came with the prepared material. One subagent
+3. **Plan**, unless `autobuild/plan.json` came with the prepared material. (A prepared plan
+   of a track that needs other tracks was written before they were built: start one subagent,
+   `opus` at `high`, that compares every file path, name and command in the briefs with the
+   code as it is now, corrects the briefs without changing what is required, and runs
+   `node autobuild/ab.mjs validate`. Then go to step 5.) One subagent
    (model `fable`, effort `high`, until Tuesday 8 December 2026 4 pm; after that `opus` at
    `high` when the design document covers the track, `fable` at `high` when it does not). It
    reads `autobuild/PLANNING.md` in full, `autobuild/SPEC.md`, the design, `CLAUDE.md`, this
@@ -134,10 +145,13 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    findings to apply to the planning agent; it fixes and validates. Two rounds at most. Write
    `autobuild/PLAN_REVIEW.md`.
 5. **Build.** `node autobuild/ab.mjs init`, then read `autobuild/ORCHESTRATOR.md` and follow
-   it from its section "Start" to the end of the run, in this session. Use the agent types
-   `autobuild-builder` and `autobuild-reviewer`. Coordinate only: no product code, no reading
-   of the agents' work.
-6. **Close.** When no step is left (`node autobuild/ab.mjs finish`):
+   it from its section "Start", in this session, until the next action is `finish`. Use the
+   agent types `autobuild-builder` and `autobuild-reviewer`. Coordinate only: no product code,
+   no reading of the agents' work.
+6. **Close.** When the next action is `finish`, run `node autobuild/ab.mjs finish`, and from
+   there follow this step, not the section "Finish" of `autobuild/ORCHESTRATOR.md` (the
+   check-in stays until the chain session has answered "merged"; the pull request and the
+   report are the ones described here):
    a. `git mv` the run (`plan.json`, `state.json`, `steps`, `reports`, `failed`, `SPEC.md`,
       `PLAN_REVIEW.md`) into `autobuild/archive/<track id>/` (the id as written in
       `autobuild/tracks.json`, for example `autobuild/archive/T02A/`); commit.
