@@ -1,5 +1,7 @@
 # 006. Tenancy model and where isolation is enforced
 
+**Status (7 December 2026): Superseded in part.** The core is built as decided: shared tables with `tenant_id` first in every primary key, row-level security enabled and forced on every tenant table with one policy, the tenant set per transaction with `set_config(..., true)`, and one data layer, `getTenantDb(tenantId)` for reads and `commitChange` for writes, in place of `withTenant` (`docs/contracts/tenancy.md`; `docs/ARCHITECTURE.md` sections 3 to 5). Changed: three database roles, not four: `erp_migrator` (owns the tables, runs migrations, no bypass of row-level security), `erp_client` and `erp_admin`, with no dispatch role (the outbox processor visits tenants one at a time). `erp_admin` reaches tenant tables, one tenant at a time through row-level security, for template upgrades, tenant configuration, the audit trail, export and deletion. Staff enter a tenant's app by a one-time support sign-in of at most one hour (R22), not an access-grant token; access grants are roadmap group F12, and separating the control plane from the regions is part of S7. Not built yet: the 32 parts (S1), moving a tenant (S6), the hourly check in production (S8), and an automated check against network calls inside a tenant transaction. The isolation suite finds 0 leaks in 291 cases, and `pnpm kpi:k1:selftest` shows it catches three planted leaks (`docs/KPI_LOG.md`, K1).
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** very hard. This shapes every table and every query.
 - **Covers checklist items:** shared and dedicated topologies; routing a request to the right database; tenant isolation and how it is tested.
@@ -24,10 +26,12 @@ The owner has decided: one deployment, one shared database with `tenant_id` by d
 
 - **Every tenant-owned table has `tenant_id` as the first column of its primary key** (`PRIMARY KEY (tenant_id, id)`), and every foreign key (a link from one table to another) includes `tenant_id` on both sides. A row in one tenant therefore cannot even reference a row in another tenant.
 - **RLS is enabled and forced on every tenant-owned table** with one uniform rule: `tenant_id` must equal the tenant set for the current transaction. If no tenant is set, the rule matches nothing, so a mistake fails closed (returns no data) instead of open.
-- **One function, `withTenant`, is the only way application code obtains a database connection for tenant data.** It opens a transaction, sets the tenant with `set_config('app.tenant_id', …, true)` (transaction-local, so it is safe with pooled connections), and hands out a database handle. A lint rule (an automated code check) fails the build if any other code touches the database driver, and a second rule forbids calling the network (email, HTTP, AI, file storage) from inside `withTenant`, so that a transaction can never be held open while waiting for an outside service.
+- **One function, `withTenant`, is the only way application code obtains a database connection for tenant data** (built as `getTenantDb` for reads and `commitChange` for writes; Status above). It opens a transaction, sets the tenant with `set_config('app.tenant_id', …, true)` (transaction-local, so it is safe with pooled connections), and hands out a database handle. A lint rule (an automated code check) fails the build if any other code touches the database driver, and a second rule forbids calling the network (email, HTTP, AI, file storage) from inside `withTenant`, so that a transaction can never be held open while waiting for an outside service.
 - **RLS does tenant isolation only.** Record-level and field-level permissions are enforced in the record engine (decision 012), because those rules are tenant-defined data and change constantly.
 
 ### Four database roles
+
+Planned. The MVP has three roles (Status above; `docs/ARCHITECTURE.md` section 3).
 
 | Role | Used by | Can reach |
 | --- | --- | --- |
@@ -39,14 +43,14 @@ The owner has decided: one deployment, one shared database with `tenant_id` by d
 Two consequences worth stating plainly:
 
 - **Job payloads carry identifiers only**, never field values. A job handler receives "tenant T, record R, event E", enters `withTenant(T)` as `app_client`, and loads what it needs through the record engine. The job-queue tables therefore contain nothing sensitive, and `app_client` cannot read them at all.
-- **Staff reach tenant data through the tenant API, not through the admin API.** The control plane mints a short-lived *access-grant token* (one tenant, one role, an expiry of at most an hour, signed) which the cell's API accepts as a staff principal (decision 012). The admin API never holds a cell database credential, so a break-in there does not expose tenant business data. Usage figures travel the other way through an authenticated internal call, not a shared database login.
+- **Staff reach tenant data through the tenant API, not through the admin API** (not what the MVP built; Status above). The control plane mints a short-lived *access-grant token* (one tenant, one role, an expiry of at most an hour, signed) which the cell's API accepts as a staff principal (decision 012). The admin API never holds a cell database credential, so a break-in there does not expose tenant business data. Usage figures travel the other way through an authenticated internal call, not a shared database login.
 
 ### Regional fleets, shared databases, dedicated databases
 
 - A **cell** is a region's stateless API and worker processes plus one **shared database**. The platform starts with one cell in the EU; a North American cell is added when the first NA tenant needs it; a second shared database is opened in a region when the first approaches about 1 TB or 2,000 tenants.
 - A **dedicated database** is a separate database with the identical schema, `tenant_id` columns and RLS, holding one tenant. It is served by the same regional API and worker processes, which pick the database per request. It is not a separate set of servers.
 - A **tenant directory** in the platform database records which database each tenant lives in. The edge router uses it to choose the region; the API uses it to choose the database. Every database also knows which tenants it currently hosts and refuses requests for any other (it answers "moved"), so a stale routing entry cannot cause a write in the wrong place.
-- **The large tables that hold current data (`record`, `record_link`, `record_unique_key`) are split into 32 parts by a hash of `tenant_id` from the first day** (PostgreSQL *hash partitioning*). This keeps each part's indexes small, lets routine database maintenance run on parts in parallel, and avoids the very hard job of splitting a terabyte-sized table later. Append-only history and log tables are split by time instead (by month; the change feed by day), so old parts can be archived or dropped (decision 008). Application roles are granted access to the parent table only, never to a part directly, so the RLS rule cannot be side-stepped.
+- **The large tables that hold current data (`record`, `record_link`, `record_unique_key`) are to be split into 32 parts by a hash of `tenant_id`** (PostgreSQL *hash partitioning*; planned from the first day, not built in the MVP, now S1). This keeps each part's indexes small, lets routine database maintenance run on parts in parallel, and avoids the very hard job of splitting a terabyte-sized table later. Append-only history and log tables are split by time instead (by month; the change feed by day), so old parts can be archived or dropped (decision 008). Application roles are granted access to the parent table only, never to a part directly, so the RLS rule cannot be side-stepped.
 
 ### Moving a tenant
 
@@ -74,8 +78,8 @@ The rule of thumb that keeps this manageable: move a tenant when it reaches the 
 - Connection count depends on traffic, not on the number of tenants. Each dedicated database adds a small, on-demand pool.
 - One schema to migrate per database, not per tenant.
 - A noisy tenant can affect neighbours; mitigated by per-tenant rate limits, a cap on simultaneous database work per tenant in the API, statement and transaction time limits, queue fairness and, finally, a dedicated database.
-- RLS adds a small cost to every query; negligible when every index starts with `tenant_id`. This is measured on the real host, through the connection pooler, in phase 1.
-- RLS protects against forgotten filters, not against a fully compromised application server, because the application sets the tenant value. That residual risk is covered by network isolation, secret handling and audit logging (see `RISKS.md`).
+- RLS adds a small cost to every query; negligible when every index starts with `tenant_id`. This is measured on the real host, through the connection pooler, in S1.
+- RLS protects against forgotten filters, not against a fully compromised application server, because the application sets the tenant value. That residual risk is covered by network isolation, secret handling and audit logging (see `docs/plan/RISKS.md`).
 - Partitioned tables need more careful schema changes (indexes are built part by part). The migration tooling handles this (decision 004).
 
 ## When to revisit

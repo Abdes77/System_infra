@@ -1,5 +1,7 @@
 # 003. API style, contract, versioning, public API and webhooks
 
+**Status (7 December 2026): Superseded in part.** One set of doors for the apps and for integrations holds. The API was built with the runner-up below: an oRPC 1.17 contract on Hono 4 and Zod 4, under `/api` on the app's own hostname, with the tenant taken from the hostname and the session rather than from the path, and errors as the contract's own codes (`docs/SPEC.md` section 4 and R5; `docs/ARCHITECTURE.md` sections 4 and 10). There is no `/v1` path and no OpenAPI document. Compatibility is guarded by stored exports of the typed contract: `pnpm check` (contract) fails on a removed or renamed procedure or field, or a new required input, against any export of the last 30 days (R45). The owner decided that the public API and webhooks are on higher plans only, and that the apps' own use of the API is not limited (`docs/REQUIREMENTS.md` section 9); API keys, documentation generated from the typed contract and webhooks are roadmap group F6. Not built yet: idempotency keys (F1), the change feed (S3), rate limits per tenant and per key (S4; the MVP limits sign-in codes, invitations and AI requests), and access-grant tokens for staff (F12; the MVP has support sign-in, R22).
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** hard once tenants integrate against it. A published API is a promise.
 - **Covers:** API style and contract, validation, versioning, public API and webhooks, rate limits.
@@ -10,7 +12,7 @@ The *API* is the set of doors through which anything talks to the platform's dat
 
 The API is described by a machine-readable **contract** from which the documentation, the checks on incoming data and the typed client code are all generated, so they cannot drift apart.
 
-Every tenant on every plan can create API keys; the plan decides how many keys and how many calls. Nothing the API returns to a signed-in caller may be stored by a shared cache on the way.
+API keys for tenants come with the public API, on higher plans only (`docs/REQUIREMENTS.md` section 9); the plan decides how many keys and how many calls. The platform's own apps use the same API, and that use is not limited by plan. Nothing the API returns to a signed-in caller may be stored by a shared cache on the way.
 
 ## Options considered (versions checked 5 December 2026)
 
@@ -18,8 +20,8 @@ Every tenant on every plan can create API keys; the plan decides how many keys a
 | --- | --- | --- |
 | tRPC 11 | Excellent for a TypeScript app talking to its own server, but it is not a public, language-neutral API. Tenants would need a second API. | Rejected: two surfaces |
 | GraphQL | Flexible queries, but permission checks per field resolver, query-cost control and caching add complexity that a solo builder does not need. The record engine already offers a controlled query language. | Rejected |
-| oRPC 1.17 | Contract-first with OpenAPI output; technically a good fit, stable since April 2025, 2.0 in beta. Smaller community. | Runner-up |
-| **REST with an OpenAPI 3.1 contract, built with Hono 4 and Zod 4** | Hono 4.13 is a small, fast, mainstream web framework; `@hono/zod-openapi` produces the OpenAPI document from the same schemas that validate requests. | **Chosen** |
+| oRPC 1.17 | Contract-first with OpenAPI output; technically a good fit, stable since April 2025, 2.0 in beta. Smaller community. | Runner-up here; **built in the MVP** (Status above) |
+| **REST with an OpenAPI 3.1 contract, built with Hono 4 and Zod 4** | Hono 4.13 is a small, fast, mainstream web framework; `@hono/zod-openapi` produces the OpenAPI document from the same schemas that validate requests. | **Chosen** here; not built (Status above) |
 
 *REST* is the conventional style of web API (addresses for things, standard verbs for actions). *OpenAPI* is the standard format for describing one.
 
@@ -27,7 +29,7 @@ Every tenant on every plan can create API keys; the plan decides how many keys a
 
 ### Contract
 
-- `packages/contract` holds the Zod schemas for every request and response and the list of error codes. The server routes are declared from them; the OpenAPI document and the browser's typed client are generated from them.
+- `packages/contract` (built as `packages/api-contract`, an oRPC contract) holds the Zod schemas for every request and response and the list of error codes. The server routes are declared from them; the OpenAPI document and the browser's typed client are generated from them.
 - Every request is validated against the contract before any code runs; every response is validated in tests.
 - **Errors** follow one shape (the "problem details" standard): a stable code, a human message in the caller's language, and field-level details. A request for something that exists in another tenant returns "not found", never "forbidden", so existence is not leaked.
 
@@ -65,7 +67,7 @@ Every write accepts an **idempotency key**: a unique label chosen by the caller 
 ### Authentication of callers
 
 - **The apps:** the session cookie and nothing else (decision 014). The cookie is opaque (a random reference, not a container of data), marked HttpOnly so that scripts in the page cannot read it, and bound to one hostname. **There is no token readable by scripts anywhere in the browser**, so a flaw that lets hostile script run in a page cannot carry a credential away. State-changing requests additionally require a custom request header and an exact check of the page's origin (the full hostname the request came from), the standard defence against forged requests. The browser's own "same-site" rule is not relied on by itself, because it cannot tell one tenant subdomain from another (decision 015).
-- **Tenant integrations:** API keys created by a tenant admin, each bound to a role, shown once, stored only as a hash, revocable, with last-used tracking. **Available on all plans**, with the number of keys and the call allowance set by plan. The key's prefix encodes the **tenant** (not the cell), so a key keeps working when its tenant is moved to another database or region; the edge looks up where that tenant lives.
+- **Tenant integrations:** API keys created by a tenant admin, each bound to a role, shown once, stored only as a hash, revocable, with last-used tracking. **On higher plans only** (owner decision, `docs/REQUIREMENTS.md` section 9; roadmap group F6), with the number of keys and the call allowance set by plan. The key's prefix encodes the **tenant** (not the cell), so a key keeps working when its tenant is moved to another database or region; the edge looks up where that tenant lives.
 - **Staff scripts:** a 60-second token for one tenant and one role (decision 018).
 - **Staff working inside a tenant:** a signed access-grant token for one tenant and one role, valid for at most an hour (decisions 006, 012). This is the only way staff reach tenant data; the admin API has no route to it.
 
@@ -99,7 +101,7 @@ Limits are applied in two places, because each place can see different things.
 
 ### Webhooks (the platform calling a tenant's system)
 
-Available from tier 2.
+On higher plans only (`docs/REQUIREMENTS.md` section 9; roadmap group F6).
 
 - Tenants register endpoints and choose event types. Events come from the transactional outbox, so none is lost and none is sent for a change that was rolled back.
 - Each delivery is signed so the receiver can verify it came from the platform, carries a unique id, and is retried with increasing delays for 24 hours. Deliveries and failures are visible to the tenant admin; an endpoint that keeps failing is paused and the admin notified.
@@ -112,7 +114,7 @@ Available from tier 2.
 - The apps cannot use private shortcuts; anything the app needs becomes a documented capability of the API.
 - A generic record API is less self-describing than hand-written endpoints per module. This is offset by a per-tenant, generated API reference that lists that tenant's own record types and fields.
 - "No shared caching of anything authenticated" costs some speed on file previews. It is accepted: a cached response served to the wrong person is a data leak, and the browser's own private copy already covers the common case.
-- Tier-1 tenants have API keys, so the brief's assumption that every tenant gets an API (Part 3, assumption 6) holds on every plan. Basic keys and the generated API reference arrive in phase 4 with the first sellable product; webhooks in phase 5.
+- Superseded by the owner's answer of 7 December 2026: API keys and webhooks are on higher plans only, and the apps' own use of the API is not limited by plan (`docs/REQUIREMENTS.md` section 9). Keys, the generated API reference and webhooks come together in roadmap group F6.
 
 ## When to revisit
 

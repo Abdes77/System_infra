@@ -1,8 +1,10 @@
 # 013. How the app keeps data on the device and in step with the server
 
+**Status (7 December 2026): Holds, with changes.** The principle is built: blocks never fetch data themselves; they declare needs and get data through the hooks of `@erp/blocks`, which `@erp/runtime` implements, and the server applies permissions before anything leaves it (R41; `docs/ARCHITECTURE.md` section 9). Only the first step of the mechanism is built: an in-memory TanStack Query cache, with nothing saved on the device; visible lists and records polled every 30 seconds and on window focus (R24); creates and updates shown at once and rolled back if the server refuses; the cache cleared on sign-out, tenant switch and a changed `permissionsVersion`, which the client reads from `me.get` every 30 seconds. A save based on a stale version is refused with a conflict (R23), not merged field by field, and no roadmap group lists that merge. The package is `packages/runtime`, with the client in `apps/client/src/api.ts`, not `packages/data-client`. Roadmap groups: the change feed and one poller shared by all tabs, after which a colleague's change appears within about 15 seconds instead of 30 (S3; open question D3), repeat-safe saves (F1), the encrypted device copy and configuration cached by release (F17), offline use (V1).
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** hard for the principle (blocks never fetch data themselves; all writes are named, repeat-safe commands); medium for the mechanism behind it, which is hidden inside one package and can be replaced.
-- **Covers:** Part 4 point 7 of the brief; local data cache, prefetching, optimistic updates, how and how often data refreshes; the path to offline use in v2.
+- **Covers:** `docs/REQUIREMENTS.md` section 8 (feels instant, live data, offline use in v2); local data cache, prefetching, optimistic updates, how and how often data refreshes; the path to offline use in v2.
 
 ## In plain language
 
@@ -13,7 +15,7 @@ Five rules keep this safe:
 1. The device only ever holds what the server already sent **to that user**. The server applies permissions before anything leaves it.
 2. What is saved on the device is locked with a key that only the server hands out, per sign-in. Without a valid session the saved copy cannot be read, and the most sensitive fields are never saved at all.
 3. If the user's permissions change, the local copy is thrown away and rebuilt.
-4. Two people editing the same record are merged field by field; a real clash is shown to the second person instead of silently overwriting.
+4. Two people editing the same record never overwrite each other silently. In the MVP the second save is refused with a conflict; this record planned to merge changes to different fields and show only a real clash.
 5. Large lists are never copied whole to the device. The device holds the pages the user looked at; filtering, sorting and totals for big data happen on the server.
 
 ## Options considered (facts checked 5 December 2026)
@@ -37,7 +39,7 @@ Why the sync engines lose, in one sentence each:
 
 ### One package owns the problem
 
-`packages/data-client` is the only code in the browser that talks to the API. Blocks declare what data they need (decision 010); the runtime hands those declarations to `data-client`. Because no block fetches or caches anything itself, the mechanism described below can be replaced later (by TanStack DB, or by a sync engine for selected record types) without touching a single block.
+`packages/data-client` is the only code in the browser that talks to the API (built as the data hooks of `packages/runtime` and the client in `apps/client/src/api.ts`; Status above). Blocks declare what data they need (decision 010); the runtime hands those declarations to `data-client`. Because no block fetches or caches anything itself, the mechanism described below can be replaced later (by TanStack DB, or by a sync engine for selected record types) without touching a single block.
 
 ### Start of a session
 
@@ -72,7 +74,7 @@ Lists are *windowed*: the screen draws only the rows in view and requests pages 
 - **A slow write must not hold everyone up.** The no-skip guarantee in (1) has a price: one long-running write transaction delays the feed for every tenant in the same database until it finishes. So transactions are capped: 5 seconds for interactive requests, 30 seconds for background work, 10 seconds idle; imports and bulk updates run in batches of at most 1,000 rows per transaction; and no transaction may wait on an outside service (decision 006). A monitor alerts on any transaction older than 30 seconds.
 - The feed is kept for 14 days. A device that has been away longer simply re-validates what it holds.
 - Several tabs share one poller and one cache through the browser's built-in cross-tab messaging.
-- **Upgrade path:** replace the timer with one held-open connection (server-sent events) per device. The feed, cursor and client logic stay the same. Triggers: edge request charges become material (`COSTS.md`), or users need changes to appear within a second or two.
+- **Upgrade path:** replace the timer with one held-open connection (server-sent events) per device. The feed, cursor and client logic stay the same. Triggers: edge request charges become material (`docs/plan/COSTS.md`), or users need changes to appear within a second or two.
 
 ### Saving: instant on screen, confirmed by the server
 
@@ -82,7 +84,7 @@ Lists are *windowed*: the screen draws only the rows in view and requests pages 
 
 ### Two people, one record
 
-Every record has a `version` number. An update says which version it was based on and which fields it changes. If someone else saved in between and changed *different* fields, the server merges the two. If they changed the *same* field, the second save is refused and the user is shown both values and chooses. Nothing is silently overwritten, and every version is kept in history (decision 007).
+Every record has a `version` number. An update says which version it was based on. In the MVP, if someone else saved in between, the second save is refused with a conflict reply that carries the current record (R23). This record planned more: an update also says which fields it changes; if someone else changed *different* fields, the server merges the two, and only a change to the *same* field is refused, with both values shown for the user to choose. That merge is not built and no roadmap group lists it yet. Nothing is silently overwritten, and every version is to be kept in history (decision 007; F1).
 
 ### Permissions or configuration change in the middle of a session
 
@@ -94,8 +96,8 @@ Every record has a `version` number. An update says which version it was based o
 
 Offline use is a **substantial project of its own**, not a switch. What v1 guarantees is that nothing built now has to be undone for it:
 
-1. writes are already commands that can be queued and safely re-sent (client-made identifiers and idempotency keys; the server remembers each command's result in `command_log`);
-2. there is already a rule for clashes when a queued write arrives late (version check with field-level merge);
+1. writes are commands that can be queued and safely re-sent (client-made identifiers exist in the MVP; idempotency keys and `command_log`, where the server remembers each command's result, come with F1);
+2. there is already a rule for clashes when a queued write arrives late (the version check; the field-level merge is planned, not built);
 3. all data access already goes through one package, so a bounded, permission-filtered working set for record types marked "available offline" can be added there.
 
 What v2 still has to solve, and v1 does not pretend to: choosing and bounding the working set per user, running validation rules and formulas on the device, keeping the unlock key available without a connection (which weakens rule 2 at the top and needs the tenant's explicit consent), showing the user which queued changes were refused days later, and testing all of it.
@@ -105,11 +107,11 @@ Posting financial documents and gap-free numbering will stay online-only in v2; 
 ## Consequences
 
 - No extra server component and no second place where permissions are evaluated.
-- The "what changed" question is asked very often. It is designed to be nearly free on the server, but each one is a billable request at the edge; `COSTS.md` budgets about 1,000 requests per user per working day in total.
-- The design is load-tested at the end of roadmap phase 1 with a synthetic tenant (thousands of open apps, a large import running, one deliberately slow transaction) before anything else is built on it. If the feed cannot meet its budget, the fallback is a coarser feed ("this record type changed") with the same client.
+- The "what changed" question is asked very often. It is designed to be nearly free on the server, but each one is a billable request at the edge; `docs/plan/COSTS.md` budgets about 1,000 requests per user per working day in total.
+- The design is load-tested in S3 with a synthetic tenant (thousands of open apps, a large import running, one deliberately slow transaction) before anything else is built on it. If the feed cannot meet its budget, the fallback is a coarser feed ("this record type changed") with the same client.
 - A returning user waits for one short server call before saved data appears. This is the price of the on-device encryption.
 - `data-client` is core code that must be tested hard: generated sequences of commands, refusals, clashes and counter changes, checked against a simple reference model; end-to-end tests that revoke a permission mid-session and assert the data disappears from the device, and that a revoked session cannot read the saved copy.
-- Changes by colleagues appear after seconds, not instantly. Acceptable per the brief ("periodic checking is acceptable").
+- Changes by colleagues appear after seconds, not instantly. Acceptable per `docs/REQUIREMENTS.md` section 8 ("Periodic checking is acceptable") and the owner's default on open question D3.
 
 ## When to revisit
 

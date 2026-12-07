@@ -1,5 +1,7 @@
 # 012. The permission engine and every place it is enforced
 
+**Status (7 December 2026): Superseded in part.** The core is built: roles as tenant data with two grants (`customize`, `manageMembers`), read, create, update and delete rules per record type with an optional condition, hidden and read-only fields, roles that add up, and enforcement in the record store only, the read condition inside the SQL of every query (`docs/contracts/permissions.md`; `docs/ARCHITECTURE.md` section 7; K2: 737 of 737 cases). Changed: a user with several roles sees the combination of their roles (`docs/REQUIREMENTS.md` section 4.1), which replaces the one profile at a time and the switch below; a home page per role, with an order the tenant sets for whose home page wins, is roadmap group F9. A tenant may create as many roles as it wants (section 4.1); this record sets no cap, but the MVP has built limits (20 roles per user, 20 roles per page or navigation item, 2,000 configuration objects per document) that the roadmap closes. Staff hold no access grants: they enter a tenant by support sign-in as one of its users (R22), and the admin app reads tenant configuration and the audit trail directly; grants, the tenant's approval and notification are F12 (open question B5). The search index holds hidden fields too and tests every match again on the fields the reader may see (R63; `docs/contracts/permissions.md` section 5.2), in place of side-door rule 1. The owner's company is tenant number one. Not built yet: org units, rules that follow links, classification tags, finer rights, the explain tool and the delegation check (F10); history (F1); computed fields (F4); pre-computed totals (S9); the device copy (F17).
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** very hard. The model is stored in every tenant's roles, and the enforcement point is the spine of the server.
 - **Covers:** roles, record-level and field-level rules, org scoping; enforcement in reports, exports, search, AI, the API and scripts; staff access to tenant data.
@@ -22,7 +24,7 @@ The independent review found that hiding a field in the main query is not enough
 
 ### The model
 
-- **Principals** (who is acting): a user, an API key, a workflow, a script, or the AI assistant acting for a user. Staff who enter a tenant act as a **staff principal**: the cell's API accepts a signed access-grant token from the control plane naming one tenant, one role inside it and an expiry of at most one hour (decisions 006 and 011). A staff principal is subject to exactly the same engine as everyone else, with the role on its grant.
+- **Principals** (who is acting): a user, an API key, a workflow, a script, or the AI assistant acting for a user. Staff who enter a tenant act as a **staff principal**: the cell's API accepts a signed access-grant token from the control plane naming one tenant, one role inside it and an expiry of at most one hour (decisions 006 and 011; roadmap group F12; the MVP uses support sign-in, Status above). A staff principal is subject to exactly the same engine as everyone else, with the role on its grant.
 - **Organisation structure:** legal entities and a tree of org units (branch, department, team) per tenant. Users are assigned to org units; records carry an owner, an org unit and a legal entity as real, indexed columns.
 - **Roles** are tenant-defined configuration (versioned with everything else, shipped as defaults in templates). No role name is ever hard-coded; code checks *capabilities*, never role names. A role contains:
   - **capability grants** (manage users, see billing, use the API, use AI, and the five separate customization capabilities `config.edit.pages`, `config.edit.data`, `config.edit.workflows`, `config.edit.roles`, `config.publish` described in decision 011);
@@ -35,7 +37,7 @@ The independent review found that hiding a field in the main query is not enough
 ### Users with several roles
 
 - **What they may do** is the union of their roles' grants.
-- **Which app they see** (their *profile*: navigation and home page, decision 009) is resolved separately, because two navigations cannot be added together. The tenant sets a **priority order of profiles**; a user gets the highest-priority profile that any of their roles, groups or personal assignment entitles them to, and can **switch** among the other profiles they are entitled to from the app's menu. Switching profile changes what is shown, never what is permitted.
+- **Which app they see** is the combination of their roles (`docs/REQUIREMENTS.md` section 4.1): every role can have its own navigation, pages, home page and block layout, and what a user who holds several roles sees is the combination of those roles. In the MVP, navigation items and pages limited to roles are shown when the user holds any one of those roles (`docs/contracts/configuration.md` section 2.4). A home page per role, with an order the tenant sets for whose home page wins, and blocks shown per role inside a page are roadmap group F9. This record first gave each user one *profile* at a time (navigation and home page, decision 009), chosen by a priority order, with a switch in the app's menu; for navigation and pages the owner's requirement replaced that. Either way, what is shown never changes what is permitted.
 
 ### You may only delegate what you hold
 
@@ -59,7 +61,7 @@ For every operation the engine computes `(allowed?, row condition, field mask)` 
 
 | # | Side door | Rule |
 | --- | --- | --- |
-| 1 | **Search.** One shared search index per record would let a user find a record by a word in a field they cannot see. | Fields with a classification tag, and fields hidden from any role, are **excluded from the shared search index**. The publish step refuses a configuration that marks such a field searchable. They can still be filtered exactly by those allowed to see them. |
+| 1 | **Search.** One shared search index per record would let a user find a record by a word in a field they cannot see. | Fields with a classification tag, and fields hidden from any role, are **excluded from the shared search index**. The publish step refuses a configuration that marks such a field searchable. They can still be filtered exactly by those allowed to see them. The MVP closes this door another way (Status above). |
 | 2 | **History.** Old values live on in the record's change history. | History (`record_version`) is **masked when read**, with the reader's *current* field rules. A field hidden today is hidden in every past version. |
 | 3 | **Calculated fields.** A formula such as "margin = price − cost" reveals cost. | A computed field **inherits the strictest classification of its inputs**. It is visible only to those who may see every field it reads. |
 | 4 | **Formulas that look at other records** ("total of this customer's open invoices"). The stored result would be the same for every reader. | Such formulas are **computed at read time under the reader's permissions**, unless explicitly declared *stored*. A stored cross-record value carries the inherited classification of everything it reads and is shown only to those who may see all of it. |
@@ -87,7 +89,7 @@ The publish check warns when a type approaches the threshold with a scope outsid
 | Outgoing webhooks | Payloads are built as the subscription's role, which is attached under the delegation rule. |
 | Incoming webhooks | Signed; run as the endpoint's declared role. |
 | Reports, KPIs, exports | Run as record-engine queries for the requesting user. Export is its own action and is audited. Rollups only under rule 6. |
-| Search | Search lives in PostgreSQL and runs through the record engine, so the same row rules apply; classified and hidden fields are not in the index (rule 1). |
+| Search | Search lives in PostgreSQL and runs through the record engine, so the same row rules apply; classified and hidden fields are not in the index (rule 1; the MVP indexes them and tests every match again on the visible fields, Status above). |
 | Record history | Read through the engine and masked with current field rules (rule 2). |
 | AI | The assistant has no database access. Its tools are the same record-engine operations, run on the server with the permissions of the user it serves; confirmation is required before any write. |
 | Workflows and automations | Run as the triggering user, or as a named service role attached at publish by an admin who holds those rights. |
@@ -108,10 +110,10 @@ The publish check warns when a type approaches the threshold with a scope outsid
 
 - Staff identities live only in the control plane. Staff roles use the same grant model over control-plane resources.
 - To see or change a tenant's data, a staff member opens an **access grant**: tenant, reason, a role inside that tenant (read-only support by default), and an expiry of **at most one hour**. Tenants on eligible plans can require their own approval first.
-- The control plane signs an access-grant token; **the cell's tenant API** verifies it and serves the staff member as a staff principal with that role. Staff never reach tenant data through the admin API or a database login: the admin server holds no credential for tenant databases (decision 011).
+- The control plane signs an access-grant token; **the cell's tenant API** verifies it and serves the staff member as a staff principal with that role. Staff never reach tenant data through the admin API or a database login: the admin server holds no credential for tenant databases (decision 011). (Not what the MVP built; Status above.)
 - Tenant admins are notified. Every action under a grant is written to both the platform audit log and the tenant's audit log, which the tenant can read. The screen shows a permanent banner for the whole visit.
 - Not all staff can open grants; that right is itself a staff permission.
-- The owner's own company (tenant zero) is an ordinary tenant: its people are members with tenant-defined roles and pass through the same engine.
+- The owner's own company (tenant number one, with a `staff` entitlement, in the client app) is an ordinary tenant: its people are members with tenant-defined roles and pass through the same engine.
 
 ### How it is tested
 
@@ -128,7 +130,7 @@ The publish check warns when a type approaches the threshold with a scope outsid
 - **Classified and hidden fields cannot be found by free-text search**, even by people allowed to see them; they can be filtered exactly. Tenants who tag many fields will notice.
 - Formulas across records cost time at every read unless declared stored; a stored one is visible to fewer people. The builder explains the trade when the formula is written.
 - Field-level rules cost a little on every response; the mask and the trimmed metadata are cached per role set and configuration release.
-- A user with several roles sees one profile at a time and must switch to see another navigation.
+- A user with several roles sees the combination of their roles (`docs/REQUIREMENTS.md` section 4.1); this record first planned one profile at a time, with a switch.
 - Per-record manual sharing ("share this one deal with Anna") is not in v1; the model leaves room for a `record_share` table.
 
 ## When to revisit

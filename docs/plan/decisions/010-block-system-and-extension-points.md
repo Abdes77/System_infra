@@ -1,8 +1,10 @@
 # 010. The block system and the named extension points
 
+**Status (7 December 2026): Holds, with changes.** The block contract was built as decided, in a smaller form (R40, R41; `docs/ARCHITECTURE.md` section 9; `docs/BLOCKS.md`): type, version, a Zod settings schema from which the settings form is generated, `migrate`, declared data needs (only the source `records` today), a required feature key, events, slots, an optional print renderer and a lazily loaded component. Blocks get data only through the hooks of `@erp/blocks`, and a check forbids them to import the API client. Ten block types exist (nine standard ones and the AI chat); staff-only block types have their own package, `blocks-staff`, still empty. The builder came with the MVP, and its drag-and-drop editor uses Puck behind a converter, as this record allowed (R57). The other extension points are roadmap groups: formula functions F4, workflow steps F5, webhooks F6, saved queries, the visual query builder, HTTP connectors and scheduled integrations F8, staff scripts F18 (`docs/plan/ROADMAP.md`).
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** hard for the block contract (every block type and every saved page depends on it); easy for individual block types.
-- **Covers:** Part 4 point 3 of the brief; the block contract; loading block code on demand; how blocks on a page talk to each other.
+- **Covers:** blocks (`docs/REQUIREMENTS.md` section 4); the block contract; loading block code on demand; how blocks on a page talk to each other.
 
 ## In plain language
 
@@ -10,12 +12,12 @@ A *block* is a pre-built, configurable piece of screen: a list, a form, a KPI ti
 
 ## Context
 
-The brief asks that everything be configurable and that any client request can be met without reworking the core (section 2.4 and Part 4 point 3). Three audiences will assemble apps: Claude Code writing configuration files (phases 2 to 4), the owner's staff, and tenant admins on eligible plans (both from phase 5, when the visual builder arrives). Nobody reads code to check that a new screen respects permissions or tenant isolation, so the safe path must also be the only path.
+`docs/REQUIREMENTS.md` section 4 asks that everything be configurable, that block types can cover anything and that adding one needs no change to the core. Three audiences assemble apps: Claude Code writing template files, the owner's staff, and tenant admins on eligible plans (both through the builder, which the MVP has). Nobody reads code to check that a new screen respects permissions or tenant isolation, so the safe path must also be the only path.
 
 ## Options considered
 
 1. **Free-form page code per tenant.** Each client's special screen is written as its own piece of program code (a React component, the unit screens are built from). Maximum freedom. Rejected: every client becomes a small custom software project that must be re-tested at each platform release; such code can fetch data any way it likes, so permissions and isolation depend on every author getting it right; it cannot be printed, translated or prefetched automatically; and tenant admins could never be allowed to do it themselves.
-2. **An off-the-shelf page-builder or low-code library** (open-source drag-and-drop editors that store a page as a tree of components, or embedding a complete low-code product). Saves building the editor's drag-and-drop mechanics. Rejected as the foundation: these tools define their own page format and their own idea of data fetching, with no notion of this platform's layers and upgrades (decision 009), permission-trimmed data (decision 012), printing or the local cache (decision 013). The page format is the hardest thing to change later, so it must be the platform's own. A drag-and-drop helper library may still be used *inside* the builder's editor in phase 5; that is an easy, reversible choice.
+2. **An off-the-shelf page-builder or low-code library** (open-source drag-and-drop editors that store a page as a tree of components, or embedding a complete low-code product). Saves building the editor's drag-and-drop mechanics. Rejected as the foundation: these tools define their own page format and their own idea of data fetching, with no notion of this platform's layers and upgrades (decision 009), permission-trimmed data (decision 012), printing or the local cache (decision 013). The page format is the hardest thing to change later, so it must be the platform's own. A drag-and-drop helper library may still be used *inside* the builder's editor; the MVP does this with Puck, behind a two-way converter to the platform's own page format (R57). That is an easy, reversible choice.
 3. **The platform's own typed block contract, with a fixed list of extension points.** Chosen. More ceremony per block, in exchange for blocks that are safe, printable, translatable and upgradable by construction.
 
 **What would change the choice:** if writing a new block type under the contract regularly takes Claude Code more than a day or two, the contract is too heavy and should be slimmed (fewer mandatory parts), not abandoned. If a large customer needs screens that no combination of blocks can give, the answer is a new block type for everyone, not option 1 for that customer.
@@ -28,12 +30,12 @@ The brief asks that everything be configurable and that any client request can b
 | 2 | **Data source** | Staff in the admin app; tenants for saved queries | Configuration: a saved query over records (visual query builder), an HTTP connector to an outside system, or a staff script that returns rows | Record queries pass through the permission engine. HTTP connectors run on the server through an allow-list of destinations. No raw SQL in v1. Row and time limits per call. |
 | 3 | **Formula function** | Developer | A pure function registered with a name, typed arguments and documentation | Must be deterministic and free of side effects. No network, no clock unless declared "volatile". |
 | 4 | **Workflow step type** | Developer; staff through a script step | A step definition with a settings schema and an idempotent `run` | Must be safe to retry. Time limit per step. Fan-out and loops are bounded. |
-| 5 | **Staff script** | Owner's staff only | TypeScript written in the admin app, published as a version | Runs in a separate sandbox (decision 018). Reaches the platform only through the public API with a scoped token. CPU, memory, time and network limits. Built in phase 8, when the first customer needs it. |
+| 5 | **Staff script** | Owner's staff only | TypeScript written in the admin app, published as a version | Runs in a separate sandbox (decision 018). Reaches the platform only through the public API with a scoped token. CPU, memory, time and network limits. Roadmap group F18, when the first customer needs it. |
 | 6 | **Integration** | Developer for packaged connectors; staff for one-offs via HTTP connector or script | Inbound webhooks, outbound webhooks, scheduled syncs | Secrets are stored encrypted and injected, never shown. Per-tenant rate limits. Incoming webhooks are signed and run as a declared role (decision 012). |
 
 Two further things are configuration rather than code and need no extension point: **record types and fields**, and **templates and packages**.
 
-The extension points do not all exist from the first release. Block types, formula functions and saved-query data sources come with the configuration engine in phase 2; workflow steps, webhooks and the visual query builder with phase 5; HTTP connectors and scheduled integrations with phase 6; staff scripts in phase 8 (`ROADMAP.md`).
+The extension points do not all exist from the first release. Block types came with the MVP. Formula functions are roadmap group F4, workflow steps F5, webhooks F6, saved queries, the visual query builder, HTTP connectors and scheduled integrations F8, and staff scripts F18 (`docs/plan/ROADMAP.md`).
 
 ### What still requires core work
 
@@ -52,7 +54,7 @@ Every block type is a module exporting a manifest and lazily loaded components:
 
 - **Identity:** `type`, `version`, category, icon, description for the builder.
 - **Audience and entitlement:** `client` or `staff`; the feature key a plan must include.
-- **Settings schema:** a typed schema. The builder generates the settings form from it, so most blocks need no custom builder code. Before the builder exists (phases 2 to 4), the same schema checks settings written in configuration files.
+- **Settings schema:** a typed schema. The builder generates the settings form from it, so most blocks need no custom builder code. The same schema checks settings written in template files.
 - **Settings migrations:** small upgrade functions from each older settings version to the current one. Settings are upgraded when they are loaded, and the runtime accepts **the current and the previous settings version** of every block type (versions N and N−1), so a page keeps working during the minutes of a deployment when app code and compiled configuration are one version apart. A block type's settings version may therefore advance by only one step per platform release (decision 009).
 - **Data needs:** a function from settings and page state to a declarative list of queries, aggregates or data-source calls. Because the block *declares* what it needs instead of fetching it, the runtime can combine all blocks' needs on a page into one request, prefetch them before navigation, cache them, check permissions centrally, and render the block for print without a browser session of its own.
 - **Only trimmed data and trimmed metadata:** a block never receives anything the current user may not see. The records it gets have already had rows filtered and hidden fields removed by the record engine, and the descriptions of record types, fields and pages it gets have already been trimmed for the user's roles, so even the *names* of hidden fields are absent (decision 012). A block cannot ask for "the full record type" and hide parts itself.

@@ -1,8 +1,10 @@
 # 009. The configuration engine: versions, layers and rollout
 
+**Status (7 December 2026): Superseded in part.** Built (`docs/contracts/configuration.md`; `docs/ARCHITECTURE.md` section 8): objects with permanent ids; a tenant pins template versions (one today) plus its own document; an override replaces a template object's body whole; one draft per tenant, preview, immutable versions, rollback to any earlier version, and staff upgrades of many tenants after a change list (R15 to R17, R38, R39). Changed: the builder is in the MVP (R14, R57), while templates are still files (`templates/crm/`, published by `pnpm seed:templates`). There is no platform base layer and there are no packages. Merging is by whole object; property-by-property merging, the three-way upgrade review and separate builder permissions are roadmap group F9. Every version is kept, not the last 20, and nothing is content-addressed. Publishes are not classified and no data job runs first (S1). The client learns of a new version from `configVersion` and `permissionsVersion` in `me.get`, not from a change feed (S3). Update policies, waves and change sets are S8. Per-role apps follow `docs/REQUIREMENTS.md` section 4.1: every role can have its own navigation, pages, home page and block layout, roles have no fixed limit, and a user with several roles sees the combination of their roles, which replaces the one-profile-at-a-time selection below. In the MVP, navigation items and pages can be limited to roles; a home page per role, with an order the tenant sets for whose home page wins, and blocks shown per role are F9. The MVP's limits (20 roles per page or navigation item, 2,000 objects per configuration document) are gaps the roadmap closes. The owner's company is tenant number one.
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** very hard. Every template, page and tenant customization will be stored in this form.
-- **Covers:** Part 4 point 6 of the brief; how configuration is represented as versioned data; inheritance layers; draft, preview, publish, rollback, bulk rollout.
+- **Covers:** `docs/REQUIREMENTS.md` sections 4, 4.1 and 5; how configuration is represented as versioned data; inheritance layers; draft, preview, publish, rollback, bulk rollout.
 
 ## In plain language
 
@@ -14,7 +16,7 @@ Three needs pulled against each other and are reconciled like this:
 - *A feature can be pushed to many tenants at once* by a **rollout** that moves a chosen list of tenants to a newer version, the owner's own company first.
 - *A tenant's own customizations survive upgrades* because they live in the tenant's own layer as small overrides attached to stable identifiers, not as an edited copy of the template.
 
-Two things were simplified after the independent review. Per-role app profiles and per-user preferences are no longer layers of their own (fewer layers means fewer ways for an upgrade to surprise anyone). And the first sellable version has no visual builder: until phase 5, configuration is written as files by Claude Code and published by a command-line tool, through exactly the same checks.
+Two things were simplified after the independent review. Per-role app profiles and per-user preferences are no longer layers of their own (fewer layers means fewer ways for an upgrade to surprise anyone). And the first sellable version was to have no visual builder, with configuration written as files by Claude Code and published by a command-line tool through exactly the same checks; in the end the MVP shipped with the builder (Status above).
 
 ## Options considered
 
@@ -39,15 +41,15 @@ Within option 3, the first draft of this record had five merge layers (platform,
 
 Two things that look like layers but are not:
 
-- **A profile is a selection, not a layer.** A tenant can define several *app profiles* (for example Sales, Warehouse, Management). A profile is an ordinary config object in the tenant layer (or shipped in a package) that names which navigation and which home page its holders get. Assigning profiles to roles, groups or users is data. This is how two people in one company see entirely different apps, without a fourth merge step. How a user with several roles gets one profile is settled in decision 012.
+- **A profile is a selection, not a layer.** A tenant can define several *app profiles* (for example Sales, Warehouse, Management). A profile is an ordinary config object in the tenant layer (or shipped in a package) that names which navigation and which home page its holders get. Assigning profiles to roles, groups or users is data. This is how two people in one company see entirely different apps, without a fourth merge step. How a user with several roles gets one profile is settled in decision 012. Superseded in part: under `docs/REQUIREMENTS.md` section 4.1 a user with several roles sees the combination of their roles, not one profile (Status above).
 - **Per-user preferences are not configuration.** Column widths, saved personal views and dashboard arrangement live in a plain table, `user_preference`, keyed by user and by the identifier of the thing they adjust. They are applied by the app on top of the published release, are never merged, never versioned, and cannot block or be broken by an upgrade (a preference whose target has gone is ignored).
 
 ### Who writes configuration, and when
 
-- **Phases 2 to 4: files and a tool.** Configuration is written as files in the repository by Claude Code, checked against the schemas, and published by a command-line tool that runs the same validate → compile → publish steps described below. The standard CRM template sold in phase 4 is authored this way. Identifiers are generated by the tool, never typed by hand.
-- **Phase 5 onward: the visual builder** (decision 011) edits the same objects through the same steps, for staff and for tenant admins on eligible plans.
+- **Files and a tool.** Templates are written as files in the repository by Claude Code, checked against the schemas, and published by a command (in the MVP, `pnpm seed:templates` through the template store). The CRM template is authored this way (`templates/crm/`).
+- **The visual builder** (decision 011) edits the same objects through the same checks, for staff and for tenant admins on eligible plans. Planned for a later phase, it is in the MVP.
 
-The storage form, the checks and the releases are identical in both periods, so nothing authored as files has to be redone when the builder arrives.
+The storage form and the checks are the same for both, so nothing authored as files has to be redone in the builder.
 
 ### Draft, preview, publish, rollback
 
@@ -65,12 +67,12 @@ The storage form, the checks and the releases are identical in both periods, so 
 ### How releases are stored
 
 - Compiled releases and package contents are **content-addressed**: each piece is stored under a fingerprint of its content, once, and every tenant with identical content points at the same stored piece. Five thousand tier-1 tenants on the same template version therefore share one compiled copy instead of holding five thousand.
-- **The last 20 releases per tenant are kept** and can be rolled back to. Older releases are removed; pieces no longer referenced by any tenant are cleaned up. The record of *who published what and when* is kept in the audit log regardless.
+- **The last 20 releases per tenant are kept** and can be rolled back to; older releases are removed, and pieces no longer referenced by any tenant are cleaned up. (The MVP keeps every published version and can roll back to any of them, R15.) The record of *who published what and when* is kept in the audit log regardless.
 
 ### Upgrades and local changes
 
-- **Tenants with no overrides (all of tier 1) upgrade cleanly.** Applying a new package version means: pin the new version, compile, classify, publish. There is nothing to compare. This **clean-upgrade path is built in phase 3**, so the first paying tenants can receive improvements and fixes from day one.
-- **Tenants with overrides** arrive with the builder in phase 5, and so does the **three-way upgrade preview**. When such a tenant moves from package version N to N+1, the platform compares old base, new base and the tenant's overrides, and shows a report:
+- **Tenants with no overrides (all of tier 1) upgrade cleanly.** Applying a new package version means: pin the new version, compile, classify, publish. There is nothing to compare. This **clean-upgrade path is built in the MVP**, so the first paying tenants can receive improvements and fixes from day one.
+- **Tenants with overrides** exist from the MVP, whose upgrade keeps every object the tenant overrode and names it in the change list (R17). The **three-way upgrade preview** is roadmap group F9. When such a tenant moves from package version N to N+1, the platform compares old base, new base and the tenant's overrides, and shows a report:
   - changes that apply cleanly;
   - overrides that still apply but where the base changed underneath (the tenant's value wins; staff can choose to adopt the new base value);
   - overrides whose target no longer exists (staff choose: drop, or keep as a tenant-owned item).
@@ -80,8 +82,8 @@ The storage form, the checks and the releases are identical in both periods, so 
 ### Bulk rollout
 
 - Each tenant has an **update policy**: *automatic* (follows the template's release channel; default for tier 1) or *manual* (pinned until someone upgrades it; default for tiers 2 and 3).
-- **Until phase 8, a rollout is deliberately simple:** it applies a new package version to a chosen list of tenants (by template, plan, region or an explicit list). The owner's own company (tenant zero) always goes first, and the rest follow only after it has run on the new version. Each tenant keeps its previous release, so any one of them can be rolled back.
-- **Deferred to phase 8, when the number of tenants justifies them:**
+- **Until S8, a rollout is deliberately simple:** it applies a new package version to a chosen list of tenants (by template, plan, region or an explicit list). The owner's own company (tenant number one) always goes first, and the rest follow only after it has run on the new version. Each tenant keeps its previous release, so any one of them can be rolled back.
+- **Deferred to S8, when the number of tenants justifies them:**
   - *Rollouts in waves*: a small first wave, automatic health checks, then the rest, with a stop button.
   - *Change sets*: a portable list of configuration operations ("add this block to this page", "add this field") that can be applied to many templates or many tenant layers at once, with the same preview. Until then a feature reaches several templates by publishing a new version of the package they share.
 - **Plan limits**: packages, pages, blocks and features can require an entitlement. The compiler leaves out anything the tenant's plan does not include.
@@ -103,11 +105,11 @@ Every block type declares a version number for its settings and supplies **migra
 - The merge, comparison and compile functions are core code that must be tested exhaustively, including with generated cases. Three layers instead of five keeps that test space manageable.
 - Configuration authors must respect identifiers; the file tool and the builder handle this, and free hand-editing of identifiers is not supported.
 - Profiles cannot override individual properties of a page for one role. A role that needs a different page gets a different page (pages are cheap to copy in the builder), or a block's visibility rule is used.
-- Only 20 releases back can be restored per tenant. Older states can be read from the audit trail but not re-published with one click.
+- In this plan only 20 releases back could be restored per tenant, and older states only read from the audit trail. The MVP keeps every version.
 
 ## When to revisit
 
 - Preview reports become too noisy for staff to act on: add finer-grained override rules per object kind.
 - Tenants ask for a separate test copy of their app before publishing: add sandbox tenants (a cloned tenant with sample data); the release model already supports it.
 - Many tenants need the same small difference per role that a profile selection cannot express: reconsider a profile merge layer.
-- More than a few hundred tenants on manual update policy, or several templates sharing features that do not belong in a shared package: bring waves and change sets forward from phase 8.
+- More than a few hundred tenants on manual update policy, or several templates sharing features that do not belong in a shared package: bring waves and change sets forward from S8.

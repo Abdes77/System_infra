@@ -1,5 +1,7 @@
 # 001. Language, monorepo layout and package boundaries
 
+**Status (7 December 2026): Superseded in part.** One TypeScript monorepo, with package boundaries checked on every change, holds. Three things were built differently. Toolchain: the MVP pins TypeScript 7.0, pnpm 10, Node.js 22, Turborepo 2, Vite 8, Vitest 5 and Biome 2 for lint and formatting (`docs/SPEC.md` section 4; exact pins in `docs/DECISIONS.md`, S001). The six-month rule below was not applied to them; instead `pnpm check` (pins) fails on any major version other than the one SPEC section 4 names. Layout: `docs/SPEC.md` section 5, with the import rules of `docs/ARCHITECTURE.md` section 2. Back end: two deployables, the client app and the admin app, each static files plus one Node function on Vercel; background work runs from a once-a-minute scheduled call, and there is no separate `worker`, `admin-api`, `auth`, `edge` or `sandbox` service (`docs/ARCHITECTURE.md` sections 1 and 5; decision 004). A worker process comes with roadmap group S2 (`docs/plan/ROADMAP.md`, "Where the MVP's stack runs out").
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** hard for the language; medium for the layout (packages can be split or merged, but boundaries are much cheaper to keep than to retrofit).
 - **Covers:** language, frameworks, monorepo layout, package boundaries, what each app may import.
@@ -24,6 +26,8 @@ Everything is written in **one programming language, TypeScript**, in **one repo
 
 ### Toolchain (versions checked 5 December 2026)
 
+This table is the plan of 5 December 2026. The versions the MVP pins are in the Status above.
+
 | Tool | Choice | Note |
 | --- | --- | --- |
 | Runtime | Node.js 26 (active long-term-support line since 28 October 2026; first released in spring 2026, so inside the rule) | https://raw.githubusercontent.com/nodejs/Release/main/schedule.json |
@@ -31,12 +35,14 @@ Everything is written in **one programming language, TypeScript**, in **one repo
 | Package manager | pnpm 11, exact version pinned | pnpm 12.0 (August 2026) was a rewrite and is younger than six months. Adopted later under the same rule. https://pnpm.io/blog/releases/12.0 |
 | Task runner / build cache | Turborepo 2 | Runs only what a change affects |
 | Validation and schemas | Zod 4 | One schema definition gives the type, the run-time check and the API documentation |
-| Unit and integration tests | Vitest (the newest major line that is at least six months old on the day phase 0 starts) | Vitest 5 is current; its age is re-checked in phase 0 |
+| Unit and integration tests | Vitest (the newest major line that is at least six months old on the day building starts) | Vitest 5 is current; the MVP pins Vitest 5 |
 | Browser tests | Playwright 1.65 | |
 
-Every other tool named in these records (Vite, React, Hono, the database query builder in decision 005) is held to the same rule; phase 0 re-checks each release date before versions are pinned.
+Every other tool named in these records (Vite, React, Hono, the database query builder in decision 005) is held to the same rule. The MVP's first build step re-checked the name, version, licence and release date of each tool before pinning it (`docs/DECISIONS.md`, S001), but did not apply this rule (Status above).
 
 ### Layout
+
+The layout below is the plan of 5 December 2026. The built layout is `docs/SPEC.md` section 5.
 
 ```
 apps/
@@ -91,21 +97,21 @@ docs/
 | Everything except `db` | — | the database driver |
 | Code running inside `withTenant` | — | anything that calls the network (email, HTTP, AI, file storage), so a database transaction is never held open while waiting for an outside service (decision 006) |
 
-Two mechanisms enforce this: a dependency checker in `pnpm verify`, and a scan of the built client files for markers carried by admin and staff modules (decision 011).
+Two mechanisms enforce this: a dependency checker in `pnpm verify`, and a scan of the built client files for markers carried by admin and staff modules (decision 011). In the MVP these are `pnpm check` (imports, database access, markers), over the rules of `docs/ARCHITECTURE.md` section 2.
 
 ### Shape of the back end
 
-A **modular monolith**: four deployable services (`api`, `worker`, `admin-api`, `auth`) built from the same packages, plus one ready-made PDF renderer container per region that the platform runs but does not write (decision 021). No microservices. Modules talk to each other through function calls and the transactional outbox, not over the network. The two places where one service does call another (the control plane telling a region about a suspension or a removed user, and a region reporting usage to the control plane) are authenticated internal calls described in decision 004.
+A **modular monolith**: four deployable services (`api`, `worker`, `admin-api`, `auth`) built from the same packages, plus one ready-made PDF renderer container per region that the platform runs but does not write (decision 021). No microservices. Modules talk to each other through function calls and the transactional outbox, not over the network. The two places where one service does call another (the control plane telling a region about a suspension or a removed user, and a region reporting usage to the control plane) are authenticated internal calls described in decision 004. The MVP has two deployables instead, the client app and the admin app, each with one API function (Status above).
 
 ## Consequences
 
 - One mental model, one test command, shared logic on both sides of the wire.
-- The server is limited to what Node.js does well, which covers everything in the brief. Heavy numeric or data-science work, if it ever appears, would be an outside service.
-- Several tools had major new versions in 2026 (TypeScript 7, Vite 8, pnpm 12, Vitest 5). The six-month rule means the platform starts one step behind the newest on some of them. The cost is slower builds for a while (the TypeScript 6 compiler is several times slower than 7); the gain is that nothing in the toolchain is being debugged by its first users.
+- The server is limited to what Node.js does well, which covers everything in `docs/REQUIREMENTS.md`. Heavy numeric or data-science work, if it ever appears, would be an outside service.
+- Several tools had major new versions in 2026 (TypeScript 7, Vite 8, pnpm 12, Vitest 5). The plan was to start one step behind the newest on some of them, accepting slower builds so that nothing in the toolchain is debugged by its first users. The MVP took TypeScript 7, Vite 8 and Vitest 5 as `docs/SPEC.md` section 4 named them, and pnpm 10.
 - Versions are pinned and upgraded deliberately, one at a time, with the full verify run.
 
 ## When to revisit
 
-- TypeScript 7.x and pnpm 12 pass six months of general availability (TypeScript 7.1 must also be final, because the lint tooling needs its programmatic interface): upgrade, one at a time.
+- A newer major version of a pinned tool (for example pnpm 12; the MVP pins pnpm 10) passes six months of general availability: upgrade, one at a time, with the full verify run. The MVP already runs TypeScript 7.0.
 - A package grows past what one focused session of work can hold in view: split it along its public interface.
 - A second team joins and wants independent deployment of a module: the package boundaries are where a service split would happen.

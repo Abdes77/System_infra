@@ -1,14 +1,16 @@
 # 007. How custom record types and custom fields are physically stored
 
+**Status (7 December 2026): Superseded in part.** Built: custom values in a JSON column, `data`, of one shared table, `tenant.records`, keyed by permanent field ids, with system values as real columns; a storage setting per record type, `json` or `table`, where a `table` type lives in a typed table made by a migration (today only the sample `tenant.rt_sample`); and one resolver, `fieldSql`, that turns every field into SQL (R35, R36; `docs/contracts/records.md`; `docs/ARCHITECTURE.md` section 6). The slot columns were not built, and the `indexed` flag has no effect yet. For speed, the owner chose a shared index table for filtered fields (tenant, type, field, value, record), added before launch so that a filtered, sorted list over 2,000,000 records answers within 300 ms at p95; the MVP measured about 570 ms without it (`docs/DECISIONS.md`, `OWNER:` line on K3; `docs/OPEN_QUESTIONS.md`, D2). Whether slots still follow is for roadmap group S1 (`docs/plan/ROADMAP.md`). Also changed: money is whole minor units with a currency code (R43), and a save based on a stale version is refused (R23), not merged; no roadmap group lists that merge. Not built yet: the guard on unindexed filters, long text in its own column and the 32 parts (S1), moving a large type to its own table (S10), uniqueness, relations, history and repeat-safe saves (F1), computed fields (F4), and erasing one person's history (F12).
+
 - **Status:** accepted, 5 December 2026; revised the same day after the independent review (decision 027)
 - **Reversibility:** very hard. Every feature reads and writes through this. The design therefore puts an abstraction in front of the storage so the *physical* form can change per record type without the rest of the platform noticing.
-- **Covers:** Part 4 point 5 of the brief.
+- **Covers:** custom record types and custom fields (`docs/REQUIREMENTS.md` section 4).
 
 ## In plain language
 
 Clients and staff will invent new kinds of records (a "Project", an "Inspection") and add fields to existing ones, without a programmer. The platform must store that data so it can be listed, filtered, sorted, totalled, protected by permissions and trusted for money.
 
-The choice: **custom data is stored as a flexible document (JSONB) inside one shared `record` table, with a small set of real, indexed "slot" columns for the fields a tenant marks as searchable or sortable. Money-critical documents (invoices, ledger entries, stock movements) are ordinary, strictly typed tables written by programmers, with a JSONB column for the tenant's custom fields. One component, the record engine, hides the difference**, and a very large custom record type can later be promoted to its own real table without changing anything built on top.
+The choice: **custom data is stored as a flexible document (JSONB) inside one shared `record` table, with a small set of real, indexed "slot" columns for the fields a tenant marks as searchable or sortable. Money-critical documents (invoices, ledger entries, stock movements) are ordinary, strictly typed tables written by programmers, with a JSONB column for the tenant's custom fields. One component, the record engine, hides the difference**, and a very large custom record type can later be promoted to its own real table without changing anything built on top. The slots were not built: the MVP uses the JSON column and typed tables, and adds a shared index table for filtered fields (Status above).
 
 This storage is comfortable up to **roughly one to five million rows of one record type in one tenant**. Beyond that, the type is promoted to a real table. That ceiling is stated here on purpose: the first draft claimed more than the design can promise.
 
@@ -35,11 +37,11 @@ Both kinds are described by the same metadata (record type, fields, relations) a
 
 ### The table is split into 32 parts from the first day
 
-`record` and its side tables `record_link` and `record_unique_key` are split into 32 physical parts by a hash of `tenant_id` (decision 006). A tenant's rows always sit in one part, so each part's indexes are about one thirty-second of the size, routine database maintenance works on parts in parallel, and nobody ever has to split a terabyte-sized table while customers are working. The combination of the 32 parts, row-level security and the connection pooler is measured on the real host in roadmap phase 1.
+`record` and its side tables `record_link` and `record_unique_key` are split into 32 physical parts by a hash of `tenant_id` (decision 006). A tenant's rows always sit in one part, so each part's indexes are about one thirty-second of the size, routine database maintenance works on parts in parallel, and nobody ever has to split a terabyte-sized table while customers are working. The combination of the 32 parts, row-level security and the connection pooler is measured on the real host in S1.
 
 ### Making custom fields fast: slots
 
-- The `record` table has a fixed set of typed **slot columns**: 10 text/reference (`k1…k10`), 10 numeric (`n1…n10`), 6 date-time (`d1…d6`). **The columns and their indexes are created, empty, in phase 1.** An empty slot costs nothing: each slot's index only contains rows where that slot is filled.
+- The `record` table has a fixed set of typed **slot columns**: 10 text/reference (`k1…k10`), 10 numeric (`n1…n10`), 6 date-time (`d1…d6`). **The columns and their indexes were to be created, empty, before any data; the MVP did not create them (Status above).** An empty slot costs nothing: each slot's index only contains rows where that slot is filled.
 - Each slot index is `(tenant_id, record_type_id, slot, id)`, limited to rows that are not deleted. The trailing `id` makes "next page" exact (keyset pagination, decision 008).
 - A small fixed set of combined indexes serves the commonest lists without using a slot: by status, by owner and by org unit, each ordered by creation time.
 - When an admin marks a field **indexed** (needed for fast filtering, sorting, or as a KPI date or dimension on large data), the platform assigns it a free slot of the right type and a background job copies existing values in. This makes the publish a "needs a data job" publish (decision 009). From then on the engine writes the value to both the document and the slot.
@@ -66,9 +68,9 @@ Row counts per type and tenant are refreshed periodically, not counted on every 
 - **Validation** on every write from the field metadata (type, required, allowed values, validation formulas), in the record engine, in the same transaction.
 - **Uniqueness** through the side table `record_unique_key (tenant_id, field_id, value)` with a real unique constraint. It does not use a slot. Deleting a record frees its key; restoring it checks the key again.
 - **Relations** through the side table `record_link`. Links between two custom records are guarded by real foreign keys, with a rule for deletes (block, clear, or cascade). Links between a custom record and a strictly typed document cannot be guarded by one generic database rule; they are checked by the record engine on every write and by a nightly consistency job that reports any dangling link.
-- **Money** is never a floating-point number. Inside the JSONB document it is a decimal written as text plus a currency code; in slots and typed tables it is PostgreSQL's exact `numeric`.
+- **Money** is never a floating-point number. It is stored as whole minor units (for example cents) with a currency code, in the JSON document and in typed tables alike (R43; `docs/contracts/records.md` section 2). This record first planned a decimal written as text, and PostgreSQL's `numeric` in slots and typed tables.
 - **Dates:** a calendar date (an invoice date, a birthday) is its own type with no time zone, distinct from a moment in time.
-- **Concurrency** through a `version` number on every record: an update that was based on a stale version is merged field by field when the changes do not overlap, and rejected otherwise.
+- **Concurrency** through a `version` number on every record: in the MVP an update based on a stale version is refused with a conflict reply (R23). This record planned to merge it field by field when the changes do not overlap; no roadmap group lists that yet.
 - **Repeat-safe commands:** the result of every named command is remembered under its idempotency key in `command_log`, so a request sent twice returns the first answer instead of acting twice.
 - **History**: every change appends to `record_version`; nothing is silently overwritten.
 - **Erasing one person's data** (a GDPR request) without destroying history: the history of fields tagged `personal` is encrypted with a key kept per record (`record_key`). Destroying that key makes those history entries permanently unreadable while the rest of the audit trail stays intact (decision 025).
@@ -76,7 +78,7 @@ Row counts per type and tenant are refreshed periodically, not counted on every 
 
 ### What one save writes
 
-The record row, the index entries of its filled slots, one history row, one change-feed row and one outbox row. Nothing else happens inside the save. The amount written per save is measured in phase 1 and has a budget, because it decides database cost at scale.
+The record row, the index entries of its filled slots, one history row, one change-feed row and one outbox row. Nothing else happens inside the save. The amount written per save is measured in S1 and has a budget, because it decides database cost at scale.
 
 ### Computed fields, reports and KPIs
 
@@ -87,7 +89,7 @@ The record row, the index entries of its filled slots, one history row, one chan
 
 ### Escape hatch: promotion
 
-A record type's metadata includes its **storage mode**: `generic` or `dedicated_table`. A staff action can promote a custom type to a real table with real columns and indexes, copy the data and flip the mode. The engine compiles the same queries against the new table. This is the answer for any type that outgrows the ceiling, and it is expected mainly for tenants on a dedicated database, where one tenant's tables do not multiply across thousands of tenants.
+A record type's metadata includes its **storage mode**: `generic` or `dedicated_table` (built as the storage setting `json` or `table`, R36). A staff action can promote a custom type to a real table with real columns and indexes, copy the data and flip the mode. The engine compiles the same queries against the new table. This is the answer for any type that outgrows the ceiling, and it is expected mainly for tenants on a dedicated database, where one tenant's tables do not multiply across thousands of tenants.
 
 ## Test against a worst-case tenant
 
@@ -103,7 +105,7 @@ A record type's metadata includes its **storage mode**: `generic` or `dedicated_
 
 The design holds for W, with one staff action (the promotion) and with W on a dedicated database. It would **not** hold if W stayed in the shared database with that one type in generic storage.
 
-**A second test is run for real in phase 1:** a synthetic shared database with 2,000 tenants of mixed sizes and several hundred million rows in `record`, measuring list and save times, the amount written per save and maintenance behaviour. The numbers in this record are estimates until that test replaces them.
+**A second test is run for real in S1:** a synthetic shared database with 2,000 tenants of mixed sizes and several hundred million rows in `record`, measuring list and save times, the amount written per save and maintenance behaviour. The numbers in this record are estimates until that test replaces them. The MVP measured a smaller case (K3: one tenant with 2,000,000 records of one type among 1,000 small tenants, on local PostgreSQL): a filtered, sorted list page took about 570 ms at p95 against a 300 ms target (`docs/KPI_LOG.md`).
 
 ## Consequences
 
@@ -116,5 +118,5 @@ The design holds for W, with one staff action (the promotion) and with W on a de
 ## When to revisit
 
 - More than a few tenants hit the 26-slot limit on the shared database.
-- The phase 1 test shows the ceiling is lower than one million rows per type, or the amount written per save is over budget: reduce what each save writes (for example history only for changed fields above a size) before building further.
+- The S1 test shows the ceiling is lower than one million rows per type, or the amount written per save is over budget: reduce what each save writes (for example history only for changed fields above a size) before building further.
 - Promotions become frequent on shared databases: allow promoted tables there for selected tenants, with a cap.
