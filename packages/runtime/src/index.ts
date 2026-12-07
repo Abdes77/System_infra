@@ -11,6 +11,7 @@ export {
 export * from './data/index.ts';
 export { RuntimeShell, type RuntimeShellProps } from './nav/RuntimeShell.tsx';
 export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
+export * from './print/index.ts';
 export { BlockTree, isVisible } from './render/BlockTree.tsx';
 export { useOpenPage, useRuntime } from './render/context.tsx';
 export { DrawerHost } from './render/DrawerHost.tsx';

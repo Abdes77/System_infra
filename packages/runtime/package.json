@@ -25,6 +25,7 @@
     "@erp/records": "workspace:*",
     "@erp/ui": "workspace:*",
     "@orpc/contract": "catalog:",
+    "@react-pdf/renderer": "catalog:",
     "@tanstack/react-query": "catalog:",
     "react": "catalog:"
   }

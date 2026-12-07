@@ -32,6 +32,11 @@ export const FEATURES = [
     description: 'Export the records a user sees as CSV and import a CSV file into a record type',
   },
   {
+    key: 'records.pdf',
+    description:
+      'Download one record as a PDF laid out from the page that shows it, through the block print renderer',
+  },
+  {
     key: 'ai.chat',
     description:
       'Chat block that answers read-only questions about the records a user may read (R60); off unless granted',

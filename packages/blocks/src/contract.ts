@@ -2,8 +2,15 @@
 // settings schema, migration, declared data needs, feature key, events, optional print renderer
 // and a lazy component. Adding a block type is adding one such object to a registry; nothing in
 // the runtime changes. Browser code: imports only the browser-safe entries of its dependencies.
-import { type Action, type BlockNode, type FeatureKey, isFeatureKey } from '@erp/config';
+import {
+  type Action,
+  type BlockNode,
+  type FeatureKey,
+  isFeatureKey,
+  type ResolvedRecordType,
+} from '@erp/config';
 import type { Expr, Operand, Scope, ScopeValue } from '@erp/records/expr';
+import type { RecordRow } from '@erp/records/model';
 import type { ComponentType, ReactNode } from 'react';
 import { z } from 'zod';
 
@@ -76,6 +83,23 @@ export type PrintNode =
   | { kind: 'row'; children: PrintNode[] }
   | { kind: 'divider' };
 
+/**
+ * What a print layout may read, loaded by the print renderer before it calls `print`: the records
+ * the block's `data` named (already limited to what the user sees), reference labels, the
+ * language and the user's record types. `print` stays a pure function of its props and this.
+ */
+export interface PrintContext {
+  lang: string;
+  scope: Scope;
+  recordTypes: readonly ResolvedRecordType[];
+  /** A record the block's `data` needs named, or `null` when it was not loaded. */
+  record(typeId: string, id: string): RecordRow | null;
+  /** The label of a referenced record, when it was loaded. */
+  label(typeId: string, id: string): string | undefined;
+  /** A text of the `records` catalog. */
+  t(key: string): string;
+}
+
 // ---------- the definition ----------
 
 export interface BlockDefinition<S> {
@@ -96,7 +120,7 @@ export interface BlockDefinition<S> {
   /** Child blocks: one list (`'children'`) or named slots. */
   slots?: 'children' | readonly string[];
   /** The block in a printed page (PDF); a block without it is left out of print. */
-  print?(props: BlockProps<S>): PrintNode;
+  print?(props: BlockProps<S>, ctx: PrintContext): PrintNode;
   /** Lazy: the chunk is loaded only when the block is rendered. */
   component: () => Promise<{ default: ComponentType<BlockProps<S>> }>;
 }

@@ -1,8 +1,9 @@
 // One open page: its parameters (read from the address by the caller), its variables (component
 // state seeded from their `initial` values), the scope expressions and operands read, and the
 // actions its blocks run. Provides `PageCtx`, which `usePageScope` and `useAction` read.
-import type { PageScope } from '@erp/blocks';
+import { type PageScope, useBlockRuntime } from '@erp/blocks';
 import type { PageVariable, ResolvedPage } from '@erp/config';
+import { text as pickText, useTranslation } from '@erp/i18n';
 import type { Scope, ScopeValue } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,6 +11,7 @@ import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { type ActionEnv, createActionRunner } from '../actions.ts';
 import { RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
 import { ME_KEY, recordKey } from '../data/keys.ts';
+import { downloadBlob, makePagePdf, pdfFilename } from '../print/printPage.ts';
 import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
 import { drawerHref, pageHref } from './location.ts';
 
@@ -45,6 +47,9 @@ export function OpenPageProvider({
   const { userId, tenantId } = useMe();
   const queryClient = useQueryClient();
   const changes = useRecordChanges();
+  const { features } = useBlockRuntime('an open page');
+  const { t, i18n } = useTranslation('records');
+  const lang = i18n.language;
   const [vars, setVars] = useState(() => initialVars(page.vars));
 
   const paramsKey = JSON.stringify(params);
@@ -90,8 +95,42 @@ export function OpenPageProvider({
         return row.version;
       },
     };
-    return createActionRunner(env);
-  }, [scope, navigate, location, setVariable, changes, queryClient, tenantId, api]);
+    const base = createActionRunner(env);
+    if (!features.includes('records.pdf')) return base;
+    // The PDF of the open page, through the block print renderer (feature `records.pdf`).
+    const printPage = () => {
+      const title = pickText(page.title, lang) || page.key;
+      makePagePdf({
+        page,
+        title,
+        registry: rt.registry,
+        api,
+        features,
+        scope: { ...scope, now: new Date().toISOString() },
+        recordTypes: config.recordTypes,
+        lang,
+        t: (key) => t(key),
+      })
+        .then((blob) => downloadBlob(blob, pdfFilename(title)))
+        .catch((error: unknown) => console.warn('the PDF could not be made', error));
+    };
+    return { ...base, printPage };
+  }, [
+    scope,
+    navigate,
+    location,
+    setVariable,
+    changes,
+    queryClient,
+    tenantId,
+    api,
+    features,
+    page,
+    lang,
+    t,
+    rt.registry,
+    config.recordTypes,
+  ]);
 
   const pageScope = useMemo<PageScope>(
     () => ({ pageId: page.id, scope, recordTypes: config.recordTypes, setVariable }),

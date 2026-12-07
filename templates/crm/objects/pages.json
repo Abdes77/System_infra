@@ -439,6 +439,7 @@
                   "recordId": {
                     "var": "page.item"
                   },
+                  "showPdf": true,
                   "sections": [
                     {
                       "title": {

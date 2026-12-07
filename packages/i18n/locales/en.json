@@ -313,7 +313,9 @@
       "loadFailed": "The record could not be loaded.",
       "notFound": "This record does not exist or you may not see it.",
       "edit": "Edit",
+      "pdf": "Download PDF",
       "settings": {
+        "showPdf": "Show PDF button",
         "typeId": "Record type",
         "recordId": "Record id",
         "recordValue": "Record id",

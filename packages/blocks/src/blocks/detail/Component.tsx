@@ -7,7 +7,7 @@ import { Button } from '@erp/ui';
 import { useMemo } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { FieldValue } from '../../fields/index.ts';
-import { usePageScope, useRecord } from '../../hooks.ts';
+import { useAction, usePageScope, useRecord } from '../../hooks.ts';
 import { payloadOf, resolveRecordId, resolveSections, storedValue } from '../form/model.ts';
 import type { DetailSettings } from './settings.ts';
 
@@ -54,6 +54,7 @@ function DetailView({
 }: BlockProps<DetailSettings> & { type: ResolvedRecordType; row: RecordRow }) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
+  const { printPage } = useAction();
   const sections = useMemo(
     () => resolveSections(type, settings.sections, false),
     [type, settings.sections],
@@ -84,11 +85,24 @@ function DetailView({
           </dl>
         </div>
       ))}
-      {type.access.update.allow ? (
-        <div>
-          <Button type="button" size="sm" onClick={() => emit('edit', payloadOf(row))}>
-            {t('detail.edit')}
-          </Button>
+      {type.access.update.allow || (settings.showPdf && printPage) ? (
+        <div className="flex gap-2">
+          {type.access.update.allow ? (
+            <Button type="button" size="sm" onClick={() => emit('edit', payloadOf(row))}>
+              {t('detail.edit')}
+            </Button>
+          ) : null}
+          {settings.showPdf && printPage ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-slot="detail-pdf"
+              onClick={() => printPage()}
+            >
+              {t('detail.pdf')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </section>

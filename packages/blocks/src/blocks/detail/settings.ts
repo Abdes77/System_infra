@@ -13,6 +13,7 @@ export const detailSettings = z.object({
     label('recordId', 'Record id', { 'x-widget': 'operand' }),
   ),
   sections: sectionsSchema(label),
+  showPdf: z.boolean().optional().meta(label('showPdf', 'Show PDF button')),
 });
 
 export type DetailSettings = z.infer<typeof detailSettings>;
