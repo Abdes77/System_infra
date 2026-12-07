@@ -1,4 +1,5 @@
 // K3: speed at volume. Seeds database `erp_perf` when needed, always migrates it and runs the
+// With `--gate` the command exits 1 when the target is missed; without it, it exits 0 once measured.
 // online steps, then times a filtered, sorted list page and grouped totals through the record
 // store (tools/perf/k3-run.ts). Writes autobuild/kpi.json and a row of docs/KPI_LOG.md, and
 // exits 0 whether or not the target is met; exits 1 and records nothing when the measurement
@@ -6,7 +7,7 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isMain, repoRoot, writeReading } from './lib.mjs';
+import { isMain, record, repoRoot } from './lib.mjs';
 
 export const LIST_P95_MAX_MS = 300;
 export const TOTAL_MAX_MS = 1000;
@@ -56,7 +57,7 @@ if (isMain(import.meta.url)) {
     ...Object.entries(r.totals).map(([n, v]) => `${n} ${v.maxMs} ms`),
   ];
   const detail = `list p95 ${r.listP95Ms} ms, grouped total ${r.totalMs} ms (${r.records} records, page ${r.pageSize}; ${r.conditionApplied ? 'with' : 'WITHOUT'} the read condition; ${parts.join('; ')})`;
-  writeReading('K3', { value: r.listP95Ms, pass, detail });
+  const { exitCode } = record('K3', { value: r.listP95Ms, pass, detail });
   const step_ = process.env.K3_STEP || 'S025';
   const date = new Date().toISOString().slice(0, 10);
   logRow(
@@ -64,4 +65,5 @@ if (isMain(import.meta.url)) {
     `| ${date} | ${step_} | K3 | list p95 ${r.listP95Ms} ms; total ${r.totalMs} ms | ${pass ? 'target met' : 'target missed'}; ${r.conditionApplied ? 'with' : 'without (store refuses it until S022)'} the read condition; ${r.records} records, page ${r.pageSize} |`,
   );
   console.log(`K3: ${detail}; target ${pass ? 'met' : 'missed'}`);
+  process.exitCode = exitCode;
 }

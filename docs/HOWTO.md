@@ -111,7 +111,7 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
 | `pnpm preview:client` | builds the client app for production and serves it |
-| `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them |
+| `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them (`--gate` makes a missed target exit 1) |
 | `pnpm kpi:k1:selftest` | plants three leaks and requires the isolation suite to fail on each |
 | `pnpm accept:run [--extras]` | runs every suite and records the result in `docs/acceptance/suites.json` |
 | `pnpm accept:run --only <ids> --strict` | runs the named suites (comma-separated ids), merges their entries into `docs/acceptance/suites.json`, and exits 1 when one is fail, missed or not built |

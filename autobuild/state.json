@@ -74,8 +74,12 @@
       "review": "applied"
     },
     "P00S09": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T23:02:50Z",
+      "model": "sonnet",
+      "effort": "low",
+      "review": "none"
     },
     "P00S10": {
       "status": "todo",
