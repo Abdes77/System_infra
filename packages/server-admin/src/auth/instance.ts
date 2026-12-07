@@ -19,6 +19,7 @@ import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { sendEmail } from '@erp/server/adapters';
 import { authAdapter } from '@erp/server/auth/adapter';
+import { limitCodeRequests, rateLimitStorage } from '@erp/server/auth/rate-limit';
 import { signInCodeMessage } from '@erp/server/emails';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
@@ -121,6 +122,9 @@ function build(deps: StaffAuthDeps) {
     (async ({ email, code }: { email: string; code: string }) =>
       sendEmail(await signInCodeMessage(email, { code, minutes: STAFF_CODE_SECONDS / 60 })));
 
+  // The staff tables, and the counts of the rate limits in staff.verification (F-03).
+  const db = authDb('admin');
+
   return betterAuth({
     appName: 'ERP admin',
     secret: adminAuthSecret(),
@@ -131,10 +135,22 @@ function build(deps: StaffAuthDeps) {
       fallback: `${secureCookies() ? 'https' : 'http'}://admin.${appDomain()}`,
     },
     trustedOrigins: (request) => (request ? [new URL(request.url).origin] : []),
-    database: authAdapter({ schema: 'staff', db: authDb('admin') }),
+    database: authAdapter({ schema: 'staff', db }),
     telemetry: { enabled: false },
     logger: { level: 'error' },
     emailAndPassword: { enabled: false },
+    // Limits per client address and path, on in every environment and counted in the database,
+    // so every function instance on the host shares them. Answers above a limit are 429.
+    rateLimit: {
+      enabled: true,
+      window: 60,
+      max: 100,
+      customRules: {
+        '/email-otp/send-verification-otp': { window: 600, max: 5 },
+        '/sign-in/email-otp': { window: 600, max: 10 },
+      },
+      customStorage: rateLimitStorage('staff', db),
+    },
     user: {
       additionalFields: {
         /** The staff role, a key of `staff.roles`; set by server code only. */
@@ -152,9 +168,13 @@ function build(deps: StaffAuthDeps) {
       useSecureCookies: secureCookies(),
       crossSubDomainCookies: { enabled: false },
       database: { generateId: () => newId() },
+      // The client address the host forwards; the key of the rate limits.
+      ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // At most five sign-in codes an hour for one address, from any client address.
+        await limitCodeRequests(ctx, db, 'staff');
         if (ctx.path !== VERIFY_TOTP_PATH) return;
         // A trusted device would skip the authenticator code at the next sign-in.
         if ((ctx.body as { trustDevice?: unknown } | undefined)?.trustDevice) {

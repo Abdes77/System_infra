@@ -3,7 +3,7 @@
 // Stripe plugins on schema `auth`. Six-digit codes stored hashed, 30-day sessions, host-only cookies, ids from
 // newId(). Users cannot create organizations; the library's roles are never read by the product.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { getTenantDb, platformApi, resolveTenant } from '@erp/db';
+import { authDb, getTenantDb, platformApi, resolveTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
 import { betterAuth } from 'better-auth';
@@ -19,6 +19,7 @@ import { invitationMessage, signInCodeMessage } from '../emails/index.ts';
 import { authAdapter } from './adapter.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
+import { limitCodeRequests, rateLimitStorage } from './rate-limit.ts';
 import type { AuthDeps, AuthEndpoint, ClientAuth } from './types.ts';
 
 const DAY = 24 * 60 * 60;
@@ -184,6 +185,9 @@ function build(deps: AuthDeps) {
       return (await tenantLimits(tenantId, runtime)).seats ?? Number.POSITIVE_INFINITY;
     });
 
+  // The counts of the rate limits live in auth.verification, shared by every instance (F-03).
+  const limitsDb = authDb();
+
   const instance = betterAuth({
     appName: 'ERP',
     secret: authSecret(),
@@ -197,6 +201,19 @@ function build(deps: AuthDeps) {
     telemetry: { enabled: false },
     logger: { level: 'error' },
     emailAndPassword: { enabled: false },
+    // Limits per client address and path, on in every environment and counted in the database,
+    // so every function instance on the host shares them (./rate-limit.ts). Answers above a
+    // limit are 429.
+    rateLimit: {
+      enabled: true,
+      window: 60,
+      max: 100,
+      customRules: {
+        '/email-otp/send-verification-otp': { window: 600, max: 5 },
+        '/sign-in/email-otp': { window: 600, max: 10 },
+      },
+      customStorage: rateLimitStorage('auth', limitsDb),
+    },
     session: {
       expiresIn: SESSION_SECONDS,
       updateAge: DAY,
@@ -212,6 +229,8 @@ function build(deps: AuthDeps) {
       // Host-only cookies: never a Domain attribute, never shared across subdomains.
       crossSubDomainCookies: { enabled: false },
       database: { generateId: () => newId() },
+      // The client address the host forwards; the key of the rate limits.
+      ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
     },
     databaseHooks: {
       session: {
@@ -227,10 +246,12 @@ function build(deps: AuthDeps) {
       },
     },
     hooks: {
-      // An invitation is accepted only on its workspace's host. The Stripe webhook is answered
+      // At most five sign-in codes an hour for one address, from any client address. An
+      // invitation is accepted only on its workspace's host. The Stripe webhook is answered
       // here, before the plugin's handler: the signature is verified and the event applied once
       // (../billing/webhook.ts).
       before: createAuthMiddleware(async (ctx) => {
+        await limitCodeRequests(ctx, limitsDb, 'auth');
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await refuseForeignInvitation(ctx as unknown as HookContext & InvitationLookup);
           return;

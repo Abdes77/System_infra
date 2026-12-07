@@ -29,7 +29,8 @@
     "where": "packages/server/src/auth/instance.ts, packages/server-admin/src/auth/instance.ts, packages/server/src/auth/rate-limit.ts",
     "fix": "Each code allows 3 tries, but a new code can be requested without limit, which allows guessing by repetition and mail-bombing an address; the library's own limiter is off outside NODE_ENV=production and keeps counts in process memory, which is per function instance on the host. The installed better-auth (1.7) accepts only a custom storage of the shape `{ consume(key, rule: { window, max }): Promise<{ allowed: boolean; retryAfter: number | null }> }` (it no longer takes `get`/`set`), and its key is `<client address>|<path>`. Add packages/server/src/auth/rate-limit.ts exporting (1) `countRequest(db: SqlRunner, schema: 'auth' | 'staff', key: string, rule: { window: number; max: number })`, which counts in one statement on the table `<schema>.verification` (schema a fixed literal picked by the argument, never request text): `insert into <schema>.verification (id, identifier, value, expires_at) values ($1::uuid, $2, '1', now() + make_interval(secs => $3)) on conflict (id) do update set value = case when <schema>.verification.expires_at <= now() then '1' else (<schema>.verification.value::int + 1)::text end, expires_at = case when <schema>.verification.expires_at <= now() then excluded.expires_at else <schema>.verification.expires_at end, updated_at = now() returning value::int as count, expires_at` with identifier `rate-limit:<key>`, id `keyUuid(identifier)` from ./adapter.ts and $3 the rule's window, and returns `{ allowed: count <= rule.max, retryAfter: allowed ? null : whole seconds until expires_at }`; and (2) `rateLimitStorage(schema, db)` returning `{ consume }`, where consume answers `{ allowed: true, retryAfter: null }` without a query when the address part of the key (the text before the first `|`) is `127.0.0.1` or `no-trusted-ip` (a request without `x-forwarded-for`, which only local runs and the test suites send; the host always sets it), else calls countRequest. erp_client already holds every verb on auth.verification and erp_admin on staff.verification, so no grant changes. In both betterAuth options set `rateLimit: { enabled: true, window: 60, max: 100, customRules: { '/email-otp/send-verification-otp': { window: 600, max: 5 }, '/sign-in/email-otp': { window: 600, max: 10 } }, customStorage: rateLimitStorage(<schema>, <db>) }` (client: 'auth' and `authDb()`; staff: 'staff' and `authDb('admin')`) and `advanced.ipAddress: { ipAddressHeaders: ['x-forwarded-for'] }`. In both `hooks.before`, when ctx.path is `/email-otp/send-verification-otp` and the request (`ctx.request?.headers ?? ctx.headers`) carries `x-forwarded-for`, call `countRequest(<db>, <schema>, 'otp-email:' + the trimmed lower-case ctx.body.email, { window: 3600, max: 5 })` and, when not allowed, throw `new APIError('TOO_MANY_REQUESTS')` before the plugin creates or sends a code. Answers above a limit are 429.",
     "test": "With an x-forwarded-for address unique to the test run (for example 198.18.<random>.<random>, so counts left in the database by an earlier run do not interfere) and unique addresses: the 6th send-verification-otp within 10 minutes answers 429 and the fake inbox holds 5 codes; the count is shared by two separate createAuth() instances; the 11th sign-in/email-otp attempt answers 429; a 6th code for one address requested from 6 different forwarded addresses within an hour answers 429 and sends no 6th email; requests without x-forwarded-for are not counted; the same holds for the staff instance; every other test that signs in stays green unchanged.",
-    "step": "S089"
+    "step": "S089",
+    "closedBy": "packages/server/test/security/F-03-rate-limit.test.ts"
   },
   {
     "id": "F-04",
@@ -39,7 +40,8 @@
     "where": "packages/server/src/auth/instance.ts",
     "fix": "The invitation id travels in the email link and is a UUID v7 (time-ordered); only the library's own recipient check binds it to the address, and no test proves it. Add the test below. If it fails, extend `refuseForeignInvitation` in packages/server/src/auth/instance.ts: read the invitation's email (select email from auth.invitation where id = $1) and throw `new APIError('FORBIDDEN')` when its lower-case value differs from the lower-case email of the session user, before the library handler runs.",
     "test": "Invite x@ to tenant A; sign in as y@ on A's host; POST /api/auth/organization/accept-invitation with that id answers 403, no member row and no audit row is written, and x@ can still accept it afterwards.",
-    "step": "S089"
+    "step": "S089",
+    "closedBy": "packages/server/test/security/F-04-foreign-invitation.test.ts"
   },
   {
     "id": "F-05",
@@ -49,7 +51,8 @@
     "where": "packages/server/src/procedures/billing.ts",
     "fix": "SPEC R22 requires every change made in a support session to be audited with both identities, but changes made in the Stripe billing portal (payment method, seats, cancellation) never reach the audit. In the `billing.portal` handler of packages/server/src/procedures/billing.ts, throw `errors.FORBIDDEN()` before any Stripe call when the request's session is a support session (its `supportStaffId`, which middleware/session.ts puts into `actor.staffId`, is set).",
     "test": "A support session of the tenant's billing user calling billing.portal answers 403 and the Stripe stand-in receives no portal-session request; the same user signed in by themselves gets the portal URL.",
-    "step": "S089"
+    "step": "S089",
+    "closedBy": "packages/server/test/security/F-05-support-billing-portal.test.ts"
   },
   {
     "id": "F-06",

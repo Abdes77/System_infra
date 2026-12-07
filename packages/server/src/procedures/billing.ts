@@ -1,5 +1,7 @@
 // `billing`: the subscription of the workspace. Both procedures are lock-exempt (contract), so a
-// locked workspace can still see why and pay. `portal` is only for the tenant's billing user.
+// locked workspace can still see why and pay. `portal` is only for the tenant's billing user, signed
+// in by themselves: changes made in the Stripe portal never reach the audit, so a support session
+// (R22: every change audited with both identities) cannot open it (finding F-05).
 
 import { countSeats, findMember } from '../auth/index.ts';
 import { BillingError, createPortalLink, lockAtOf } from '../billing/index.ts';
@@ -46,6 +48,7 @@ export const billing = {
   portal: impl.billing.portal.handler(async ({ context, errors }) => {
     const t = tenantContext(context);
     if (t.runtime.billingUserId !== t.user.id) throw errors.FORBIDDEN();
+    if (t.actor.staffId) throw errors.FORBIDDEN();
     try {
       return await createPortalLink(t.tenant.id, returnUrlOf(t.headers, t.tenant.host));
     } catch (error) {

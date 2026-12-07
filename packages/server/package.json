@@ -9,6 +9,7 @@
     "./testing": "./src/testing.ts",
     "./adapters": "./src/adapters/index.ts",
     "./auth/adapter": "./src/auth/adapter.ts",
+    "./auth/rate-limit": "./src/auth/rate-limit.ts",
     "./emails": "./src/emails/index.ts"
   },
   "scripts": {
