@@ -7,7 +7,7 @@ import { text, useTranslation } from '@erp/i18n';
 import { Input } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { api, configQuery } from '../api';
 
 type Config = Awaited<ReturnType<typeof api.config.resolved>>['config'];
@@ -65,6 +65,7 @@ export function SearchBox() {
   const { t, i18n } = useTranslation('shell');
   const router = useRouter();
   const listId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [input, setInput] = useState('');
   const [term, setTerm] = useState('');
   const [open, setOpen] = useState(false);
@@ -113,7 +114,10 @@ export function SearchBox() {
       }}
     >
       <Input
+        ref={inputRef}
         type="search"
+        role="combobox"
+        aria-haspopup="dialog"
         value={input}
         placeholder={t('recordSearch.placeholder')}
         aria-label={t('recordSearch.label')}
@@ -127,11 +131,28 @@ export function SearchBox() {
         onFocus={() => setOpen(true)}
         onKeyDown={(event) => {
           if (event.key === 'Escape') setOpen(false);
+          if (event.key === 'ArrowDown' && open && searching) {
+            const first = event.currentTarget.parentElement?.querySelector<HTMLElement>(
+              `[id="${listId}"] a`,
+            );
+            if (first) {
+              event.preventDefault();
+              first.focus();
+            }
+          }
         }}
       />
       {open && searching ? (
         <div
           id={listId}
+          role="dialog"
+          aria-label={t('recordSearch.results')}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            inputRef.current?.focus();
+            setOpen(false);
+          }}
           className="bg-popover text-popover-foreground absolute start-0 end-0 top-full z-50 mt-1 max-h-96 overflow-y-auto rounded-md border p-2 shadow-md"
         >
           {found.isLoading ? <p className="p-2 text-sm">{t('recordSearch.loading')}</p> : null}
