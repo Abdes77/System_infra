@@ -116,7 +116,7 @@ S102 writes `platform-api.test.ts` from this table (R30): each result, each name
 
 ## 8. Online steps
 
-A step file `packages/db/online/NNNN_name.ts` exports `{ id, run(ctx) }` (`OnlineStep`). `ctx.state` is what the step saved last (null at first), `ctx.saveState(json)` stores it in `meta.online_steps`. `ctx.forEachTenant(fn)` (added by S010) calls `fn(tenantDb, tenantId)` for every active tenant from `sweep_tenants` in id order, with `tenantDb = getTenantDb(tenantId, 'migrator')`, and saves the last finished tenant so an interrupted step continues after it.
+A step file `packages/db/online/NNNN_name.ts` exports `{ id, run(ctx) }` (`OnlineStep`). `ctx.state` is what the step saved last (null at first), `ctx.saveState(json)` stores it in `meta.online_steps`. `ctx.forEachTenant(fn)` (added by S010) calls `fn(tenantDb, tenantId)` for every active tenant from `sweep_tenants` in id order, with `tenantDb = getTenantDb(tenantId, 'migrator')`, and saves the last finished tenant so an interrupted step continues after it. `ctx.platform` is the platform API as the migrator and `ctx.env` the database settings of the run's target (added by S099): the runner loads a step file through `tsImport`, which gives the step its own copy of `packages/db`, whose `commitChange` refuses the runner's handle, so a step that writes opens its handle in its own copy with `tenantDbFor(tenantId, 'migrator', ctx.env)`.
 
 ## 9. Test helpers
 

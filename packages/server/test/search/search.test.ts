@@ -11,6 +11,7 @@ import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { backfillTenant } from '../../../../tools/search/backfill.ts';
+import { loadSteps } from '../../../db/src/online.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
 import {
   AMOUNT,
@@ -312,6 +313,26 @@ describe('the online step that indexes existing records', () => {
     // A repeat changes nothing, and a newer row of the write path is not overwritten.
     await backfillTenant(db, platformApi());
     expect(await indexed(ws.tenantId)).toEqual(before);
+  });
+
+  it('runs as the step file `pnpm db:online` loads, with the tenant handle of the runner', async () => {
+    // The runner loads the step through `tsImport`, which gives it a copy of `packages/db` of its
+    // own; its `commitChange` must not depend on the runner's handle (review of S099).
+    const d = await make(ws.members.admin, DEAL, deal('Gannet of the loaded step'));
+    await clearIndex(ws.tenantId);
+    expect(await search(ws.members.admin, { query: 'gannet' })).toEqual([]);
+    const step = (await loadSteps()).find((s) => s.id === '0002_search_index');
+    expect(step).toBeDefined();
+    await step?.run({
+      state: null,
+      async saveState() {},
+      platform: platformApi('migrator'),
+      env: process.env,
+      async forEachTenant(fn) {
+        await fn(getTenantDb(ws.tenantId, 'migrator'), ws.tenantId);
+      },
+    });
+    expect(ids(await search(ws.members.admin, { query: 'gannet' }))).toEqual([d.id]);
   });
 
   it('does nothing for a tenant without a configuration', async () => {

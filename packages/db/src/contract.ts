@@ -265,6 +265,12 @@ export interface OnlineStepContext {
   saveState(state: Json): Promise<void>;
   /** The platform functions as the migrator role (for example the template versions of a tenant's configuration). */
   platform: PlatformApi;
+  /**
+   * The database settings of the run's target. A step file is loaded through `tsImport`, which
+   * gives it its own copy of `packages/db`; a step that writes through `commitChange` opens its
+   * tenant handle in that copy with `tenantDbFor(tenantId, 'migrator', ctx.env)`.
+   */
+  env: Record<string, string | undefined>;
   /** Runs `fn` once per active tenant, in id order, resuming after the last finished one. */
   forEachTenant(fn: (db: TenantDb, tenantId: string) => Promise<void>): Promise<void>;
 }

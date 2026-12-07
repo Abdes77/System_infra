@@ -90,6 +90,7 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
         const api = platformApi('migrator', env);
         const ctx: OnlineStepContext = {
           platform: api,
+          env,
           state: (row?.state ?? null) as Json | null,
           async saveState(state) {
             await sql.unsafe(

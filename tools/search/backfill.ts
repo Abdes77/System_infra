@@ -11,6 +11,7 @@ import { getPublished } from '../../packages/config/src/server/tenant-store.ts';
 import { newId } from '../../packages/db/src/id.ts';
 import type { OnlineStepContext, TenantDb } from '../../packages/db/src/index.ts';
 import { commitChange } from '../../packages/db/src/index.ts';
+import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
 import {
   type AccessPolicy,
   createRecordStore,
@@ -111,10 +112,15 @@ export async function backfillTenant(
   return seen;
 }
 
-/** The whole step: every active tenant in id order, resuming after the last finished one. */
+/**
+ * The whole step: every active tenant in id order, resuming after the last finished one. The
+ * step file is loaded through `tsImport`, so this module and its `commitChange` are a separate
+ * copy of `packages/db` that does not accept the runner's handle (`forEachTenant`'s `db`): the
+ * handle of each tenant is opened here, in this copy, on the runner's target.
+ */
 export async function backfillSearchIndex(ctx: OnlineStepContext): Promise<void> {
   const layers = new Map<string, unknown>();
-  await ctx.forEachTenant(async (db) => {
-    await backfillTenant(db, ctx.platform, layers);
+  await ctx.forEachTenant(async (_db, tenantId) => {
+    await backfillTenant(tenantDbFor(tenantId, 'migrator', ctx.env), ctx.platform, layers);
   });
 }
