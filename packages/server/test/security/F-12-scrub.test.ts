@@ -45,6 +45,21 @@ describe('F-12: secrets are scrubbed from reports and logs', () => {
     expect(scrubSecrets('a1b2c3d4'.repeat(4))).toBe('a1b2c3d4'.repeat(4));
   });
 
+  it('F-12: scrubSecrets of a 2 MB text without a match takes linear time', () => {
+    // An error message can hold a whole request body (up to 2 MB, F-09); a pattern retried at
+    // every position took minutes on such a text and blocked the server.
+    const size = 2 * 1024 * 1024;
+    for (const unit of ['a', 'a.', 'a@', 'a@b.', 'a://', 'a://x:', 'f']) {
+      const text = `${unit.repeat(Math.ceil(size / unit.length))}!`;
+      const started = performance.now();
+      scrubSecrets(text);
+      expect([unit, performance.now() - started < 2000]).toEqual([unit, true]);
+    }
+    // A scheme that starts after a digit still loses its credentials.
+    expect(scrubSecrets('x1postgres://u:p@db')).toBe('x1postgres://[credentials]@db');
+    expect(scrubSecrets('see a.b@c.example.com.')).toBe('see [email].');
+  });
+
   it('F-12: the error of a failed usage write reaches the console scrubbed', async () => {
     const { writeUsage, UsageCounters } = await import('../../src/usage.ts');
     const logged: unknown[][] = [];

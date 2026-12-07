@@ -66,12 +66,13 @@ describe('F-10: statement timeout of tenant transactions', () => {
       authorize: async () => {},
       validate: async () => {},
       apply: async (tx) => {
-        await tx.query('select pg_sleep(1)');
+        // The row is written first, so "no row" afterwards proves the rollback.
         await tx.query(
           `insert into tenant.files (tenant_id, id, kind, content_type, size, bytes)
            values ($1::uuid, $2::uuid, $3, 'text/plain', 1, 'x'::bytea)`,
           [tenant.tenantId, newTenantId(), request],
         );
+        await tx.query('select pg_sleep(1)');
         return 'done';
       },
       audit: (r) => ({ r }),
