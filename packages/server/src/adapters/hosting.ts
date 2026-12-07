@@ -18,12 +18,27 @@ export interface DomainCheck {
   verified: boolean;
 }
 
+/**
+ * The hosting already holds the hostname (another project, or a name of the platform itself on
+ * this project): it is not given to a tenant.
+ */
+export class HostingConflictError extends Error {
+  constructor(readonly hostname: string) {
+    super('hosting: the hostname is already in use');
+    this.name = 'HostingConflictError';
+  }
+}
+
 // ---------- mock ----------
 
-/** One scripted domain: whether its DNS verifies, and optionally the record it asks for. */
+/**
+ * One scripted domain: whether its DNS verifies, optionally the record it asks for, and whether
+ * the hosting already holds it elsewhere (`addDomain` then throws `HostingConflictError`).
+ */
 export interface MockDomain {
   verified: boolean;
   record?: DnsRecord;
+  taken?: boolean;
 }
 /**
  * The fixtures of the mock: by hostname. A hostname without one does not verify, unless it is
@@ -143,6 +158,7 @@ async function providerCheck(cfg: ProviderConfig, hostname: string): Promise<Dom
 export async function addDomain(hostname: string): Promise<DomainCheck> {
   const cfg = providerConfig();
   if (!cfg) {
+    if (fixtures[hostname]?.taken === true) throw new HostingConflictError(hostname);
     added.add(hostname);
     return mockCheck(hostname);
   }
@@ -152,10 +168,10 @@ export async function addDomain(hostname: string): Promise<DomainCheck> {
     `/v10/projects/${encodeURIComponent(cfg.project)}/domains`,
     { name: hostname },
   );
-  // 409 `domain_already_in_use` on this very project is a repeat of an earlier request.
-  if (result.status >= 400 && result.status !== 409) {
-    throw new Error(`hosting: the provider answered ${result.status}`);
-  }
+  // 409: the provider already has the name (another project, or a name the platform itself
+  // serves from this project). Taking it as success would let a tenant claim and later remove it.
+  if (result.status === 409) throw new HostingConflictError(hostname);
+  if (result.status >= 400) throw new Error(`hosting: the provider answered ${result.status}`);
   return providerCheck(cfg, hostname);
 }
 

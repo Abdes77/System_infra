@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addDomain,
   checkDomain,
+  HostingConflictError,
   mockHostedDomains,
   removeDomain,
   setMockDomains,
@@ -56,6 +57,12 @@ describe('the mock', () => {
     process.env.HOSTING_MOCK_VERIFIED = 'x.example.test, y.example.test';
     expect((await checkDomain('y.example.test')).verified).toBe(true);
     expect((await checkDomain('z.example.test')).verified).toBe(false);
+  });
+
+  it('refuses a name a fixture marks as taken, and does not hold it', async () => {
+    setMockDomains({ 'held.example.test': { verified: true, taken: true } });
+    await expect(addDomain('held.example.test')).rejects.toBeInstanceOf(HostingConflictError);
+    expect(mockHostedDomains()).toEqual([]);
   });
 });
 
@@ -156,6 +163,17 @@ describe('the provider', () => {
       'hosting: the provider answered 503',
     );
     await expect(addDomain('d.example.test')).rejects.toThrow('503');
+  });
+
+  it('refuses a name the provider already holds (409) instead of taking it over', async () => {
+    stub((method) =>
+      method === 'POST'
+        ? { status: 409, json: { error: { code: 'domain_already_in_use' } } }
+        : { status: 200, json: { verified: true, misconfigured: false } },
+    );
+    await expect(addDomain('taken.example.test')).rejects.toBeInstanceOf(HostingConflictError);
+    // Nothing is asked after the refusal: no check, and above all no removal.
+    expect(requests.map((r) => r.method)).toEqual(['POST']);
   });
 
   it('removes a domain; one the project does not hold is not an error', async () => {

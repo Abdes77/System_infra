@@ -12,6 +12,7 @@ export {
   checkDomain,
   type DnsRecord,
   type DomainCheck,
+  HostingConflictError,
   type MockDomain,
   type MockDomains,
   mockHostedDomains,

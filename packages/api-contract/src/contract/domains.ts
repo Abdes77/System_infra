@@ -29,7 +29,7 @@ export const domains = {
   /**
    * Adds a pending domain. `VALIDATION` (path `hostname`, code `invalid`, `reserved` or
    * `too_many`) for a name that is not allowed; `CONFLICT` (reason `hostname_taken`) when any
-   * workspace has it.
+   * workspace has it or the hosting already holds it.
    */
   request: procedure(manage).input(hostnameInput).output(domainSchema),
   /** Checks the DNS record and activates the domain when it verifies; `NOT_FOUND` for an unknown one. */

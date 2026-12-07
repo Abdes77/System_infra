@@ -260,11 +260,19 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       await rows('select platform_api.job_cursor_set($1::text, $2::text)', [name, cursor]);
     },
     async domain_request(tenantId, hostname) {
-      const r = await first('select * from platform_api.domain_request($1::uuid, $2::text)', [
-        tenantId,
-        hostname,
-      ]);
-      return domainOf(r as Row);
+      try {
+        const r = await first('select * from platform_api.domain_request($1::uuid, $2::text)', [
+          tenantId,
+          hostname,
+        ]);
+        return domainOf(r as Row);
+      } catch (error) {
+        // Two requests for one free name at once: the primary key refuses the second.
+        if ((error as { code?: unknown } | null)?.code === '23505') {
+          throw new PlatformApiError('HOSTNAME_TAKEN');
+        }
+        throw error;
+      }
     },
     async domain_activate(tenantId, hostname, remove = false) {
       const result = await rows(

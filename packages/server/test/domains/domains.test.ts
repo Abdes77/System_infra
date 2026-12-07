@@ -185,6 +185,38 @@ describe('request, verify, resolve', () => {
     expect((await request(a, a.host)).status).toBe(422);
   });
 
+  it('refuses a name whose first label is app: the client takes it for the shared address', async () => {
+    const r = await request(a, `app.${unique('co')}.example.test`);
+    expect(r.status).toBe(422);
+    expect(r.data).toMatchObject({ data: { issues: [{ path: 'hostname', code: 'reserved' }] } });
+    // A label that only starts with app is fine.
+    expect((await request(a, `apps.${unique('co')}.example.test`)).status).toBe(200);
+  });
+
+  it('refuses a name the hosting already holds, and keeps no row for it', async () => {
+    const name = host();
+    setMockDomains({ [name]: { verified: true, taken: true } });
+    const r = await request(a, name);
+    expect(r.status).toBe(409);
+    expect(r.data).toMatchObject({ data: { reason: 'hostname_taken' } });
+    expect(await list(a)).not.toContainEqual(expect.objectContaining({ hostname: name }));
+    expect(await resolveTenant(name)).toBeNull();
+    expect(mockHostedDomains()).not.toContain(name);
+  });
+
+  it('gives a name asked for by two tenants at once to exactly one of them', async () => {
+    const name = host();
+    const api = platformApi();
+    const results = await Promise.allSettled([
+      api.domain_request(a.tenantId, name),
+      api.domain_request(b.tenantId, name),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const refused = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect(refused.reason).toMatchObject({ code: 'HOSTNAME_TAKEN' });
+    for (const t of [a, b]) await api.domain_activate(t.tenantId, name, true);
+  });
+
   it('answers NOT_FOUND for a domain the tenant does not have', async () => {
     expect((await verify(a, host())).status).toBe(404);
     expect((await call(a, 'domains.remove', { hostname: host() })).status).toBe(404);

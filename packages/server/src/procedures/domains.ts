@@ -2,6 +2,7 @@
 // `domains.custom` and the grant `customize` before a handler runs. The platform row is reached
 // only through `platform_api.domain_request` and `domain_activate`; see ../custom-domains.ts.
 import { PlatformApiError } from '@erp/db';
+import { HostingConflictError } from '../adapters/hosting.ts';
 import { listDomains, removeCustomDomain, requestDomain, verifyDomain } from '../custom-domains.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -23,6 +24,9 @@ export const domains = {
     try {
       return await requestDomain(t.tenant.id, t.actor, input.hostname);
     } catch (error) {
+      if (error instanceof HostingConflictError) {
+        throw raise.CONFLICT?.({ data: { reason: 'hostname_taken' } });
+      }
       if (error instanceof PlatformApiError) {
         if (error.code === 'INVALID_HOSTNAME') throw invalid(raise, 'invalid');
         if (error.code === 'RESERVED_HOSTNAME') throw invalid(raise, 'reserved');

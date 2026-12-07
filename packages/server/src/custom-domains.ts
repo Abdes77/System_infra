@@ -4,7 +4,14 @@
 // tenant's database (`domain.request`, `domain.activate`, `domain.remove`). The job
 // `domainRecheckJob` re-checks the pending domains of a tenant on the scheduled route and
 // activates those whose record now verifies.
-import { type Actor, type CustomDomain, commitChange, getTenantDb, platformApi } from '@erp/db';
+import {
+  type Actor,
+  type CustomDomain,
+  commitChange,
+  getTenantDb,
+  PlatformApiError,
+  platformApi,
+} from '@erp/db';
 import { addDomain, checkDomain, type DnsRecord, removeDomain } from './adapters/hosting.ts';
 import { scrubError } from './adapters/scrub.ts';
 import type { CronJob } from './cron.ts';
@@ -72,13 +79,20 @@ export async function listDomains(tenantId: string): Promise<DomainView[]> {
   );
 }
 
-/** Adds a pending domain and registers it with the hosting; throws `PlatformApiError`. */
+/**
+ * Adds a pending domain and registers it with the hosting; throws `PlatformApiError`, or
+ * `HostingConflictError` when the hosting already holds the name (the row is removed again).
+ */
 export async function requestDomain(
   tenantId: string,
   actor: Actor,
   hostname: string,
 ): Promise<DomainView> {
-  const created = await platformApi().domain_request(tenantId, normaliseHostname(hostname));
+  const name = normaliseHostname(hostname);
+  // The client app takes a host whose first label is `app` for the shared address
+  // (apps/client/src/host.ts) and would show the tenant picker there, so such a name is refused.
+  if (name.split('.')[0] === 'app') throw new PlatformApiError('RESERVED_HOSTNAME');
+  const created = await platformApi().domain_request(tenantId, name);
   try {
     const { record } = await addDomain(created.hostname);
     await audit(tenantId, actor, 'domain.request', created.hostname);
