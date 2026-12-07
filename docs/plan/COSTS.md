@@ -1,6 +1,6 @@
 # Running costs
 
-Prepared 5 December 2026. Rewritten on 7 December 2026 for the stack that is built and kept (`docs/plan/STACK.md`), and for the owner's reliability targets: 99.9 % availability, at most 5 minutes of data lost, back online within 4 hours (`docs/REQUIREMENTS.md` section 8). Prices are the vendors' published list prices, read on their own pages on **7 December 2026** unless marked otherwise (sources at the end). All figures are US dollars per month unless stated.
+Prepared 5 December 2026. Rewritten on 7 December 2026 for the stack that is built and kept (`docs/plan/STACK.md`), and for the owner's reliability targets (`docs/REQUIREMENTS.md` section 8). Vendors that come later with their groups (Render, Better Stack, AWS) are the planned choices of `docs/plan/STACK.md`, confirmed when their groups start. Prices are the vendors' published list prices, read on their own pages on **7 December 2026** unless marked otherwise (sources at the end). All figures are US dollars per month unless stated.
 
 ## Summary in plain language
 
@@ -20,7 +20,7 @@ What this means:
 - **Infrastructure is small next to any realistic seat price.** At $20 a seat it would be 2 % of revenue at 100 tenants and about 1 % at 5,000.
 - **AI is now the largest cost**, because AI chat is on for every seat in the paid plan. The middle case assumes 5 questions per person a month on Claude Sonnet 5.5, at about 5 cents a question. Real use could be a quarter of that or five times as much, which is why the range is so wide. A monthly AI allowance per plan (open question C2) keeps it under control. The daily cap that is already built (200 questions per tenant) limits any one tenant to about $300 a month.
 - **At scale, the biggest infrastructure item is the number of requests through Vercel.** Most of them are the app's "has anything changed?" checks. At 5,000 tenants they cost about $5,400 of the $8,700 Vercel bill. There is a known way to cut this (see "What moves the numbers most").
-- **No people are on this bill.** The owner decided that Claude does all the work and all the review: there is no human security engineer, no standing reviewer and no penetration test. A certification audit appears only as a later, optional line.
+- **No people are on this bill.** Claude does all the work and all the review (`docs/REQUIREMENTS.md` sections 1 and 12). An accountant, an optional lawyer's look and a certification audit appear only as separate lines ("Outside people and certification").
 
 The range is wide on purpose. Several assumptions below are guesses about how customers will behave; the first real bills will replace them.
 
@@ -185,11 +185,7 @@ Above 150 million requests a month the flat-rate tiers stop and everything is bi
 
 ## AI
 
-The AI chat block is built and switched on in the paid plan (`docs/DECISIONS.md`, `OWNER:` lines). Models, as the owner decided (open question C2):
-
-- **Claude Sonnet 5.5** for chat on the launch plan.
-- **Claude Opus 5.5** for upper plans once they exist.
-- **Claude Haiku 5.5** for background work.
+The AI chat block is built and switched on in the paid plan (`docs/DECISIONS.md`, `OWNER:` lines). The figures below use the default of open question C2, which the owner has not answered yet: Claude Sonnet 5.5 for chat on the launch plan, Opus 5.5 for upper plans later, Haiku 5.5 for background work.
 
 | | Price per million tokens, in / out (7 Dec 2026) |
 | --- | --- |
@@ -256,8 +252,8 @@ The targets are design targets, measured and published, not a contract (open que
 
 | Target | How the kept stack meets it | What it adds to the bill |
 | --- | --- | --- |
-| **99.9 % availability** (about 43 minutes of downtime a month at most) | <br>– The database on Neon's Scale plan, which commits to 99.95 % for compute. <br>– Production databases never sleep. <br>– The apps on Vercel's CDN. <br>– The change feed on two instances. <br>– One-click rollback of code. <br>– Uptime checks every minute with phone alerts. <br>Vercel Pro and Render below Enterprise make no uptime commitment, which is why the figure is a target | Scale instead of Launch: about +$160, +$650 and +$2,580 a month at the three scales. A second change-feed instance: about $25–85 per region. Better Stack: $34–75 |
-| **At most 5 minutes of data lost** | Neon keeps the history needed to restore the database to any moment in its window: 30 days on Scale, 7 on Launch. A failure or a bad change loses at most minutes. This is timed once on the hosted database before the first paying customer (`docs/plan/ROADMAP.md`, "Before the first paying customer") | Included in the Neon line (restore history at $0.20/GB) |
+| **99.9 % availability** (about 45 minutes of downtime a month at most) | <br>– The database on Neon's Scale plan, which commits to 99.95 % for compute. <br>– Production databases never sleep. <br>– The apps on Vercel's CDN. <br>– The change feed on two instances. <br>– One-click rollback of code. <br>– Uptime checks every minute with phone alerts. <br>Vercel Pro and Render below Enterprise make no uptime commitment, which is why the figure is a target | Scale instead of Launch: about +$160, +$650 and +$2,580 a month at the three scales. A second change-feed instance: about $25–85 per region. Better Stack: $34–75 |
+| **At most 5 minutes of data lost** | Neon keeps the history needed to restore the database to any moment in its window: 30 days on Scale, 7 on Launch. A failure or a bad change loses at most minutes. This is timed once on the hosted database before the first paying customer (`docs/HUMAN_TODO.md` item 12.9) | Included in the Neon line (restore history at $0.20/GB) |
 | **Back online within 4 hours** | A restore runs side by side as a database branch (`docs/RUNBOOK.md`), then the apps are pointed at it. Bad code is rolled back on Vercel in one click | Nothing extra |
 | **Losing the whole Frankfurt region** | Up to a day by default (open question D4): nightly copies outside Frankfurt and a rehearsed redeploy in another EU region (S7) | The independent backups line: $40, $150, $550 |
 | A standby region, to recover a whole region within hours | A priced enterprise option (D4), not in the totals | Roughly doubles the database cost it covers |
@@ -279,16 +275,16 @@ The targets are design targets, measured and published, not a contract (open que
 
 ## Outside people and certification
 
-**Not on this bill:** a human security engineer, a standing reviewer and a penetration test. The owner decided that Claude does all work and all review (`docs/REQUIREMENTS.md` sections 1 and 12; `docs/DECISIONS.md`, `OWNER:` lines). Independent Claude review agents check every change to tenant isolation, sign-in and permissions.
+**Not on this bill:** a human security engineer, a standing reviewer and a penetration test. Claude does all work and all review (`docs/REQUIREMENTS.md` sections 1 and 12).
 
-**Later and optional**:
+**Outside the totals** (the accountant from the first sale; the rest optional or later):
 
 | Item | When | Rough size |
 | --- | --- | --- |
-| SOC 2 Type II: a compliance-automation tool and an external auditor; ISO 27001 later if buyers ask | Only if and when the owner pursues certification | **Unconfirmed estimate:** roughly $15,000–50,000 for the first year, then somewhat less each year. Get quotes first, and ask the auditor whether independent Claude review agents count as the "second person" auditors expect |
-| A lawyer's look at the licences (checklist item 12.6); a lawyer reading the legal texts, if the owner wants that | Before the first paying customer | A few hundred to a few thousand dollars, once (unconfirmed) |
+| SOC 2 Type II: a compliance-automation tool and an external auditor; ISO 27001 later if buyers ask | Only if and when the owner pursues certification | **Unconfirmed estimate:** roughly $15,000–50,000 for the first year, then somewhat less each year. Get quotes first, and before an audit period ask the auditor whether Claude's way of working counts as the separation of duties auditors expect (`docs/plan/RISKS.md`, risk 9) |
+| Optional: a lawyer's look at the legal texts and licences, if the owner wants it. The licence review itself (checklist item 12.6) is done by Claude | Before the first paying customer | A few hundred to a few thousand dollars, once (unconfirmed) |
 | Accountant for tax registrations and filings | From the first sale | Ongoing; quote needed |
-| Cyber insurance | Considered before the first paying customer | Quote needed |
+| Cyber insurance (checklist item 12.11) | Considered before the first paying customer | Quote needed |
 
 ## Not included anywhere above
 
