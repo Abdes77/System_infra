@@ -25,7 +25,7 @@ Terms used below: a **tenant** is a client company using the platform. A **templ
 - The owner's company is established in **Sweden** (EU). It sells the subscriptions itself, with tax calculated by Stripe Tax (no reseller acting as "merchant of record").
 - Built by the owner alone with Claude Code. Managed services are preferred to anything self-hosted.
 - **All work is done by Claude, including security review.** No human developer, security engineer or paid penetration test is planned. Review that the plan gave to a person is done by Claude instead: independent review agents that have not seen the work, plus the automated checks (section 12).
-- Budget and deadline: no fixed running-cost ceiling and no fixed date. Costs are shown at 100, 1,000 and 5,000 tenants (`docs/plan/COSTS.md`); the work is phased so each phase is usable (`docs/plan/ROADMAP.md`).
+- Budget and deadline: no fixed running-cost ceiling and no fixed date. Costs are shown at 100, 1,000 and 5,000 tenants (`docs/plan/COSTS.md`); the work is split into groups, each usable on its own (`docs/plan/ROADMAP.md`).
 
 ## 2. Apps and codebase
 
@@ -65,7 +65,7 @@ Terms used below: a **tenant** is a client company using the platform. A **templ
 
 - **Every role can have its own app**: its own navigation, its own pages, its own home page and its own block layout. Two people in the same company need not see the same navigation or pages.
 - **A tenant can create as many roles as it wants.** There is no fixed upper limit on the number of roles, on how many roles one page or navigation item can be given to, or on how much configuration a tenant's apps can hold, other than fair-use limits that staff can raise per tenant.
-- This applies everywhere roles exist: in every tenant, in the owner's own company, and to the owner's staff roles in the admin app.
+- This applies in every tenant, including the owner's own company (tenant number one, section 1). The owner's staff roles in the admin app follow the same rule for what each role can reach (section 6): they are data, unlimited in number. Giving each staff role its own layout of the admin console itself comes with the staff-only workspace (`docs/OPEN_QUESTIONS.md` D8).
 - A user can hold several roles; what they see is the combination of their roles.
 - Roles are never hard-coded (section 6). Customizing a role's app uses the same builder, draft, preview, publish and rollback as any other configuration (section 5).
 

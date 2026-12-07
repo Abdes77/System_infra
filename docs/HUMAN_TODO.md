@@ -51,6 +51,15 @@ the owner's written yes for them is those `OWNER:` lines.
    - Confirm: a new tenant created in item 8.1 shows CSV import, PDF and search without any
      override.
 1.7 **Nothing to do for F-06 and F-13** (the one-time support link): accepted as they are.
+1.8 **A read-only stage before the full lock when a customer has not paid**
+   (`docs/REQUIREMENTS.md` section 9). Today a workspace locks completely 14 days after a failed
+   payment, except the payment page (SPEC R19). Add a second date per tenant: from day 14
+   (default) everyone can still open, read, search and export their data, and every change is
+   refused; from day 30 (default) the workspace is shut except the payment page for the person
+   responsible for payment. Both dates follow the existing per-tenant grace setting and staff
+   extension. Data is kept throughout.
+   - Confirm: a browser test shows a tenant past day 14 reading but not saving, and past day 30
+     seeing only the payment page.
 
 ## 2. Accounts
 
@@ -321,3 +330,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    first (`auth/organization.jsonl` holds `stripe_customer_id`, `auth/subscriptions.jsonl` holds
    each `stripe_subscription_id`) and in the `platform.staff_audit` row of the deletion
    (`action = 'tenants.delete'`, `detail.stripeCustomerId` and `detail.stripeSubscriptionIds`).
+12.9 **One timed restore on the hosted database.** Follow `docs/RUNBOOK.md` once against the real
+   Neon project and time it against the 4-hour target (`docs/REQUIREMENTS.md` section 8). Check
+   that the Neon plan keeps enough history to restore to any minute (the 5-minute target).
+   - Confirm: the restored copy opens and the time taken is written into `docs/KPI_LOG.md`.
