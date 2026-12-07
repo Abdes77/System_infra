@@ -43,6 +43,31 @@ with `finish(name, errors, summary)` from `tools/checks/lib.mjs`. Add its name t
 `tools/checks/index.json` and a fixture folder under `tools/checks/fixtures/<name>/` so
 `pnpm check:selftest` proves it fails when it should. Run `pnpm check`.
 
+## How to change a frozen contract
+
+Frozen files are every file under `packages/*/test/contract/` and every `docs/contracts/*.md`.
+`pnpm check` (so `pnpm verify`) fails when one changes, goes or appears without a record line.
+
+1. Change the file, then run `pnpm contract:record`. It rebuilds `tools/contract-frozen.json` and
+   prints one line per changed file. Fill in `clause`, `reason` and `review` in each line (the
+   review is the report of the step's independent review, `autobuild/reports/<step id>.review.md`),
+   append the lines at the end of `docs/DECISIONS.md`, and run `pnpm verify`. The report must
+   contain the full path of each changed frozen file: the brief of any step that changes a frozen
+   file tells its reviewer to list each one by full path in the review report.
+2. The review report is written after the step's gate, so `pnpm verify` cannot ask for it:
+   `node tools/checks/frozen.mjs --reviewed` does, at the track's acceptance and on every pull
+   request into `main`. When the track closes, its reports move to
+   `autobuild/archive/<track id>/reports/`; the check finds them in either place.
+3. After merging `main`: run `pnpm contract:record` again (it rebuilds the manifest even from a
+   conflicted one). Where your track and `main` both changed one file, it prints a merge line for
+   the merged file; that line needs no clause and no review, because both sides have theirs. It
+   is printed only for a real git merge whose two parents hold the file at two different
+   recorded hashes, a hash can be a merge parent once, and `--reviewed` looks the merge up in
+   git. Anything else is a change and needs its own record and review.
+4. A track that was cut before the guard reached `main` runs `pnpm contract:record` after it
+   merged `main` and writes the record lines for its own changes, each with its review report as
+   in 1.
+
 ## Commands
 
 | Command | Does |
@@ -62,6 +87,7 @@ with `finish(name, errors, summary)` from `tools/checks/lib.mjs`. Add its name t
 | `pnpm kpi:k1:selftest` | plants three leaks and requires the isolation suite to fail on each |
 | `pnpm accept:run [--extras]` | runs every suite and records the result in `docs/acceptance/suites.json` |
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals |
+| `pnpm contract:record` | rebuilds the frozen-contract manifest and prints the record lines to append to `docs/DECISIONS.md` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export; gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
 

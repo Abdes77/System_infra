@@ -19,5 +19,6 @@
   "feature-keys",
   "contract",
   "pending --none",
+  "frozen",
   "selftest"
 ]
