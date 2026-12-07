@@ -57,7 +57,7 @@ if (isMain(import.meta.url)) {
   ];
   const detail = `list p95 ${r.listP95Ms} ms, grouped total ${r.totalMs} ms (${r.records} records, page ${r.pageSize}; ${r.conditionApplied ? 'with' : 'WITHOUT'} the read condition; ${parts.join('; ')})`;
   writeReading('K3', { value: r.listP95Ms, pass, detail });
-  const step_ = process.env.K3_STEP ?? 'S025';
+  const step_ = process.env.K3_STEP || 'S025';
   const date = new Date().toISOString().slice(0, 10);
   logRow(
     repoRoot,

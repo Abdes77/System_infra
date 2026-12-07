@@ -48,7 +48,7 @@ export function measureK5(run = runSpec) {
   const date = new Date().toISOString().slice(0, 10);
   logRow(
     repoRoot,
-    `| ${date} | ${process.env.K5_STEP ?? 'S066'} | K5 | signup ${reading.signupS} s; provisioning ${reading.provisionS} s | ${reading.pass ? 'target met' : 'target missed'}; mock payment; browser test ${K5_SPEC} |`,
+    `| ${date} | ${process.env.K5_STEP || 'S066'} | K5 | signup ${reading.signupS} s; provisioning ${reading.provisionS} s | ${reading.pass ? 'target met' : 'target missed'}; mock payment; browser test ${K5_SPEC} |`,
   );
   return reading;
 }

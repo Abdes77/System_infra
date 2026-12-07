@@ -789,12 +789,44 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
 
 ## 14. Client platform
 
-- **Installable app.** `vite-plugin-pwa` precaches every file of its own build, including
-  lazy chunks; `/api` and the start page are never cached. A chunk that fails to load, and a
-  `REFRESH_REQUIRED` answer, show a refresh prompt.
-- **Languages.** Built-in text comes from `packages/i18n/locales/<lang>.json`, loaded at run
-  time. `ar-XB` is the generated test language: right-to-left, every text replaced.
+- **Installable app.** `vite-plugin-pwa` writes the manifest and builds the service worker
+  `apps/client/src/pwa/sw.ts` (`injectManifest`, without Workbox: its peer `workbox-build`
+  fails the licence check). The `precache` plugin of `apps/client/vite.config.ts` writes the
+  list of every file of the build (lazy chunks and locale files included) into the built
+  `sw.js`. Each build has its own cache, `erp-precache-<build id>`. Navigations go to the
+  network first and fall back to the precached `/index.html` only offline; `/api/*`, any
+  non-GET and any cross-origin request are never answered or cached by the worker. Only a
+  production build registers it (`src/pwa/register.ts`). A new worker waits; when a page loads
+  online while one waits, it takes over, removes the caches of other builds, and the page
+  reloads once.
+- **Build id and refresh.** `tools/build/build-id.mjs` makes the id `<UTC timestamp>-<short
+  hash>` (`BUILD_ID` keeps a given one). The page sends it as `x-build-id`; the client API
+  answers `REFRESH_REQUIRED` (409) below `MIN_CLIENT_BUILD`. That answer, a failed preload
+  (`vite:preloadError`) and a failed dynamic import show the refresh prompt
+  (`src/pwa/refresh-prompt.tsx`).
+- **Code splitting and prefetch.** Each block's component is its own chunk, loaded through the
+  block boundary (`preloadBlock` of `@erp/blocks`); the builder is one chunk,
+  `builder-<hash>.js`, loaded only by users who open it. Hovering or focusing a navigation item
+  loads the page's block chunks and reads the data its blocks declare into the query cache
+  (`packages/runtime/src/nav/prefetch.ts`). `pnpm bundle:report` sums the gzipped shell (the
+  entry and its static imports) into `apps/client/dist/bundle-report.json`.
+- **Languages.** Built-in text comes from `packages/i18n/locales/<lang>.json`, served as
+  `/locales/<lang>.json` and loaded at run time. `ar-XB` is the generated test language
+  (`pnpm i18n:test-language`): right-to-left, every text replaced. `pnpm check` (literal text)
+  refuses JSX text and literal `title`, `placeholder`, `aria-label`, `alt` and `label` values in
+  screens, and email-template keys missing from the catalog.
+- **Accessibility.** `e2e/a11y` scans the client and admin screens with axe
+  (`pnpm test:a11y`; `pnpm test:e2e` runs the same files).
 - **Theme.** Tenant colours are CSS variables set from `branding`.
+- **Hosting.** `apps/client/vercel.json` and `apps/admin/vercel.json` (region `fra1`, every
+  other path rewritten to `index.html`, `index.html` and `sw.js` not cached, hashed assets
+  immutable, `/api/*` to the one function `api/index.ts`; the client one has the cron entry,
+  which calls `GET /api/internal/cron` with `Authorization: Bearer <CRON_SECRET>`). `pnpm check`
+  (deploy config) verifies them; `docs/RUNBOOK.md` (checked by `pnpm check`, runbook) has the
+  owner's steps.
+- **API compatibility.** `pnpm contract:export` writes `contracts/<date>-<build id>.json` and
+  `…-admin.json`; `pnpm check` (contract) compares the current contracts with every export of
+  the last 30 days (section 10).
 
 ## 15. Migrations and rehearsals
 
@@ -802,29 +834,53 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
   `pnpm db:migrate` takes an advisory lock, sets `lock_timeout`, retries, and records applied
   files in `meta.schema_migrations` of each database. It uses the direct database URL and
   refuses a pooler host. Targets: `dev`, `test`, `split`, `e2e`, `perf` (`pnpm kpi:k3` migrates
-  and runs the online steps on `erp_perf` before every timing). `pnpm check:migrations` runs squawk and
+  and runs the online steps on `erp_perf` before every timing) and `rehearsal`
+  (`erp_rehearsal`, rebuilt by each rehearsal). `--extra <platform|tenant>=<file>` applies one
+  more file after the folder's own (the upgrade rehearsal's
+  `tools/rehearse/migrations/9999_rehearsal.sql`). `pnpm check:migrations` runs squawk and
   rejects table rewrites and blocking index builds.
 - Online steps live in `packages/db/online/NNNN_name.ts` and are resumable; their context
   offers `forEachTenant(fn)`, which runs `fn` inside each tenant's context; `pnpm db:online`
   runs them and tracks them in `meta.online_steps` of the platform database.
-- `pnpm rehearse:upgrade` and `pnpm rehearse:restore` are described in their briefs.
+- `pnpm rehearse:upgrade` (`tools/rehearse/upgrade.mjs`) rebuilds `erp_rehearsal`, starts
+  build A's client API behind the switch proxy (`REHEARSAL_PORT`, default 3400; the APIs take
+  the port plus 10 and plus 11), puts load on it (`LOAD_RATE` per second, 30% writes), migrates
+  under load, switches to build B while A drains its open requests (`shutdown` in
+  `apps/client/server/index.ts`), checks that an open browser session of build A keeps working,
+  and prints `K4_RESULT {...}`. It stops every process it started, also on failure.
+- `pnpm rehearse:restore` (`tools/rehearse/restore.mjs`) rebuilds `erp_rehearsal`, dumps it
+  and restores it into `erp_rehearsal_copy` as the local superuser, compares every table's row
+  count, then exports, closes and deletes tenant `acme` and checks that `globex` is unchanged.
+  Both rehearsals use `erp_rehearsal`: run them one after the other, never together.
 
 ## 16. Commands
 
 | Command | Does |
 | --- | --- |
-| `pnpm verify` | installs packages if `node_modules` is absent, database check (starts PostgreSQL, runs `pnpm db:setup` if the roles or databases are missing), typecheck, lint, `pnpm check` (licence, imports, markers, migrations, contract, feature keys, pending contracts), fast tests |
+| `pnpm verify` | installs packages if `node_modules` is absent, database check (starts PostgreSQL, runs `pnpm db:setup` if the roles or databases are missing), typecheck, lint, `pnpm check`, fast tests; about two minutes |
+| `pnpm check` | every check of `tools/checks/index.json`: layout, pins, licences, imports, database access, auth imports, migrations, markers, no eval, logical CSS, literal text, no CRM code, CLAUDE.md, CI workflow, deploy config, runbook, `.env.example`, feature keys, API contract, pending contracts (`pending --none`), and the self-test of every check against its fixtures |
 | `pnpm test`, `pnpm test:contract <paths>`, `pnpm test:collect <paths>` | fast tests; frozen contract tests including pending ones; collection only |
 | `pnpm test:contract:indexed <paths>` | the same with every sample field marked `indexed` (`SAMPLE_FORCE_INDEXED=1`) |
 | `pnpm test:split` | the database tests with platform, tenant and one tenant in three databases |
-| `pnpm test:e2e`, `pnpm test:a11y`, `pnpm test:pwa` | Playwright suites; each run drops, migrates and seeds database `erp_e2e` and starts its own servers |
+| `pnpm test:e2e` | Playwright suite of `e2e/` except `e2e/pwa` and `e2e/perf` (the `e2e/a11y` scans included) on the development servers |
+| `pnpm test:a11y` | only the accessibility scans of `e2e/a11y` |
+| `pnpm test:pwa`, `pnpm test:perf` | the installable-app tests (`e2e/pwa`) and the K6 navigation timing (`e2e/perf`), each on a production build of the client app (`pnpm preview:client`, through `pnpm dev:stack --client preview`) |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
-| `pnpm dev:stack` | client and admin apps with their APIs on `*.localhost` |
+| `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | client and admin apps with their APIs on `*.localhost` (ports 3000, 3001, 3100, 3101) and the Stripe stand-in (12111) |
+| `pnpm preview:client` | builds the client app for production and serves it with `/api` sent to the client API |
 | `pnpm kpi:k1` … `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them |
-| `pnpm kpi:k1:selftest` | plants three leaks and requires the isolation suite to fail on each |
-| `pnpm accept:run [--extras]` | runs every suite, records pass, fail or "not built" in `docs/acceptance/suites.json`, exits 0 |
-| `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals |
-| `pnpm contract:export`, `pnpm bundle:report` | API export; client bundle sizes |
+| `pnpm kpi:k1:selftest` | plants three leaks and requires the isolation suite to fail on each (S087) |
+| `pnpm accept:run [--extras]` | runs every suite, records pass, fail or "not built" in `docs/acceptance/suites.json`, exits 0 (S105) |
+| `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals (section 15) |
+| `pnpm contract:export`, `pnpm bundle:report` | API export (section 14); gzipped client shell size |
+| `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check (`packages/*/test/live/<name>.live.test.ts`) with the variables of the environment |
+
+The browser suites (`test:e2e`, `test:a11y`, `test:pwa`, `test:perf`) and `pnpm kpi:k5` and
+`pnpm kpi:k6` each drop, migrate and seed database `erp_e2e`, free the stack's ports first
+(`tools/e2e/reset.mjs`) and start their own servers, which Playwright stops at the end. They
+share those ports, the database and `apps/client/dist`, so they run one at a time, and never
+while `pnpm dev:stack` runs with `--target e2e`. `pnpm test` and `pnpm test:split` use
+`erp_test*` and may run beside them.
 
 Frozen contract tests are written by the design steps before the code exists. Their paths
 are listed in `tools/contract-pending.json` and skipped by `pnpm test` until the implementing
@@ -857,18 +913,27 @@ built", and `pnpm accept:run` uses the same rule.
 | K1 | `pnpm kpi:k1` | leaks found by the isolation suite (`packages/server/test/isolation`), with the case count |
 | K2 | `pnpm kpi:k2` | share of passing cases of the generated permission matrix |
 | K3 | `pnpm kpi:k3` | p95 of a filtered, sorted list page and time of a grouped total on database `erp_perf` |
-| K4 | `pnpm kpi:k4` | failed requests during `pnpm rehearse:upgrade` |
+| K4 | `pnpm kpi:k4` | failed requests during `pnpm rehearse:upgrade` (at least 5,000), with latency and whether the old session kept working |
 | K5 | `pnpm kpi:k5` | seconds from signup start to a usable workspace; provisioning seconds |
-| K6 | `pnpm kpi:k6` | p95 navigation time in the browser; gzipped size of the client shell |
+| K6 | `pnpm kpi:k6` | `{ navP95Ms, shellKb }`: the slower of the p95 to visited and to hovered pages (`pnpm test:perf`, production build), and the gzipped shell from `pnpm bundle:report` |
 | K7 | `pnpm kpi:k7` | share of configuration fixtures that open |
 | K8 | none in the build | funnel events in `platform.funnel_events`; a test proves they are written |
 
+Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
+`K6_STEP` set it (each has a default), `K4_NOTE` adds a note to the K4 row.
+
 ## 18. Environment variables
 
-`.env.example` is complete and `pnpm check` fails on a variable read in code but missing
-there. Each process reads `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and
-`TENANT_DATABASE_URL_<ID>`; locally the role-prefixed forms (`CLIENT_…`, `ADMIN_…`,
-`MIGRATOR_…`) win. Others: `APP_DOMAIN`, `APP_ENV`, `BUILD_ID`, `MIN_CLIENT_BUILD`,
-`AUTH_SECRET`, `ADMIN_AUTH_SECRET`, `CRON_SECRET`, `FAKE_INBOX_DIR`, `RESEND_API_KEY`,
-`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SENTRY_DSN`. Secrets exist only in the
-environment; none is needed by `pnpm verify`.
+`.env.example` is complete: each variable has a line saying which hosting project needs it
+(client, admin, both, or none for local and CI only), and `pnpm check` fails on a variable
+read in `apps/**` or `packages/**` but missing there. Each process reads
+`PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and `TENANT_DATABASE_URL_<ID>`; locally the
+role-prefixed forms (`CLIENT_…`, `ADMIN_…`, `MIGRATOR_…`) win, and migrations use
+`MIGRATOR_PLATFORM_DATABASE_URL` and `MIGRATOR_TENANT_DATABASE_URL` with the direct URL.
+Application: `APP_DOMAIN`, `APP_ENV`, `PORT`, `BUILD_ID` (empty: the build makes its id),
+`MIN_CLIENT_BUILD`, `FAKE_INBOX_DIR`, `EMAIL_FROM`, `STRIPE_MOCK_URL`. Secrets: `AUTH_SECRET`,
+`ADMIN_AUTH_SECRET`, `CRON_SECRET`, `RESEND_API_KEY`, `STRIPE_SECRET_KEY`,
+`STRIPE_WEBHOOK_SECRET`, `SENTRY_DSN`. Tools and tests only: `LIVE_EMAIL_TO`,
+`SAMPLE_FORCE_INDEXED`, `ERP_TEST_ENV`, `ERP_CONTRACT`, `LOAD_RATE`, `REHEARSAL_PORT`,
+`K3_STEP` … `K6_STEP`, `K4_NOTE`. The browser suites read `.env.e2e`, the split tests
+`.env.test.split`. Secrets exist only in the environment; none is needed by `pnpm verify`.

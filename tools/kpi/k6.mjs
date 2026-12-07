@@ -63,7 +63,7 @@ export function measureK6(runCommand = run, readReport = readShellKb) {
   const date = new Date().toISOString().slice(0, 10);
   logRow(
     repoRoot,
-    `| ${date} | ${process.env.K6_STEP ?? 'S081'} | K6 | navigation p95 ${navP95Ms} ms; shell ${shellKb} kB gzip | ${reading.pass ? 'target met' : 'target missed'}; visited p95 ${nav.visited.p95Ms} ms, hovered p95 ${nav.hovered.p95Ms} ms; browser test e2e/perf/navigation.spec.ts |`,
+    `| ${date} | ${process.env.K6_STEP || 'S081'} | K6 | navigation p95 ${navP95Ms} ms; shell ${shellKb} kB gzip | ${reading.pass ? 'target met' : 'target missed'}; visited p95 ${nav.visited.p95Ms} ms, hovered p95 ${nav.hovered.p95Ms} ms; browser test e2e/perf/navigation.spec.ts |`,
   );
   return reading;
 }

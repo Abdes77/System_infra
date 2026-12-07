@@ -51,7 +51,7 @@ export function measureK4(output) {
   const note = process.env.K4_NOTE ? `; ${process.env.K4_NOTE}` : '';
   logRow(
     repoRoot,
-    `| ${date} | ${process.env.K4_STEP ?? 'S083'} | K4 | ${result.failed} failed of ${result.total}; old session ${result.oldSession ? 'worked' : 'failed'} | ${reading.pass ? 'target met' : 'target missed'}; pnpm rehearse:upgrade${note} |`,
+    `| ${date} | ${process.env.K4_STEP || 'S083'} | K4 | ${result.failed} failed of ${result.total}; old session ${result.oldSession ? 'worked' : 'failed'} | ${reading.pass ? 'target met' : 'target missed'}; pnpm rehearse:upgrade${note} |`,
   );
   return reading;
 }
