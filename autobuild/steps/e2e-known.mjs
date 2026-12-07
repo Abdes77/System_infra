@@ -5,7 +5,7 @@
 // Runs the browser suite and fails on every failed, flaky or skipped test, with one exception
 // the track's spec allows: until track T00 is merged, four accessibility scans fail because of
 // the search box (autobuild/audit/health-run.md), and T04 does not repair them. Those four, by
-// file and title and only with that axe rule in their error, are tolerated while
+// file and title and only when that axe rule is the one finding of the scan, are tolerated while
 // tools/checks/frozen.mjs (which arrives with T00) is absent. Once T00 is merged nothing is
 // tolerated. Examples:
 //   node autobuild/steps/e2e-known.mjs                 the whole suite (pnpm test:e2e)
@@ -66,11 +66,21 @@ const statusOf = (spec) => {
   return 'passed';
 };
 const fileOf = (spec) => String(spec.file ?? '').replaceAll('\\', '/');
-const isKnown = (spec) =>
-  !t00Merged &&
-  fileOf(spec).endsWith(KNOWN_FILE) &&
-  KNOWN_TITLES.includes(spec.title) &&
-  textOf(spec).includes(KNOWN_RULE);
+/** The axe rules named in a failed scan's message: `[critical] <rule>: ...` (e2e/a11y/scan.ts). */
+const rulesOf = (spec) => [
+  ...new Set([...textOf(spec).matchAll(/\[(?:serious|critical)\] ([a-z0-9-]+):/g)].map((m) => m[1])),
+];
+/** Tolerated only when the search-box rule is the one and only finding of the failed scan. */
+const isKnown = (spec) => {
+  const rules = rulesOf(spec);
+  return (
+    !t00Merged &&
+    fileOf(spec).endsWith(KNOWN_FILE) &&
+    KNOWN_TITLES.includes(spec.title) &&
+    rules.length === 1 &&
+    rules[0] === KNOWN_RULE
+  );
+};
 
 const passed = specs.filter((s) => statusOf(s) === 'passed');
 const known = specs.filter((s) => statusOf(s) === 'failed' && isKnown(s));
