@@ -78,9 +78,18 @@ tracks and merges each finished track into `main`.
    **`autobuild/kpi.json`**: after merging `main`, keep `main`'s readings and measure again the
    KPIs the track touched.
 6. **The frozen-contract manifest** (once track T00 is merged): after merging `main`, run
-   `pnpm contract:record` again for the track's own changes.
+   `pnpm contract:record` again and write the record lines the check asks for
+   (`docs/HOWTO.md`, "How to change a frozen contract"). Where the track and `main` both changed
+   one contract file, the merged file gets a merge record line.
 7. A track changes only what its spec covers. Something broken outside it is written into its
    report for the chain session, not repaired in passing.
+8. **Generated lines** (once track T00 is merged): after merging `main`, keep `main`'s entries
+   of `docs/acceptance/suites.json` and run the track's own suites again
+   (`pnpm accept:run --only <suite>`); regenerate the security line of `docs/BUILD_REPORT.md`
+   with `node tools/checks/findings.mjs --report --write`. Never keep both sides of those.
+9. **Track T00 is merged first.** It holds the baseline of the frozen-contract guard and the
+   checks every other track is measured with. Tracks may run beside it, but none is merged
+   before it.
 
 ## A track session, step by step
 
@@ -91,7 +100,8 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    (it fires into this session and restarts the work after a usage limit or an error), keep
    its id.
 2. **Prepared material.** Copy (do not move) the files of `autobuild/specs/<track id>/` into
-   `autobuild/`. Read `autobuild/SPEC.md` and `docs/design/part-<NN>.md`.
+   `autobuild/` (`cp -r autobuild/specs/<track id>/. autobuild/`). Read `autobuild/SPEC.md` and
+   `docs/design/part-<NN>.md`.
 3. **Plan**, unless `autobuild/plan.json` came with the prepared material. One subagent
    (model `fable`, effort `high`, until Tuesday 8 December 2026 4 pm; after that `opus` at
    `high` when the design document covers the track, `fable` at `high` when it does not). It
@@ -116,7 +126,8 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    - The last steps: the acceptance run of the track (the commands of "A track is finished
      when" and of its spec), then the refresh of the documents that describe what is now
      built, within rule 4 above.
-4. **Review the plan.** Three read-only critics in parallel (completeness and architecture:
+4. **Review the plan**, unless `autobuild/PLAN_REVIEW.md` came with the prepared material.
+   Three read-only critics in parallel (completeness and architecture:
    `fable` `high`; step design: `opus` `high`; model, effort and cost: `opus` `high`), each
    told to read `autobuild/PLANNING.md`, the spec, the design, the plan and the briefs, to look
    for problems only, and to return at most fifteen findings marked MUST or SHOULD. Send the
@@ -128,7 +139,8 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    of the agents' work.
 6. **Close.** When no step is left (`node autobuild/ab.mjs finish`):
    a. `git mv` the run (`plan.json`, `state.json`, `steps`, `reports`, `failed`, `SPEC.md`,
-      `PLAN_REVIEW.md`) into `autobuild/archive/<track id>/`; commit.
+      `PLAN_REVIEW.md`) into `autobuild/archive/<track id>/` (the id as written in
+      `autobuild/tracks.json`, for example `autobuild/archive/T02A/`); commit.
    b. `git fetch origin main && git merge --no-edit origin/main`; resolve conflicts by the
       rules above; `pnpm install`.
    c. Run `pnpm verify`, `pnpm test:e2e`, and the KPIs the track touched. Repair what the
@@ -136,7 +148,10 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    d. Open a pull request into `main` titled `Final build, <track id>: <name>`. Body: what the
       track adds, what it changes for people using the app, KPI readings against targets, what
       is not met or not verified, what the owner must do (from `docs/HUMAN_TODO.md`).
-   e. Wait until every check of the pull request has succeeded. If one fails, repair as in c.
+   e. Wait until every check of the pull request has succeeded (read them with
+      `gh api repos/Abdes77/System_infra/commits/<head sha>/check-runs`; the log of a failed
+      job: `gh api repos/Abdes77/System_infra/actions/jobs/<job id>/logs`). If one fails,
+      repair as in c, push, wait again; after three failed rounds go to step 7.
    f. Send the chain session (`session_016VpDmoj9LKrAA4t9znidnm`) one message with
       `send_message`: the track id, the pull request number, "ready to merge", and at most six
       lines of report (steps done, blocked or skipped steps, KPI readings, what is not verified).
@@ -159,6 +174,8 @@ All of these hold on the track's branch after `main` was merged into it, read fr
   K6, K7: not worse than on `main`, and at target for the track whose spec says so. K4 is run
   by every track that adds a migration or an online step.
 - The track's own acceptance commands, named in its spec, pass.
+- Once track T00 is merged: `node tools/checks/frozen.mjs --reviewed` exits 0 (every changed
+  frozen contract file has its record line and its independent review report in the tree).
 - No step is blocked, and no security finding of the track is open at high.
 
 ## The chain session
@@ -177,7 +194,8 @@ All of these hold on the track's branch after `main` was merged into it, read fr
 - **Prepare ahead.** For every track not yet prepared, one Fable agent per part writes
   `docs/design/part-<NN>.md` and `autobuild/specs/<track id>/SPEC.md`, parts with merged or
   designed prerequisites first. All designs are written before Tuesday 8 December 2026 4 pm.
-- **Merge.** When a track reports "ready to merge": check that every check of its pull request
+- **Merge.** Track T00 is merged before any other track. When a track reports "ready to
+  merge": check that every check of its pull request
   succeeded and that it merges cleanly; merge it with a merge commit (not squash); answer the
   track "merged"; merge `origin/main` into `claude/final-build`; update `autobuild/tracks.json`
   and "Where the chain is"; start the tracks this unblocks; tell the owner in at most six lines

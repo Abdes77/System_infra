@@ -20,7 +20,9 @@
    "part": 1,
    "name": "Launch items",
    "groups": "docs/HUMAN_TODO.md items 1.1 to 1.13, a release waits for its migration (10.2)",
-   "needs": [],
+   "needs": [
+    "T00"
+   ],
    "steps_estimate": 9,
    "state": "waiting",
    "branch": "claude/final-build-t01",
