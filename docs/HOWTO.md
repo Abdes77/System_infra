@@ -33,7 +33,10 @@ Run `pnpm db:migrate`. Never edit a migration that was applied.
 ## Add an online step
 
 Work done tenant by tenant (filling a new column, say) goes in `packages/db/online/NNNN_name.ts`
-(see `0001_example.ts`). It must be resumable; use `forEachTenant(fn)` for each tenant's context.
+(the shape to copy is the fixture `packages/db/test/fixtures/online/0001_example.ts`). It must be
+resumable; use `forEachTenant(fn)` for each tenant's context. A number is never used twice; each
+part of the build uses its own block `<NN>00` to `<NN>99` (`autobuild/CHAIN.md`, rule 1). `0001`
+was the example and may be recorded in older databases; `pnpm db:online` leaves such a row alone.
 Run `pnpm db:online`; progress is kept in `meta.online_steps`. Release the migration first.
 
 ## Add a check
