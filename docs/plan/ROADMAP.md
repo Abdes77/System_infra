@@ -136,13 +136,13 @@ This is neither scale nor features. It closes what the build left open. The work
 | S2 | Background job system (the hub) | Before the first features that send, import or recalculate in volume; soon after launch | — | 2–3k | 1.5–2k |
 | S3 | Change feed in place of list polling | Before about 100 active tenants | — | 2–3k | 1.5–2.5k |
 | S4 | Fair use: rate limits and per-tenant caps | Before about 100 tenants, or before the public API | — | 1–1.5k | 0.8–1.2k |
-| S5 | Data lifecycle: retention, archiving, batched deletion, independent backup copies | When append-only tables reach a few GB; before the first large tenant is deleted. Independent copies: before the first enterprise contract | S2 | 2–3k | 1.2–1.8k |
-| S6 | Several databases and dedicated databases | About 2,000 tenants or 1 TB in one database, or the first buyer who requires a dedicated database | S2 | 3.5–5k | 3–4k |
-| S7 | Second region (North America) and the split between the control plane and the regions | The first customer who requires North American hosting signs (`docs/REQUIREMENTS.md` section 14, D9) | S6 | 2.5–4.5k | 2–3k |
+| S5 | Data lifecycle: retention, archiving, batched deletion | When append-only tables reach a few GB; before the first large tenant is deleted | S2, F2 | 1.5–2.5k | 1–1.5k |
+| S6 | Several databases and dedicated databases | About 2,000 tenants or 1 TB in one database, or the first buyer who requires a dedicated database | S2, S3 | 3.5–5k | 3–4k |
+| S7 | Second region (North America) and the split between the control plane and the regions; the standby copy in a second region with a rehearsed switch-over | North America: the first customer who requires North American hosting signs (`docs/REQUIREMENTS.md` section 14, D9). Standby: a later improvement, scheduled when the owner decides where it lives (D10) | S6 for North America; none for the standby | 3.4–6.3k | 2.7–4.3k |
 | S8 | Fleet management: operating thousands of tenants | A few hundred tenants, or when upgrading tenants one by one becomes slow | S2 | 2.5–3.5k | 1.5–2k |
 | S9 | Pre-computed totals and a read-only reporting copy | The first dashboard over a record type with 50,000+ records | S1, S2 | 2–3k | 1.5–2k |
 | S10 | Moving a very large record type to its own table, detected and prepared automatically | Before any record type nears 1 million records in one tenant | S1, S2 | 2–3k | 1.5–2k |
-| | **Total** | | | **21.5–32.5k (≈27k)** | **16–23k (≈19.5k)** |
+| | **Total** | | | **21.9–33.8k (≈27.8k)** | **16.5–24k (≈20.3k)** |
 
 ### S1. Speed on large tables
 
@@ -198,7 +198,7 @@ Built together:
 - Tenant deletion in small batches. Today it is one function call, which for a large tenant becomes one long transaction that slows every other tenant.
 - Tenant export read from a temporary copy of the database, not from the live one.
 - Automatic deletion of accounts that were closed, after the retention period the owner decided (`docs/REQUIREMENTS.md` section 14, B4). Non-payment never deletes data by itself (`docs/REQUIREMENTS.md` section 9).
-- **Independent backup copies**, before the first enterprise contract: every night each database is copied to write-once storage at a second provider, outside the database host, in another EU region; 30 daily and 3 monthly copies are kept, so deleted data leaves the last copy after about four months (B4). They protect against what the standby copy of item 1.12 may not: losing the database vendor or the account (unless the standby is at another provider, D10), and a destructive mistake noticed after the host's 30 days of restore history, which the standby copies as faithfully as any other change. A monthly job restores the latest copy and checks it (`docs/plan/decisions/025-operations-security-recovery-compliance.md` section 4).
+The independent nightly backup copies are no longer part of this group: the owner wants them from launch, so they are checklist item 1.12. The batched deletion and the archiving above follow their schedule, so deleted data leaves the last copy after about four months (`docs/REQUIREMENTS.md` section 14, B4).
 
 ### S6. Several databases and dedicated databases
 
@@ -207,14 +207,23 @@ Built together:
 - Connections to each database managed by the running app.
 - A rule that places new tenants in a database.
 - Migrations run on every database, recording each one's version, with the release held back until all are done.
-- A tool that moves a tenant while it keeps working: copy, catch up, a few seconds of read-only, a check by counts and checksums, then the switch. The old database answers "moved".
+- A tool that moves a tenant while it keeps working: copy, catch up, a read-only window of minutes for the last catch-up, announced in advance (decision 006), a check by counts and checksums, then the switch. The old database answers "moved".
 - Creating dedicated databases through the database host's API, letting an idle dedicated database sleep, and restoring one tenant side by side.
+- A dedicated database at another PostgreSQL host, with a Canadian region, for a tenant that requires Canadian hosting (`docs/REQUIREMENTS.md` section 14, B2): Neon has no Canadian region, so the registry, the connections and the migration runner work across hosts.
 
-Why together: a second shared database and a dedicated database are the same mechanism, and the move tool needs the registry and the migration runner. The MVP already prepared the seam: `getTenantDb`, `tenants.database_id`, and tests that pass with data split across three databases. Check the database host's project limit first (open question E3).
+Why together: a second shared database and a dedicated database are the same mechanism, and the move tool needs the registry and the migration runner. The move tool finds the changes made during the copy through the change feed of S3, so S3 comes first. The MVP already prepared the seam: `getTenantDb`, `tenants.database_id`, and tests that pass with data split across three databases. Check the database host's project limit first (open question E3).
 
-### S7. Second region (North America) and the split between the control plane and the regions
+### S7. Second region (North America), the split between the control plane and the regions, and the standby region
 
-Recovery when the whole Frankfurt region is lost is no longer part of this group. The owner wants it from launch (`docs/REQUIREMENTS.md` section 14, D4), so the standby copy and the rehearsed switch-over are item 1.12, before the first paying customer, and the independent backup copies are in S5. The North American region is built when the first customer who needs it signs (D9). It gets its own standby in a second North American region, using the switch-over of item 1.12. Built together:
+Two parts with different triggers.
+
+**The standby copy in a second region, with a rehearsed switch-over: a later improvement** (`docs/REQUIREMENTS.md` section 8, D4 and D10). The owner decided that the 4-hour target for losing the whole Frankfurt region is met once this standby exists, and that it is not a launch item. Until then the nightly copies of checklist item 1.12 bring the platform back within about a day, with at most one day of data lost. Where the standby lives stays open question D10: Neon in London, another PostgreSQL host in an EU region such as AWS in Stockholm, or a second Neon region in the EU if one opens; it is decided when the standby is scheduled. Built together:
+- The whole database (platform and tenant data) copied continuously to the standby by logical replication; migrations applied to the standby first; an alert when the copy falls more than a minute behind (`docs/plan/decisions/005-database-engine-and-host.md`).
+- One command to switch the platform over (the functions and the scheduled call redeployed next to the standby, with no DNS change) and one to switch it back (`docs/plan/decisions/025-operations-security-recovery-compliance.md` section 4).
+- A timed rehearsal before it counts, then twice a year. Whatever runs in Frankfurt by then (the worker of S2, the files of F2) joins the switch-over.
+- Size: 900–1,750 lines of code and 700–1,300 of tests, included in the S7 row above.
+
+**North America and the control-plane split**, built when the first customer who needs North American hosting signs (D9). The North American region gets its own standby in a second North American region once the standby above exists, using the same switch-over. Built together:
 - Routing each request to the tenant's region.
 - A copy of each tenant's entitlements and billing state kept in its own database, so a region does not read the EU platform database on every request.
 - Signed messages from the control plane to the regions (suspension, entitlements, removed members), delivered within 60 seconds and checked hourly.
@@ -233,7 +242,7 @@ Built together:
 - One change applied across several templates.
 - A staff tenant list with paging and search built for 5,000+ tenants.
 - Per-tenant health and usage dashboards, and alerts written in plain language. The outside uptime checks, the public status page and phone alerts come earlier, before the first paying customer (checklist item 12.12), because contracts promise 99.9 % from launch (`docs/REQUIREMENTS.md` section 14, B3).
-- Service credits worked out each month from the measured uptime and applied to the next invoices. Until then they are worked out by hand from the monitoring's monthly figures.
+- Service credits worked out each month from the measured uptime and applied to the next invoices, the credit for one month capped at that month's fee (`docs/REQUIREMENTS.md` section 14, B7). Until then they are worked out by hand from the monitoring's monthly figures.
 - An hourly isolation check in production.
 - More usage meters: storage, emails, AI tokens.
 
@@ -267,20 +276,20 @@ Why together: detection without preparation would still leave the move to staff,
 | F2 | Files and attachments | S2 | 1.5–2.5k | 1–1.5k |
 | F3 | Notifications and collaboration | S2 | 3–4k | 2–2.5k |
 | F4 | Formulas and computed fields | S2, and S1's "publish waits for a job" | 4–6k | 3–4k |
-| F5 | Workflows, automations and approvals | S2, F3, F4 | 7–10k | 5–6k |
+| F5 | Workflows, automations and approvals | S2, F3, F4; the connectors and the gate for outgoing calls of F8 (built with F5 if F8 is not built yet) | 7–10k | 5–6k |
 | F6 | Public API and webhooks (higher plans only) | S2, S4 | 2–3k | 1.5–2k |
 | F7 | Reports, print templates and PDF | S2 | 4–6k | 2.5–3.5k |
 | F8 | Data sources and integrations | S2 | 3–4.5k | 2–3k |
 | F9 | Configuration engine and builder, part 2, with one app per role | — | 4.5–7k | 3.5–5.5k |
 | F10 | Permissions, part 2, with any number of roles and staff roles as data | — | 3–4.5k | 3.5–5k |
 | F11 | Sign-in methods and tenant sign-in policies | — | 2–3k | 1.5–2k |
-| F12 | Enterprise and compliance pack | F1, F11 | 4–5.5k | 3–4k |
+| F12 | Enterprise and compliance pack | F1, F2, F11 | 4–5.5k | 3–4k |
 | F13 | AI, part 2 | F1; F5 for the workflow actions | 3–4.5k | 2–3k |
 | F14 | Languages and a translation editor | — | 1.5–2.5k | 0.8–1.2k |
 | F15 | Email from the tenant's own domain | S2 | 2–3k | 1.5–2k |
 | F16 | Billing, part 2: plans, trials, non-payment stages | S2 | 2.5–3.5k | 2–2.5k |
 | F17 | Device cache for an instant start (step 1 towards offline use) | S3 | 1.5–2.5k | 1–1.5k |
-| F18 | Staff scripts, the staff-only workspace and a console layout per staff role | F5, F6, F8, F11, F12 | 4–7k | 2.5–4k |
+| F18 | Staff scripts, the staff-only workspace and a console layout per staff role | F5, F6, F8, F10, F11, F12 | 4–7k | 2.5–4k |
 | | **Total** | | **55.5–83k (≈69k)** | **41–57k (≈49k)** |
 
 **F1. Record engine, part 2**
@@ -334,6 +343,7 @@ Why together: all of these change the single save transaction and its measured c
 
 **F8. Data sources and integrations**
 - A visual query builder, with saved views used as data sources by any block.
+- **A gate for every outgoing call** that a tenant's configuration can make (workflow steps, connectors, webhooks, data sources, and later staff scripts): only approved connectors and addresses, private and internal addresses refused, secrets added at the gate without being shown (`docs/plan/decisions/025-operations-security-recovery-compliance.md`). It is built with the first of F5, F6 and F8 (`docs/plan/BUILD_ORDER.md`, part 8), because workflows call outside systems from then on, and only through approved connectors (`docs/REQUIREMENTS.md` section 14, C6).
 - Connectors to outside systems over HTTP, approved by the platform, with secrets encrypted per tenant. They are on tier 2 and above to start with; that is a starting assignment of a feature key, which staff can change (`docs/REQUIREMENTS.md` section 14, C6).
 - Scheduled imports, and a registry of integrations.
 
@@ -346,8 +356,8 @@ Why together: all of these change the single save transaction and its measured c
   - **No fixed limits.** Today a tenant's configuration holds at most 2,000 objects (`CONFIG_OBJECTS_MAX`; every record type, field, navigation item, page and role is one object, so this also caps the number of roles), a page or navigation item can be given to at most 20 roles (`ROLE_LIST_MAX`), a page holds at most 500 blocks (`PAGE_NODES_MAX`) and navigation nests at most 4 levels (`NAV_DEPTH_MAX`), all fixed in `packages/config/src/contract.ts`. They become fair-use limits with a default per plan that staff raise per tenant (the plan limits and overrides of R18).
   - **A configuration that keeps growing stays fast**: the resolved configuration kept per tenant, version and set of roles; versions stored per object or as changes, not as a full copy of the whole document each time.
   - **Builder screens made for many roles**: search in the role pickers, preview of the app as a chosen role, and copying one role's app to a new role.
-  - These change frozen clauses of `docs/contracts/configuration.md` (§1.1, §2.4, §2.5, §2.6, §4.1, §4.2, §6.7, and §2.8 if the home page is stored on the role). The owner's consent is recorded before the step; `docs/REQUIREMENTS.md` section 4.1 is the decision behind it.
-- Separate builder permissions: edit, publish, edit roles.
+  - These change frozen clauses of `docs/contracts/configuration.md` (§1.1, §2.4, §2.5, §2.6, §4.1, §4.2, §6.7, and §2.8 if the home page is stored on the role), under the owner's standing consent (`docs/REQUIREMENTS.md` section 14, D11): each change is recorded with its clause, reason and commit, and independently reviewed. `docs/REQUIREMENTS.md` section 4.1 is the decision behind them.
+- Separate builder permissions in place of today's single `customize` grant (`docs/contracts/permissions.md` §1.2, §2.8): edit pages, edit data (record types and fields), edit workflows (used once F5 exists), edit roles, and publish (`docs/plan/decisions/011-admin-boundary-control-plane-workspace-builder.md`, `012`).
 - A theme editor, and pages that open as modal windows (the MVP has drawers only).
 
 Why together: all of these change how the configuration is stored, merged and resolved for one user, and the builder that edits it.
@@ -370,6 +380,7 @@ Why together: most of these change one rule compiler and the 737-case permission
 - Users can choose to stay signed in, within the tenant's policy.
 - Tenant policies: session length and required methods.
 - A list of signed-in devices that can be ended.
+- **Across addresses:** passkeys and Google or Microsoft sign-in run on the platform's own address (`app.vanyretechnologies.com`), because a passkey belongs to one domain and Google and Microsoft return only to registered addresses; the user then comes back to the workspace's own address through the existing one-time hand-off (`docs/contracts/tenancy.md` section 6). The emailed code, email and password and the authenticator-app code are entered on the workspace's own sign-in page, as the code is today (`docs/plan/decisions/014-sign-in-sessions-and-identity.md`; `docs/REQUIREMENTS.md` section 3).
 - Most of this is plugins of the sign-in library already in use (Better Auth). Confirm its quality first (open question E1). The sign-in page on a tenant's address keeps the tenant's logo and colours, as built (R5), with a small platform name so users can tell a real sign-in page from a fake one (`docs/REQUIREMENTS.md` section 14, C7).
 
 **F12. Enterprise and compliance pack**
@@ -416,7 +427,7 @@ Why together: most of these change one rule compiler and the 737-case permission
 - This is the first half of offline use (V1).
 
 **F18. Staff scripts, the staff-only workspace and a console layout per staff role**
-- A sandbox in a separate trust zone, with a gate for outgoing calls that adds secrets without showing them.
+- A sandbox in a separate trust zone. Its outgoing calls pass the gate built with F8, which adds secrets without showing them.
 - Script versions, a second approval to publish, limits and an audit trail.
 - Scripts used as workflow steps and data sources.
 - The small third app for the owner's own staff-only modules (block types), which never ship in the client app (`docs/REQUIREMENTS.md` sections 1 and 2), configurable per staff role like any other app.
@@ -430,7 +441,7 @@ Why together: the third app and the console layout per staff role both need staf
 | ID | Group | Needs first | Code | Tests |
 | --- | --- | --- | ---: | ---: |
 | L1 | ERP core, part A: legal entities, currencies and exchange rates, numbering schemes | F1 | 2–3k | 1.5–2k |
-| L2 | ERP core, part B: documents with financial-grade guarantees | F1, F7, L1 | 5–7k | 4–5k |
+| L2 | ERP core, part B: documents with financial-grade guarantees | F1, F2, F7, L1 | 5–7k | 4–5k |
 | | **Total** | | **7–10k (≈8.5k)** | **5.5–7k (≈6k)** |
 
 **L1.**
@@ -455,7 +466,7 @@ Each module is a package of record types, pages, blocks, workflows, print templa
 | --- | --- | --- | ---: | ---: |
 | M1 | CRM depth: calendar and timeline blocks, quotes, email logging | F3, F7 | 2–4k | 1.5–2.5k |
 | M2 | Invoicing, with an e-invoicing provider and a sales-tax service for North America | L2, F5, F15 | 6–9k | 4–6k |
-| M3 | Inventory and warehouses | L2, F5 | 7–10k | 5–7k |
+| M3 | Inventory and warehouses | L2, F5, F10 | 7–10k | 5–7k |
 | M4 | Purchasing | M3, F5 | 4–6k | 3–4k |
 | M5 | Accounting and general ledger | L2 | 9–14k | 7–10k |
 | — | Country pack: tax rules and e-invoice format for one country (not in the total) | L2 | 1–3k each | 1–2k each |
@@ -486,39 +497,54 @@ Each module is a package of record types, pages, blocks, workflows, print templa
 | | Code | Tests |
 | --- | ---: | ---: |
 | MVP today (product code, tooling and the build robot's script) | ≈47,660 | ≈36,070 |
-| Before the first paying customer | ≈4,150 | ≈3,300 |
-| Scale groups S1 to S10 | ≈27,000 | ≈19,500 |
+| Before the first paying customer | ≈3,750 | ≈3,050 |
+| Scale groups S1 to S10 | ≈27,800 | ≈20,300 |
 | Platform features F1 to F18 | ≈69,000 | ≈49,000 |
 | Financial foundations L1, L2 | ≈8,500 | ≈6,000 |
 | Business modules M1 to M5 | ≈35,500 | ≈25,000 |
 | Version 2 (V1, V2) | ≈11,500 | ≈8,500 |
-| **Left to build** | **≈155,500 (124k to 188k)** | **≈111,500** |
-| **Final platform** | **≈203,000** | **≈147,500** |
+| **Left to build** | **≈156,000 (124k to 189k)** | **≈112,000** |
+| **Final platform** | **≈203,500** | **≈148,000** |
 
 What changed against the gap analysis of 7 December: its "finishing the MVP" list (≈1,250) became "Before the first paying customer" (≈2,600), because S099, S110 and S100 have run, the K3 index table moved there from S1 (S1 −500), the read-only non-payment stage was added (+550), Stripe Tax moved there from F16 (+150) and custom-domain safety was added (+375; its CNAME target is a setting that already exists). The owner's answers also added recovery from a lost region to S7 (+1,000; since moved, see below), one app per role and no fixed limits to F9 (+2,000), any number of roles and staff roles as data to F10 (+750), password sign-in to F11 (+500), and trials and non-payment settings to F16 (+500). Each staff role's own layout of the admin console moved from "What waits for v2" into F18 (+1,500), because `docs/REQUIREMENTS.md` section 4.1 ties it to the staff-only workspace (D8).
 
-The owner's answers to the remaining questions (`docs/REQUIREMENTS.md` section 14) changed it again: tenant addresses on their own domain (item 1.11, +250) and a standby copy with a rehearsed switch-over from launch (item 1.12, +1,300) came before the first paying customer (≈2,600 became ≈4,150); S7 lost its recovery part (−1,000, the standby is item 1.12) and keeps the North American region and the control-plane split; the independent backup copies moved to S5 (+500); and S10 now detects and prepares the move by itself (+1,000).
+The owner's answers to the remaining questions (`docs/REQUIREMENTS.md` section 14) changed it again: tenant addresses on their own domain (item 1.11, +250) and a standby copy with a rehearsed switch-over from launch (then item 1.12, +1,300) came before the first paying customer (≈2,600 became ≈4,150); S7 lost its recovery part (−1,000, the standby being then a launch item) and kept the North American region and the control-plane split; the independent backup copies moved to S5 (+500); and S10 now detects and prepares the move by itself (+1,000).
+
+The owner's further answers of the same day (`docs/REQUIREMENTS.md` section 14: D10, B7, D11, and B5 at launch) changed it a third time. The standby copy with its rehearsed switch-over left the launch list and went back into S7 as a later improvement, scheduled when the owner decides where it lives (−1,325 before the first paying customer, +1,325 in S7). The independent nightly copies moved from S5 to the launch list as item 1.12 (−500 in S5, +550 before launch: they need a scheduled job of their own, because S2's worker does not exist yet). Item 1.13 tells tenant admins of every staff sign-in (+375). Before the first paying customer went from ≈4,150 to ≈3,750 lines of code, and the scale groups from ≈27,000 to ≈27,800.
 
 ---
 
 ## What unlocks what
 
+Drawn from the "Needs first" columns above. An arrow means "is needed by"; "also" names a group's other prerequisites.
+
 ```
 S2 job system ──┬─> S1 large tables ──┬─> S9 totals, reporting copy
-                │                     └─> S10 move huge types to own table
-                ├─> S5 data lifecycle
-                ├─> S6 several databases ──> S7 second region (North America)
+                │                     ├─> S10 move huge types to own table
+                │                     └─> F4 formulas ("publish waits for a job")
+                ├─> S5 data lifecycle (also F2)
+                ├─> S6 several databases (also S3) ──> S7 North America
                 ├─> S8 fleet management
-                ├─> F2 files   F3 notifications ──┐
-                ├─> F4 formulas ──────────────────┴─> F5 workflows ──> F18 staff scripts
-                ├─> F6 API, webhooks   F7 reports, PDF   F8 data sources
-                └─> F15 tenant email   F16 billing 2
+                ├─> F2 files ──> S5, L2, F12
+                ├─> F3 notifications ──> F5, M1
+                ├─> F4 formulas ──> F5
+                ├─> F8 data sources, connectors, gate for outgoing calls ──> F5 (or built with it), F18
+                ├─> F5 workflows (also F3, F4, F8) ──> F13 actions, M2, M3, M4, F18
+                ├─> F6 API, webhooks (also S4) ──> F18
+                ├─> F7 reports, PDF ──> L2, M1
+                ├─> F15 tenant email ──> M2
+                └─> F16 billing 2
 
-S3 change feed ──> F17 device cache ──> V1 offline
-F1 record engine 2 ──> L1 ──> L2 financial documents ──> M2 invoicing, M3 inventory ──> M4 purchasing; M5 accounting
-F1 + F11 sign-in ──> F12 enterprise and compliance
-F10 permissions 2 + F11 ──> V2 portals
-No prerequisites: S1, S2, S3, S4, F1, F9, F10, F11, F14
+S3 change feed ──> S6, F17 device cache ──> V1 offline (also F1)
+S4 fair use ──> F6, V2 portals
+F1 record engine 2 ──> L1 ──> L2 financial documents (also F2, F7) ──┬─> M2 invoicing (also F5, F15)
+                                                                      ├─> M3 inventory (also F5, F10) ──> M4 purchasing
+                                                                      └─> M5 accounting
+F1 ──> F12 enterprise and compliance (also F2, F11), F13 AI 2, V1
+F10 permissions 2 ──> M3, F18, V2 (also F11, S4)
+F11 sign-in ──> F12, F18, V2
+F12 ──> F18 staff scripts and workspace (also F5, F6, F8, F10, F11)
+No prerequisites: S2, S3, S4, F1, F9, F10, F11, F14, the standby region of S7 (scheduled when D10 is decided); S1 is best built after S2
 ```
 
 ---
@@ -526,7 +552,7 @@ No prerequisites: S1, S2, S3, S4, F1, F9, F10, F11, F14
 ## Cheap now, expensive later
 
 1. **Splitting the `records` table into parts (S1).** Today it is a copy-and-swap of small tables that takes seconds. With hundreds of millions of records it becomes a rehearsed operation of several hours. The shared index table added before launch grows with it and is split in the same pass.
-2. **Record history and the relations table (F1).** Changes made before history exists are never recorded, and every existing reference must be copied into the relations table. That copy grows with the data.
+2. **Record history and the relations table (F1).** Every existing reference must be copied into the relations table, and history is filled in from the audit log, which already keeps the old and new value of every changed field (`docs/contracts/records.md` §6.12). Both copies grow with the data.
 3. **Merging tenant changes inside a page (F9).** Once tier-2 tenants have customized pages under the MVP's whole-object rule, switching to property-level merging means converting every existing tenant change. Do it before selling self-customization widely. The same holds for per-role apps: until blocks can be shown per role, tenants copy whole pages for each role, and those copies are harder to merge later.
 4. **Separating the control plane from the regions (part of S7).** The tenant API reads sessions and billing state from the platform database. Each new feature that adds such a read makes the separation larger.
 
@@ -539,7 +565,8 @@ The platform keeps the stack the MVP was built on and changes only what that sta
 | Bought or used | From | Why |
 | --- | --- | --- |
 | Hosting of the two apps and their APIs | Vercel (functions in Frankfurt) | No machines to look after |
-| The database | Neon PostgreSQL (Frankfurt), with a standby copy in a second region (item 1.12; where is open question D10) | Managed PostgreSQL with branches for restores and copies |
+| The database | Neon PostgreSQL (Frankfurt); a standby copy in a second region later (S7; where is open question D10) | Managed PostgreSQL with branches for restores and copies |
+| Nightly copies of every database outside the database host | Amazon S3 in Stockholm, write-once, in an AWS account of its own (checklist item 1.12; the planned choice, `docs/plan/STACK.md`) | Protects against losing the region, the database host or its account until the standby exists, and against a mistake noticed late |
 | Outside uptime checks, a public status page and phone alerts | Better Stack (checklist item 12.12) | Contracts promise 99.9 % from launch; downtime must be measured from outside the platform |
 | Sign-in methods: email codes, second factor, passkeys, Google and Microsoft | Better Auth, a library that runs inside the platform | A subtle mistake here exposes everything; a maintained library is safer than own code |
 | Company single sign-on and user provisioning, only if Better Auth is not good enough (open question E1) | WorkOS, behind the existing sign-in adapter | Enterprise buyers test these hard |
@@ -561,7 +588,7 @@ The platform keeps the stack the MVP was built on and changes only what that sta
 | Group | Limit met | What is added |
 | --- | --- | --- |
 | Launch | A once-per-minute cron runs only on Vercel Pro (`docs/plan/STACK.md`) | Vercel Pro (checklist item 2.1) |
-| Launch | Everything runs in Frankfurt: losing the region takes the apps and the database down together. Neon has no other EU region, and Vercel moves functions to another region by itself only on Enterprise | A standby database outside Frankfurt and a rehearsed redeploy of the functions next to it (item 1.12; where is open question D10). Each later group that adds something running in Frankfurt (the worker of S2, the files of F2) joins the switch-over |
+| Launch | Everything runs in Frankfurt: losing the region takes the apps and the database down together. Neon has no other EU region, and Vercel moves functions to another region by itself only on Enterprise | Nightly copies of every database in another EU region at a second provider (item 1.12), and a written procedure to restore them at another host and redeploy the functions next to it: back within about a day. Later, a standby database outside Frankfurt with a rehearsed switch-over brings this to 4 hours (S7; where is open question D10); each group that adds something running in Frankfurt by then (the worker of S2, the files of F2) joins the switch-over |
 | S2 | Vercel functions do not run all the time | A small container host for the worker (the planned choice is in `docs/plan/STACK.md`), or a managed queue service |
 | S3 | Answering "nothing changed" from memory needs a process that stays up, or a shared memory store | The same container host, or a small Redis |
 | S6 | Neon's number of projects per account, once dedicated databases approach 1,000 (open question E3) | Further dedicated databases at another PostgreSQL host |
@@ -582,13 +609,13 @@ Work that needs no code but is on the path to paying and to large customers. Cla
 | When | What | Who |
 | --- | --- | --- |
 | Before launch | Two-factor sign-in on every company account (checklist section 2); a password manager; a written break-glass procedure: how to get back into each account if a device is lost | Owner; Claude drafts the procedure |
-| Before the first paying customer | Terms of service, privacy notice, data-processing agreement and the subprocessor list (Vercel, Neon, Stripe, Resend, Sentry, and Anthropic once the AI chat is switched on) | Claude drafts; the owner publishes (checklist items 12.3 to 12.5). Item 12.6 is a licence review by Claude; a lawyer's look at the legal texts and licences is optional, the owner's choice |
+| Before the first paying customer | Terms of service, privacy notice, data-processing agreement and the subprocessor list (Vercel, Neon, Stripe, Resend, Sentry, Amazon Web Services for the nightly copies of item 1.12, and Anthropic once the AI chat is switched on) | Claude drafts; the owner publishes (checklist items 12.3 to 12.5). Item 12.6 is a licence review by Claude; a lawyer's look at the legal texts and licences is optional, the owner's choice |
 | Before the first paying customer | An incident response plan (checklist item 12.10): who is told, by when, and how (GDPR asks for a notice within 72 hours of a breach); the technical steps are in `docs/RUNBOOK.md` | Claude |
 | Before the first paying customer | Accessibility: the automated scans pass (checklist item 1.4); a walk-through with a screen reader (item 9.5), which needs a person | Claude; the owner for the walk-through |
 | Before the first paying customer | Cyber insurance considered (checklist item 12.11) | Owner |
 | From the first sale | VAT registration and tax filings: Stripe Tax calculates the tax, filing stays with the company (checklist item 12.2) | Owner with an accountant |
 | On every change, from now on | An independent Claude review of every change to tenant isolation, sign-in and permissions before it ships; the threat model (`docs/THREAT_MODEL.md`) kept up to date | Claude (`docs/REQUIREMENTS.md` section 12) |
-| With the first enterprise prospects | Core security policies (access, change, backups, incidents, vendors); a review of each vendor's security terms; an accessibility conformance report from the scans and the walk-through; a production-size rehearsal of the switch-over to the standby (item 1.12 rehearses it before the first paying customer; then twice a year) | Claude |
+| With the first enterprise prospects | Core security policies (access, change, backups, incidents, vendors); a review of each vendor's security terms; an accessibility conformance report from the scans and the walk-through; a production-size rehearsal of restoring the nightly copies at another host (item 1.12), and of the switch-over to the standby once it exists (S7; then twice a year) | Claude |
 | When the owner pursues certification | SOC 2 Type II first, then ISO 27001 if buyers ask, with a compliance-automation tool. Before an audit period starts, ask the auditor whether the automated checks on every change, the independent Claude review of changes to isolation, sign-in and permissions, and the owner's approval of what ships satisfy the separation of duties auditors expect | Owner with an external auditor. With the accountant, the only outside people this plan needs |
 
 ---
@@ -622,7 +649,7 @@ That file also lists what an audit of the same day found in this roadmap before 
 
 1. A group starts only when the groups in its "Needs first" column are built. It is finished only when its proof passes: `pnpm verify` green, its own tests, the KPI readings it touches (K1 isolation and K2 permissions after any change to them), and something the owner can see working.
 2. Every change to tenant isolation, sign-in or permissions has an independent Claude review before it ships (`docs/REQUIREMENTS.md` section 12).
-3. A change to a frozen contract needs the owner's consent (`CLAUDE.md`). So do a new vendor and a migration that removes data.
+3. A frozen contract test is changed whenever the work needs it, under the owner's standing consent (`docs/REQUIREMENTS.md` section 14, D11; `CLAUDE.md`): the build never pauses for it, and each change is recorded in `docs/DECISIONS.md` (which clause, why, in which commit) and passes an independent Claude review before it ships. A new vendor and a migration that removes data still need the owner's yes, asked before the group starts so the build does not stop on them.
 4. New ideas go to a backlog and are sorted into one of the six extension points (`docs/plan/decisions/010-block-system-and-extension-points.md`) or "needs core work" before being scheduled.
 5. After each group: update the cost figures from real bills (`docs/plan/COSTS.md`), re-estimate the groups that are left, and review `docs/plan/RISKS.md` and `docs/OPEN_QUESTIONS.md`.
 6. When this file disagrees with `docs/REQUIREMENTS.md` or `docs/OPEN_QUESTIONS.md`, they win and this file is fixed (`docs/README.md`).

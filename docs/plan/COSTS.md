@@ -1,17 +1,17 @@
 # Running costs
 
-Prepared 5 December 2026. Rewritten on 7 December 2026 for the stack that is built and kept (`docs/plan/STACK.md`), and for the owner's reliability targets (`docs/REQUIREMENTS.md` section 8). Vendors that come later with their groups (Render, AWS) are the planned choices of `docs/plan/STACK.md`, confirmed when their groups start. Prices are the vendors' published list prices, read on their own pages on **7 December 2026** unless marked otherwise (sources at the end). All figures are US dollars per month unless stated.
+Prepared 5 December 2026. Rewritten on 7 December 2026 for the stack that is built and kept (`docs/plan/STACK.md`), and for the owner's reliability targets (`docs/REQUIREMENTS.md` section 8), including the owner's later answers of the same day: nightly copies of every database at a second provider from launch, the standby copy in a second region as a later improvement (D10), and service credits capped at one month's fee (B7). Vendors that come later with their groups (Render, and AWS for files) are the planned choices of `docs/plan/STACK.md`, confirmed when their groups start. Prices are the vendors' published list prices, read on their own pages on **7 December 2026** unless marked otherwise (sources at the end). All figures are US dollars per month unless stated.
 
 ## Summary in plain language
 
 | Scale | Infrastructure | AI (middle case) | **Running cost** | Per tenant | Likely range of the running cost |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Before launch (no tenants) | about $120 | about $5 | **about $125** | — | $70–175 |
-| **100 tenants** | about $950 | about $1,800 | **about $2,750** | about $27.50 | $950–9,500 |
-| **1,000 tenants** | about $5,200 | about $18,000 | **about $23,200** | about $23.20 | $6,200–88,000 |
-| **5,000 tenants** | about $22,250 | about $90,000 | **about $112,000** | about $22.50 | $28,000–434,000 |
+| Before launch (no tenants) | about $105 | about $5 | **about $110** | — | $60–155 |
+| **100 tenants** | about $790 | about $1,800 | **about $2,590** | about $25.90 | $850–9,200 |
+| **1,000 tenants** | about $4,600 | about $18,000 | **about $22,600** | about $22.60 | $5,800–87,000 |
+| **5,000 tenants** | about $19,850 | about $90,000 | **about $109,850** | about $22.00 | $27,000–430,000 |
 
-Infrastructure alone is likely to fall between $700 and $1,500, $3,800 and $8,100, and $16,200 and $34,000 a month at the three scales. It includes, from launch, a standby copy of the databases in a second region (about $160, $650 and $2,750), because the owner wants service back within 4 hours even when the whole Frankfurt region is lost (`docs/REQUIREMENTS.md` section 14, D4), and outside uptime monitoring (`docs/REQUIREMENTS.md` section 14, B3). Most of the spread in the running cost comes from AI (see "AI" below).
+Infrastructure alone (the cost without AI) is likely to fall between $600 and $1,200, $3,400 and $7,000, and $14,800 and $29,500 a month at the three scales. It includes, from launch, the nightly copies of every database at a second provider (about $40, $190 and $900; checklist item 1.12) and outside uptime monitoring (`docs/REQUIREMENTS.md` section 14, B3). It does not include the standby copy in a second region, which the owner made a later improvement (`docs/REQUIREMENTS.md` section 8, D10): once built it adds about $160, $650 and $2,750 (see "Costs that depend on use, outside the totals"). Most of the spread in the running cost comes from AI (see "AI" below).
 
 **Plus payment fees**: about 3.5 % of what is collected from European customers, and about 4–6 % from customers paying with cards from outside Europe. At an illustrative price of $20 per seat a month, that is about $1,400, $15,000 and $75,000 a month at the three scales. The owner decided one paid plan at launch, priced per seat (`docs/REQUIREMENTS.md` section 14, C1); the price per seat is not set yet, and the fees scale with it.
 
@@ -29,7 +29,7 @@ The range is wide on purpose. Several assumptions below are guesses about how cu
 | | 100 tenants | 1,000 tenants | 5,000 tenants |
 | --- | ---: | ---: | ---: |
 | Infrastructure, 5 Dec (planned stack: Render, Cloudflare, WorkOS, SES) | ≈ $1,150 | ≈ $3,850 | ≈ $13,750 |
-| Infrastructure, 7 Dec (kept stack: Vercel, Neon, Resend; with the standby copy from launch) | ≈ $950 | ≈ $5,200 | ≈ $22,250 |
+| Infrastructure, 7 Dec (kept stack: Vercel, Neon, Resend; nightly copies at a second provider from launch; the standby copy outside the totals until it is built) | ≈ $790 | ≈ $4,600 | ≈ $19,850 |
 | AI, 5 Dec (kept outside the totals; Opus 5.5) | $240–1,000 | $2,400–10,000 | $12,000–50,000 |
 | AI, 7 Dec (in the total; Opus 5.5 by default, middle case) | ≈ $1,800 | ≈ $18,000 | ≈ $90,000 |
 | Human security reviews, penetration test, standing reviewer | Listed as a fifth cost | Removed (owner decision) | Removed |
@@ -47,7 +47,9 @@ The range is wide on purpose. Several assumptions below are guesses about how cu
 - **Functions:** CPU and memory on Vercel cost more than the same work on Render's fixed-price machines.
 - **Data transfer:** Vercel reaches Neon over the public internet, at $0.09 per GB beyond 500 GB per project. The plan used Neon's private path at $0.01 per GB.
 - **Email:** Resend costs about $1,200 a month at 5,000 tenants, against about $250 for Amazon SES.
-- **The standby copy** in a second region, from launch (D4): about $160, $650 and $2,750 at the three scales. The 5 December version had a standby only as a priced enterprise option.
+- **The nightly copies**, from launch (checklist item 1.12), priced with every part of the job: about $40, $190 and $900 at the three scales.
+
+The standby copy in a second region is not in these figures: the owner made it a later improvement (D10). The 5 December version had it only as a priced enterprise option; the earlier version of 7 December had it from launch.
 
 **Why AI is now in the total:**
 
@@ -62,7 +64,7 @@ The range is wide on purpose. Several assumptions below are guesses about how cu
 | --- | --- | --- | --- |
 | Seats (people with a login), 20 per tenant on average | 2,000 | 20,000 | 100,000 |
 | Regions | EU (Frankfurt) | EU, plus North America for 25 % of tenants | EU, plus North America for 25 % of tenants |
-| Databases | 1 tenant database + the platform database; a standby copy of each | 1 EU + 1 NA tenant database, the platform database, 1 read-only copy; a standby copy of each but the read-only copy | 2 EU + 1 NA tenant databases, the platform database, 2 read-only copies; a standby copy of each but the read-only copies |
+| Databases | 1 tenant database + the platform database; a nightly copy of each | 1 EU + 1 NA tenant database, the platform database, 1 read-only copy; a nightly copy of each but the read-only copy | 2 EU + 1 NA tenant databases, the platform database, 2 read-only copies; a nightly copy of each but the read-only copies |
 | Database compute, averaged around the clock over all databases | 1.75 units | 7.5 units | 30 units |
 | Database size in total | 40 GB | 300 GB | 1.5 TB |
 | Stored files (2 GB per tenant; needs F2) | 200 GB | 2 TB | 10 TB |
@@ -88,27 +90,26 @@ Notes on the assumptions:
 | --- | --- | ---: | ---: | ---: |
 | **Vercel** | Pro plan; the two apps on the CDN; the API as functions in Frankfurt (and Washington, D.C. for North America); the every-minute cron | $150 | $1,620 | $8,670 |
 | **Neon** | Databases on the Scale plan: compute $0.222 per unit-hour, storage $0.35/GB, restore history $0.20/GB, public data transfer $0.09/GB beyond 500 GB per project | $330 | $1,460 | $6,290 |
-| **Standby copy** | The databases copied continuously to a second region, so the whole Frankfurt region can be lost (checklist item 1.12; where it lives is open question D10). Priced on Neon Scale in London; a PostgreSQL host in another EU region costs about the same | $160 | $650 | $2,750 |
 | **Container host (Render)** | The job worker (S2), the change feed's "nothing changed" answers with a small shared memory store (S3), the PDF renderer from 1,000 tenants (F7) | $110 | $590 | $1,550 |
 | **Resend** | Email from the platform, and from tenants' own domains (F15) | $40 | $380 | $1,200 |
 | **Sentry** | Error reports, EU region | $29 | $80 | $200 |
 | **Better Stack** | Outside uptime checks, public status page, phone alerts for one person (checklist item 12.12, from the first paying customer) | $34 | $60 | $75 |
 | **AWS** | Files in S3 and their copy in a second region, virus scanning, key management (F2, F12) | $25 | $175 | $900 |
-| **Independent backups** | Nightly copies at a second provider in another EU region, write-once, 30 daily and 3 monthly (S5, before the first enterprise contract) | $40 | $150 | $550 |
+| **Nightly copies** | Every database copied each night to write-once storage at a second provider in another EU region (Amazon S3 in Stockholm), 30 daily and 3 monthly copies, a monthly restore check (checklist item 1.12, from launch) | $40 | $190 | $900 |
 | **GitHub** | Code hosting and CI minutes | $25 | $40 | $60 |
 | **Domain names** | Four names: `vanyretechnologies.com` (main), `vanyreapp.com` (tenant addresses), and one each for fallback email and file downloads, names still to be chosen (`docs/REQUIREMENTS.md` section 14, D5, D6), at $10–15 a year each | $5 | $5 | $5 |
-| **Infrastructure total** | | **≈ $950** | **≈ $5,210** | **≈ $22,250** |
+| **Infrastructure total** (without AI) | | **≈ $790** | **≈ $4,600** | **≈ $19,850** |
 | **AI** (middle case, below) | Anthropic API | $1,800 | $18,000 | $90,000 |
-| **Running cost** | | **≈ $2,750** | **≈ $23,210** | **≈ $112,250** |
+| **Running cost** (with AI) | | **≈ $2,590** | **≈ $22,600** | **≈ $109,850** |
 | Payment fees (illustrative, at $20 per seat) | Stripe cards, Billing and Tax | ≈ $1,400 | ≈ $15,000 | ≈ $75,000 |
 
 ### Before launch
 
-Before launch (no tenants), the bill is about $125 a month ($70–175):
+Before launch (no tenants), the bill is about $110 a month ($60–155):
 
 - Vercel Pro: $20.
 - Neon on the cheaper Launch plan with small compute: about $25.
-- A small standby copy for building and rehearsing the switch-over (checklist item 1.12): about $10–25.
+- The nightly copies, built and rehearsed on a small database (checklist item 1.12): about $1–5, over Neon's included public transfer.
 - Better Stack: $0 (free monitors and status page).
 - Resend: $0–20.
 - Sentry: $0–29.
@@ -116,7 +117,7 @@ Before launch (no tenants), the bill is about $125 a month ($70–175):
 - Domain names: $5.
 - A few AI test calls.
 
-With the first paying customer: Neon moves to Scale, the standby copy runs on Scale beside it, and Better Stack's phone alerts start ($34).
+With the first paying customer: Neon moves to Scale, the nightly copies move to Neon's private path, and Better Stack's phone alerts start ($34).
 
 ### How the larger lines were worked out
 
@@ -152,7 +153,7 @@ Above 150 million requests a month the flat-rate tiers stop and everything is bi
   - public transfer: $702.
 - **The cheaper Launch plan** ($0.106 per unit-hour) would cut the compute part by about half. It has no uptime commitment and only 7 days of restore history, so it is used only before launch (see "What the reliability targets cost").
 
-**Standby copy** (priced on Neon Scale in London, `aws-eu-west-2`, the nearest Neon region outside Frankfurt; where it lives is open question D10):
+**Standby copy, when it is built** (outside the totals: a later improvement, `docs/REQUIREMENTS.md` section 8, D10; priced on Neon Scale in London, `aws-eu-west-2`, the nearest Neon region outside Frankfurt; where it lives stays open question D10):
 
 - **Compute:** applying the stream of changes needs far less than serving users, so the standby runs at about half the average of the databases it copies and grows to full size on a switch-over (Neon scales compute automatically). Half of 1.75, 6.5 and 26 units (read-only copies are not copied): $142, $527 and $2,107.
 - **Storage:** a full copy at $0.35/GB, without a long restore history of its own: $14, $105 and $525.
@@ -186,11 +187,16 @@ Above 150 million requests a month the flat-rate tiers stop and everything is bi
   - margin.
 - **Unconfirmed:** the S3 price for Frankfurt could not be read on 7 December, so this line could be up to about 8 % higher or lower.
 
-**Independent backups:**
+**Nightly copies** (checklist item 1.12; the planned choice of `docs/plan/STACK.md`: Amazon S3 in Stockholm, `eu-north-1`, in an AWS account of the company's own, separate from everything else):
 
-- A nightly export moves roughly 60 % of the database's size (indexes are not exported). It goes from Neon over the private path ($0.01/GB, Scale plan only) to a job inside AWS, which stores compressed, write-once copies in another EU region.
-- **At 5,000 tenants:** about 27 TB of transfer a month ($270), storage of the copies (about $200) and the job and its network endpoints (about $80).
-- **Above about 500 GB per database:** a nightly export takes too long, and a continuously updated copy at a second provider replaces it (decision 025). The standby copy is that copy if it is at another provider (D10).
+- **How it runs.** Each night a small scheduled container in AWS Frankfurt (AWS Fargate) makes a Neon branch, exports each database from it, compresses the export and writes it to the bucket in Stockholm under Object Lock, so no one, the company included, can delete or change a copy before its time. Daily copies are kept 30 days and the first copy of each month about 95 days. Once a month a second job restores the latest copy into a scratch PostgreSQL next to the copies in Stockholm and runs the checks. A missed night raises an alert through a heartbeat check at Better Stack (item 12.12).
+- **Sizes assumed.** An export is about 60 % of the database's size (indexes are not exported), and compresses to about a quarter of that: about 6 GB, 45 GB and 225 GB a night at the three scales. With 30 daily and 3 monthly copies, about 33 copies are stored at any time.
+- **100 tenants, about $40:** export over Neon's private path, 720 GB a month at $0.01/GB to Neon and $0.01/GB to the AWS endpoint ($14); the endpoint itself ($9); copying to Stockholm at $0.02/GB ($4); storage in S3 Standard-Infrequent Access at $0.0125/GB-month ($3); the container for about an hour a night and the monthly check ($4); keys, logs and alerts (about $5).
+- **1,000 tenants, about $190:** export of 5.4 TB a month ($108); endpoints in the EU and North America ($18); copying ($27); storage of about 1.5 TB ($19); containers ($15); the rest ($5).
+- **5,000 tenants, about $900:** export of 27 TB a month ($540); endpoints ($25); copying ($135); storage of about 7.4 TB ($93); containers, three databases a night in parallel ($95); the rest ($10).
+- **The export itself is most of the cost**, because each night copies the whole database again. Above about 500 GB per database a nightly export takes too long, and a continuously updated copy at a second provider replaces it (decision 025); the standby copy is that copy if it is at another provider (D10).
+- **Before the first paying customer** (Neon Launch plan, no private path) the copies are tiny and travel within the 500 GB of public transfer included per project: about $1–5 a month.
+- **Object Lock** (write-once) has no separate price in AWS's price list; locked copies are billed as ordinary storage. Standard-Infrequent Access bills at least 30 days per copy, which the daily copies reach anyway, and $0.01 per GB read back, about $2 a month for the restore check at 5,000 tenants.
 
 ---
 
@@ -266,15 +272,15 @@ Blended rates:
 
 ## What the reliability targets cost
 
-The owner decided (`docs/REQUIREMENTS.md` section 14, B3 and D4) that 99.9 % is promised in customer contracts from launch, with service credits when it is missed, and that service comes back within 4 hours even when the whole Frankfurt region is lost. No vendor commitment backs those credits (`docs/plan/STACK.md`, "Uptime commitments"): Vercel Pro and Stripe make none, Neon's 99.95 % covers its compute only and pays credits on the Neon bill, and Resend commits only on Enterprise. A missed month is paid from the platform's own margin.
+The owner decided (`docs/REQUIREMENTS.md` section 8; section 14, B3, B7, D4 and D10) that 99.9 % is promised in customer contracts from launch, with service credits when it is missed, although the vendors underneath promise less; that the credit for one month is capped at that month's fee; and that service comes back within 4 hours when the whole Frankfurt region is lost once the standby copy in a second region exists, which is a later improvement. Until then, nightly copies at a second provider bring it back within about a day. No vendor commitment backs the credits (`docs/plan/STACK.md`, "Uptime commitments"): Vercel Pro and Stripe make none, Neon's 99.95 % covers its compute only and pays credits on the Neon bill, and Resend commits only on Enterprise. A missed month is paid from the platform's own margin, and the cap means a tenant's credit for one month is never more than that month's fee: at an illustrative $20 per seat, at most $400 a month for a tenant of 20 seats. How much is credited for each shortfall below 99.9 % is set in the terms of service (checklist item 12.3).
 
 | Target | How the kept stack meets it | What it adds to the bill |
 | --- | --- | --- |
 | **99.9 % availability** (about 45 minutes of downtime a month at most) | <br>– The database on Neon's Scale plan, which commits to 99.95 % for compute. <br>– Production databases never sleep. <br>– The apps on Vercel's CDN. <br>– The change feed on two instances. <br>– One-click rollback of code. <br>– Outside uptime checks every 30 to 60 seconds from several locations, a public status page and phone alerts, from the first paying customer (checklist item 12.12). <br>Vercel Pro and Render below Enterprise make no uptime commitment of their own | Scale instead of Launch: about +$160, +$650 and +$2,580 a month at the three scales. A second change-feed instance: about $25–85 per region. Better Stack: $34–75 |
 | **At most 5 minutes of data lost** | Neon keeps the history needed to restore the database to any moment in its window: 30 days on Scale, 7 on Launch. A failure or a bad change loses at most minutes. This is timed once on the hosted database before the first paying customer (`docs/HUMAN_TODO.md` item 12.9) | Included in the Neon line (restore history at $0.20/GB) |
 | **Back online within 4 hours** | A restore runs side by side as a database branch (`docs/RUNBOOK.md`), then the apps are pointed at it. Bad code is rolled back on Vercel in one click | Nothing extra |
-| **Losing the whole Frankfurt region** | Back within 4 hours, with at most a minute or so of data lost: the platform switches to the standby copy in a second region and the functions are redeployed next to it (checklist item 1.12, rehearsed before the first paying customer and twice a year). No DNS change: every address keeps pointing at Vercel. Where the standby lives is open question D10 | The standby line: $160, $650, $2,750 |
-| Losing the database vendor or the account | Up to a day, from the independent nightly copies (S5), unless the standby is at another provider (D10) | The independent backups line: $40, $150, $550 |
+| **Losing the whole Frankfurt region** | **From launch:** back within about a day, with at most one day of data lost: the latest nightly copy (checklist item 1.12) is restored at another PostgreSQL host in an EU region and the functions are redeployed next to it. No DNS change: every address keeps pointing at Vercel. **Once the standby exists** (a later improvement, S7; where it lives is open question D10): back within 4 hours, with at most a minute or so of data lost, by switching to the standby, rehearsed twice a year | From launch: the nightly copies line, $40, $190, $900, plus the restored database at the other host only while it is needed. Later: the standby, $160, $650, $2,750 (outside the totals until built) |
+| Losing the database vendor or the account | Within about a day, with at most one day of data lost, from the same nightly copies, which sit at another provider in an AWS account of the company's own (item 1.12) | The nightly copies line |
 
 ---
 
@@ -282,6 +288,8 @@ The owner decided (`docs/REQUIREMENTS.md` section 14, B3 and D4) that 99.9 % is 
 
 | Item | Unit cost | Who should pay |
 | --- | --- | --- |
+| **The standby copy in a second region**, when it is built (S7; a later improvement, `docs/REQUIREMENTS.md` section 8; where it lives is open question D10) | About $160, $650 and $2,750 a month at 100, 1,000 and 5,000 tenants; likely $90–300, $400–1,200 and $1,700–4,900 (see "Standby copy, when it is built" above) | The platform. It brings recovery from the loss of the Frankfurt region from about a day to 4 hours |
+| **Service credits** (`docs/REQUIREMENTS.md` section 8, B3 and B7) | For a month below 99.9 %, the share of the tenant's monthly fee set in the terms of service (checklist item 12.3), never more than that month's fee | The platform's own margin; no vendor backs them |
 | **Dedicated databases** (S6) | About $40–700 a month each on Neon Scale. A small one awake only in working hours costs about $40. A large, always-busy one with 200 GB costs $400–700 | Enterprise add-on, priced at three times cost or more (C1) |
 | **Company single sign-on and user provisioning** (F12) | Through Better Auth: no fee per connection. Through WorkOS, only if Better Auth falls short (E1): $125 per connection for the first 15, $100 for 16–30, $80 for 31–50, $65 for 51–100, custom above. For example, 15 connections cost about $1,900 a month; 90 cost about $7,600 | Higher plans (C1) |
 | **More tenant sending domains** (F15) | Resend: $20 a month per 100 domains above the 1,000 included in Scale | The plan with custom domains |
@@ -307,7 +315,7 @@ The owner decided (`docs/REQUIREMENTS.md` section 14, B3 and D4) that 99.9 % is 
 
 - **The owner's own tools,** including the Claude Code subscription used to build.
 - **Taxes** on the vendors' invoices.
-- **Lines that grow with use** and are listed above: dedicated databases, WorkOS, Vercel Enterprise.
+- **Lines that grow with use or come later** and are listed above: the standby copy in a second region (when it is built), service credits, dedicated databases, WorkOS, Vercel Enterprise.
 
 ---
 
@@ -320,7 +328,7 @@ The owner decided (`docs/REQUIREMENTS.md` section 14, B3 and D4) that 99.9 % is 
 | Neon plan | Scale costs about twice Launch per compute hour | Launch until the first paying customer; Scale from then on, for the uptime commitment and 30-day restore |
 | Database compute and data transfer | The second-largest infrastructure line | Measure the write cost per save; S3 and S9 move repeated reads off the database; open a new shared database only at its trigger (about 2,000 tenants or 1 TB, S6) |
 | Email provider | Resend about $1,200 against Amazon SES about $250 at 5,000 tenants | Switch behind `sendEmail` if open question E2 or the bill calls for it |
-| Opening North America | About $500–600 a month at 1,000 tenants (a second set of container services, a second database and its standby) | Open it with the first customer who requires North American hosting (S7; `docs/REQUIREMENTS.md` section 14, D9), not before |
+| Opening North America | About $400–500 a month at 1,000 tenants (a second set of container services, a second database and its nightly copies), and about $100–150 more once it has its own standby | Open it with the first customer who requires North American hosting (S7; `docs/REQUIREMENTS.md` section 14, D9), not before |
 
 ## Checking these figures later
 
@@ -345,6 +353,7 @@ After each roadmap group, replace the assumptions with measurements and the esti
 | Stripe | https://stripe.com/en-se/pricing · https://stripe.com/billing/pricing · https://stripe.com/tax/pricing | Card fees for Sweden; Billing 0.7 %; Tax 0.5 % |
 | Anthropic | https://platform.claude.com/docs/en/about-claude/pricing · https://platform.claude.com/docs/en/manage-claude/data-residency | Model prices, including Fable 5.2 at $8 / $40 with 30-day retention required; cached input 0.1×; batch 50 % off; US-only processing 1.1×; Bedrock and Google Cloud regional endpoints +10 % |
 | AWS | AWS price list for Amazon RDS, `eu-north-1` (published 2 December 2026) | RDS for PostgreSQL: `db.m7g.large` (2 processors, 8 GB) $0.177 an hour, `db.m7g.xlarge` $0.354, `db.m7g.2xlarge` $0.708; gp3 storage $0.12 per GB-month, one zone |
+| AWS | AWS price list files, read 7 December 2026: Amazon S3 in `eu-north-1` (https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/eu-north-1/index.json, published 29 November 2026); data transfer from `eu-central-1` (`.../AWSDataTransfer/current/eu-central-1/index.json`, 19 November 2026); VPC endpoints in `eu-central-1` (`.../AmazonVPC/current/eu-central-1/index.json`, 4 December 2026); AWS Fargate in `eu-central-1` (`.../AmazonECS/current/eu-central-1/index.json`, 25 November 2026) | <br>– S3 in Stockholm: Standard $0.023, Standard-Infrequent Access $0.0125 (at least 30 days; $0.01 per GB read back) and Glacier Instant Retrieval $0.004 per GB-month; PUT requests $0.005 per 1,000; no separate price for Object Lock. <br>– Transfer from Frankfurt to Stockholm: $0.02/GB. <br>– Interface endpoint in Frankfurt: $0.012 an hour plus $0.01 per GB processed. <br>– Fargate in Frankfurt: $0.04656 per processor-hour, $0.00511 per GB-hour |
 | Render | https://render.com/pricing | <br>– Pro workspace $25; Scale $499. <br>– 1 CPU / 2 GB $25; 2 CPU / 4 GB $85; 4 CPU / 8 GB $175. <br>– 25 GB bandwidth included, then $0.15/GB. <br>– Key Value 256 MB $10 |
 | Better Stack | https://betterstack.com/pricing | Free: 10 monitors and a status page; responder $29 (yearly) or $34 (monthly); 50 more monitors $21–25; another status page $12–15 |
 | WorkOS | https://workos.com/pricing | SSO and directory sync per connection: $125 (1–15), $100 (16–30), $80 (31–50), $65 (51–100), custom above |

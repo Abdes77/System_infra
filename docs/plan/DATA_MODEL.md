@@ -271,7 +271,7 @@ Besides `rt_sample`, none exist yet. The first arrive with the financial documen
 
 | Table | Contents |
 | --- | --- |
-| `audit_log` (tenant database) | Built: every change through the one write path writes one row (who, action, object, detail), data changes included; append-only for the apps and readable by staff only (`docs/SPEC.md` R33). Target: security events (sign-ins, permission and role changes, exports, staff access, configuration publishes, script publishes and runs, an hourly summary of each API key's use) here, and data history in `record_version` (F1); whether data changes then leave `audit_log` is decided with F1, and until then both are written. A hash linking each entry to the previous one for the same tenant, added afterwards in batches by a background job, with the latest hash copied daily to write-once storage, so tampering is detectable; export of the log (F12). |
+| `audit_log` (tenant database) | Built: every change through the one write path writes one row (who, action, object, detail), data changes included; append-only for the apps and readable by staff only (`docs/SPEC.md` R33); from launch, the tenant's admins can read the list of staff accesses to their tenant (checklist item 1.13). Target: security events (sign-ins, permission and role changes, exports, staff access, configuration publishes, script publishes and runs, an hourly summary of each API key's use) here, and data history in `record_version` (F1); whether data changes then leave `audit_log` is decided with F1, and until then both are written. A hash linking each entry to the previous one for the same tenant, added afterwards in batches by a background job, with the latest hash copied daily to write-once storage, so tampering is detectable; export of the log (F12). |
 | `record_version` (tenant database) | Data history (F1) |
 | `platform_audit_log` | Staff and control-plane actions (built: `platform.staff_audit`) |
 | `ai_conversation`, `ai_message`, `ai_usage` | Built: the AI chat keeps no conversation on the server; requests and tokens are counted in `usage_daily`. Stored conversations with their retention come with F13 |
@@ -292,7 +292,7 @@ The rows for the audit log, record history, a closed account and backups follow 
 | A tenant at any stage of non-payment | Kept in full: non-payment never deletes data, and paying restores access (`docs/REQUIREMENTS.md` section 9) | No |
 | A trial that ended without payment | Read-only for 30 days, then closed and deleted as a closed account (`docs/REQUIREMENTS.md` section 14, C9) | No; staff can extend |
 | A tenant that closed its account | Deleted 30 days after closing | Staff can extend |
-| Backups | 30 daily and 3 monthly copies (S5; until then, the database host's restore history of up to 30 days), so deleted data leaves the last backup after about four months. The standby copy in a second region (checklist item 1.12) follows the live data, so deleted data leaves it at once | No |
+| Backups | The database host's restore history of up to 30 days, and from launch nightly copies at a second provider, 30 daily and 3 monthly (checklist item 1.12), so deleted data leaves the last backup after about four months. The standby copy in a second region, a later improvement (S7), follows the live data, so deleted data leaves it at once | No |
 | Old months of history and logs | Moved from the database to file storage after 13 months (S5) | No |
 
 ---
@@ -324,7 +324,7 @@ Built: a test reads the database catalog and fails on any tenant table without t
 | `audit_log` | Every change in the MVP; security events in the target | Monthly parts (S5) |
 | `change_log` | Every change, short-lived | Daily parts, dropped after 14 days (S3) |
 | `outbox`, `command_log` | Every change, short-lived | Daily parts, dropped after delivery / 14 days (S5, F1) |
-| `workflow_step_run`, `webhook_delivery`, `script_invocation`, `email_message` | Automation volume | Monthly parts; summary kept, detail dropped after 90 days by default |
+| `workflow_step_run`, `webhook_delivery`, `script_invocation`, `email_message` | Automation volume | Monthly parts; summary kept, detail dropped after 90 days by default, and script run logs after 30 days (section 8; decision 018) |
 | `usage_daily` (platform) | Tenants × metrics × days | Small; kept indefinitely |
 | System document tables (later) | Invoices, ledger lines, stock movements | Tenant-first indexes; split by fiscal year if needed |
 

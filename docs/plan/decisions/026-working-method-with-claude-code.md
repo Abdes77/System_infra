@@ -58,7 +58,7 @@ The owner is not a developer and builds with Claude Code. No code review by read
 
 ### What `CLAUDE.md` contains
 
-The `CLAUDE.md` in the repository is the MVP's version: short commands for the rules of `docs/SPEC.md` (tenant data only through `getTenantDb`, writes only through `commitChange`, the copy rule, feature keys, licences, logical directions, and frozen contract tests changed only with the owner's consent), with the recipes in `docs/HOWTO.md`. The list below is the fuller version this record proposed.
+The `CLAUDE.md` in the repository is the MVP's version: short commands for the rules of `docs/SPEC.md` (tenant data only through `getTenantDb`, writes only through `commitChange`, the copy rule, feature keys, licences, logical directions, and frozen contract tests changed only with the owner's consent; since 7 December 2026 that consent is standing: a frozen contract test is changed whenever the work needs it, without asking and without pausing the build, and each change is recorded in `docs/DECISIONS.md` (which clause, why, in which commit) and passes an independent Claude review before it ships, `docs/REQUIREMENTS.md` section 14, D11), with the recipes in `docs/HOWTO.md`. The list below is the fuller version this record proposed.
 
 1. **The invariants, as short imperative rules.**
    - The database is reached only through `withTenant`. No network call (email, HTTP, AI, file storage) is made inside it.
