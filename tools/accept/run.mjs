@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { isBuilt, isMain, readKpi, repoRoot, writeReading } from '../kpi/lib.mjs';
 
 export const MAX_TOTAL_SECONDS = 12600;
+export const MAX_EXTRAS_TOTAL_SECONDS = 16200;
 export const RESULTS = ['pass', 'fail', 'not built', 'skipped'];
 export const SUITES_FILE = 'tools/accept/suites.json';
 export const OUT_FILE = 'docs/acceptance/suites.json';
@@ -120,7 +121,10 @@ export async function runAll({
     existsSync(join(root, 'package.json')) &&
     !existsSync(join(root, 'node_modules'))
   ) {
-    spawnSync('pnpm', ['install', '--frozen-lockfile'], { cwd: root, stdio: 'inherit' });
+    spawnSync('pnpm', ['install', '--frozen-lockfile'], {
+      cwd: root,
+      stdio: 'inherit',
+    });
   }
   const outFile = join(root, out);
   mkdirSync(dirname(outFile), { recursive: true });
@@ -150,7 +154,10 @@ export async function runAll({
           tail: `skipped: ${missing.join(', ')} not set`,
         };
       } else {
-        const r = await runCommand(suite.command, { cwd: root, timeout: suite.timeout });
+        const r = await runCommand(suite.command, {
+          cwd: root,
+          timeout: suite.timeout,
+        });
         entry = {
           ...base,
           result: r.exitCode === 0 ? 'pass' : 'fail',
@@ -163,7 +170,10 @@ export async function runAll({
     }
     results.push(entry);
     save();
-    if (suite.kpi) markUnmeasured(root, { [suite.kpi]: list.kpiSteps?.[suite.kpi] ?? suite.step });
+    if (suite.kpi)
+      markUnmeasured(root, {
+        [suite.kpi]: list.kpiSteps?.[suite.kpi] ?? suite.step,
+      });
   }
   markUnmeasured(root, list.kpiSteps ?? {});
   save();
@@ -174,8 +184,8 @@ export function check({ root = repoRoot, extras = false, list, out = OUT_FILE } 
   list ??= loadList(root);
   const errors = [];
   const total = totalSeconds(list, extras);
-  if (total > MAX_TOTAL_SECONDS)
-    errors.push(`time limits add up to ${total} s, more than ${MAX_TOTAL_SECONDS} s`);
+  const max = extras ? MAX_EXTRAS_TOTAL_SECONDS : MAX_TOTAL_SECONDS;
+  if (total > max) errors.push(`time limits add up to ${total} s, more than ${max} s`);
   const file = join(root, out);
   if (!existsSync(file)) return [...errors, `${out} is missing`];
   let entries;

@@ -34,8 +34,18 @@ describe('runAll', () => {
     state({ S1: 'done' });
     const res = await run([
       { id: 'a', command: 'node -e "console.log(1)"', step: 'S1', timeout: 20 },
-      { id: 'b', command: 'node -e "process.exit(3)"', step: 'S1', timeout: 20 },
-      { id: 'c', command: 'node -e "setInterval(()=>{},1000)"', step: 'S1', timeout: 1 },
+      {
+        id: 'b',
+        command: 'node -e "process.exit(3)"',
+        step: 'S1',
+        timeout: 20,
+      },
+      {
+        id: 'c',
+        command: 'node -e "setInterval(()=>{},1000)"',
+        step: 'S1',
+        timeout: 1,
+      },
     ]);
     expect(res.map((r) => r.result)).toEqual(['pass', 'fail', 'fail']);
     expect(res[1].exitCode).toBe(3);
@@ -68,19 +78,40 @@ describe('runAll', () => {
         needs: ['ACCEPT_TEST_UNSET_VAR'],
       },
     ]);
-    expect(res[0]).toMatchObject({ result: 'skipped', needs: ['ACCEPT_TEST_UNSET_VAR'] });
+    expect(res[0]).toMatchObject({
+      result: 'skipped',
+      needs: ['ACCEPT_TEST_UNSET_VAR'],
+    });
   });
 
   it('leaves a KPI stub with notBuilt', async () => {
     state({ S1: 'done' });
     writeFileSync(
       join(root, 'autobuild', 'kpi.json'),
-      JSON.stringify({ K1: { value: null, target: 't', pass: false, detail: 'not measured yet' } }),
+      JSON.stringify({
+        K1: {
+          value: null,
+          target: 't',
+          pass: false,
+          detail: 'not measured yet',
+        },
+      }),
     );
-    await run([{ id: 'kpi:k1', command: 'node -e "0"', step: 'S1', timeout: 20, kpi: 'K1' }], {
-      K1: 'S087',
-      K8: 'S065',
-    });
+    await run(
+      [
+        {
+          id: 'kpi:k1',
+          command: 'node -e "0"',
+          step: 'S1',
+          timeout: 20,
+          kpi: 'K1',
+        },
+      ],
+      {
+        K1: 'S087',
+        K8: 'S065',
+      },
+    );
     const kpi = readKpi(root);
     expect(kpi.K1.notBuilt).toBe('S087');
     expect(kpi.K8.notBuilt).toBe('S065');
@@ -92,9 +123,20 @@ describe('runAll', () => {
       join(root, 'autobuild', 'kpi.json'),
       JSON.stringify({ K1: { value: 0, target: 't', pass: true } }),
     );
-    await run([{ id: 'kpi:k1', command: 'node -e "0"', step: 'S1', timeout: 20, kpi: 'K1' }], {
-      K1: 'S087',
-    });
+    await run(
+      [
+        {
+          id: 'kpi:k1',
+          command: 'node -e "0"',
+          step: 'S1',
+          timeout: 20,
+          kpi: 'K1',
+        },
+      ],
+      {
+        K1: 'S087',
+      },
+    );
     expect(readKpi(root).K1.notBuilt).toBeUndefined();
   });
 });
@@ -104,6 +146,38 @@ describe('check', () => {
     const list = loadList(repoRoot);
     expect(totalSeconds(list, false)).toBeLessThanOrEqual(12600);
   });
+
+  it('has extras entries for S093 to S099 and fails --extras without a core or extras entry', async () => {
+    const list = loadList(repoRoot);
+    const extra = list.suites.filter((s: Suite) => s.extras);
+    expect(new Set(extra.map((s: Suite) => s.step))).toEqual(
+      new Set(['S093', 'S094', 'S095', 'S096', 'S097', 'S098', 'S099']),
+    );
+    expect(totalSeconds(list, true)).toBeLessThanOrEqual(16200);
+    state({ S1: 'done' });
+    const small = {
+      kpiSteps: {},
+      suites: [
+        { id: 'a', command: 'node -e "0"', step: 'S1', timeout: 20 },
+        {
+          id: 'e',
+          command: 'node -e "0"',
+          step: 'S1',
+          timeout: 20,
+          extras: true,
+        },
+      ],
+    };
+    await runAll({ root, install: false, extras: true, list: small as never });
+    expect(check({ root, list: small as never, extras: true })).toEqual([]);
+    writeFileSync(
+      join(root, 'docs/acceptance/suites.json'),
+      JSON.stringify([{ id: 'a', result: 'pass' }]),
+    );
+    expect(check({ root, list: small as never, extras: true })[0]).toContain(
+      'no entry for suite e',
+    );
+  }, 30000);
 
   it('fails on a missing entry, a bad result and a too large sum', async () => {
     state({ S1: 'done' });

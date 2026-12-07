@@ -4,47 +4,47 @@
     "command": "pnpm verify",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 146.3,
-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  178 passed | 2 skipped (180)\n      Tests  3563 passed | 2 skipped (3565)\n   Start at  04:03:45\n   Duration  83.26s (tests 62%, import 33%, environment 4%, transform 1%)\n\n\nverify: ok"
+    "seconds": 174.9,
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  196 passed | 4 skipped (200)\n      Tests  3888 passed | 4 skipped (3892)\n   Start at  08:18:46\n   Duration  102.56s (tests 70%, import 26%, environment 3%, transform 1%)\n\n\nverify: ok"
   },
   {
     "id": "test:e2e",
     "command": "pnpm test:e2e",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 568.7,
-    "tail": "  ✓  70 [chromium] › e2e/signin.spec.ts:109:1 › a session on acme is not a session on globex (1.1s)\n[WebServer] stripe-mock: customer.subscription.created evt_mock7da630fbac46054653 -> 200\n[WebServer] stripe-mock: invoice.paid evt_mock97ca329cb553a90231 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mocka8ef03605d5db5c7db -> 200\nK5_RESULT {\"signupMs\":2741,\"provisionMs\":605}\n  ✓  71 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (2.9s)\n  ✓  72 [chromium] › e2e/signup.spec.ts:87:1 › a failed payment returns to the signup with a message (1.2s)\n  ✓  73 [chromium] › e2e/signup.spec.ts:102:1 › a subdomain that is already taken is refused (775ms)\n  ✓  74 [chromium] › e2e/signup.spec.ts:110:1 › the signup pages do not exist on a workspace address (460ms)\n  ✓  75 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (2.1s)\n  ✓  76 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (852ms)\n  ✓  77 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (956ms)\n  ✓  78 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (682ms)\n  ✓  79 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (3ms)\n  ✓  80 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (555ms)\n  ✓  81 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (158ms)\n  ✓  82 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (213ms)\n  ✓  83 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (2.0s)\n\n  83 passed (9.4m)"
+    "result": "fail",
+    "exitCode": 1,
+    "seconds": 542.7,
+    "tail": "      38 |   const { violations } = await builder.analyze();\n      39 |   const found = describe(violations);\n    > 40 |   expect(found, `${label}: accessibility findings\\n${found.join('\\n')}`).toEqual([]);\n         |                                                                          ^\n      41 | }\n      42 |\n      43 | /** Scans the page in the default language, then in the test language `ar-XB`, then back. */\n        at scan (/home/user/System_infra/e2e/a11y/scan.ts:40:74)\n        at scanBoth (/home/user/System_infra/e2e/a11y/scan.ts:49:3)\n        at /home/user/System_infra/e2e/a11y/client.spec.ts:114:3\n\n    Error Context: .tmp/test-results/a11y-client-the-builder-s--7ca6d--editor-and-version-history-chromium/error-context.md\n\n  4 failed\n    [chromium] › e2e/a11y/client.spec.ts:49:1 › CRM dashboard, companies list and the deals board ──\n    [chromium] › e2e/a11y/client.spec.ts:66:1 › a record form in a drawer, and a record detail page \n    [chromium] › e2e/a11y/client.spec.ts:86:1 › billing and members ────────────────────────────────\n    [chromium] › e2e/a11y/client.spec.ts:106:1 › the builder's page editor, roles editor and version history \n  89 passed (9.0m)\n ELIFECYCLE  Command failed with exit code 1."
   },
   {
     "id": "test:a11y",
     "command": "pnpm test:a11y",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 70.6,
-    "tail": "[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n\nRunning 10 tests using 1 worker\n\n  ✓   1 [chromium] › e2e/a11y/admin.spec.ts:11:1 › admin sign-in (2.3s)\n  ✓   2 [chromium] › e2e/a11y/admin.spec.ts:17:1 › tenants list and tenant detail (6.6s)\n  ✓   3 [chromium] › e2e/a11y/admin.spec.ts:31:1 › template versions and the upgrade change list (7.6s)\n  ✓   4 [chromium] › e2e/a11y/client.spec.ts:21:1 › login (2.7s)\n  ✓   5 [chromium] › e2e/a11y/client.spec.ts:27:1 › tenant picker (2.5s)\n  ✓   6 [chromium] › e2e/a11y/client.spec.ts:33:1 › signup, both steps (5.4s)\n  ✓   7 [chromium] › e2e/a11y/client.spec.ts:49:1 › CRM dashboard, companies list and the deals board (10.1s)\n  ✓   8 [chromium] › e2e/a11y/client.spec.ts:66:1 › a record form in a drawer, and a record detail page (7.0s)\n  ✓   9 [chromium] › e2e/a11y/client.spec.ts:86:1 › billing and members (7.0s)\n  ✓  10 [chromium] › e2e/a11y/client.spec.ts:106:1 › the builder's page editor, roles editor and version history (9.7s)\n\n  10 passed (1.1m)"
+    "result": "fail",
+    "exitCode": 1,
+    "seconds": 49.5,
+    "tail": "      38 |   const { violations } = await builder.analyze();\n      39 |   const found = describe(violations);\n    > 40 |   expect(found, `${label}: accessibility findings\\n${found.join('\\n')}`).toEqual([]);\n         |                                                                          ^\n      41 | }\n      42 |\n      43 | /** Scans the page in the default language, then in the test language `ar-XB`, then back. */\n        at scan (/home/user/System_infra/e2e/a11y/scan.ts:40:74)\n        at scanBoth (/home/user/System_infra/e2e/a11y/scan.ts:49:3)\n        at /home/user/System_infra/e2e/a11y/client.spec.ts:114:3\n\n    Error Context: .tmp/test-results/a11y-client-the-builder-s--7ca6d--editor-and-version-history-chromium/error-context.md\n\n  4 failed\n    [chromium] › e2e/a11y/client.spec.ts:49:1 › CRM dashboard, companies list and the deals board ──\n    [chromium] › e2e/a11y/client.spec.ts:66:1 › a record form in a drawer, and a record detail page \n    [chromium] › e2e/a11y/client.spec.ts:86:1 › billing and members ────────────────────────────────\n    [chromium] › e2e/a11y/client.spec.ts:106:1 › the builder's page editor, roles editor and version history \n  6 passed (45.3s)\n ELIFECYCLE  Command failed with exit code 1."
   },
   {
     "id": "test:pwa",
     "command": "pnpm test:pwa",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 20.3,
-    "tail": "[WebServer] apps/client/dist/sw.mjs  1.16 kB │ gzip: 0.64 kB\n[WebServer] \n[WebServer] ✓ built in 36ms\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app (production build) listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n\nRunning 7 tests using 1 worker\n\n  ✓  1 [chromium] › e2e/pwa/pwa.spec.ts:26:1 › the build names the builder chunk apart from the main chunk (6ms)\n  ✓  2 [chromium] › e2e/pwa/pwa.spec.ts:47:1 › the browser finds no reason why the app cannot be installed (627ms)\n  ✓  3 [chromium] › e2e/pwa/pwa.spec.ts:77:1 › after one online visit the shell and a block not yet opened load offline, /api is never cached (798ms)\n  ✓  4 [chromium] › e2e/pwa/pwa.spec.ts:140:1 › the start page comes from the network when there is one (365ms)\n  ✓  5 [chromium] › e2e/pwa/pwa.spec.ts:155:1 › the prompt appears when the server requires a newer build, and its button reloads (435ms)\n  ✓  6 [chromium] › e2e/pwa/pwa.spec.ts:187:1 › a chunk that cannot be loaded shows the prompt, and a block chunk its placeholder (1.9s)\n  ✓  7 [chromium] › e2e/pwa/pwa.spec.ts:227:1 › sales never loads the builder chunk; the admin does when opening Customize (5.2s)\n\n  7 passed (16.1s)"
+    "seconds": 20,
+    "tail": "[WebServer] apps/client/dist/sw.mjs  1.16 kB │ gzip: 0.64 kB\n[WebServer] \n[WebServer] ✓ built in 20ms\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app (production build) listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n\nRunning 7 tests using 1 worker\n\n  ✓  1 [chromium] › e2e/pwa/pwa.spec.ts:26:1 › the build names the builder chunk apart from the main chunk (4ms)\n  ✓  2 [chromium] › e2e/pwa/pwa.spec.ts:47:1 › the browser finds no reason why the app cannot be installed (786ms)\n  ✓  3 [chromium] › e2e/pwa/pwa.spec.ts:77:1 › after one online visit the shell and a block not yet opened load offline, /api is never cached (832ms)\n  ✓  4 [chromium] › e2e/pwa/pwa.spec.ts:140:1 › the start page comes from the network when there is one (500ms)\n  ✓  5 [chromium] › e2e/pwa/pwa.spec.ts:155:1 › the prompt appears when the server requires a newer build, and its button reloads (515ms)\n  ✓  6 [chromium] › e2e/pwa/pwa.spec.ts:187:1 › a chunk that cannot be loaded shows the prompt, and a block chunk its placeholder (2.0s)\n  ✓  7 [chromium] › e2e/pwa/pwa.spec.ts:227:1 › sales never loads the builder chunk; the admin does when opening Customize (5.1s)\n\n  7 passed (16.2s)"
   },
   {
     "id": "test:split",
     "command": "pnpm test:split",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 85.3,
-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  178 passed | 2 skipped (180)\n      Tests  3567 passed | 2 skipped (3569)\n   Start at  04:16:09\n   Duration  84.65s (tests 63%, import 32%, environment 4%, transform 1%)"
+    "seconds": 93.9,
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  196 passed | 4 skipped (200)\n      Tests  3892 passed | 4 skipped (3896)\n   Start at  08:30:41\n   Duration  93.44s (tests 66%, import 29%, environment 4%, transform 1%)"
   },
   {
     "id": "check:selftest",
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 6.7,
+    "seconds": 5.5,
     "tail": "selftest: runbook/no-pooler fails as expected\nselftest: env-example/missing-var fails as expected\nselftest: feature-keys/admin-procedure fails as expected\nselftest: feature-keys/block-unknown-feature fails as expected\nselftest: feature-keys/block-without-feature fails as expected\nselftest: feature-keys/procedure-without-feature fails as expected\nselftest: feature-keys/unknown-feature fails as expected\nselftest: contract/admin-missing-procedure fails as expected\nselftest: contract/input-became-required fails as expected\nselftest: contract/input-type-changed fails as expected\nselftest: contract/missing-nested-output-field fails as expected\nselftest: contract/missing-output-field fails as expected\nselftest: contract/missing-procedure fails as expected\nselftest: contract/narrowed-enum fails as expected\nselftest: contract/new-required-input fails as expected\nselftest: contract/new-required-input-without-old-input fails as expected\nselftest: contract/output-type-changed fails as expected\nselftest: contract/removed-required-input fails as expected\nselftest: pending/listed fails as expected\nselftest ok: 72 fixtures of 20 checks"
   },
   {
@@ -52,72 +52,72 @@
     "command": "pnpm rehearse:restore",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 7.8,
-    "tail": "seed: template crm version 1\nseed: staff owner@staff.test (owner) with its test authenticator\nseed: staff support@staff.test (support) with its test authenticator\nseed: acme ready (50 records made)\nseed: globex ready (50 records made)\nseed: acme branding set\nseed: gallery ready (30 items made)\nrehearse:restore ok   database seeded (41 tables)\nrehearse:restore ok   dump written (.tmp/rehearse-restore/backup.dump)\nrehearse:restore ok   dump restored (erp_rehearsal_copy)\nrehearse:restore ok   row counts of every table equal (41 tables, 545 rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:restore ok   tenants found (acme and globex)\nrehearse:restore ok   export has a manifest of acme (19 entries)\nrehearse:restore ok   manifest matches the live counts (13 tables)\nrehearse:restore ok   each file of the archive has the rows of the manifest\nrehearse:restore ok   acme deleted\nrehearse:restore ok   no row of acme is left\nrehearse:restore ok   globex is unchanged\nrehearse:restore done"
+    "seconds": 7.1,
+    "tail": "seed: staff owner@staff.test (owner) with its test authenticator\nseed: staff support@staff.test (support) with its test authenticator\nseed: acme ready (50 records made)\nseed: globex ready (50 records made)\nseed: acme branding set\nseed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom and records.search\nseed: gallery ready (30 items made)\nrehearse:restore ok   database seeded (42 tables)\nrehearse:restore ok   dump written (.tmp/rehearse-restore/backup.dump)\nrehearse:restore ok   dump restored (erp_rehearsal_copy)\nrehearse:restore ok   row counts of every table equal (42 tables, 684 rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:restore ok   tenants found (acme and globex)\nrehearse:restore ok   export has a manifest of acme (20 entries)\nrehearse:restore ok   manifest matches the live counts (14 tables)\nrehearse:restore ok   each file of the archive has the rows of the manifest\nrehearse:restore ok   acme deleted\nrehearse:restore ok   no row of acme is left\nrehearse:restore ok   globex is unchanged\nrehearse:restore done"
   },
   {
     "id": "kpi:k1",
     "command": "pnpm kpi:k1",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 11.3,
-    "tail": "\n> erp@ kpi:k1 /home/user/System_infra\n> node tools/kpi/k1.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-fFvwM4/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-fFvwM4/report.json\nK1: 0 leaks (291 cases, 0 failed; tenant tables covered 8 of 8; tenant procedures covered 27 of 27)"
+    "seconds": 12.8,
+    "tail": "\n> erp@ kpi:k1 /home/user/System_infra\n> node tools/kpi/k1.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-VCxdWG/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-VCxdWG/report.json\nK1: 0 leaks (343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35)"
   },
   {
     "id": "kpi:k2",
     "command": "pnpm kpi:k2",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 5.7,
-    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts --reporter=json --outputFile=/tmp/kpi-suite-wkKrc8/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-wkKrc8/report.json\nK2: 100% (737 of 737 matrix cases pass, 0 fail)"
+    "seconds": 5.5,
+    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts --reporter=json --outputFile=/tmp/kpi-suite-BZdg2E/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-BZdg2E/report.json\nK2: 100% (737 of 737 matrix cases pass, 0 fail)"
   },
   {
     "id": "kpi:k3",
     "command": "pnpm kpi:k3",
     "result": "fail",
     "exitCode": 1,
-    "seconds": 20.5,
-    "tail": "\nmigrate: applied platform/0004_auth_tables.sql to erp_perf\nmigrate: applied platform/0005_billing.sql to erp_perf\nmigrate: applied platform/0006_staff_tables.sql to erp_perf\nmigrate: applied tenant/0005_config.sql to erp_perf\nmigrate: ok, 4 file(s) applied\nperf:seed: already done (2000000 records), nothing to do\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\n\n> erp@ db:online /home/user/System_infra\n> tsx packages/db/src/online.ts --target perf\n\nonline: ok on erp_perf, 0 step(s) run, 1 already done\nk3: refusing to record a reading: canceling statement due to statement timeout\nk3: `pnpm exec tsx tools/perf/k3-run.ts` failed (1); no reading recorded\n ELIFECYCLE  Command failed with exit code 1."
+    "seconds": 41.8,
+    "tail": "> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: applied platform/0007_custom_domains.sql to erp_perf\nmigrate: applied tenant/0006_search_index.sql to erp_perf\nmigrate: ok, 2 file(s) applied\nperf:seed: already done (2000000 records), nothing to do\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\n\n> erp@ db:online /home/user/System_infra\n> tsx packages/db/src/online.ts --target perf\n\nonline: running 0002_search_index\nonline: ok on erp_perf, 1 step(s) run, 1 already done\nk3: refusing to record a reading: canceling statement due to statement timeout\nk3: `pnpm exec tsx tools/perf/k3-run.ts` failed (1); no reading recorded\n ELIFECYCLE  Command failed with exit code 1."
   },
   {
     "id": "kpi:k4",
     "command": "pnpm kpi:k4",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 104.3,
-    "tail": "Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\u001b[39m\n\u001b[36mvite v8.4.1 \u001b[32mbuilding client environment for production...\u001b[36m\u001b[39m\n[warn] `inlineDynamicImports` option is deprecated, please use `codeSplitting: false` instead.\ntransforming...\n✓ 2 modules transformed.\nrendering chunks...\ncomputing gzip size...\n.tmp/rehearse/B/sw.mjs  1.16 kB │ gzip: 0.63 kB\n\n\u001b[32m✓ built in 22ms\u001b[39m\nrehearse: build 20261207T041844Z-a87c030 in /home/user/System_infra/.tmp/rehearse/B\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nclient API listening on 3411\nrehearse: switched to build B at 20.9 s (128 request(s) open on A)\nrehearse: API A stopped (exit 0) after 1493 ms\nrehearse: browser: record edited on the old session at 37.3 s\nrehearse: browser: deals board open on the old session at 38.3 s\nrehearse: totals: 5471 requests, 0 failed (60/s over 97 s; A 782, B 4689); old session worked\nK4_RESULT {\"failed\":0,\"total\":5471,\"oldSession\":true,\"rate\":60,\"seconds\":97,\"latencyMs\":{\"p50\":5240,\"p95\":6811,\"max\":7412},\"byBuild\":{\"A\":782,\"B\":4689},\"byOp\":{\"list\":{\"total\":1643,\"failed\":0},\"get\":{\"total\":1095,\"failed\":0},\"create\":{\"total\":549,\"failed\":0},\"me\":{\"total\":546,\"failed\":0},\"update\":{\"total\":1092,\"failed\":0},\"config\":{\"total\":546,\"failed\":0}},\"beforeSwitch\":638,\"openOnAAtSwitch\":128,\"drainMs\":1493,\"migrationMs\":525,\"builds\":{\"A\":\"20261207T041826Z-a87c030\",\"B\":\"20261207T041844Z-a87c030\"},\"scripts\":{\"A\":\"/assets/index-CKhrWFgd.js\",\"B\":\"/assets/index-CSniMJ5K.js\"},\"old\":{\"edited\":true,\"board\":true,\"sameDocument\":true,\"errors\":[],\"script\":\"/assets/index-CKhrWFgd.js\",\"refreshPrompt\":0},\"failures\":[]}\nK4: 0 failed of 5471 requests (60/s over 97 s; A 782, B 4689; latency p50 5240 ms, p95 6811 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1493 ms; target met"
+    "seconds": 91.9,
+    "tail": "- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\u001b[39m\n\u001b[36mvite v8.4.1 \u001b[32mbuilding client environment for production...\u001b[36m\u001b[39m\n[warn] `inlineDynamicImports` option is deprecated, please use `codeSplitting: false` instead.\ntransforming...\n✓ 2 modules transformed.\nrendering chunks...\ncomputing gzip size...\n.tmp/rehearse/B/sw.mjs  1.16 kB │ gzip: 0.64 kB\n\n\u001b[32m✓ built in 28ms\u001b[39m\nrehearse: build 20261207T083345Z-52d1d98 in /home/user/System_infra/.tmp/rehearse/B\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nclient API listening on 3411\nrehearse: switched to build B at 19.8 s (128 request(s) open on A)\nrehearse: API A stopped (exit 0) after 1346 ms\nrehearse: browser: record edited on the old session at 34.1 s\nrehearse: browser: deals board open on the old session at 35.0 s\nrehearse: totals: 5109 requests, 0 failed (60/s over 85 s; A 798, B 4311); old session worked\nK4_RESULT {\"failed\":0,\"total\":5109,\"oldSession\":true,\"rate\":60,\"seconds\":85,\"latencyMs\":{\"p50\":1828,\"p95\":3299,\"max\":3654},\"byBuild\":{\"A\":798,\"B\":4311},\"byOp\":{\"list\":{\"total\":1533,\"failed\":0},\"get\":{\"total\":1023,\"failed\":0},\"create\":{\"total\":513,\"failed\":0},\"me\":{\"total\":510,\"failed\":0},\"update\":{\"total\":1020,\"failed\":0},\"config\":{\"total\":510,\"failed\":0}},\"beforeSwitch\":624,\"openOnAAtSwitch\":128,\"drainMs\":1346,\"migrationMs\":431,\"builds\":{\"A\":\"20261207T083328Z-52d1d98\",\"B\":\"20261207T083345Z-52d1d98\"},\"scripts\":{\"A\":\"/assets/index-B5aXlF8d.js\",\"B\":\"/assets/index-Bphs2EnA.js\"},\"old\":{\"edited\":true,\"board\":true,\"sameDocument\":true,\"errors\":[],\"script\":\"/assets/index-B5aXlF8d.js\",\"refreshPrompt\":0},\"failures\":[]}\nK4: 0 failed of 5109 requests (60/s over 85 s; A 798, B 4311; latency p50 1828 ms, p95 3299 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1346 ms; target met"
   },
   {
     "id": "kpi:k5",
     "command": "pnpm kpi:k5",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 15.8,
-    "tail": "[WebServer] stripe-mock: customer.subscription.created evt_mockcd967b5183fcd4dc2c -> 200\n[WebServer] stripe-mock: invoice.paid evt_mock425dbbfb16f1795fc3 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mock5490c6bbffa96fd8ea -> 200\nK5_RESULT {\"signupMs\":2991,\"provisionMs\":664}\n  ✓  1 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.2s)\n  ✓  2 [chromium] › e2e/signup.spec.ts:87:1 › a failed payment returns to the signup with a message (1.3s)\n  ✓  3 [chromium] › e2e/signup.spec.ts:102:1 › a subdomain that is already taken is refused (832ms)\n  ✓  4 [chromium] › e2e/signup.spec.ts:110:1 › the signup pages do not exist on a workspace address (482ms)\n\n  4 passed (11.4s)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\nK5: signup 2.99 s end to end, provisioning 0.66 s (mock payment, e2e/signup.spec.ts); target met"
+    "seconds": 15.6,
+    "tail": "[WebServer] stripe-mock: customer.subscription.created evt_mocka8d487f84f38526ec9 -> 200\n[WebServer] stripe-mock: invoice.paid evt_mock991272440e1702814a -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mock936bb874823d31c020 -> 200\nK5_RESULT {\"signupMs\":3416,\"provisionMs\":717}\n  ✓  1 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.6s)\n  ✓  2 [chromium] › e2e/signup.spec.ts:87:1 › a failed payment returns to the signup with a message (1.3s)\n  ✓  3 [chromium] › e2e/signup.spec.ts:102:1 › a subdomain that is already taken is refused (736ms)\n  ✓  4 [chromium] › e2e/signup.spec.ts:110:1 › the signup pages do not exist on a workspace address (406ms)\n\n  4 passed (11.5s)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\nK5: signup 3.42 s end to end, provisioning 0.72 s (mock payment, e2e/signup.spec.ts); target met"
   },
   {
     "id": "kpi:k6",
     "command": "pnpm kpi:k6",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 32.4,
-    "tail": "       0.36 kB  assets/hooks-Bt4gCBJA.js\n       0.24 kB  assets/query-iLWOLFtH.js\nLazy chunks (not in the shell), gzip: 217.98 kB in 12 files\n     121.75 kB  assets/Component-COQem-Y3.js\n      29.91 kB  assets/QueryBuilder-3oemZ6os.js\n      23.25 kB  assets/builder-CrhliQWt.js\n      15.93 kB  assets/Component-DtdFiwvI.js\n      11.26 kB  assets/react-redux-DHVSP8c2.js\n       9.94 kB  assets/Component-CvMigxXU.js\n       1.92 kB  assets/Component-C_nPykpf.js\n       1.11 kB  assets/Component-CdCP4bCW.js\n       0.93 kB  assets/Component-CUN7vvY7.js\n       0.92 kB  assets/Component-DwcsQa_5.js\n       0.77 kB  assets/Component-D8mSXXuO.js\n       0.31 kB  assets/Component-D1BKaW2O.js\n\u001b[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\u001b[39m\n[warn] `inlineDynamicImports` option is deprecated, please use `codeSplitting: false` instead.\nK6: navigation p95 77.7 ms (visited 26.8 ms over 60, hovered 77.7 ms over 20, 7 pages); shell 259.49 kB gzip (production build); target met"
+    "seconds": 33.3,
+    "tail": "       0.79 kB  assets/Component-Cb9lku2Y.js\n       0.47 kB  assets/loaded-PDPQMHYR-PnEgh4oT.js\n       0.45 kB  assets/chunk-KE7W4DVI-lBvJl1_c.js\n       0.43 kB  assets/chunk-LSWL2VF2-DCsBozgu.js\n       0.43 kB  assets/loaded-GLSVWQPW-n1X6TH-i.js\n       0.42 kB  assets/loaded-Y7QGLXJS-qyUoIYSK.js\n       0.34 kB  assets/chunk-GINYEIHX-CeWn9XAq.js\n       0.33 kB  assets/Component-Dxuye4az.js\n       0.19 kB  assets/chunk-H635BA2V-nc1Goiuh.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n\u001b[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\u001b[39m\n\u001b[33m[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\u001b[39m\n[warn] `inlineDynamicImports` option is deprecated, please use `codeSplitting: false` instead.\nK6: navigation p95 68.2 ms (visited 32 ms over 60, hovered 68.2 ms over 20, 7 pages); shell 265.98 kB gzip (production build); target met"
   },
   {
     "id": "kpi:k7",
     "command": "pnpm kpi:k7",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 1.7,
-    "tail": "\n> erp@ kpi:k7 /home/user/System_infra\n> node tools/kpi/k7.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/config/test/contract/fixtures.test.ts --reporter=json --outputFile=/tmp/kpi-suite-hUBsHl/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-hUBsHl/report.json\nK7: 100% (13 of 13 fixture cases open, 0 fail)"
+    "seconds": 1.6,
+    "tail": "\n> erp@ kpi:k7 /home/user/System_infra\n> node tools/kpi/k7.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/config/test/contract/fixtures.test.ts --reporter=json --outputFile=/tmp/kpi-suite-PLse4y/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-PLse4y/report.json\nK7: 100% (13 of 13 fixture cases open, 0 fail)"
   },
   {
     "id": "kpi:k1:selftest",
     "command": "pnpm kpi:k1:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 42.4,
-    "tail": "k1-selftest: no fault: 291 cases, 0 failed -> green\nk1-selftest: policy: 291 cases, 168 failed -> red\n    cross-cutting: a relation field holding B's record id resolves no label\n    cross-cutting: a filter expression naming B's field id is refused\n    cross-cutting: B's file id through /api/files/:id on A's host is not found\n    cross-cutting: A's draft and preview asked for with B's ids give nothing of B\n    platform function billing_set_past_due: argument 1 is B's memberRowId in place of A's tenantId\nk1-selftest: membership: 291 cases, 6 failed -> red\n    tenant procedure billing.status: a user signed in on B's host who is no member of B\n    tenant procedure config.resolved: a user signed in on B's host who is no member of B\n    tenant procedure me.get: a user signed in on B's host who is no member of B\n    tenant procedure records.labels: a user signed in on B's host who is no member of B\n    tenant procedure records.remove: a user signed in on B's host who is no member of B\nk1-selftest: handoff: 291 cases, 6 failed -> red\n    cross-cutting: A's hand-off token on B's host is refused, sets no cookie and is spent\n    cross-cutting: the cookie of a member of both tenants, from A, is refused on B\n    cross-cutting: a relation field holding B's record id resolves no label\n    cross-cutting: a filter expression naming B's field id is refused\n    cross-cutting: B's file id through /api/files/:id on A's host is not found\nk1-selftest ok: green without a fault, red for each of the three"
+    "seconds": 53.9,
+    "tail": "k1-selftest: no fault: 343 cases, 0 failed -> green\nk1-selftest: policy: 343 cases, 213 failed -> red\n    cross-cutting: a relation field holding B's record id resolves no label\n    cross-cutting: a filter expression naming B's field id is refused\n    cross-cutting: B's file id through /api/files/:id on A's host is not found\n    cross-cutting: A's draft and preview asked for with B's ids give nothing of B\n    platform function billing_set_past_due: argument 1 is B's memberRowId in place of A's tenantId\nk1-selftest: membership: 343 cases, 8 failed -> red\n    tenant procedure ai.ask: a user signed in on B's host who is no member of B\n    tenant procedure billing.status: a user signed in on B's host who is no member of B\n    tenant procedure config.resolved: a user signed in on B's host who is no member of B\n    tenant procedure me.get: a user signed in on B's host who is no member of B\n    tenant procedure records.labels: a user signed in on B's host who is no member of B\nk1-selftest: handoff: 343 cases, 6 failed -> red\n    cross-cutting: A's hand-off token on B's host is refused, sets no cookie and is spent\n    cross-cutting: the cookie of a member of both tenants, from A, is refused on B\n    cross-cutting: a relation field holding B's record id resolves no label\n    cross-cutting: a filter expression naming B's field id is refused\n    cross-cutting: B's file id through /api/files/:id on A's host is not found\nk1-selftest ok: green without a fault, red for each of the three"
   },
   {
     "id": "pending:none",
@@ -173,5 +173,233 @@
       "STRIPE_SECRET_KEY"
     ],
     "tail": "skipped: STRIPE_SECRET_KEY not set"
+  },
+  {
+    "id": "S093:test-packages/builder/test/puck",
+    "command": "pnpm test packages/builder/test/puck",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 5.8,
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/builder/test/puck\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  4 passed (4)\n      Tests  134 passed (134)\n   Start at  08:36:44\n   Duration  5.34s (tests 60%, import 23%, environment 10%, transform 8%)"
+  },
+  {
+    "id": "S093:test:e2e-e2e/extras/puck.spec.ts",
+    "command": "pnpm test:e2e e2e/extras/puck.spec.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 20,
+    "tail": "[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] admin API listening on 3101\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] client API listening on 3100\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] admin app listening on 3001\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n\nRunning 2 tests using 1 worker\n\n  ✓  1 [chromium] › e2e/extras/puck.spec.ts:43:1 › drag a text block above the first block of the dashboard, publish: sales sees the new order (9.1s)\n  ✓  2 [chromium] › e2e/extras/puck.spec.ts:160:1 › a tenant without the feature sees no visual mode and downloads no Puck chunk (1.4s)\n\n  2 passed (16.0s)"
+  },
+  {
+    "id": "S093:check",
+    "command": "pnpm check",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 73.2,
+    "tail": "selftest: env-example/missing-var fails as expected\nselftest: feature-keys/admin-procedure fails as expected\nselftest: feature-keys/block-unknown-feature fails as expected\nselftest: feature-keys/block-without-feature fails as expected\nselftest: feature-keys/procedure-without-feature fails as expected\nselftest: feature-keys/unknown-feature fails as expected\nselftest: contract/admin-missing-procedure fails as expected\nselftest: contract/input-became-required fails as expected\nselftest: contract/input-type-changed fails as expected\nselftest: contract/missing-nested-output-field fails as expected\nselftest: contract/missing-output-field fails as expected\nselftest: contract/missing-procedure fails as expected\nselftest: contract/narrowed-enum fails as expected\nselftest: contract/new-required-input fails as expected\nselftest: contract/new-required-input-without-old-input fails as expected\nselftest: contract/output-type-changed fails as expected\nselftest: contract/removed-required-input fails as expected\nselftest: pending/listed fails as expected\nselftest ok: 72 fixtures of 20 checks\ncheck ok: layout, pins, licences, imports, db-access, auth-imports, migrations, markers, no-eval, logical-css, literal-text, no-crm-code, claude-md, ci-workflow, deploy-config, runbook, env-example, feature-keys, contract, pending, selftest"
+  },
+  {
+    "id": "S094:test-packages/server-admin/test/audit-usage",
+    "command": "pnpm test packages/server-admin/test/audit-usage",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 2.8,
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server-admin/test/audit-usage\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  10 passed (10)\n   Start at  08:38:23\n   Duration  2.25s (import 45%, tests 42%, transform 13%)"
+  },
+  {
+    "id": "S094:test:e2e-e2e/extras/admin-audit-usage.spec.ts",
+    "command": "pnpm test:e2e e2e/extras/admin-audit-usage.spec.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 10.7,
+    "tail": "[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] admin API listening on 3101\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] client API listening on 3100\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] admin app listening on 3001\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app listening on 3000\n\nRunning 2 tests using 1 worker\n\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n  ✓  1 [chromium] › e2e/extras/admin-audit-usage.spec.ts:40:1 › the audit tab lists the tenant audit log and opens the detail of an entry (1.4s)\n  ✓  2 [chromium] › e2e/extras/admin-audit-usage.spec.ts:64:1 › the usage tab shows the API calls, seats and records per day (975ms)\n\n  2 passed (6.9s)"
+  },
+  {
+    "id": "S094:check",
+    "command": "pnpm check",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 70.1,
+    "tail": "selftest: env-example/missing-var fails as expected\nselftest: feature-keys/admin-procedure fails as expected\nselftest: feature-keys/block-unknown-feature fails as expected\nselftest: feature-keys/block-without-feature fails as expected\nselftest: feature-keys/procedure-without-feature fails as expected\nselftest: feature-keys/unknown-feature fails as expected\nselftest: contract/admin-missing-procedure fails as expected\nselftest: contract/input-became-required fails as expected\nselftest: contract/input-type-changed fails as expected\nselftest: contract/missing-nested-output-field fails as expected\nselftest: contract/missing-output-field fails as expected\nselftest: contract/missing-procedure fails as expected\nselftest: contract/narrowed-enum fails as expected\nselftest: contract/new-required-input fails as expected\nselftest: contract/new-required-input-without-old-input fails as expected\nselftest: contract/output-type-changed fails as expected\nselftest: contract/removed-required-input fails as expected\nselftest: pending/listed fails as expected\nselftest ok: 72 fixtures of 20 checks\ncheck ok: layout, pins, licences, imports, db-access, auth-imports, migrations, markers, no-eval, logical-css, literal-text, no-crm-code, claude-md, ci-workflow, deploy-config, runbook, env-example, feature-keys, contract, pending, selftest"
+  },
+  {
+    "id": "S095:test-packages/server/test/csv",
+    "command": "pnpm test packages/server/test/csv",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 5.2,
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/csv\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  18 passed (18)\n   Start at  08:39:47\n   Duration  4.68s (tests 78%, import 17%, transform 4%)"
+  },
+  {
+    "id": "S095:test:e2e-e2e/extras/csv.spec.ts",
+    "command": "pnpm test:e2e e2e/extras/csv.spec.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 16,
+    "tail": "[WebServer] admin API listening on 3101\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] client API listening on 3100\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] admin app listening on 3001\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n\nRunning 3 tests using 1 worker\n\n  ✓  1 [chromium] › e2e/extras/csv.spec.ts:65:1 › export gives the file of the user own permissions and neutralises a formula (3.6s)\n  ✓  2 [chromium] › e2e/extras/csv.spec.ts:107:1 › import checks the file first and writes only after the confirmation (1.8s)\n  ✓  3 [chromium] › e2e/extras/csv.spec.ts:155:1 › a workspace without the feature has no CSV entries and the API says not found (1.4s)\n\n  3 passed (12.2s)"
+  },
+  {
+    "id": "S095:check",
+    "command": "pnpm check",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 68.3,
+    "tail": "selftest: env-example/missing-var fails as expected\nselftest: feature-keys/admin-procedure fails as expected\nselftest: feature-keys/block-unknown-feature fails as expected\nselftest: feature-keys/block-without-feature fails as expected\nselftest: feature-keys/procedure-without-feature fails as expected\nselftest: feature-keys/unknown-feature fails as expected\nselftest: contract/admin-missing-procedure fails as expected\nselftest: contract/input-became-required fails as expected\nselftest: contract/input-type-changed fails as expected\nselftest: contract/missing-nested-output-field fails as expected\nselftest: contract/missing-output-field fails as expected\nselftest: contract/missing-procedure fails as expected\nselftest: contract/narrowed-enum fails as expected\nselftest: contract/new-required-input fails as expected\nselftest: contract/new-required-input-without-old-input fails as expected\nselftest: contract/output-type-changed fails as expected\nselftest: contract/removed-required-input fails as expected\nselftest: pending/listed fails as expected\nselftest ok: 72 fixtures of 20 checks\ncheck ok: layout, pins, licences, imports, db-access, auth-imports, migrations, markers, no-eval, logical-css, literal-text, no-crm-code, claude-md, ci-workflow, deploy-config, runbook, env-example, feature-keys, contract, pending, selftest"
+  },
+  {
+    "id": "S096:test-packages/server/test/ai",
+    "command": "pnpm test packages/server/test/ai",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 6.7,
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/ai\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  2 passed (2)\n      Tests  21 passed (21)\n   Start at  08:41:16\n   Duration  6.12s (tests 79%, import 17%, transform 3%)"
+  },
+  {
+    "id": "S096:test-packages/blocks/test/chat",
+    "command": "pnpm test packages/blocks/test/chat",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 2.7,
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/chat\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  1 passed (1)\n      Tests  10 passed (10)\n   Start at  08:41:23\n   Duration  2.21s (tests 79%, environment 9%, import 8%, transform 4%)"
+  },
+  {
+    "id": "S096:check",
+    "command": "pnpm check",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 69.6,
+    "tail": "selftest: env-example/missing-var fails as expected\nselftest: feature-keys/admin-procedure fails as expected\nselftest: feature-keys/block-unknown-feature fails as expected\nselftest: feature-keys/block-without-feature fails as expected\nselftest: feature-keys/procedure-without-feature fails as expected\nselftest: feature-keys/unknown-feature fails as expected\nselftest: contract/admin-missing-procedure fails as expected\nselftest: contract/input-became-required fails as expected\nselftest: contract/input-type-changed fails as expected\nselftest: contract/missing-nested-output-field fails as expected\nselftest: contract/missing-output-field fails as expected\nselftest: contract/missing-procedure fails as expected\nselftest: contract/narrowed-enum fails as expected\nselftest: contract/new-required-input fails as expected\nselftest: contract/new-required-input-without-old-input fails as expected\nselftest: contract/output-type-changed fails as expected\nselftest: contract/removed-required-input fails as expected\nselftest: pending/listed fails as expected\nselftest ok: 72 fixtures of 20 checks\ncheck ok: layout, pins, licences, imports, db-access, auth-imports, migrations, markers, no-eval, logical-css, literal-text, no-crm-code, claude-md, ci-workflow, deploy-config, runbook, env-example, feature-keys, contract, pending, selftest"
+  },
+  {
+    "id": "S096:test:live-ai",
+    "command": "pnpm test:live ai",
+    "result": "skipped",
+    "exitCode": null,
+    "seconds": 0,
+    "needs": [
+      "ANTHROPIC_API_KEY",
+      "AI_MODEL"
+    ],
+    "tail": "skipped: ANTHROPIC_API_KEY, AI_MODEL not set"
+  },
+  {
+    "id": "S097:test-packages/server/test/domains",
+    "command": "pnpm test packages/server/test/domains",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 4.9,
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/domains\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  2 passed (2)\n      Tests  38 passed (38)\n   Start at  08:42:35\n   Duration  4.38s (tests 75%, import 19%, transform 5%)"
+  },
+  {
+    "id": "S097:kpi:k1",
+    "command": "pnpm kpi:k1",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 12.2,
+    "tail": "\n> erp@ kpi:k1 /home/user/System_infra\n> node tools/kpi/k1.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-REcptK/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-REcptK/report.json\nK1: 0 leaks (343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35)"
+  },
+  {
+    "id": "S097:tools/kpi/validate.mjs---pass-K1",
+    "command": "node tools/kpi/validate.mjs --pass K1",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 0,
+    "tail": "validate: autobuild/kpi.json ok"
+  },
+  {
+    "id": "S097:test:contract-packages/db/test/contract/client-role.test.ts",
+    "command": "pnpm test:contract packages/db/test/contract/client-role.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 1.4,
+    "tail": "\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/db/test/contract/client-role.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  1 passed (1)\n      Tests  22 passed (22)\n   Start at  08:42:53\n   Duration  818ms (tests 78%, import 14%, transform 6%, worker 2%)"
+  },
+  {
+    "id": "S097:check",
+    "command": "pnpm check",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 73.8,
+    "tail": "selftest: env-example/missing-var fails as expected\nselftest: feature-keys/admin-procedure fails as expected\nselftest: feature-keys/block-unknown-feature fails as expected\nselftest: feature-keys/block-without-feature fails as expected\nselftest: feature-keys/procedure-without-feature fails as expected\nselftest: feature-keys/unknown-feature fails as expected\nselftest: contract/admin-missing-procedure fails as expected\nselftest: contract/input-became-required fails as expected\nselftest: contract/input-type-changed fails as expected\nselftest: contract/missing-nested-output-field fails as expected\nselftest: contract/missing-output-field fails as expected\nselftest: contract/missing-procedure fails as expected\nselftest: contract/narrowed-enum fails as expected\nselftest: contract/new-required-input fails as expected\nselftest: contract/new-required-input-without-old-input fails as expected\nselftest: contract/output-type-changed fails as expected\nselftest: contract/removed-required-input fails as expected\nselftest: pending/listed fails as expected\nselftest ok: 72 fixtures of 20 checks\ncheck ok: layout, pins, licences, imports, db-access, auth-imports, migrations, markers, no-eval, logical-css, literal-text, no-crm-code, claude-md, ci-workflow, deploy-config, runbook, env-example, feature-keys, contract, pending, selftest"
+  },
+  {
+    "id": "S098:test-packages/blocks/test/print",
+    "command": "pnpm test packages/blocks/test/print",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 1,
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/print\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  08:44:08\n   Duration  505ms (environment 51%, import 24%, transform 20%, tests 5%, worker 1%)"
+  },
+  {
+    "id": "S098:test:e2e-e2e/extras/pdf.spec.ts",
+    "command": "pnpm test:e2e e2e/extras/pdf.spec.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 17.3,
+    "tail": "[WebServer] admin API listening on 3101\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] client API listening on 3100\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] admin app listening on 3001\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n\nRunning 3 tests using 1 worker\n\n  ✓  1 [chromium] › e2e/extras/pdf.spec.ts:48:1 › the company page gives a PDF with the name and the field labels (3.2s)\n  ✓  2 [chromium] › e2e/extras/pdf.spec.ts:61:1 › a viewer may download it too, from what the viewer sees (1.8s)\n  ✓  3 [chromium] › e2e/extras/pdf.spec.ts:69:1 › a workspace without the feature has no PDF button (1.5s)\n\n  3 passed (13.2s)"
+  },
+  {
+    "id": "S098:check",
+    "command": "pnpm check",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 71.2,
+    "tail": "selftest: env-example/missing-var fails as expected\nselftest: feature-keys/admin-procedure fails as expected\nselftest: feature-keys/block-unknown-feature fails as expected\nselftest: feature-keys/block-without-feature fails as expected\nselftest: feature-keys/procedure-without-feature fails as expected\nselftest: feature-keys/unknown-feature fails as expected\nselftest: contract/admin-missing-procedure fails as expected\nselftest: contract/input-became-required fails as expected\nselftest: contract/input-type-changed fails as expected\nselftest: contract/missing-nested-output-field fails as expected\nselftest: contract/missing-output-field fails as expected\nselftest: contract/missing-procedure fails as expected\nselftest: contract/narrowed-enum fails as expected\nselftest: contract/new-required-input fails as expected\nselftest: contract/new-required-input-without-old-input fails as expected\nselftest: contract/output-type-changed fails as expected\nselftest: contract/removed-required-input fails as expected\nselftest: pending/listed fails as expected\nselftest ok: 72 fixtures of 20 checks\ncheck ok: layout, pins, licences, imports, db-access, auth-imports, migrations, markers, no-eval, logical-css, literal-text, no-crm-code, claude-md, ci-workflow, deploy-config, runbook, env-example, feature-keys, contract, pending, selftest"
+  },
+  {
+    "id": "S099:test-packages/server/test/search",
+    "command": "pnpm test packages/server/test/search",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 5.8,
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/search\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  12 passed (12)\n   Start at  08:45:37\n   Duration  5.28s (tests 77%, import 19%, transform 5%)"
+  },
+  {
+    "id": "S099:kpi:k1",
+    "command": "pnpm kpi:k1",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 13.2,
+    "tail": "\n> erp@ kpi:k1 /home/user/System_infra\n> node tools/kpi/k1.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-FWF4lq/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-FWF4lq/report.json\nK1: 0 leaks (343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35)"
+  },
+  {
+    "id": "S099:tools/kpi/validate.mjs---pass-K1",
+    "command": "node tools/kpi/validate.mjs --pass K1",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 0,
+    "tail": "validate: autobuild/kpi.json ok"
+  },
+  {
+    "id": "S099:kpi:k2",
+    "command": "pnpm kpi:k2",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 6.1,
+    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts --reporter=json --outputFile=/tmp/kpi-suite-5kXVnu/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-5kXVnu/report.json\nK2: 100% (737 of 737 matrix cases pass, 0 fail)"
+  },
+  {
+    "id": "S099:tools/kpi/validate.mjs---pass-K2",
+    "command": "node tools/kpi/validate.mjs --pass K2",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 0,
+    "tail": "validate: autobuild/kpi.json ok"
+  },
+  {
+    "id": "S099:test:contract-packages/db/test/contract/rls-catalog.test.ts-packages/db/test/contract/client-role.test.ts-packages/db/test/contract/sql-isolation.test.ts",
+    "command": "pnpm test:contract packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 2.6,
+    "tail": "\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  3 passed (3)\n      Tests  28 passed (28)\n   Start at  08:46:02\n   Duration  1.97s (tests 91%, import 6%, transform 2%, worker 1%)"
+  },
+  {
+    "id": "S099:check",
+    "command": "pnpm check",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 75.5,
+    "tail": "selftest: env-example/missing-var fails as expected\nselftest: feature-keys/admin-procedure fails as expected\nselftest: feature-keys/block-unknown-feature fails as expected\nselftest: feature-keys/block-without-feature fails as expected\nselftest: feature-keys/procedure-without-feature fails as expected\nselftest: feature-keys/unknown-feature fails as expected\nselftest: contract/admin-missing-procedure fails as expected\nselftest: contract/input-became-required fails as expected\nselftest: contract/input-type-changed fails as expected\nselftest: contract/missing-nested-output-field fails as expected\nselftest: contract/missing-output-field fails as expected\nselftest: contract/missing-procedure fails as expected\nselftest: contract/narrowed-enum fails as expected\nselftest: contract/new-required-input fails as expected\nselftest: contract/new-required-input-without-old-input fails as expected\nselftest: contract/output-type-changed fails as expected\nselftest: contract/removed-required-input fails as expected\nselftest: pending/listed fails as expected\nselftest ok: 72 fixtures of 20 checks\ncheck ok: layout, pins, licences, imports, db-access, auth-imports, migrations, markers, no-eval, logical-css, literal-text, no-crm-code, claude-md, ci-workflow, deploy-config, runbook, env-example, feature-keys, contract, pending, selftest"
   }
 ]
