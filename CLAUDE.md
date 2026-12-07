@@ -1,6 +1,6 @@
 # Project rules
 
-Short rules for every builder. The spec is docs/SPEC.md; the design is docs/ARCHITECTURE.md.
+Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it wins over every other document); open owner questions are docs/OPEN_QUESTIONS.md. The MVP spec is docs/SPEC.md; the built design is docs/ARCHITECTURE.md; what comes next is docs/plan/ROADMAP.md. Map of all documents: docs/README.md.
 
 ## Commands
 
@@ -31,7 +31,8 @@ Short rules for every builder. The spec is docs/SPEC.md; the design is docs/ARCH
 - Keep staff-only code in the four staff packages only: blocks-staff, api-contract-admin, server-admin and apps/admin.
 - No CRM-specific code outside `templates/crm`.
 - Fix the code, never weaken a test or a check to get a pass.
-- Change a frozen contract test (`test/contract`, listed in `tools/contract-pending.json`) only with the owner's consent.
+- A change to tenant isolation, sign-in or permissions ships only after an independent Claude review that did not see the work (docs/REQUIREMENTS.md section 12).
+- A frozen contract test (`test/contract`) may change when the work needs it (the owner's standing consent, docs/DECISIONS.md); record the clause and the reason in docs/DECISIONS.md, and have it independently reviewed.
 
 ## Text and layout
 

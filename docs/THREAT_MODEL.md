@@ -83,9 +83,15 @@ control is missing or unproven.
 
 ## What is accepted
 
-- F-01 and F-02 need a change of the frozen contract (`client-role.allow.json`, tenancy.md §1);
-  the owner decides (`docs/HUMAN_TODO.md`, "S088"). Until then tenancy.md §1 names the residual
-  risk of the direct `auth` grants and its limits.
-- F-06 and F-13 are low and follow from the GET redemption that tenancy.md §6.3 fixes.
-- Out of scope here: penetration testing of a deployed system (an owner task), custom domains
-  (R61, not built), and the host's own protections (DDoS, TLS).
+- F-01 and F-02: the owner decided on 7 December 2026 to fix both before launch, changing the
+  frozen contract (`client-role.allow.json`, tenancy.md §1) (`docs/HUMAN_TODO.md` items 1.1 and
+  1.2). Until those fixes land, tenancy.md §1 names the residual risk of the direct `auth`
+  grants and its limits.
+- F-06 and F-13 are low and follow from the GET redemption that tenancy.md §6.3 fixes; the owner
+  accepted both as they are (`docs/DECISIONS.md`, `OWNER:` lines).
+- Custom domains (R61) are built (S097), but three safety rules of the design (a pending request
+  holds a name, an hourly check, deactivation after about 48 hours of failure) are not; they are
+  added before launch (`docs/HUMAN_TODO.md` item 1.10).
+- Out of scope here: penetration testing of a deployed system (the owner decided on 7 December
+  2026 that there is no paid penetration test; security review is done by independent Claude
+  reviews, `docs/REQUIREMENTS.md` section 12), and the host's own protections (DDoS, TLS).

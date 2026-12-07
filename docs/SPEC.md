@@ -1,6 +1,8 @@
 # Spec: ERP platform MVP
 
-Confirmed by the owner on 5 December 2026. This file is the complete input for an unattended autobuild run: the interview is finished and this is its confirmed recap. Nothing else in the repository needs to be read to plan or build. The two `ERP-*.md` files in the repository root are background for the owner; for the build, this file replaces them. Do not read them.
+Confirmed by the owner on 5 December 2026. This file is the complete input for an unattended autobuild run: the interview is finished and this is its confirmed recap. Nothing else in the repository needs to be read to plan or build. The two briefs then in the repository root were background for the owner; for the build, this file replaced them.
+
+> Note added 7 December 2026: this file is the input the MVP was built from and is kept as that record. What the finished product must do is `docs/REQUIREMENTS.md`; where this file is narrower or different (for example sign-in methods, free trials or the stages of non-payment), `docs/REQUIREMENTS.md` is the target and `docs/plan/ROADMAP.md` lists the work that closes the difference. Where the build departed from section 4 in detail (for example its own error reporter in place of the Sentry SDK), `docs/ARCHITECTURE.md` and `docs/plan/STACK.md` describe what was built.
 
 ## 1. What is being built
 
