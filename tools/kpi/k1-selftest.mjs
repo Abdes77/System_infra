@@ -1,0 +1,133 @@
+// pnpm kpi:k1:selftest: proves the isolation suite goes red on a leak. It runs the suite once
+// without a fault (it must be green) and once per planted leak (each must be red):
+//   policy      the policy of `tenant.records` dropped and its row security off, in a scratch copy
+//               of the test database (K1_SCRATCH_DATABASE), which is removed afterwards
+//   membership  the membership check skipped (module mock in packages/server/test/isolation/faults.ts)
+//   handoff     a hand-off redeemed on the wrong host (module mock in the same file)
+// Faults are planted only by this harness: it fails when a product file under apps/ or
+// packages/*/src names the variable that selects them.
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { psql } from '../db/lib.mjs';
+import { isolationRun, K1_MIN_CASES, K1_SUITE } from './k1.mjs';
+import { isMain, repoRoot } from './lib.mjs';
+import { runSuite } from './suite.mjs';
+
+export const FAULT_VARIABLE = 'K1_FAULT';
+export const SCRATCH_DATABASE = 'erp_k1_scratch';
+/** The tenant table whose policy the `policy` fault drops. */
+export const FAULT_TABLE = 'records';
+
+const SKIP = new Set(['node_modules', 'dist', '.turbo', 'coverage', '.vite', 'build']);
+const TEXT = /\.(c|m)?(j|t)sx?$|\.json$|\.sql$|\.html$|\.css$/;
+
+/** Product files that name the fault variable: under apps/ and every packages/<name>/src. */
+export function productSwitches(root = repoRoot) {
+  const hits = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, e.name);
+      if (e.isSymbolicLink() || SKIP.has(e.name)) continue;
+      if (e.isDirectory()) walk(full);
+      else if (TEXT.test(e.name) && readFileSync(full, 'utf8').includes(FAULT_VARIABLE)) {
+        hits.push(relative(root, full).split('\\').join('/'));
+      }
+    }
+  };
+  if (existsSync(join(root, 'apps'))) walk(join(root, 'apps'));
+  const packages = join(root, 'packages');
+  if (existsSync(packages)) {
+    for (const name of readdirSync(packages)) {
+      const src = join(packages, name, 'src');
+      if (existsSync(src) && statSync(src).isDirectory()) walk(src);
+    }
+  }
+  return hits.sort();
+}
+
+/** One run of the suite with the given environment: its summary and the titles that failed. */
+function runOnce(env) {
+  const { run, seen } = isolationRun(env);
+  const summary = runSuite([K1_SUITE], { minCases: K1_MIN_CASES, run });
+  const failedTitles = seen.cases.filter((c) => c.status === 'failed').map((c) => c.title);
+  const red = summary.failed > 0 || seen.failedFiles.length > 0;
+  return { ...summary, failedFiles: seen.failedFiles, failedTitles, red };
+}
+
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** Runs `fn` with a scratch copy of the test database whose fault table has no policy. */
+function withScratchCopy(fn) {
+  psql(`drop database if exists ${SCRATCH_DATABASE} with (force)`);
+  // The copy needs the test database without other connections: the run before has just ended.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      psql(`create database ${SCRATCH_DATABASE} template erp_test`);
+      break;
+    } catch (error) {
+      if (attempt >= 20) throw error;
+      sleep(500);
+    }
+  }
+  try {
+    psql(
+      `drop policy tenant_isolation on tenant.${FAULT_TABLE};
+       alter table tenant.${FAULT_TABLE} no force row level security;
+       alter table tenant.${FAULT_TABLE} disable row level security;`,
+      { db: SCRATCH_DATABASE },
+    );
+    return fn();
+  } finally {
+    psql(`drop database if exists ${SCRATCH_DATABASE} with (force)`);
+  }
+}
+
+export function selftest() {
+  const problems = [];
+  const switches = productSwitches();
+  for (const file of switches) problems.push(`${file} names ${FAULT_VARIABLE}`);
+
+  const results = [];
+  const green = runOnce({});
+  results.push(['no fault', green]);
+  if (green.red) problems.push('the suite is red without a fault');
+
+  const faults = [
+    [
+      'policy',
+      () =>
+        withScratchCopy(() =>
+          runOnce({ [FAULT_VARIABLE]: 'policy', K1_SCRATCH_DATABASE: SCRATCH_DATABASE }),
+        ),
+    ],
+    ['membership', () => runOnce({ [FAULT_VARIABLE]: 'membership' })],
+    ['handoff', () => runOnce({ [FAULT_VARIABLE]: 'handoff' })],
+  ];
+  for (const [name, plant] of faults) {
+    const result = plant();
+    results.push([name, result]);
+    if (!result.red) problems.push(`the suite stayed green with the fault "${name}"`);
+  }
+
+  for (const [name, r] of results) {
+    console.log(
+      `k1-selftest: ${name}: ${r.total} cases, ${r.failed} failed${r.failedFiles.length ? `, ${r.failedFiles.length} files failed to run` : ''} -> ${r.red ? 'red' : 'green'}`,
+    );
+    for (const title of r.failedTitles.slice(0, 5)) console.log(`    ${title}`);
+  }
+  return problems;
+}
+
+if (isMain(import.meta.url)) {
+  let problems;
+  try {
+    problems = selftest();
+  } catch (e) {
+    problems = [String(e?.message ?? e)];
+  }
+  if (problems.length > 0) {
+    console.error(`k1-selftest failed:\n${problems.map((p) => `  ${p}`).join('\n')}`);
+    process.exit(1);
+  }
+  console.log('k1-selftest ok: green without a fault, red for each of the three');
+}

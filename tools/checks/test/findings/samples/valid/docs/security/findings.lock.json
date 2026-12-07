@@ -1,0 +1,16 @@
+[
+  {
+    "id": "F-01",
+    "step": "S089",
+    "severity": "high",
+    "fix": "compare the session's tenant with the host's"
+  },
+  { "id": "F-02", "step": "S090", "severity": "medium", "fix": "shorten the token's life" },
+  {
+    "id": "F-03",
+    "step": "accepted",
+    "severity": "high",
+    "fix": "narrow functions for the sign-in tables"
+  },
+  { "id": "F-04", "step": "accepted", "severity": "low", "fix": "shorter messages" }
+]

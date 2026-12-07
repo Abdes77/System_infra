@@ -1,0 +1,86 @@
+// K1, the platform functions: every function of schema `platform_api` that `erp_client` may
+// execute (from the catalog), called as erp_client with ids of tenant B in place of A's, among
+// them B's member, invitation and subscription ids. The registry
+// (packages/server/test/isolation-inputs/platform-api.ts) gives each argument and the ids to swap;
+// a function without an entry fails. A swapped call answers nothing of B, or refuses, unless the
+// contract has the function trust that id (tenancy.md §3); nothing of B changes either way.
+import './faults.ts';
+import { withConn } from '@erp/db/testing';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { testApp } from '../../src/testing.ts';
+import type { PlatformArg } from '../isolation-inputs/types.ts';
+import { platformInputs } from './registry.ts';
+import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
+
+const catalog = (
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `select p.proname::text as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'platform_api'
+          and has_function_privilege('erp_client', p.oid, 'EXECUTE') order by 1`,
+    ),
+  )
+).map((r) => String(r.name));
+
+let w: World;
+let before: Record<string, string>;
+beforeAll(async () => {
+  w = await createWorld(testApp());
+  before = await fingerprint(w.b);
+}, 180_000);
+
+const encode = (arg: PlatformArg, value: unknown): unknown =>
+  arg.type === 'jsonb' && value !== null ? JSON.stringify(value) : value;
+
+/** The rows the call answers as erp_client, or the SQLSTATE it is refused with. */
+async function callAsClient(name: string, args: PlatformArg[], values: unknown[]) {
+  const params = args.map((a, i) => `$${i + 1}::${a.type}`).join(', ');
+  return withConn('client', 'platform', (c) =>
+    c
+      .query(
+        `select * from platform_api.${name}(${params})`,
+        values.map((v, i) => encode(args[i] as PlatformArg, v)),
+      )
+      .then(
+        (rows) => ({ rows, code: null as string | null }),
+        (e: { code?: string }) => ({ rows: [], code: String(e.code ?? e) }),
+      ),
+  );
+}
+
+describe('the platform functions, as erp_client', () => {
+  it('reads the functions from the catalog, and the registry names no other', () => {
+    expect(catalog.length).toBeGreaterThan(10);
+    expect(Object.keys(platformInputs).filter((n) => !catalog.includes(n))).toEqual([]);
+  });
+
+  for (const name of catalog) {
+    const entry = platformInputs[name];
+    if (!entry) {
+      it(`platform function ${name}: has an entry in packages/server/test/isolation-inputs/platform-api.ts`, () => {
+        expect.fail(`no isolation input for platform_api.${name}`);
+      });
+      continue;
+    }
+    entry.args.forEach((arg, index) => {
+      for (const kind of arg.swap ?? []) {
+        it(`platform function ${name}: argument ${index + 1} is B's ${kind} in place of A's ${arg.id}`, async () => {
+          if (!arg.id) throw new Error(`argument ${index + 1} of ${name} swaps but names no id`);
+          const swapped = w.b.ids[kind];
+          const ids = { ...w.a.ids, [arg.id]: swapped };
+          const values = entry.args.map((a, i) => (i === index ? a.value(ids) : a.value(w.a.ids)));
+          expect(JSON.stringify(values[index]), 'the argument carries the swapped id').toContain(
+            String(swapped),
+          );
+          const answer = await callAsClient(name, entry.args, values);
+          if (!entry.trusted?.includes(kind)) {
+            expect(leaksOf(answer.rows, w.b, [String(swapped)]), JSON.stringify(answer)).toEqual(
+              [],
+            );
+          }
+          expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+        });
+      }
+    });
+  }
+});

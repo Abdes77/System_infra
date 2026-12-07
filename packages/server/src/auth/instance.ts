@@ -92,6 +92,44 @@ async function tenantOfHost(host: string): Promise<string | null> {
   return (await resolveTenant(host))?.tenantId ?? null;
 }
 
+/** The route a signed-in user accepts an invitation through (allow-listed). */
+const ACCEPT_INVITATION_PATH = '/organization/accept-invitation';
+
+/** What the before hook reads of the library's endpoint context. */
+interface InvitationLookup {
+  body?: unknown;
+  context: {
+    adapter: {
+      findOne<T>(query: {
+        model: string;
+        where: { field: string; value: string }[];
+      }): Promise<T | null>;
+    };
+  };
+}
+
+/**
+ * An invitation is accepted on the host of the workspace it invites to. A session is bound to the
+ * tenant of its host (tenancy.md §6), so a session of another tenant's host (or of app.<domain>)
+ * must not change this workspace's members: refused before the library accepts anything.
+ */
+async function refuseForeignInvitation(ctx: HookContext & InvitationLookup): Promise<void> {
+  const host = hostOf(ctx);
+  if (host === null) return;
+  const invitationId = (ctx.body as { invitationId?: unknown } | undefined)?.invitationId;
+  if (typeof invitationId !== 'string' || !UUID.test(invitationId)) return;
+  const invitation = await ctx.context.adapter.findOne<{ organizationId: string }>({
+    model: 'invitation',
+    where: [{ field: 'id', value: invitationId }],
+  });
+  if (!invitation) return;
+  if (invitation.organizationId !== (await tenantOfHost(host))) {
+    throw new APIError('FORBIDDEN', {
+      message: 'an invitation is accepted on the host of its workspace',
+    });
+  }
+}
+
 function originOf(request: Request | undefined): string {
   if (request) return new URL(request.url).origin;
   return `${secureCookies() ? 'https' : 'http'}://app.${appDomain()}`;
@@ -189,9 +227,14 @@ function build(deps: AuthDeps) {
       },
     },
     hooks: {
-      // The Stripe webhook is answered here, before the plugin's handler: the signature is
-      // verified and the event applied once (../billing/webhook.ts).
+      // An invitation is accepted only on its workspace's host. The Stripe webhook is answered
+      // here, before the plugin's handler: the signature is verified and the event applied once
+      // (../billing/webhook.ts).
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === ACCEPT_INVITATION_PATH) {
+          await refuseForeignInvitation(ctx as unknown as HookContext & InvitationLookup);
+          return;
+        }
         if (ctx.path !== STRIPE_WEBHOOK_PATH) return;
         try {
           return ctx.json(await receiveWebhook(ctx.request, deps.billing));

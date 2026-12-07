@@ -1,0 +1,99 @@
+// The registries of the isolation suite (packages/server/test/isolation): what the generator
+// cannot derive from the contract and the catalog. One file per procedure group of the tenant
+// contract (`records.ts` for `records.*`, ...) exports `procedures`, and `platform-api.ts`
+// exports `functions`. The suite loads every file of this folder, so a later step adds a file
+// or an entry here without touching the suite; a procedure or function without an entry fails it.
+
+/** The ids of one tenant of the isolation world, as the suite seeded it. */
+export interface TenantIds {
+  tenantId: string;
+  /** `<subdomain>.<APP_DOMAIN>`. */
+  host: string;
+  subdomain: string;
+  /** The owner: holds every grant and every right on both record types. */
+  ownerId: string;
+  /** A member (user id) besides the owner. */
+  memberId: string;
+  /** A member (user id) a call may remove. */
+  spareId: string;
+  /** The `auth.member` row of `memberId`. */
+  memberRowId: string;
+  /** An open invitation of the tenant. */
+  invitationId: string;
+  /** An `auth.subscription` row of the tenant. */
+  subscriptionId: string;
+  /** A signup (`platform.signups`) of the owner, status `started`. */
+  signupId: string;
+  /** A record type with the same id in every tenant, as two tenants on one template have. */
+  sharedTypeId: string;
+  /** The text field of `sharedTypeId` that labels its records (same id in every tenant). */
+  nameFieldId: string;
+  /** A record type of this tenant alone. */
+  typeId: string;
+  /** A field of this tenant alone (on `typeId`). */
+  fieldId: string;
+  /** A page of this tenant alone. */
+  pageId: string;
+  /** A role of this tenant alone. */
+  roleId: string;
+  /** A record of `sharedTypeId`. */
+  recordId: string;
+  /** A second record of `sharedTypeId`, which a call may remove. */
+  spareRecordId: string;
+  /** A stored file (the logo). */
+  fileId: string;
+  /** A published configuration version; tenant B has versions tenant A does not have. */
+  version: number;
+  /** Read again before every call: the open draft's `rev`. */
+  draftRev: number;
+  /** Read again before every call: the newest published version. */
+  latestVersion: number;
+  /** Read again before every call: the `version` of `recordId`. */
+  recordVersion: number;
+}
+export type IdKind = keyof TenantIds;
+
+/** One procedure of the tenant contract. */
+export interface ProcedureEntry {
+  /** A valid call as the tenant whose ids are given (undefined for a procedure without input). */
+  input: (ids: TenantIds) => unknown;
+  /**
+   * The ids the input carries, swapped for tenant B's: key = the id of tenant A that `input`
+   * reads, value = the id of tenant B that replaces it. One case per entry.
+   */
+  swap: Partial<Record<IdKind, IdKind>>;
+  /** HTTP statuses the valid call as tenant A may answer; default `[200]`. */
+  valid?: number[];
+  /**
+   * Brings tenant A into the state the valid call needs (an open draft, say), through calls of
+   * A's owner; the ids are read again after it.
+   */
+  prepare?: (call: PrepareCall, ids: TenantIds) => Promise<void>;
+}
+/** A call of a procedure as tenant A's owner, on A's host. */
+export type PrepareCall = (path: string, input?: unknown) => Promise<{ status: number }>;
+export type ProcedureInputs = Record<string, ProcedureEntry>;
+
+/** One argument of a `platform_api` function, in SQL order. */
+export interface PlatformArg {
+  /** The SQL type the parameter is cast to. */
+  type: 'uuid' | 'text' | 'int' | 'jsonb' | 'timestamptz';
+  /** The value of a valid call as the tenant whose ids are given. */
+  value: (ids: TenantIds) => unknown;
+  /** The id of tenant A that `value` reads; swapped for each id of tenant B in `swap`. */
+  id?: IdKind;
+  /** The ids of tenant B that replace `id`, one case each. */
+  swap?: IdKind[];
+}
+
+/** One function of schema `platform_api` that `erp_client` may execute. */
+export interface PlatformEntry {
+  args: PlatformArg[];
+  /**
+   * Ids of tenant B the function serves by contract when given one (tenancy.md §3: the functions
+   * trust the caller with tenant, signup and host ids). Their answer may carry B's platform row;
+   * every other swapped call must answer nothing of B. Nothing of B may change either way.
+   */
+  trusted?: IdKind[];
+}
+export type PlatformInputs = Record<string, PlatformEntry>;

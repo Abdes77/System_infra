@@ -35,6 +35,7 @@
     "contract:export": "node tools/contract/export.mjs",
     "kpi": "pnpm kpi:k1 && pnpm kpi:k2 && pnpm kpi:k3 && pnpm kpi:k4 && pnpm kpi:k5 && pnpm kpi:k6 && pnpm kpi:k7",
     "kpi:k1": "node tools/kpi/k1.mjs",
+    "kpi:k1:selftest": "node tools/kpi/k1-selftest.mjs",
     "kpi:k2": "node tools/kpi/k2.mjs",
     "kpi:k3": "node tools/kpi/k3.mjs",
     "kpi:k4": "node tools/kpi/k4.mjs",

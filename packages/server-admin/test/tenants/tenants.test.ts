@@ -150,8 +150,11 @@ describe('tenants', () => {
   });
 
   it('lists tenants with search and paging', async () => {
-    const a = input({ name: `Findable ${unique('x')}` });
-    const b = input({ name: `Findable ${unique('y')}` });
+    // Paging is read over this test's own two tenants: other test files create tenants at the
+    // same time, and a tenant created between the two page reads would shift the whole list.
+    const tag = unique('page');
+    const a = input({ name: `Findable ${tag} ${unique('x')}` });
+    const b = input({ name: `Findable ${tag} ${unique('y')}` });
     await create(owner, a);
     await create(owner, b);
     const hit = await app.call('tenants.list', { search: a.subdomain }, owner.cookie);
@@ -162,17 +165,16 @@ describe('tenants', () => {
     expect(byName.total).toBeGreaterThanOrEqual(2);
     const nothing = await app.call('tenants.list', { search: '%' }, owner.cookie);
     expect(nothing.data).toMatchObject({ total: 0, tenants: [] });
-    const page1 = (await app.call('tenants.list', { limit: 1, offset: 0 }, owner.cookie)).data as {
-      tenants: Summary[];
-      total: number;
-    };
-    const page2 = (await app.call('tenants.list', { limit: 1, offset: 1 }, owner.cookie)).data as {
-      tenants: Summary[];
-    };
+    const page = async (offset: number) =>
+      (await app.call('tenants.list', { search: tag, limit: 1, offset }, owner.cookie)).data as {
+        tenants: Summary[];
+        total: number;
+      };
+    const [page1, page2] = [await page(0), await page(1)];
     expect(page1.tenants).toHaveLength(1);
     expect(page2.tenants).toHaveLength(1);
     expect(page1.tenants[0]?.id).not.toBe(page2.tenants[0]?.id);
-    expect(page1.total).toBeGreaterThanOrEqual(2);
+    expect(page1.total).toBe(2);
   });
 
   it('lists the plans', async () => {

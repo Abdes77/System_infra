@@ -1,0 +1,45 @@
+[
+  {
+    "id": "F-01",
+    "title": "A session of one host accepted on another",
+    "severity": "high",
+    "boundary": "session to tenant and membership",
+    "where": "packages/server/src/middleware/session.ts",
+    "fix": "compare the session's tenant with the host's",
+    "test": "proofs/session.txt",
+    "step": "S089",
+    "closedBy": "proofs/session.txt"
+  },
+  {
+    "id": "F-02",
+    "title": "Hand-off token valid for too long",
+    "severity": "medium",
+    "boundary": "hand-off and invitation tokens",
+    "where": "packages/db/migrations/platform/0003_platform_api.sql",
+    "fix": "shorten the token's life",
+    "test": "proofs/handoff.txt",
+    "step": "S090"
+  },
+  {
+    "id": "F-03",
+    "title": "Direct access to sign-in tables",
+    "severity": "high",
+    "boundary": "client database role to platform and sign-in data",
+    "where": "packages/db/migrations/platform/0001_schemas.sql",
+    "fix": "narrow functions for the sign-in tables",
+    "test": "proofs/session.txt",
+    "step": "accepted",
+    "reason": "accepted by the spec: tenancy.md §1, residual risk of the direct auth access"
+  },
+  {
+    "id": "F-04",
+    "title": "Verbose error text",
+    "severity": "low",
+    "boundary": "stored configuration and expressions as input",
+    "where": "packages/server/src/middleware/errors.ts",
+    "fix": "shorter messages",
+    "test": "proofs/handoff.txt",
+    "step": "accepted",
+    "reason": "low and cosmetic"
+  }
+]
