@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import type { TenantDb } from '../../src/contract.ts';
 import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
+import * as queueModule from '../../src/queue.ts';
 import * as tenantDb from '../../src/tenant-db.ts';
 import * as testing from '../../src/testing.ts';
 
@@ -96,7 +97,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
 
   it('keeps the writable transaction and the pools out of every entry point of the package', () => {
     const exported = JSON.parse(readFileSync(PACKAGE, 'utf8')).exports as Record<string, string>;
-    expect(Object.keys(exported).sort()).toEqual(['.', './id', './testing']);
+    // `./queue` is the job queue of T02AS04 (design part-02 2.1): it reaches `jobs` and `pgboss`
+    // as `erp_dispatch` and holds no tenant transaction.
+    expect(Object.keys(exported).sort()).toEqual(['.', './id', './queue', './testing']);
     for (const name of [
       'runWriteTransaction',
       'runOutboxTransaction',
@@ -105,6 +108,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     ]) {
       expect(Object.keys(entry)).not.toContain(name);
       expect(Object.keys(testing)).not.toContain(name);
+      expect(Object.keys(queueModule)).not.toContain(name);
     }
     expect(Object.keys(idModule)).toEqual(['newId']);
   });

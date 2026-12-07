@@ -1,0 +1,697 @@
+// @erp/db/queue: the job queue (decision 016, docs/design/part-02.md sections 2.1 to 2.7). This
+// file is the only place that constructs pg-boss and the only code that connects as `erp_dispatch`.
+// It is not exported from the main entry of `@erp/db`, so a process that never opens a queue never
+// loads pg-boss.
+//
+// ---------------------------------------------------------------------------------------------
+// The contract. Later steps (T02AS05 to T02AS19) read this part of the file instead of the brief.
+//
+// Configuration
+//   dispatchConfigured(env?)        true when `DISPATCH_TENANT_DATABASE_URL` is set (read through
+//                                   `commandEnv`: an environment with no database URL at all is the
+//                                   local `dev` target, which has it).
+//   assertDispatchConfigured(env?)  throws `DbEnvError` naming the variable when it is not.
+//   dispatchDatabaseIds(env?)       the tenant database ids with a dispatch URL (`main`, `b`, ...);
+//                                   [] when not configured.
+//
+// Opening
+//   openQueue(options?: OpenQueueOptions): Promise<Queue>
+//     pg-boss on one tenant database as `erp_dispatch`, its own `pg` pool of at most 4 connections,
+//     no DDL at run time (`migrate`, `createSchema`, `schedule`, `reindex`, `persistQueueStats` and
+//     `persistWarnings` off). `supervise` (default false) arms pg-boss's supervise timer; the
+//     supervise and monitor intervals are `superviseIntervalSeconds` (default 10) either way, so an
+//     explicit `queue.supervise()` from a process without the timer expires jobs as well.
+//
+// The queue (interface `Queue` below)
+//   supervise()                     one explicit supervise pass: fails expired active jobs.
+//   ensureQueues(overrides?)        creates the six queues of QUEUE_SETTINGS and brings their
+//                                   options up to date; safe to repeat. Resolves to what it passed.
+//   claimDue(limit = 500, opts?)    claims due pointers of `jobs.due` (run_at + 60 s, tries + 1).
+//   deleteDue(seqs)                 deletes pointers by `seq`; resolves to the number deleted.
+//   send(queue, data, opts?)        one job; key `<job>:<ref or tenantId>#<n>`, group = tenant.
+//                                   Resolves to the job id, or null when a job of that key waits
+//                                   or runs. Data other than QueueJobData throws QueueDataError.
+//   fetch(queue, opts?)             claims up to `batchSize` jobs within the per-tenant limit.
+//   complete(queue, id)             true when an active job was completed.
+//   fail(queue, id, failure)        stores only `{ code, message }`; true when an active job was
+//                                   failed (it is retried or, after the last attempt, goes to
+//                                   `dead`).
+//   work(queue, handler)            the worker loop with the limits of design 2.5. A handler that
+//                                   throws a `JobFailure` fails the job with its code and message;
+//                                   anything else thrown fails it with code `internal`.
+//   close(opts?)                    stops pg-boss (graceful, up to `timeoutMs`) and ends the pool.
+//
+// Testing (`@erp/db/testing`): scratchQueue(options?) opens a private schema `pgboss_t_<unix
+// seconds>_<random>`; see `ScratchQueue` there.
+// ---------------------------------------------------------------------------------------------
+
+import type { JobWithMetadata, WorkOptions } from 'pg-boss';
+import { PgBoss } from 'pg-boss';
+import { commandEnv, DbEnvError, type Env, loadDbEnv } from './env.ts';
+
+export { DbEnvError } from './env.ts';
+
+/** The queues that run jobs (design 2.5). A job named `staff.*` goes to `staff`, no other. */
+export type WorkQueueName = 'interactive' | 'automation' | 'bulk' | 'pdf' | 'staff';
+/** Every queue: the five work queues and `dead`, which receives final failures. */
+export type QueueName = WorkQueueName | 'dead';
+
+export const WORK_QUEUES: readonly WorkQueueName[] = [
+  'interactive',
+  'automation',
+  'bulk',
+  'pdf',
+  'staff',
+];
+export const QUEUE_NAMES: readonly QueueName[] = [...WORK_QUEUES, 'dead'];
+
+/** The queue final failures go to. */
+export const DEAD_QUEUE = 'dead' satisfies QueueName;
+
+/** The product settings of one queue (design 2.5). */
+export interface QueueSettings {
+  /** Jobs of this queue running at once in one worker process. */
+  perWorker: number;
+  /** Jobs of one tenant running at once (pg-boss groups; a fairness control). Null: no limit. */
+  perTenant: number | null;
+  /** Runs in all, the first included. */
+  attempts: number;
+  /** Delay before the first retry, in seconds; it doubles with each retry. */
+  retryDelaySeconds: number;
+  /** The longest delay between retries, in seconds. */
+  retryDelayMaxSeconds: number;
+  /** How often an idle worker asks for a job, in seconds. */
+  pollingSeconds: number;
+}
+
+/** Design 2.5, table "Queues". */
+export const QUEUE_SETTINGS: Readonly<Record<QueueName, Readonly<QueueSettings>>> = {
+  interactive: {
+    perWorker: 8,
+    perTenant: 2,
+    attempts: 5,
+    retryDelaySeconds: 5,
+    retryDelayMaxSeconds: 300,
+    pollingSeconds: 0.5,
+  },
+  automation: {
+    perWorker: 4,
+    perTenant: 1,
+    attempts: 5,
+    retryDelaySeconds: 30,
+    retryDelayMaxSeconds: 3600,
+    pollingSeconds: 0.5,
+  },
+  bulk: {
+    perWorker: 2,
+    perTenant: 1,
+    attempts: 5,
+    retryDelaySeconds: 60,
+    retryDelayMaxSeconds: 3600,
+    pollingSeconds: 2,
+  },
+  pdf: {
+    perWorker: 2,
+    perTenant: 1,
+    attempts: 3,
+    retryDelaySeconds: 30,
+    retryDelayMaxSeconds: 600,
+    pollingSeconds: 2,
+  },
+  staff: {
+    perWorker: 2,
+    perTenant: 1,
+    attempts: 5,
+    retryDelaySeconds: 60,
+    retryDelayMaxSeconds: 3600,
+    pollingSeconds: 2,
+  },
+  dead: {
+    perWorker: 1,
+    perTenant: null,
+    attempts: 1,
+    retryDelaySeconds: 0,
+    retryDelayMaxSeconds: 0,
+    pollingSeconds: 2,
+  },
+};
+
+/** Seconds a job may stay active before the supervise pass fails it (the backstop of the 20 s limit). */
+export const JOB_EXPIRE_SECONDS = 30;
+/** Every queue's policy: one waiting or running job per key. */
+export const QUEUE_POLICY = 'exclusive';
+/** How far `claimDue` pushes a claimed pointer ahead, in seconds. */
+export const CLAIM_SECONDS = 60;
+/** The most pointers one `claimDue` takes, and the most ids one `@settle` job carries. */
+export const MAX_CLAIM = 500;
+/** The job name of the job that settles events nobody subscribed to. */
+export const SETTLE_JOB = '@settle';
+
+/** Overrides of `ensureQueues`, for scratch queues in tests only; the product passes none. */
+export interface QueueOverrides {
+  /** Replaces the 30 s expiry of every queue. */
+  expireInSeconds?: number;
+  /** Replaces the first retry delay of the work queues. */
+  retryDelay?: number;
+  /** Replaces the number of retries (attempts - 1) of the work queues. */
+  retryLimit?: number;
+}
+
+/** What `ensureQueues` passes to pg-boss for one queue (pg-boss `createQueue` options). */
+export interface QueueCreateOptions {
+  policy: typeof QUEUE_POLICY;
+  expireInSeconds: number;
+  retryLimit: number;
+  retryDelay: number;
+  retryBackoff: boolean;
+  retryDelayMax?: number;
+  deadLetter?: typeof DEAD_QUEUE;
+}
+
+/** One queue as `ensureQueues` created or updated it. */
+export interface EnsuredQueue {
+  name: QueueName;
+  options: QueueCreateOptions;
+}
+
+/** What `work` passes to pg-boss for one queue (pg-boss `work` options). */
+export interface QueueWorkOptions {
+  batchSize: 1;
+  includeMetadata: true;
+  localConcurrency: number;
+  groupConcurrency?: number;
+  pollingIntervalSeconds: number;
+}
+
+/** The worker `work` started. */
+export interface WorkerInfo {
+  /** pg-boss's worker id. */
+  id: string;
+  queue: QueueName;
+  options: QueueWorkOptions;
+}
+
+/**
+ * The data of a queued job: identifiers only (design 2.3). `ref` is an outbox row id, or null
+ * for a scheduled job; `n` counts continuations. `refs` (1 to 500 outbox ids) only on `@settle`.
+ */
+export interface QueueJobData {
+  v: 1;
+  job: string;
+  tenantId: string;
+  ref: string | null;
+  n: number;
+  refs?: string[];
+}
+
+/** Options of `send`. */
+export interface SendJobOptions {
+  /** The job does not start before this time. */
+  startAfter?: Date;
+}
+
+/** Options of `fetch`. */
+export interface FetchJobsOptions {
+  /** The most jobs to claim (default 1). */
+  batchSize?: number;
+}
+
+/** A job as `fetch` and `work` hand it out. `data` is unchecked: check it with `parseQueueData`. */
+export interface QueueJob {
+  id: string;
+  queue: QueueName;
+  data: unknown;
+  /** The run this is, from 1. */
+  attempt: number;
+  /** True when a failure of this run sends the job to `dead`. */
+  lastAttempt: boolean;
+  createdOn: Date;
+}
+
+/** The only part of an error that reaches pg-boss (design 2.11). */
+export interface JobFailureInfo {
+  /** A short code such as `timeout` or `invalid_data`: letters, digits, `_`, `.`, `-`. */
+  code: string;
+  /** A cleaned message, at most 500 characters. */
+  message: string;
+}
+
+/**
+ * The error a `work` handler throws to fail a job with its own code and message. Build it from a
+ * cleaned message only (the runner passes it through its error scrubber): it is stored in the
+ * queue as it is.
+ */
+export class JobFailure extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'JobFailure';
+    this.code = code;
+  }
+}
+
+/** The handler of `work`: resolves when the job is done, throws to fail it. */
+export type WorkHandler = (job: QueueJob, signal: AbortSignal) => Promise<void>;
+
+/** A pointer of `jobs.due` as `claimDue` claimed it. */
+export interface ClaimedPointer {
+  /** The pointer's identity (bigint, as text). */
+  seq: string;
+  tenantId: string;
+  outboxId: string;
+  topic: string;
+  /** The time the pointer is due again unless deleted: now + 60 s. */
+  runAt: Date;
+  /** Claims so far, this one included. */
+  tries: number;
+  createdAt: Date;
+}
+
+/** Options of `claimDue`. */
+export interface ClaimDueOptions {
+  /** Claim only pointers of these tenants (tests share one database). */
+  tenantIds?: readonly string[];
+}
+
+/** Options of `close`. */
+export interface CloseQueueOptions {
+  /** How long running `work` handlers may take to end, in milliseconds (default 25000). */
+  timeoutMs?: number;
+}
+
+/** An error pg-boss reported in the background (a supervise pass, a worker fetch). */
+export interface QueueError {
+  /** The SQLSTATE or another code, when the error carries one. */
+  code?: string;
+  message: string;
+}
+
+/** Options of `openQueue`. */
+export interface OpenQueueOptions {
+  /** The tenant database id (default `main`). */
+  databaseId?: string;
+  /** The environment to read the URL from (default `process.env`, through `commandEnv`). */
+  env?: Env;
+  /** Arms pg-boss's supervise timer (default false; only the worker passes true). */
+  supervise?: boolean;
+  /** The supervise and monitor intervals in seconds (default 10). */
+  superviseIntervalSeconds?: number;
+  /** The pg-boss schema (default `pgboss`; tests pass a scratch schema). */
+  schema?: string;
+  /** Receives background errors; by default they are logged as one JSON line. */
+  onError?: (error: QueueError) => void;
+}
+
+/** One pg-boss instance on one tenant database, as `erp_dispatch`. */
+export interface Queue {
+  readonly databaseId: string;
+  readonly schema: string;
+  supervise(): Promise<void>;
+  ensureQueues(overrides?: QueueOverrides): Promise<EnsuredQueue[]>;
+  claimDue(limit?: number, options?: ClaimDueOptions): Promise<ClaimedPointer[]>;
+  deleteDue(seqs: readonly string[]): Promise<number>;
+  send(queue: WorkQueueName, data: QueueJobData, options?: SendJobOptions): Promise<string | null>;
+  fetch(queue: QueueName, options?: FetchJobsOptions): Promise<QueueJob[]>;
+  complete(queue: QueueName, id: string): Promise<boolean>;
+  fail(queue: QueueName, id: string, failure: JobFailureInfo): Promise<boolean>;
+  work(queue: QueueName, handler: WorkHandler): Promise<WorkerInfo>;
+  close(options?: CloseQueueOptions): Promise<void>;
+}
+
+/** Thrown by `send` (and `parseQueueData`) for data that is not exactly `QueueJobData`. */
+export class QueueDataError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'QueueDataError';
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Implementation.
+
+const DISPATCH_URL = 'DISPATCH_TENANT_DATABASE_URL';
+const POOL_MAX = 4;
+const DEFAULT_SUPERVISE_SECONDS = 10;
+const DEFAULT_CLOSE_MS = 25_000;
+const MAX_MESSAGE = 500;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Job names: `auth.invitation.email`, `on.<topic or prefix.*>`, `staff.<...>`, `@settle`. No `:`
+// or `#`, which separate the parts of the key.
+const JOB_NAME = /^@?[A-Za-z0-9_][A-Za-z0-9_.*-]{0,199}$/;
+const FAILURE_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
+const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
+
+/** True when the dispatch URL is set (an environment without any database URL is `dev`). */
+export function dispatchConfigured(env: Env = process.env): boolean {
+  return Boolean(commandEnv(undefined, env)[DISPATCH_URL]);
+}
+
+/** Throws `DbEnvError` naming `DISPATCH_TENANT_DATABASE_URL` when it is not set. */
+export function assertDispatchConfigured(env: Env = process.env): void {
+  if (!dispatchConfigured(env)) throw new DbEnvError(`${DISPATCH_URL} is not set`);
+}
+
+/** The tenant database ids the dispatcher reaches (`main` first); [] when not configured. */
+export function dispatchDatabaseIds(env: Env = process.env): string[] {
+  if (!dispatchConfigured(env)) return [];
+  return Object.keys(loadDbEnv('dispatch', commandEnv(undefined, env)).tenantUrls);
+}
+
+/** The options `ensureQueues` passes to pg-boss for `name`. */
+export function queueOptionsFor(
+  name: QueueName,
+  overrides: QueueOverrides = {},
+): QueueCreateOptions {
+  const s = QUEUE_SETTINGS[name];
+  const expireInSeconds = overrides.expireInSeconds ?? JOB_EXPIRE_SECONDS;
+  if (name === DEAD_QUEUE) {
+    return {
+      policy: QUEUE_POLICY,
+      expireInSeconds,
+      retryLimit: 0,
+      retryDelay: 0,
+      retryBackoff: false,
+    };
+  }
+  const retryDelay = overrides.retryDelay ?? s.retryDelaySeconds;
+  return {
+    policy: QUEUE_POLICY,
+    expireInSeconds,
+    retryLimit: overrides.retryLimit ?? s.attempts - 1,
+    retryDelay,
+    retryBackoff: true,
+    retryDelayMax: Math.max(retryDelay, s.retryDelayMaxSeconds),
+    deadLetter: DEAD_QUEUE,
+  };
+}
+
+/** The options `work` passes to pg-boss for `name`. */
+export function workOptionsFor(name: QueueName): QueueWorkOptions {
+  const s = QUEUE_SETTINGS[name];
+  return {
+    batchSize: 1,
+    includeMetadata: true,
+    localConcurrency: s.perWorker,
+    ...(s.perTenant === null ? {} : { groupConcurrency: s.perTenant }),
+    pollingIntervalSeconds: s.pollingSeconds,
+  };
+}
+
+/** The key of a job: one waiting or running job per key (policy `exclusive`). */
+export function jobKey(data: QueueJobData): string {
+  return `${data.job}:${data.ref ?? data.tenantId}#${data.n}`;
+}
+
+const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
+
+/** Checks that `data` is exactly `QueueJobData`; throws `QueueDataError` otherwise. */
+export function parseQueueData(data: unknown): QueueJobData {
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    throw new QueueDataError('queue data must be an object');
+  }
+  const o = data as Record<string, unknown>;
+  const settle = o.job === SETTLE_JOB;
+  const allowed = new Set(['v', 'job', 'tenantId', 'ref', 'n', ...(settle ? ['refs'] : [])]);
+  const extra = Object.keys(o).filter((k) => !allowed.has(k));
+  if (extra.length > 0)
+    throw new QueueDataError(`queue data has unknown keys: ${extra.join(', ')}`);
+  for (const k of ['v', 'job', 'tenantId', 'ref', 'n']) {
+    if (!(k in o)) throw new QueueDataError(`queue data lacks "${k}"`);
+  }
+  if (o.v !== 1) throw new QueueDataError('queue data "v" must be 1');
+  if (typeof o.job !== 'string' || !JOB_NAME.test(o.job)) {
+    throw new QueueDataError('queue data "job" is not a job name');
+  }
+  if (!isUuid(o.tenantId)) throw new QueueDataError('queue data "tenantId" is not a UUID');
+  if (o.ref !== null && !isUuid(o.ref)) {
+    throw new QueueDataError('queue data "ref" is neither a UUID nor null');
+  }
+  if (typeof o.n !== 'number' || !Number.isSafeInteger(o.n) || o.n < 0) {
+    throw new QueueDataError('queue data "n" is not an integer from 0');
+  }
+  const out: QueueJobData = {
+    v: 1,
+    job: o.job,
+    tenantId: o.tenantId.toLowerCase(),
+    ref: o.ref === null ? null : (o.ref as string).toLowerCase(),
+    n: o.n,
+  };
+  if (settle) {
+    const refs = o.refs;
+    if (!Array.isArray(refs) || refs.length < 1 || refs.length > MAX_CLAIM) {
+      throw new QueueDataError(`"${SETTLE_JOB}" needs "refs": 1 to ${MAX_CLAIM} outbox ids`);
+    }
+    if (!refs.every(isUuid)) throw new QueueDataError('queue data "refs" holds a non-UUID');
+    out.refs = refs.map((r: string) => r.toLowerCase());
+  }
+  return out;
+}
+
+/** The `{ code, message }` stored for a failure; nothing else of an error is ever passed on. */
+export function cleanFailure(failure: JobFailureInfo): JobFailureInfo {
+  const code =
+    typeof failure?.code === 'string' && FAILURE_CODE.test(failure.code) ? failure.code : 'error';
+  const message =
+    typeof failure?.message === 'string'
+      ? failure.message.slice(0, MAX_MESSAGE)
+      : 'The job failed.';
+  return { code, message };
+}
+
+/** What a `work` handler's throw becomes: a `JobFailure`'s code and message, else `internal`. */
+function failureOf(error: unknown): JobFailureInfo {
+  if (error instanceof JobFailure)
+    return cleanFailure({ code: error.code, message: error.message });
+  return { code: 'internal', message: 'The job failed with an error that was not cleaned.' };
+}
+
+function assertQueueName(name: unknown, work = false): asserts name is QueueName {
+  const names: readonly string[] = work ? WORK_QUEUES : QUEUE_NAMES;
+  if (typeof name !== 'string' || !names.includes(name)) {
+    throw new TypeError(`unknown ${work ? 'work ' : ''}queue "${String(name)}"`);
+  }
+}
+
+function assertJobId(id: unknown): asserts id is string {
+  if (!isUuid(id)) throw new TypeError('a queue job id is a UUID');
+}
+
+function defaultOnError(error: QueueError): void {
+  console.error(JSON.stringify({ event: 'queue.error', code: error.code, message: error.message }));
+}
+
+function queueErrorOf(error: unknown): QueueError {
+  const e = error as { code?: unknown; message?: unknown } | null;
+  const code = typeof e?.code === 'string' ? e.code : undefined;
+  const message = typeof e?.message === 'string' ? e.message.slice(0, MAX_MESSAGE) : String(error);
+  return code === undefined ? { message } : { code, message };
+}
+
+function toQueueJob(queue: QueueName, job: JobWithMetadata<unknown>): QueueJob {
+  return {
+    id: job.id,
+    queue,
+    data: job.data,
+    attempt: job.retryCount + 1,
+    lastAttempt: job.retryCount >= job.retryLimit,
+    createdOn: new Date(job.createdOn),
+  };
+}
+
+interface DueRow {
+  seq: string;
+  tenant_id: string;
+  outbox_id: string;
+  topic: string;
+  run_at: Date;
+  tries: number;
+  created_at: Date;
+}
+
+const CLAIM_DUE = `update jobs.due d
+     set run_at = now() + make_interval(secs => ${CLAIM_SECONDS}), tries = d.tries + 1
+   where d.seq in (
+     select seq from jobs.due
+      where run_at <= now() and ($2::uuid[] is null or tenant_id = any($2::uuid[]))
+      order by run_at, seq
+      limit $1
+      for update skip locked)
+  returning d.seq::text as seq, d.tenant_id::text as tenant_id, d.outbox_id::text as outbox_id,
+            d.topic, d.run_at, d.tries, d.created_at`;
+
+const DELETE_DUE = 'delete from jobs.due where seq = any($1::bigint[])';
+
+/** Opens pg-boss on one tenant database as `erp_dispatch`. */
+export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> {
+  const databaseId = (options.databaseId ?? 'main').toLowerCase();
+  const schema = options.schema ?? 'pgboss';
+  if (!SCHEMA_NAME.test(schema)) throw new TypeError(`"${schema}" is not a queue schema name`);
+  const intervalSeconds = options.superviseIntervalSeconds ?? DEFAULT_SUPERVISE_SECONDS;
+  if (!Number.isInteger(intervalSeconds) || intervalSeconds < 1) {
+    throw new TypeError('superviseIntervalSeconds is an integer from 1');
+  }
+  const env = commandEnv(undefined, options.env ?? process.env);
+  assertDispatchConfigured(env);
+  const url = loadDbEnv('dispatch', env).tenantUrls[databaseId];
+  if (!url) {
+    throw new DbEnvError(`${DISPATCH_URL}_${databaseId.toUpperCase()} is not set`);
+  }
+  const onError = options.onError ?? defaultOnError;
+
+  const boss = new PgBoss({
+    connectionString: url,
+    schema,
+    max: POOL_MAX,
+    application_name: 'erp-dispatch',
+    // No DDL at run time: the schema comes from migration 0200 (decision 016).
+    migrate: false,
+    createSchema: false,
+    // Schedules are our own table `jobs.schedules` (design 2.9).
+    schedule: false,
+    // A rebuild of an index is DDL; partitioned stats and warnings create and drop tables.
+    reindex: false,
+    persistQueueStats: false,
+    persistWarnings: false,
+    supervise: options.supervise ?? false,
+    superviseIntervalSeconds: intervalSeconds,
+    monitorIntervalSeconds: intervalSeconds,
+    // Our own heartbeats live in `jobs.workers` (design 2.7).
+    registerInstance: false,
+    useListenNotify: false,
+    openTelemetry: { enabled: false },
+  });
+  boss.on('error', (error: unknown) => onError(queueErrorOf(error)));
+  await boss.start();
+  const db = boss.getDb();
+
+  const queue: Queue = {
+    databaseId,
+    schema,
+
+    async supervise() {
+      await boss.supervise();
+    },
+
+    async ensureQueues(overrides = {}) {
+      const ensured: EnsuredQueue[] = [];
+      // `dead` first: a queue's dead letter must exist when the queue is created.
+      for (const name of [DEAD_QUEUE, ...WORK_QUEUES] as QueueName[]) {
+        const opts = queueOptionsFor(name, overrides);
+        // Never `partition: true`: then create_queue creates a table. Without it, it inserts a row
+        // (and does nothing when the queue exists).
+        await boss.createQueue(name, { ...opts });
+        const { policy: _policy, ...changeable } = opts;
+        await boss.updateQueue(name, {
+          ...changeable,
+          deadLetter: name === DEAD_QUEUE ? null : DEAD_QUEUE,
+        } as Parameters<typeof boss.updateQueue>[1]);
+        ensured.push({ name, options: opts });
+      }
+      return ensured;
+    },
+
+    async claimDue(limit = MAX_CLAIM, claimOptions = {}) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > MAX_CLAIM) {
+        throw new TypeError(`claimDue takes 1 to ${MAX_CLAIM} pointers`);
+      }
+      const tenantIds = claimOptions.tenantIds;
+      if (tenantIds !== undefined && !tenantIds.every(isUuid)) {
+        throw new TypeError('claimDue: tenantIds are UUIDs');
+      }
+      const { rows } = await db.executeSql(CLAIM_DUE, [limit, tenantIds ? [...tenantIds] : null]);
+      return (rows as DueRow[])
+        .map((r) => ({
+          seq: r.seq,
+          tenantId: r.tenant_id,
+          outboxId: r.outbox_id,
+          topic: r.topic,
+          runAt: new Date(r.run_at),
+          tries: Number(r.tries),
+          createdAt: new Date(r.created_at),
+        }))
+        .sort((a, b) => (BigInt(a.seq) < BigInt(b.seq) ? -1 : 1));
+    },
+
+    async deleteDue(seqs) {
+      if (seqs.length === 0) return 0;
+      if (!seqs.every((s) => typeof s === 'string' && /^[0-9]{1,19}$/.test(s))) {
+        throw new TypeError('deleteDue: seqs are the bigint ids of claimed pointers');
+      }
+      const { rows } = await db.executeSql(
+        `with gone as (${DELETE_DUE} returning 1)
+        select count(*)::int as n from gone`,
+        [[...seqs]],
+      );
+      return Number((rows[0] as { n: number } | undefined)?.n ?? 0);
+    },
+
+    async send(name, data, sendOptions = {}) {
+      assertQueueName(name, true);
+      const clean = parseQueueData(data);
+      if (sendOptions.startAfter !== undefined && !(sendOptions.startAfter instanceof Date)) {
+        throw new TypeError('send: startAfter is a Date');
+      }
+      return boss.send(name, clean as unknown as object, {
+        singletonKey: jobKey(clean),
+        group: { id: clean.tenantId },
+        ...(sendOptions.startAfter ? { startAfter: sendOptions.startAfter } : {}),
+      });
+    },
+
+    async fetch(name, fetchOptions = {}) {
+      assertQueueName(name);
+      const batchSize = fetchOptions.batchSize ?? 1;
+      const { groupConcurrency } = workOptionsFor(name);
+      const jobs = await boss.fetch<unknown>(name, {
+        batchSize,
+        includeMetadata: true,
+        ...(groupConcurrency === undefined ? {} : { groupConcurrency }),
+      });
+      return jobs.map((j) => toQueueJob(name, j));
+    },
+
+    async complete(name, id) {
+      assertQueueName(name);
+      assertJobId(id);
+      const r = await boss.complete(name, id);
+      return r.affected > 0;
+    },
+
+    async fail(name, id, failure) {
+      assertQueueName(name);
+      assertJobId(id);
+      const r = await boss.fail(name, id, cleanFailure(failure));
+      return r.affected > 0;
+    },
+
+    async work(name, handler) {
+      assertQueueName(name);
+      const workOptions = workOptionsFor(name);
+      const id = await boss.work<unknown, void, WorkOptions & { includeMetadata: true }>(
+        name,
+        { ...workOptions },
+        async (jobs: JobWithMetadata<unknown>[]) => {
+          for (const job of jobs) {
+            try {
+              await handler(toQueueJob(name, job), job.signal);
+            } catch (error) {
+              // pg-boss stores what is thrown; a plain `{ code, message }` is stored as it is,
+              // where an Error would bring its stack and every property along.
+              throw failureOf(error);
+            }
+          }
+        },
+      );
+      return { id, queue: name, options: workOptions };
+    },
+
+    async close(closeOptions = {}) {
+      await boss.stop({
+        graceful: true,
+        close: true,
+        timeout: closeOptions.timeoutMs ?? DEFAULT_CLOSE_MS,
+      });
+    },
+  };
+  return queue;
+}

@@ -53,11 +53,34 @@ function pruneTestPointers(target, olderThanMinutes = 5) {
   }
 }
 
+/**
+ * Drops scratch queue schemas (`pgboss_t_<unix seconds>_<random>`, made by `scratchQueue` of
+ * `@erp/db/testing`) older than `olderThanMinutes` in the test tenant databases, as the local
+ * superuser: a test run that was killed leaves its schema behind.
+ */
+function pruneScratchQueues(target, olderThanMinutes = 15) {
+  for (const db of testTenantDatabases(target)) {
+    psql(
+      `do $$ declare s text; begin
+         for s in select nspname from pg_namespace
+                   where nspname ~ '^pgboss_t_[0-9]+_[0-9a-f]+$'
+                     and split_part(nspname, '_', 3)::bigint
+                         < extract(epoch from now()) - ${olderThanMinutes * 60}
+         loop
+           execute format('drop schema %I cascade', s);
+         end loop;
+       end $$`,
+      { db },
+    );
+  }
+}
+
 export default function setup(project) {
   pruneFakeInbox();
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
   run('pnpm', ['db:migrate', '--target', target]);
   pruneTestPointers(target);
+  pruneScratchQueues(target);
   project.provide('staleTenantsClosed', pruneTestTenants(testPlatformDatabase()));
 }

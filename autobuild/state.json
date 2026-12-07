@@ -4,7 +4,16 @@
   "started_at": "2026-12-07T21:27:36Z",
   "runner": "016VpDmmjxQ6JeqrQG57m2JP",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T02AS04",
+    "phase": "review",
+    "attempt": 2,
+    "base": "4fec91d7450da2122837046c8f18f84480f5aa72",
+    "issued": false,
+    "issued_at": "2026-12-07T22:43:00Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T02AS01": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "T02AS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T02AS05": {
       "status": "todo",
@@ -127,5 +136,13 @@
     "T02AS21"
   ],
   "watchdog": "trig_01NNahKnhj5nek9mmXQ5MBBw",
-  "runner_started_at": "2026-12-07T21:27:41Z"
+  "runner_started_at": "2026-12-07T21:27:41Z",
+  "last_failure": {
+    "id": "T02AS04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"test -z \"$(grep -rl --exclude-dir=node_modules --include='*.ts' --include='*.tsx' --include='*.mjs' \"from 'pg-boss'\" apps packages tools | grep -v '^packages/db/')\"\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T02AS04.build.1.log",
+    "at": "2026-12-07T22:43:00Z"
+  }
 }
