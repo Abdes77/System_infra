@@ -17,11 +17,11 @@ Each entry an earlier build step added is kept here, marked "(from S0xx)".
 ## 1. Work from the owner's decisions (first: the R30 fix)
 
 The owner answered the decisions behind items 1.1 to 1.7 on 7 December 2026; the answers are the
-`OWNER:` lines at the end of `docs/DECISIONS.md`. Items 1.8 to 1.11 follow from
+`OWNER:` lines at the end of `docs/DECISIONS.md`. Items 1.8 to 1.13 follow from
 `docs/REQUIREMENTS.md`. What follows is the work, done by Claude Code before launch, in this
-order. Items 1.1, 1.2, 1.5, 1.8, 1.10 and 1.11 may change frozen contract files; the owner's
-written yes for them is the `OWNER:` lines, and each such change gets an independent Claude
-review.
+order. Several items change frozen contract files: the owner gave standing consent (D11, the
+`OWNER:` lines), so the work never stops to ask; each such change is recorded in
+`docs/DECISIONS.md` and gets an independent Claude review.
 
 1.1 **R30: close the sign-in library's direct table access (F-01, high).** Replace the client
    role's table grants on schema `auth` with narrow `platform_api` functions for exactly what the
@@ -86,6 +86,19 @@ review.
    setting's name.
    - Confirm: `pnpm test:e2e` passes with tenants on the second domain, and the sign-in on
      `app.<domain>` hands the user to `<name>.<tenant-domain>`.
+1.12 **Nightly copies of every database to a second provider** (`docs/REQUIREMENTS.md` section 8,
+   D10). Every night each database is copied to write-once storage at the provider named in
+   `docs/plan/STACK.md` for backup copies, in another EU region, outside the database host; 30
+   daily and 3 monthly copies are kept; a monthly job restores the latest copy and checks it.
+   Until the standby region exists, this is how the platform comes back if the whole Frankfurt
+   region, the database host or its account is lost: within about a day, losing at most one day.
+   - Confirm: a copy appears every night, and one restore from it is timed and written into
+     `docs/KPI_LOG.md`.
+1.13 **Tenants see staff access to their data** (`docs/REQUIREMENTS.md` section 9, B5). When a
+   support sign-in starts, the tenant's admins get an email naming the staff member, the user
+   entered and the time; in the client app they can read the list of every staff access to their
+   tenant. Today the access is only in the staff audit log.
+   - Confirm: a browser test starts a support sign-in and finds the email and the list entry.
 
 ## 2. Accounts
 
@@ -115,6 +128,9 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    - Confirm: the project shows "Waiting for events".
 2.6 **GitHub**: the repository with this code, with Actions switched on.
    - Confirm: the Actions tab lists the workflow `ci`.
+2.7 **Backup storage** at the provider `docs/plan/STACK.md` names for backup copies, in an EU
+   region other than Frankfurt, with write-once storage switched on (item 1.12).
+   - Confirm: the storage exists in the chosen region and refuses to delete a test file.
 
 ## 3. Database roles and the direct URL for migrations
 
@@ -353,10 +369,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: a test Checkout shows the expected tax line.
 12.3 **Terms of service**, drafted by Claude, published on your website and linked from signup.
    They promise 99.9 % availability with service credits when it is missed
-   (`docs/REQUIREMENTS.md` section 8, B3): they define what counts as downtime, how it is
-   measured, and the credit for each shortfall.
+   (`docs/REQUIREMENTS.md` section 8, B3 and B7): they define what counts as downtime, how it is
+   measured (from outside, item 12.12), the credit for each shortfall, and a cap of one month's
+   fee on the credit for a month. The providers underneath promise less, so the credits are your
+   own cost.
 12.4 **Privacy notice**, drafted by Claude, published (data hosted in the EU, Frankfurt;
-   sub-processors: Vercel, Neon, Stripe, Resend, Sentry, and the AI provider once AI chat is on;
+   sub-processors: Vercel, Neon, Stripe, Resend, Sentry, the backup storage provider (item 2.7),
+   the uptime-monitoring service (item 12.12), and the AI provider once AI chat is on;
    what is processed outside the EU, as `docs/REQUIREMENTS.md` section 3 states it, B1).
 12.5 **Data-processing agreement**, drafted by Claude, for customers to sign or accept, and the agreements with each
    sub-processor above (each offers one in its settings or legal pages).
@@ -386,3 +405,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the plan is in the repository and names who is contacted, and how.
 12.11 **Insurance (your choice).** Ask an insurer about cyber and professional liability cover
    for a software company selling to businesses; large customers often ask for it in contracts.
+12.12 **Uptime measured from outside, with a public status page** (`docs/REQUIREMENTS.md` section
+   8, B3 and B7), with the service `docs/plan/STACK.md` names (Better Stack): checks of
+   `https://app.<domain>/api/health` and `https://admin.<domain>/api/health` every 30 seconds, a
+   status page at `status.<domain>`, and alerts to your phone. This is the measurement the
+   credits of item 12.3 rest on.
+   - Confirm: stopping a test deployment turns the status page red and your phone rings.

@@ -104,7 +104,8 @@ Terms used below: a **tenant** is a client company using the platform. A **templ
 - Installable PWA on all platforms and devices.
 - Offline and weak-connection use is planned for v2. The v1 architecture must not turn it into a rewrite.
 - Accessibility: **WCAG 2.2 level AA**.
-- Reliability: **99.9 % availability** (about 45 minutes of downtime a month at most); **at most 5 minutes of data lost** in a failure; **back online within 4 hours**, including when a whole hosting region is lost (D4). The 99.9 % is **promised in customer contracts from launch, with service credits** when it is missed (B3).
+- Reliability: **99.9 % availability** (about 45 minutes of downtime a month at most); **at most 5 minutes of data lost** in a failure; **back online within 4 hours**, including when a whole hosting region is lost (D4), once the standby copy in a second region exists. That standby is a later improvement, not a launch item, and where it lives is decided when it is built (D10). From launch, every database is also copied each night to a second provider in another EU region, so that until the standby exists the loss of the whole Frankfurt region, of the database host or of its account means back within about a day with at most one day of data lost.
+- The 99.9 % is **promised in customer contracts from launch, with service credits** when it is missed (B3), although the providers underneath promise less; the credit for one month is capped at that month's fee, and availability is measured from outside, with a public status page, from launch (B7).
 
 ## 9. Sign-in, billing, operations
 
@@ -156,7 +157,7 @@ Six items in the owner's original answers were left blank (numbers 4, 8, 24, 33,
 
 ## 14. Answered questions, by number
 
-The owner answered these questions of `docs/OPEN_QUESTIONS.md` on 7 December 2026. Other documents cite them by number; each answer is written once, in the section named here.
+The owner answered these questions of `docs/OPEN_QUESTIONS.md` on 7 December 2026 (B7 and D11 were opened and answered the same day; D10 is answered in part). Other documents cite them by number; each answer is written once, in the section named here.
 
 | # | Subject | Answer in |
 | --- | --- | --- |
@@ -175,6 +176,9 @@ The owner answered these questions of `docs/OPEN_QUESTIONS.md` on 7 December 202
 | D2 | Very large record types | section 3 |
 | D3 | How quickly colleagues' changes appear | section 8 |
 | D4 | Recovery when a whole hosting region is lost | section 8 |
+| D10 | The standby region later, nightly copies from launch (where the standby lives stays open) | section 8 |
+| B7 | Service credits capped although the providers promise less | section 8 |
+| D11 | Frozen contract tests: standing consent, the build never pauses for it | `docs/DECISIONS.md`, `OWNER:` lines; `CLAUDE.md` |
 | D5 | Domain names | section 3 |
 | D6 | A separate domain for tenant addresses | section 3 |
 | D8 | Hand-built staff console screens until F18 | section 4.1 |

@@ -32,7 +32,7 @@ Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it 
 - No CRM-specific code outside `templates/crm`.
 - Fix the code, never weaken a test or a check to get a pass.
 - A change to tenant isolation, sign-in or permissions ships only after an independent Claude review that did not see the work (docs/REQUIREMENTS.md section 12).
-- Change a frozen contract test (`test/contract`, listed in `tools/contract-pending.json`) only with the owner's consent.
+- A frozen contract test (`test/contract`) may change when the work needs it (the owner's standing consent, docs/DECISIONS.md); record the clause and the reason in docs/DECISIONS.md, and have it independently reviewed.
 
 ## Text and layout
 
