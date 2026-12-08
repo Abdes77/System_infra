@@ -31,7 +31,9 @@
 //   send(queue, data, opts?)        one job; key `<job>:<ref or tenantId>#<n>`, group = tenant.
 //                                   Resolves to the job id, or null when a job of that key waits
 //                                   or runs. Data other than QueueJobData throws QueueDataError.
-//   fetch(queue, opts?)             claims up to `batchSize` jobs within the per-tenant limit.
+//   fetch(queue, opts?)             claims up to `batchSize` jobs within the per-tenant limit. A
+//                                   job of `dead` carries `failed`: the failed job's id, queue,
+//                                   runs and stored `{ code, message }` (null after an expiry).
 //   complete(queue, id)             true when an active job was completed.
 //   fail(queue, id, failure)        stores only `{ code, message }`; true when an active job was
 //                                   failed (it is retried or, after the last attempt, goes to
@@ -256,6 +258,20 @@ export interface QueueJob {
   /** True when a failure of this run sends the job to `dead`. */
   lastAttempt: boolean;
   createdOn: Date;
+  /** On a job of `dead`: the job that failed, as pg-boss copied it there. Absent otherwise. */
+  failed?: FailedJobInfo;
+}
+
+/** What a job of `dead` knows of the job that failed (pg-boss's `source_*` columns). */
+export interface FailedJobInfo {
+  /** The id of the job that failed, not of its copy in `dead`. */
+  id: string;
+  /** The queue it failed on. */
+  queue: string;
+  /** Its runs, the last included. */
+  attempts: number;
+  /** The `{ code, message }` that `fail` stored; null when pg-boss failed it (an expiry). */
+  failure: JobFailureInfo | null;
 }
 
 /** The only part of an error that reaches pg-boss (design 2.11). */
@@ -679,8 +695,15 @@ function queueErrorOf(error: unknown): QueueError {
   return code === undefined ? { message } : { code, message };
 }
 
+/** The `{ code, message }` of an output that `fail` stored, else null. */
+function storedFailure(output: unknown): JobFailureInfo | null {
+  const o = output as { code?: unknown; message?: unknown } | null;
+  if (typeof o?.code !== 'string' || typeof o.message !== 'string') return null;
+  return cleanFailure({ code: o.code, message: o.message });
+}
+
 function toQueueJob(queue: QueueName, job: JobWithMetadata<unknown>): QueueJob {
-  return {
+  const out: QueueJob = {
     id: job.id,
     queue,
     data: job.data,
@@ -688,6 +711,16 @@ function toQueueJob(queue: QueueName, job: JobWithMetadata<unknown>): QueueJob {
     lastAttempt: job.retryCount >= job.retryLimit,
     createdOn: new Date(job.createdOn),
   };
+  // A dead-letter copy carries the failed job's id, queue, retries and output (`source_*`).
+  if (job.sourceId) {
+    out.failed = {
+      id: job.sourceId,
+      queue: job.sourceName ?? queue,
+      attempts: (job.sourceRetryCount ?? 0) + 1,
+      failure: storedFailure(job.sourceOutput),
+    };
+  }
+  return out;
 }
 
 interface DueRow {
