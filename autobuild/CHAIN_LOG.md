@@ -2,6 +2,14 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 05:55 UTC
+
+T01C is in main: plan extras, tax at checkout, nightly copies of every database to a second
+provider, and a rehearsed recovery (a copy restored to working sign-in in 4.3 s). Not verified:
+the live Stripe and backup checks (no keys; docs/HUMAN_TODO.md). Parts 8 to 14 and 20 are
+designed on Opus; ten tracks are building and ten more are ready for the next free places;
+parts 15, 19, 21 and S6 are being designed.
+
 ## 8 December 2026, 05:20 UTC
 
 The first tracks freed by the owner's "more builds at the same time" have started: T10P (the

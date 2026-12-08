@@ -63,7 +63,7 @@
    "groups": "docs/HUMAN_TODO.md items 1.5, 1.7, 1.10, 1.11, 1.13 (uptime from outside)",
    "needs": [],
    "steps_estimate": 8,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t01c",
    "session": "session_016VpDmkHWPj5cc48GyDobLS",
    "pr": 5
