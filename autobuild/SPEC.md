@@ -66,7 +66,8 @@ What is true in the code (read it first):
 - **Q12.7 The staff permission matrix.** A test calls every procedure of the staff contract
   with three seeded roles (`owner`, `support`, and a custom role holding only `usage.read`) and
   expects `403` exactly where the role lacks the procedure's permission. The existing
-  `packages/server-admin/test/coverage.test.ts` still passes.
+  `packages/server-admin/test/coverage.test.ts` still passes, with `staff.manage` added to its
+  list of permissions refused to `support`.
 - **Q12.8 The first owner is a packaged command.** `pnpm staff:owner -- --email <e> --name <n>`
   (`tools/staff/owner.mjs`, script in `package.json`) calls `ensureStaffUser` with role
   `owner`; it refuses (exit 1, one line) when an owner exists, unless `--another`; it prints
@@ -125,7 +126,7 @@ standard review (`opus` at `high`). No step is built by Fable.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| T12AS01 | Migration and seed | build | `platform/1200_staff_roles_data.sql`; Drizzle columns in `packages/db/src/schema/platform.ts`; `staff.manage` in `STAFF_PERMISSIONS` and `owner`; the seed's `do nothing`; tests of Q12.2 and Q12.3. Proven by `pnpm db:migrate` (twice), `pnpm check`, `pnpm test tools/seed packages/db` | sonnet, high | opus | Q12.2, Q12.3 |
+| T12AS01 | Migration and seed | build | `platform/1200_staff_roles_data.sql`; Drizzle columns in `packages/db/src/schema/staff.ts`; `staff.manage` in `STAFF_PERMISSIONS` and `owner`; the seed's `do nothing`; tests of Q12.2 and Q12.3. Proven by `pnpm db:migrate` (twice), `pnpm check`, `pnpm test tools/seed packages/db` | sonnet, high | opus | Q12.2, Q12.3 |
 | T12AS02 | The gate reads the table | build | `staff-roles.ts` (`tableRolePermissions`, cache, `clearStaffRoleCache`); default in `app.ts`; `packages/server-admin/test/staff-roles/gate.test.ts`. Proven by `pnpm test packages/server-admin` | opus, high | Fable | Q12.1 |
 | T12AS03 | Rules of a staff change | build | `packages/server-admin/src/staff-rules.ts` (pure: `staffCovers(editorPermissions, permissions)`, the key pattern, `owner_fixed`, `own_account`; `lastManagerLeft(tx, change)` in SQL with `for update` on the rows it reads); `test/staff-roles/rules.test.ts` with concurrent demotion of two managers. Proven by `pnpm test packages/server-admin/test/staff-roles` | opus, high | Fable | Q12.4, Q12.5 |
 | T12AS04 | Role procedures | build | Contract entries in `packages/api-contract-admin/src/contract.ts`, handlers `procedures/staff-roles.ts`, audit and `READ_ONLY_PROCEDURES`; `test/staff-roles/roles.test.ts`. Proven by the test, `pnpm check` | opus, medium | opus | Q12.4, Q12.6 |

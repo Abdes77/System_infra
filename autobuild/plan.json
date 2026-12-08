@@ -19,7 +19,7 @@
     "Q12.4": "staffRoles.list, save and remove with staff.manage and the refusals invalid_key, key_taken, unknown_permission, exceeds_own_rights, owner_fixed, in_use, last_manager; a stale version is CONFLICT",
     "Q12.5": "staffUsers.list, add, setRole and setDisabled with staff.manage and the refusals exceeds_own_rights, own_account, last_manager, unknown_role, email_taken; a role change or a disable ends the person's staff sessions; disabling sets banned",
     "Q12.6": "Every successful staff change leaves one platform.staff_audit row with its input and a refused one none; the two list procedures are read-only",
-    "Q12.7": "A test calls every procedure of the staff contract as owner, support and a custom role holding only usage.read and expects 403 exactly where the role lacks the permission; coverage.test.ts still passes",
+    "Q12.7": "A test calls every procedure of the staff contract as owner, support and a custom role holding only usage.read and expects 403 exactly where the role lacks the permission; coverage.test.ts still passes, with staff.manage added to its list of permissions refused to support",
     "Q12.8": "pnpm staff:owner -- --email <e> --name <n> (tools/staff/owner.mjs) creates the first owner with ensureStaffUser, refuses when an owner exists unless --another, and prints the admin address and the enrolment hint; tested against the test database",
     "Q12.9": "Screens staff/roles.tsx and staff/users.tsx behind a Staff entry shown only with staff.manage, text from the catalog, start/end only, accessibility scan clean; e2e/admin/staff-roles.spec.ts gives a new role to a second staff member who then sees only what it allows",
     "Q12.10": "Added lines in docs/ARCHITECTURE.md section 13, docs/HOWTO.md (Add a staff permission), docs/RUNBOOK.md (the command, recovery with --another), docs/THREAT_MODEL.md; docs/HUMAN_TODO.md item 7.1 rewritten to the command"
@@ -93,7 +93,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "The SQL, the Drizzle columns, one permission name and a seed statement are fully specified by design 3.1 and the brief, and commands prove them (migrate twice, the migration check, the tests); high effort because the tests must not disturb the shared test database that other files read in parallel, and an opus review checks that the seed can no longer widen or reset an edited role.",
+      "why": "The SQL, the Drizzle columns, one permission name and a seed statement are fully specified by design 3.1 and the brief, and commands prove them (migrate twice, the migration check, the tests); high effort because the tests must not disturb the shared test database; the step adds staff.manage to the staff vocabulary and stops the seed from widening edited roles, a permissions change, so the independent review is Fable at high (docs/REQUIREMENTS.md section 12).",
       "depends_on": [],
       "covers": [
         "Q12.2",
@@ -111,7 +111,8 @@
         },
         "grep -q \"'staff.manage'\" packages/api-contract-admin/src/roles.ts && grep -q 'staff.manage' packages/db/migrations/platform/1200_staff_roles_data.sql && ! grep -q 'do update set permissions' tools/seed/platform.mjs",
         "for c in description version updated_by; do grep -q \"'$c'\" packages/db/src/schema/staff.ts || { echo \"missing column $c\"; exit 1; }; done",
-        "test \"$(ls packages/db/migrations/platform | grep -c '^12')\" -eq 1"
+        "test \"$(ls packages/db/migrations/platform | grep -c '^12')\" -eq 1",
+        "grep -q \"^- T12AS01:\" docs/DECISIONS.md"
       ],
       "protect": [
         ".github",
@@ -134,7 +135,7 @@
         "packages/db/migrations/tenant"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       }
     },
@@ -158,7 +159,8 @@
           "timeout_s": 900
         },
         "grep -q \"tableRolePermissions\" packages/server-admin/src/app.ts && ! grep -q \"seededRolePermissions\" packages/server-admin/src/app.ts && grep -q \"STAFF_ROLE_CACHE_MS\" packages/server-admin/src/staff-roles.ts && grep -q \"clearStaffRoleCache\" packages/server-admin/src/staff-roles.ts",
-        "pnpm check:auth-imports"
+        "pnpm check:auth-imports",
+        "grep -q \"^- T12AS02:\" docs/DECISIONS.md"
       ],
       "protect": [
         ".github",
@@ -182,12 +184,12 @@
     },
     {
       "id": "T12AS03",
-      "title": "Rules of a staff change: delegation, owner, own account, last manager",
+      "title": "Rules of a staff change: lock, editor rights, delegation, owner, own account, last manager",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The delegation and last-manager rules decide whether staff can escalate themselves or lock everyone out, and the last-manager check must hold under concurrent edits, which needs a scratch database and real locking: opus at high builds it and an independent Fable review examines the concurrency (design 5.4).",
+      "why": "The delegation and last-manager rules decide whether staff can escalate themselves or lock everyone out, and they must hold under concurrent edits, which needs a scratch database, a serialising lock and a coordinated concurrency test: opus at high builds it and an independent Fable review examines it (design 5.4).",
       "depends_on": [
         "T12AS02"
       ],
@@ -200,9 +202,12 @@
           "cmd": "pnpm test packages/server-admin/test/staff-roles",
           "timeout_s": 900
         },
-        "test -f packages/server-admin/src/staff-rules.ts && test -f packages/server-admin/src/auth/managers.ts && grep -q \"for update\" packages/server-admin/src/auth/managers.ts && grep -q \"staffCovers\" packages/server-admin/src/staff-rules.ts",
-        "grep -q \"concurrent\" packages/server-admin/test/staff-roles/rules.test.ts",
-        "pnpm check:auth-imports"
+        "test -f packages/server-admin/src/staff-rules.ts && test -f packages/server-admin/src/auth/managers.ts && grep -q \"for update\\|pg_advisory_xact_lock\" packages/server-admin/src/auth/managers.ts && grep -q \"lockStaffChanges\" packages/server-admin/src/auth/managers.ts && grep -q \"editorRights\" packages/server-admin/src/auth/managers.ts && grep -q \"staffCovers\" packages/server-admin/src/staff-rules.ts",
+        "grep -q \"staffCovers\" packages/server-admin/src/index.ts && grep -q \"STAFF_ROLE_KEY\" packages/server-admin/src/index.ts",
+        "grep -q \"pg_locks\\|wait_event\" packages/server-admin/test/staff-roles/rules.test.ts",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where left(datname, 9) = 'erp_t12a_'\\\");if(n!=='0'){console.error(n+' scratch databases left');process.exit(1)}})\"",
+        "pnpm check:auth-imports",
+        "grep -q \"^- T12AS03:\" docs/DECISIONS.md"
       ],
       "protect": [
         ".github",
@@ -239,76 +244,26 @@
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "Contract entries and handlers against shapes fixed by design 4.2 and rules already built and reviewed in T12AS03, so the judgment left is wiring the rules into one transaction with the audit row: opus at medium, with a standard opus review; the Fable-reviewed integration step T12AS09 reads these handlers again.",
+      "effort": "high",
+      "why": "Contract entries and handlers against shapes fixed by design 4.2 and rules built in T12AS03, but enforcing the delegation rule in one locked transaction with fresh editor rights, an audit row with full detail and mixed concurrency tests needs care: opus at high; the step is where staff can first hand out permissions, so the independent review is Fable at high.",
       "depends_on": [
         "T12AS03"
       ],
       "covers": [
         "Q12.4",
-        "Q12.6"
+        "Q12.6",
+        "Q12.7"
       ],
       "checks": [
         {
           "cmd": "pnpm test packages/server-admin packages/api-contract-admin packages/server/test/isolation/staff.test.ts",
           "timeout_s": 900
         },
-        "grep -q \"'staffRoles.list'\" packages/server-admin/src/audit.ts && test -f packages/server-admin/src/procedures/staff-roles.ts",
-        "pnpm check:auth-imports"
-      ],
-      "protect": [
-        ".github",
-        "packages/db/online",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts",
-        "packages/db/migrations",
-        "packages/db/test/platform/staff-roles.test.ts",
-        "tools/seed/platform.test.ts",
-        "packages/server-admin/test/staff-roles/gate.test.ts",
-        "packages/server-admin/test/staff-roles/rules.test.ts",
-        "packages/server-admin/test/staff-roles/scratch.ts"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      }
-    },
-    {
-      "id": "T12AS05",
-      "title": "Staff user procedures: staffUsers.list, add, setRole, setDisabled",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "medium",
-      "why": "Handlers against fixed shapes and reviewed rules, but they touch sign-in (ending sessions, banning, creating staff users through ensureStaffUser), so the independent review is Fable at high (docs/REQUIREMENTS.md section 12); medium build effort because the decisions are in the brief and the rules.",
-      "depends_on": [
-        "T12AS03"
-      ],
-      "covers": [
-        "Q12.5",
-        "Q12.6"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server-admin packages/api-contract-admin packages/server/test/isolation/staff.test.ts",
-          "timeout_s": 900
-        },
-        "grep -q \"'staffUsers.list'\" packages/server-admin/src/audit.ts && test -f packages/server-admin/src/procedures/staff-users.ts",
-        "pnpm check:auth-imports"
+        "grep -q \"'staffRoles.list'\" packages/server-admin/src/audit.ts && test -f packages/server-admin/src/procedures/staff-roles.ts && grep -q 'lockStaffChanges' packages/server-admin/src/procedures/staff-roles.ts",
+        "grep -q \"'staff.manage'\" packages/server-admin/test/coverage.test.ts",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where left(datname, 9) = 'erp_t12a_'\\\");if(n!=='0'){console.error(n+' scratch databases left');process.exit(1)}})\"",
+        "pnpm check:auth-imports",
+        "grep -q \"^- T12AS04:\" docs/DECISIONS.md"
       ],
       "protect": [
         ".github",
@@ -335,7 +290,69 @@
         "packages/server-admin/test/staff-roles/gate.test.ts",
         "packages/server-admin/test/staff-roles/rules.test.ts",
         "packages/server-admin/test/staff-roles/scratch.ts",
-        "packages/server-admin/test/staff-roles/roles.test.ts"
+        "packages/server-admin/test/gate",
+        "packages/server/test/isolation/staff.test.ts"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T12AS05",
+      "title": "Staff user procedures: staffUsers.list, add, setRole, setDisabled",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Handlers against fixed shapes and reviewed rules, but they touch sign-in (ending staff sessions and support access, banning, creating staff users inside the locked transaction), so opus at high builds it and the independent review is Fable at high (docs/REQUIREMENTS.md section 12).",
+      "depends_on": [
+        "T12AS04"
+      ],
+      "covers": [
+        "Q12.5",
+        "Q12.6"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin packages/api-contract-admin packages/server/test/isolation/staff.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q \"'staffUsers.list'\" packages/server-admin/src/audit.ts && test -f packages/server-admin/src/procedures/staff-users.ts && grep -q 'lockStaffChanges' packages/server-admin/src/procedures/staff-users.ts",
+        "grep -rq \"support_staff_id\" packages/server-admin/src/auth && grep -rq \"ban_expires\" packages/server-admin/src/auth",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where left(datname, 9) = 'erp_t12a_'\\\");if(n!=='0'){console.error(n+' scratch databases left');process.exit(1)}})\"",
+        "pnpm check:auth-imports",
+        "grep -q \"^- T12AS05:\" docs/DECISIONS.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        "packages/db/test/platform/staff-roles.test.ts",
+        "tools/seed/platform.test.ts",
+        "packages/server-admin/test/staff-roles/gate.test.ts",
+        "packages/server-admin/test/staff-roles/rules.test.ts",
+        "packages/server-admin/test/staff-roles/scratch.ts",
+        "packages/server-admin/test/staff-roles/roles.test.ts",
+        "packages/server-admin/test/gate",
+        "packages/server/test/isolation/staff.test.ts",
+        "packages/server-admin/test/coverage.test.ts"
       ],
       "review": {
         "model": "fable",
@@ -349,7 +366,7 @@
       "kind": "test",
       "model": "sonnet",
       "effort": "high",
-      "why": "A table-driven test over the contract with three roles, whose expected answer follows mechanically from each procedure's meta; sonnet at high writes it, the earlier tests are protected so a failure is repaired in the code, and an opus review checks that the matrix really walks every procedure and asserts both 403 and not-403.",
+      "why": "A table-driven test over the contract with three roles, whose expected answer follows mechanically from each procedure's meta; sonnet at high writes it, all code and earlier tests are protected (a wrong answer goes to the report for T12AS09 to repair), and an opus review checks that the matrix walks every procedure and asserts both 403 and not-403.",
       "depends_on": [
         "T12AS04",
         "T12AS05"
@@ -391,7 +408,11 @@
         "packages/server-admin/test/staff-roles/scratch.ts",
         "packages/server-admin/test/staff-roles/roles.test.ts",
         "packages/server-admin/test/staff-roles/users.test.ts",
-        "packages/server-admin/test/coverage.test.ts"
+        "packages/server-admin/test/coverage.test.ts",
+        "packages/server-admin/test/gate",
+        "packages/server/test/isolation/staff.test.ts",
+        "packages/server-admin/src",
+        "packages/api-contract-admin/src"
       ],
       "review": {
         "model": "opus",
@@ -404,8 +425,8 @@
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
-      "effort": "medium",
-      "why": "A small command around the existing ensureStaffUser with one count query and fixed messages, proven by a test against the test database; it creates the most powerful staff account, so an opus review checks the refusal and that nothing else is changed (design 5.4: the packaged command's refusal).",
+      "effort": "high",
+      "why": "A small command around the existing ensureStaffUser with one count query, an audit row and fixed messages, proven by a test against the test database; sonnet at high because environment handling must also work under test:split; it creates the most powerful staff account and is the recovery path, so the independent review is Fable at high (design 5.4: the packaged command's refusal).",
       "depends_on": [
         "T12AS01"
       ],
@@ -417,7 +438,8 @@
           "cmd": "pnpm test tools/staff",
           "timeout_s": 600
         },
-        "node -e \"const s=require('./package.json').scripts['staff:owner'];if(!s||!s.includes('tools/staff/owner.mjs'))process.exit(1)\""
+        "node -e \"const s=require('./package.json').scripts['staff:owner'];if(!s||!s.includes('tools/staff/owner.mjs'))process.exit(1)\"",
+        "grep -q \"staff_audit\" tools/staff/owner.mjs"
       ],
       "protect": [
         ".github",
@@ -441,7 +463,75 @@
         "packages/db/migrations",
         "packages/db/test/platform/staff-roles.test.ts",
         "tools/seed/platform.test.ts",
-        "packages/server-admin/test/staff-roles"
+        "packages/server-admin/test/staff-roles",
+        "packages/server-admin/test/gate",
+        "packages/server/test/isolation/staff.test.ts",
+        "packages/server-admin/test/coverage.test.ts",
+        "packages/server-admin/src/auth"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T12AS08",
+      "title": "Staff roles screen, the Staff entry and the catalog",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "One screen built from the existing admin views, components and catalog against a finished API, proven by the accessibility scans and a catalog test; sonnet at high for the form and its refusal texts, and an opus review checks that nothing is shown without staff.manage and that every text comes from the catalog.",
+      "depends_on": [
+        "T12AS04",
+        "T12AS05"
+      ],
+      "covers": [
+        "Q12.9"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:a11y",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/i18n apps/admin",
+          "timeout_s": 300
+        },
+        "test -f apps/admin/src/views/staff/roles.tsx && grep -q \"staff.manage\" apps/admin/src/views/shell.tsx && grep -q \"/staff/roles\" apps/admin/src/router.tsx",
+        "test -f apps/admin/test/staff-catalog.test.ts",
+        "grep -rq '/staff/roles' e2e/a11y",
+        "grep -q \"^- T12AS08:\" docs/DECISIONS.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        "packages/db/test/platform/staff-roles.test.ts",
+        "tools/seed/platform.test.ts",
+        "packages/server-admin/test/staff-roles",
+        "tools/staff/test",
+        "packages/server-admin/test/gate",
+        "packages/server/test/isolation/staff.test.ts",
+        "packages/server-admin/test/coverage.test.ts",
+        "packages/server-admin/src",
+        "packages/api-contract-admin/src"
       ],
       "review": {
         "model": "opus",
@@ -449,16 +539,15 @@
       }
     },
     {
-      "id": "T12AS08",
-      "title": "Staff screens: roles and users",
+      "id": "T12AS12",
+      "title": "Staff users screen and the browser flow of a custom role",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Two screens built from the existing admin views, components and catalog against a finished API, proven by a browser spec and the accessibility scans; sonnet at high because the browser flow (a second staff member enrols and is limited) has several moving parts, and an opus review checks the flow, the catalog text and that nothing is shown without staff.manage.",
+      "why": "The second screen follows the roles screen of T12AS08; the browser spec (a second staff member enrols and is limited, then disabled) has several moving parts, so sonnet at high, proven by the spec and the scans, and an opus review checks the flow.",
       "depends_on": [
-        "T12AS04",
-        "T12AS05"
+        "T12AS08"
       ],
       "covers": [
         "Q12.9"
@@ -473,11 +562,11 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test packages/i18n",
+          "cmd": "pnpm test packages/i18n apps/admin",
           "timeout_s": 300
         },
-        "test -f apps/admin/src/views/staff/roles.tsx && test -f apps/admin/src/views/staff/users.tsx && grep -q \"staff.manage\" apps/admin/src/views/shell.tsx && grep -q \"/staff/roles\" apps/admin/src/router.tsx",
-        "grep -rq '/staff/roles' e2e/a11y && grep -rq '/staff/users' e2e/a11y"
+        "test -f apps/admin/src/views/staff/users.tsx && grep -q \"/staff/users\" apps/admin/src/router.tsx",
+        "grep -rq '/staff/users' e2e/a11y"
       ],
       "protect": [
         ".github",
@@ -502,7 +591,13 @@
         "packages/db/test/platform/staff-roles.test.ts",
         "tools/seed/platform.test.ts",
         "packages/server-admin/test/staff-roles",
-        "tools/staff/test"
+        "tools/staff/test",
+        "packages/server-admin/test/gate",
+        "packages/server/test/isolation/staff.test.ts",
+        "packages/server-admin/test/coverage.test.ts",
+        "packages/server-admin/src",
+        "packages/api-contract-admin/src",
+        "apps/admin/test/staff-catalog.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -515,12 +610,12 @@
       "milestone": "M1",
       "kind": "integrate",
       "model": "opus",
-      "effort": "medium",
-      "why": "Runs every suite together and repairs the seams and whatever the reviews left open, from the command to a custom role in the browser; the decisions are already made, so opus at medium, and an independent Fable review reads the combined change to staff permissions and sign-in once more (docs/REQUIREMENTS.md section 12, design 5.4).",
+      "effort": "high",
+      "why": "Runs every suite together and repairs the seams and whatever the reviews and the matrix left open, from the command to a custom role in the browser; repairs here may touch the gate, the rules or sign-in, so opus at high, and an independent Fable review checks this step's own repairs (docs/REQUIREMENTS.md section 12).",
       "depends_on": [
         "T12AS06",
         "T12AS07",
-        "T12AS08"
+        "T12AS12"
       ],
       "covers": [
         "Q12.1",
@@ -535,14 +630,15 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server-admin packages/api-contract-admin packages/db/test/platform packages/server/test/isolation tools/staff tools/seed",
+          "cmd": "pnpm test packages/server-admin packages/api-contract-admin packages/db/test/platform packages/server/test/isolation tools/staff tools/seed apps/admin",
           "timeout_s": 1200
         },
         {
           "cmd": "pnpm test:e2e",
           "timeout_s": 2700
         },
-        "grep -q \"^Plan changes needed:\" autobuild/reports/T12AS09.md"
+        "grep -q \"^Plan changes needed:\" autobuild/reports/T12AS09.md",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where left(datname, 9) = 'erp_t12a_'\\\");if(n!=='0'){console.error(n+' scratch databases left');process.exit(1)}})\""
       ],
       "protect": [
         ".github",
@@ -555,12 +651,24 @@
         "docs/design",
         "autobuild/archive",
         "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
         "packages/db/migrations",
         "packages/db/test/platform/staff-roles.test.ts",
         "tools/seed/platform.test.ts",
         "packages/server-admin/test/staff-roles",
         "tools/staff/test",
-        "e2e/admin/staff-roles.spec.ts"
+        "e2e/admin/staff-roles.spec.ts",
+        "packages/server-admin/test/gate",
+        "packages/server/test/isolation/staff.test.ts",
+        "packages/server-admin/test/coverage.test.ts",
+        "apps/admin/test/staff-catalog.test.ts"
       ],
       "review": {
         "model": "fable",
@@ -574,7 +682,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Adds one entry to the suite list and runs fixed commands whose results are written by the tools themselves; product code is protected so nothing can be repaired or weakened here, and the gate runs every command again, so sonnet at medium without a review.",
+      "why": "Adds one entry to the suite list and runs fixed commands whose results are written by the tools themselves; everything but tools/accept/suites.json is protected so nothing can be repaired or weakened here, and the gate runs every command again, so sonnet at medium without a review.",
       "depends_on": [
         "T12AS09"
       ],
@@ -591,8 +699,8 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,staff-roles --strict",
-          "timeout_s": 5400
+          "cmd": "pnpm accept:run --only verify,test:e2e,test:a11y,test:split,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,staff-roles --strict",
+          "timeout_s": 7200
         },
         {
           "cmd": "pnpm kpi:k7 --gate",
@@ -603,6 +711,7 @@
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
         "node -e \"const s=require('./tools/accept/suites.json').suites.find((x)=>x.id==='staff-roles');if(!s||s.command!=='pnpm test packages/server-admin/test/staff-roles tools/staff/test'||s.step!=='T12AS06'||s.extras||s.kpi||!(s.timeout>0&&s.timeout<=300))process.exit(1)\"",
         "for l in \"Suites:\" \"K1:\" \"K2:\" \"K4:\" \"K7:\" \"Staff matrix:\" \"Floors:\" \"Frozen:\"; do grep -q \"$l\" autobuild/reports/T12AS10.md || { echo \"report misses $l\"; exit 1; }; done",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where left(datname, 9) = 'erp_t12a_'\\\");if(n!=='0'){console.error(n+' scratch databases left');process.exit(1)}})\"",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/HUMAN_TODO.md' ':(exclude)docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
       "protect": [
@@ -629,10 +738,35 @@
         "packages",
         "e2e",
         "templates",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
         "tools/staff",
-        "tools/seed",
-        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/backup",
+        "tools/build",
+        "tools/bundle",
         "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/db",
+        "tools/dev",
+        "tools/e2e",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/perf",
+        "tools/rehearse",
+        "tools/research",
+        "tools/search",
+        "tools/seed",
+        "tools/stripe-mock",
+        "tools/test",
+        "tools/uptime",
+        "tools/verify.mjs",
         "docs/ARCHITECTURE.md",
         "docs/HOWTO.md",
         "docs/RUNBOOK.md",
@@ -649,7 +783,7 @@
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added lines in named places of six documents and the rewrite of one owner item, with every fact taken from the code as built; checks prove that nothing else was deleted, that the report and owner-document checks pass and that every name is present, and a sonnet review compares the text with the code.",
+      "why": "Added lines in named places of six documents and the rewrite of one owner item, with every fact taken from the code as built; checks prove that nothing else was deleted, that the report and owner-document checks pass and that every name is present, and an opus review at medium compares the threat-model and architecture text with the code.",
       "depends_on": [
         "T12AS10"
       ],
@@ -663,8 +797,8 @@
         "node tools/checks/owner-docs.mjs",
         "node tools/checks/findings.mjs --schema",
         "grep -q \"staff:owner\" docs/HUMAN_TODO.md && ! grep -q \"ensureStaffUser({ email: 'you@yourcompany.com'\" docs/HUMAN_TODO.md",
-        "for w in tableRolePermissions clearStaffRoleCache STAFF_ROLE_CACHE_MS staff.manage staffRoles.save staffUsers.setRole 1200_staff_roles_data.sql staff:owner exceeds_own_rights last_manager; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done",
-        "grep -q '^## Add a staff permission' docs/HOWTO.md && grep -q 'staff:owner' docs/RUNBOOK.md && grep -q -- '--another' docs/RUNBOOK.md && grep -qi 'self-escalation\\|escalat' docs/THREAT_MODEL.md && grep -q '^## Final build, track T12A' docs/BUILD_REPORT.md && grep -Eq '^\\| *`?staff-roles`? *\\|' docs/BUILD_REPORT.md"
+        "for w in tableRolePermissions clearStaffRoleCache STAFF_ROLE_CACHE_MS staff.manage staffRoles.save staffUsers.setRole 1200_staff_roles_data.sql staff:owner exceeds_own_rights last_manager lockStaffChanges; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done",
+        "grep -q '^## Add a staff permission' docs/HOWTO.md && grep -q 'STAFF_ROLES.support' docs/HOWTO.md && grep -q 'staff:owner' docs/RUNBOOK.md && grep -q -- '--another' docs/RUNBOOK.md && grep -qi 'self-escalation\\|escalat' docs/THREAT_MODEL.md && grep -q '^## Final build, track T12A' docs/BUILD_REPORT.md && grep -Eq '^\\| *`?staff-roles`? *\\|' docs/BUILD_REPORT.md"
       ],
       "protect": [
         ".github",
@@ -699,7 +833,7 @@
         "autobuild/kpi.json"
       ],
       "review": {
-        "model": "sonnet",
+        "model": "opus",
         "effort": "medium"
       }
     }
