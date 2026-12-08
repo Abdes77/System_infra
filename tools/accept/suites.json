@@ -58,7 +58,7 @@
       "id": "rehearse:recovery",
       "command": "pnpm rehearse:recovery",
       "step": "T01CS04",
-      "timeout": 300
+      "timeout": 150
     },
     {
       "id": "kpi:k1",
