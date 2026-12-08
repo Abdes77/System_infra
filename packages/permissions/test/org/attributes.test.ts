@@ -333,6 +333,54 @@ describe('user attributes and their cache', () => {
     expect(await fresh.get(flaky, me)).toEqual(snapshot);
   });
 
+  it('the five values come from one snapshot while the membership changes (review)', async () => {
+    // A membership change committed after the read's first statement must not show in any of
+    // the values: a mix of before and after is a state that never existed.
+    const [one, two] = [await makeUnit(dbA, 'snap one'), await makeUnit(dbA, 'snap two')];
+    const [g1, g2] = [await makeGroup(dbA, groupKey()), await makeGroup(dbA, groupKey())];
+    const [me, mate1, mate2] = [newId(), newId(), newId()];
+    await setMembership(dbA, actor, me, [{ orgUnitId: one.id, isPrimary: true }], {
+      groupIds: [g1.id],
+    });
+    await setMembership(dbA, actor, mate1, [{ orgUnitId: one.id }]);
+    await setMembership(dbA, actor, mate2, [{ orgUnitId: two.id }]);
+    let moved = false;
+    const racing: TenantDb = {
+      tenantId: dbA.tenantId,
+      read: (fn) =>
+        dbA.read((tx) =>
+          fn({
+            tenantId: tx.tenantId,
+            query: (async (text: string, params?: readonly unknown[]) => {
+              const rows = await tx.query(text, params);
+              if (!moved) {
+                moved = true;
+                await setMembership(dbA, actor, me, [{ orgUnitId: two.id, isPrimary: true }], {
+                  groupIds: [g2.id],
+                });
+              }
+              return rows;
+            }) as typeof tx.query,
+          }),
+        ),
+    };
+    expect(await getUserAttributes(racing, me)).toEqual({
+      orgUnits: [one.id],
+      orgUnitsBelow: [one.id],
+      groups: [g1.id],
+      colleagues: ascending([me, mate1]),
+      primaryOrgUnit: one.id,
+    });
+    expect(moved).toBe(true);
+    expect(await getUserAttributes(dbA, me)).toEqual({
+      orgUnits: [two.id],
+      orgUnitsBelow: [two.id],
+      groups: [g2.id],
+      colleagues: ascending([me, mate2]),
+      primaryOrgUnit: two.id,
+    });
+  });
+
   it('a user id that is no UUID has nothing; a user without rows is their only colleague', async () => {
     for (const id of ['nobody', '', newId().toUpperCase(), `${newId()} `]) {
       expect(await getUserAttributes(dbA, id)).toEqual(NONE);

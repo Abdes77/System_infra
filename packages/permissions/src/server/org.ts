@@ -960,60 +960,63 @@ const copyAttributes = (a: UserAttributes): UserAttributes => ({
   primaryOrgUnit: a.primaryOrgUnit,
 });
 
-/** The user's assigned units plus, for each assignment with `include_below`, every descendant. */
-const UNITS_BELOW_SQL = `select u.org_unit_id as id from tenant.user_org_units u
-    where u.tenant_id = $1::uuid and u.user_id = $2::uuid
-  union
-  select c.descendant_id from tenant.user_org_units u
-    join tenant.org_unit_closure c on c.tenant_id = u.tenant_id and c.ancestor_id = u.org_unit_id
-    where u.tenant_id = $1::uuid and u.user_id = $2::uuid and u.include_below`;
+/**
+ * All five values in one statement, so they come from one snapshot: the read transaction runs
+ * at `read committed`, where separate statements could each see a different membership (say
+ * `orgUnits` before a concurrent `setMembership` and `colleagues` after it), a mix that neither
+ * state allows. Each list is ordered and stops at `$3` ids; `below` and `mine` are not capped,
+ * so `colleagues` follows the full definition.
+ */
+const ATTRIBUTES_SQL = `with below as (
+    select u.org_unit_id as id from tenant.user_org_units u
+      where u.tenant_id = $1::uuid and u.user_id = $2::uuid
+    union
+    select c.descendant_id from tenant.user_org_units u
+      join tenant.org_unit_closure c on c.tenant_id = u.tenant_id and c.ancestor_id = u.org_unit_id
+      where u.tenant_id = $1::uuid and u.user_id = $2::uuid and u.include_below
+  ), mine as (
+    select g.group_id from tenant.user_group_members g
+      where g.tenant_id = $1::uuid and g.user_id = $2::uuid
+  )
+  (select 'orgUnits'::text as list, o.org_unit_id::text as id from tenant.user_org_units o
+    where o.tenant_id = $1::uuid and o.user_id = $2::uuid
+    order by o.org_unit_id limit $3::int)
+  union all
+  (select 'orgUnitsBelow'::text, b.id::text from below b order by b.id limit $3::int)
+  union all
+  (select 'groups'::text, g.group_id::text from mine g order by g.group_id limit $3::int)
+  union all
+  (select 'colleagues'::text, c.id::text from (
+      select $2::uuid as id
+      union
+      select m.user_id from tenant.user_org_units m
+        where m.tenant_id = $1::uuid and m.org_unit_id in (select id from below)
+      union
+      select m.user_id from tenant.user_group_members m
+        where m.tenant_id = $1::uuid and m.group_id in (select group_id from mine)
+    ) c order by c.id limit $3::int)
+  union all
+  (select 'primaryOrgUnit'::text, p.org_unit_id::text from tenant.user_org_units p
+    where p.tenant_id = $1::uuid and p.user_id = $2::uuid and p.is_primary
+    order by p.org_unit_id limit 1)`;
 
-const USER_GROUPS_SQL = `select g.group_id from tenant.user_group_members g
-    where g.tenant_id = $1::uuid and g.user_id = $2::uuid`;
-
-async function readIds(tx: SqlRunner, text: string, userId: string): Promise<string[]> {
-  const rows = await tx.query<{ id: string }>(text, [tx.tenantId, userId, ATTRIBUTE_LIST_LIMIT]);
-  return ascendingIds(rows.map((r) => r.id));
-}
+type AttributeList = 'orgUnits' | 'orgUnitsBelow' | 'groups' | 'colleagues' | 'primaryOrgUnit';
 
 async function readAttributes(tx: SqlRunner, userId: string): Promise<UserAttributes> {
-  const orgUnits = await readIds(
-    tx,
-    `select org_unit_id::text as id from tenant.user_org_units
-      where tenant_id = $1::uuid and user_id = $2::uuid
-      order by org_unit_id limit $3::int`,
+  const rows = await tx.query<{ list: AttributeList; id: string }>(ATTRIBUTES_SQL, [
+    tx.tenantId,
     userId,
-  );
-  const orgUnitsBelow = await readIds(
-    tx,
-    `select b.id::text as id from (${UNITS_BELOW_SQL}) b order by b.id limit $3::int`,
-    userId,
-  );
-  const groups = await readIds(
-    tx,
-    `select g.group_id::text as id from (${USER_GROUPS_SQL}) g order by g.group_id limit $3::int`,
-    userId,
-  );
-  const colleagues = await readIds(
-    tx,
-    `select c.id::text as id from (
-        select $2::uuid as id
-        union
-        select m.user_id from tenant.user_org_units m
-          where m.tenant_id = $1::uuid and m.org_unit_id in (${UNITS_BELOW_SQL})
-        union
-        select m.user_id from tenant.user_group_members m
-          where m.tenant_id = $1::uuid and m.group_id in (${USER_GROUPS_SQL})
-      ) c order by c.id limit $3::int`,
-    userId,
-  );
-  const primary = await tx.query<{ id: string }>(
-    `select org_unit_id::text as id from tenant.user_org_units
-      where tenant_id = $1::uuid and user_id = $2::uuid and is_primary
-      order by org_unit_id limit 1`,
-    [tx.tenantId, userId],
-  );
-  return { orgUnits, orgUnitsBelow, groups, colleagues, primaryOrgUnit: primary[0]?.id ?? null };
+    ATTRIBUTE_LIST_LIMIT,
+  ]);
+  const of = (list: AttributeList): string[] =>
+    ascendingIds(rows.filter((r) => r.list === list).map((r) => r.id));
+  return {
+    orgUnits: of('orgUnits'),
+    orgUnitsBelow: of('orgUnitsBelow'),
+    groups: of('groups'),
+    colleagues: of('colleagues'),
+    primaryOrgUnit: of('primaryOrgUnit')[0] ?? null,
+  };
 }
 
 /**
