@@ -812,6 +812,35 @@ describe('the keyed functions of the tenant sign-in tables (F-01, part 1b)', () 
       expect(o?.stripe_customer_id).toBe(`cus_af_keep_${RUN}`);
     });
 
+    it('auth_subscription_save never changes the id, plan or reference_id of a stored subscription', async () => {
+      const org = await insertOrg('save-fixed');
+      const other = await insertOrg('save-fixed-x');
+      const stripeId = `sub_af_fixed_${RUN}`;
+      const first = saveRow(org, stripeId, { seats: 2 });
+      const [stored] = await call('auth_subscription_save', ['jsonb'], [json(first)]);
+      expect(stored).toMatchObject({ id: first.id, plan: 'af', reference_id: org, seats: 2 });
+      // The same organization again, with another id and plan: the changing columns only.
+      const [again] = await call(
+        'auth_subscription_save',
+        ['jsonb'],
+        [json(saveRow(org, stripeId, { plan: 'af-other', seats: 9 }))],
+      );
+      expect(again).toMatchObject({ id: first.id, plan: 'af', reference_id: org, seats: 9 });
+      // Another organization naming the stored row's own id: refused or ignored, never moved.
+      const moved = saveRow(other, stripeId, { id: first.id, plan: 'af-other', seats: 50 });
+      expect(await call('auth_subscription_save', ['jsonb'], [json(moved)])).toEqual([]);
+      const rows = await sql(
+        `select id::text as id, plan, reference_id::text as reference_id, seats
+           from auth.subscription where stripe_subscription_id = $1`,
+        [stripeId],
+      );
+      expect(rows).toEqual([{ id: first.id, plan: 'af', reference_id: org, seats: 9 }]);
+      expect(
+        await sql('select 1 from auth.subscription where reference_id = $1::uuid', [other]),
+      ).toEqual([]);
+      expect(await scalar('auth_subscription_seats', ['uuid'], [other])).toBeNull();
+    });
+
     it('auth_subscription_save accepts only the columns of the upsert and needs a Stripe subscription id', async () => {
       const org = await insertOrg('save-cols');
       for (const column of ['trial_end', 'stripe_schedule_id', 'tenant_id', 'user_id']) {
