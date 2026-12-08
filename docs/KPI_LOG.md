@@ -59,3 +59,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 413.4 s) |
 | 2026-12-08 | T02AS18 | KJ2 | p95 1.33 s | target met; pnpm kpi:jobs (whole run 413.4 s) |
 | 2026-12-08 | T02AS18 | KJ3 | p95 1.16 s | target met; pnpm kpi:jobs (whole run 413.4 s) |
+| 2026-12-08 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 415.7 s) |
+| 2026-12-08 | T02AS18 | KJ2 | p95 1.38 s | target met; pnpm kpi:jobs (whole run 415.7 s) |
+| 2026-12-08 | T02AS18 | KJ3 | p95 1.02 s | target met; pnpm kpi:jobs (whole run 415.7 s) |
