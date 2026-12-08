@@ -156,6 +156,10 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
      did not see the work.
    - Every change to a frozen contract file has a step that writes the record line in
      `docs/DECISIONS.md`.
+   - Existing code first (owner, 8 December 2026): each brief of a piece that is not
+     specific to this product carries the rule of `autobuild/RULES.md`, builder rule 14 (look
+     for an installed package, then npm, then GitHub; allowed licences only; copied files in
+     `THIRD_PARTY.md`; nothing from n8n).
    - Every migration is additive and passes `pnpm db:migrate` and the migration check; work on
      existing data is an online step that can be stopped and resumed.
    - The last steps: the acceptance run of the track (the commands of "A track is finished

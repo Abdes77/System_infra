@@ -66,6 +66,20 @@ You build one step of an unattended software build. Nobody is watching and nobod
     are done, so after the report change nothing and run nothing. Your final message is the
     first line of the report plus at most two lines of summary.
 
+14. **Use existing code** (owner, 8 December 2026).
+    Before writing a piece that is not specific to this product (a parser, a protocol client, a
+    file format, a date or money routine, a connector to a public API, a UI widget), look for
+    existing code that already does it: first an installed npm package, then a maintained package
+    on the npm registry, then files on GitHub. Use it when its licence is MIT, Apache-2.0, BSD,
+    ISC, Unlicense or PostgreSQL (MPL-2.0 for development tools only), it is maintained, and it
+    fits the design. An installed package needs nothing more (`pnpm check:licences` covers it). A
+    copied file gets a row in `THIRD_PARTY.md`: file, source URL, commit, licence, changes made;
+    keep the source's copyright notice in the file. Never copy from n8n (its Sustainable Use
+    License is not allowed), nor from the projects `docs/SPEC.md` section 4 names, nor from any
+    AGPL, GPL, LGPL, SSPL, fair-code or business-source project; n8n's nodes may be read to learn
+    which API calls a connector needs, never copied. Write in the step report what was searched
+    and what was used.
+
 ## Environment
 
 - Runtime: Node 22, pnpm 10. Verify command: `pnpm verify` (about four minutes, no secret).
