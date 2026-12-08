@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkpJ4eiEHoC14tjBMv",
   "requirements": {
@@ -26,43 +25,43 @@
       "id": "KT1",
       "name": "Tax arithmetic and rules",
       "target": "100 % of fixed (>= 150, in happy-dom and node), rule (>= 60) and 5,000 generated cases",
-      "how": "pnpm test packages/tax and the vitest JSON count check of T15TS07 (.tmp/t15t-kt1.json); one KT1 row in docs/KPI_LOG.md",
-      "step": "T15TS07"
+      "how": "pnpm test packages/tax and the vitest JSON count check of T15TS09 (.tmp/t15t-kt1.json); one KT1 row in docs/KPI_LOG.md (not written to autobuild/kpi.json: the id KT1 is also used by part 32)",
+      "step": "T15TS09"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse than on main (nothing imports the package yet); at target with --gate",
-      "how": "pnpm kpi:k6 --gate in the gate of T15TS07; main's reading from git show HEAD:autobuild/kpi.json in the T15TS07 report; verdict in T15TS08",
-      "step": "T15TS07"
+      "how": "pnpm kpi:k6 --gate in the gate of T15TS09; main's reading from git show HEAD:autobuild/kpi.json in the T15TS09 report; verdict in T15TS10",
+      "step": "T15TS09"
     },
     {
       "id": "E2E",
       "name": "Browser suite",
       "target": "100 % pass, none skipped, at least the floor of tools/accept/suites.json",
-      "how": "test:e2e in the strict acceptance run of T15TS07 and node tools/accept/run.mjs --floor",
-      "step": "T15TS07"
+      "how": "test:e2e in the strict acceptance run of T15TS09 and node tools/accept/run.mjs --floor",
+      "step": "T15TS09"
     },
     {
       "id": "K1",
       "name": "Tenant isolation leaks",
       "target": "unchanged (not run: no tenant table, procedure or job)",
-      "how": "not measured; main's reading stands, stated in the T15T section of docs/BUILD_REPORT.md by T15TS08",
-      "step": "T15TS07"
+      "how": "not measured; main's reading stands, stated in the T15T section of docs/BUILD_REPORT.md by T15TS10",
+      "step": "T15TS09"
     },
     {
       "id": "K3",
       "name": "List and total speed at volume",
       "target": "unchanged (not run: no store code changes)",
-      "how": "not measured; main's reading stands, stated by T15TS08",
-      "step": "T15TS07"
+      "how": "not measured; main's reading stands, stated by T15TS10",
+      "step": "T15TS09"
     },
     {
       "id": "K4",
       "name": "Failed requests during an upgrade",
       "target": "unchanged (not run: no migration, no online step)",
-      "how": "not measured; main's reading stands, stated by T15TS08",
-      "step": "T15TS07"
+      "how": "not measured; main's reading stands, stated by T15TS10",
+      "step": "T15TS09"
     }
   ],
   "milestones": [
@@ -72,10 +71,14 @@
     },
     {
       "id": "M2",
-      "title": "Exact calculation and the VAT rules"
+      "title": "Exact calculation: frozen tests, then code"
     },
     {
       "id": "M3",
+      "title": "VAT rules: frozen tests, then code"
+    },
+    {
+      "id": "M4",
       "title": "Hardening, acceptance and documents"
     }
   ],
@@ -87,7 +90,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Wiring a package after the @erp/money example (same shape, same two shared check files) with every edge proven by commands (layout, import rules per folder, package.json shape, frozen lock file, the imports test); a sonnet review at medium reads the dependency-cruiser edges every later track relies on.",
+      "why": "Wiring a package after the @erp/money example (same shape, same two shared check files) with every edge proven by commands (layout, import rules per folder, package.json shape, frozen lock file, the imports test); an opus review at medium, stronger than the builder, reads the dependency-cruiser edges and the shared types every later track relies on.",
       "depends_on": [],
       "covers": [
         "Q15.1"
@@ -98,6 +101,7 @@
         "pnpm check:imports",
         "node -e \"const p=require('./packages/tax/package.json');const bad=[];if(p.name!=='@erp/tax')bad.push('name');if(p.sideEffects!==false)bad.push('sideEffects');if(JSON.stringify(p.exports)!==JSON.stringify({'.':'./src/index.ts'}))bad.push('exports');if(p.dependencies&&Object.keys(p.dependencies).length)bad.push('dependencies');if(p.peerDependencies&&Object.keys(p.peerDependencies).length)bad.push('peerDependencies');for(const [n,v] of Object.entries(p.devDependencies||{}))if(n.startsWith('@erp/')||v!=='catalog:')bad.push('devDependency '+n);if(bad.length){console.error('packages/tax/package.json: '+bad.join(', '));process.exit(1)}\"",
         "node -e \"const c=require('./.dependency-cruiser.cjs');const n=new Set(c.forbidden.map((r)=>r.name));const ok=['server','blocks','runtime','builder'];const bad=[];if(!c.folders.includes('packages/tax'))bad.push('packages/tax not in folders');for(const f of c.folders){const s=f.split('/')[1];if(s==='tax')continue;if(!n.has('not-allowed:tax->'+s))bad.push('tax may import '+s);const want=f.startsWith('packages/')&&!ok.includes(s);if(n.has('not-allowed:'+s+'->tax')!==want)bad.push(s+'->tax '+(want?'allowed':'refused'));if(n.has('subpath:'+s+'->tax'))bad.push(s+'->tax limited to subpaths')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+        "grep -q 'one list of all app and package folders' .dependency-cruiser.cjs",
         "pnpm install --frozen-lockfile",
         "test ! -e packages/tax/test/contract && test -f packages/tax/src/types.ts && node -e \"import('./packages/tax/src/index.ts')\""
       ],
@@ -184,7 +188,7 @@
         "tools/checks/report.mjs"
       ],
       "review": {
-        "model": "sonnet",
+        "model": "opus",
         "effort": "medium"
       }
     },
@@ -273,9 +277,10 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Data tables with every rule (codes, classes, zero rates, exemption codes, Swedish texts, one standard code per state) checked by a command over all 27 states; the rates and legal texts come from Skatteverket, the EC or memory, so an opus review at medium checks them.",
+      "why": "Data tables with every rule (codes, classes, zero rates, exemption codes, Swedish texts, one standard code per state, fresh objects) checked by a command over all 27 states; the rates and legal texts come from Skatteverket, the EC or memory, so an opus review at medium checks them.",
       "depends_on": [
-        "T15TS01"
+        "T15TS01",
+        "T15TS02"
       ],
       "covers": [
         "Q15.3"
@@ -284,6 +289,7 @@
         "pnpm test packages/tax/test/categories.test.ts packages/tax/test/starter.test.ts",
         "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const bad=[];const C=m.TAX_CATEGORIES;if(JSON.stringify(C)!==JSON.stringify(['S','Z','E','AE','K','G','O','L','M']))bad.push('TAX_CATEGORIES '+C);for(const c of C){const need=['E','AE','K','G','O'].includes(c);if(m.categoryNeedsExemption(c)!==need)bad.push('categoryNeedsExemption '+c)}const X=m.EXEMPTION_CODES;for(const x of ['VATEX-EU-AE','VATEX-EU-IC','VATEX-EU-G','VATEX-EU-O','VATEX-EU-79-C','VATEX-EU-132'])if(!X.includes(x))bad.push('no '+x);for(const x of X)if(!/^VATEX-[A-Z0-9-]{1,40}$/.test(x))bad.push('bad exemption '+x);const d=m.STARTER_CHECKED_ON;if(!/^\\\\d{4}-\\\\d{2}-\\\\d{2}$/.test(d)||d>new Date().toISOString().slice(0,10))bad.push('STARTER_CHECKED_ON '+d);const RC=['standard','reduced','reduced2','super_reduced','parking','zero','none'];const rateOk=(r)=>typeof r==='string'&&/^\\\\d{1,3}(\\\\.\\\\d{1,4})?$/.test(r)&&Number(r)<=100;for(const c of m.EU_COUNTRIES){const s=m.starterCodes(c);const codes=s.map((x)=>x.code).sort();const std=s.filter((x)=>x.category==='S'&&x.rateClass==='standard');if(std.length!==1){bad.push(c+' has '+std.length+' standard codes');continue}const last=[...std[0].rates].filter((r)=>r.validFrom<=d).sort((a,b)=>a.validFrom<b.validFrom?-1:1).at(-1)||{rate:'none'};if(std[0].code!=='S'+last.rate.replace('.','_'))bad.push(c+' standard code '+std[0].code+' rate '+last.rate);const want=c==='SE'?['AE','E','G','K','O','S12','S25','S6','Z']:['AE','G','K','O',std[0].code].sort();if(JSON.stringify(codes)!==JSON.stringify(want))bad.push(c+' codes '+codes);for(const x of s){if(!/^[A-Z0-9_]{1,12}$/.test(x.code))bad.push(c+' code '+x.code);if(!C.includes(x.category))bad.push(c+' '+x.code+' category');if(!RC.includes(x.rateClass))bad.push(c+' '+x.code+' rateClass');if(!x.name||typeof x.name.en!=='string'||!x.name.en)bad.push(c+' '+x.code+' name.en');if(c==='SE'&&!x.name.sv)bad.push('SE '+x.code+' name.sv');if(!x.rates.length)bad.push(c+' '+x.code+' no rate');for(const r of x.rates){if(!rateOk(r.rate))bad.push(c+' '+x.code+' rate '+r.rate);if(!/^\\\\d{4}-\\\\d{2}-\\\\d{2}$/.test(r.validFrom))bad.push(c+' '+x.code+' validFrom '+r.validFrom);if(!['S','L'].includes(x.category)&&Number(r.rate)!==0)bad.push(c+' '+x.code+' must be 0')}if(m.categoryNeedsExemption(x.category)&&!(X.includes(x.exemptionCode)&&x.exemptionText&&x.exemptionText.en))bad.push(c+' '+x.code+' exemption');if(c==='SE'&&x.exemptionText&&!x.exemptionText.sv)bad.push('SE '+x.code+' exemptionText.sv')}}const se=Object.fromEntries(m.starterCodes('SE').map((x)=>[x.code,x]));const now=(x)=>([...x.rates].filter((r)=>r.validFrom<=d).sort((a,b)=>a.validFrom<b.validFrom?-1:1).at(-1)||{}).rate;if(now(se.S25)!=='25'||now(se.S12)!=='12'||now(se.S6)!=='6')bad.push('SE rates');if(se.S12.rateClass!=='reduced'||se.S6.rateClass!=='reduced2')bad.push('SE rate classes');if(se.AE.exemptionText.sv!=='Omvänd betalningsskyldighet'||se.AE.exemptionText.en!=='Reverse charge')bad.push('SE AE text');for(const c of ['NO','GB','XI','US','se',''])if(m.starterCodes(c).length)bad.push('starterCodes '+c+' not empty');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('categories and starter codes ok')})\"",
         "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const miss=['TAX_CATEGORIES', 'EXEMPTION_CODES', 'categoryNeedsExemption', 'starterCodes', 'STARTER_CHECKED_ON'].filter((n)=>!(n in m));if(miss.length){console.error('src/index.ts does not export: '+miss.join(', '));process.exit(1)}})\"",
+        "grep -q \"from './countries.ts'\" packages/tax/src/starter.ts",
         "grep -q 'Sources:' autobuild/reports/T15TS03.md && grep -q 'Rates:' autobuild/reports/T15TS03.md"
       ],
       "protect": [
@@ -336,7 +342,12 @@
         "packages/tax/package.json",
         "packages/tax/tsconfig.json",
         "packages/tax/src/types.ts",
-        "packages/tax/test/imports.test.ts"
+        "packages/tax/test/imports.test.ts",
+        "packages/tax/src/countries.ts",
+        "packages/tax/src/vat-number.ts",
+        "packages/tax/test/countries.test.ts",
+        "packages/tax/test/vat-number.test.ts",
+        "packages/tax/test/vat-samples.ts"
       ],
       "review": {
         "model": "opus",
@@ -345,12 +356,12 @@
     },
     {
       "id": "T15TS04",
-      "title": "Exact document calculation with fixed, two-environment and generated cases (KT1)",
+      "title": "Calculation tests: the fixed cases, the decimal-string reference and the generated cases (tests only)",
       "milestone": "M2",
-      "kind": "build",
+      "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Deriving 150 exact expected documents and an independent decimal-string reference is the judgment of the track and the code is BigInt rounding where a cent off is a defect, so opus at high builds it and an opus review at high re-derives cases; commands prove case coverage, determinism, the independence of the reference and both environments.",
+      "why": "Deriving at least 150 exact expected documents by hand and an independent decimal-string reference is the judgment of the calculation, so opus at high writes them as frozen tests before any code exists, and an opus review at high re-derives the reference rules and a named sample of cases; the build step then only has to satisfy them.",
       "depends_on": [
         "T15TS01"
       ],
@@ -359,11 +370,99 @@
         "Q15.6"
       ],
       "checks": [
-        "pnpm test packages/tax/test/calc.test.ts packages/tax/test/calc.node.test.ts packages/tax/test/calc-generated.test.ts packages/tax/test/calc-table.test.ts",
-        "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const bad=[];const canon=(v)=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort()):x);const eq=(a,b,w)=>{if(canon(a)!==canon(b))bad.push(w+': '+JSON.stringify(a))};const err=(f,code,w)=>{try{f();bad.push(w+': no error')}catch(e){if(!(e instanceof m.TaxCalcError)||e.code!==code)bad.push(w+': '+(e&&e.code))}};eq(m.calculateDocument([{quantity:1,unitPrice:1000,category:'S',rate:'25'}]),{lines:[{net:1000}],breakdown:[{category:'S',rate:'25',taxable:1000,tax:250}],netTotal:1000,taxTotal:250,total:1250},'one line');eq(m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'25'},{quantity:1,unitPrice:1,category:'S',rate:'25.00'}]).breakdown,[{category:'S',rate:'25',taxable:2,tax:1}],'tax on the sum of nets');eq(m.lineNet({quantity:1,unitPrice:5,discountPercent:50,category:'S',rate:'25'}),3,'half up');eq(m.lineNet({quantity:-1,unitPrice:5,discountPercent:50,category:'S',rate:'25'}),-3,'half away from zero');eq(Object.is(m.lineNet({quantity:-1,unitPrice:0,category:'Z',rate:'0'}),-0),false,'never -0');eq(m.calculateDocument([{quantity:2,unitPrice:100,category:'Z',rate:'0'},{quantity:1,unitPrice:100,category:'S',rate:'12'},{quantity:1,unitPrice:100,category:'S',rate:'6'},{quantity:1,unitPrice:100,category:'AE',rate:'0'}]).breakdown.map((r)=>r.category+r.rate),['AE0','S6','S12','Z0'],'order');eq(m.toDecimalString(0.1,6),'0.1','toDecimalString 0.1');eq(m.toDecimalString(1e-7,6),null,'toDecimalString 1e-7');eq(m.toDecimalString(1.5,0),null,'toDecimalString 1.5,0');eq(m.toDecimalString(-0,2),'0','toDecimalString -0');eq(m.toDecimalString(1e21,6),'1000000000000000000000','toDecimalString 1e21');eq(m.toDecimalString(Number.NaN,6),null,'toDecimalString NaN');err(()=>m.calculateDocument([]),'empty','empty');err(()=>m.calculateDocument([{quantity:0.0000001,unitPrice:1,category:'S',rate:'25'}]),'too_precise','quantity');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,discountPercent:0.00001,category:'S',rate:'25'}]),'too_precise','discount');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'25.00001'}]),'too_precise','rate');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,discountPercent:101,category:'S',rate:'25'}]),'out_of_range','discount 101');err(()=>m.calculateDocument([{quantity:1e6,unitPrice:Number.MAX_SAFE_INTEGER,category:'S',rate:'25'}]),'out_of_range','overflow');err(()=>m.calculateDocument([{quantity:1,unitPrice:1.5,category:'S',rate:'25'}]),'out_of_range','unit price');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('calculation ok')})\"",
+        "pnpm test packages/tax/test/calc-table.test.ts",
+        "pnpm exec biome check packages/tax/test",
         "node -e \"Promise.all([import('./packages/tax/test/calc-cases.ts'),import('./packages/tax/test/calc-generate.ts'),import('./packages/tax/test/calc-reference.ts')]).then(([t,g,r])=>{const a=t.CALC_CASES||[];const bad=[];if(a.length<150)bad.push('CALC_CASES has '+a.length);for(const d of [0,2,3])if(!a.some((x)=>x.digits===d))bad.push('no '+d+'-digit case');for(const e of ['too_precise','out_of_range','empty'])if(!a.some((x)=>x.expected&&x.expected.error===e))bad.push('no '+e+' case');const ok=a.filter((x)=>x.expected&&!x.expected.error);if(!ok.some((x)=>x.expected.total<0))bad.push('no credit (negative) total');if(!ok.some((x)=>x.expected.breakdown.length>=4))bad.push('no case with 4 or more tax rows');if(!ok.some((x)=>x.lines.some((l)=>l.discountPercent&&String(l.discountPercent).split('.')[1]?.length===4)))bad.push('no discount with 4 decimals');if(!ok.some((x)=>x.lines.some((l)=>String(l.quantity).split('.')[1]?.length===6)))bad.push('no quantity with 6 decimals');if(!ok.some((x)=>x.lines.length>=20))bad.push('no case of 20 or more lines');const c1=g.generateCases(),c2=g.generateCases();if(g.GENERATED_COUNT!==5000||c1.length!==5000)bad.push('generated '+g.GENERATED_COUNT+'/'+c1.length);if(JSON.stringify(c1)!==JSON.stringify(c2))bad.push('generated cases not deterministic');const num=c1.filter((c)=>!r.refCalculate(c.lines).error).length;if(num<4000)bad.push('only '+num+' generated cases without error');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('calc cases '+a.length+', generated 5000, without error '+num)})\"",
-        "head -n 1 packages/tax/test/calc.node.test.ts | grep -qx '// @vitest-environment node' && ! grep -q '@vitest-environment' packages/tax/test/calc.test.ts",
-        "cat packages/tax/test/calc-reference.ts packages/tax/test/calc-generate.ts packages/tax/test/calc-table.test.ts packages/tax/test/calc-cases.ts >/dev/null && ! perl -0pe 's{/\\*.*?\\*/}{}gs; s{//[^\\n]*}{}g' packages/tax/test/calc-reference.ts packages/tax/test/calc-generate.ts packages/tax/test/calc-table.test.ts packages/tax/test/calc-cases.ts | grep -nE 'BigInt|[0-9]n\\b|/src/|@erp/'",
+        "cat packages/tax/test/calc-cases.ts packages/tax/test/calc-reference.ts packages/tax/test/calc-generate.ts packages/tax/test/calc-table.test.ts >/dev/null && ! perl -0pe 's{/\\*.*?\\*/}{}gs; s{//[^\\n]*}{}g' packages/tax/test/calc-cases.ts packages/tax/test/calc-reference.ts packages/tax/test/calc-generate.ts packages/tax/test/calc-table.test.ts | grep -nE 'BigInt|[0-9]n\\b|/src/|@erp/'",
+        "test ! -e packages/tax/src/calculate.ts"
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/formula",
+        "packages/i18n",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/records",
+        "packages/runtime",
+        "packages/server",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/README.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/SPEC.md",
+        "tools",
+        "pnpm-lock.yaml",
+        ".dependency-cruiser.cjs",
+        "packages/tax/package.json",
+        "packages/tax/tsconfig.json",
+        "packages/tax/src/types.ts",
+        "packages/tax/test/imports.test.ts",
+        "packages/tax/src/countries.ts",
+        "packages/tax/src/vat-number.ts",
+        "packages/tax/test/countries.test.ts",
+        "packages/tax/test/vat-number.test.ts",
+        "packages/tax/test/vat-samples.ts",
+        "packages/tax/src/categories.ts",
+        "packages/tax/src/starter.ts",
+        "packages/tax/test/categories.test.ts",
+        "packages/tax/test/starter.test.ts",
+        "packages/tax/src"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T15TS05",
+      "title": "Exact document calculation against the T15TS04 tests",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "BigInt rounding of money where a cent off is a defect, with a fixed validation and error order to get right; the T15TS04 tables and reference are frozen for this step, so opus at high builds it and an opus review at medium reads the rounding and the error paths.",
+      "depends_on": [
+        "T15TS04"
+      ],
+      "covers": [
+        "Q15.5",
+        "Q15.6"
+      ],
+      "checks": [
+        "pnpm test packages/tax/test/calc.test.ts packages/tax/test/calc.node.test.ts packages/tax/test/calc-generated.test.ts packages/tax/test/calc-table.test.ts",
+        "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const bad=[];const canon=(v)=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort()):x);const eq=(a,b,w)=>{if(canon(a)!==canon(b))bad.push(w+': '+JSON.stringify(a))};const err=(f,code,w)=>{try{f();bad.push(w+': no error')}catch(e){if(!(e instanceof m.TaxCalcError)||e.code!==code)bad.push(w+': '+(e&&e.code))}};eq(m.calculateDocument([{quantity:1,unitPrice:1000,category:'S',rate:'25'}]),{lines:[{net:1000}],breakdown:[{category:'S',rate:'25',taxable:1000,tax:250}],netTotal:1000,taxTotal:250,total:1250},'one line');eq(m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'25'},{quantity:1,unitPrice:1,category:'S',rate:'25.00'}]).breakdown,[{category:'S',rate:'25',taxable:2,tax:1}],'tax on the sum of nets');eq(m.lineNet({quantity:1,unitPrice:5,discountPercent:50,category:'S',rate:'25'}),3,'half up');eq(m.lineNet({quantity:-1,unitPrice:5,discountPercent:50,category:'S',rate:'25'}),-3,'half away from zero');eq(Object.is(m.lineNet({quantity:-1,unitPrice:0,category:'Z',rate:'0'}),-0),false,'never -0');eq(m.calculateDocument([{quantity:2,unitPrice:100,category:'Z',rate:'0'},{quantity:1,unitPrice:100,category:'S',rate:'12'},{quantity:1,unitPrice:100,category:'S',rate:'6'},{quantity:1,unitPrice:100,category:'AE',rate:'0'}]).breakdown.map((r)=>r.category+r.rate),['AE0','S6','S12','Z0'],'order');eq(m.toDecimalString(0.1,6),'0.1','toDecimalString 0.1');eq(m.toDecimalString(1e-7,6),null,'toDecimalString 1e-7');eq(m.toDecimalString(1.5,0),null,'toDecimalString 1.5,0');eq(m.toDecimalString(-0,2),'0','toDecimalString -0');eq(m.toDecimalString(1e21,6),'1000000000000000000000','toDecimalString 1e21');eq(m.toDecimalString(Number.NaN,6),null,'toDecimalString NaN');err(()=>m.calculateDocument([]),'empty','empty');err(()=>m.calculateDocument([{quantity:0.0000001,unitPrice:1,category:'S',rate:'25'}]),'too_precise','quantity');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,discountPercent:0.00001,category:'S',rate:'25'}]),'too_precise','discount');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'25.00001'}]),'too_precise','rate');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,discountPercent:101,category:'S',rate:'25'}]),'out_of_range','discount 101');err(()=>m.calculateDocument([{quantity:1e6,unitPrice:Number.MAX_SAFE_INTEGER,category:'S',rate:'25'}]),'out_of_range','overflow');err(()=>m.calculateDocument([{quantity:1,unitPrice:1.5,category:'S',rate:'25'}]),'out_of_range','unit price');eq(m.lineNet({quantity:2,unitPrice:100}),200,'lineNet three fields');eq(m.lineNet({quantity:1,unitPrice:1,category:'S',rate:'abc'}),1,'lineNet ignores the rate');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'abc'}]),'out_of_range','bad rate in a document');const at=(f)=>{try{f();return 'no error'}catch(e){return e.code+'@'+e.line}};eq(at(()=>m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'25'},{quantity:0.0000001,unitPrice:1,category:'S',rate:'abc'}])),'too_precise@1','first failing field of the first failing line');eq(at(()=>m.calculateDocument([{quantity:1e6,unitPrice:Number.MAX_SAFE_INTEGER,category:'S',rate:'25'},{quantity:1,unitPrice:1,category:'S',rate:'abc'}])),'out_of_range@1','all lines are validated before any net');eq(at(()=>m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'25'},{quantity:1e6,unitPrice:Number.MAX_SAFE_INTEGER,category:'S',rate:'25'}])),'out_of_range@1','a net out of range carries its line');eq(at(()=>m.calculateDocument([{quantity:1,unitPrice:Number.MAX_SAFE_INTEGER,category:'S',rate:'25'},{quantity:1,unitPrice:Number.MAX_SAFE_INTEGER,category:'S',rate:'25'}])),'out_of_range@null','a row or total out of range has no line');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('calculation ok')})\"",
+        "node -e \"Promise.all([import('./packages/tax/test/calc-cases.ts'),import('./packages/tax/test/calc-generate.ts'),import('./packages/tax/test/calc-reference.ts')]).then(([t,g,r])=>{const a=t.CALC_CASES||[];const bad=[];if(a.length<150)bad.push('CALC_CASES has '+a.length);for(const d of [0,2,3])if(!a.some((x)=>x.digits===d))bad.push('no '+d+'-digit case');for(const e of ['too_precise','out_of_range','empty'])if(!a.some((x)=>x.expected&&x.expected.error===e))bad.push('no '+e+' case');const ok=a.filter((x)=>x.expected&&!x.expected.error);if(!ok.some((x)=>x.expected.total<0))bad.push('no credit (negative) total');if(!ok.some((x)=>x.expected.breakdown.length>=4))bad.push('no case with 4 or more tax rows');if(!ok.some((x)=>x.lines.some((l)=>l.discountPercent&&String(l.discountPercent).split('.')[1]?.length===4)))bad.push('no discount with 4 decimals');if(!ok.some((x)=>x.lines.some((l)=>String(l.quantity).split('.')[1]?.length===6)))bad.push('no quantity with 6 decimals');if(!ok.some((x)=>x.lines.length>=20))bad.push('no case of 20 or more lines');const c1=g.generateCases(),c2=g.generateCases();if(g.GENERATED_COUNT!==5000||c1.length!==5000)bad.push('generated '+g.GENERATED_COUNT+'/'+c1.length);if(JSON.stringify(c1)!==JSON.stringify(c2))bad.push('generated cases not deterministic');const num=c1.filter((c)=>!r.refCalculate(c.lines).error).length;if(num<4000)bad.push('only '+num+' generated cases without error');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('calc cases '+a.length+', generated 5000, without error '+num)})\"",
+        "head -n 1 packages/tax/test/calc.node.test.ts | grep -qx '// @vitest-environment node' && head -n 1 packages/tax/test/calc-generated.test.ts | grep -qx '// @vitest-environment node' && ! grep -qE '^[[:space:]]*(//|/?\\*+)[[:space:]]*@vitest-environment' packages/tax/test/calc.test.ts",
         "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const miss=['calculateDocument', 'lineNet', 'toDecimalString', 'TaxCalcError'].filter((n)=>!(n in m));if(miss.length){console.error('src/index.ts does not export: '+miss.join(', '));process.exit(1)}})\""
       ],
       "protect": [
@@ -425,7 +524,109 @@
         "packages/tax/src/categories.ts",
         "packages/tax/src/starter.ts",
         "packages/tax/test/categories.test.ts",
-        "packages/tax/test/starter.test.ts"
+        "packages/tax/test/starter.test.ts",
+        "packages/tax/test/calc-cases.ts",
+        "packages/tax/test/calc-reference.ts",
+        "packages/tax/test/calc-generate.ts",
+        "packages/tax/test/calc-table.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T15TS06",
+      "title": "VAT-rule tests: the table of at least 60 cases (tests only)",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Deciding the expected code or issue for each line under the EU rules, the corners the brief settles included (Northern Ireland, prefixes, non-EU buyers), is the judgment of determineTax, so opus at high writes the table as frozen tests and an opus review at high re-derives it; the code step then only has to satisfy it.",
+      "depends_on": [
+        "T15TS02"
+      ],
+      "covers": [
+        "Q15.4",
+        "Q15.6"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "node -e \"import('./packages/tax/test/determine-cases.ts').then((t)=>{const a=t.DETERMINE_CASES||[];const bad=[];if(a.length<60)bad.push('DETERMINE_CASES has '+a.length);for(const r of ['chosen','domestic','intra_eu_goods','reverse_charge','oss','export','outside_scope'])if(a.filter((x)=>x.expected.ok===true&&x.expected.reason===r).length<3)bad.push('fewer than 3 cases with reason '+r);for(const i of ['buyer_vat_required','vat_number_unchecked','vat_number_invalid','no_code_for_country','no_code_for_category'])if(a.filter((x)=>x.expected.ok===false&&x.expected.issue===i).length<2)bad.push('fewer than 2 cases with issue '+i);const xi=a.filter((x)=>x.buyer&&(x.buyer.country==='XI'||String(x.buyer.vatNumber||'').replace(/\\\\s/g,'').toUpperCase().startsWith('XI'))).length;if(xi<3)bad.push('only '+xi+' Northern Ireland cases');if(a.filter((x)=>x.expected.error==='RangeError').length<2)bad.push('fewer than 2 RangeError cases');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('rule cases '+a.length)})\" && cat packages/tax/test/determine-cases.ts >/dev/null && ! perl -0pe 's{/\\*.*?\\*/}{}gs; s{//[^\\n]*}{}g' packages/tax/test/determine-cases.ts | grep -nE '/src/|@erp/'",
+        "pnpm exec biome check packages/tax/test",
+        "test ! -e packages/tax/src/determine.ts",
+        "grep -q \"from '../src/index.ts'\" packages/tax/test/determine.test.ts"
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/formula",
+        "packages/i18n",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/records",
+        "packages/runtime",
+        "packages/server",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/README.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/SPEC.md",
+        "tools",
+        "pnpm-lock.yaml",
+        ".dependency-cruiser.cjs",
+        "packages/tax/package.json",
+        "packages/tax/tsconfig.json",
+        "packages/tax/src/types.ts",
+        "packages/tax/test/imports.test.ts",
+        "packages/tax/src/countries.ts",
+        "packages/tax/src/vat-number.ts",
+        "packages/tax/test/countries.test.ts",
+        "packages/tax/test/vat-number.test.ts",
+        "packages/tax/test/vat-samples.ts",
+        "packages/tax/src/categories.ts",
+        "packages/tax/src/starter.ts",
+        "packages/tax/test/categories.test.ts",
+        "packages/tax/test/starter.test.ts",
+        "packages/tax/test/calc-cases.ts",
+        "packages/tax/test/calc-reference.ts",
+        "packages/tax/test/calc-generate.ts",
+        "packages/tax/test/calc-table.test.ts",
+        "packages/tax/src/calculate.ts",
+        "packages/tax/test/calc-run.ts",
+        "packages/tax/test/calc.test.ts",
+        "packages/tax/test/calc.node.test.ts",
+        "packages/tax/test/calc-generated.test.ts",
+        "packages/tax/src"
       ],
       "review": {
         "model": "opus",
@@ -433,25 +634,24 @@
       }
     },
     {
-      "id": "T15TS05",
-      "title": "VAT rules: determineTax and its table of cases",
-      "milestone": "M2",
+      "id": "T15TS07",
+      "title": "VAT rules: determineTax against the T15TS06 tests",
+      "milestone": "M3",
       "kind": "build",
-      "model": "opus",
+      "model": "sonnet",
       "effort": "high",
-      "why": "The five EU rules, their order and the issues decide what every invoice charges, and the brief settles the open corners; opus at high writes the 60-case table and the function, an opus review at high re-derives the table, and commands prove each reason and issue and a spot table.",
+      "why": "One function against a precise rule list and a frozen table of at least 60 cases plus the plan's spot table, so sonnet at high suffices; an opus review at medium reads the rule order and the corners.",
       "depends_on": [
         "T15TS02",
-        "T15TS03"
+        "T15TS06"
       ],
       "covers": [
-        "Q15.4",
-        "Q15.6"
+        "Q15.4"
       ],
       "checks": [
         "pnpm test packages/tax/test/determine.test.ts",
-        "node -e \"import('./packages/tax/test/determine-cases.ts').then((t)=>{const a=t.DETERMINE_CASES||[];const bad=[];if(a.length<60)bad.push('DETERMINE_CASES has '+a.length);for(const r of ['chosen','domestic','intra_eu_goods','reverse_charge','oss','export','outside_scope'])if(a.filter((x)=>x.expected.ok&&x.expected.reason===r).length<3)bad.push('fewer than 3 cases with reason '+r);for(const i of ['buyer_vat_required','vat_number_unchecked','vat_number_invalid','no_code_for_country','no_code_for_category'])if(a.filter((x)=>!x.expected.ok&&x.expected.issue===i).length<2)bad.push('fewer than 2 cases with issue '+i);if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('rule cases '+a.length)})\" && cat packages/tax/test/determine-cases.ts >/dev/null && ! perl -0pe 's{/\\*.*?\\*/}{}gs; s{//[^\\n]*}{}g' packages/tax/test/determine-cases.ts | grep -nE '/src/|@erp/'",
-        "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const bad=[];const mk=(country,code,category,rateClass,rate)=>({id:country+'-'+code,code,category,rateClass,country,rate});const all=[mk('SE','S25','S','standard','25'),mk('SE','S12','S','reduced','12'),mk('SE','AE','AE','none','0'),mk('SE','K','K','none','0'),mk('SE','G','G','none','0'),mk('SE','O','O','none','0'),mk('SE','Z','Z','zero','0'),mk('DE','S19','S','standard','19'),mk('DE','S7','S','reduced','7')];const find=(c,by)=>all.find((x)=>x.country===c&&('category' in by?x.category===by.category:x.rateClass===by.rateClass))||null;const S25=all[0];const run=(buyer,supply,regs=[],chosen=S25)=>{const r=m.determineTax({seller:{country:'SE',registrations:regs},buyer:{vatNumber:null,vatValid:null,...buyer},supply,chosen,find});return r.ok?r.reason+':'+r.code.id:r.issue};const eq=(a,b,w)=>{if(a!==b)bad.push(w+': '+a)};eq(run({country:'SE'},'goods'),'domestic:SE-S25','domestic');eq(run({country:null},'services'),'domestic:SE-S25','no buyer country');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:true},'goods'),'intra_eu_goods:SE-K','intra-EU goods');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:true},'services'),'reverse_charge:SE-AE','intra-EU services');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:null},'goods'),'vat_number_unchecked','unchecked');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:false},'services'),'vat_number_invalid','invalid');eq(run({country:'DE'},'goods'),'domestic:SE-S25','EU consumer without OSS');eq(run({country:'DE'},'goods',[{country:'SE',scheme:'oss'}]),'oss:DE-S19','EU consumer with OSS');eq(run({country:'DE'},'goods',[{country:'SE',scheme:'oss'}],all[1]),'oss:DE-S7','OSS same rate class');eq(run({country:'FR'},'goods',[{country:'SE',scheme:'oss'}]),'no_code_for_country','OSS without buyer code');eq(run({country:'US'},'goods'),'export:SE-G','export');eq(run({country:'US',vatNumber:'12-3456789'},'services'),'outside_scope:SE-O','services to a foreign business');eq(run({country:'US'},'services'),'domestic:SE-S25','services to a foreign consumer');eq(run({country:'SE'},'services',[],all[2]),'buyer_vat_required','AE needs a number');eq(run({country:'SE'},'goods',[],all[6]),'chosen:SE-Z','chosen Z');eq(run({country:'NO'},'goods',[],all[7]),'export:SE-G','chosen S of another country is still S');const none=(c,by)=>null;const r=m.determineTax({seller:{country:'SE',registrations:[]},buyer:{country:'DE',vatNumber:'DE1',vatValid:true},supply:'goods',chosen:S25,find:none});eq(r.ok?'ok':r.issue,'no_code_for_category','missing K');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('rules ok')})\"",
+        "node -e \"import('./packages/tax/test/determine-cases.ts').then((t)=>{const a=t.DETERMINE_CASES||[];const bad=[];if(a.length<60)bad.push('DETERMINE_CASES has '+a.length);for(const r of ['chosen','domestic','intra_eu_goods','reverse_charge','oss','export','outside_scope'])if(a.filter((x)=>x.expected.ok===true&&x.expected.reason===r).length<3)bad.push('fewer than 3 cases with reason '+r);for(const i of ['buyer_vat_required','vat_number_unchecked','vat_number_invalid','no_code_for_country','no_code_for_category'])if(a.filter((x)=>x.expected.ok===false&&x.expected.issue===i).length<2)bad.push('fewer than 2 cases with issue '+i);const xi=a.filter((x)=>x.buyer&&(x.buyer.country==='XI'||String(x.buyer.vatNumber||'').replace(/\\\\s/g,'').toUpperCase().startsWith('XI'))).length;if(xi<3)bad.push('only '+xi+' Northern Ireland cases');if(a.filter((x)=>x.expected.error==='RangeError').length<2)bad.push('fewer than 2 RangeError cases');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('rule cases '+a.length)})\" && cat packages/tax/test/determine-cases.ts >/dev/null && ! perl -0pe 's{/\\*.*?\\*/}{}gs; s{//[^\\n]*}{}g' packages/tax/test/determine-cases.ts | grep -nE '/src/|@erp/'",
+        "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const bad=[];const mk=(country,code,category,rateClass,rate)=>({id:country+'-'+code,code,category,rateClass,country,rate});const all=[mk('SE','S25','S','standard','25'),mk('SE','S12','S','reduced','12'),mk('SE','AE','AE','none','0'),mk('SE','K','K','none','0'),mk('SE','G','G','none','0'),mk('SE','O','O','none','0'),mk('SE','Z','Z','zero','0'),mk('DE','S19','S','standard','19'),mk('DE','S7','S','reduced','7')];const find=(c,by)=>all.find((x)=>x.country===c&&('category' in by?x.category===by.category:x.rateClass===by.rateClass))||null;const S25=all[0];const run=(buyer,supply,regs=[],chosen=S25)=>{const r=m.determineTax({seller:{country:'SE',registrations:regs},buyer:{vatNumber:null,vatValid:null,...buyer},supply,chosen,find});return r.ok?r.reason+':'+r.code.id:r.issue};const eq=(a,b,w)=>{if(a!==b)bad.push(w+': '+a)};eq(run({country:'SE'},'goods'),'domestic:SE-S25','domestic');eq(run({country:null},'services'),'domestic:SE-S25','no buyer country');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:true},'goods'),'intra_eu_goods:SE-K','intra-EU goods');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:true},'services'),'reverse_charge:SE-AE','intra-EU services');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:null},'goods'),'vat_number_unchecked','unchecked');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:false},'services'),'vat_number_invalid','invalid');eq(run({country:'DE'},'goods'),'domestic:SE-S25','EU consumer without OSS');eq(run({country:'DE'},'goods',[{country:'SE',scheme:'oss'}]),'oss:DE-S19','EU consumer with OSS');eq(run({country:'DE'},'goods',[{country:'SE',scheme:'oss'}],all[1]),'oss:DE-S7','OSS same rate class');eq(run({country:'FR'},'goods',[{country:'SE',scheme:'oss'}]),'no_code_for_country','OSS without buyer code');eq(run({country:'US'},'goods'),'export:SE-G','export');eq(run({country:'US',vatNumber:'12-3456789'},'services'),'outside_scope:SE-O','services to a foreign business');eq(run({country:'US'},'services'),'domestic:SE-S25','services to a foreign consumer');eq(run({country:'SE'},'services',[],all[2]),'buyer_vat_required','AE needs a number');eq(run({country:'SE'},'goods',[],all[6]),'chosen:SE-Z','chosen Z');eq(run({country:'NO'},'goods',[],all[7]),'export:SE-G','chosen S of another country is still S');const none=(c,by)=>null;const r=m.determineTax({seller:{country:'SE',registrations:[]},buyer:{country:'DE',vatNumber:'DE1',vatValid:true},supply:'goods',chosen:S25,find:none});eq(r.ok?'ok':r.issue,'no_code_for_category','missing K');eq(run({country:'GB',vatNumber:'XI123456789',vatValid:true},'goods'),'intra_eu_goods:SE-K','XI business goods');eq(run({country:'GB',vatNumber:'XI123456789',vatValid:true},'services'),'outside_scope:SE-O','XI business services');eq(run({country:'XI'},'goods'),'domestic:SE-S25','XI consumer goods without OSS');eq(run({country:'XI'},'goods',[{country:'SE',scheme:'oss'}]),'no_code_for_country','XI consumer goods with OSS and no XI code');eq(run({country:'XI'},'services'),'domestic:SE-S25','XI consumer services');eq(run({country:'US',vatNumber:'12-3456789',vatValid:null},'services',[],all[2]),'vat_number_invalid','AE to a non-EU business');eq(run({country:'US'},'services',[],all[2]),'buyer_vat_required','AE to a non-EU consumer');eq(run({country:'DE',vatNumber:'SE556036079301',vatValid:true},'goods'),'vat_number_invalid','rule 3 with the seller own prefix');eq(run({country:'FR',vatNumber:'DE123456789',vatValid:true},'goods'),'intra_eu_goods:SE-K','rule 3 with another member state number');const thr=(f)=>{try{f();return 'no error'}catch(e){return e instanceof RangeError?'RangeError':String(e)}};eq(thr(()=>m.determineTax({seller:{country:'se',registrations:[]},buyer:{country:'DE',vatNumber:null,vatValid:null},supply:'goods',chosen:S25,find})),'RangeError','lower-case seller country');eq(thr(()=>m.determineTax({seller:{country:'SE',registrations:[]},buyer:{country:'Germany',vatNumber:null,vatValid:null},supply:'goods',chosen:S25,find})),'RangeError','buyer country not two letters');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('rules ok')})\"",
         "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const miss=['determineTax'].filter((n)=>!(n in m));if(miss.length){console.error('src/index.ts does not export: '+miss.join(', '));process.exit(1)}})\""
       ],
       "protect": [
@@ -514,34 +714,36 @@
         "packages/tax/src/starter.ts",
         "packages/tax/test/categories.test.ts",
         "packages/tax/test/starter.test.ts",
-        "packages/tax/src/calculate.ts",
         "packages/tax/test/calc-cases.ts",
+        "packages/tax/test/calc-reference.ts",
+        "packages/tax/test/calc-generate.ts",
+        "packages/tax/test/calc-table.test.ts",
+        "packages/tax/src/calculate.ts",
         "packages/tax/test/calc-run.ts",
         "packages/tax/test/calc.test.ts",
         "packages/tax/test/calc.node.test.ts",
-        "packages/tax/test/calc-reference.ts",
-        "packages/tax/test/calc-generate.ts",
         "packages/tax/test/calc-generated.test.ts",
-        "packages/tax/test/calc-table.test.ts"
+        "packages/tax/test/determine-cases.ts",
+        "packages/tax/test/determine.test.ts"
       ],
       "review": {
         "model": "opus",
-        "effort": "high"
+        "effort": "medium"
       }
     },
     {
-      "id": "T15TS06",
+      "id": "T15TS08",
       "title": "Harden @erp/tax: open edge cases and the public surface",
-      "milestone": "M3",
+      "milestone": "M4",
       "kind": "harden",
       "model": "opus",
-      "effort": "medium",
-      "why": "Probing a small pure package for the edges the reviews left open needs judgment but no design, so opus at medium; the frozen reference and generator stay protected, commands prove the exact export list and that no case table shrank, and an opus review at medium reads the fixes.",
+      "effort": "high",
+      "why": "Probing a small pure package that handles money for the edges the reviews left open needs judgment, so opus at high with an opus review at high; every existing test file stays protected, commands prove the exact export list and that every earlier spot and count check still passes.",
       "depends_on": [
         "T15TS02",
         "T15TS03",
-        "T15TS04",
-        "T15TS05"
+        "T15TS05",
+        "T15TS07"
       ],
       "covers": [
         "Q15.1",
@@ -553,16 +755,17 @@
       ],
       "checks": [
         "pnpm test packages/tax",
-        "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const want=['EU_COUNTRIES', 'EXEMPTION_CODES', 'STARTER_CHECKED_ON', 'TAX_CATEGORIES', 'TaxCalcError', 'calculateDocument', 'categoryNeedsExemption', 'countryOfVatPrefix', 'determineTax', 'isEuCountry', 'lineNet', 'normalizeVatNumber', 'starterCodes', 'swedishOrgNumberOk', 'toDecimalString', 'vatNumberShapeOk', 'vatPrefixOf'];const got=Object.keys(m).sort();if(JSON.stringify(got)!==JSON.stringify(want)){console.error('src/index.ts exports '+got.join(',')+'; design 4.1 wants '+want.join(','));process.exit(1)}})\" && ! grep -nE 'export \\*' packages/tax/src/index.ts",
+        "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const want=['EU_COUNTRIES', 'EXEMPTION_CODES', 'STARTER_CHECKED_ON', 'TAX_CATEGORIES', 'TaxCalcError', 'calculateDocument', 'categoryNeedsExemption', 'countryOfVatPrefix', 'determineTax', 'isEuCountry', 'lineNet', 'normalizeVatNumber', 'starterCodes', 'swedishOrgNumberOk', 'toDecimalString', 'vatNumberShapeOk', 'vatPrefixOf'];const got=Object.keys(m).sort();if(JSON.stringify(got)!==JSON.stringify(want)){console.error('src/index.ts exports '+got.join(',')+'; design 4.1 wants '+want.join(','));process.exit(1)}})\" && ! grep -vE '^\\s*(//|/?\\*)' packages/tax/src/index.ts | grep -nE 'export \\*'",
         "node -e \"const p=require('./packages/tax/package.json');const bad=[];if(p.name!=='@erp/tax')bad.push('name');if(p.sideEffects!==false)bad.push('sideEffects');if(JSON.stringify(p.exports)!==JSON.stringify({'.':'./src/index.ts'}))bad.push('exports');if(p.dependencies&&Object.keys(p.dependencies).length)bad.push('dependencies');if(p.peerDependencies&&Object.keys(p.peerDependencies).length)bad.push('peerDependencies');for(const [n,v] of Object.entries(p.devDependencies||{}))if(n.startsWith('@erp/')||v!=='catalog:')bad.push('devDependency '+n);if(bad.length){console.error('packages/tax/package.json: '+bad.join(', '));process.exit(1)}\"",
-        "pnpm test packages/tax/test/edge.test.ts",
+        "pnpm test packages/tax/test/edge.test.ts packages/tax/test/edge.node.test.ts",
+        "head -n 1 packages/tax/test/edge.node.test.ts | grep -qx '// @vitest-environment node'",
         "node -e \"Promise.all([import('./packages/tax/src/index.ts'),import('./packages/tax/test/vat-samples.ts')]).then(([m,t])=>{const bad=[];const canon=(v)=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort()):x);const eq=(a,b,w)=>{if(canon(a)!==canon(b))bad.push(w+': '+JSON.stringify(a))};const E=m.EU_COUNTRIES;if(E.length!==27||new Set(E).size!==27)bad.push('EU_COUNTRIES has '+E.length);for(const c of ['GR','SE','DE','FR','HR','CY','IE'])if(!m.isEuCountry(c))bad.push(c+' not EU');for(const c of ['EL','GB','XI','NO','CH','se',''])if(m.isEuCountry(c))bad.push(c+' is EU');eq(m.vatPrefixOf('GR'),'EL','vatPrefixOf GR');eq(m.vatPrefixOf('SE'),'SE','vatPrefixOf SE');eq(m.vatPrefixOf('XI'),'XI','vatPrefixOf XI');eq(m.vatPrefixOf('NO'),null,'vatPrefixOf NO');eq(m.countryOfVatPrefix('EL'),'GR','countryOfVatPrefix EL');eq(m.countryOfVatPrefix('XI'),'XI','countryOfVatPrefix XI');eq(m.countryOfVatPrefix('NO'),null,'countryOfVatPrefix NO');eq(m.normalizeVatNumber(' se 556036-0793 01 '),{ok:true,country:'SE',number:'556036079301',full:'SE556036079301'},'normalize SE');eq(m.normalizeVatNumber('de 123.456.789'),{ok:true,country:'DE',number:'123456789',full:'DE123456789'},'normalize DE');eq(m.normalizeVatNumber('EL 123456789'),{ok:true,country:'GR',number:'123456789',full:'EL123456789'},'normalize EL');eq(m.normalizeVatNumber('123456789','DE'),{ok:true,country:'DE',number:'123456789',full:'DE123456789'},'normalize with country');eq(m.normalizeVatNumber('NO123456789MVA'),{ok:false,code:'unknown_country'},'normalize NO');eq(m.normalizeVatNumber('123456789'),{ok:false,code:'unknown_country'},'normalize no prefix');eq(m.normalizeVatNumber('DE12345'),{ok:false,code:'invalid_format'},'normalize short');eq(m.normalizeVatNumber(''),{ok:false,code:'invalid_format'},'normalize empty');if(!m.swedishOrgNumberOk('556036-0793'))bad.push('org 556036-0793');if(!m.swedishOrgNumberOk('5560360793'))bad.push('org 5560360793');for(const x of ['5560360794','556036079','55603607930','abcdefghij',''])if(m.swedishOrgNumberOk(x))bad.push('org '+x+' accepted');const S=t.VAT_SAMPLES;const keys=Object.keys(S).sort();eq(keys,[...E,'XI'].sort(),'VAT_SAMPLES keys');for(const k of keys){const s=S[k];if(!(s.valid.length>=1&&s.invalid.length>=2))bad.push(k+' needs 1 valid and 2 invalid samples');for(const v of s.valid)if(!m.vatNumberShapeOk(k,v))bad.push(k+' refuses '+v);for(const v of s.invalid)if(m.vatNumberShapeOk(k,v))bad.push(k+' accepts '+v)}if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('countries and VAT numbers ok')})\"",
         "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const bad=[];const C=m.TAX_CATEGORIES;if(JSON.stringify(C)!==JSON.stringify(['S','Z','E','AE','K','G','O','L','M']))bad.push('TAX_CATEGORIES '+C);for(const c of C){const need=['E','AE','K','G','O'].includes(c);if(m.categoryNeedsExemption(c)!==need)bad.push('categoryNeedsExemption '+c)}const X=m.EXEMPTION_CODES;for(const x of ['VATEX-EU-AE','VATEX-EU-IC','VATEX-EU-G','VATEX-EU-O','VATEX-EU-79-C','VATEX-EU-132'])if(!X.includes(x))bad.push('no '+x);for(const x of X)if(!/^VATEX-[A-Z0-9-]{1,40}$/.test(x))bad.push('bad exemption '+x);const d=m.STARTER_CHECKED_ON;if(!/^\\\\d{4}-\\\\d{2}-\\\\d{2}$/.test(d)||d>new Date().toISOString().slice(0,10))bad.push('STARTER_CHECKED_ON '+d);const RC=['standard','reduced','reduced2','super_reduced','parking','zero','none'];const rateOk=(r)=>typeof r==='string'&&/^\\\\d{1,3}(\\\\.\\\\d{1,4})?$/.test(r)&&Number(r)<=100;for(const c of m.EU_COUNTRIES){const s=m.starterCodes(c);const codes=s.map((x)=>x.code).sort();const std=s.filter((x)=>x.category==='S'&&x.rateClass==='standard');if(std.length!==1){bad.push(c+' has '+std.length+' standard codes');continue}const last=[...std[0].rates].filter((r)=>r.validFrom<=d).sort((a,b)=>a.validFrom<b.validFrom?-1:1).at(-1)||{rate:'none'};if(std[0].code!=='S'+last.rate.replace('.','_'))bad.push(c+' standard code '+std[0].code+' rate '+last.rate);const want=c==='SE'?['AE','E','G','K','O','S12','S25','S6','Z']:['AE','G','K','O',std[0].code].sort();if(JSON.stringify(codes)!==JSON.stringify(want))bad.push(c+' codes '+codes);for(const x of s){if(!/^[A-Z0-9_]{1,12}$/.test(x.code))bad.push(c+' code '+x.code);if(!C.includes(x.category))bad.push(c+' '+x.code+' category');if(!RC.includes(x.rateClass))bad.push(c+' '+x.code+' rateClass');if(!x.name||typeof x.name.en!=='string'||!x.name.en)bad.push(c+' '+x.code+' name.en');if(c==='SE'&&!x.name.sv)bad.push('SE '+x.code+' name.sv');if(!x.rates.length)bad.push(c+' '+x.code+' no rate');for(const r of x.rates){if(!rateOk(r.rate))bad.push(c+' '+x.code+' rate '+r.rate);if(!/^\\\\d{4}-\\\\d{2}-\\\\d{2}$/.test(r.validFrom))bad.push(c+' '+x.code+' validFrom '+r.validFrom);if(!['S','L'].includes(x.category)&&Number(r.rate)!==0)bad.push(c+' '+x.code+' must be 0')}if(m.categoryNeedsExemption(x.category)&&!(X.includes(x.exemptionCode)&&x.exemptionText&&x.exemptionText.en))bad.push(c+' '+x.code+' exemption');if(c==='SE'&&x.exemptionText&&!x.exemptionText.sv)bad.push('SE '+x.code+' exemptionText.sv')}}const se=Object.fromEntries(m.starterCodes('SE').map((x)=>[x.code,x]));const now=(x)=>([...x.rates].filter((r)=>r.validFrom<=d).sort((a,b)=>a.validFrom<b.validFrom?-1:1).at(-1)||{}).rate;if(now(se.S25)!=='25'||now(se.S12)!=='12'||now(se.S6)!=='6')bad.push('SE rates');if(se.S12.rateClass!=='reduced'||se.S6.rateClass!=='reduced2')bad.push('SE rate classes');if(se.AE.exemptionText.sv!=='Omvänd betalningsskyldighet'||se.AE.exemptionText.en!=='Reverse charge')bad.push('SE AE text');for(const c of ['NO','GB','XI','US','se',''])if(m.starterCodes(c).length)bad.push('starterCodes '+c+' not empty');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('categories and starter codes ok')})\"",
-        "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const bad=[];const canon=(v)=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort()):x);const eq=(a,b,w)=>{if(canon(a)!==canon(b))bad.push(w+': '+JSON.stringify(a))};const err=(f,code,w)=>{try{f();bad.push(w+': no error')}catch(e){if(!(e instanceof m.TaxCalcError)||e.code!==code)bad.push(w+': '+(e&&e.code))}};eq(m.calculateDocument([{quantity:1,unitPrice:1000,category:'S',rate:'25'}]),{lines:[{net:1000}],breakdown:[{category:'S',rate:'25',taxable:1000,tax:250}],netTotal:1000,taxTotal:250,total:1250},'one line');eq(m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'25'},{quantity:1,unitPrice:1,category:'S',rate:'25.00'}]).breakdown,[{category:'S',rate:'25',taxable:2,tax:1}],'tax on the sum of nets');eq(m.lineNet({quantity:1,unitPrice:5,discountPercent:50,category:'S',rate:'25'}),3,'half up');eq(m.lineNet({quantity:-1,unitPrice:5,discountPercent:50,category:'S',rate:'25'}),-3,'half away from zero');eq(Object.is(m.lineNet({quantity:-1,unitPrice:0,category:'Z',rate:'0'}),-0),false,'never -0');eq(m.calculateDocument([{quantity:2,unitPrice:100,category:'Z',rate:'0'},{quantity:1,unitPrice:100,category:'S',rate:'12'},{quantity:1,unitPrice:100,category:'S',rate:'6'},{quantity:1,unitPrice:100,category:'AE',rate:'0'}]).breakdown.map((r)=>r.category+r.rate),['AE0','S6','S12','Z0'],'order');eq(m.toDecimalString(0.1,6),'0.1','toDecimalString 0.1');eq(m.toDecimalString(1e-7,6),null,'toDecimalString 1e-7');eq(m.toDecimalString(1.5,0),null,'toDecimalString 1.5,0');eq(m.toDecimalString(-0,2),'0','toDecimalString -0');eq(m.toDecimalString(1e21,6),'1000000000000000000000','toDecimalString 1e21');eq(m.toDecimalString(Number.NaN,6),null,'toDecimalString NaN');err(()=>m.calculateDocument([]),'empty','empty');err(()=>m.calculateDocument([{quantity:0.0000001,unitPrice:1,category:'S',rate:'25'}]),'too_precise','quantity');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,discountPercent:0.00001,category:'S',rate:'25'}]),'too_precise','discount');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'25.00001'}]),'too_precise','rate');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,discountPercent:101,category:'S',rate:'25'}]),'out_of_range','discount 101');err(()=>m.calculateDocument([{quantity:1e6,unitPrice:Number.MAX_SAFE_INTEGER,category:'S',rate:'25'}]),'out_of_range','overflow');err(()=>m.calculateDocument([{quantity:1,unitPrice:1.5,category:'S',rate:'25'}]),'out_of_range','unit price');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('calculation ok')})\"",
+        "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const bad=[];const canon=(v)=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort()):x);const eq=(a,b,w)=>{if(canon(a)!==canon(b))bad.push(w+': '+JSON.stringify(a))};const err=(f,code,w)=>{try{f();bad.push(w+': no error')}catch(e){if(!(e instanceof m.TaxCalcError)||e.code!==code)bad.push(w+': '+(e&&e.code))}};eq(m.calculateDocument([{quantity:1,unitPrice:1000,category:'S',rate:'25'}]),{lines:[{net:1000}],breakdown:[{category:'S',rate:'25',taxable:1000,tax:250}],netTotal:1000,taxTotal:250,total:1250},'one line');eq(m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'25'},{quantity:1,unitPrice:1,category:'S',rate:'25.00'}]).breakdown,[{category:'S',rate:'25',taxable:2,tax:1}],'tax on the sum of nets');eq(m.lineNet({quantity:1,unitPrice:5,discountPercent:50,category:'S',rate:'25'}),3,'half up');eq(m.lineNet({quantity:-1,unitPrice:5,discountPercent:50,category:'S',rate:'25'}),-3,'half away from zero');eq(Object.is(m.lineNet({quantity:-1,unitPrice:0,category:'Z',rate:'0'}),-0),false,'never -0');eq(m.calculateDocument([{quantity:2,unitPrice:100,category:'Z',rate:'0'},{quantity:1,unitPrice:100,category:'S',rate:'12'},{quantity:1,unitPrice:100,category:'S',rate:'6'},{quantity:1,unitPrice:100,category:'AE',rate:'0'}]).breakdown.map((r)=>r.category+r.rate),['AE0','S6','S12','Z0'],'order');eq(m.toDecimalString(0.1,6),'0.1','toDecimalString 0.1');eq(m.toDecimalString(1e-7,6),null,'toDecimalString 1e-7');eq(m.toDecimalString(1.5,0),null,'toDecimalString 1.5,0');eq(m.toDecimalString(-0,2),'0','toDecimalString -0');eq(m.toDecimalString(1e21,6),'1000000000000000000000','toDecimalString 1e21');eq(m.toDecimalString(Number.NaN,6),null,'toDecimalString NaN');err(()=>m.calculateDocument([]),'empty','empty');err(()=>m.calculateDocument([{quantity:0.0000001,unitPrice:1,category:'S',rate:'25'}]),'too_precise','quantity');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,discountPercent:0.00001,category:'S',rate:'25'}]),'too_precise','discount');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'25.00001'}]),'too_precise','rate');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,discountPercent:101,category:'S',rate:'25'}]),'out_of_range','discount 101');err(()=>m.calculateDocument([{quantity:1e6,unitPrice:Number.MAX_SAFE_INTEGER,category:'S',rate:'25'}]),'out_of_range','overflow');err(()=>m.calculateDocument([{quantity:1,unitPrice:1.5,category:'S',rate:'25'}]),'out_of_range','unit price');eq(m.lineNet({quantity:2,unitPrice:100}),200,'lineNet three fields');eq(m.lineNet({quantity:1,unitPrice:1,category:'S',rate:'abc'}),1,'lineNet ignores the rate');err(()=>m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'abc'}]),'out_of_range','bad rate in a document');const at=(f)=>{try{f();return 'no error'}catch(e){return e.code+'@'+e.line}};eq(at(()=>m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'25'},{quantity:0.0000001,unitPrice:1,category:'S',rate:'abc'}])),'too_precise@1','first failing field of the first failing line');eq(at(()=>m.calculateDocument([{quantity:1e6,unitPrice:Number.MAX_SAFE_INTEGER,category:'S',rate:'25'},{quantity:1,unitPrice:1,category:'S',rate:'abc'}])),'out_of_range@1','all lines are validated before any net');eq(at(()=>m.calculateDocument([{quantity:1,unitPrice:1,category:'S',rate:'25'},{quantity:1e6,unitPrice:Number.MAX_SAFE_INTEGER,category:'S',rate:'25'}])),'out_of_range@1','a net out of range carries its line');eq(at(()=>m.calculateDocument([{quantity:1,unitPrice:Number.MAX_SAFE_INTEGER,category:'S',rate:'25'},{quantity:1,unitPrice:Number.MAX_SAFE_INTEGER,category:'S',rate:'25'}])),'out_of_range@null','a row or total out of range has no line');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('calculation ok')})\"",
         "node -e \"Promise.all([import('./packages/tax/test/calc-cases.ts'),import('./packages/tax/test/calc-generate.ts'),import('./packages/tax/test/calc-reference.ts')]).then(([t,g,r])=>{const a=t.CALC_CASES||[];const bad=[];if(a.length<150)bad.push('CALC_CASES has '+a.length);for(const d of [0,2,3])if(!a.some((x)=>x.digits===d))bad.push('no '+d+'-digit case');for(const e of ['too_precise','out_of_range','empty'])if(!a.some((x)=>x.expected&&x.expected.error===e))bad.push('no '+e+' case');const ok=a.filter((x)=>x.expected&&!x.expected.error);if(!ok.some((x)=>x.expected.total<0))bad.push('no credit (negative) total');if(!ok.some((x)=>x.expected.breakdown.length>=4))bad.push('no case with 4 or more tax rows');if(!ok.some((x)=>x.lines.some((l)=>l.discountPercent&&String(l.discountPercent).split('.')[1]?.length===4)))bad.push('no discount with 4 decimals');if(!ok.some((x)=>x.lines.some((l)=>String(l.quantity).split('.')[1]?.length===6)))bad.push('no quantity with 6 decimals');if(!ok.some((x)=>x.lines.length>=20))bad.push('no case of 20 or more lines');const c1=g.generateCases(),c2=g.generateCases();if(g.GENERATED_COUNT!==5000||c1.length!==5000)bad.push('generated '+g.GENERATED_COUNT+'/'+c1.length);if(JSON.stringify(c1)!==JSON.stringify(c2))bad.push('generated cases not deterministic');const num=c1.filter((c)=>!r.refCalculate(c.lines).error).length;if(num<4000)bad.push('only '+num+' generated cases without error');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('calc cases '+a.length+', generated 5000, without error '+num)})\"",
-        "node -e \"import('./packages/tax/test/determine-cases.ts').then((t)=>{const a=t.DETERMINE_CASES||[];const bad=[];if(a.length<60)bad.push('DETERMINE_CASES has '+a.length);for(const r of ['chosen','domestic','intra_eu_goods','reverse_charge','oss','export','outside_scope'])if(a.filter((x)=>x.expected.ok&&x.expected.reason===r).length<3)bad.push('fewer than 3 cases with reason '+r);for(const i of ['buyer_vat_required','vat_number_unchecked','vat_number_invalid','no_code_for_country','no_code_for_category'])if(a.filter((x)=>!x.expected.ok&&x.expected.issue===i).length<2)bad.push('fewer than 2 cases with issue '+i);if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('rule cases '+a.length)})\" && cat packages/tax/test/determine-cases.ts >/dev/null && ! perl -0pe 's{/\\*.*?\\*/}{}gs; s{//[^\\n]*}{}g' packages/tax/test/determine-cases.ts | grep -nE '/src/|@erp/'",
-        "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const bad=[];const mk=(country,code,category,rateClass,rate)=>({id:country+'-'+code,code,category,rateClass,country,rate});const all=[mk('SE','S25','S','standard','25'),mk('SE','S12','S','reduced','12'),mk('SE','AE','AE','none','0'),mk('SE','K','K','none','0'),mk('SE','G','G','none','0'),mk('SE','O','O','none','0'),mk('SE','Z','Z','zero','0'),mk('DE','S19','S','standard','19'),mk('DE','S7','S','reduced','7')];const find=(c,by)=>all.find((x)=>x.country===c&&('category' in by?x.category===by.category:x.rateClass===by.rateClass))||null;const S25=all[0];const run=(buyer,supply,regs=[],chosen=S25)=>{const r=m.determineTax({seller:{country:'SE',registrations:regs},buyer:{vatNumber:null,vatValid:null,...buyer},supply,chosen,find});return r.ok?r.reason+':'+r.code.id:r.issue};const eq=(a,b,w)=>{if(a!==b)bad.push(w+': '+a)};eq(run({country:'SE'},'goods'),'domestic:SE-S25','domestic');eq(run({country:null},'services'),'domestic:SE-S25','no buyer country');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:true},'goods'),'intra_eu_goods:SE-K','intra-EU goods');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:true},'services'),'reverse_charge:SE-AE','intra-EU services');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:null},'goods'),'vat_number_unchecked','unchecked');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:false},'services'),'vat_number_invalid','invalid');eq(run({country:'DE'},'goods'),'domestic:SE-S25','EU consumer without OSS');eq(run({country:'DE'},'goods',[{country:'SE',scheme:'oss'}]),'oss:DE-S19','EU consumer with OSS');eq(run({country:'DE'},'goods',[{country:'SE',scheme:'oss'}],all[1]),'oss:DE-S7','OSS same rate class');eq(run({country:'FR'},'goods',[{country:'SE',scheme:'oss'}]),'no_code_for_country','OSS without buyer code');eq(run({country:'US'},'goods'),'export:SE-G','export');eq(run({country:'US',vatNumber:'12-3456789'},'services'),'outside_scope:SE-O','services to a foreign business');eq(run({country:'US'},'services'),'domestic:SE-S25','services to a foreign consumer');eq(run({country:'SE'},'services',[],all[2]),'buyer_vat_required','AE needs a number');eq(run({country:'SE'},'goods',[],all[6]),'chosen:SE-Z','chosen Z');eq(run({country:'NO'},'goods',[],all[7]),'export:SE-G','chosen S of another country is still S');const none=(c,by)=>null;const r=m.determineTax({seller:{country:'SE',registrations:[]},buyer:{country:'DE',vatNumber:'DE1',vatValid:true},supply:'goods',chosen:S25,find:none});eq(r.ok?'ok':r.issue,'no_code_for_category','missing K');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('rules ok')})\"",
-        "grep -q 'Probed:' autobuild/reports/T15TS06.md && grep -q 'Review items:' autobuild/reports/T15TS06.md"
+        "node -e \"import('./packages/tax/test/determine-cases.ts').then((t)=>{const a=t.DETERMINE_CASES||[];const bad=[];if(a.length<60)bad.push('DETERMINE_CASES has '+a.length);for(const r of ['chosen','domestic','intra_eu_goods','reverse_charge','oss','export','outside_scope'])if(a.filter((x)=>x.expected.ok===true&&x.expected.reason===r).length<3)bad.push('fewer than 3 cases with reason '+r);for(const i of ['buyer_vat_required','vat_number_unchecked','vat_number_invalid','no_code_for_country','no_code_for_category'])if(a.filter((x)=>x.expected.ok===false&&x.expected.issue===i).length<2)bad.push('fewer than 2 cases with issue '+i);const xi=a.filter((x)=>x.buyer&&(x.buyer.country==='XI'||String(x.buyer.vatNumber||'').replace(/\\\\s/g,'').toUpperCase().startsWith('XI'))).length;if(xi<3)bad.push('only '+xi+' Northern Ireland cases');if(a.filter((x)=>x.expected.error==='RangeError').length<2)bad.push('fewer than 2 RangeError cases');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('rule cases '+a.length)})\" && cat packages/tax/test/determine-cases.ts >/dev/null && ! perl -0pe 's{/\\*.*?\\*/}{}gs; s{//[^\\n]*}{}g' packages/tax/test/determine-cases.ts | grep -nE '/src/|@erp/'",
+        "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const bad=[];const mk=(country,code,category,rateClass,rate)=>({id:country+'-'+code,code,category,rateClass,country,rate});const all=[mk('SE','S25','S','standard','25'),mk('SE','S12','S','reduced','12'),mk('SE','AE','AE','none','0'),mk('SE','K','K','none','0'),mk('SE','G','G','none','0'),mk('SE','O','O','none','0'),mk('SE','Z','Z','zero','0'),mk('DE','S19','S','standard','19'),mk('DE','S7','S','reduced','7')];const find=(c,by)=>all.find((x)=>x.country===c&&('category' in by?x.category===by.category:x.rateClass===by.rateClass))||null;const S25=all[0];const run=(buyer,supply,regs=[],chosen=S25)=>{const r=m.determineTax({seller:{country:'SE',registrations:regs},buyer:{vatNumber:null,vatValid:null,...buyer},supply,chosen,find});return r.ok?r.reason+':'+r.code.id:r.issue};const eq=(a,b,w)=>{if(a!==b)bad.push(w+': '+a)};eq(run({country:'SE'},'goods'),'domestic:SE-S25','domestic');eq(run({country:null},'services'),'domestic:SE-S25','no buyer country');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:true},'goods'),'intra_eu_goods:SE-K','intra-EU goods');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:true},'services'),'reverse_charge:SE-AE','intra-EU services');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:null},'goods'),'vat_number_unchecked','unchecked');eq(run({country:'DE',vatNumber:'DE123456789',vatValid:false},'services'),'vat_number_invalid','invalid');eq(run({country:'DE'},'goods'),'domestic:SE-S25','EU consumer without OSS');eq(run({country:'DE'},'goods',[{country:'SE',scheme:'oss'}]),'oss:DE-S19','EU consumer with OSS');eq(run({country:'DE'},'goods',[{country:'SE',scheme:'oss'}],all[1]),'oss:DE-S7','OSS same rate class');eq(run({country:'FR'},'goods',[{country:'SE',scheme:'oss'}]),'no_code_for_country','OSS without buyer code');eq(run({country:'US'},'goods'),'export:SE-G','export');eq(run({country:'US',vatNumber:'12-3456789'},'services'),'outside_scope:SE-O','services to a foreign business');eq(run({country:'US'},'services'),'domestic:SE-S25','services to a foreign consumer');eq(run({country:'SE'},'services',[],all[2]),'buyer_vat_required','AE needs a number');eq(run({country:'SE'},'goods',[],all[6]),'chosen:SE-Z','chosen Z');eq(run({country:'NO'},'goods',[],all[7]),'export:SE-G','chosen S of another country is still S');const none=(c,by)=>null;const r=m.determineTax({seller:{country:'SE',registrations:[]},buyer:{country:'DE',vatNumber:'DE1',vatValid:true},supply:'goods',chosen:S25,find:none});eq(r.ok?'ok':r.issue,'no_code_for_category','missing K');eq(run({country:'GB',vatNumber:'XI123456789',vatValid:true},'goods'),'intra_eu_goods:SE-K','XI business goods');eq(run({country:'GB',vatNumber:'XI123456789',vatValid:true},'services'),'outside_scope:SE-O','XI business services');eq(run({country:'XI'},'goods'),'domestic:SE-S25','XI consumer goods without OSS');eq(run({country:'XI'},'goods',[{country:'SE',scheme:'oss'}]),'no_code_for_country','XI consumer goods with OSS and no XI code');eq(run({country:'XI'},'services'),'domestic:SE-S25','XI consumer services');eq(run({country:'US',vatNumber:'12-3456789',vatValid:null},'services',[],all[2]),'vat_number_invalid','AE to a non-EU business');eq(run({country:'US'},'services',[],all[2]),'buyer_vat_required','AE to a non-EU consumer');eq(run({country:'DE',vatNumber:'SE556036079301',vatValid:true},'goods'),'vat_number_invalid','rule 3 with the seller own prefix');eq(run({country:'FR',vatNumber:'DE123456789',vatValid:true},'goods'),'intra_eu_goods:SE-K','rule 3 with another member state number');const thr=(f)=>{try{f();return 'no error'}catch(e){return e instanceof RangeError?'RangeError':String(e)}};eq(thr(()=>m.determineTax({seller:{country:'se',registrations:[]},buyer:{country:'DE',vatNumber:null,vatValid:null},supply:'goods',chosen:S25,find})),'RangeError','lower-case seller country');eq(thr(()=>m.determineTax({seller:{country:'SE',registrations:[]},buyer:{country:'Germany',vatNumber:null,vatValid:null},supply:'goods',chosen:S25,find})),'RangeError','buyer country not two letters');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('rules ok')})\"",
+        "grep -q 'Probed:' autobuild/reports/T15TS08.md && grep -q 'Review items:' autobuild/reports/T15TS08.md"
       ],
       "protect": [
         "apps",
@@ -615,19 +818,32 @@
         "packages/tax/tsconfig.json",
         "packages/tax/src/types.ts",
         "packages/tax/test/imports.test.ts",
+        "packages/tax/test/imports.test.ts",
+        "packages/tax/test/countries.test.ts",
+        "packages/tax/test/vat-number.test.ts",
+        "packages/tax/test/vat-samples.ts",
+        "packages/tax/test/categories.test.ts",
+        "packages/tax/test/starter.test.ts",
+        "packages/tax/test/calc-cases.ts",
         "packages/tax/test/calc-reference.ts",
         "packages/tax/test/calc-generate.ts",
-        "packages/tax/test/vat-samples.ts"
+        "packages/tax/test/calc-table.test.ts",
+        "packages/tax/test/calc-run.ts",
+        "packages/tax/test/calc.test.ts",
+        "packages/tax/test/calc.node.test.ts",
+        "packages/tax/test/calc-generated.test.ts",
+        "packages/tax/test/determine-cases.ts",
+        "packages/tax/test/determine.test.ts"
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
-      "id": "T15TS07",
+      "id": "T15TS09",
       "title": "Acceptance run of track T15T",
-      "milestone": "M3",
+      "milestone": "M4",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
@@ -638,7 +854,9 @@
         "T15TS03",
         "T15TS04",
         "T15TS05",
-        "T15TS06"
+        "T15TS06",
+        "T15TS07",
+        "T15TS08"
       ],
       "covers": [
         "Q15.1",
@@ -651,10 +869,10 @@
       "checks": [
         "pnpm test packages/tax",
         "mkdir -p .tmp && rm -f .tmp/t15t-kt1.json && pnpm exec vitest run packages/tax/test/calc.test.ts packages/tax/test/calc.node.test.ts packages/tax/test/calc-generated.test.ts packages/tax/test/calc-table.test.ts packages/tax/test/determine.test.ts --reporter=json --outputFile=.tmp/t15t-kt1.json >/dev/null && node -e \"Promise.all([import('./packages/tax/test/calc-cases.ts'),import('./packages/tax/test/determine-cases.ts')]).then(([c,d])=>{const j=require('./.tmp/t15t-kt1.json');const per={};for(const f of j.testResults){const k=f.name.endsWith('calc.node.test.ts')?'node':f.name.endsWith('calc.test.ts')?'dom':f.name.endsWith('calc-generated.test.ts')?'generated':f.name.endsWith('calc-table.test.ts')?'table':f.name.endsWith('determine.test.ts')?'rules':null;if(!k)continue;const bad=f.assertionResults.filter((x)=>x.status!=='passed');if(bad.length){console.error(k+': '+bad.length+' not passed');process.exit(1)}per[k]=f.assertionResults.length}const n=c.CALC_CASES.length,r=d.DETERMINE_CASES.length;if(!(per.dom>=n&&per.node===per.dom&&per.generated>=5000&&per.table>=n&&per.rules>=r)){console.error('KT1 tests '+JSON.stringify(per)+'; fixed cases '+n+', rule cases '+r);process.exit(1)}console.log('KT1: '+n+' fixed cases ('+per.dom+' tests in happy-dom, '+per.node+' in node), '+per.generated+' generated, '+per.rules+' rule tests for '+r+' cases, all passed')})\"",
-        "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const want=['EU_COUNTRIES', 'EXEMPTION_CODES', 'STARTER_CHECKED_ON', 'TAX_CATEGORIES', 'TaxCalcError', 'calculateDocument', 'categoryNeedsExemption', 'countryOfVatPrefix', 'determineTax', 'isEuCountry', 'lineNet', 'normalizeVatNumber', 'starterCodes', 'swedishOrgNumberOk', 'toDecimalString', 'vatNumberShapeOk', 'vatPrefixOf'];const got=Object.keys(m).sort();if(JSON.stringify(got)!==JSON.stringify(want)){console.error('src/index.ts exports '+got.join(',')+'; design 4.1 wants '+want.join(','));process.exit(1)}})\" && ! grep -nE 'export \\*' packages/tax/src/index.ts",
+        "node -e \"import('./packages/tax/src/index.ts').then((m)=>{const want=['EU_COUNTRIES', 'EXEMPTION_CODES', 'STARTER_CHECKED_ON', 'TAX_CATEGORIES', 'TaxCalcError', 'calculateDocument', 'categoryNeedsExemption', 'countryOfVatPrefix', 'determineTax', 'isEuCountry', 'lineNet', 'normalizeVatNumber', 'starterCodes', 'swedishOrgNumberOk', 'toDecimalString', 'vatNumberShapeOk', 'vatPrefixOf'];const got=Object.keys(m).sort();if(JSON.stringify(got)!==JSON.stringify(want)){console.error('src/index.ts exports '+got.join(',')+'; design 4.1 wants '+want.join(','));process.exit(1)}})\" && ! grep -vE '^\\s*(//|/?\\*)' packages/tax/src/index.ts | grep -nE 'export \\*'",
         "node -e \"const p=require('./packages/tax/package.json');const bad=[];if(p.name!=='@erp/tax')bad.push('name');if(p.sideEffects!==false)bad.push('sideEffects');if(JSON.stringify(p.exports)!==JSON.stringify({'.':'./src/index.ts'}))bad.push('exports');if(p.dependencies&&Object.keys(p.dependencies).length)bad.push('dependencies');if(p.peerDependencies&&Object.keys(p.peerDependencies).length)bad.push('peerDependencies');for(const [n,v] of Object.entries(p.devDependencies||{}))if(n.startsWith('@erp/')||v!=='catalog:')bad.push('devDependency '+n);if(bad.length){console.error('packages/tax/package.json: '+bad.join(', '));process.exit(1)}\"",
-        "node tools/checks/kpi-log.mjs KT1 && test \"$(grep -c '| T15TS07 | KT1 |' docs/KPI_LOG.md)\" = 1",
-        "for l in 'KT1:' 'Before (main):' 'Exports:' 'Packages importing @erp/tax:' 'Sources:' 'Settled details:'; do grep -qF \"$l\" autobuild/reports/T15TS07.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "node tools/checks/kpi-log.mjs KT1 && test \"$(grep -c '| T15TS09 | KT1 |' docs/KPI_LOG.md)\" = 1",
+        "for l in 'KT1:' 'Before (main):' 'Exports:' 'Packages importing @erp/tax:' 'Sources:' 'Settled details:' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/T15TS09.md || { echo \"report lacks $l\"; exit 1; }; done",
         "! git grep -n -I '@erp/tax' -- apps packages ':!packages/tax'",
         {
           "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
@@ -700,27 +918,29 @@
       "review": null
     },
     {
-      "id": "T15TS08",
+      "id": "T15TS10",
       "title": "Documents describe the tax library as built (added lines only)",
-      "milestone": "M3",
+      "milestone": "M4",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added lines in four documents with every place and fact named in the brief and the readings read from files; checks prove nothing was removed since the acceptance commit and every name is present, and a sonnet review at medium compares the text with the code and the readings.",
+      "why": "Added lines in four documents with every place and fact named in the brief and the readings read from files; checks prove nothing was removed since the acceptance commit and every name is present, and an opus review at medium compares the text with the code, the readings and the build steps' reports.",
       "depends_on": [
-        "T15TS07"
+        "T15TS09"
       ],
       "covers": [
         "Q15.7"
       ],
       "checks": [
-        "base=$(git log -1 --format=%H --grep='^T15TS07: '); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md docs/DECISIONS.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+        "base=$(git log -1 --format=%H --grep='^T15TS09: '); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md docs/DECISIONS.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
         "node tools/checks/report.mjs --extras",
+        "node tools/checks/findings.mjs --report",
         "awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qE '^tax +-> \\(none\\)' && awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -q 'packages/tax'",
-        "h=$(grep -E '^## 6[a-z]\\. Tax library \\(track T15T\\)$' docs/ARCHITECTURE.md) && test -n \"$h\" && for w in EU_COUNTRIES isEuCountry vatPrefixOf countryOfVatPrefix normalizeVatNumber vatNumberShapeOk swedishOrgNumberOk TAX_CATEGORIES EXEMPTION_CODES categoryNeedsExemption starterCodes STARTER_CHECKED_ON determineTax calculateDocument lineNet toDecimalString TaxCalcError TaxCodeInfo DetermineInput DetermineResult CalcLine Calculation StarterCode LanguageMap sideEffects BR-CO-17 KT1; do awk -v h=\"$h\" '$0==h{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -q \"$w\" || { echo \"Tax library section lacks $w\"; exit 1; }; done",
-        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T15T' && for w in KT1 K1 K3 K4 K5 K6 K7 T15TS07 'pnpm test:e2e' 'pnpm kpi:k6 --gate' 'Not verified'; do awk '/^## Final build, track T15T$/{s=1} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"report section lacks $w\"; exit 1; }; done",
-        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T15T' && test \"$(awk '/^## Final build, track T15T$/{s=1;next} s' docs/DECISIONS.md | grep -c '^- T15T')\" -ge 8 && test \"$(awk '/^## Final build, track T15T$/{s=1;next} s' docs/DECISIONS.md | grep -c '^- T15TS08:')\" -ge 4",
-        "awk '/^## 9\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -A4 -E '^9\\.[0-9]+ \\(from T15TS03\\)' | grep -q 'STARTER_CHECKED_ON'"
+        "h=$(grep -E '^## 6[a-z]\\. Tax library \\(track T15T\\)$' docs/ARCHITECTURE.md) && test -n \"$h\" && for w in EU_COUNTRIES isEuCountry vatPrefixOf countryOfVatPrefix normalizeVatNumber vatNumberShapeOk swedishOrgNumberOk TAX_CATEGORIES EXEMPTION_CODES categoryNeedsExemption starterCodes STARTER_CHECKED_ON determineTax calculateDocument lineNet toDecimalString TaxCalcError TaxCodeInfo DetermineInput DetermineResult CalcLine Calculation StarterCode LanguageMap VatNumberResult RateClass TaxCategory sideEffects BR-CO-17 KT1 DE_S19; do awk -v h=\"$h\" '$0==h{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -q \"$w\" || { echo \"Tax library section lacks $w\"; exit 1; }; done",
+        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T15T' && for w in KT1 K1 K2 K3 K4 K5 K6 K7 T15TS09 'pnpm test:e2e' 'pnpm kpi:k6 --gate' 'Not verified' XI DE_S19; do awk '/^## Final build, track T15T$/{s=1} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"report section lacks $w\"; exit 1; }; done",
+        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T15T' && test \"$(awk '/^## Final build, track T15T$/{s=1;next} s' docs/DECISIONS.md | grep -c '^- T15T')\" -ge 12 && test \"$(awk '/^## Final build, track T15T$/{s=1;next} s' docs/DECISIONS.md | grep -c '^- T15TS10:')\" -ge 6 && awk '/^## Final build, track T15T$/{s=1;next} s' docs/DECISIONS.md | grep '^- T15TS10:' | grep -q 'KT1'",
+        "awk '/^## 9\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -A4 -E '^9\\.[0-9]+ \\(from T15TS03\\)' | grep -q 'STARTER_CHECKED_ON'",
+        "! awk '/^## Final build, track T15T$/{s=1} s' docs/BUILD_REPORT.md | grep -niE '\\bnone\\b[^.|]*\\bopen\\b'"
       ],
       "protect": [
         "apps",
@@ -753,7 +973,7 @@
         "autobuild/kpi.json"
       ],
       "review": {
-        "model": "sonnet",
+        "model": "opus",
         "effort": "medium"
       }
     }
