@@ -22,7 +22,10 @@ tracks and merges each finished track into `main`.
   billing after the build; until then the gate before a merge is "The clean-copy gate" below.
 - **No questions.** The owner is not prompted again. An open point is settled by taking the
   default written in the plan documents and writing one line in `docs/DECISIONS.md`.
-- **Speed:** as many things as possible run in parallel.
+- **Speed:** as many things as possible run in parallel. On 8 December 2026 the owner added:
+  more builds run at the same time, on Opus. Up to ten tracks run at once; the parts still to
+  design are designed now, on Opus, several at a time, and each design cuts out the work that
+  can start without waiting for another track.
 - **Fable is not put first.** For a few hours on 7 December 2026 the work that runs on Fable
   was done ahead of everything else; the owner withdrew that the same evening. Work now runs
   in the order the tracks need it. Fable is used only where this file names it, never ahead
@@ -243,10 +246,9 @@ Fable work is done after the reset.
   - At closing, `autobuild/FABLE_OWED.md` moves into the archive with the rest of the run, and
     the message to the chain session says how many lines are still open.
 - **In the chain session.**
-  - Designs wait for the reset; the tracks already designed start as usual. Only if a free
-    place would stay empty for more than three hours because no designed track can start, the
-    next part is designed on `opus` at `high`, and noted in "Where the chain is" as owed a
-    Fable reading.
+  - Designs run on `opus` at `high` (owner, 8 December 2026) and do not depend on Fable. A
+    design made on Opus needs no later Fable reading: the three critics of each track's plan
+    read it.
   - After the reset: for merged tracks whose archive still has open lines in
     `FABLE_OWED.md`, start one small track (`TFR1`, then `TFR2`, …; part 35) whose spec lists
     those second looks, one step each.
@@ -287,17 +289,19 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
   this repository. Your track id is <track id>. Nobody is watching this session and nobody can
   be asked anything. Read autobuild/CHAIN.md and do what its section "A track session, step by
   step" says, to the end."); write the session id and the state into `autobuild/tracks.json`.
-- **Prepare in time.** A part is designed shortly before its first track can start (the
-  tracks it needs are running or merged), not earlier: one agent per part (`fable`, `high`,
-  the brief is `autobuild/kit/design-brief.md`) writes `docs/design/part-<NN>.md` and
+- **Prepare now** (owner, 8 December 2026). Every part whose earlier designs exist is designed
+  now, not just in time: one agent per part (`opus`, `high`, in the background; the brief is
+  `autobuild/kit/design-brief.md`) writes `docs/design/part-<NN>.md` and
   `autobuild/specs/<track id>/SPEC.md`. Its prompt is `autobuild/kit/designer-prompt.md` with
-  the blanks filled in. At most two designers run at a time. A designer writes files and
-  commits nothing: commit and push them when it reports. Its report ends with corrections:
-  apply them to `autobuild/tracks.json` (the `needs`, the sizes, new tracks where it cut its
-  part into several: id, part, name, groups, needs, steps_estimate, state `prepared`, branch
-  in lower case). A track is `prepared` when its `SPEC.md` is in `autobuild/specs/`.
-  Parts left to design, in the order they come due: 8, 11, 10, 9, 14, 12, 13, 15 to 21, then the groups
-  that wait for a trigger: 30 (S6), 31 (both parts of S7), 32 (S9), 33 (S10).
+  the blanks filled in. At most four designers run at a time. Order: parts 8, 10, 11, 12, 14;
+  then 9, 13, 19, 20, 15; then 16, 18, 21; then 17; then the groups 30 (S6), 31 (both parts of
+  S7), 32 (S9), 33 (S10). A designer writes files and commits nothing: commit and push them
+  when it reports. Its report ends with corrections: apply them to `autobuild/tracks.json` (the
+  `needs`, the sizes, new tracks where it cut its part into several: id, part, name, groups,
+  needs, steps_estimate, state `prepared`, branch in lower case). A track is `prepared` when
+  its `SPEC.md` is in `autobuild/specs/`. Then start at once every track that needs nothing
+  unmerged, up to `max_running` (10). Tracks that are finished and only wait for their merge
+  do not count as running.
 - **Merge.** The chain session does not merge (its permission system refuses it, and the
   owner decided on 8 December 2026 that the owner's conversation merges). Track T00 is merged
   before any other track: a track that reports earlier is told "wait for T00". When a track
