@@ -71,8 +71,12 @@
       "review": "applied"
     },
     "T01CS06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T02:11:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "T01CS07": {
       "status": "todo",

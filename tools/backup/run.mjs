@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import postgres from 'postgres';
+import { checkOptions } from './args.mjs';
 import { pgChildEnv } from './pg.mjs';
 import { keysFor, openStore, StoreError, sidecarKey } from './store.mjs';
 
@@ -355,5 +356,8 @@ export async function runBackup({
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const usage =
+    'pnpm backup:run (no options: it reads BACKUP_DATABASES, BACKUP_STORE, BACKUP_HEARTBEAT_URL)';
+  if (!checkOptions(process.argv.slice(2), [], usage)) process.exit(2);
   process.exit(await runBackup());
 }

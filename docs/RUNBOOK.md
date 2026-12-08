@@ -209,7 +209,9 @@ puts the latest nightly copy (written by `pnpm backup:run` to the bucket outside
 new PostgreSQL 16 database at another host. You lose at most one day: the changes made after the
 `takenAt` time of the copy. Practise it first on your own computer with `pnpm rehearse:recovery`;
 it uses a second local database as the other host, restores the copy into it, starts the client API
-against it, signs in and reads a record, and prints how long that took.
+against it, signs in and reads a record, checks that `/api/health` answers `503
+database-unavailable` once that database is gone, and prints how long the restore took
+(`pnpm rehearse:recovery --log` also writes the time into `docs/KPI_LOG.md`).
 
 1. At another host (another account, if the account is lost), create a PostgreSQL 16 database in
    an EU region. Note its direct address (no `-pooler` in the host name). Call it `DIRECT_URL`
@@ -258,7 +260,8 @@ against it, signs in and reads a record, and prints how long that took.
    pnpm db:migrate
    pnpm db:online
    ```
-6. Check the restored database, with the time you started step 1 as `--started`:
+6. Check the restored database, with the time you started step 1 as `--started` (the check of
+   "Timed restore on the hosted database" below, step 3, here against the new host):
 
    ```
    pnpm rehearse:hosted-restore --url "<DIRECT_URL>" --started "<time, UTC, as 2026-12-07T09:30:00Z>" --log
@@ -269,7 +272,9 @@ against it, signs in and reads a record, and prints how long that took.
    `TENANT_DATABASE_URL_<ID>`. In GitHub, replace the migrator secret (the direct address of
    `erp_migrator`) that the migration workflow reads. In the copy job, change `BACKUP_DATABASES`
    to the addresses of the new host (the direct address of the backup role there; create that
-   role the way `docs/HUMAN_TODO.md` item 1.12 says), so the nightly copy carries on.
+   role first, connected as the host's admin role:
+   `CREATE ROLE erp_backup LOGIN BYPASSRLS PASSWORD '<new>'; GRANT pg_read_all_data TO erp_backup`,
+   as `.env.example` describes `BACKUP_DATABASES`), so the nightly copy carries on.
 8. Redeploy both projects in the region next to the new database: set `regions` in
    `apps/client/vercel.json` and `apps/admin/vercel.json` to the Vercel region nearest to it, commit,
    and deploy. The scheduled call (`/api/internal/cron`) belongs to the client project, so it moves

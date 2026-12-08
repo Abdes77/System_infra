@@ -10,13 +10,16 @@
 //  5. The client API starts in this process against `erp_recovery`; /api/health answers 200.
 //  6. admin@acme.test signs in on acme.localhost:3000; config.resolved and records.list of one record
 //     type return at least one row. The clock stops.
-//  7. The times of 3 to 6 and the total are printed; `--log` appends a row to docs/KPI_LOG.md.
-//  8. `erp_recovery` and .tmp/rehearse-recovery are removed, also after a failure.
+//  7. `erp_recovery` is dropped under the running API; /api/health answers 503
+//     `database-unavailable`, not a cached 200 (it asks the database on every call).
+//  8. The times of 3 to 6 and the total are printed; `--log` appends a row to docs/KPI_LOG.md.
+//  9. `erp_recovery` and .tmp/rehearse-recovery are removed, also after a failure.
 // One line per check; exits 1 at the first failure; must be done within 300 seconds.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tsImport } from 'tsx/esm/api';
+import { checkOptions } from '../backup/args.mjs';
 import { restoreCopy } from '../backup/restore.mjs';
 import { backupDatabase } from '../backup/run.mjs';
 import { latestCopy, openStore } from '../backup/store.mjs';
@@ -174,7 +177,20 @@ async function main() {
   );
   const recoverySeconds = Math.round((Date.now() - clock) / 100) / 10;
 
-  // 7. The times.
+  // 7. The health route asks the database on every call: without it, 503, never a cached 200.
+  psql(`drop database if exists ${RECOVERY} with (force)`);
+  const down = await app.as(null, HOST).get('/api/health');
+  const reason = await down
+    .json()
+    .then((body) => body?.reason)
+    .catch(() => undefined);
+  check(
+    '/api/health answers 503 database-unavailable once the database is gone',
+    down.status === 503 && reason === 'database-unavailable',
+    `status ${down.status}, reason ${reason}`,
+  );
+
+  // 8. The times.
   const total = elapsed();
   console.log(`rehearse:recovery restore to sign-in (steps 3 to 6): ${recoverySeconds} s`);
   console.log(`rehearse:recovery total: ${total} s`);
@@ -198,6 +214,10 @@ function cleanUp() {
     console.error(`rehearse:recovery could not drop ${RECOVERY}: ${e.message}`);
   }
   rmSync(WORK, { recursive: true, force: true });
+}
+
+if (!checkOptions(process.argv.slice(2), ['--log'], 'pnpm rehearse:recovery [--log]')) {
+  process.exit(2);
 }
 
 main()

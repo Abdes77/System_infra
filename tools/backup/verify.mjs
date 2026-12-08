@@ -13,6 +13,7 @@
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { logRow } from '../kpi/k3.mjs';
+import { checkOptions } from './args.mjs';
 import {
   assertRole,
   cleanError,
@@ -168,5 +169,7 @@ export async function verifyCopies({
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const usage = 'pnpm backup:verify [--log]';
+  if (!checkOptions(process.argv.slice(2), ['--log'], usage)) process.exit(2);
   process.exit(await verifyCopies({ kpi: process.argv.includes('--log') }));
 }

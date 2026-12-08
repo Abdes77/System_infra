@@ -440,16 +440,21 @@ export async function restoreCopy({
 
 // ---- The command line ----
 
+const USAGE = 'usage: pnpm backup:restore --to <url> [--name <name>] [--date YYYY-MM-DD | YYYY-MM]';
+
 function parseArgs(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const m = /^--(to|date|name)(?:=(.*))?$/.exec(arg);
     if (!m)
-      throw new RestoreError('FAILED', `unknown argument ${JSON.stringify(arg.slice(0, 20))}`);
+      throw new RestoreError(
+        'FAILED',
+        `unknown argument ${JSON.stringify(arg.slice(0, 20))}; ${USAGE}`,
+      );
     const value = m[2] ?? argv[++i];
     if (value === undefined || value.startsWith('--')) {
-      throw new RestoreError('FAILED', `--${m[1]} needs a value`);
+      throw new RestoreError('FAILED', `--${m[1]} needs a value; ${USAGE}`);
     }
     out[m[1]] = value;
   }
@@ -466,7 +471,7 @@ export async function runRestore({ argv = [], env = process.env, log = console.l
   ]);
   try {
     const args = parseArgs(argv);
-    if (!args.to) throw new RestoreError('FAILED', '--to <url> is needed');
+    if (!args.to) throw new RestoreError('FAILED', `--to <url> is needed; ${USAGE}`);
     const databases = raw.trim() ? parseDatabases(raw) : [];
     let name = args.name;
     if (!name) {

@@ -13,6 +13,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DeleteObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { checkOptions } from './args.mjs';
 import { bucketOf, cleanText, DEFAULT_REGION } from './s3.mjs';
 import { dailyKey, openStore, sidecarKey } from './store.mjs';
 
@@ -201,5 +202,7 @@ export async function main(env = process.env, log = console.log) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const usage = 'pnpm backup:live (no options: it reads BACKUP_STORE and BACKUP_REGION)';
+  if (!checkOptions(process.argv.slice(2), [], usage)) process.exit(2);
   process.exit(await main());
 }
