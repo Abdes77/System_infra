@@ -221,6 +221,23 @@ export const functions: PlatformInputs = {
   auth_session_delete: {
     args: [{ type: 'text', value: (t) => t.sessionToken, id: 'sessionToken', swap: FOREIGN }],
   },
+  // The sessions of a user (migration 0108): listed without their token, so B's user id is
+  // trusted like a user lookup; deleted only by user and session id, so a call keyed by B's user
+  // with ids it does not hold, or by another kind of B's ids, changes nothing of B.
+  auth_session_by_user: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] },
+      { type: 'int', value: () => 200 },
+      { type: 'int', value: () => 0 },
+    ],
+    trusted: ['ownerId'],
+  },
+  auth_session_delete_by_user: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] },
+      { type: 'uuid[]', value: () => [newId()] },
+    ],
+  },
   auth_account_by_user: {
     args: [
       { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] },

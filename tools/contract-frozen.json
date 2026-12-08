@@ -19,7 +19,7 @@
     "packages/config/test/contract/resolve.test.ts": "73aa6eec700ad4b93a558fa0bc79ba70ece36d34717243b0b19c5f94fcd6b673",
     "packages/config/test/contract/upgrade-cases.json": "17497f8f47d96c11618358e0e611fe3d63f23bf9931ff204f0c9eb7db4462c72",
     "packages/config/test/contract/upgrade.test.ts": "c1861be4945438637b08de2ff50691057977a12f39f3c6f5ca8f9faef217b294",
-    "packages/db/test/contract/client-role.allow.json": "69ec1d3c8530080c016574c23d439c0daf8715481c8404761b7fa9eb37225715",
+    "packages/db/test/contract/client-role.allow.json": "9c9aa3971dcb8a67617b543c6133083e3b9e620f8e8e91d4e790d89e12616598",
     "packages/db/test/contract/client-role.test.ts": "f4e7167d25361ab0b270a8db37e685702d7b6845bdbe508f8fc96d93904d6a2a",
     "packages/db/test/contract/platform-api.test.ts": "1effacf1f2054d371cd1188517bb339aaccaf6ec383ddd8ea4c418691acbc455",
     "packages/db/test/contract/resolve-tenant.test.ts": "d032cce33332d851a3b5c0e195bb716ea49acb4213e9d9572e209f2f242588d3",

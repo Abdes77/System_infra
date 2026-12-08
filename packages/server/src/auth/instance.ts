@@ -17,10 +17,10 @@ import { billingPlugin } from '../billing/plugin.ts';
 import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
 import { appDomain as domainOf } from '../domain.ts';
 import { invitationMessage, signInCodeMessage } from '../emails/index.ts';
-import { authAdapter } from './adapter.ts';
+import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
-import { limitCodeRequests, rateLimitStorage } from './rate-limit.ts';
+import { limitCodeRequests, rateLimitStorage, SEND_CODE_PATH } from './rate-limit.ts';
 import type { AuthDeps, AuthEndpoint, ClientAuth } from './types.ts';
 
 const DAY = 24 * 60 * 60;
@@ -93,6 +93,9 @@ function hostOf(ctx: HookContext | null | undefined): string | null {
 async function tenantOfHost(host: string): Promise<string | null> {
   return (await resolveTenant(host))?.tenantId ?? null;
 }
+
+/** The route a code is redeemed on (allow-listed). */
+const SIGN_IN_CODE_PATH = '/sign-in/email-otp';
 
 /** The route a signed-in user accepts an invitation through (allow-listed). */
 const ACCEPT_INVITATION_PATH = '/organization/accept-invitation';
@@ -186,7 +189,8 @@ function build(deps: AuthDeps) {
       return (await tenantLimits(tenantId, runtime)).seats ?? Number.POSITIVE_INFINITY;
     });
 
-  // The counts of the rate limits live in auth.verification, shared by every instance (F-03).
+  // The counts of the rate limits live in auth.verification, shared by every instance (F-03),
+  // reached through `auth_counter_hit`.
   const limitsDb = authDb();
 
   const instance = betterAuth({
@@ -197,8 +201,13 @@ function build(deps: AuthDeps) {
     // app.<domain>. The base URL is the request's own; server calls use app.<domain>.
     baseURL: { allowedHosts: ['*'], protocol: 'auto', fallback: originOf(undefined) },
     trustedOrigins: (request) => (request ? [new URL(request.url).origin] : []),
-    // Support sessions keep their expiry: the refresh below (`updateAge`) never extends them.
-    database: authAdapter({ schema: 'auth', supportSessions: true }),
+    // No table SQL: every row of `auth` is reached through a keyed function (F-01,
+    // ./adapter-functions.ts). Support sessions keep their expiry: `auth_session_update` never
+    // moves it later, so the refresh below (`updateAge`) cannot extend them.
+    database: functionAdapter(),
+    // The library's clean-up asks for expired rows by expiry alone, which no key serves; the code
+    // routes delete them through `auth_verification_delete_expired` instead (hook below).
+    verification: { disableCleanup: true },
     telemetry: { enabled: false },
     logger: {
       level: 'error',
@@ -261,6 +270,9 @@ function build(deps: AuthDeps) {
       // (../billing/webhook.ts).
       before: createAuthMiddleware(async (ctx) => {
         await limitCodeRequests(ctx, limitsDb, 'auth');
+        if (ctx.path === SEND_CODE_PATH || ctx.path === SIGN_IN_CODE_PATH) {
+          await sweepExpiredVerifications(limitsDb);
+        }
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await refuseForeignInvitation(ctx as unknown as HookContext & InvitationLookup);
           return;

@@ -6,6 +6,7 @@ import { authDb } from '@erp/db';
 import { APIError } from 'better-auth/api';
 import { createAuth } from './index.ts';
 import { instanceOf, invitationRoles, roleIdsOf } from './instance.ts';
+import { recordAuthCall } from './keys.ts';
 import type { ClientAuth } from './types.ts';
 
 export interface MemberRow {
@@ -239,9 +240,9 @@ export async function isMember(
  * one does not give its place back.
  */
 export async function invitationsInLastDay(tenantId: string): Promise<number> {
+  recordAuthCall('invitation', 'invitationsInLastDay', 'organization_id');
   const rows = await authDb().query<{ n: number }>(
-    `select count(*)::int as n from auth.invitation
-      where organization_id = $1::uuid and created_at > now() - interval '24 hours'`,
+    'select platform_api.auth_invitation_count_recent($1::uuid) as n',
     [tenantId],
   );
   return Number(rows[0]?.n ?? 0);

@@ -19,7 +19,10 @@ const FUNCTIONS = [
   'auth_account_by_user(p_user_id uuid, p_limit integer, p_offset integer)',
   'auth_counter_hit(p_key text, p_window_seconds integer)',
   'auth_session_by_token(p_token text)',
+  // Migration 0108 (T01AS03): the sessions of a user, without their token.
+  'auth_session_by_user(p_user_id uuid, p_limit integer, p_offset integer)',
   'auth_session_delete(p_token text)',
+  'auth_session_delete_by_user(p_user_id uuid, p_ids uuid[])',
   'auth_session_insert(p_row jsonb)',
   'auth_session_update(p_token text, p_patch jsonb)',
   'auth_user_by_email(p_email text)',
@@ -124,10 +127,10 @@ describe('the keyed functions of the sign-in tables (F-01, part 1a)', () => {
   });
 
   describe('the catalog', () => {
-    it('holds the 16 functions, each once, security definer, owned by erp_migrator, search_path pg_catalog, auth, pg_temp', async () => {
+    it('holds the 16 functions (and the 2 of 0108), each once, security definer, owned by erp_migrator, search_path pg_catalog, auth, pg_temp', async () => {
       const rows = await sql(CATALOG);
       expect(rows.map((r) => r.signature)).toEqual(FUNCTIONS);
-      expect(new Set(rows.map((r) => r.name)).size, 'never overloaded').toBe(16);
+      expect(new Set(rows.map((r) => r.name)).size, 'never overloaded').toBe(18);
       for (const r of rows) {
         expect(
           {

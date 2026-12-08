@@ -196,15 +196,15 @@ describe('the keyed functions of the tenant sign-in tables (F-01, part 1b)', () 
       expect(dynamic).toEqual([]);
     });
 
-    it('with part 1a the family holds 38 distinct auth_* functions, each executable by erp_client', async () => {
+    it('with part 1a and 0108 the family holds 40 distinct auth_* functions, each executable by erp_client', async () => {
       const rows = await sql(
         `select p.proname::text as name, p.prosecdef as definer,
                 has_function_privilege('erp_client', p.oid, 'EXECUTE') as client
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
           where n.nspname = 'platform_api' and p.proname ~ '^auth_'`,
       );
-      expect(rows).toHaveLength(38);
-      expect(new Set(rows.map((r) => r.name)).size).toBe(38);
+      expect(rows).toHaveLength(40);
+      expect(new Set(rows.map((r) => r.name)).size).toBe(40);
       expect(rows.filter((r) => r.definer !== true || r.client !== true)).toEqual([]);
     });
   });
