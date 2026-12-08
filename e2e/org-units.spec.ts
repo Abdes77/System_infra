@@ -203,8 +203,14 @@ test('groups: create a group with a member, then give a member units and groups 
     expect(stored.units).toEqual([
       { orgUnitId: unit.data.id, isPrimary: true, includeBelow: true },
     ]);
-    expect(stored.groupIds).toHaveLength(2);
-    expect(stored.groupIds).toContain(other.data.id);
+    const groups = (await call(page, GLOBEX, 'org.groupsList')).data as {
+      groups: { id: string; key: string }[];
+    };
+    const created = groups.groups.find((g) => g.key === key);
+    expect(created).toBeDefined();
+    expect([...stored.groupIds].sort()).toEqual(
+      [(created as { id: string }).id, other.data.id].sort(),
+    );
 
     // Put the member back as found.
     await call(page, GLOBEX, 'org.membershipSet', { userId, units: [], groupIds: [] });
