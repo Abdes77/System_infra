@@ -834,7 +834,12 @@ const startTime = (p: Placement, fmt: Formats) =>
 
 // ---------- days ----------
 
-/** The props of a day cell: focus, `create` by click on the empty part or Enter, today. */
+/**
+ * The props of a day cell: focus, `create` by click on the empty part or Enter, today. A cell
+ * has no `aria-label`: a label would hide the entries it shows (axe
+ * `label-content-name-mismatch`); a month cell names its date in its content, a week cell takes
+ * it from its column header and its hour from its row header.
+ */
 function dayCell(props: ViewProps, day: Day, minutes: number, focusable: boolean) {
   return {
     role: 'gridcell',
@@ -895,17 +900,37 @@ function useGridKeys(props: ViewProps) {
   return { ref, onKeyDown };
 }
 
-function WeekdayHeaders({ days, fmt }: { days: readonly Day[]; fmt: Formats }) {
+/**
+ * The column headers. In the week view (`dated`) a column is one day: its header is named by the
+ * full date, which a screen reader announces with each cell of the column (the cells carry no
+ * label of their own, so their entries stay part of their name).
+ */
+function WeekdayHeaders({
+  days,
+  fmt,
+  dated = false,
+}: {
+  days: readonly Day[];
+  fmt: Formats;
+  dated?: boolean;
+}) {
   return (
     <>
       {days.map((day) => (
         <th
           key={day}
           scope="col"
-          abbr={fmt.weekdayLong(day)}
+          abbr={dated ? fmt.full(day) : fmt.weekdayLong(day)}
           className="px-1 py-1 text-center font-normal text-muted-foreground text-xs"
         >
-          {fmt.weekday(day)}
+          {dated ? (
+            <>
+              <span aria-hidden="true">{fmt.weekday(day)}</span>
+              <span className="sr-only">{fmt.full(day)}</span>
+            </>
+          ) : (
+            fmt.weekday(day)
+          )}
         </th>
       ))}
     </>
@@ -950,12 +975,13 @@ function MonthGrid(props: ViewProps) {
                   dropId={dayDropId(day)}
                   droppable={props.moving.canDrop}
                   {...dayCell(props, day, 0, true)}
-                  aria-label={fmt.full(day)}
                   data-outside={outside ? '' : undefined}
                   className={cn(CELL, 'h-24', outside && 'bg-muted/30 text-muted-foreground')}
                 >
                   <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="sr-only">{fmt.full(day)}</span>
                     <span
+                      aria-hidden="true"
                       className={cn(
                         'self-end px-1 text-xs tabular-nums',
                         day === props.today && 'rounded-full bg-primary text-primary-foreground',
@@ -1029,7 +1055,7 @@ function WeekGrid(props: ViewProps) {
             <td className="w-16 border">
               <span className="sr-only">{t('hour')}</span>
             </td>
-            <WeekdayHeaders days={days} fmt={fmt} />
+            <WeekdayHeaders days={days} fmt={fmt} dated />
           </tr>
           <tr data-slot="calendar-day-numbers">
             <td className="w-16 border" />
@@ -1051,7 +1077,6 @@ function WeekGrid(props: ViewProps) {
                 dropId={dayDropId(day)}
                 droppable={props.moving.canDrop}
                 {...dayCell(props, day, 0, true)}
-                aria-label={fmt.full(day)}
                 className={cn(CELL, 'h-8')}
               >
                 <div className="flex min-w-0 flex-col gap-0.5">
@@ -1086,7 +1111,6 @@ function WeekGrid(props: ViewProps) {
                     droppable={props.moving.canDrop}
                     {...dayCell(props, day, h * 60, false)}
                     data-hour={h}
-                    aria-label={`${fmt.full(day)}, ${fmt.hour(h)}`}
                     className={cn(CELL, 'relative h-12 p-0')}
                   >
                     {starting.map((p, i) => (

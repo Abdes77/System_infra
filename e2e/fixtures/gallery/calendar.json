@@ -1,5 +1,7 @@
 {
-  "title": { "en": "Calendar" },
+  "title": {
+    "en": "Calendar"
+  },
   "params": [],
   "vars": [],
   "root": {
@@ -23,13 +25,28 @@
       "view": "month",
       "weekStart": "locale",
       "allowMove": true,
-      "label": { "en": "Items by date" }
+      "label": {
+        "en": "Items by date"
+      }
     },
     "on": {
       "open": {
         "do": "openDrawer",
         "pageId": "$id:x_detail",
-        "params": { "item": { "field": "id" } }
+        "params": {
+          "item": {
+            "field": "id"
+          }
+        }
+      },
+      "create": {
+        "do": "openDrawer",
+        "pageId": "$id:x_calendar_new",
+        "params": {
+          "date": {
+            "field": "date"
+          }
+        }
       }
     }
   }

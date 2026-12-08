@@ -293,10 +293,20 @@ describe('calendar block: keyboard grid', () => {
   it('names the grid and every day by Intl, and gives the hour cells a date too', async () => {
     await show();
     expect(q('[data-slot="calendar-month"]')?.getAttribute('aria-label')).toBe(rangeText());
-    expect(cell('2030-02-13').getAttribute('aria-label')).toMatch(/Wednesday, February 13, 2030/);
+    // A month cell names its full date in its content (no label, which would hide its entries).
+    expect(cell('2030-02-13').hasAttribute('aria-label')).toBe(false);
+    expect(cell('2030-02-13').querySelector('.sr-only')?.textContent).toMatch(
+      /Wednesday, February 13, 2030/,
+    );
     await act(async () => (q('header [data-view="week"]') as HTMLElement).click());
+    // A week cell is named by its column header (the full date) and its row header (the hour).
     const hourCell = q('[data-slot="calendar-week"] [data-hour="9"][data-day="2030-02-08"]');
-    expect(hourCell?.getAttribute('aria-label')).toMatch(/Friday, February 8, 2030, 9/);
+    expect(hourCell?.hasAttribute('aria-label')).toBe(false);
+    const column = [...(hourCell?.parentElement?.children ?? [])].indexOf(hourCell as Element);
+    const header = all('[data-slot="calendar-week"] thead tr:first-child > *')[column];
+    expect(header?.querySelector('.sr-only')?.textContent).toMatch(/Friday, February 8, 2030/);
+    expect(header?.getAttribute('abbr')).toMatch(/Friday, February 8, 2030/);
+    expect(hourCell?.parentElement?.querySelector('th[scope="row"]')?.textContent).toMatch(/^9/);
     expect(hourCell?.hasAttribute('aria-selected')).toBe(false);
   });
 
