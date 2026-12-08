@@ -307,6 +307,14 @@ export const draftViewSchema = z.object({
   updatedBy: z.string().nullable(),
   updatedAt: z.string().nullable(),
   issues: z.array(issueSchema),
+  limits: z
+    .object({
+      objects: z.number().int().positive(),
+      rolesPerItem: z.number().int().positive(),
+      pageNodes: z.number().int().positive(),
+      navDepth: z.number().int().positive(),
+    })
+    .optional(),
 });
 /** A pinned template version with its document, for the builder (configuration.md §7.11). */
 export const configLayerSchema = pinSchema.extend({ doc: configDocSchema });

@@ -1,7 +1,6 @@
 // Draft operations and the rebase of a draft (docs/contracts/configuration.md §6, §7.8, §7.9).
 // Pure and browser-safe.
 import {
-  CONFIG_OBJECTS_MAX,
   CONFIG_SCHEMA_VERSION,
   type ConfigDoc,
   ConfigFormatError,
@@ -16,6 +15,15 @@ import {
 } from './contract.ts';
 import { documentIssues, parseConfigDoc } from './format/document.ts';
 import { byCodeUnit, isPlain } from './format/issues.ts';
+import { CONFIG_LIMIT_KEYS, type ConfigLimits, DEFAULT_CONFIG_LIMITS } from './limits.ts';
+
+/** Owner `template`: no size limit (§6.7). */
+const NO_LIMITS: ConfigLimits = {
+  objects: Number.POSITIVE_INFINITY,
+  rolesPerItem: Number.POSITIVE_INFINITY,
+  pageNodes: Number.POSITIVE_INFINITY,
+  navDepth: Number.POSITIVE_INFINITY,
+};
 
 const EMPTY: ConfigDoc = { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] };
 
@@ -81,6 +89,74 @@ const ENTRY_CODES: ConfigIssueCode[] = [
   'too_large',
 ];
 
+/** The length of each `roles` list of a page body: the page's own and its nodes'. */
+function longestRoleList(body: Record<string, unknown>): number {
+  let longest = Array.isArray(body.roles) ? body.roles.length : 0;
+  const stack: unknown[] = [body.root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!isPlain(node)) continue;
+    if (Array.isArray(node.roles)) longest = Math.max(longest, node.roles.length);
+    if (Array.isArray(node.children)) stack.push(...node.children);
+    if (isPlain(node.slots)) {
+      for (const list of Object.values(node.slots)) if (Array.isArray(list)) stack.push(...list);
+    }
+  }
+  return longest;
+}
+
+/** The number of block nodes of a page body. */
+function nodeCount(body: Record<string, unknown>): number {
+  let count = 0;
+  const stack: unknown[] = [body.root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!isPlain(node)) continue;
+    count += 1;
+    if (Array.isArray(node.children)) stack.push(...node.children);
+    if (isPlain(node.slots)) {
+      for (const list of Object.values(node.slots)) if (Array.isArray(list)) stack.push(...list);
+    }
+  }
+  return count;
+}
+
+/**
+ * The levels the navigation item `id` and the items under it would take, the item without a
+ * parent being level 1, among the live items `parents` (id to parent id).
+ */
+function navLevels(parents: Map<string, string | undefined>, id: string): number {
+  let above = 0;
+  const seen = new Set<string>([id]);
+  for (let at = parents.get(id); at !== undefined && parents.has(at) && !seen.has(at); ) {
+    seen.add(at);
+    above += 1;
+    at = parents.get(at);
+  }
+  const children = new Map<string, string[]>();
+  for (const [child, parent] of parents) {
+    if (parent === undefined) continue;
+    children.set(parent, [...(children.get(parent) ?? []), child]);
+  }
+  let height = 1;
+  let level = [id];
+  const visited = new Set<string>([id]);
+  while (level.length > 0) {
+    const next: string[] = [];
+    for (const at of level) {
+      for (const child of children.get(at) ?? []) {
+        if (!visited.has(child)) {
+          visited.add(child);
+          next.push(child);
+        }
+      }
+    }
+    if (next.length > 0) height += 1;
+    level = next;
+  }
+  return above + height;
+}
+
 /**
  * configuration.md §6: the draft document after the operations, in ascending order of `id`.
  * Throws a `ConfigFormatError` with one issue; nothing is applied then.
@@ -89,6 +165,8 @@ export function applyOps(target: DraftTarget, ops: readonly DraftOp[]): ConfigDo
   if (!Array.isArray(ops) || ops.length === 0 || ops.length > DRAFT_OPS_MAX) {
     fail('ops', 'out_of_range');
   }
+  const limits: ConfigLimits =
+    target.owner === 'tenant' ? (target.limits ?? DEFAULT_CONFIG_LIMITS) : NO_LIMITS;
   const base = new Map(readDoc(target.base).objects.map((o) => [o.id, o]));
   const below = liveBelow(target.layers);
   const entries = new Map<string, ConfigObject>(readDoc(target.doc).objects.map((o) => [o.id, o]));
@@ -101,6 +179,44 @@ export function applyOps(target: DraftTarget, ops: readonly DraftOp[]): ConfigDo
     const refuse: (code: ConfigIssueCode) => never = (code) => fail(path, code);
     if (!wellFormed(op)) refuse('invalid_shape');
     if (op.op === 'add' && !ID_PATTERN.test(op.object.id)) refuse('invalid_id');
+
+    /** §6.7: `too_large` naming the limit that the operation goes over. */
+    const tooLarge = (member: keyof ConfigLimits): never => {
+      throw new ConfigFormatError([
+        {
+          path,
+          code: 'too_large',
+          message: `${CONFIG_LIMIT_KEYS[member]}: more than ${limits[member]}`,
+        },
+      ]);
+    };
+
+    /** §6.7: the body of the entry against the roles, nodes and levels limits. */
+    const fairUse = (entry: ConfigObject): void => {
+      if (!('body' in entry) || !isPlain(entry.body)) return;
+      const body = entry.body as Record<string, unknown>;
+      if (entry.kind === 'page') {
+        if (longestRoleList(body) > limits.rolesPerItem) tooLarge('rolesPerItem');
+        if (nodeCount(body) > limits.pageNodes) tooLarge('pageNodes');
+      } else if (entry.kind === 'nav_item') {
+        if (Array.isArray(body.roles) && body.roles.length > limits.rolesPerItem) {
+          tooLarge('rolesPerItem');
+        }
+        const parents = new Map<string, string | undefined>();
+        for (const [id, live] of below) {
+          const mine = entries.get(id);
+          if (mine === undefined && live.object.kind === 'nav_item') {
+            parents.set(id, live.object.body.parentId);
+          }
+        }
+        for (const [id, mine] of entries) {
+          if (mine.kind === 'nav_item' && mine.removed !== true)
+            parents.set(id, mine.body.parentId);
+        }
+        parents.set(entry.id, body.parentId as string | undefined);
+        if (navLevels(parents, entry.id) > limits.navDepth) tooLarge('navDepth');
+      }
+    };
 
     /** §6.5: the entry must pass §4.1 for its kind and have a key of its owner. */
     const write = (entry: ConfigObject): void => {
@@ -116,7 +232,8 @@ export function applyOps(target: DraftTarget, ops: readonly DraftOp[]): ConfigDo
         const tenantKey = entry.key.startsWith(TENANT_KEY_PREFIX);
         if (tenantKey !== (target.owner === 'tenant')) refuse('reserved_key');
       }
-      if (!entries.has(entry.id) && entries.size >= CONFIG_OBJECTS_MAX) refuse('too_large');
+      if (entry.removed !== true) fairUse(entry);
+      if (!entries.has(entry.id) && entries.size >= limits.objects) tooLarge('objects');
       entries.set(entry.id, entry);
     };
 

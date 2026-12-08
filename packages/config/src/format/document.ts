@@ -3,7 +3,6 @@
 import { parseExpr } from '@erp/records/expr';
 import {
   BLOCK_TYPE_PATTERN,
-  CONFIG_OBJECTS_MAX,
   type ConfigDoc,
   ConfigFormatError,
   type ConfigIssue,
@@ -12,7 +11,6 @@ import {
   OBJECT_KINDS,
   type ObjectKind,
   PAGE_DEPTH_MAX,
-  PAGE_NODES_MAX,
   SLOT_PATTERN,
 } from '../contract.ts';
 import { IssueList, isPlain } from './issues.ts';
@@ -70,15 +68,13 @@ function childLists(node: Record<string, unknown>): unknown[][] {
   return lists;
 }
 
-/** §2.6: whether the tree has more than 500 nodes or is deeper than 12; walks no deeper than needed. */
+/** §2.6: whether the tree is deeper than 12; walks no deeper than needed. The node count is a fair-use limit (§6.7). */
 function treeTooLarge(root: unknown): boolean {
-  let count = 0;
   const stack: [unknown, number][] = [[root, 1]];
   while (stack.length > 0) {
     const [node, depth] = stack.pop() as [unknown, number];
     if (!isPlain(node)) continue;
-    count += 1;
-    if (count > PAGE_NODES_MAX || depth > PAGE_DEPTH_MAX) return true;
+    if (depth > PAGE_DEPTH_MAX) return true;
     for (const list of childLists(node)) for (const child of list) stack.push([child, depth + 1]);
   }
   return false;
@@ -208,10 +204,6 @@ export function documentIssues(doc: Record<string, unknown>): ConfigIssue[] {
   const objects = doc.objects;
   if (!Array.isArray(objects)) {
     issues.add('objects', 'invalid_shape');
-    return issues.toArray();
-  }
-  if (objects.length > CONFIG_OBJECTS_MAX) {
-    issues.add('objects', 'too_large');
     return issues.toArray();
   }
   const seen = new Set<string>();

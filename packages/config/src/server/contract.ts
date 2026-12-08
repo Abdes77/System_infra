@@ -8,6 +8,7 @@ import type {
   Pin,
   VersionSource,
 } from '../contract.ts';
+import type { ConfigLimits } from '../limits.ts';
 
 /** A row of `tenant.config_versions` without its document. */
 export interface VersionInfo {
@@ -37,10 +38,17 @@ export interface DraftView {
   updatedAt: string | null;
   /** The stack issues of `doc` on `pins` and its change issues against the published stack. */
   issues: ConfigIssue[];
+  /**
+   * The fair-use limits the builder shows (§6.7). The stores leave it out: the request handlers
+   * set it from the plan and the override of the request (`ctx.limits`).
+   */
+  limits?: ConfigLimits;
 }
 export interface ApplyDraftOpsInput {
   expectedRev: number;
   ops: readonly DraftOp[];
+  /** The fair-use limits of the tenant (§6.7), from the request; absent: the defaults. */
+  limits?: ConfigLimits;
 }
 /**
  * The draft the operations of `applyDraftOps` are applied to, as its optional check sees it:

@@ -4,7 +4,16 @@
   "started_at": "2026-12-07T21:23:01Z",
   "runner": "016VpDmo4riS2nRANdAcTBcB",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T04S12",
+    "phase": "review",
+    "attempt": 1,
+    "base": "86f37a7bb734fc87852e99ee6130aa7a52bce3da",
+    "issued": false,
+    "issued_at": "2026-12-08T06:15:57Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T04S01": {
       "status": "done",
@@ -111,7 +120,10 @@
     },
     "T04S12": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test:e2e e2e/builder-page.spec.ts e2e/builder-schema.spec.ts e2e/admin/overrides.spec.ts"
+      ]
     },
     "T04S13": {
       "status": "todo",

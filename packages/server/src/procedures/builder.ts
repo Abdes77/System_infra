@@ -10,6 +10,7 @@ import {
   ConfigConflictError,
   type ConfigDoc,
   ConfigFormatError,
+  configLimitsOf,
   type DraftOp,
   parseConfigDoc,
   roleAppUnits,
@@ -236,7 +237,10 @@ export const builder = {
     mapped(errors, async () => {
       const found = await draftWithLayers(tenantContext(context).db);
       if (!found) throw (errors as Raise).NOT_FOUND?.();
-      return found;
+      return {
+        ...found,
+        draft: { ...found.draft, limits: configLimitsOf(tenantContext(context).limits) },
+      };
     }),
   ),
 
@@ -250,21 +254,30 @@ export const builder = {
     mapped(errors, () => {
       const t = tenantContext(context);
       const { ops } = input;
-      return applyDraftOps(t.db, t.actor, { expectedRev: input.expectedRev, ops }, (target) => {
-        const index = forbiddenOp(target, ops, t.grants);
-        if (index !== null) throw new DraftOpForbiddenError(index);
-        const off = featureIssue(target, ops, t.features);
-        if (off !== null) {
-          throw new ValidationError([{ path: `ops.${off}`, code: 'feature_off' }]);
-        }
-      });
+      const limits = configLimitsOf(t.limits);
+      return applyDraftOps(
+        t.db,
+        t.actor,
+        { expectedRev: input.expectedRev, ops, limits },
+        (target) => {
+          const index = forbiddenOp(target, ops, t.grants);
+          if (index !== null) throw new DraftOpForbiddenError(index);
+          const off = featureIssue(target, ops, t.features);
+          if (off !== null) {
+            throw new ValidationError([{ path: `ops.${off}`, code: 'feature_off' }]);
+          }
+        },
+      ).then((draft) => ({ ...draft, limits }));
     }),
   ),
 
   draftDiscard: impl.builder.draftDiscard.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
-      return discardDraft(t.db, t.actor, { expectedRev: input.expectedRev });
+      return discardDraft(t.db, t.actor, { expectedRev: input.expectedRev }).then((draft) => ({
+        ...draft,
+        limits: configLimitsOf(t.limits),
+      }));
     }),
   ),
 

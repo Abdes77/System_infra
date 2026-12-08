@@ -23,6 +23,7 @@ export {
   type DraftIssue,
   type DraftSource,
   type DraftState,
+  limitsOf,
   type TenantSourceOptions,
   tenantSource,
   type VersionEntry,

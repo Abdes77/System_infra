@@ -18,6 +18,7 @@ export {
 
 import type { Expr, Operand } from '@erp/records/expr';
 import type { FieldTypeKey, StorageKind } from '@erp/records/model';
+import type { ConfigLimits } from './limits.ts';
 
 // ---------- documents and objects (configuration.md §1) ----------
 
@@ -42,13 +43,17 @@ export const SLOT_PATTERN = /^[a-z][A-Za-z0-9_-]{0,39}$/;
 export const ICON_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
 export const FEATURE_PATTERN = /^[a-z][a-z0-9_.]{0,39}$/;
 
+/** @deprecated A fair-use limit per plan now (`config.objects`, configuration.md §6.7); nothing enforces this. */
 export const CONFIG_OBJECTS_MAX = 2000;
 export const TEXT_MAX = 200;
+/** @deprecated A fair-use limit per plan now (`config.rolesPerItem`, §6.7); nothing enforces this. */
 export const ROLE_LIST_MAX = 20;
 export const PAGE_PARAMS_MAX = 20;
 export const PAGE_VARS_MAX = 50;
+/** @deprecated A fair-use limit per plan now (`config.pageNodes`, §6.7); nothing enforces this. */
 export const PAGE_NODES_MAX = 500;
 export const PAGE_DEPTH_MAX = 12;
+/** @deprecated A fair-use limit per plan now (`config.navDepth`, §6.7); nothing enforces this. */
 export const NAV_DEPTH_MAX = 4;
 export const PINS_MAX = 1;
 export const DRAFT_OPS_MAX = 200;
@@ -449,6 +454,8 @@ export interface DraftTarget {
   base: unknown;
   /** The draft as it is before the operations. */
   doc: unknown;
+  /** The fair-use limits of the tenant's plan (§6.7); absent: the defaults. Only owner `tenant` is limited. */
+  limits?: ConfigLimits;
 }
 
 // ---------- versions (configuration.md §7) ----------

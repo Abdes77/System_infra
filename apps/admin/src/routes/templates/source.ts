@@ -16,7 +16,13 @@ import {
   type DraftState,
   type PreviewApi,
 } from '@erp/builder';
-import { CONFIG_SCHEMA_VERSION, type ConfigDoc, FEATURE_KEYS, resolveConfig } from '@erp/config';
+import {
+  CONFIG_SCHEMA_VERSION,
+  type ConfigDoc,
+  type ConfigLimits,
+  FEATURE_KEYS,
+  resolveConfig,
+} from '@erp/config';
 import { api } from '../../api';
 
 type Me = Awaited<ReturnType<BuilderApi['me']['get']>>;
@@ -33,6 +39,14 @@ export interface TemplateEditor {
   previewApi: PreviewApi;
 }
 
+/** The editor of a template keeps to no size limit (configuration.md §6.7). */
+const NO_LIMITS: ConfigLimits = {
+  objects: Number.POSITIVE_INFINITY,
+  rolesPerItem: Number.POSITIVE_INFINITY,
+  pageNodes: Number.POSITIVE_INFINITY,
+  navDepth: Number.POSITIVE_INFINITY,
+};
+
 const EMPTY: ConfigDoc = { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] };
 
 export function templateEditor(templateId: string, texts: EditorTexts): TemplateEditor {
@@ -45,6 +59,8 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
     doc: d.doc as unknown as ConfigDoc,
     layers: [],
     issues: d.issues,
+    // A template is not limited in size (configuration.md §6.7).
+    limits: NO_LIMITS,
     // Staff are checked by their own permissions; the builder shows them everything.
     grants: allGrants(),
   });

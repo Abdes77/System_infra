@@ -378,9 +378,9 @@ describe('KF9d: two requests of one role set resolve once', () => {
     );
     expect(runs).toBe(1);
     if (KF9_FULL) {
-      // With headroom for T04S12, which raises the objects to 5000 and the limits to 1500 and 20 ms.
-      expect(cold).toBeLessThanOrEqual(600);
-      expect(warm).toBeLessThanOrEqual(8);
+      // KF9d at the full size of 5000 objects: cold under 1500 ms, warm under 20 ms.
+      expect(cold).toBeLessThan(1500);
+      expect(warm).toBeLessThan(20);
     }
   }, 120_000);
 });

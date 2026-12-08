@@ -1,5 +1,5 @@
 // The page itself: title, parameters, variables and the roles it is limited to.
-import { PARAM_TYPES, type PageBody } from '@erp/config';
+import { DEFAULT_CONFIG_LIMITS, PARAM_TYPES, type PageBody } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { Button, Input, Label } from '@erp/ui';
 import { useId } from 'react';
@@ -9,14 +9,16 @@ import { Row, selectClass } from '../forms/parts.tsx';
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const PARAMS_MAX = 20;
 const VARS_MAX = 50;
-const ROLES_MAX = 20;
 
 type Param = PageBody['params'][number];
 type Variable = PageBody['vars'][number];
 type ParamType = Param['type'];
 
 /** Whether a page's own parts can be stored: what the contract says of §2.5. */
-export function metaValid(body: PageBody): boolean {
+export function metaValid(
+  body: PageBody,
+  rolesPerItem: number = DEFAULT_CONFIG_LIMITS.rolesPerItem,
+): boolean {
   const names = (list: { name: string }[]) =>
     list.every((x) => NAME.test(x.name)) && new Set(list.map((x) => x.name)).size === list.length;
   const titles = Object.values(body.title);
@@ -27,7 +29,7 @@ export function metaValid(body: PageBody): boolean {
     names(body.vars) &&
     body.params.length <= PARAMS_MAX &&
     body.vars.length <= VARS_MAX &&
-    (body.roles?.length ?? 0) <= ROLES_MAX
+    (body.roles?.length ?? 0) <= rolesPerItem
   );
 }
 

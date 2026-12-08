@@ -17,6 +17,12 @@ export {
   stackIssues,
   toSchemaView,
 } from './format/index.ts';
+export {
+  CONFIG_LIMIT_KEYS,
+  type ConfigLimits,
+  configLimitsOf,
+  DEFAULT_CONFIG_LIMITS,
+} from './limits.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export { resolveConfig } from './resolve.ts';

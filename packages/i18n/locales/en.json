@@ -1089,7 +1089,7 @@
       "forceOff": "Switch off",
       "usePlan": "Use the plan",
       "limits": "Limits",
-      "noLimits": "This tenant has no limits.",
+      "defaultValue": "Default",
       "limit": "Limit",
       "planValue": "Plan",
       "overrideValue": "Override",

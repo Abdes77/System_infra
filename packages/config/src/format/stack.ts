@@ -17,7 +17,6 @@ import {
   type EffectiveConfig,
   type FieldBody,
   type LiveObject,
-  NAV_DEPTH_MAX,
   OBJECT_KINDS,
   type ObjectKind,
   type RecordTypeBody,
@@ -255,7 +254,6 @@ function nestingRules(live: LiveObject[], issues: IssueList): void {
   for (const o of live) if (o.kind === 'nav_item') items.set(o.id, o.body.parentId);
   for (const id of items.keys()) {
     const seen = new Set<string>([id]);
-    let depth = 1;
     let at = items.get(id);
     while (at !== undefined && items.has(at)) {
       if (at === id) {
@@ -264,10 +262,8 @@ function nestingRules(live: LiveObject[], issues: IssueList): void {
       }
       if (seen.has(at)) break;
       seen.add(at);
-      depth += 1;
       at = items.get(at);
     }
-    if (depth > NAV_DEPTH_MAX) issues.add(`objects.${id}`, 'invalid_nesting');
   }
 }
 

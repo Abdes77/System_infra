@@ -384,7 +384,13 @@ export function applyDraftOps(
       check?.({ doc: shown.doc, layers }, input.ops);
       try {
         const doc = applyOps(
-          { owner: 'tenant', layers, base: current.published.doc, doc: shown.doc },
+          {
+            owner: 'tenant',
+            layers,
+            base: current.published.doc,
+            doc: shown.doc,
+            ...(input.limits !== undefined ? { limits: input.limits } : {}),
+          },
           input.ops,
         );
         next = { before: shown.doc, doc, pins: shown.pins };

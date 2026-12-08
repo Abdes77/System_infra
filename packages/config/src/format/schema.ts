@@ -7,7 +7,6 @@ import { GRANT_KEYS } from '@erp/permissions';
 import { FIELD_TYPE_KEYS } from '@erp/records/model';
 import { z } from 'zod';
 import {
-  CONFIG_OBJECTS_MAX,
   EVENT_PATTERN,
   FEATURE_PATTERN,
   ICON_PATTERN,
@@ -17,7 +16,6 @@ import {
   OBJECT_KINDS,
   PAGE_PARAMS_MAX,
   PAGE_VARS_MAX,
-  ROLE_LIST_MAX,
   TEXT_MAX,
 } from '../contract.ts';
 
@@ -40,11 +38,10 @@ export const localizedTextSchema = z
       ),
   );
 
-/** A list of role ids (§2.4): 1 to 20 different ones. */
+/** A list of role ids (§2.4): 1 or more different ones; the length is a fair-use limit (§6.7). */
 export const roleList = z
   .array(idSchema)
   .min(1)
-  .max(ROLE_LIST_MAX)
   .refine((l) => new Set(l).size === l.length);
 
 // ---------- operands and actions (§2.7) ----------
@@ -253,5 +250,5 @@ export const entryHeadSchema = z.strictObject({
 /** The members of a document, before its entries are read one by one. */
 export const configDocShape = z.strictObject({
   schemaVersion: z.number().int(),
-  objects: z.array(z.unknown()).max(CONFIG_OBJECTS_MAX),
+  objects: z.array(z.unknown()),
 });

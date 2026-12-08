@@ -2,7 +2,14 @@
 // `DraftSource`: for a tenant it is the draft of the `builder` procedures (`tenantSource`); the
 // admin app passes another source for a template draft.
 import type { TenantContract } from '@erp/api-contract';
-import type { ConfigDoc, ConfigLayer, DraftOp, Grants } from '@erp/config';
+import {
+  type ConfigDoc,
+  type ConfigLayer,
+  type ConfigLimits,
+  DEFAULT_CONFIG_LIMITS,
+  type DraftOp,
+  type Grants,
+} from '@erp/config';
 import type { ContractRouterClient } from '@orpc/contract';
 import { noGrants } from './access.ts';
 
@@ -29,10 +36,20 @@ export interface DraftState {
   layers: ConfigLayer[];
   issues: DraftIssue[];
   /**
+   * The fair-use limits of the tenant (configuration.md §6.7), from the draft view; absent: the
+   * defaults. A template source sets none that bind (a template is not limited).
+   */
+  limits?: ConfigLimits;
+  /**
    * The user's grants: which sections show and whether publishing, discarding and rolling back
    * do. For a tenant the published grants of `me.get`; a staff or template source: every key.
    */
   grants: Grants;
+}
+
+/** The fair-use limits the editors keep to: the state's, else the defaults. */
+export function limitsOf(state: Pick<DraftState, 'limits'> | null | undefined): ConfigLimits {
+  return state?.limits ?? DEFAULT_CONFIG_LIMITS;
 }
 
 /** A published version of the workspace's configuration, as the version history lists it. */
@@ -88,6 +105,7 @@ export function tenantSource(
       rev: number;
       doc: unknown;
       issues: DraftIssue[];
+      limits?: ConfigLimits | undefined;
     },
     layers: ConfigLayer[],
     grants: Grants,
@@ -98,6 +116,7 @@ export function tenantSource(
     doc: d.doc as ConfigDoc,
     layers,
     issues: d.issues,
+    ...(d.limits ? { limits: d.limits } : {}),
     grants,
   });
   const grantsNow = async (): Promise<Grants> => {

@@ -1089,7 +1089,7 @@
       "forceOff": "⟦Šŵíţçĥ öƒƒ⟧",
       "usePlan": "⟦Ûšé ţĥé þļáñ⟧",
       "limits": "⟦Ļíɱíţš⟧",
-      "noLimits": "⟦Ţĥíš ţéñáñţ ĥáš ñö ļíɱíţš.⟧",
+      "defaultValue": "⟦Ðéƒáüļţ⟧",
       "limit": "⟦Ļíɱíţ⟧",
       "planValue": "⟦Þļáñ⟧",
       "overrideValue": "⟦Öṽéŕŕíðé⟧",
