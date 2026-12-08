@@ -649,3 +649,9 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 ## Final build, track TCI
 
 - TCIS01: GitHub starts the workflow `ci` on pull requests (into any branch) and on pushes to `main` only; a push to a track's branch starts nothing, and check `ci-workflow` refuses a `push` trigger that is not limited to `main` alone. Reason: from 7 December 2026 to the early hours of 8 December 2026, 255 workflow runs were made on this private repository (each gate of each track pushes, and each push ran `verify` and `e2e`), and GitHub then stopped starting jobs ("recent account payments have failed or your spending limit needs to be increased"). A track already proves each step on its own machine, and its pull request proves the whole.
+
+## Final build, track T14P
+
+- T14PS01: `XTS` (codes reserved for testing) and `XXX` (no currency) are left out of `CURRENCY_CODES`, because track T14E offers the list as base currencies and in pickers; every other code of list one stays in (funds codes, metals and units included): 176 codes.
+- T14PS01: the list is ISO 4217 list one from the maintenance agency's XML (`list-one.xml`, edition `Pblshd="2026-09-17"`, 178 distinct codes, read on the build day); it was reachable, so no checklist line is added for the documents step.
+- T14PS01: the exception list of the digits test in `packages/money/test/currencies.test.ts` is empty: the 42-code map equals Node 22.23's answer for every code of the list, of `Intl.supportedValuesOf('currency')` and of the map.

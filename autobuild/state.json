@@ -3,9 +3,47 @@
   "status": "running",
   "started_at": "2026-12-08T10:51:51Z",
   "runner": "016VpDmnE3LgmkieTwqstkY3",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "T14PS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "35c6d3c427dee27690ea788a4ac094c8b815bd20",
+    "issued": false,
+    "issued_at": "2026-12-08T10:52:00Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "T14PS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T14PS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T14PS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T14PS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T14PS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T14PS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T14PS07": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T14PS01",
     "T14PS02",
