@@ -1,0 +1,505 @@
+{
+  "version": 1,
+  "project": "erp-final-TSEC1",
+  "branch": "claude/final-build-tsec1",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 900,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmjqRzVuCS5iFbCHxwp",
+  "requirements": {
+    "QSEC1.1": "Every function that is SECURITY DEFINER or sets a search_path, in both databases, is re-created by an additive migration (create or replace, same signature, body and grants) with a search_path whose last entry is pg_temp; the frozen clause docs/contracts/tenancy.md §3 says so and has its record line and independent review",
+    "QSEC1.2": "Every type name in those functions is schema-qualified (pg_catalog.<type> or the owning schema) in arguments, return types, declarations and casts, as T14R's 1401 did; no typed literal, no cast(), no backslash in a body",
+    "QSEC1.3": "A test of the database suite, run by pnpm verify against the platform database and every tenant database after migrate, fails for any function that is definer or sets a search_path whose path does not end with pg_temp or whose body names a type without a schema",
+    "QSEC1.4": "The attack is a case of the isolation suite (K1), \"definer functions ignore the caller's temporary types\": as erp_client and erp_admin, temporary types and domains named like built-in types with logging casts and checks, a control that the shadow is live, every executable definer function called with valid and invalid arguments, and no shadow run as another role",
+    "QSEC1.5": "Whether an app role needs TEMP is decided from a search of the code and a verify run; if none does, an additive migration revokes TEMP on the app databases from PUBLIC with a test, otherwise the reason is recorded in docs/DECISIONS.md",
+    "QSEC1.6": "T14R's two functions are held to the same rules: covered by the migration and the catalog test if they are in the catalog when the track runs, otherwise caught by the catalog test when T14R merges main"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0 leaks, the new case included",
+      "how": "pnpm kpi:k1 --gate in TSEC1S06 (and in TSEC1S04 after the revoke)",
+      "step": "TSEC1S06"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate in TSEC1S06",
+      "step": "TSEC1S06"
+    },
+    {
+      "id": "KSEC1",
+      "name": "Functions that are definer or set a search_path without pg_temp last, or with an unqualified type",
+      "target": "0",
+      "how": "pnpm test packages/db/test/security/definer-functions.test.ts (the catalog test of QSEC1.3), built and probed in TSEC1S03, run again in TSEC1S06",
+      "step": "TSEC1S03"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade under load",
+      "target": "still passes with the new migrations in the tree",
+      "how": "K4_STEP=TSEC1S06 pnpm kpi:k4 --gate in TSEC1S06",
+      "step": "TSEC1S06"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The attack as a test, and the repair"
+    },
+    {
+      "id": "M2",
+      "title": "The guards: catalog check and TEMP"
+    },
+    {
+      "id": "M3",
+      "title": "Documents and acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TSEC1S01",
+      "title": "The attack as a test: definer functions ignore the caller's temporary types",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing an attack that cannot pass for a wrong reason is judgment (live shadows, a log that survives a rollback, every function reached), so opus at high as the spec outlines; the gate proves it red on the hole and green on a repaired copy, and an independent fable review at high checks what no command can, because TSEC1S02 may not edit the case.",
+      "depends_on": [],
+      "covers": [
+        "QSEC1.4"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/security/with-temp-objects.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-role.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:collect packages/server/test/isolation/definer-temp-types.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/tsec1s01.json; pnpm test:contract packages/server/test/isolation/definer-temp-types.test.ts --reporter=json --outputFile=.tmp/tsec1s01.json >/dev/null 2>&1; node -e 'const r=JSON.parse(require(\"fs\").readFileSync(\".tmp/tsec1s01.json\",\"utf8\"));const all=r.testResults.flatMap((f)=>f.assertionResults);const main=all.filter((a)=>/^definer functions ignore the caller.s temporary types$/.test(a.title));const msg=main.map((a)=>(a.failureMessages||[]).join(\" \")).join(\" \");const bad=[];if(main.length!==1)bad.push(\"expected exactly one case with the title, found \"+main.length);else if(main[0].status!==\"failed\")bad.push(\"the case must fail while the hole is open; it \"+main[0].status);if(!/platform_api\\.usage_add/.test(msg))bad.push(\"the failure does not name platform_api.usage_add\");if(!/erp_migrator/.test(msg))bad.push(\"the failure does not name erp_migrator\");for(const a of all)if(!main.includes(a)&&a.status!==\"passed\")bad.push(\"another case did not pass: \"+a.title);if(all.length<2)bad.push(\"the file needs its control cases beside the main one\");if(r.testResults.some((f)=>f.status===\"failed\"&&f.assertionResults.every((a)=>a.status!==\"failed\")))bad.push(\"a test file failed to load\");if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node --input-type=module -e 'import { spawnSync } from \"node:child_process\"; import { psql } from \"./tools/db/lib.mjs\"; const db = \"erp_tsec1_scratch\"; psql(`drop database if exists ${db} with (force)`); for (let i = 0; ; i += 1) { try { psql(`create database ${db} template erp_test`); break; } catch (e) { if (i >= 40) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500); } } let status = 1; try { psql(\"do $do$ declare f regprocedure; begin for f in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ($q$pg_catalog$q$, $q$information_schema$q$) and (p.prosecdef or array_to_string(p.proconfig, $q$;$q$) like $q$%search_path=%$q$) loop execute format($q$alter function %s set search_path = pg_catalog, platform, pg_temp$q$, f); end loop; end $do$\", { db }); status = spawnSync(\"pnpm\", [\"test:contract\", \"packages/server/test/isolation/definer-temp-types.test.ts\"], { stdio: \"inherit\", env: { ...process.env, K1_FAULT: \"policy\", K1_SCRATCH_DATABASE: db } }).status ?? 1; } finally { psql(`drop database if exists ${db} with (force)`); } process.exit(status);'",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "packages/db/migrations",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TSEC1S02",
+      "title": "Every function with a fixed search path ends it with pg_temp and names its types with their schema; frozen clause tenancy §3 recorded",
+      "milestone": "M1",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Twenty-five functions re-created by hand where one changed word is a security or a behaviour bug, so opus at high; the frozen case of TSEC1S01, the frozen contract tests and a same-bodies comparison catch most slips, and the independent fable review at high is required for a change to functions, grants and a frozen clause.",
+      "depends_on": [
+        "TSEC1S01"
+      ],
+      "covers": [
+        "QSEC1.1",
+        "QSEC1.2",
+        "QSEC1.6"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        "node --input-type=module -e 'import { psql } from \"./tools/db/lib.mjs\"; const q = \"select coalesce(string_agg(p.oid::regprocedure::text, $q$, $q$), $q$$q$) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ($q$pg_catalog$q$, $q$information_schema$q$) and (p.prosecdef or array_to_string(p.proconfig, $q$;$q$) like $q$%search_path=%$q$) and not exists (select 1 from unnest(p.proconfig) c where c like $q$search_path=%pg_temp$q$)\"; let bad = 0; for (const db of [\"erp_dev\", \"erp_test\", \"erp_test_platform\", \"erp_test_tenant\", \"erp_test_tenant_b\"]) { const out = psql(q, { db }); if (out !== \"\") { console.error(db + \": search_path does not end with pg_temp: \" + out); bad = 1; } } const n = Number(psql(\"select count(*) from pg_proc p where p.prosecdef\", { db: \"erp_test\" })); if (!(n >= 22)) { console.error(\"erp_test holds \" + n + \" definer functions; at least 22 expected\"); bad = 1; } process.exit(bad);'",
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract packages/db/test/tenant/base-tables.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-role.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm test:split packages/db/test/contract/platform-api.test.ts packages/db/test/tenant/base-tables.test.ts",
+          "timeout_s": 900
+        },
+        "grep -qF 'set search_path = pg_catalog, platform, pg_temp' docs/contracts/tenancy.md && ! grep -qF 'pg_catalog, platform`' docs/contracts/tenancy.md && grep -qF \"'search_path=pg_catalog,platform,pg_temp'\" packages/db/test/contract/platform-api.test.ts",
+        "grep -Eq '^- CONTRACT [0-9]{4}-[0-9]{2}-[0-9]{2} \\| file: `docs/contracts/tenancy\\.md` \\| sha256: [0-9a-f]{64} \\| clause: .*§3.* \\| reason: .+ \\| review: autobuild/reports/TSEC1S02\\.review\\.md$' docs/DECISIONS.md",
+        "grep -Eq '^- CONTRACT [0-9]{4}-[0-9]{2}-[0-9]{2} \\| file: `packages/db/test/contract/platform-api\\.test\\.ts` \\| sha256: [0-9a-f]{64} \\| clause: .*§3.* \\| reason: .+ \\| review: autobuild/reports/TSEC1S02\\.review\\.md$' docs/DECISIONS.md",
+        "test -s packages/db/migrations/platform/0090_functions_search_path_pg_temp.sql && test -s packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql && ! grep -Eiq '^[[:space:]]*(drop|alter|revoke)[[:space:]]' packages/db/migrations/platform/0090_functions_search_path_pg_temp.sql packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql"
+      ],
+      "protect": [
+        "packages/server/test/isolation/definer-temp-types.test.ts",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/platform/1100_fleet_tenants_created_idx.sql",
+        "packages/db/migrations/platform/1101_fleet_tenants_name_idx.sql",
+        "packages/db/migrations/platform/1105_service_credits.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/db/migrations/tenant/0111_launch_record_index.sql",
+        "packages/db/migrations/tenant/0200_jobs_queue.sql",
+        "packages/db/migrations/tenant/0201_jobs_tables.sql",
+        "packages/db/migrations/tenant/0202_jobs_done.sql",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract/client-role.allow.json",
+        "packages/db/test/contract/client-role.test.ts",
+        "packages/db/test/contract/resolve-tenant.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSEC1S03",
+      "title": "Catalog check: no later function brings the hole back",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The text rules decide what every later track may write, and a rule that misses one form reopens the hole silently, so opus at high rather than the outline's medium; the gate plants nine breaches and one correct function, and an independent fable review at high looks for the form the rules miss.",
+      "depends_on": [
+        "TSEC1S02"
+      ],
+      "covers": [
+        "QSEC1.3",
+        "QSEC1.6"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/db/test/security/definer-functions.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:split packages/db/test/security/definer-functions.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node --input-type=module -e 'import { spawnSync } from \"node:child_process\"; import { psql } from \"./tools/db/lib.mjs\"; const db = \"erp_test\"; const q = String.fromCharCode(39); const run = () => spawnSync(\"pnpm\", [\"test\", \"packages/db/test/security/definer-functions.test.ts\"], { stdio: \"ignore\" }).status; const head = \"create function tsec1_probe.f() returns pg_catalog.int4 language \"; const good = \"security definer set search_path = pg_catalog, pg_temp as \"; const plants = { \"a definer function without a search_path\": head + \"sql security definer as $f$ select 1 $f$\", \"a definer function whose search_path has no pg_temp\": head + \"sql security definer set search_path = pg_catalog as $f$ select 1 $f$\", \"a definer function with pg_temp first\": head + \"sql security definer set search_path = pg_temp, pg_catalog as $f$ select 1 $f$\", \"a function that is not definer and sets a search_path without pg_temp\": head + \"sql set search_path = pg_catalog as $f$ select 1 $f$\", \"a cast to a type without its schema\": head + \"sql \" + good + \"$f$ select 1::int4 $f$\", \"cast(1 as text)\": head + \"sql \" + good + \"$f$ select pg_catalog.length(cast(1 as text)) $f$\", \"a declaration without a schema\": head + \"plpgsql \" + good + \"$f$ declare v_x text; begin return 1; end $f$\", \"a type name before a string literal\": head + \"sql \" + good + \"$f$ select (date \" + q + \"2026-01-02\" + q + \" - \" + q + \"2026-01-01\" + q + \"::pg_catalog.date) $f$\", \"an unqualified cast inside dynamic SQL\": head + \"plpgsql \" + good + \"$f$ begin execute $s$select 1::int4$s$; return 1; end $f$\" }; const ok = \"create function tsec1_probe.ok(p pg_catalog.text) returns pg_catalog.int4 language plpgsql \" + good + \"$f$ declare v_x pg_catalog.text := p::pg_catalog.text; begin return pg_catalog.length(v_x); end $f$\"; const drop = () => psql(\"drop schema if exists tsec1_probe cascade\", { db }); let bad = 0; drop(); try { if (run() !== 0) { console.error(\"the catalog test fails before anything is planted\"); bad = 1; } psql(\"create schema tsec1_probe\", { db }); psql(ok, { db }); if (run() !== 0) { console.error(\"the catalog test refuses a definer function that follows both rules\"); bad = 1; } for (const [what, sql] of Object.entries(plants)) { psql(sql, { db }); if (run() === 0) { console.error(\"the catalog test passes with \" + what); bad = 1; } psql(\"drop function tsec1_probe.f()\", { db }); } } finally { drop(); } process.exit(bad);'",
+          "timeout_s": 2400
+        }
+      ],
+      "protect": [
+        "packages/server/test/isolation/definer-temp-types.test.ts",
+        "packages/db/migrations/platform/0090_functions_search_path_pg_temp.sql",
+        "packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/platform/1100_fleet_tenants_created_idx.sql",
+        "packages/db/migrations/platform/1101_fleet_tenants_name_idx.sql",
+        "packages/db/migrations/platform/1105_service_credits.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/db/migrations/tenant/0111_launch_record_index.sql",
+        "packages/db/migrations/tenant/0200_jobs_queue.sql",
+        "packages/db/migrations/tenant/0201_jobs_tables.sql",
+        "packages/db/migrations/tenant/0202_jobs_done.sql",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSEC1S04",
+      "title": "TEMP on the app databases: decided, and revoked from PUBLIC if no role needs it",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A small change whose outcome the brief gives for both answers and whose proof is commands (the privilege test, a refused statement as erp_client, K1 with the revoke), so opus at medium as the spec outlines; it changes a grant, so an independent fable review at high checks the decision against the code.",
+      "depends_on": [
+        "TSEC1S01",
+        "TSEC1S02"
+      ],
+      "covers": [
+        "QSEC1.5"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "if ls packages/db/migrations/platform/0095_revoke_temp_from_public.sql >/dev/null 2>&1; then test -f packages/db/migrations/tenant/0095_revoke_temp_from_public.sql && grep -q '^- TSEC1S04: TEMP is revoked from PUBLIC' docs/DECISIONS.md && pnpm test packages/db/test/security/temp-privilege.test.ts && pnpm test:split packages/db/test/security/temp-privilege.test.ts && grep -q '(TSEC1)' docs/HUMAN_TODO.md && cat docs/HUMAN_TODO.md | tr '\\n' ' ' | tr -s ' ' | grep -q 'REVOKE TEMPORARY ON DATABASE'; else grep -q '^- TSEC1S04: TEMP stays' docs/DECISIONS.md && test ! -e packages/db/test/security/temp-privilege.test.ts; fi",
+          "timeout_s": 900
+        },
+        "if ls packages/db/migrations/platform/0095_revoke_temp_from_public.sql >/dev/null 2>&1; then for db in erp_test erp_test_platform erp_test_tenant erp_test_tenant_b; do out=$(PGPASSWORD=erp_client_local psql -X -q -h localhost -U erp_client -d $db -c 'create temp table tsec1_probe_t (a int)' 2>&1) && { echo \"$db: erp_client created a temporary table\"; exit 1; }; echo \"$out\" | grep -q 'permission denied to create temporary tables' || { echo \"$db: $out\"; exit 1; }; done; fi",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "packages/server/test/isolation/definer-temp-types.test.ts",
+        "packages/db/migrations/platform/0090_functions_search_path_pg_temp.sql",
+        "packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/platform/1100_fleet_tenants_created_idx.sql",
+        "packages/db/migrations/platform/1101_fleet_tenants_name_idx.sql",
+        "packages/db/migrations/platform/1105_service_credits.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/db/migrations/tenant/0111_launch_record_index.sql",
+        "packages/db/migrations/tenant/0200_jobs_queue.sql",
+        "packages/db/migrations/tenant/0201_jobs_tables.sql",
+        "packages/db/migrations/tenant/0202_jobs_done.sql",
+        "packages/db/test/security/definer-functions.test.ts",
+        "packages/db/test/security/definer-rules.ts",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSEC1S05",
+      "title": "Documents: the security section, how to add a definer function, the runbook",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief gives almost word for word (the recipe was decided by the plan, not by this step), with the code protected and each addition proved by a search, so sonnet at medium is safe without a review; the catalog test, not the text, is what holds later tracks to the rules.",
+      "depends_on": [
+        "TSEC1S03",
+        "TSEC1S04"
+      ],
+      "covers": [
+        "QSEC1.1",
+        "QSEC1.2",
+        "QSEC1.3",
+        "QSEC1.5"
+      ],
+      "checks": [
+        "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TSEC1' | head -1); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/THREAT_MODEL.md | awk '$2 != 0 { bad = 1 } END { exit bad }'",
+        "for w in 'pg_temp' '0090_functions_search_path_pg_temp.sql' 'definer-functions.test.ts' 'definer-temp-types.test.ts' 'withTempObjects' 'TEMP'; do awk '/^## .*\\(track TSEC1\\)$/{s=1} s' docs/ARCHITECTURE.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/ARCHITECTURE.md: missing $w\"; exit 1; }; done",
+        "grep -Eq '^## [0-9]+\\. .*\\(track TSEC1\\)$' docs/ARCHITECTURE.md && cat docs/ARCHITECTURE.md | tr '\\n' ' ' | tr -s ' ' | grep -qF 'ends with `pg_temp` and every type name in a body carries its schema'",
+        "test \"$(grep '^## ' docs/HOWTO.md | tail -n 1)\" = '## How to add a definer function' && for w in 'pg_temp' 'pg_catalog.int4' 'create or replace function' 'definer-functions.test.ts' 'isolation-inputs/definer-functions.ts' 'pnpm kpi:k1 --gate'; do awk '/^## How to add a definer function$/{s=1} s' docs/HOWTO.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/HOWTO.md: missing $w\"; exit 1; }; done",
+        "if ls packages/db/migrations/platform/0095_revoke_temp_from_public.sql >/dev/null 2>&1; then test \"$(grep '^## ' docs/RUNBOOK.md | tail -n 1)\" = '## Temporary objects are off for the app roles' && awk '/^## Temporary objects are off for the app roles$/{s=1} s' docs/RUNBOOK.md | tr '\\n' ' ' | tr -s ' ' | grep -q 'REVOKE TEMPORARY ON DATABASE'; fi",
+        "test \"$(grep -c '^| Client database role to definer functions (track TSEC1) |' docs/THREAT_MODEL.md)\" = 1",
+        "node tools/checks/runbook.mjs"
+      ],
+      "protect": [
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates",
+        "docs/contracts",
+        "docs/HUMAN_TODO.md",
+        "docs/BUILD_REPORT.md",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github"
+      ],
+      "review": null
+    },
+    {
+      "id": "TSEC1S06",
+      "title": "Acceptance of track TSEC1",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs the acceptance commands and writes the track's section of the build report from their results; it repairs nothing (a failure is reported, the code is protected), and its checks are the acceptance commands themselves, so sonnet at medium without a review, as the spec outlines.",
+      "depends_on": [
+        "TSEC1S01",
+        "TSEC1S02",
+        "TSEC1S03",
+        "TSEC1S04",
+        "TSEC1S05"
+      ],
+      "covers": [
+        "QSEC1.1",
+        "QSEC1.2",
+        "QSEC1.3",
+        "QSEC1.4",
+        "QSEC1.5",
+        "QSEC1.6"
+      ],
+      "checks": [
+        "min=$(node -e 'console.log(require(\"./tools/accept/suites.json\").suites.find((s)=>s.id===\"test:e2e\").minPassed)'); grep -qx 'exit=0' .tmp/tsec1-e2e.log && test \"$(sed -n 's/^ *\\([0-9][0-9]*\\) passed.*/\\1/p' .tmp/tsec1-e2e.log | tail -n 1)\" -ge \"$min\" && ! grep -Eq '^ *[0-9]+ (failed|flaky|skipped|did not run)' .tmp/tsec1-e2e.log",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "K4_STEP=TSEC1S06 pnpm kpi:k4 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm test packages/db/test/security && pnpm test:contract packages/server/test/isolation/definer-temp-types.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:split packages/db/test",
+          "timeout_s": 1500
+        },
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TSEC1' && for w in 'TSEC1S06' 'pg_temp' 'Not verified' 'Left to the chain session' 'pnpm kpi:k1 --gate' 'pnpm test:e2e'; do awk '/^## Final build, track TSEC1$/{s=1} s' docs/BUILD_REPORT.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: missing $w\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages/db/migrations",
+        "packages/db/src",
+        "packages/db/test",
+        "packages/server/src",
+        "packages/server/test",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "docs/contracts",
+        "docs/acceptance",
+        "docs/HUMAN_TODO.md",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/THREAT_MODEL.md",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github"
+      ],
+      "review": null
+    }
+  ]
+}
