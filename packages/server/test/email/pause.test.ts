@@ -5,6 +5,7 @@
 // other tenant is paused.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
 import { rateVerdict } from '../../src/email/reputation.ts';
@@ -112,6 +113,17 @@ async function sentExternal(tenantId: string): Promise<string> {
   return result.providerId;
 }
 
+/** The tenant's `emails_sent` of every day (the meter of design part 11, 2.19). */
+const sentCount = async (tenantId: string): Promise<number> => {
+  const rows = await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `select value from platform.usage_daily where tenant_id = $1 and metric = 'emails_sent'`,
+      [tenantId],
+    ),
+  );
+  return rows.reduce((sum, r) => sum + Number(r.value), 0);
+};
+
 const pauseOf = async (tenantId: string) => {
   const info = await platformApi().email_tenant_info(tenantId);
   return { at: info.pausedAt, reason: info.pausedReason };
@@ -154,6 +166,7 @@ describe('the pause', () => {
     await fill(bounces.tenantId, { delivered: 94, bounced: 5 });
     const sixth = await sentExternal(bounces.tenantId);
     const seventh = await sentExternal(bounces.tenantId);
+    const countedBefore = await sentCount(bounces.tenantId);
     // 101 messages: 99 filled and two sent. The first bounce makes 100 final with 6 bounced.
     expect((await postFakeEmailEvent('bounced', sixth)).status).toBe(204);
     const paused = await pauseOf(bounces.tenantId);
@@ -164,7 +177,9 @@ describe('the pause', () => {
     const { name } = await platformApi().email_tenant_info(bounces.tenantId);
     expect(mail[0]?.subject).toBe(`Email to outside addresses is paused for ${name}`);
     expect(mail[0]?.text).toContain('more than 5 %');
+    // Platform mail (no tenant tag), counted for the tenant it is about (`tenantId`).
     expect(mail[0]?.tenantId).toBeNull();
+    expect(await sentCount(bounces.tenantId)).toBe(countedBefore + 1);
 
     expect((await postFakeEmailEvent('bounced', seventh)).status).toBe(204);
     expect(pauses.filter((p) => p.tenantId === bounces.tenantId)).toEqual([

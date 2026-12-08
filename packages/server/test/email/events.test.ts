@@ -175,6 +175,14 @@ describe('a proven call that names nothing known', () => {
     expect(res.status).toBe(204);
     expect(await snapshot(a.tenantId)).toEqual(before);
   });
+
+  it('a provider id the database cannot hold (U+0000) is an unknown message: 204, not an error', async () => {
+    const m = await sent(a.tenantId);
+    const before = await snapshot(a.tenantId);
+    const res = await postFakeEmailEvent('bounced', `${m.providerId}\u0000`);
+    expect(res.status).toBe(204);
+    expect(await snapshot(a.tenantId)).toEqual(before);
+  });
 });
 
 describe('the status of a message', () => {

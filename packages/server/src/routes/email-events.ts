@@ -129,6 +129,8 @@ export function emailEventsRoute(options: EmailEventsRouteOptions = {}): RouteMo
           }
           const event = provider.parseEvent(body);
           if (!event) return c.body(null, 204);
+          // No stored id holds U+0000 and the database refuses it as text: an unknown message.
+          if (event.providerId.includes('\u0000')) return c.body(null, 204);
           const sent = await platformApi().email_send_find(event.providerId);
           if (!sent) return c.body(null, 204);
           const changed = await applyDeliveryEvent(sent.tenantId, sent.messageId, event.status);
