@@ -10,7 +10,7 @@
 //   4. the adapter is `null` (`FX_SOURCE=off`); an adapter that cannot be built (an invalid
 //      `FX_SOURCE`) is logged `fx.fetch_failed` at most once per hour per process;
 //   5. the cursor holds the current hour (one read; its answer is remembered).
-// A run that passed guards 1 and 2 claims the process memory until it ends, so a second cron
+// A run that passed guards 1 to 4 claims the process memory until it ends, so a second cron
 // request overlapping the first in the same process returns at once instead of fetching twice
 // (a claim older than five minutes is ignored, so a hung run cannot block the fetch for good).
 // Otherwise it sets the cursor to the current hour before any download (a failure leaves the
@@ -101,13 +101,22 @@ const logFailed = (data: Record<string, unknown>) => console.error('fx.fetch_fai
 
 /**
  * Claims the memory for one run (synchronously, before any await, so two overlapping runs of one
- * process cannot both pass); false when another run holds a claim younger than the pause.
+ * process cannot both pass); `null` when another run holds a claim younger than the pause,
+ * otherwise the claim to hand to `release`.
  */
-function claim(memory: FxFetchMemory, now: Date): boolean {
+function claim(memory: FxFetchMemory, now: Date): number | null {
   const { claimedAt } = memory;
-  if (claimedAt != null && now.getTime() - claimedAt < FX_FETCH_PAUSE_MS) return false;
+  if (claimedAt != null && now.getTime() - claimedAt < FX_FETCH_PAUSE_MS) return null;
   memory.claimedAt = now.getTime();
-  return true;
+  return memory.claimedAt;
+}
+
+/**
+ * Gives a claim back, unless a later run took the memory over in the meantime (this run hung for
+ * more than the pause): that run's claim is its own to release.
+ */
+function release(memory: FxFetchMemory, claimed: number): void {
+  if (memory.claimedAt === claimed) memory.claimedAt = null;
 }
 
 interface Resolved {
@@ -152,7 +161,8 @@ export async function fetchReferenceRates(
   const r: Resolved = { now: opts.now ?? (() => new Date()), memory: opts.memory ?? processMemory };
   const adapter = resolveAdapter(opts, r);
   if (!adapter) return null;
-  if (!claim(r.memory, r.now())) return null;
+  const claimed = claim(r.memory, r.now());
+  if (claimed === null) return null;
   try {
     const platform = opts.platform ?? platformApi();
     try {
@@ -163,7 +173,7 @@ export async function fetchReferenceRates(
     }
     return await fetchNow(adapter, platform, r);
   } finally {
-    r.memory.claimedAt = null;
+    release(r.memory, claimed);
   }
 }
 
@@ -197,7 +207,8 @@ async function fetchNow(
     let inserted = 0;
     for (const day of days) {
       if (!sendable(day)) {
-        logFailed({ day: day.day, error: 'INVALID_BATCH', rates: day.rates.length });
+        const rates = Array.isArray(day.rates) ? day.rates.length : null;
+        logFailed({ day: day.day, error: 'INVALID_BATCH', rates });
         continue;
       }
       const items = await itemsOf(day, platform);
@@ -229,7 +240,7 @@ function sendable(day: FxDay): boolean {
     Array.isArray(day.rates) &&
     day.rates.length <= FX_FETCH_MAX_ITEMS &&
     day.rates.every(
-      (r) => r !== null && typeof r.currency === 'string' && typeof r.rate === 'string',
+      (r) => r != null && typeof r.currency === 'string' && typeof r.rate === 'string',
     )
   );
 }
@@ -269,7 +280,8 @@ export function fxFetchJob(opts: FxFetchOptions = {}): CronJob {
       if (budget.remainingMs() < FX_FETCH_MIN_BUDGET_MS) return;
       const adapter = resolveAdapter(opts, r);
       if (!adapter) return;
-      if (!claim(r.memory, now)) return;
+      const claimed = claim(r.memory, now);
+      if (claimed === null) return;
       try {
         const platform = opts.platform ?? platformApi();
         try {
@@ -280,7 +292,7 @@ export function fxFetchJob(opts: FxFetchOptions = {}): CronJob {
         }
         await fetchNow(adapter, platform, r);
       } finally {
-        r.memory.claimedAt = null;
+        release(r.memory, claimed);
       }
     },
   };

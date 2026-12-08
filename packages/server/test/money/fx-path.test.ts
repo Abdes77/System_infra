@@ -367,6 +367,45 @@ describe('a stored day', () => {
   });
 });
 
+describe('the residual risk: a planted rate at the edge of the 50 % rule', () => {
+  it('makes the function refuse the following feed day whole, until the planted day is repaired', async () => {
+    const d1 = band[3] as string;
+    const d2 = band[4] as string;
+    const d3 = band[5] as string;
+    const REAL = { QDK: '1', QDL: '2' };
+    // The real rates of d1 are stored. Before the feed has d2, code running as the client role
+    // plants a rate for it that passes the 50 % rule (40 % below the day before).
+    expect(
+      await asClient.fx_rates_put('ecb', [
+        { day: d1, currency: 'QDK', rate: '1' },
+        { day: d1, currency: 'QDL', rate: '2' },
+      ]),
+    ).toBe(2);
+    expect(await asClient.fx_rates_put('ecb', [{ day: d2, currency: 'QDK', rate: '0.6' }])).toBe(1);
+
+    // The feed then brings the real d2 and d3.
+    const adapter = feed([day(d2, REAL), day(d3, REAL)]);
+    await runJob(adapter);
+
+    // d2: the planted rate stays (logged), the other currency is stored. d3: the real QDK rate is
+    // 67 % above the planted one, so the function refuses the whole day, QDL included.
+    expect(logs.of('fx.mismatch').map((l) => l.args[1])).toEqual([
+      { day: d2, currency: 'QDK', stored: '0.6', feed: '1' },
+    ]);
+    expect(failed()).toEqual([{ day: d3, error: 'INVALID_BATCH' }]);
+    expect(await rowsOn([d3])).toEqual([]);
+    expect(await asClient.fx_rates_on('ecb', d3)).toEqual(asRows(d2, { QDK: '0.6', QDL: '2' }));
+
+    // The repair of `pnpm fx:load --replace <d2>`, as the migrator: the day's rows are deleted
+    // and the feed's inserted (here the next run inserts them). d3 is then accepted.
+    await migrator(`delete from platform.fx_rates x where x.provider = 'ecb' and x.day = $1`, [d2]);
+    await runJob(adapter);
+    expect(failed()).toHaveLength(1);
+    expect(await asClient.fx_rates_on('ecb', d2)).toEqual(asRows(d2, REAL));
+    expect(await asClient.fx_rates_on('ecb', d3)).toEqual(asRows(d3, REAL));
+  });
+});
+
 describe('the client role', () => {
   it('a refused put is a PlatformApiError INVALID_BATCH', async () => {
     const error = await asClient

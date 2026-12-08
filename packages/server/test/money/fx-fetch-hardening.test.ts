@@ -1,7 +1,9 @@
 // The fetch job (T14RS05 hardening), with the shared fakes: two overlapping runs of one process
 // fetch once, a claim left by a hung run expires, and no failure of a platform call throws into
 // the cron route.
+import type { PlatformApi } from '@erp/db';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { FxDay } from '../../src/adapters/fx.ts';
 import {
   FX_FETCH_CURSOR,
   FX_FETCH_PAUSE_MS,
@@ -98,6 +100,42 @@ describe('money-rates-fetch: overlapping runs of one process', () => {
     expect(platform.calls).toEqual([]);
   });
 
+  it('a hung run that ends late does not release the claim of the run that took over', async () => {
+    // Every cursor read waits until the test answers it.
+    const reads: { resolve: (cursor: string | null) => void; reject: (e: Error) => void }[] = [];
+    const slow: PlatformApi = {
+      ...platform.api,
+      job_cursor_get: () =>
+        new Promise<string | null>((resolve, reject) => reads.push({ resolve, reject })),
+    };
+    const feed = twoDays();
+    const job = fxFetchJob({ now: clock.now, adapter: feed.adapter, platform: slow, memory });
+
+    const hung = job.run(TENANT, enough);
+    expect(reads).toHaveLength(1);
+    // Five minutes on the hung run's claim is stale: the next run takes the memory over.
+    clock.advance(FX_FETCH_PAUSE_MS);
+    const second = job.run(TENANT, enough);
+    expect(reads).toHaveLength(2);
+    const claimed = memory.claimedAt;
+    expect(claimed).toBe(clock.now().getTime());
+
+    // The hung run ends at last (its read failed) while the second is still reading the cursor.
+    reads[0]?.reject(new Error('connection lost'));
+    await hung;
+    expect(memory.claimedAt).toBe(claimed);
+    // So a third run is still held back: no third cursor read, no second fetch.
+    await job.run(TENANT, enough);
+    expect(reads).toHaveLength(2);
+
+    reads[1]?.resolve(null);
+    await second;
+    expect(feed.calls.recent + feed.calls.latest).toBe(1);
+    expect(platform.count('job_cursor_set')).toBe(1);
+    expect(platform.count('fx_rates_put')).toBe(2);
+    expect(memory.claimedAt).toBeNull();
+  });
+
   it('the claim is released after a run that failed', async () => {
     platform.failOn.set('job_cursor_get', new Error('connection lost'));
     const job = fxFetchJob({
@@ -126,6 +164,31 @@ describe('money-rates-fetch: no failure throws into the cron route', () => {
       expect(logs.of('fx.fetch_failed')).toHaveLength(1);
       expect(logs.text()).not.toContain('secret');
       expect(memory.claimedAt).toBeNull();
+    },
+  );
+
+  it.each([
+    ['no list of rates', null, null],
+    ['a rate entry that is missing', [undefined], 1],
+  ])(
+    'a feed day with %s is logged with its day and the other days are stored',
+    async (_name, rates, count) => {
+      const broken = { day: '2026-12-07', rates } as unknown as FxDay;
+      const feed = fakeAdapter([feedDay('2026-12-04'), broken, feedDay('2026-12-08')]);
+      const job = fxFetchJob({
+        now: clock.now,
+        adapter: feed.adapter,
+        platform: platform.api,
+        memory,
+      });
+      await expect(job.run(TENANT, enough)).resolves.toBeUndefined();
+      expect(logs.of('fx.fetch_failed').map((l) => l.args[1])).toEqual([
+        { day: '2026-12-07', error: 'INVALID_BATCH', rates: count },
+      ]);
+      expect(
+        platform.callsOf('fx_rates_put').map((c) => (c.args[1] as { day: string }[])[0]?.day),
+      ).toEqual(['2026-12-04', '2026-12-08']);
+      expect(logs.of('fx.fetch').map((l) => l.args[1])).toEqual([{ days: 2, inserted: 60 }]);
     },
   );
 
