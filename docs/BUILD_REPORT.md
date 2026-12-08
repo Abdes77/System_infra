@@ -252,7 +252,9 @@ frozen `client-role.test.ts` refuses any privilege on `auth`, and
 `packages/server/test/isolation/sign-in-tables.test.ts` (K1) proves every verb on every `auth`
 table is refused. What remains is written in tenancy.md §1.3 and the threat model: the functions
 trust their caller, so `sweep_tenants` and the keyed lists still reach every tenant's members,
-invitations and users, and a session or membership can be forged for a known user.
+invitations and users, a session or membership can be forged for a known user, and the keyed
+writes still change the rows that chain reaches (a member's role, a membership, an invitation's
+status, a subscription row).
 
 ## Steps
 

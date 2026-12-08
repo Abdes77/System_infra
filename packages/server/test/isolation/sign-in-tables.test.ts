@@ -8,7 +8,8 @@
 // written in tenancy §1.3, those named in `AUTH_KEYS` and those of the catalog are one set, and
 // the census names only keys of `AUTH_KEYS`. The last case states the residual chain the contract
 // admits (F-01 residual): `sweep_tenants` gives every tenant id, and with it the keyed functions
-// read another tenant's members; the tables themselves stay closed.
+// read another tenant's members and change the rows those keys reach; the tables themselves stay
+// closed.
 // Fixtures are written as erp_migrator; every id comes from newId().
 import './faults.ts';
 import { readFileSync } from 'node:fs';
@@ -440,6 +441,47 @@ describe('F-01 residual: the chain the contract admits', () => {
       [JSON.stringify({ id: newId(), organization_id: b.tenantId, user_id: a.userIds[0] })],
     );
     expect(joined.code).toBeNull();
+    //    The keyed writes reach the rows the chain named (tenancy §1.3, third point): a member of
+    //    B gets another role, is removed, and B gets a subscription row with the status and the
+    //    seats the caller names (each in a transaction that is rolled back).
+    const target = members.find((m) => m.role === 'member');
+    expect(target?.id).toBe(b.memberIds[1]);
+    const promoted = jsonRows(
+      await callAsClient(
+        'auth_member_update',
+        ['uuid', 'jsonb'],
+        [target?.id, JSON.stringify({ role: 'owner' })],
+      ),
+      'auth_member_update',
+    );
+    expect(promoted.map((m) => [m.id, m.organization_id, m.role])).toEqual([
+      [b.memberIds[1], b.tenantId, 'owner'],
+    ]);
+    const removed = jsonRows(
+      await callAsClient('auth_member_delete', ['uuid'], [target?.id]),
+      'auth_member_delete',
+    );
+    expect(removed.map((m) => m.id)).toEqual([b.memberIds[1]]);
+    const subscribed = jsonRows(
+      await callAsClient(
+        'auth_subscription_save',
+        ['jsonb'],
+        [
+          JSON.stringify({
+            id: newId(),
+            plan: 'k1',
+            reference_id: b.tenantId,
+            stripe_subscription_id: `sub_k1_${newId()}`,
+            status: 'active',
+            seats: 999,
+          }),
+        ],
+      ),
+      'auth_subscription_save',
+    );
+    expect(subscribed.map((s) => [s.reference_id, s.status, s.seats])).toEqual([
+      [b.tenantId, 'active', 999],
+    ]);
     // 4. What is not reachable: no table of auth, read or written directly.
     for (const text of [
       'select * from auth.member where organization_id = $1::uuid',
@@ -453,12 +495,16 @@ describe('F-01 residual: the chain the contract admits', () => {
     ]) {
       expect((await asClient(text, [b.tenantId])).code, text).toBe(DENIED);
     }
-    // Nothing of the forged rows was kept.
+    // Nothing of the forged or changed rows was kept.
     const [kept] = await asMigrator(
       `select (select count(*)::int from auth.session where tenant_id = $1::uuid) as sessions,
-              (select count(*)::int from auth.member where organization_id = $1::uuid) as members`,
+              (select count(*)::int from auth.member where organization_id = $1::uuid) as members,
+              (select count(*)::int from auth.member
+                where organization_id = $1::uuid and role = 'owner') as owners,
+              (select count(*)::int from auth.subscription
+                where reference_id = $1::uuid) as subscriptions`,
       [b.tenantId],
     );
-    expect(kept).toEqual({ sessions: 2, members: 2 });
+    expect(kept).toEqual({ sessions: 2, members: 2, owners: 1, subscriptions: 0 });
   });
 });
