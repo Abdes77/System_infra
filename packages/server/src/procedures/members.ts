@@ -3,7 +3,7 @@
 // invitations are reached through `../auth/` only; roles through `@erp/permissions/server`.
 import { ForbiddenError, ValidationError } from '@erp/db';
 import { USER_ROLES_MAX } from '@erp/permissions';
-import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
+import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import {
   countSeats,
   findMember,
@@ -142,6 +142,8 @@ export const members = {
       if ((await getUserRoleIds(t.db, input.userId)).length > 0) {
         await setUserRoles(t.db, t.actor, input.userId, []);
       }
+      // So do their units and groups, whether or not the tenant has the feature `org.units`.
+      await removeOrgMember(t.db, t.actor, input.userId);
       return { userId: input.userId };
     }),
   ),
