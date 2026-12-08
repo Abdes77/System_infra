@@ -15,7 +15,7 @@ import {
   registerStandardBlocks,
 } from '../../src';
 import { boardBlock } from '../../src/blocks/board/definition.ts';
-import { columnCollision, columnKeyboard } from '../../src/blocks/board/dnd.ts';
+import { BOARD_KEYBOARD, columnCollision, columnKeyboard } from '../../src/blocks/board/dnd.ts';
 import { type Mounted, mount } from '../contract/helpers.tsx';
 import {
   type BoardRuntime,
@@ -287,5 +287,17 @@ describe('board drag geometry', () => {
     expect(get('ArrowLeft', 200)).toEqual({ x: 0, y: 0 });
     expect(get('ArrowLeft')).toBeUndefined();
     expect(get('ArrowDown')).toBeUndefined();
+  });
+
+  it('scrolls at once in a keyboard drag, so the column announced is the one dropped on', () => {
+    // A smooth scroll kept moving the columns under the card after the announcement
+    // (e2e/blocks-board.spec.ts, "a board wider than the screen").
+    expect(BOARD_KEYBOARD.scrollBehavior).toBe('instant');
+    expect(BOARD_KEYBOARD.coordinateGetter).toBe(columnKeyboard);
+    expect(BOARD_KEYBOARD.keyboardCodes).toEqual({
+      start: ['Space'],
+      cancel: ['Escape'],
+      end: ['Space', 'Enter'],
+    });
   });
 });

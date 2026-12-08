@@ -12,10 +12,10 @@
     "detail": "6627 of 6627 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890)"
   },
   "K3": {
-    "value": 569.8,
+    "value": 611.5,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": false,
-    "detail": "list p95 569.8 ms, grouped total 851.4 ms (2000000 records, page 50; with the read condition; page 1 p95 542.5 ms; page 21 p95 569.8 ms; count and money sum by status 851.4 ms; count by month 752.2 ms)"
+    "detail": "list p95 611.5 ms, grouped total 847.6 ms (2000000 records, page 50; with the read condition; page 1 p95 592.6 ms; page 21 p95 611.5 ms; count and money sum by status 811.2 ms; count by month 847.6 ms)"
   },
   "K4": {
     "value": 0,
@@ -24,19 +24,19 @@
     "detail": "0 failed of 5769 requests (60/s over 107 s; A 761, B 5008; latency p50 7629 ms, p95 11577 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 127 open request(s) in 1566 ms"
   },
   "K5": {
-    "value": 3.42,
+    "value": 3.36,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 3.42 s end to end, provisioning 0.72 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 3.36 s end to end, provisioning 0.8 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 68.2,
-      "shellKb": 265.98
+      "navP95Ms": 86.1,
+      "shellKb": 272.38
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 68.2 ms (visited 32 ms over 60, hovered 68.2 ms over 20, 7 pages); shell 265.98 kB gzip (production build)"
+    "detail": "navigation p95 86.1 ms (visited 43.5 ms over 60, hovered 86.1 ms over 20, 7 pages); shell 272.38 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
