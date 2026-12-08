@@ -63,8 +63,12 @@
       "review": "applied"
     },
     "T08BS08": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T09:54:16Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T08BS09": {
       "status": "todo",

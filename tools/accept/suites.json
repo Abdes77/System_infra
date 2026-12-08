@@ -358,6 +358,12 @@
       "step": "S099",
       "timeout": 200,
       "extras": true
+    },
+    {
+      "id": "workflow-format",
+      "command": "pnpm test packages/workflow",
+      "step": "T08BS07",
+      "timeout": 60
     }
   ]
 }
