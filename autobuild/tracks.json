@@ -566,10 +566,10 @@
    "groups": "S8",
    "needs": [],
    "steps_estimate": 6,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t11c",
    "session": "session_016VpDmngGR5RW5Vuf2tC3Kv",
-   "pr": null,
+   "pr": 15,
    "priority": 4
   },
   {
