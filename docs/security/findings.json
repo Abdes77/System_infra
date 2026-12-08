@@ -18,8 +18,8 @@
     "where": "packages/db/test/contract/client-role.allow.json, docs/contracts/tenancy.md, packages/db/migrations/platform/",
     "fix": "No client code calls branding_set (only tools/seed, as the owner), yet tenancy.md §1.4 grants EXECUTE on it to erp_client, and the function trusts the tenant id it is given. After owner approval: a new migration runs `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`; remove the entry from client-role.allow.json and name the exception in tenancy.md §1.4.",
     "test": "As erp_client, `select platform_api.branding_set(...)` fails with SQLSTATE 42501; as erp_admin it still works; the seed still sets the acme logo.",
-    "step": "open",
-    "reason": "the owner decided on 7 December 2026 to fix it before launch (docs/HUMAN_TODO.md item 1.2)"
+    "step": "T01AS01",
+    "closedBy": "packages/server/test/security/F-02-branding-set.test.ts"
   },
   {
     "id": "F-03",

@@ -274,7 +274,7 @@ async function buildTenant(
     bytes: logoBytes(sentinel),
   });
   const platform = platformApi('client');
-  await platform.branding_set(seeded.tenantId, { logoFileId: fileId });
+  await platformApi('admin').branding_set(seeded.tenantId, { logoFileId: fileId });
   const signup = await platform.signup_create({
     id: newId(),
     email: ownerEmail,

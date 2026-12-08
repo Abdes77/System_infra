@@ -7,7 +7,7 @@
   },
   {
     "id": "F-02",
-    "step": "open",
+    "step": "T01AS01",
     "severity": "low",
     "fix": "No client code calls branding_set (only tools/seed, as the owner), yet tenancy.md §1.4 grants EXECUTE on it to erp_client, and the function trusts the tenant id it is given. After owner approval: a new migration runs `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`; remove the entry from client-role.allow.json and name the exception in tenancy.md §1.4."
   },

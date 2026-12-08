@@ -53,7 +53,7 @@ control is missing or unproven.
 | Client database role to tenant rows | SQL run as `erp_client` reads or moves another tenant's rows, also on a pooled connection that served a tenant | `tenant_fn.protect` forced policy on every tenant table; `getTenantDb` sets the tenant per transaction | `packages/db/test/contract/sql-isolation.test.ts`, `packages/db/test/contract/rls-catalog.test.ts`, `packages/server/test/isolation/tables.test.ts` |
 | Client database role to platform and sign-in data | the client role reads platform tables or calls staff-only functions | grants of `erp_client`, narrow `platform_api` functions, allow-list of sign-in routes | `packages/db/test/contract/client-role.test.ts`, `packages/server/test/isolation/client-role.test.ts`, `packages/server/test/isolation/sign-in-tables.test.ts`, `packages/server/test/isolation/platform-api.test.ts`, `packages/server/test/contract/auth-routes.test.ts` |
 | Client database role to platform and sign-in data | a bug or injected SQL in the client app reads every email address or forges a session or membership through the direct grants on schema `auth` (SPEC R30 asks for narrow functions) | none beyond no destructive verbs, hashed codes and the session-tenant rule | F-01 |
-| Client database role to platform and sign-in data | the client role repaints any tenant's branding through `branding_set` | `INVALID_BRANDING` shape check only | F-02 |
+| Client database role to platform and sign-in data | the client role repaints any tenant's branding through `branding_set` | `branding_set` is granted to `erp_admin` only (migration `0102`); `erp_client` gets 42501 | `packages/server/test/security/F-02-branding-set.test.ts`, `packages/db/test/contract/platform-api.test.ts` |
 | Role to record store | a member reads hidden fields or records outside the read condition, or writes read-only fields | access policy enforced only by the record store; hidden fields refused like unknown ones | `packages/permissions/test/contract/matrix.test.ts`, `packages/permissions/test/contract/enforce-read.test.ts`, `packages/permissions/test/contract/enforce-write.test.ts`, `packages/server/test/isolation/procedures.test.ts` |
 | Draft to published configuration | a member without `customize` sees drafts; a preview asks for another tenant's draft | preview header only with feature `builder` and grant `customize`; draft store per tenant | `packages/server/test/procedures/builder.test.ts`, `packages/server/test/isolation/cross-cutting.test.ts` |
 | Client app to admin app | staff-only code or procedures reach the client bundle or API | import rules, staff markers in the build, staff gate on every procedure | `packages/server-admin/test/coverage.test.ts`, `packages/server-admin/test/gate/gate.test.ts`, `packages/server/test/isolation/staff.test.ts` |
@@ -83,10 +83,10 @@ control is missing or unproven.
 
 ## What is accepted
 
-- F-01 and F-02: the owner decided on 7 December 2026 to fix both before launch, changing the
-  frozen contract (`client-role.allow.json`, tenancy.md §1) (`docs/HUMAN_TODO.md` items 1.1 and
-  1.2). Until those fixes land, tenancy.md §1 names the residual risk of the direct `auth`
-  grants and its limits.
+- F-01: the owner decided on 7 December 2026 to fix it before launch, changing the frozen
+  contract (`client-role.allow.json`, tenancy.md §1) (`docs/HUMAN_TODO.md` item 1.1). Until that
+  fix lands, tenancy.md §1 names the residual risk of the direct `auth` grants and its limits.
+  F-02 (item 1.2) is fixed: `branding_set` is granted to `erp_admin` only.
 - F-06 and F-13 are low and follow from the GET redemption that tenancy.md §6.3 fixes; the owner
   accepted both as they are (`docs/DECISIONS.md`, `OWNER:` lines).
 - Custom domains (R61) are built (S097), but three safety rules of the design (a pending request

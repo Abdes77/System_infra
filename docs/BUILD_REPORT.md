@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is "met with exception" (the sign-in library's own tables, see below); the owner must
   confirm that exception first in `docs/HUMAN_TODO.md`.
-- Security: 16 findings, 12 closed by a test, 2 accepted, 2 open (F-01, F-02).
+- Security: 16 findings, 13 closed by a test, 2 accepted, 1 open (F-01).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -276,12 +276,12 @@ steps had no review in the plan.
 
 ## Security findings
 
-From `docs/security/findings.json`. Two are open, F-01 (high) and F-02: the owner decided on 7 December 2026 to fix both before launch (checklist items 1.1 and 1.2).
+From `docs/security/findings.json`. One is open, F-01 (high): the owner decided on 7 December 2026 to fix it before launch (checklist item 1.1). F-02 was closed by T01AS01 (checklist item 1.2).
 
 | Finding | Severity | Title | State |
 | --- | --- | --- | --- |
 | F-01 | high | The client database role reads and writes schema `auth` directly | open: the owner decided to fix it before launch (checklist item 1.1) |
-| F-02 | low | `erp_client` may call `platform_api.branding_set` for any tenant | open: the owner decided to fix it before launch (checklist item 1.2) |
+| F-02 | low | `erp_client` may call `platform_api.branding_set` for any tenant | closed by T01AS01 (`packages/server/test/security/F-02-branding-set.test.ts`) |
 | F-03 | high | No shared rate limit on sending and trying sign-in codes | closed by S089 (`packages/server/test/security/F-03-rate-limit.test.ts`) |
 | F-04 | medium | Acceptance of an invitation by a signed-in user who is not its recipient is unproven | closed by S089 (`F-04-foreign-invitation.test.ts`) |
 | F-05 | medium | A support session can open the Stripe billing portal of the tenant | closed by S089 (`F-05-support-billing-portal.test.ts`) |

@@ -81,12 +81,6 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
-  branding_set: {
-    args: [
-      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
-      { type: 'jsonb', value: () => ({ colors: { primary: '#123456' } }) },
-    ],
-  },
   usage_add: {
     args: [
       {

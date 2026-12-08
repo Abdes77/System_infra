@@ -259,7 +259,7 @@ async function main() {
       contentType: 'image/png',
       bytes: new Uint8Array(LOGO_PNG),
     });
-    await platform.branding_set(acme.tenantId, { logoFileId, colors: ACME_COLORS });
+    await db.platformApi('admin').branding_set(acme.tenantId, { logoFileId, colors: ACME_COLORS });
     console.log('seed: acme branding set');
   }
 
