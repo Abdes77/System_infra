@@ -869,20 +869,131 @@
    "pr": null
   },
   {
-   "id": "T15",
+   "id": "T15T",
    "part": 15,
-   "name": "Invoicing",
-   "groups": "L2, M2",
+   "name": "Tax package (EU VAT rules, document calculation)",
+   "groups": "L2",
+   "needs": [],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-t15t",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T15X",
+   "part": 15,
+   "name": "E-invoice package (EN 16931, Peppol UBL)",
+   "groups": "M2",
+   "needs": [],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t15x",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T15V",
+   "part": 15,
+   "name": "VAT-number check and Peppol access point adapters",
+   "groups": "M2",
+   "needs": [],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t15v",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T15K",
+   "part": 15,
+   "name": "Tax setup in a workspace",
+   "groups": "L2",
    "needs": [
-    "T14N",
-    "T08E",
+    "T14E",
+    "T15T",
+    "T15V"
+   ],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-t15k",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T15D",
+   "part": 15,
+   "name": "Document foundations: typed tables, guards, numbers at posting, period locks",
+   "groups": "L2",
+   "needs": [
+    "T14N"
+   ],
+   "steps_estimate": 19,
+   "state": "prepared",
+   "branch": "claude/final-build-t15d",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T15I",
+   "part": 15,
+   "name": "Invoices: posting, credit notes, payments",
+   "groups": "M2",
+   "needs": [
+    "T15D",
+    "T15K",
+    "T12D"
+   ],
+   "steps_estimate": 21,
+   "state": "prepared",
+   "branch": "claude/final-build-t15i",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T15S",
+   "part": 15,
+   "name": "Issuing and sending invoices (PDF/A-3, e-mail, Peppol)",
+   "groups": "M2",
+   "needs": [
+    "T15I",
     "T10A",
     "T09C",
-    "T07D"
+    "T15X"
    ],
-   "steps_estimate": 30,
-   "state": "waiting",
-   "branch": "claude/final-build-t15",
+   "steps_estimate": 17,
+   "state": "prepared",
+   "branch": "claude/final-build-t15s",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T15W",
+   "part": 15,
+   "name": "Invoices in workflows",
+   "groups": "M2",
+   "needs": [
+    "T15I",
+    "T08E"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t15w",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T15Q",
+   "part": 15,
+   "name": "A quote becomes an invoice",
+   "groups": "M2",
+   "needs": [
+    "T15I",
+    "T10D"
+   ],
+   "steps_estimate": 5,
+   "state": "prepared",
+   "branch": "claude/final-build-t15q",
    "session": null,
    "pr": null
   },
@@ -892,7 +1003,7 @@
    "name": "Inventory and warehouses",
    "groups": "M3",
    "needs": [
-    "T15",
+    "T15I",
     "T12C"
    ],
    "steps_estimate": 19,
@@ -921,7 +1032,7 @@
    "name": "Accounting",
    "groups": "M5",
    "needs": [
-    "T15"
+    "T15I"
    ],
    "steps_estimate": 26,
    "state": "waiting",
