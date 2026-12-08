@@ -25,7 +25,8 @@ const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8
  * port of that setting, so that the link opens the local client app.
  */
 export function workspaceOrigin(hostname: string): string {
-  const configured = (process.env.TENANT_DOMAIN || process.env.APP_DOMAIN || '')
+  // A blank TENANT_DOMAIN counts as unset, as in `tenantDomain()`.
+  const configured = (process.env.TENANT_DOMAIN?.trim() || process.env.APP_DOMAIN || '')
     .trim()
     .toLowerCase();
   const domain = configured.replace(/:\d+$/, '');

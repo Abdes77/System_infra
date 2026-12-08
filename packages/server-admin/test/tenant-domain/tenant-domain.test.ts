@@ -6,6 +6,7 @@ import { withConn } from '@erp/db/testing';
 import { seedTenant } from '@erp/server/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAdminApp } from '../../src/app.ts';
+import { workspaceOrigin } from '../../src/procedures/support.ts';
 import { signInStaff, staffApp } from '../../src/testing.ts';
 
 afterEach(() => vi.unstubAllEnvs());
@@ -100,5 +101,18 @@ describe('support.start with TENANT_DOMAIN', () => {
     );
     const none = await app.call('support.start', input, support.cookie);
     expect(none.status).toBe(404);
+  });
+});
+
+describe('workspaceOrigin with TENANT_DOMAIN', () => {
+  it('takes the port of a local TENANT_DOMAIN; a blank one counts as unset', () => {
+    settings('localhost:3000', 'ws.localhost:3100', 'test');
+    expect(workspaceOrigin('acme.ws.localhost')).toBe('http://acme.ws.localhost:3100');
+    settings('localhost:3000', '   ', 'test');
+    expect(workspaceOrigin('acme.localhost')).toBe('http://acme.localhost:3000');
+    settings('example.com', 'example-workspaces.com', 'production');
+    expect(workspaceOrigin('acme.example-workspaces.com')).toBe(
+      'https://acme.example-workspaces.com',
+    );
   });
 });

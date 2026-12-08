@@ -3,3 +3,4 @@
 Fable limit hit 8 December 2026 ~07:50 UTC (resets 16:00 UTC). Each review below ran on opus high instead; a second look on fable high is owed.
 
 - [ ] T01AS06: independent review of reserved subdomains (isolation); commits 4f04ef4f..38d4833e
+- [ ] T01AS18: independent review of tenant domain resolution and start-up refusal (isolation); commits 1b2dbd66..201dc38d
