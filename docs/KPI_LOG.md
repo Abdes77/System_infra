@@ -217,3 +217,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T14RS06 | K5 | signup 2.88 s; provisioning 0.46 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | T14RS06 | K6 | navigation p95 68.4 ms; shell 266.18 kB gzip | target met; visited p95 34.6 ms, hovered p95 68.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T14RS01 | K4 | 0 failed of 5100; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
