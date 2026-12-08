@@ -52,6 +52,7 @@
     "backup:restore": "node tools/backup/restore.mjs",
     "backup:verify": "node tools/backup/verify.mjs",
     "rehearse:recovery": "tsx tools/rehearse/recovery.mjs",
+    "rehearse:hosted-restore": "tsx tools/rehearse/hosted-restore.mjs",
     "i18n:test-language": "tsx packages/i18n/scripts/test-language.ts",
     "test:live": "node tools/test/live.mjs",
     "seed": "tsx tools/seed/index.mjs",

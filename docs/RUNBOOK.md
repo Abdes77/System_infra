@@ -280,3 +280,73 @@ against it, signs in and reads a record, and prints how long that took.
 11. Tell the customers what was lost: everything changed after the copy's `takenAt` time (data
     entered, files uploaded, sign-ups and payments since then). Tell them once the system is back,
     with the time of the copy, and check payments at the payment provider for the same hours.
+
+## Timed restore on the hosted database
+
+Use this once against the real Neon project, to learn how long a restore takes. The target is
+four hours (`docs/REQUIREMENTS.md`, section 8). The command checks the restored copy and does
+the arithmetic; nothing in the live project changes.
+
+1. Note the time you start, in UTC, as `2026-12-07T09:30:00Z` (`date -u +%Y-%m-%dT%H:%M:%SZ`).
+2. Restore the Neon project to a new branch, as "Restore a backup or a point in time" above
+   says (steps 1 to 3), and copy the direct address of the branch (without `-pooler` in its
+   host name). Call it `RESTORE_URL`.
+3. Run the check with the start time of step 1:
+
+   ```
+   pnpm rehearse:hosted-restore --url "$RESTORE_URL" --started "2026-12-07T09:30:00Z" --log
+   ```
+
+   It reads only. It fails, and names what is wrong, when a migration of
+   `packages/db/migrations` has no matching row in `meta.schema_migrations`, when
+   `platform.tenants` has no active tenant, or when a table cannot be counted. It never prints
+   the address or its password. `--log` adds one row (`restore-hosted`) to `docs/KPI_LOG.md`;
+   commit it.
+4. Read the last line it printed: the number of tables, rows, tenants and migrations, the
+   minutes since the start time, and "target 240 min: met" or "missed". The command exits 0
+   whatever the time; a "missed" is a finding to write down, not a failure of the check.
+5. In the Neon console, open the project's settings and check that the plan keeps enough
+   history to restore to any minute (the five-minute target of the same section). If the
+   window is shorter than you need, change the plan.
+6. Delete the branch in the console. Nothing else was touched.
+
+## Uptime from outside
+
+Use this to measure the system from outside and to be told when it stops. The service is
+Better Stack. `tools/uptime/monitors.json` lists everything to create; replace `<domain>` with
+your own domain. Nothing here is created by the build.
+
+1. Create the two monitors of `monitors.json` (type: HTTP status): `client-api-health` for
+   `https://app.<domain>/api/health` and `admin-api-health` for
+   `https://admin.<domain>/api/health`, each checked every 30 seconds and expecting status 200.
+   If your plan offers no interval as short as 30 seconds, take the shortest and write that in
+   `docs/DECISIONS.md`. Send the alerts to your phone.
+2. Create the two heartbeats (type: heartbeat, also called cron monitor):
+   - `nightly-copy`: expect a call every 24 hours (86400 seconds), grace 3 hours (10800
+     seconds).
+   - `restore-check`: expect a call every 32 days (2764800 seconds), no grace.
+
+   Each gives an address. A heartbeat is a plain GET of that address; the jobs call it only
+   after every step succeeded.
+3. Put the two addresses into the environment of the nightly job: `BACKUP_HEARTBEAT_URL` (for
+   `nightly-copy`, called by `pnpm backup:run`) and `BACKUP_VERIFY_HEARTBEAT_URL` (for
+   `restore-check`, called by `pnpm backup:verify`). They are secret: anyone who has one can
+   report a false success.
+4. Create the status page at `status.<domain>`: add a DNS record for that name as the service
+   says, and put both health monitors on the page.
+5. What an alert means:
+   - A health monitor fails with 503. Open the address: the answer names its reason. A reason
+     that is a database role problem (`superuser`, `owner` or another reason of "First
+     deployment") means the app connects with a role it must not use: fix the variable of that
+     project and redeploy. `database-unavailable` means the app could not run `select 1` within
+     five seconds: check Neon (status, the project's limits) and the pooled address.
+   - A health monitor does not answer at all: the deployment is down or the name does not
+     resolve. Check the hosting project.
+   - `nightly-copy` missed: last night's copy failed or did not run. Open the job's log, fix
+     it and run `pnpm backup:run` by hand; the copy of a missed night cannot be made later.
+   - `restore-check` missed: the monthly check of the copy did not finish; run
+     `pnpm backup:verify` and read why.
+6. Test it: stop a test deployment (or point a test monitor at a wrong address) and check that
+   the status page turns red and your phone rings; start it again and check that the alert
+   closes. For a heartbeat, do not call its address for one period and its grace and check the
+   alert.

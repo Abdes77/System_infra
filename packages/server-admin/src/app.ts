@@ -4,7 +4,7 @@
 //   4 the staff session (getStaffSession) and the permission gate (gate.ts)
 //   5 the oRPC router (procedures/), with the staff audit of every procedure that changes
 //     something (audit.ts)
-import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
+import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { scrubSecrets } from '@erp/server/adapters';
 import type { Router } from '@orpc/server';
@@ -44,6 +44,8 @@ export interface AdminDeps {
   rolePermissions?: RolePermissionReader;
   /** The handlers of the oRPC router; default: `procedures`. */
   router?: Router<never, AdminContext>;
+  /** Asks the database on every health call (`select 1`); default: `pingDb('admin')`. */
+  ping?: () => Promise<void>;
   /** Called for an error no handler answered; default: the console. */
   reportError?: (error: unknown, info: { requestId: string }) => void;
 }
@@ -150,8 +152,22 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   });
   app.notFound((c) => adminErrorResponse('NOT_FOUND', c.get('requestId')));
 
-  // 2. health: the admin role must not see across tenants (assertSafeDbRole), cached for 60 s.
+  // 2. health: the admin role must not see across tenants (assertSafeDbRole), cached for 60 s;
+  // the database is asked (`select 1`) on every call, and calls that overlap share one ping.
+  const ping = deps.ping ?? (() => pingDb('admin'));
   let cached: { key: string; at: number; outcome: Outcome } | undefined;
+  let inFlight: Promise<void> | undefined;
+  const sharedPing = (): Promise<void> => {
+    if (!inFlight) {
+      const p = Promise.resolve()
+        .then(ping)
+        .finally(() => {
+          if (inFlight === p) inFlight = undefined;
+        });
+      inFlight = p;
+    }
+    return inFlight;
+  };
   app.get('/api/health', async (c) => {
     const key = connectionKey();
     if (!cached || cached.key !== key || Date.now() - cached.at >= HEALTH_TTL_MS) {
@@ -166,7 +182,14 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         cached = { key, at: Date.now(), outcome: { ok: false, reason: error.reason } };
       }
     }
-    return c.json(cached.outcome, cached.outcome.ok ? 200 : 503);
+    // An unsafe role answers its own reason; no ping is made.
+    if (!cached.outcome.ok) return c.json(cached.outcome, 503);
+    try {
+      await sharedPing();
+    } catch {
+      return c.json({ ok: false, reason: 'database-unavailable' }, 503);
+    }
+    return c.json(cached.outcome, 200);
   });
 
   // 3. staff sign-in: only the allow-listed routes reach the library, the rest answer 404.

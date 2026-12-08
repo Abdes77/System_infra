@@ -26,6 +26,57 @@ describe('health', () => {
   });
 });
 
+describe('health with a ping', () => {
+  it('three calls one after another ping three times', async () => {
+    const ping = vi.fn(async () => {});
+    const app = adminTestApp({ session: null, ping });
+    for (let i = 0; i < 3; i++) {
+      const res = await app.get('/api/health');
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true });
+    }
+    expect(ping).toHaveBeenCalledTimes(3);
+  });
+
+  it('20 calls at once with a slow ping make one ping and all answer 200', async () => {
+    let release: () => void = () => {};
+    const ping = vi.fn(() => new Promise<void>((resolve) => (release = resolve)));
+    const app = adminTestApp({ session: null, ping });
+    const calls = Array.from({ length: 20 }, () => app.get('/api/health'));
+    await vi.waitFor(() => expect(ping).toHaveBeenCalledTimes(1));
+    release();
+    const answers = await Promise.all(calls);
+    expect(answers.map((r) => r.status)).toEqual(Array(20).fill(200));
+    expect(ping).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed ping answers 503 database-unavailable, is not cached, and the next call recovers', async () => {
+    let fail = false;
+    const ping = vi.fn(async () => {
+      if (fail) throw new Error('down');
+    });
+    const app = adminTestApp({ session: null, ping });
+    expect((await app.get('/api/health')).status).toBe(200);
+    fail = true;
+    const down = await app.get('/api/health');
+    expect(down.status).toBe(503);
+    expect(await down.json()).toEqual({ ok: false, reason: 'database-unavailable' });
+    fail = false;
+    const up = await app.get('/api/health');
+    expect(up.status).toBe(200);
+    expect(await up.json()).toEqual({ ok: true });
+  });
+
+  it("under unsafeDbEnv('superuser') it answers 503 superuser and makes no ping", async () => {
+    for (const [name, value] of Object.entries(unsafeDbEnv('superuser'))) vi.stubEnv(name, value);
+    const ping = vi.fn(async () => {});
+    const res = await adminTestApp({ session: null, ping }).get('/api/health');
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ ok: false, reason: 'superuser' });
+    expect(ping).not.toHaveBeenCalled();
+  });
+});
+
 describe('the entry', () => {
   it("refuses to start under unsafeDbEnv('superuser') and says why", () => {
     const run = spawnSync(process.execPath, ['--import', 'tsx', entry], {
