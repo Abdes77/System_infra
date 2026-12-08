@@ -20,6 +20,7 @@ import {
 import {
   addFieldOps,
   addTypeOps,
+  draftOf,
   emptyDraft,
   fieldIssues,
   freeKey,
@@ -231,6 +232,32 @@ describe('record types and fields', () => {
     expect(removed.objects.find((o) => o.id === field?.id)).toMatchObject({ removed: true });
     expect(objects(removed).find((o) => o.id === COMPANY)).toMatchObject({ kind: 'record_type' });
     expect(stackIssues(stack(removed))).toEqual([]);
+  });
+
+  it('keeps the target and the options of a multiReference field when it is changed', () => {
+    // A multiReference field written by configuration (the editor does not offer the type yet).
+    const field = {
+      id: id(710),
+      kind: 'field' as const,
+      key: 'x_related',
+      body: {
+        typeId: COMPANY,
+        type: 'multiReference' as const,
+        name: { en: 'Related' },
+        order: 50,
+        targetTypeId: COMPANY,
+        onDelete: 'block' as const,
+      },
+    };
+    const own = applyOps(target(EMPTY), [{ op: 'add', object: field }]);
+    expect(stackIssues(stack(own))).toEqual([]);
+    const company = typesOf(objects(own), new Set()).find((t) => t.id === COMPANY);
+    const draft = { ...draftOf('related', field.body), name: { en: 'Linked companies' } };
+    const changed = applyOps(target(own), updateFieldOps(company as never, field, draft));
+    expect(objects(changed).find((o) => o.id === id(710))).toMatchObject({
+      body: { name: { en: 'Linked companies' }, targetTypeId: COMPANY, onDelete: 'block' },
+    });
+    expect(stackIssues(stack(changed))).toEqual([]);
   });
 
   it('builds a list page and a form page that pass the soundness rules', () => {
