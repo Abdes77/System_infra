@@ -21,6 +21,22 @@ import {
 import type { Duration } from './duration.ts';
 import type { Money } from './money.ts';
 
+/** The characters of a text, counted in Unicode code points (docs/FORMULAS.md "Text
+ * functions"), as `textResultMax` counts them. */
+export function charCount(s: string): number {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    // A low surrogate right after a high surrogate is the second half of one code point.
+    if (c >= 0xdc00 && c <= 0xdfff && i > 0) {
+      const p = s.charCodeAt(i - 1);
+      if (p >= 0xd800 && p <= 0xdbff) continue;
+    }
+    n++;
+  }
+  return n;
+}
+
 /** `limit_size` when a text of `n` characters would be longer than `textResultMax`. */
 export function checkTextSize(n: number): ValueError | undefined {
   return n > FORMULA_LIMITS.textResultMax ? { error: 'limit_size' } : undefined;
@@ -94,13 +110,16 @@ export function toText(
   if (typeof type === 'object' && 'list' in type) {
     if (!Array.isArray(value)) return '';
     let out = '';
+    let outChars = 0;
     for (const [i, el] of value.entries()) {
       const t = toText(el, type.list, digits, places);
       if (isValueError(t)) return t;
       const sep = i === 0 ? '' : ', ';
-      const size = checkTextSize(out.length + sep.length + t.length);
+      const tChars = charCount(t);
+      const size = checkTextSize(outChars + sep.length + tChars);
       if (size) return size;
       out += sep + t;
+      outChars += sep.length + tChars;
     }
     return out;
   }
@@ -122,5 +141,5 @@ export function toText(
       // text, date, dateTime (stored ISO forms), user, record and choice ids.
       s = typeof value === 'string' ? value : '';
   }
-  return checkTextSize(s.length) ?? s;
+  return checkTextSize(charCount(s)) ?? s;
 }

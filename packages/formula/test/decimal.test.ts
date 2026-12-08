@@ -56,7 +56,7 @@ import {
   subMoney,
   toMinor,
 } from '../src/values/money.ts';
-import { checkTextSize, durationText, toText } from '../src/values/text.ts';
+import { charCount, checkTextSize, durationText, toText } from '../src/values/text.ts';
 
 /** The value of a result that must not be an error. */
 function ok<T>(v: T | ValueError): T {
@@ -294,5 +294,16 @@ describe('text forms', () => {
     expect(toText(eur('1e-9995'), 'money', digits)).toEqual({ error: 'limit_size' });
     const list = Array.from({ length: 200 }, () => 'y'.repeat(60));
     expect(toText(list, { list: { choice: 'f' } }, digits)).toEqual({ error: 'limit_size' });
+  });
+
+  it('counts characters in Unicode code points, not UTF-16 units', () => {
+    expect(charCount('a\u{1F600}b')).toBe(3);
+    expect(charCount('\uDC00x\uD800')).toBe(3);
+    const emoji = '\u{1F600}'.repeat(10000);
+    expect(toText(emoji, 'text', digits)).toBe(emoji);
+    expect(toText(`${emoji}x`, 'text', digits)).toEqual({ error: 'limit_size' });
+    const list = Array.from({ length: 100 }, () => '\u{1F600}'.repeat(98));
+    expect(toText(list, { list: 'text' }, digits)).toHaveLength(2 * 9800 + 2 * 99);
+    expect(toText([...list, 'z'], { list: 'text' }, digits)).toEqual({ error: 'limit_size' });
   });
 });
