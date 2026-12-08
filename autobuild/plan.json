@@ -29,7 +29,7 @@
    "id": "KS",
    "name": "Staff permission matrix",
    "target": "every procedure of the staff contract x owner, support and a custom role answers as its permission says",
-   "how": "pnpm test packages/server-admin/test/staff-roles tools/staff/test (suite staff-roles of tools/accept/suites.json, run by pnpm accept:run --only ... staff-roles --strict)",
+   "how": "pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test (suite staff-roles of tools/accept/suites.json, run by pnpm accept:run --only ... staff-roles --strict)",
    "step": "T12AS10"
   },
   {
@@ -708,7 +708,7 @@
     "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --pass K7",
     "node tools/accept/run.mjs --floor",
     "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
-    "node -e \"const s=require('./tools/accept/suites.json').suites.find((x)=>x.id==='staff-roles');if(!s||s.command!=='pnpm test packages/server-admin/test/staff-roles tools/staff/test'||s.step!=='T12AS06'||s.extras||s.kpi||!(s.timeout>0&&s.timeout<=300))process.exit(1)\"",
+    "node -e \"const s=require('./tools/accept/suites.json').suites.find((x)=>x.id==='staff-roles');if(!s||s.command!=='pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test'||s.step!=='T12AS06'||s.extras||s.kpi||!(s.timeout>0&&s.timeout<=300))process.exit(1)\"",
     "for l in \"Suites:\" \"K1:\" \"K2:\" \"K4:\" \"K7:\" \"Staff matrix:\" \"Floors:\" \"Frozen:\"; do grep -q \"$l\" autobuild/reports/T12AS10.md || { echo \"report misses $l\"; exit 1; }; done",
     "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where left(datname, 9) = 'erp_t12a_'\\\");if(n!=='0'){console.error(n+' scratch databases left');process.exit(1)}})\"",
     "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/HUMAN_TODO.md' ':(exclude)docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
