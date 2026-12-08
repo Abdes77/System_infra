@@ -473,4 +473,62 @@ describe('featureIssue', () => {
     expect(featureIssue(covered, [role(1)], [])).toBe(0);
     expect(featureIssue(covered, [role(undefined)], [])).toBeNull();
   });
+
+  it('compares an update after a restore or a remove of the same call with the draft before the call', () => {
+    // The draft holds the tenant's page with blocks of OTHER over the template's blocks of X, and
+    // a tombstone over the template's viewer role (order 1).
+    const covered = {
+      layers: (target as { layers: unknown }).layers,
+      doc: {
+        schemaVersion: 2,
+        objects: [
+          { id: P, kind: 'page', key: 'x', rev: 2, base: {}, body: boardBody('B', [OTHER]) },
+          { id: VIEWER_ROLE.id, kind: 'role', key: 'viewer', rev: 2, base: {}, removed: true },
+        ],
+      },
+    } as never;
+    const restore = (id: string) => ({ op: 'restore', id }) as never;
+    const page = (roles?: string[]) =>
+      ({
+        op: 'update',
+        id: P,
+        body: roles ? boardBody('B', roles) : pageBody('B', stripRoles(boardRoot())),
+      }) as never;
+    const role = (more: Record<string, unknown>) =>
+      ({ op: 'update', id: VIEWER_ROLE.id, body: viewerBody(more) }) as never;
+    // A restore alone brings back the template's body and passes.
+    expect(featureIssue(covered, [restore(P), restore(VIEWER_ROLE.id)], [])).toBeNull();
+    // After it, an update may only write what the draft had before the call: no third set of
+    // roles, and nothing on an object the draft had removed.
+    expect(featureIssue(covered, [restore(P), page([OTHER])], [])).toBeNull();
+    expect(featureIssue(covered, [restore(P), page([X, OTHER])], [])).toBe(1);
+    expect(featureIssue(covered, [restore(P), page()], [])).toBe(1);
+    expect(featureIssue(covered, [restore(VIEWER_ROLE.id), role({})], [])).toBeNull();
+    expect(featureIssue(covered, [restore(VIEWER_ROLE.id), role({ order: 2 })], [])).toBe(1);
+    expect(featureIssue(covered, [restore(VIEWER_ROLE.id), role({ homePageId: P })], [])).toBe(1);
+    // An object of the tenant removed and added again in one call is new: it may carry no units,
+    // whatever it had before, and neither may a later update of it.
+    const own = newId();
+    const mine = {
+      layers: [],
+      doc: {
+        schemaVersion: 2,
+        objects: [{ id: own, kind: 'page', key: 'x_own', rev: 1, body: boardBody() }],
+      },
+    } as never;
+    const add = (body: unknown) =>
+      ({ op: 'add', object: { id: own, kind: 'page', key: 'x_own', body } }) as never;
+    const remove = { op: 'remove', id: own } as never;
+    expect(featureIssue(mine, [remove, add(boardBody('B', [OTHER]))], [])).toBe(1);
+    expect(featureIssue(mine, [remove, add(boardBody())], [])).toBe(1);
+    const plain = pageBody('B', stripRoles(boardRoot()));
+    expect(featureIssue(mine, [remove, add(plain)], [])).toBeNull();
+    expect(
+      featureIssue(
+        mine,
+        [remove, add(plain), { op: 'update', id: own, body: boardBody() } as never],
+        [],
+      ),
+    ).toBe(2);
+  });
 });
