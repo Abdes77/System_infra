@@ -44,3 +44,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T07BS17 | KF4 | 57.6 ms for 10000 evaluations | target met; limit 250 ms |
 | 2026-12-08 | S025 | K3 | list p95 615.9 ms; total 854.8 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | S081 | K6 | navigation p95 108.7 ms; shell 265.98 kB gzip | target met; visited p95 40.2 ms, hovered p95 108.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S025 | K3 | list p95 645.4 ms; total 897 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S081 | K6 | navigation p95 109.1 ms; shell 265.98 kB gzip | target met; visited p95 43.7 ms, hovered p95 109.1 ms; browser test e2e/perf/navigation.spec.ts |
