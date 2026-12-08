@@ -129,3 +129,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | S081 | K6 | navigation p95 65.5 ms; shell 266.18 kB gzip | target met; visited p95 32.9 ms, hovered p95 65.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | S083 | K4 | 0 failed of 6915; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | S083 | K4 | 0 failed of 6902; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 6795; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 6428; old session worked | target met; pnpm rehearse:upgrade |

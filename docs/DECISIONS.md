@@ -824,3 +824,4 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 
 - T13AS01: the device procedures carry no `effect`: `ProcedureMeta` has none on this branch; the track that merges second adds it (design 10.4).
 - T13AS01: `device.copy` is excluded from the test helper plans (`packages/server/src/testing.ts`, `packages/server/test/billing/support.ts`) like the other extras, so it stays in no plan; tests give it through `platform.tenant_overrides`. The group `device` sits before `billing` in the contract so `billing` stays its last group.
+- T13AS01: `device.settingsSet` inserts the row first and reads the stored mode under a row lock only when the row was already there, so the audit `before` is the stored mode even when two first writes arrive together (review fix).

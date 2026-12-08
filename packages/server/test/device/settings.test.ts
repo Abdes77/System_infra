@@ -12,6 +12,8 @@ const app = testApp();
 let a: Workspace;
 /** A tenant that never gets the feature. */
 let plain: Workspace;
+/** A tenant with the feature and no row, for the two first writes that arrive together. */
+let fresh: Workspace;
 
 async function grant(tenantId: string): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
@@ -58,7 +60,9 @@ const settingRows = (tenantId: string) =>
 beforeAll(async () => {
   a = await crmWorkspace();
   plain = await crmWorkspace(await seedPlan(['core', 'builder']));
+  fresh = await crmWorkspace();
   await grant(a.tenantId);
+  await grant(fresh.tenantId);
 }, 180_000);
 
 describe('device settings', () => {
@@ -114,6 +118,22 @@ describe('device settings', () => {
       detail: { before: 'memory', after: 'device' },
     });
     expect(await settingRows(a.tenantId)).toHaveLength(1);
+  });
+
+  it('names the mode the other write stored as `before` when two first writes arrive together', async () => {
+    expect(await settingRows(fresh.tenantId)).toEqual([]);
+    const answers = await Promise.all([
+      call(fresh, 'device.settingsSet', { mode: 'memory' }),
+      call(fresh, 'device.settingsSet', { mode: 'memory' }),
+    ]);
+    expect(answers.map((r) => r.status)).toEqual([200, 200]);
+    expect(await settingRows(fresh.tenantId)).toHaveLength(1);
+    // One write found no row (`device`); the other waited for it and found `memory`. Neither
+    // audit row names a mode that was not the stored one when its write was applied.
+    const rows = (await audits(fresh.tenantId)) as { detail: { before: string; after: string } }[];
+    expect(rows.map((r) => r.detail.before).sort()).toEqual(['device', 'memory']);
+    expect(rows.map((r) => r.detail.after)).toEqual(['memory', 'memory']);
+    expect(await events(fresh.tenantId)).toHaveLength(2);
   });
 
   it('refuses a mode that is not device or memory', async () => {

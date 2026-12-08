@@ -21,17 +21,25 @@ export const device = {
       authorize: async () => {},
       validate: async () => {},
       apply: async (tx) => {
+        // The insert comes first: of two first writes that arrive together, the second waits here
+        // until the first has committed and then takes the other path, so `before` is always
+        // the mode that was stored when this write was applied.
+        const inserted = await tx.query(
+          `insert into tenant.device_settings (tenant_id, mode, updated_at, updated_by)
+           values ($1, $2, now(), $3)
+           on conflict (tenant_id) do nothing
+           returning tenant_id`,
+          [tx.tenantId, after, t.user.id],
+        );
+        if (inserted.length > 0) return { before: 'device' as DeviceMode, after };
         const rows = await tx.query<{ mode: string }>(
           'select mode from tenant.device_settings where tenant_id = $1 for update',
           [tx.tenantId],
         );
         const before: DeviceMode = rows[0]?.mode === 'memory' ? 'memory' : 'device';
         await tx.query(
-          `insert into tenant.device_settings (tenant_id, mode, updated_at, updated_by)
-           values ($1, $2, now(), $3)
-           on conflict (tenant_id) do update
-             set mode = excluded.mode, updated_at = excluded.updated_at,
-                 updated_by = excluded.updated_by`,
+          `update tenant.device_settings set mode = $2, updated_at = now(), updated_by = $3
+            where tenant_id = $1`,
           [tx.tenantId, after, t.user.id],
         );
         return { before, after };
