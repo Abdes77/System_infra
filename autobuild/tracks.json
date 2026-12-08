@@ -11,10 +11,10 @@
    "groups": "GitHub checks, frozen-contract guard, KPI verdicts",
    "needs": [],
    "steps_estimate": 13,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t00",
    "session": "session_016VpDmnpaytmWTaCv9btUtN",
-   "pr": null
+   "pr": 4
   },
   {
    "id": "T01A",

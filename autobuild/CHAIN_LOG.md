@@ -2,6 +2,15 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 01:10 UTC
+
+Track T00 (the checks every other track is measured with) is finished: 13 of 13 steps, all
+checks green, pull request #4 ready. Isolation 0 leaks, permissions 737/737, browser suite
+96/96. The list-speed target is still missed (542 ms against 300 ms); track T01B fixes that.
+The merge into main was refused by the chain session's safety check: the owner must merge
+pull request #4 (merge commit, not squash) or allow the chain session to merge. Until then
+no track is merged and the tracks waiting for T00 cannot start.
+
 ## 7 December 2026, 21:15 UTC
 
 Five tracks are running: T00 (the checks every other track is measured with), T02A (job
