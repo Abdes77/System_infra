@@ -50,3 +50,19 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | P00S11 | K3 | list p95 542.3 ms; total 851.2 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | T01C | K5 | signup 3.98 s; provisioning 0.79 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | T01C | K5 | signup 3.73 s; provisioning 0.67 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11CS07a | K3 | list p95 672.8 ms; total 914.7 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T11CS07a | K3 | list p95 681.7 ms; total 1001.9 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T11CS07a | K3 | list p95 603.2 ms; total 871.3 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T11CS07a | K4 | 0 failed of 7446; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11CS07a | K5 | signup 3.76 s; provisioning 0.67 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11CS07a | K6 | navigation p95 103.4 ms; shell 266.17 kB gzip | target met; visited p95 40.1 ms, hovered p95 103.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T11CS07a | K4 | 0 failed of 7149; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11CS07a | K5 | signup 4.01 s; provisioning 0.74 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11CS07a | K6 | navigation p95 100.7 ms; shell 266.17 kB gzip | target met; visited p95 41.5 ms, hovered p95 100.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T11CS07b | K4 | 0 failed of 6722; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11CS07b | K4 | 0 failed of 6672; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11CS07b | K5 | signup 3.71 s; provisioning 0.73 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11CS07b | K6 | navigation p95 97.3 ms; shell 266.17 kB gzip | target met; visited p95 41.9 ms, hovered p95 97.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T11CS07b | K4 | 0 failed of 6795; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11CS07b | K5 | signup 3.5 s; provisioning 0.72 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11CS07b | K6 | navigation p95 105.3 ms; shell 266.17 kB gzip | target met; visited p95 46.3 ms, hovered p95 105.3 ms; browser test e2e/perf/navigation.spec.ts |

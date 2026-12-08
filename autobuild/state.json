@@ -90,6 +90,26 @@
       "partial_work": "autobuild/failed/T11CS07a.patch",
       "reason": "its builder reported BLOCKED again after a rescue. K1: 0 leaks over 361 cases (start 0); pass.",
       "blocked_at": "2026-12-08T12:46:48Z"
+    },
+    "T11CS07b": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live stripe",
+          "missing": [
+            "STRIPE_SECRET_KEY"
+          ]
+        }
+      ],
+      "done_at": "2026-12-08T13:57:38Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "T11CS08b": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
