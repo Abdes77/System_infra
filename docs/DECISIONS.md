@@ -576,3 +576,13 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 ## Final build, track TCI
 
 - TCIS01: GitHub starts the workflow `ci` on pull requests (into any branch) and on pushes to `main` only; a push to a track's branch starts nothing, and check `ci-workflow` refuses a `push` trigger that is not limited to `main` alone. Reason: from 7 December 2026 to the early hours of 8 December 2026, 255 workflow runs were made on this private repository (each gate of each track pushes, and each push ran `verify` and `e2e`), and GitHub then stopped starting jobs ("recent account payments have failed or your spending limit needs to be increased"). A track already proves each step on its own machine, and its pull request proves the whole.
+
+## Final build, track T12B
+
+- T12BS01: units and groups are tenant tables, not records or configuration (design 2.5); copied from the "Decisions taken by default" of `autobuild/SPEC.md`.
+- T12BS01: kinds are checked in code, so a later part adds one without a migration (no `kind` check constraint); copied from the "Decisions taken by default" of `autobuild/SPEC.md`.
+- T12BS01: archived units stay in the closure, so a rule "my branch and below" keeps covering records of an archived department until they are moved; copied from the "Decisions taken by default" of `autobuild/SPEC.md`.
+- T12BS01: limits are fair-use limits that staff raise per tenant; copied from the "Decisions taken by default" of `autobuild/SPEC.md`.
+- T12BS01: the five grant lines for the new tables are in the non-frozen `packages/db/test/client-role.extras.json`, not in the frozen `allow.json` of the client-role contract test (no frozen file changes in this track, design 6); the test reads both files, and the grants themselves are the default privileges of `0001` (no grant statement is written).
+- T12BS01: decided at plan level: the settings pages of this track (`organisation.tsx`, `groups.tsx`, the member dialog) get their data from `api.org.*` and `api.members.list` through TanStack Query, like `members.tsx` and `domain.tsx`, not through the hooks of `@erp/blocks` that `autobuild/SPEC.md` Q12.19 and design 4.5 name: those hooks serve record data inside blocks (CLAUDE.md: "Blocks get data only through the hooks of `@erp/blocks`"), and no settings page is a block or reads records.
+- T12BS01: decided at plan level: K6 "not worse than at the start" is read as a client shell at most 1 kB gzip above the reading at the plan commit (266.11 kB; two routes and two menu entries are unavoidable; the pages themselves load lazily) and navigation p95 within its 150 ms target.
