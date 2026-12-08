@@ -139,8 +139,19 @@ if (!found) {
   if (!deploy) {
     errors.push(`${found} has no job "deploy"`);
   } else {
+    // `needs:` is either inline (`needs: [a, b]` or `needs: a`) or a list of `- a` lines below it;
+    // only those count, so a later line that mentions a job name is not taken for a need.
     const needsAt = deploy.findIndex((l) => /^ {4}needs:/.test(l));
-    const needsText = needsAt < 0 ? '' : deploy.slice(needsAt, needsAt + 5).join(' ');
+    let needsText = '';
+    if (needsAt >= 0) {
+      needsText = deploy[needsAt].replace(/^ {4}needs:/, '').replace(/\s#.*$/, '');
+      if (needsText.trim() === '') {
+        for (const l of deploy.slice(needsAt + 1)) {
+          if (!/^ {6,}- /.test(l)) break;
+          needsText += ` ${l.replace(/\s#.*$/, '')}`;
+        }
+      }
+    }
     for (const need of ['verify', 'e2e', 'migrate']) {
       if (!new RegExp(`\\b${need}\\b`).test(needsText)) {
         errors.push(`${found}: job deploy must need "${need}"`);
