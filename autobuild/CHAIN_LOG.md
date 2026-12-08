@@ -8,8 +8,8 @@ If the build were paused now, main would give: the MVP (CRM with the builder, si
 payment, isolation and permission checks), launch items of T01C (plan extras, tax at checkout,
 nightly copies to a second provider, rehearsed recovery), the checks of T00, GitHub cost repair,
 the formula language (T07B) and the workflow format (T08B, not yet usable on its own). Not yet:
-the launch items of T01A (sign-in and tenancy) and T01B (fast lists), which are finished and
-waiting for their merge.
+fast lists (T01B) and the tenant list (T11B), finished and waiting for their merge; the launch
+items of T01A (sign-in and tenancy), still building.
 
 ## 8 December 2026, 11:05 UTC
 
