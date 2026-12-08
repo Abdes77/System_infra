@@ -1,6 +1,6 @@
 // The outermost layout: the tenant's colours, the refresh prompt and the way back to sign-in.
 import { useTranslation } from '@erp/i18n';
-import { ThemeProvider, Toaster, toast } from '@erp/ui';
+import { directionOf, ThemeProvider, Toaster, toast } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
@@ -11,6 +11,15 @@ import { RefreshPrompt } from '../pwa';
 /** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
 export function forgetSession(): void {
   queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'branding' });
+}
+
+/** Toasts sit at the bottom end corner: sonner names physical corners, so it follows the language. */
+export function toastPlacement(lang: string): {
+  dir: 'ltr' | 'rtl';
+  position: 'bottom-left' | 'bottom-right';
+} {
+  const dir = directionOf(lang);
+  return { dir, position: dir === 'rtl' ? 'bottom-left' : 'bottom-right' };
 }
 
 export function Root() {
@@ -48,7 +57,7 @@ export function Root() {
   return (
     <ThemeProvider colors={branding.data?.colors} lang={i18n.language}>
       <RefreshPrompt />
-      <Toaster />
+      <Toaster {...toastPlacement(i18n.language)} />
       <Outlet />
     </ThemeProvider>
   );
