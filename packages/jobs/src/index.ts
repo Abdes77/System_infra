@@ -1,7 +1,14 @@
 // @erp/jobs: background work behind a small interface (docs/design/part-02.md section 10).
-// Imports `@erp/db` only; the dispatcher is added beside the registry and the runner.
+// Imports `@erp/db` only.
 
 export { type ConsumeDeadOptions, consumeDead } from './dead.ts';
+export {
+  DISPATCH_MAX_TRIES,
+  type DispatchCounts,
+  type DispatchOptions,
+  dispatchOnce,
+  LIVE_BUILD_SECONDS,
+} from './dispatch.ts';
 export { cancelJob, enqueueJob, jobEvent } from './enqueue.ts';
 export {
   configureJobs,
