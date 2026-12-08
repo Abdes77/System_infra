@@ -173,6 +173,69 @@ export interface Access {
 
 const sharedRoles = createRoleCache();
 
+/** The most resolved configurations kept per process; the least recently used goes first. */
+const RESOLVED_MAX = 500;
+/** A resolved configuration larger than this as JSON (bytes) is computed again each time. */
+const RESOLVED_MAX_BYTES = 2 * 1024 * 1024;
+/**
+ * The resolved configurations of published requests, least recently used first (a `Map` keeps
+ * insertion order and a hit moves its entry to the end). Never read and never written for a
+ * preview. Nothing in a result depends on the user beyond `id === null` (`resolveConfig` reads
+ * `user` only through `buildAccessPolicy`, which gives an empty policy for `null`), and a user
+ * with `id: null` holds no roles, so the held role ids stand for the user.
+ */
+const resolvedCache = new Map<string, ResolvedConfig>();
+let resolvedRuns = 0;
+let resolvedHits = 0;
+
+/**
+ * The key of a resolved configuration: tenant id, published version, the feature keys sorted
+ * (each once: `resolveConfig` reads them as a set) and the ids of the held roles sorted. It is
+ * the JSON text of that list of four, so no two different inputs give one string: JSON writes
+ * every string in quotes with its own quotes and backslashes escaped, so no id or feature key,
+ * whatever characters it holds, can run into its neighbour or into the next part.
+ */
+function resolvedKey(
+  tenantId: string,
+  version: number,
+  features: readonly string[],
+  heldRoleIds: readonly string[],
+): string {
+  const sorted = (list: readonly string[]) => [...new Set(list)].sort();
+  return JSON.stringify([tenantId, version, sorted(features), sorted(heldRoleIds)]);
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
+/**
+ * Keeps a result and returns what to hand out. A kept result is a deep copy, frozen: the result
+ * of `resolveConfig` shares parts (page trees, conditions) with the loaded documents, and nobody
+ * who holds the answer may change what the next request gets. A result over the size limit is
+ * returned as it is and not kept.
+ */
+function keepResolved(key: string, result: ResolvedConfig): ResolvedConfig {
+  if (Buffer.byteLength(JSON.stringify(result)) > RESOLVED_MAX_BYTES) return result;
+  const kept = deepFreeze(structuredClone(result));
+  resolvedCache.set(key, kept);
+  while (resolvedCache.size > RESOLVED_MAX) {
+    const oldest = resolvedCache.keys().next().value;
+    if (oldest === undefined) break;
+    resolvedCache.delete(oldest);
+  }
+  return kept;
+}
+
+/** How often `resolveConfig` ran for `loadAccess` and how often the cache answered, since the last reset. */
+export function loaderStats(): { resolved: number; hits: number } {
+  return { resolved: resolvedRuns, hits: resolvedHits };
+}
+
 /**
  * The configuration, the schema and the access policy of one user of one tenant. With a
  * read-only preview the policy is `readOnlyPolicy` of the user's policy on the preview stack.
@@ -189,10 +252,12 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const roleIds = user.id === null ? [] : await (input.roles ?? sharedRoles).get(db, user.id);
   const configInput: ConfigInput = { layers: loaded.layers, doc: loaded.doc, features };
   const effective = effectiveOf(loaded);
-  const policy = buildAccessPolicy(user.id === null ? [] : rolesOf(effective, roleIds), user);
+  const held = user.id === null ? [] : rolesOf(effective, roleIds);
+  const policy = buildAccessPolicy(held, user);
   const viewed =
     input.preview?.asRoles && user.id !== null ? rolesOf(effective, input.preview.asRoles) : [];
   if (viewed.length > 0) {
+    resolvedRuns += 1;
     return {
       config: resolveConfig(
         configInput,
@@ -204,14 +269,50 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
     };
   }
   return {
-    config: resolveConfig(configInput, roleIds, user),
+    config: resolvedFor(input, loaded, configInput, roleIds, held),
     schema: toSchemaView(effective),
     policy: input.preview?.readOnly === true ? readOnlyPolicy(policy) : policy,
   };
 }
 
-/** For tests: forget the published inputs and the shared role cache. */
+/**
+ * The resolved configuration for the held roles: from the cache, or computed and kept. A preview
+ * never reads or writes the cache, whatever its members.
+ */
+function resolvedFor(
+  input: LoadAccessInput,
+  loaded: LoadedConfig,
+  configInput: ConfigInput,
+  roleIds: readonly string[],
+  held: readonly { id: string }[],
+): ResolvedConfig {
+  const user = input.user;
+  if (input.preview !== undefined || loaded.draft) {
+    resolvedRuns += 1;
+    return resolveConfig(configInput, roleIds, user);
+  }
+  const key = resolvedKey(
+    input.tenantId,
+    loaded.version,
+    input.features,
+    held.map((r) => r.id),
+  );
+  const hit = resolvedCache.get(key);
+  if (hit) {
+    resolvedCache.delete(key);
+    resolvedCache.set(key, hit);
+    resolvedHits += 1;
+    return hit;
+  }
+  resolvedRuns += 1;
+  return keepResolved(key, resolveConfig(configInput, roleIds, user));
+}
+
+/** For tests: forget the published inputs, the resolved configurations and the shared role cache. */
 export function resetLoaderCaches(): void {
   published.clear();
+  resolvedCache.clear();
+  resolvedRuns = 0;
+  resolvedHits = 0;
   sharedRoles.clear();
 }

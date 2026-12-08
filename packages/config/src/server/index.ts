@@ -20,7 +20,14 @@ export type {
   LoadedConfig,
   PreviewOptions,
 } from './loader.ts';
-export { loadAccess, loadConfigInput, resetLoaderCaches, rolesOf, toSchemaView } from './loader.ts';
+export {
+  loadAccess,
+  loadConfigInput,
+  loaderStats,
+  resetLoaderCaches,
+  rolesOf,
+  toSchemaView,
+} from './loader.ts';
 export {
   applyDraftOps,
   commitVersion,
