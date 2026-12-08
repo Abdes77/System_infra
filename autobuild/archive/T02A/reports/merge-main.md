@@ -87,3 +87,57 @@ Fix (`f7c820b`): `cronRoute` takes an option `cursor` (a test seam, default `cro
 - `kpi:jobs` now has a 600 s limit and took 470 s on this machine. The margin is about 130 s.
 - For the chain session (rule 7, not repaired here): the track's documentation step (T02AS21) was skipped. `docs/RUNBOOK.md` has nothing on the worker, drain mode, `pnpm jobs:rebuild` or failed jobs. `docs/HOWTO.md` lacks "Add a job", "React to an event" and "Add a schedule" (Q2.19). `docs/BUILD_REPORT.md` has no T02A section. The runbook no longer says the scheduled job sends queued email (`grep -i "queued email"` finds nothing).
 - Nothing pushed. No server or worker is left running.
+
+## Second merge of main
+
+Two merges, not pushed: `db6f35d` "Track T02A: merge main again" (main at `c6e4bdc`: T14P, T10C) and,
+because main moved on while it was checked, `59af17c` "Track T02A: merge main again (T11C)" (main at
+`cafa3ee`: T11C, service credits). `501cbba` holds the readings measured again.
+
+### Conflicts of `db6f35d` (main at c6e4bdc) and how each was resolved
+
+| File | Resolution |
+| --- | --- |
+| `.dependency-cruiser.cjs` | Both folders: `packages/jobs` and `packages/money` (22 folders, header "twenty-two"); `packages/jobs: [db]`, `packages/records: [db, formula, money]`; main's other `money` edges merged cleanly. |
+| `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `docs/HUMAN_TODO.md`, `docs/KPI_LOG.md` | Both sides, main's lines first (T14P, T10C sections before T02A's; item 12.13 before the T02AS20b line). |
+| `docs/acceptance/suites.json` | main's entries; the track's suites run again (below). |
+| `pnpm-lock.yaml` | main's, then `pnpm install` (adds `packages/money`). |
+
+### Conflicts of `59af17c` (main at cafa3ee) and how each was resolved
+
+Track T11C added the staff group `credits` where this track added `jobs`; every conflict keeps both.
+
+| File | Resolution |
+| --- | --- |
+| `packages/api-contract-admin/src/{contract,index,roles}.ts` | Both groups and schemas; `STAFF_PERMISSIONS` has fifteen entries (`credits.read`, `credits.manage`, `jobs.read`, `jobs.manage`); `support` holds `credits.read` and `jobs.read`. Mechanical union of two reviewed changes, no permission changed meaning. |
+| `packages/api-contract-admin/test/contract.test.ts`, `packages/server-admin/test/{coverage,gate/gate,overrides/no-record-data}.test.ts` | Both sides' entries in the sorted lists; the groups test names `credits` and `jobs`. Nothing loosened. |
+| `packages/server-admin/src/{audit,procedures/index}.ts` | Both read-only lists and both handler groups. |
+| `packages/server/src/index.ts` | Both exports (billing's Stripe client and the jobs exports), sorted as biome asks. |
+| `apps/admin/src/{router.tsx,views/shell.tsx}` | Routes `/operations`, `/credits`, `/credits/$month`; sidebar Operations and (with `credits.read`) Service credits. |
+| `packages/i18n/locales/{en,ar-XB}.json` | Both `admin.credits` and `admin.operations`. |
+| `e2e/db.ts` | Both helpers (`tenantIdOf` … `seedFailedJob`, and `setStripeCustomer`). |
+| `docs/ARCHITECTURE.md` | Both staff-procedure rows, main's first; main's T11C paragraph kept and the track's own sentence now says fifteen permissions (joining main's thirteen). |
+| `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `docs/KPI_LOG.md` | Both sides, main's lines first. |
+| `docs/acceptance/suites.json`, `autobuild/kpi.json` | main's, then measured again. |
+
+`outboxHandlers` is still `{}` on main, so rule 10 asks for no new `tenant job on.<key>:` case.
+
+### Commands run
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `pg_ctlcluster 16 main start`; `pnpm db:setup`; `pnpm db:migrate` | 0 | 5 roles, 5 databases; first merge 0 files, second merge 1 file (`1105_service_credits.sql`) |
+| `pnpm install` (after each merge) | 0 | lockfile up to date with main's plus the track's packages |
+| `pnpm contract:record` (after each merge) | 0 | nothing to record |
+| `node tools/checks/frozen.mjs --reviewed` (after each merge) | 0 | 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/findings.mjs --report --write` (after each merge) | 0 | findings ok, line unchanged |
+| `pnpm lint && pnpm typecheck && pnpm check` | 0 | check ok (25 checks); one biome export order fixed in the T11C merge before its commit |
+| `pnpm verify` on `db6f35d` | 0 | 341 files passed, 6 skipped; 10313 tests passed |
+| `pnpm verify` on `59af17c` | 0 | 354 files passed, 7 skipped; 10425 tests passed |
+| `K4_STEP=T02A KJ_STEP=T02A pnpm accept:run --only kpi:k1,kpi:k2,kpi:k4,kpi:jobs` | 0 | pass 16.6 s, 6.7 s, 185.8 s, 415.4 s |
+| `pnpm kpi:k1 && pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K1 --pass K2` | 0 | K1 0 leaks (394 cases; tables 12/12, procedures 35/35, jobs 1/1); K2 737 of 737 |
+| `K3_STEP=T02A pnpm kpi:k3` (once, read only, as the chain session asked) | 1 | no reading: "the tenant transaction ran past its limit of 5000 ms and was rolled back" (`tx.timeout` 5006 ms, client role, read only) right after migration 1105 was applied to `erp_perf` and the heap was warmed (183334 pages in 22.8 s). No list p95 or grouped total was produced; `autobuild/kpi.json` keeps K3 34.8 ms / 821.2 ms of the first merge; KPI_LOG has the "no reading" line. Not repeated, not repaired (rule 7: written here for the chain session). |
+
+Readings of `501cbba`: K4 0 failed of 5652, jobs 1696 events, 0 lost, 0 twice; KJ1 0 lost, 0 twice; KJ2 p95 1.33 s; KJ3 p95 1.13 s. No browser suite was run locally (GitHub's e2e job runs it).
+
+Open for the chain session: the union of the staff permissions (`credits.*` beside `jobs.*`) touches permissions; it changes neither side's meaning, but `docs/REQUIREMENTS.md` section 12 may want it in the independent review of the pull request. K3's single run timed out at the 5 s tenant transaction limit (above).
