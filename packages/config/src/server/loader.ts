@@ -26,6 +26,7 @@ import {
   type ResolvedConfig,
   resolveConfig,
   rolesOf,
+  type ThemeBody,
   toSchemaView,
 } from '../index.ts';
 import { getDraft, getPublished } from './store.ts';
@@ -141,6 +142,33 @@ export async function loadConfigInput(
     }
   }
   return loadPublished(db);
+}
+
+/** The live theme of a loaded published stack, computed once per loaded object (null: none). */
+const themes = new WeakMap<LoadedConfig, ThemeBody | null>();
+
+/**
+ * The live `theme` object of the tenant's published version, never of a draft: the one with the
+ * smallest id, as the stack rules keep it (a valid stack has at most one). Kept with the
+ * published input of the tenant and its version, frozen. Null for a tenant without a
+ * configuration or without a live theme.
+ */
+export async function loadTheme(tenantId: string): Promise<ThemeBody | null> {
+  let loaded: LoadedConfig;
+  try {
+    loaded = await loadPublished(getTenantDb(tenantId));
+  } catch (error) {
+    if (error instanceof ConfigConflictError && error.reason === 'not_provisioned') return null;
+    throw error;
+  }
+  if (themes.has(loaded)) return themes.get(loaded) ?? null;
+  const live = effectiveOf(loaded)
+    .objects.filter((o) => o.kind === 'theme')
+    .sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  const first = live[0];
+  const theme = first ? deepFreeze(structuredClone(first.body as ThemeBody)) : null;
+  themes.set(loaded, theme);
+  return theme;
 }
 
 function effectiveOf(loaded: LoadedConfig): EffectiveConfig {

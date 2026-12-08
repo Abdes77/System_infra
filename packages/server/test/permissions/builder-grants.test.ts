@@ -77,7 +77,9 @@ async function moverApply(ops: unknown[]) {
 }
 
 beforeAll(async () => {
-  g = await grantWorkspace();
+  // Theme objects need the feature `builder.theme` besides the grant (design part 4, 4.5); with
+  // it on, only the grants decide here. Its refusal is tested in test/branding.
+  g = await grantWorkspace({ features: { 'builder.theme': true } });
 }, 120_000);
 afterAll(async () => {
   await g.discard();

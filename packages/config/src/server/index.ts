@@ -24,6 +24,7 @@ export {
   loadAccess,
   loadConfigInput,
   loaderStats,
+  loadTheme,
   resetLoaderCaches,
   rolesOf,
   toSchemaView,

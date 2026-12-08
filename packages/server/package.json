@@ -27,6 +27,7 @@
     "ai": "catalog:",
     "better-auth": "catalog:",
     "hono": "catalog:",
+    "image-dimensions": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-email": "catalog:",

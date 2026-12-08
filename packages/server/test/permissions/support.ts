@@ -2,6 +2,7 @@
 // published tenant role per grant set (none, and each of the seven keys alone), and the `mover`
 // member, whose role a test sets to one of them.
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { GRANT_KEYS, type GrantKey } from '@erp/permissions';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { testApp } from '../../src/testing.ts';
@@ -41,9 +42,37 @@ export interface GrantWorkspace {
 
 const actor = { userId: null, staffId: null, requestId: 'server-permissions-seed' };
 
-/** The CRM workspace with the roles of `GRANT_SETS` published (by the admin, through the API). */
-export async function grantWorkspace(): Promise<GrantWorkspace> {
+/** Sets features of a tenant by override; an app made afterwards reads them. */
+export async function overrideFeatures(
+  tenantId: string,
+  features: Record<string, boolean>,
+): Promise<void> {
+  const patch = JSON.stringify(features);
+  await withConn('migrator', 'platform', async (c) => {
+    for (const key of Object.keys(features)) {
+      await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+        key,
+      ]);
+    }
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, features)
+       values ($1, $2::jsonb)
+       on conflict (tenant_id) do update
+         set features = platform.tenant_overrides.features || $2::jsonb`,
+      [tenantId, patch],
+    );
+  });
+}
+
+/**
+ * The CRM workspace with the roles of `GRANT_SETS` published (by the admin, through the API).
+ * `features`: overrides set before the app is made (a feature added later starts off).
+ */
+export async function grantWorkspace(
+  options: { features?: Record<string, boolean> } = {},
+): Promise<GrantWorkspace> {
   const ws = await crmWorkspace();
+  if (options.features) await overrideFeatures(ws.tenantId, options.features);
   const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
   const call: GrantWorkspace['call'] = async (m, procedure, input, headers = {}) => {
     const res = await app.fetch(

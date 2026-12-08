@@ -657,7 +657,16 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `builder` (feature `builder`; grants by procedure, design part 4, 4.5: `draftGet`, `versions` any of the five `config.*` keys, `draftApply` any of the four edit keys and then per operation, `draftDiscard`, `publish`, `rollback` `config.publish`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
+| `builder` (feature `builder.theme`, grant `config.edit.pages`; the handler also needs `builder`) | `themeUpload` (`purpose`, `contentType`, `data` in base64, at most 512 kB; `fileId`) |
 | `billing` (lock-exempt) | `status`, `portal` |
+
+The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
+gives the host's tenant's name, short name, logo, colours and icons from its published theme
+(`loadTheme` of `@erp/config/server`) over `platform.tenants.branding`, which it never writes.
+`branding.get` also answers `shortName` and `iconUrl`; `GET /api/branding/colors` and the route
+`GET /api/manifest.webmanifest` (stage `host`, `cache-control: public, max-age=300`, `vary:
+host`, no cookie read or set) answer from it. `GET /api/files/:id` serves kinds `logo` and
+`app_icon` of the host's tenant; every other kind is `404`.
 
 The contract is `packages/api-contract` (`contract`, `contractToJson`); every other procedure
 uses feature `core`. Handlers live in `packages/server/src/procedures/<group>.ts` and are

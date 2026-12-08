@@ -75,6 +75,9 @@ const allowedMajor = {
   'tw-animate-css': '1',
   // Draws the authenticator enrolment QR code of the admin app (S071; MIT, no dependencies).
   'qrcode-generator': '2',
+  // Reads the type and pixel size of an uploaded theme icon from its header (T04S21; MIT, no
+  // dependencies).
+  'image-dimensions': '2',
 };
 
 const errors = [];

@@ -300,23 +300,25 @@ async function main() {
     }
   }
 
-  // acme and globex look at the app as a role in the builder's preview and set a home page, an
-  // order and blocks per role by override; no plan has `builder.role_preview` or
-  // `builder.role_apps`.
+  // acme and globex look at the app as a role in the builder's preview, set a home page, an
+  // order and blocks per role and edit their theme by override; no plan has
+  // `builder.role_preview`, `builder.role_apps` or `builder.theme`.
   {
     const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
     try {
       for (const t of [acme, globex]) {
         await sql.unsafe(
           `insert into platform.tenant_overrides (tenant_id, features)
-           values ($1::uuid, '{"builder.role_preview": true, "builder.role_apps": true}'::jsonb)
+           values ($1::uuid, '{"builder.role_preview": true, "builder.role_apps": true, "builder.theme": true}'::jsonb)
            on conflict (tenant_id) do update
              set features = platform.tenant_overrides.features
-               || '{"builder.role_preview": true, "builder.role_apps": true}'::jsonb`,
+               || '{"builder.role_preview": true, "builder.role_apps": true, "builder.theme": true}'::jsonb`,
           [t.tenantId],
         );
       }
-      console.log('seed: acme and globex have builder.role_preview and builder.role_apps');
+      console.log(
+        'seed: acme and globex have builder.role_preview, builder.role_apps and builder.theme',
+      );
     } finally {
       await sql.end({ timeout: 5 });
     }

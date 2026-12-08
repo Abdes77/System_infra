@@ -99,6 +99,9 @@ catalogs:
     i18next:
       specifier: 27.2.11
       version: 27.2.11
+    image-dimensions:
+      specifier: 2.6.0
+      version: 2.6.0
     license-checker-rseidelsohn:
       specifier: 5.0.1
       version: 5.0.1
@@ -733,6 +736,9 @@ importers:
       hono:
         specifier: 'catalog:'
         version: 4.13.23
+      image-dimensions:
+        specifier: 'catalog:'
+        version: 2.6.0
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -3719,6 +3725,11 @@ packages:
   ignore@7.0.16:
     resolution: {integrity: sha512-52N+Y4HRMOJmbLmr+DqO4iSRyyB7N52gm7PWCT6h0p978+oKbqHCB7gIJIwZvBUsjlSdWbrBFqUSmIFNZMpn0A==}
     engines: {node: '>= 4'}
+
+  image-dimensions@2.6.0:
+    resolution: {integrity: sha512-j1cgVnvl0ltv7tYImMYMlrkYeDB43oSUiQv3zodkImsFbJWmJZ6M5e5N9k5/8zdMVjrtYzRbmcqTqpxvyh29vw==}
+    engines: {node: '>=18'}
+    hasBin: true
 
   immer@11.2.14:
     resolution: {integrity: sha512-Xujh/D+NWN1mM/eJb30ASOOTrI74DA6BV+SdkvfeIvHt8Pk70h0lP5l4LRIvBcEujxbw7LbVTFvcxgGg6pgvKA==}
@@ -7733,6 +7744,8 @@ snapshots:
       minimatch: 10.2.6
 
   ignore@7.0.16: {}
+
+  image-dimensions@2.6.0: {}
 
   immer@11.2.14: {}
 
