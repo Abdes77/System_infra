@@ -3,6 +3,8 @@
 // only erasable TypeScript: no `enum`, no `namespace`, no constructor parameter properties;
 // `import type` / `export type` for types. Add each new name here by name, never as a star export.
 
+export type { CalcLine, Calculation } from './calculate.ts';
+export { calculateDocument, lineNet, TaxCalcError, toDecimalString } from './calculate.ts';
 export { categoryNeedsExemption, EXEMPTION_CODES, TAX_CATEGORIES } from './categories.ts';
 export { countryOfVatPrefix, EU_COUNTRIES, isEuCountry, vatPrefixOf } from './countries.ts';
 export type { StarterCode } from './starter.ts';
