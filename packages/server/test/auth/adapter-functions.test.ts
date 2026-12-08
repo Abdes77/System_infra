@@ -254,45 +254,49 @@ describe('the sessions of a user (0108)', () => {
 
 describe('the sweep of expired verification rows (instead of the library clean-up)', () => {
   it('deletes the expired rows and no other, at most once in SWEEP_SECONDS per process', async () => {
-    // Other test files sweep every expired verification row; hold the shared lock meanwhile.
-    await withConn('migrator', 'platform', async (lock) => {
-      await lock.query('select pg_advisory_lock($1::bigint)', [7_301_016]);
+    // Other test files sweep every expired verification row at any time (the sign-in code
+    // routes). The two rows are written and the sweep runs inside one transaction of erp_client,
+    // rolled back at the end: uncommitted rows are invisible to those sweeps, so the expired one
+    // is left for this sweep to delete.
+    const at = Date.now();
+    await withConn('client', 'platform', async (c) => {
+      const expired = newId();
+      const live = newId();
+      await c.query('begin');
       try {
-        const expired = newId();
-        const live = newId();
-        await sql(
-          `insert into auth.verification (id, identifier, value, expires_at)
-           values ($1::uuid, $3, 'v', now() - interval '1 hour'),
-                  ($2::uuid, $3, 'v', now() + interval '1 hour')`,
+        await c.query(
+          `select platform_api.auth_verification_insert(jsonb_build_object(
+             'id', x.id, 'identifier', $3::text, 'value', 'v', 'expires_at', now() + x.ttl))
+             from (values ($1::uuid, interval '-1 hour'), ($2::uuid, interval '1 hour')) x(id, ttl)`,
           [expired, live, `af-sweep:${RUN}`],
         );
-        const at = Date.now();
-        expect(await sweepExpiredVerifications(authDb('client'), at)).toBeGreaterThanOrEqual(1);
-        const left = await sql(
-          'select id::text as id from auth.verification where id = any($1::uuid[])',
+        expect(await sweepExpiredVerifications(c, at)).toBeGreaterThanOrEqual(1);
+        const left = await c.query(
+          `select x::text as id from unnest($1::uuid[]) x
+            where exists (select 1 from platform_api.auth_verification_get(x))`,
           [array([expired, live])],
         );
         expect(left.map((r) => r.id)).toEqual([live]);
-
-        // Within the interval nothing is sent; after it, the one keyed call with a null identifier.
-        const db = fakeDb(() => [{ v: 3 }]);
-        expect(
-          await sweepExpiredVerifications(db as unknown as AuthDb, at + SWEEP_SECONDS * 1000 - 1),
-        ).toBe(0);
-        expect(db.sent).toEqual([]);
-        expect(
-          await sweepExpiredVerifications(db as unknown as AuthDb, at + SWEEP_SECONDS * 1000),
-        ).toBe(3);
-        expect(db.sent).toEqual([
-          {
-            text: 'select platform_api.auth_verification_delete_expired($1::text) as v',
-            params: [null],
-          },
-        ]);
       } finally {
-        await lock.query('select pg_advisory_unlock($1::bigint)', [7_301_016]);
+        await c.query('rollback');
       }
     });
+
+    // Within the interval nothing is sent; after it, the one keyed call with a null identifier.
+    const db = fakeDb(() => [{ v: 3 }]);
+    expect(
+      await sweepExpiredVerifications(db as unknown as AuthDb, at + SWEEP_SECONDS * 1000 - 1),
+    ).toBe(0);
+    expect(db.sent).toEqual([]);
+    expect(
+      await sweepExpiredVerifications(db as unknown as AuthDb, at + SWEEP_SECONDS * 1000),
+    ).toBe(3);
+    expect(db.sent).toEqual([
+      {
+        text: 'select platform_api.auth_verification_delete_expired($1::text) as v',
+        params: [null],
+      },
+    ]);
   });
 });
 

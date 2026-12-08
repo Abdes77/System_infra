@@ -21,22 +21,22 @@
     "value": 0,
     "target": "0 failed of >= 5000",
     "pass": true,
-    "detail": "0 failed of 6962 requests (60/s over 153 s; A 1095, B 5867; latency p50 24469 ms, p95 36310 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1701 ms"
+    "detail": "0 failed of 6182 requests (60/s over 123 s; A 1054, B 5128; latency p50 13090 ms, p95 19996 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1898 ms"
   },
   "K5": {
-    "value": 4.27,
+    "value": 3.41,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 4.27 s end to end, provisioning 0.87 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 3.41 s end to end, provisioning 0.73 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 101.6,
+      "navP95Ms": 80.5,
       "shellKb": 272.45
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 101.6 ms (visited 40.2 ms over 60, hovered 101.6 ms over 20, 7 pages); shell 272.45 kB gzip (production build)"
+    "detail": "navigation p95 80.5 ms (visited 52 ms over 60, hovered 80.5 ms over 20, 7 pages); shell 272.45 kB gzip (production build)"
   },
   "K7": {
     "value": 100,

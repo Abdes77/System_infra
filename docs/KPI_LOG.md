@@ -60,3 +60,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T01AS16 | K4 | 0 failed of 6962; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T01AS16 | K5 | signup 4.27 s; provisioning 0.87 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | T01AS16 | K6 | navigation p95 101.6 ms; shell 272.45 kB gzip | target met; visited p95 40.2 ms, hovered p95 101.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T01AS16 | K4 | 0 failed of 6182; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01AS16 | K5 | signup 3.41 s; provisioning 0.73 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T01AS16 | K6 | navigation p95 80.5 ms; shell 272.45 kB gzip | target met; visited p95 52 ms, hovered p95 80.5 ms; browser test e2e/perf/navigation.spec.ts |
