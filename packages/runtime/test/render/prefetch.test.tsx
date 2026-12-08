@@ -1,9 +1,10 @@
-import { type BlockDefinition, createRegistry } from '@erp/blocks';
+import { type BlockDefinition, createRegistry, registerStandardBlocks } from '@erp/blocks';
+import type { ResolvedRecordType } from '@erp/config';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { PageView, RuntimeShell } from '../../src/index.ts';
-import { fakeApi } from '../data/helpers.tsx';
+import { fakeApi, row } from '../data/helpers.tsx';
 import { config, h1, type MountedApp, mountApp, nav, node, page, settle } from './helpers.tsx';
 
 let app: MountedApp | undefined;
@@ -111,5 +112,111 @@ describe('prefetch of a page from its navigation item', () => {
     });
     await settle();
     expect(api.list).not.toHaveBeenCalled();
+  });
+});
+
+// The standard list block on a page whose stored sort names a field the record type does not have
+// (the CRM template's Notes page sorts by `created_at`; the system field is `createdAt`).
+describe('prefetch of a page with a list whose stored sort names an unknown field', () => {
+  const TYPE = '0190a2c4-0000-7000-8000-000000000001';
+  const TITLE = '0190a2c4-0000-7000-8000-000000000011';
+  const noteType = {
+    id: TYPE,
+    key: 'x_note',
+    name: { en: 'Note' },
+    pluralName: { en: 'Notes' },
+    storage: 'json',
+    labelFieldId: TITLE,
+    fields: [
+      {
+        id: TITLE,
+        key: 'x_title',
+        typeId: TYPE,
+        type: 'text',
+        name: { en: 'Title' },
+        order: 10,
+        readonly: false,
+      },
+    ],
+    access: {
+      read: { allow: true },
+      create: { allow: false },
+      update: { allow: false },
+      delete: { allow: false },
+    },
+  } as unknown as ResolvedRecordType;
+  const noteRow = (n: number) => ({ ...row(`n${n}`, { [TITLE]: `Note ${n}` }), typeId: TYPE });
+  const list = (sort: unknown[]) =>
+    node('list', { typeId: TYPE, columns: [{ field: TITLE }], sort, pageSize: 25 });
+
+  async function mountNotes(sort: unknown[]) {
+    const api = fakeApi([noteRow(1), noteRow(2)]);
+    const registry = createRegistry();
+    registerStandardBlocks(registry);
+    registry.register(rowsBlock);
+    const cfg = {
+      ...config(
+        [page('notes', 'Notes', list(sort)), page('other', 'Other', node('rows'))],
+        [nav('i-notes', 'Notes', 'notes'), nav('i-other', 'Other', 'other')],
+      ),
+      recordTypes: [noteType],
+    };
+    app = await mountApp(cfg, '/p/other', {
+      api: api.api,
+      registry,
+      children: (
+        <RuntimeShell
+          user={{ name: 'Ada' }}
+          toggleLabel="Toggle"
+          sidebarTitle="Sidebar"
+          sidebarDescription="Mobile sidebar"
+          closeLabel="Close"
+        >
+          <PageView />
+        </RuntimeShell>
+      ),
+    });
+    api.list.mockClear();
+    return api;
+  }
+
+  const hover = async () => {
+    await act(async () => {
+      link('/p/notes')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    });
+    await settle();
+  };
+
+  it('reads the list with the sort the list block asks with, so the click shows it from the cache', async () => {
+    const api = await mountNotes([
+      { field: 'created_at', dir: 'desc' },
+      { field: TITLE, dir: 'asc' },
+    ]);
+    await hover();
+    const asked = { typeId: TYPE, sort: [{ field: TITLE, dir: 'asc' }], limit: 25 };
+    expect(api.list).toHaveBeenCalledTimes(1);
+    expect(api.list.mock.calls[0]?.[0]).toEqual(asked);
+
+    // From here on the server does not answer: what the page shows comes from the hover's read.
+    api.list.mockImplementation(() => new Promise(() => {}));
+    await act(async () => (link('/p/notes') as HTMLElement).click());
+    for (let i = 0; i < 50 && !document.querySelector('[data-slot="list-block"] tbody tr'); i++) {
+      await settle();
+    }
+    expect(h1()).toBe('Notes');
+    expect(document.querySelectorAll('[data-slot="list-block"] tbody tr')).toHaveLength(2);
+    // The block reads under the key the hover warmed: whatever it asks again is the same query.
+    for (const call of api.list.mock.calls) expect(call[0]).toEqual(asked);
+  });
+
+  it('leaves a sort on fields the type has as it is', async () => {
+    const api = await mountNotes([{ field: 'createdAt', dir: 'desc' }]);
+    await hover();
+    expect(api.list).toHaveBeenCalledTimes(1);
+    expect(api.list.mock.calls[0]?.[0]).toEqual({
+      typeId: TYPE,
+      sort: [{ field: 'createdAt', dir: 'desc' }],
+      limit: 25,
+    });
   });
 });

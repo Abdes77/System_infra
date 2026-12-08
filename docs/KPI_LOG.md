@@ -51,3 +51,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T04S24 | K5 | signup 3.36 s; provisioning 0.8 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | T04S24 | K6 | navigation p95 95.8 ms; shell 272.38 kB gzip | target met; visited p95 43.5 ms, hovered p95 95.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T04S24 | K6 | navigation p95 86.1 ms; shell 272.38 kB gzip | target met; visited p95 43.5 ms, hovered p95 86.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T04S24 | K3 | list p95 580.3 ms; total 776.7 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T04S24 | K5 | signup 3.36 s; provisioning 0.73 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T04S24 | K6 | navigation p95 94.1 ms; shell 272.38 kB gzip | target met; visited p95 45.2 ms, hovered p95 94.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T04S24 | K6 | navigation p95 96.1 ms; shell 272.38 kB gzip | target met; visited p95 48 ms, hovered p95 96.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T04S24 | K6 | navigation p95 48.7 ms; shell 272.49 kB gzip | target met; visited p95 48.7 ms, hovered p95 37.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T04S24 | K3 | list p95 559.1 ms; total 764.2 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T04S24 | K5 | signup 3.27 s; provisioning 0.7 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T04S24 | K6 | navigation p95 39.6 ms; shell 272.49 kB gzip | target met; visited p95 34.3 ms, hovered p95 39.6 ms; browser test e2e/perf/navigation.spec.ts |

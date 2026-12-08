@@ -4,16 +4,7 @@
   "started_at": "2026-12-07T21:23:01Z",
   "runner": "016VpDmo4riS2nRANdAcTBcB",
   "lean": true,
-  "current": {
-    "id": "T04S24",
-    "phase": "review",
-    "attempt": 1,
-    "base": "fdbb8c8d64746f19ade8fb47a8ac2e1e7c61cbbf",
-    "issued": false,
-    "issued_at": "2026-12-08T17:58:51Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T04S01": {
       "status": "done",
@@ -221,11 +212,15 @@
       "review": "applied"
     },
     "T04S24": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "K6_STEP=T04S24 pnpm kpi:k6 && node tools/kpi/validate.mjs --pass K6 && node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K6;const v=k.value||{};if(!(v.navP95Ms<=88.66)||!(v.shellKb<=275.98)){console.error(JSON.stringify(k));process.exit(1)}\""
-      ]
+      ],
+      "done_at": "2026-12-08T20:20:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T04S25": {
       "status": "todo",
