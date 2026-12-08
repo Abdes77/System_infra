@@ -131,6 +131,8 @@ const STEP_NAMES = [
   'CURRENCY',
 ];
 
+const VOLATILE_NAMES = ['NOW', 'TODAY', 'CURRENT_USER'];
+
 describe('the registry of this step', () => {
   it('registers every function of the step', () => {
     expect(STEP_NAMES.filter((n) => lookupFunction(n) === undefined)).toEqual([]);
@@ -141,9 +143,13 @@ describe('the registry of this step', () => {
     for (const f of functionList()) {
       expect(names, f.name).toContain(f.name);
       expect(f.docKey).toBe(`formula:fn.${f.name}`);
-      expect(f.params.length, f.name).toBeGreaterThan(0);
+      // The volatile functions of design 4.3 (`NOW`, `TODAY`, `CURRENT_USER`) take no argument
+      // and are the only volatile ones; every other function names its parameters.
+      const volatile = VOLATILE_NAMES.includes(f.name);
+      if (volatile) expect(f.params, f.name).toEqual([]);
+      else expect(f.params.length, f.name).toBeGreaterThan(0);
       expect(f.returns, f.name).not.toBe('');
-      expect(f.volatile, f.name).toBe(false);
+      expect(f.volatile, f.name).toBe(volatile);
     }
   });
 

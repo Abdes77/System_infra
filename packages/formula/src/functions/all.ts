@@ -4,3 +4,6 @@ import './logic.ts';
 import './text.ts';
 import './number.ts';
 import './money.ts';
+import './dates.ts';
+import './aggregate.ts';
+import './volatile.ts';
