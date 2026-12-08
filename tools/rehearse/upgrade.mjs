@@ -13,14 +13,28 @@
 //  7. Once the load made at least MIN_REQUESTS requests it stops; the totals are printed, with the
 //     line `K4_RESULT {...}` for tools/kpi/k4.mjs.
 //
+// Workers (T02AS19): beside each API runs a worker of the same build (tools/rehearse/worker.ts,
+// `node --import tsx`, BUILD_ID = the API's build id): worker A from step 1, worker B from step 5,
+// started with API B; the switch waits for worker B's first heartbeat. Both run the product's jobs
+// and probe `rehearsal.probe` (`record.updated`, one audit row per event through `ctx.commit`);
+// worker B also runs `rehearsal.probe.b` (`record.created`), a subscriber build A does not have.
+// While both heartbeats show, A must leave `record.created` events for B. Worker A gets SIGTERM
+// once API A has drained and must exit 0 within 30 seconds. After the load the rehearsal waits
+// (at most 90 seconds) until nothing is due and nothing waits, then counts over the events of the
+// two topics the load wrote: `events`; `lost` (`record.updated` without "done" of
+// `rehearsal.probe`, `record.created` committed after worker B's first heartbeat without "done"
+// of `rehearsal.probe.b`, either topic without `processed_at`); `twice` (events with more than
+// one audit row of a probe). They go into `K4_RESULT` as `jobs`.
+//
 // Exits 0 when the script ran to the end, whatever the failure count; 1 when a step of the
 // rehearsal itself failed (no result line then).
 import { fork, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { buildId, buildTimestamp } from '../build/build-id.mjs';
-import { psql } from '../db/lib.mjs';
+import { literal, psql } from '../db/lib.mjs';
 import { freePorts, root } from '../dev/lib.mjs';
 import { codeFor, hostRequest, inboxFor, sleep } from './lib.mjs';
 
@@ -42,6 +56,11 @@ const BROWSER_USER = 'admin@acme.test';
 const WORK = join(root, '.tmp', 'rehearse');
 const INBOX = join(WORK, 'inbox');
 const MIGRATION = 'tools/rehearse/migrations/9999_rehearsal.sql';
+/** The topics the load writes (packages/records/src/store/write.ts). */
+export const TOPICS = ['record.created', 'record.updated'];
+/** How long a worker may take to stop after SIGTERM, and the queue to empty after the load. */
+const WORKER_STOP_MS = 30_000;
+const SETTLE_MS = 90_000;
 
 const PASSWORDS = {
   client: 'erp_client_local',
@@ -140,6 +159,141 @@ function startApi(name, id) {
     }),
   );
   return child;
+}
+
+/** The worker beside API `name` (tools/rehearse/worker.ts); its lines are passed on, prefixed. */
+function startJobWorker(name, id) {
+  const child = track(
+    spawn(process.execPath, ['--import', 'tsx', 'tools/rehearse/worker.ts'], {
+      cwd: root,
+      env: {
+        ...env,
+        BUILD_ID: id,
+        REHEARSAL_BUILD: name,
+        TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
+      },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    }),
+  );
+  createInterface({ input: child.stdout }).on('line', (line) => log(`worker ${name}: ${line}`));
+  return child;
+}
+
+/** One value of the rehearsal database, as text. */
+const sql = (query) => psql(query, { db: DATABASE });
+/** The database's time now, as text (compared with `created_at` in the database). */
+const dbNow = () => sql('select now()::text');
+
+/** Waits for the first heartbeat of the worker of build `id`; resolves to its `seen_at`. */
+async function firstBeat(name, id) {
+  let seen = '';
+  await waitFor(`worker ${name}`, async () => {
+    seen = sql(
+      `select coalesce(min(seen_at)::text, '') from jobs.workers where build = ${literal(id)}`,
+    );
+    return seen !== '';
+  });
+  return seen;
+}
+
+/** Sends SIGTERM and resolves to the exit code and the time it took; throws after 30 s. */
+async function stopJobWorker(name, child) {
+  const t = Date.now();
+  child.kill('SIGTERM');
+  let timer;
+  const code = await Promise.race([
+    exited(child),
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), WORKER_STOP_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  const ms = Date.now() - t;
+  if (code === 'timeout') {
+    child.kill('SIGKILL');
+    throw new Error(`worker ${name} did not stop within ${WORKER_STOP_MS / 1000} s of SIGTERM`);
+  }
+  log(`worker ${name} exited (exit ${code}) ${ms} ms after SIGTERM`);
+  if (code !== 0) throw new Error(`worker ${name} exited ${code} after SIGTERM`);
+  return { code, ms };
+}
+
+const TOPIC_LIST = TOPICS.map(literal).join(', ');
+
+/** Pointers of the two topics, due pointers of any topic and queue jobs not yet finished. */
+function pending() {
+  return JSON.parse(
+    sql(`select json_build_object(
+      'pointers', (select count(*) from jobs.due where topic in (${TOPIC_LIST}) or run_at <= now()),
+      'jobs', (select count(*) from pgboss.job where state in ('created', 'retry', 'active')))`),
+  );
+}
+
+/** Waits until nothing is due and nothing waits, for at most 90 seconds. */
+async function settled() {
+  const until = Date.now() + SETTLE_MS;
+  let left = pending();
+  while (left.pointers + left.jobs > 0 && Date.now() < until) {
+    await sleep(1000);
+    left = pending();
+  }
+  if (left.pointers + left.jobs > 0) {
+    log(
+      `warning: after ${SETTLE_MS / 1000} s, ${left.pointers} pointer(s) and ${left.jobs} job(s) remain`,
+    );
+  }
+  return left;
+}
+
+/**
+ * The job counts over the events of the two topics committed since `since` (the load's start).
+ * `beatB`: worker B's first heartbeat; `stopA`: when worker A had exited.
+ */
+export function jobCountsSql({ since, beatB, stopA }) {
+  const t = (v) => `${literal(v)}::timestamptz`;
+  const done = (job) => `exists (select 1 from tenant.jobs_done d
+      where d.tenant_id = o.tenant_id and d.outbox_id = o.id and d.job = ${literal(job)})`;
+  return `with ev as (
+    select o.topic, o.created_at, o.processed_at is not null as processed,
+      ${done('rehearsal.probe')} as probe, ${done('rehearsal.probe.b')} as probe_b
+    from tenant.outbox o where o.topic in (${TOPIC_LIST}) and o.created_at >= ${t(since)}
+  ), runs as (
+    select tenant_id, detail->>'ref' as ref from tenant.audit_log where action = 'rehearsal.probe'
+    group by tenant_id, detail->>'ref', detail->>'job' having count(*) > 1
+  )
+  select json_build_object(
+    'events', (select count(*) from ev),
+    'updatedWithoutProbe', (select count(*) from ev where topic = 'record.updated' and not probe),
+    'createdWithoutProbeB', (select count(*) from ev
+      where topic = 'record.created' and created_at >= ${t(beatB)} and not probe_b),
+    'unprocessed', (select count(*) from ev where not processed),
+    'twice', (select count(*) from (select distinct tenant_id, ref from runs) r),
+    'createdAfterBeatB', (select count(*) from ev
+      where topic = 'record.created' and created_at >= ${t(beatB)}),
+    'createdBothAlive', (select count(*) from ev
+      where topic = 'record.created' and created_at >= ${t(beatB)} and created_at <= ${t(stopA)}),
+    'reachedBothAlive', (select count(*) from ev
+      where topic = 'record.created' and created_at >= ${t(beatB)} and created_at <= ${t(stopA)}
+        and probe_b))`;
+}
+
+/** `jobs` of the result line: `events`, `lost`, `twice`, and what they are made of. */
+export function jobsOf(c) {
+  return {
+    events: c.events,
+    lost: c.updatedWithoutProbe + c.createdWithoutProbeB + c.unprocessed,
+    twice: c.twice,
+    lostBy: {
+      updatedWithoutProbe: c.updatedWithoutProbe,
+      createdWithoutProbeB: c.createdWithoutProbeB,
+      unprocessed: c.unprocessed,
+    },
+    created: {
+      afterBeatB: c.createdAfterBeatB,
+      bothAlive: c.createdBothAlive,
+      bothAliveReachedB: c.reachedBothAlive,
+    },
+  };
 }
 
 async function apiReady(name) {
@@ -365,12 +519,16 @@ async function rehearse() {
     BUILD_ID: ids.A,
   });
   const apiA = startApi('A', ids.A);
+  const workerA = startJobWorker('A', ids.A);
   await apiReady('A');
+  await firstBeat('A', ids.A);
+  log(`worker A (build ${ids.A}) beats at ${since()}`);
   const proxy = await startProxy();
   await proxy.ask({ type: 'use', build: { name: 'A', dir: join(WORK, 'A'), apiPort: API_PORT.A } });
   log(`build A serves on ${PORT} at ${since()}`);
 
   // 2. The load.
+  const loadSince = dbNow();
   const load = await startLoad();
   log(`load running at ${RATE} requests per second at ${since()}`);
 
@@ -390,7 +548,10 @@ async function rehearse() {
     BUILD_ID: ids.B,
   });
   const apiB = startApi('B', ids.B);
+  const workerB = startJobWorker('B', ids.B);
   await apiReady('B');
+  const beatB = await firstBeat('B', ids.B);
+  log(`worker B (build ${ids.B}) first heartbeat at ${beatB}, before the switch, at ${since()}`);
   await proxy.ask({ type: 'use', build: { name: 'B', dir: join(WORK, 'B'), apiPort: API_PORT.B } });
   const switchedAt = load.state.total;
   const openOnA = (await proxy.ask({ type: 'inFlight', name: 'A' })).inFlight;
@@ -400,6 +561,8 @@ async function rehearse() {
   const codeA = await exited(apiA);
   const drainMs = Date.now() - t5;
   log(`API A stopped (exit ${codeA}) after ${drainMs} ms`);
+  const stoppedA = await stopJobWorker('A', workerA);
+  const stopA = dbNow();
   const page = await hostRequest(PORT, HOST, '/');
   const scriptB = mainScriptOf(page.text);
 
@@ -411,6 +574,17 @@ async function rehearse() {
   // 7. The load stops after at least MIN_REQUESTS requests.
   await waitFor('the load', async () => load.state.total >= MIN_REQUESTS + RATE, 30 * 60_000);
   const stats = await load.stop();
+  const t8 = Date.now();
+  const left = await settled();
+  const settleMs = Date.now() - t8;
+  const counts = JSON.parse(sql(jobCountsSql({ since: loadSince, beatB, stopA })));
+  const jobs = { ...jobsOf(counts), settleMs, left };
+  log(
+    `jobs: ${jobs.events} events, ${jobs.lost} lost, ${jobs.twice} run twice (queue empty after ` +
+      `${settleMs} ms); record.created while both workers ran: ${jobs.created.bothAlive}, ` +
+      `${jobs.created.bothAliveReachedB} reached rehearsal.probe.b`,
+  );
+  await stopJobWorker('B', workerB);
   apiB.kill('SIGTERM');
   await exited(apiB);
   proxy.child.kill('SIGTERM');
@@ -430,6 +604,8 @@ async function rehearse() {
     drainMs,
     migrationMs,
     builds: { A: ids.A, B: ids.B },
+    jobs,
+    workers: { beatB, stopA, stopAMs: stoppedA.ms },
     scripts: { A: session.scriptA, B: scriptB },
     old,
     failures: stats.failures.slice(0, 10),

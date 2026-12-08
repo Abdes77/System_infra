@@ -10,7 +10,7 @@ export const targets = {
   K1: '0 leaks over >= 40 cases',
   K2: '100% of >= 500 cases',
   K3: 'list p95 <= 300 ms, grouped total <= 1000 ms',
-  K4: '0 failed of >= 5000',
+  K4: '0 failed of >= 5000; 0 jobs lost or run twice',
   K5: 'signup <= 60 s, provisioning <= 5 s',
   K6: 'navigation p95 <= 150 ms, shell <= 350 kB gzip',
   K7: '100% of fixtures',

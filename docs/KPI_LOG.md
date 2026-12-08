@@ -62,3 +62,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 415.7 s) |
 | 2026-12-08 | T02AS18 | KJ2 | p95 1.38 s | target met; pnpm kpi:jobs (whole run 415.7 s) |
 | 2026-12-08 | T02AS18 | KJ3 | p95 1.02 s | target met; pnpm kpi:jobs (whole run 415.7 s) |
+| 2026-12-08 | T02AS19 | K4 | 0 failed of 5955; old session worked; jobs 1786 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS19 | K4 | 0 failed of 6494; old session worked; jobs 1948 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
