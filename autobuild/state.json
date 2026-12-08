@@ -39,8 +39,12 @@
       "review": "applied"
     },
     "T11BS05": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T08:51:16Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
     },
     "T11BS06": {
       "status": "todo",

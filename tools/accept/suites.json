@@ -104,6 +104,13 @@
       "kpi": "K7"
     },
     {
+      "id": "kpi:fleet",
+      "command": "pnpm kpi:fleet",
+      "step": "T11BS05",
+      "timeout": 120,
+      "kpi": "KF1"
+    },
+    {
       "id": "kpi:k1:selftest",
       "command": "pnpm kpi:k1:selftest",
       "step": "S087",
