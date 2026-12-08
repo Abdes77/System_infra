@@ -638,3 +638,42 @@ Not verified: the checks `verify` and `e2e` of the track's pull request (GitHub 
 until the owner has settled the billing, `docs/HUMAN_TODO.md`, item 10.3). The format has no
 reader yet: the editor (T08D) and the engine (T08E) are not built, so no step type has run
 against a real tenant. K3, K4, K5, K7 and K8 were not measured by this track.
+
+## Final build, track T14R
+
+Track T14R adds the reference exchange rates: the table `platform.fx_rates` with its two narrow functions `fx_rates_put` and `fx_rates_on`, the rate adapter (`fxAdapter`, `parseEcbXml`, the fixture stand-in), the hourly cron job `money-rates-fetch`, and the loader `pnpm fx:load` with its live check. Nothing changes for people using the app: no screen, procedure or setting reads the rates yet (track T14E does). Its design is `docs/design/part-14.md`; the section "Exchange rates (track T14R)" of `docs/ARCHITECTURE.md` and the runbook section "Exchange rates: the hourly fetch and repairs" describe what the code does.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T14RS01 | Table and functions | done, review applied |
+| T14RS02 | Adapter and stand-in | done, review applied |
+| T14RS03 | Hourly fetch | done, review applied |
+| T14RS04 | Loader and live check | done, review applied |
+| T14RS05 | Harden | done, review applied |
+| T14RS06 | Acceptance | done, review applied |
+| T14RS07 | Documents: architecture, runbook, how-to, launch checklist, build report and decisions | the documents |
+
+Readings at the end of the track, next to the start of the track (`git show 831da48:autobuild/kpi.json`):
+
+| KPI | Start of the track | End of the track | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks (351 cases; 11 of 11 tables, 35 of 35 procedures) | 0 leaks (375 cases; 11 of 11 tables, 35 of 35 procedures) | pass |
+| K2 | 100% (737 of 737) | 100% (737 of 737) | pass |
+| K4 | 0 failed of 5226 requests | 0 failed of 5103 requests; the old session kept working; A drained 124 open requests in 1319 ms (with migration 1400 in the schema) | pass |
+| KR1 | not measured | `pnpm test packages/server/test/money/fx-fetch.test.ts` passed (18 tests): five days of 30 rates on an empty store stored 150 rates (`{ days: 5, inserted: 150 }`), the second run inserted 0 | pass |
+| K3 | list p95 26 ms, grouped total 674.3 ms | list p95 20.4 ms, grouped total 651.3 ms | pass |
+| K5 | signup 3.25 s, provisioning 0.56 s | signup 2.88 s, provisioning 0.46 s | pass |
+| K6 | navigation p95 85.8 ms, shell 266.18 kB gzip | navigation p95 68.4 ms, shell 266.18 kB gzip | pass |
+| K7 | 100% (13 of 13) | 100% (13 of 13) | pass |
+
+The acceptance run (T14RS06) found every suite green; the browser suite has 98 tests (the floor `minPassed` is unchanged: the track adds no browser test). The new tests are `packages/db/test/platform/fx-rates.test.ts`, `packages/server/test/money/fx-adapter.test.ts`, `fx-adapter-dodges.test.ts`, `fx-fetch.test.ts`, `fx-fetch-hardening.test.ts`, `fx-path.test.ts`, `packages/server/test/isolation/part-14.test.ts` and `tools/fx/test/`.
+
+Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): one is recorded, under T14RS06, the command `K4_STEP=T14RS06 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`. The step's report says both of its commands ran once and passed with no repair and that no single test was found flaky; the K4 reading varies from run to run (5102 to 5473 requests) and always passed.
+
+Not verified:
+
+- The live ECB download: `FX_SOURCE=ecb pnpm test:live fx` was never run by the build (`docs/HUMAN_TODO.md`, item 9.9). T14RS02 read the ECB's page and files once through the build machine's proxy and wrote the parser from what it saw (three file names, single quotes in the daily file, double quotes in the 90-day file, 29 currencies), but the hosting region may see something else.
+- The loader `pnpm fx:load` against a hosted database (item 9.10): the tests run it against the local `erp_test` only, and the full-history download (several megabytes) was never made.
+- The vendor check of T14RS02 (Q14.12) came out as: the ECB's page answered 200 and links `eurofxref-daily.xml`, `eurofxref-hist-90d.xml` and `eurofxref-hist.xml`; the three names and the format were confirmed, so the "written from memory" line of design section 8 was not added to `docs/HUMAN_TODO.md`.
+- The hourly job on the hosted cron: only its guards, its process memory and the whole path on a local database are tested.
+- The ECB's terms of use for its reference rates (item 12.13).

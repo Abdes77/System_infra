@@ -274,6 +274,7 @@ explains each one in one line. Make each secret fresh, for example with
      project. Also `HOSTING_CNAME_TARGET`, the name under your main domain that tenants point
      their DNS at (item 1.10).
    - Confirm: the live checks of items 9.6 and 9.7 pass.
+5.6 (from T14R) **Reference exchange rates.** In the client project: `FX_SOURCE` (`ecb` in production, the default there and everywhere except `APP_ENV` `development` or `test`; `fixture`; `off`) and `FX_ECB_URL` (only to point at a mirror).
 
 ## 6. First migration, seed and first deployment
 
@@ -382,6 +383,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
    build because no hosting account exists.
    - Confirm: the command passes and the verified name opens the workspace.
 9.8 (from T11BS07) **Isolation probe on the hosted database.** After the first migration of the hosted database (item 6), set the admin project's database URLs (`PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL`, admin role) and run `pnpm isolation:probe --role admin` (`docs/RUNBOOK.md`, "Check tenant isolation on a running database"); it must exit 0.
+9.9 (from T14R) **Live exchange-rate check.** Run `FX_SOURCE=ecb pnpm test:live fx` from the hosting region. If it fails, the ECB file names or format changed: correct `packages/server/src/adapters/fx.ts`. Skipped in the build's own run because it needs the network of the hosting region.
+   - Confirm: the command passes.
+9.10 (from T14R) **Load the rate history.** After the first deployment, run `FX_SOURCE=ecb pnpm fx:load --history` once if rates older than 90 days are wanted (with the migrator's direct URL, item 3.2).
 
 ## 10. CI workflow
 
@@ -478,3 +482,4 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - (from T01C) Create the monitors of `tools/uptime/monitors.json` (`docs/RUNBOOK.md`, "Uptime from
      outside") and put the two heartbeat addresses (`BACKUP_HEARTBEAT_URL` and
      `BACKUP_VERIFY_HEARTBEAT_URL`) into the nightly job.
+12.13 (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
