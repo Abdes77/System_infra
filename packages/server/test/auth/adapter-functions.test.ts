@@ -13,6 +13,8 @@ import {
   functionAdapter,
   matches,
   matchesAll,
+  SWEEP_SECONDS,
+  sweepExpiredVerifications,
 } from '../../src/auth/adapter-functions.ts';
 import { sql } from './support.ts';
 
@@ -139,6 +141,53 @@ describe('the sessions of a user (0108)', () => {
     }
   });
 
+  it('a condition on the token is never decided on rows read by user, which have none', async () => {
+    const where = [
+      { field: 'userId', value: userId },
+      { field: 'token', value: tokens[0] as string },
+    ];
+    // Both keys named: the token's function serves the query, and the row has its token.
+    const found = await adapterOver(authDb('client')).findOne<Record<string, unknown>>({
+      model: 'session',
+      where,
+    });
+    expect(found?.token).toBe(tokens[0]);
+    expect(found?.userId).toBe(userId);
+    const db = fakeDb(() => []);
+    const adapter = adapterOver(db as unknown as AuthDb);
+    await adapter.findMany({ model: 'session', where });
+    expect(db.sent.map((s) => s.text)).toEqual([
+      'select r from platform_api.auth_session_by_token($1::text) as r',
+    ]);
+
+    // "Every session of the user but this one" has no key: read by user, every row would pass
+    // `token <> x`. It is refused before any SQL, for a read and for a delete.
+    db.sent.length = 0;
+    const others = [
+      { field: 'userId', value: userId },
+      { field: 'token', value: tokens[0] as string, operator: 'ne' as const },
+    ];
+    await expect(adapter.findMany({ model: 'session', where: others })).rejects.toThrow(
+      /AUTH_KEY_REQUIRED/,
+    );
+    await expect(adapter.deleteMany({ model: 'session', where: others })).rejects.toThrow(
+      /AUTH_KEY_REQUIRED/,
+    );
+    await expect(
+      adapter.findMany({
+        model: 'session',
+        where: [
+          { field: 'userId', value: userId },
+          { field: 'token', value: [tokens[0] as string], operator: 'not_in' as const },
+        ],
+      }),
+    ).rejects.toThrow(/AUTH_KEY_REQUIRED/);
+    expect(db.sent).toEqual([]);
+    expect(
+      await adapterOver(authDb('client')).findMany({ model: 'session', where: [where[0]] }),
+    ).toHaveLength(2);
+  });
+
   it('are listed without their token, and deleted by user only', async () => {
     const adapter = adapterOver(authDb('client'));
     const where = [{ field: 'userId', value: userId }];
@@ -199,6 +248,42 @@ describe('the sessions of a user (0108)', () => {
         'select r from platform_api.auth_session_by_user(null::uuid, 200, 0) as r',
       ),
     ).toEqual([]);
+  });
+});
+
+describe('the sweep of expired verification rows (instead of the library clean-up)', () => {
+  it('deletes the expired rows and no other, at most once in SWEEP_SECONDS per process', async () => {
+    const expired = newId();
+    const live = newId();
+    await sql(
+      `insert into auth.verification (id, identifier, value, expires_at)
+       values ($1::uuid, $3, 'v', now() - interval '1 hour'),
+              ($2::uuid, $3, 'v', now() + interval '1 hour')`,
+      [expired, live, `af-sweep:${RUN}`],
+    );
+    const at = Date.now();
+    expect(await sweepExpiredVerifications(authDb('client'), at)).toBeGreaterThanOrEqual(1);
+    const left = await sql(
+      'select id::text as id from auth.verification where id = any($1::uuid[])',
+      [array([expired, live])],
+    );
+    expect(left.map((r) => r.id)).toEqual([live]);
+
+    // Within the interval nothing is sent; after it, the one keyed call with a null identifier.
+    const db = fakeDb(() => [{ v: 3 }]);
+    expect(
+      await sweepExpiredVerifications(db as unknown as AuthDb, at + SWEEP_SECONDS * 1000 - 1),
+    ).toBe(0);
+    expect(db.sent).toEqual([]);
+    expect(
+      await sweepExpiredVerifications(db as unknown as AuthDb, at + SWEEP_SECONDS * 1000),
+    ).toBe(3);
+    expect(db.sent).toEqual([
+      {
+        text: 'select platform_api.auth_verification_delete_expired($1::text) as v',
+        params: [null],
+      },
+    ]);
   });
 });
 

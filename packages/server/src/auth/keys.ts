@@ -23,6 +23,11 @@ export interface AuthKey {
   readonly paged?: true;
   /** A uuid column: a value that is not a uuid matches no row and is never sent. */
   readonly uuid?: true;
+  /**
+   * Columns `rows` leaves out of the rows it returns. A query with a condition on one of them is
+   * never keyed by this column: the condition could not be decided on such a row.
+   */
+  readonly withheld?: readonly string[];
   /** The model's other functions keyed by this column: counts, the counter, the billing upsert. */
   readonly also?: readonly string[];
 }
@@ -63,6 +68,7 @@ export const AUTH_KEYS = {
         rows: 'auth_session_by_user',
         paged: true,
         uuid: true,
+        withheld: ['token'],
         also: ['auth_session_delete_by_user'],
       },
     },

@@ -280,6 +280,9 @@ function pickKey(spec: AuthModelKeys, where: Clause[]): Keyed | null {
     const column = snakeCase(c.field);
     const key = spec.keys[column];
     if (!key?.rows) continue;
+    // Rows that come back without a column cannot answer a condition on it (a session read by
+    // its user has no token, so `token <> x` would hold for every row): another key, or none.
+    if (key.withheld && where.some((w) => key.withheld?.includes(snakeCase(w.field)))) continue;
     // `eq null` asks for rows without a value, which no function serves: not a key condition.
     if (c.value === null || c.value === undefined) continue;
     const given = Array.isArray(c.value) ? c.value : [c.value];
