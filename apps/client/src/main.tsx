@@ -5,14 +5,17 @@ import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { queryClient } from './api';
+import { startDevice } from './device';
 import { registerServiceWorker, watchChunkErrors } from './pwa';
 import { router } from './router';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 
-// The catalogs are fetched at run time, one file per language.
-const i18n = await initI18n({ lang: 'en' });
+// The catalogs are fetched at run time, one file per language. Beside them the start from the
+// device copy seeds `me`, the configuration and the branding (never longer than its deadline), so
+// the router's loaders find them and ask nothing.
+const [i18n] = await Promise.all([initI18n({ lang: 'en' }), startDevice()]);
 
 createRoot(root).render(
   <StrictMode>
