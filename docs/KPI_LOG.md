@@ -126,3 +126,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T10P | K6 | navigation p95 77.9 ms; shell 266.18 kB gzip | target met; visited p95 40.2 ms, hovered p95 77.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T09CS01 | K4 | 0 failed of 6184; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T09CS01 | K4 | 0 failed of 8281; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T09CS01 | K4 | 0 failed of 7933; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T09CS01 | K4 | 0 failed of 8893; old session worked | target met; pnpm rehearse:upgrade |

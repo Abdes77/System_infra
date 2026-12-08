@@ -133,6 +133,56 @@ describe('the email platform functions, as erp_client', () => {
     );
   });
 
+  // Review of T09CS01: the limit and the one-tenant rule also hold while another add of the
+  // same tenant, or of the same domain, is still open (the limit guards the platform's share of
+  // the provider's domains). The first add stays uncommitted until the second was sent.
+  it('an add that meets an open add of the same tenant waits for it: still 5 per tenant', async () => {
+    const t = await createTestTenant();
+    for (let i = 0; i < 4; i += 1)
+      await pa().email_domain_add(t.tenantId, domain('four'), 'resend');
+    const [fifth, sixth] = [domain('fifth'), domain('sixth')];
+    let second: Promise<string> | undefined;
+    await withConn('client', 'platform', async (c) => {
+      await c.query('begin');
+      await c.query('select platform_api.email_domain_add($1::uuid, $2, $3)', [
+        t.tenantId,
+        fifth,
+        'resend',
+      ]);
+      second = failure(pa().email_domain_add(t.tenantId, sixth, 'resend'));
+      // Long enough for the second call to reach the database before the first commits.
+      await new Promise((done) => setTimeout(done, 300));
+      await c.query('commit');
+    });
+    expect(await second).toBe('TOO_MANY_DOMAINS');
+    const held = (await pa().email_domains_of(t.tenantId)).map((x) => x.domain);
+    expect(held).toHaveLength(5);
+    expect(held).toContain(fifth);
+    expect(held).not.toContain(sixth);
+  });
+
+  it('a domain another tenant is adding right now is DOMAIN_TAKEN once that add commits', async () => {
+    const [a, b] = [await createTestTenant(), await createTestTenant()];
+    const name = domain('contest');
+    let second: Promise<string> | undefined;
+    await withConn('client', 'platform', async (c) => {
+      await c.query('begin');
+      await c.query('select platform_api.email_domain_add($1::uuid, $2, $3)', [
+        a.tenantId,
+        name,
+        'resend',
+      ]);
+      second = failure(pa().email_domain_add(b.tenantId, name, 'resend'));
+      await new Promise((done) => setTimeout(done, 300));
+      await c.query('commit');
+    });
+    expect(await second).toBe('DOMAIN_TAKEN');
+    expect(
+      await sql('select tenant_id from platform.email_domains where domain = $1', [name]),
+    ).toEqual([{ tenant_id: a.tenantId }]);
+    expect(await rowsOf(b.tenantId)).toEqual([]);
+  });
+
   it('set, remove, list and due touch only the named tenant’s rows', async () => {
     const [a, b] = [await createTestTenant(), await createTestTenant()];
     const [one, two] = [domain('one'), domain('two')];
