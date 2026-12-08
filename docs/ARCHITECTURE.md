@@ -1063,7 +1063,8 @@ Vercel domains and Sentry adapters and the two in-process test clients).
 
 `packages/server/src/adapters/egress.ts` exports `egress()`, the process's gate from
 `egressFromEnv` (it reads `EGRESS_BLOCKED_HOSTS`; an invalid pattern stops the start). With
-`FAKE_EGRESS_DIR` set (browser suites, `pnpm dev:stack`) the fake runs the same `check`, writes one
+`FAKE_EGRESS_DIR` set (browser suites; `pnpm dev:stack` always sets it, default `.tmp/egress-<target>`) the fake
+runs the same `check` without the `EGRESS_BLOCKED_HOSTS` list (it never leaves the platform), writes one
 JSON file per call (`{ request with placeholders, policy }`, secret names only) and answers from
 `<FAKE_EGRESS_DIR>/responses.json` (entries keyed `<host><path>` or `<host>`; no entry answers
 `200 {}`); nothing leaves the platform. `setEgressForTests` works only with `APP_ENV=test`.
