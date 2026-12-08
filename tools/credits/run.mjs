@@ -95,10 +95,30 @@ async function defaultDeps(target) {
   const { setDbRole } = await import('../../packages/db/src/index.ts');
   setDbRole('admin');
   const credits = await import('../../packages/server-admin/src/credits/index.ts');
+  return creditFunctions(credits);
+}
+
+/**
+ * The command's three functions on top of the credit functions of packages/server-admin: the
+ * options `main` passes (`after`, `resume`, `budgetMs`, `source`, `staffId`) become their
+ * `paging` and `deps.audit`. `base`: more `deps` for every call (tests give the Stripe client,
+ * the uptime source and the tenants).
+ */
+export function creditFunctions(credits, base = {}) {
+  const deps = (options) => ({
+    ...base,
+    audit: { source: options?.source ?? 'cli', staffId: options?.staffId ?? null },
+  });
+  const paging = (options) => ({ after: options?.after ?? null, budgetMs: options?.budgetMs });
   return {
-    compute: credits.computeCredits,
-    apply: credits.applyCredits,
-    run: credits.runMonthlyCredits,
+    compute: (month, options) => credits.computeCredits(month, paging(options), deps(options)),
+    apply: (month, options) => credits.applyCredits(month, paging(options), deps(options)),
+    run: (now, options) =>
+      credits.runMonthlyCredits(
+        now,
+        { budgetMs: options?.budgetMs ?? BUDGET_MS, resume: options?.resume ?? null },
+        deps(options),
+      ),
   };
 }
 
