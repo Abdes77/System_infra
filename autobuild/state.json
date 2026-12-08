@@ -64,11 +64,17 @@
     },
     "T11CS07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T11CS08": {
       "status": "todo",
       "attempts": 0
+    },
+    "T11CS07a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -78,9 +84,17 @@
     "T11CS04",
     "T11CS05",
     "T11CS06",
-    "T11CS07",
+    "T11CS07a",
     "T11CS08"
   ],
   "watchdog": "trig_01NfuJmJa2JGAjySPVQ5YLYM",
-  "runner_started_at": "2026-12-08T08:04:46Z"
+  "runner_started_at": "2026-12-08T08:04:46Z",
+  "last_failure": {
+    "id": "T11CS07",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11CS07.md) says:\nBlocked only on K3 (the limit of 1.25 times the start reading is exceeded). Everything else holds.\n\nCommand 1 (`K4_STEP=T11CS07 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`): exit 0; verify, test:e2e (97 passed), check:selftest, kpi:k1, kpi:k2, kpi:k4, frozen:reviewed, e2e-gate:reviewed all `pass`.\nCommand 2 (`node tools/accept/run.mjs --floor --raise`): \"raised test:e2e: 96 -> 97\", \"floor ok\".\nCommand 3 (`K3_STEP.. K5_STEP.. K6_STEP.. pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`): exit 0, reached its end: k3 missed, k5, k6, k7 pass.\nCommand 4 (the four permission/isolation test paths): 5 files, 108 tests passed.\nflaky_checks: `autobuild/state.json` has none, so no repeat runs were needed.\n\nStart readings are from plan commit 5316634.\nK1: 0 leaks over 361 cases (start 0, 343 cases); pass.\nK2: 100 % (737 of 737) (start 100 %); pass.\nK2 (staff rows, T11C): 108 passing tests of the fourth command (5 files); pass.\nK4: 0 failed of 7027 requests (start 0 of 5109), migration 1105 in the tree; pass. (Latency was higher than at the start, p50 22.5 s, but the K4 target is failures.)\nK3: list p95 724.6 ms (start ",
+    "log": null,
+    "at": "2026-12-08T11:35:18Z"
+  }
 }

@@ -29,42 +29,42 @@
       "name": "Staff rows of the nine credits.* procedures",
       "target": "every row passes (owner, support, no session)",
       "how": "pnpm test packages/server-admin/test/credits/permissions.test.ts packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server/test/isolation/staff.test.ts in T11CS07, reported as \"K2 (staff rows, T11C)\"",
-      "step": "T11CS07"
+      "step": "T11CS07a"
     },
     {
       "id": "K2",
       "name": "Permission matrix (tenant)",
       "target": "100 %, unchanged (no tenant procedure is added)",
       "how": "pnpm accept:run --only ...,kpi:k2 --strict in T11CS07",
-      "step": "T11CS07"
+      "step": "T11CS07a"
     },
     {
       "id": "K1",
       "name": "Isolation leaks",
       "target": "0",
       "how": "pnpm accept:run --only ...,kpi:k1 --strict in T11CS07",
-      "step": "T11CS07"
+      "step": "T11CS07a"
     },
     {
       "id": "K4",
       "name": "Upgrade under load",
       "target": "K4 still passes with 1105 in the tree",
       "how": "K4_STEP=T11CS07 pnpm accept:run --only ...,kpi:k4 --strict in T11CS07",
-      "step": "T11CS07"
+      "step": "T11CS07a"
     },
     {
       "id": "KR",
       "name": "K3, K5, K6, K7 not worse than at the start",
       "target": "K5, K6, K7 still pass; K3 at most 1.25 times its start reading (it already misses its target)",
       "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7 in T11CS07, compared with autobuild/kpi.json of the plan commit",
-      "step": "T11CS07"
+      "step": "T11CS07a"
     },
     {
       "id": "KB",
       "name": "Browser suite",
       "target": "100 % pass, e2e/admin/credits.spec.ts included; minPassed raised",
       "how": "pnpm accept:run --only ...,test:e2e --strict and node tools/accept/run.mjs --floor in T11CS07",
-      "step": "T11CS07"
+      "step": "T11CS07a"
     }
   ],
   "milestones": [
@@ -482,13 +482,13 @@
       }
     },
     {
-      "id": "T11CS07",
-      "title": "Acceptance: run and record",
+      "id": "T11CS07a",
+      "title": "Acceptance with a like-for-like K3 start reading",
       "milestone": "M2",
       "kind": "accept",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Running four commands and writing the readings down is mechanical; code, tests and tools are protected so it cannot repair or weaken anything, and the gate runs every command again, so sonnet at medium without a review.",
+      "model": "opus",
+      "effort": "high",
+      "why": "Replaces T11CS07 after rescue: every suite passed but the K3 bound compared a start reading from another session with a reading under other machine load (KPI_LOG shows 540-780 ms for unchanged code; this track did not touch the read path). Measuring base and head alternately in one run needs judgment with worktrees and databases, so opus at high; code, tests and tools stay protected and the gate reruns every command.",
       "depends_on": [
         "T11CS06"
       ],
@@ -504,22 +504,22 @@
       ],
       "checks": [
         {
-          "cmd": "K4_STEP=T11CS07 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "cmd": "K4_STEP=T11CS07a pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
           "timeout_s": 5400
         },
         "node tools/accept/run.mjs --floor",
         "node -e \"const s=require('./tools/accept/suites.json').suites.find((x)=>x.id==='test:e2e');if(!(s&&s.minPassed>=97)){console.error('minPassed of test:e2e not raised: '+(s&&s.minPassed));process.exit(1)}\"",
         {
-          "cmd": "K3_STEP=T11CS07 K5_STEP=T11CS07 K6_STEP=T11CS07 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+          "cmd": "K5_STEP=T11CS07a K6_STEP=T11CS07a pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7",
           "timeout_s": 3600
         },
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t11c-kpi-base.json && node -e \"const a=require('./.tmp/t11c-kpi-base.json'),b=require('./autobuild/kpi.json');let bad=0;for(const k of ['K1','K2','K4','K5','K6','K7']){if(a[k]&&a[k].pass===true&&!(b[k]&&b[k].pass===true)){console.error(k+' passed at the start and does not now');bad=1}}if(typeof (a.K3||{}).value==='number'&&!(typeof (b.K3||{}).value==='number'&&b.K3.value<=a.K3.value*1.25)){console.error('K3 worse than 1.25 times the start: '+JSON.stringify([a.K3,b.K3]));bad=1}process.exit(bad)\"",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t11c-kpi-base.json && node -e \"const a=require('./.tmp/t11c-kpi-base.json'),b=require('./autobuild/kpi.json'),k=require('./autobuild/reports/T11CS07a-k3.json');let bad=0;for(const x of ['K1','K2','K4','K5','K6','K7']){if(a[x]&&a[x].pass===true&&!(b[x]&&b[x].pass===true)){console.error(x+' passed at the start and does not now');bad=1}}const med=(v)=>[...v].sort((p,q)=>p-q)[1];if(!(Array.isArray(k.base)&&k.base.length===3&&Array.isArray(k.head)&&k.head.length===3&&k.base.concat(k.head).every((v)=>typeof v==='number'&&v>0))){console.error('T11CS07a-k3.json needs three base and three head readings');bad=1}else if(!(med(k.head)<=med(k.base)*1.25)){console.error('K3 head median '+med(k.head)+' above 1.25 x base median '+med(k.base));bad=1}if(!(typeof (b.K3||{}).value==='number')){console.error('no K3 reading in kpi.json');bad=1}process.exit(bad)\"",
         {
           "cmd": "pnpm test packages/server-admin/test/credits/permissions.test.ts packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server/test/isolation/staff.test.ts",
           "timeout_s": 900
         },
-        "for l in \"K1:\" \"K2:\" \"K2 (staff rows, T11C):\" \"K4:\" \"K3:\" \"K5:\" \"K6:\" \"K7:\" \"E2E:\" \"Skipped:\" \"Steps:\"; do grep -qF \"$l\" autobuild/reports/T11CS07.md || { echo \"missing $l\"; exit 1; }; done",
-        "grep -q \"^- T11CS07:\" docs/DECISIONS.md",
+        "for l in \"K1:\" \"K2:\" \"K2 (staff rows, T11C):\" \"K4:\" \"K3:\" \"K5:\" \"K6:\" \"K7:\" \"E2E:\" \"Skipped:\" \"Steps:\"; do grep -qF \"$l\" autobuild/reports/T11CS07a.md || { echo \"missing $l\"; exit 1; }; done",
+        "grep -q \"^- T11CS07a:\" docs/DECISIONS.md",
         {
           "cmd": "pnpm test:live stripe",
           "needs_env": [
@@ -527,7 +527,8 @@
           ],
           "timeout_s": 300
         },
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'",
+        "test \"$(git worktree list | wc -l)\" -eq 1"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -577,7 +578,7 @@
       "effort": "high",
       "why": "Added lines in six documents, each place and fact named in the brief and the code protected; checks prove that nothing was deleted, that the report, runbook and threat-model checks pass and that every name is there, so sonnet without a review, at high effort because the text must match the code as built, not the brief.",
       "depends_on": [
-        "T11CS07"
+        "T11CS07a"
       ],
       "covers": [
         "Q11.38"
