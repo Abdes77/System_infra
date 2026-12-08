@@ -222,3 +222,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T14RS01 | K4 | 0 failed of 5100; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T14R-merge | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T14R-merge | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge2 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 44 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge2 | K4 | 0 failed of 5595; old session worked; jobs 1678 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge2 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
