@@ -2,6 +2,15 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 11:15 UTC
+
+If the build were paused now, main would give: the MVP (CRM with the builder, sign-up and
+payment, isolation and permission checks), launch items of T01C (plan extras, tax at checkout,
+nightly copies to a second provider, rehearsed recovery), the checks of T00, GitHub cost repair,
+the formula language (T07B) and the workflow format (T08B, not yet usable on its own). Not yet:
+the launch items of T01A (sign-in and tenancy) and T01B (fast lists), which are finished and
+waiting for their merge.
+
 ## 8 December 2026, 11:05 UTC
 
 T08B is in main: the format in which workflows are written and checked (the base of the

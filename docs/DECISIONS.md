@@ -624,6 +624,7 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 - OWNER (7 December 2026, the build, later in the evening): if the Fable allowance runs out, the build carries on with the work that uses the other models and does the Fable work after the allowance resets (Tuesday 8 December 2026 at 4 pm in Morocco, 15:00 UTC). How: `autobuild/CHAIN.md`, "When Fable is at its usage limit". For the same reason the session that coordinates the build runs on Opus, not on Fable.
 - OWNER (8 December 2026): the owner merges nothing; every finished track is merged by the build (by the owner's conversation, after its own check). GitHub's own test runs stay off until the owner fixes the billing after the build; until then the gate before a merge is the same checks run on a clean copy by the chain session.
 - OWNER (8 December 2026): more builds run at the same time, on Opus. Up to ten tracks run at once; the parts still to design are designed now, on Opus, several at a time, and each design cuts out the work that can start without waiting for another track.
+- OWNER (8 December 2026): the build may be paused before the end and the version in main used as it is. From now on tracks are started in the order that makes main most useful at any moment: what a launch needs first, then features finished end to end before new ones are begun.
 
 ## Final build, track T00
 
