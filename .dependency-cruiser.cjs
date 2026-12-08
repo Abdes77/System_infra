@@ -12,6 +12,7 @@ const folders = [
   'packages/builder',
   'packages/config',
   'packages/db',
+  'packages/egress',
   'packages/i18n',
   'packages/permissions',
   'packages/records',
@@ -38,6 +39,7 @@ const any = {};
 const T = (name, opts = any) => [p(name), opts];
 const allowed = {
   'packages/db': [],
+  'packages/egress': [],
   'packages/i18n': [],
   'packages/ui': [T('i18n')],
   'packages/records': [T('db')],
@@ -74,7 +76,14 @@ const allowed = {
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
   ],
-  'packages/server': [T('db'), T('records'), T('permissions'), T('config'), T('api-contract')],
+  'packages/server': [
+    T('db'),
+    T('records'),
+    T('permissions'),
+    T('config'),
+    T('api-contract'),
+    T('egress'),
+  ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
     T('server'),
@@ -95,11 +104,15 @@ const staff = [
   'packages/server-admin',
   'apps/admin',
 ];
+// Server-only packages no app (browser code) may import.
+const serverOnly = ['packages/egress'];
 for (const f of folders) {
   if (f === 'apps/client') {
-    allowed[f] = folders.filter((x) => x !== f && !staff.includes(x)).map((x) => [x, any]);
+    allowed[f] = folders
+      .filter((x) => x !== f && !staff.includes(x) && !serverOnly.includes(x))
+      .map((x) => [x, any]);
   } else if (f === 'apps/admin') {
-    allowed[f] = folders.filter((x) => x !== f).map((x) => [x, any]);
+    allowed[f] = folders.filter((x) => x !== f && !serverOnly.includes(x)).map((x) => [x, any]);
   }
 }
 

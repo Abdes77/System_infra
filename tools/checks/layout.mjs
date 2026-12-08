@@ -21,6 +21,7 @@ const expected = {
     'api-contract-admin',
     'server',
     'server-admin',
+    'egress',
   ],
 };
 
@@ -42,4 +43,4 @@ if (errors.length) {
   console.error(`layout check failed:\n${errors.map((e) => `  ${e}`).join('\n')}`);
   process.exit(1);
 }
-console.log('layout ok: 2 apps, 14 packages');
+console.log('layout ok: 2 apps, 15 packages');
