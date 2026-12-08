@@ -133,10 +133,15 @@ test('signing in on app.localhost hands the user over to acme.ws.localhost', asy
 test('the address workspaces had before the tenant domain does not resolve', async () => {
   const legacy = legacyHost('acme');
   expect(legacy).not.toContain('.ws.');
-  const res = await api(legacy, '/api/rpc/branding/get', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ json: {} }),
-  });
+  const branding = (host: string) =>
+    api(host, '/api/rpc/branding/get', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ json: {} }),
+    });
+  // The same request answers on the workspace's address, so the 404 comes from the host alone.
+  expect((await branding(ACME)).status).toBe(200);
+  const res = await branding(legacy);
   expect(res.status).toBe(404);
+  expect(JSON.stringify(await res.json())).toContain('NOT_FOUND');
 });
