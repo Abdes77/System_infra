@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000",
     "pass": true,
-    "detail": "0 failed of 6302 requests (60/s over 128 s; A 1028, B 5274; latency p50 12015 ms, p95 22727 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1682 ms"
+    "detail": "0 failed of 5109 requests (60/s over 85 s; A 798, B 4311; latency p50 1828 ms, p95 3299 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1346 ms"
   },
   "K5": {
     "value": 3.73,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 95,
+      "navP95Ms": 85.8,
       "shellKb": 266.18
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 95 ms (visited 41.6 ms over 60, hovered 95 ms over 20, 7 pages); shell 266.18 kB gzip (production build)"
+    "detail": "navigation p95 85.8 ms (visited 42.3 ms over 60, hovered 85.8 ms over 20, 7 pages); shell 266.18 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -49,11 +49,5 @@
     "pass": false,
     "detail": "step S065 is not built or did not measure",
     "notBuilt": "S065"
-  },
-  "KF1": {
-    "value": 25,
-    "target": "p95 <= 200 ms at 5,000 tenants",
-    "pass": true,
-    "detail": "p95 at 5,000: first page 6.5 ms, search 25 ms, filtered next page 5.5 ms; at 50,000 (no target): first page 8 ms, search 141 ms, filtered next page 11.1 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
   }
 }

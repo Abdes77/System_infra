@@ -13,6 +13,7 @@ const expected = {
     'records',
     'permissions',
     'config',
+    'workflow',
     'blocks',
     'blocks-staff',
     'runtime',

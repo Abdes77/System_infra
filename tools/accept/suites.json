@@ -106,7 +106,7 @@
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 300,
+      "timeout": 240,
       "kpi": "K7"
     },
     {
@@ -371,6 +371,12 @@
       "step": "S099",
       "timeout": 200,
       "extras": true
+    },
+    {
+      "id": "workflow-format",
+      "command": "pnpm test packages/workflow",
+      "step": "T08BS07",
+      "timeout": 60
     }
   ]
 }

@@ -1,0 +1,38 @@
+{
+  "about": "A condition: then and else each start a branch; branches never join again.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "condition",
+        "when": { "formula": "total > 1000" },
+        "then": "00000000-0000-4000-8000-000000000002",
+        "else": "00000000-0000-4000-8000-000000000003"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "type": "notify",
+        "to": { "roles": ["30000000-0000-4000-8000-000000000001"] },
+        "title": { "en": "Large order {record}" },
+        "record": "trigger"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "type": "email",
+        "to": [{ "formula": "trigger_user.email" }],
+        "subject": { "en": "Small order" },
+        "body": { "en": "Nothing to do." }
+      }
+    ]
+  },
+  "issues": []
+}

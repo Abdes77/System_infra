@@ -13,6 +13,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/records` | expression format, field types, record store (list, get, totals, write), field-to-SQL resolver | server; `@erp/records/expr` and `@erp/records/model` also in the browser |
 | `packages/permissions` | access policy computed from roles and rules; role assignments and their cache | pure; `@erp/permissions/server` on the server |
 | `packages/config` | configuration formats, migrations, `resolveConfig`, `planUpgrade` (change lists); the tenant version store and the loader | pure; `@erp/config/server` on the server |
+| `packages/workflow` | the workflow format: types, the strict shape, the step registry, tree checks, scope, templates, walking, schedules, canonical JSON (`docs/WORKFLOWS.md`) | pure (browser and server) |
 | `packages/api-contract` | oRPC contract of the tenant API, feature keys, error codes | both |
 | `packages/server` | Hono app of the tenant API: sign-in, request path, procedures, adapters, billing, provisioning, scheduled jobs | server |
 | `packages/api-contract-admin`, `packages/server-admin` | staff API contract and handlers, staff sign-in, support sign-in, the template library store and rollouts (`src/config/`), export, deletion | server (admin only) |
@@ -33,14 +34,15 @@ listed is forbidden and `pnpm check:imports` (dependency-cruiser) fails on it.
 ```
 db            -> (none)
 i18n          -> (none)            ui -> i18n
+workflow      -> (none)
 records       -> db
 permissions   -> records (only /expr and /model), db (only from permissions/server)
-config        -> records (/expr, /model), permissions, db (only from config/server)
+config        -> records (/expr, /model), permissions, db (only from config/server), workflow
 api-contract  -> records (/expr, /model), permissions, config
 blocks        -> ui, i18n, records (/expr, /model), config, db (/id only)
 runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only)
-builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only)
-server        -> db, records, permissions, config, api-contract
+builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow
+server        -> db, records, permissions, config, api-contract, workflow
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
 blocks-staff  -> blocks
