@@ -5,7 +5,7 @@
 // workspace must never be left with units or groups, because they would get them back when
 // invited again.
 import { withConn } from '@erp/db/testing';
-import { setMembership, setUserRoles } from '@erp/permissions/server';
+import { getUserRoleIds, setMembership, setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, type Member, ROLE_IDS, type Workspace } from './support.ts';
@@ -193,6 +193,27 @@ describe('what a removal left behind', () => {
     const res = await call(admin(), 'members.remove', { userId: gone });
     expect(res.status, JSON.stringify(res.data)).toBe(404);
     expect(await orgRows(gone)).toEqual({ units: 0, groups: 0 });
+  });
+
+  it('members.remove of someone who is no member also removes roles left in their name', async () => {
+    // A removal that failed after ending the membership and before clearing the roles: an
+    // invitation without roles, accepted later, would hand the old roles back (review of T12BS05).
+    const gone = '0190f300-0000-7000-8000-00000000f002';
+    await setUserRoles(ws.db, actor, gone, [ROLE_IDS.admin]);
+    expect(await getUserRoleIds(ws.db, gone)).toEqual([ROLE_IDS.admin]);
+    const res = await call(admin(), 'members.remove', { userId: gone });
+    expect(res.status, JSON.stringify(res.data)).toBe(404);
+    expect(await getUserRoleIds(ws.db, gone)).toEqual([]);
+  });
+
+  it("members.remove under an upper-case spelling of a member's id leaves their roles", async () => {
+    // Still a member here, with the role given in `beforeAll`.
+    const userId = second.userId;
+    const before = await getUserRoleIds(ws.db, userId);
+    expect(before.length).toBeGreaterThan(0);
+    const res = await call(admin(), 'members.remove', { userId: userId.toUpperCase() });
+    expect(res.status, JSON.stringify(res.data)).toBe(404);
+    expect(await getUserRoleIds(ws.db, userId)).toEqual(before);
   });
 });
 
