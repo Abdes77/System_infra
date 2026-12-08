@@ -176,7 +176,7 @@
       "id": "records:index-plan",
       "command": "pnpm test packages/records/test/index-plan.test.ts",
       "step": "T01BS05",
-      "timeout": 90
+      "timeout": 80
     },
     {
       "id": "S093:test-packages/builder/test/puck",
