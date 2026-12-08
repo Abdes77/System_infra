@@ -2,8 +2,10 @@
 //
 //  1. Database `erp_rehearsal` is rebuilt (dropped, migrated, seeded with its tenants in the old
 //     form, storage 1: `pnpm seed --storage 1`); in acme and in globex a whole-body override of a
-//     page and of a role is published through the store (tools/rehearse/overrides.ts); build A
-//     of the current tree is made and its API and files are put behind the switch proxy
+//     page and of a role is published through the store (tools/rehearse/overrides.ts); the
+//     online steps of earlier releases (every step before 0400: 0002, 0101) run to their end, as
+//     the release before left them (tools/rehearse/online-earlier.ts); build A of the current
+//     tree is made and its API and files are put behind the switch proxy
 //     (tools/rehearse/proxy.mjs).
 //  2. The load (tools/rehearse/load.mjs) starts: mixed reads and writes as three seeded users,
 //     at LOAD_RATE requests per second, until the end.
@@ -13,7 +15,9 @@
 //  5. Build B (a later build id) is made and its API started; the proxy switches to B; A is sent
 //     SIGTERM, answers its open requests and stops.
 //  6. The online steps, under load: `pnpm db:online --target rehearsal` runs to its end, with
-//     0400 (configurations to rows, storage 2) and 0401 (whole-body overrides to patches). The
+//     0400 (configurations to rows, storage 2) and 0401 (whole-body overrides to patches); the
+//     steps of earlier releases are done since step 1 and skipped (their waits, such as the 60
+//     seconds of 0101, would only keep the load going and grow the job backlog it leaves). The
 //     rehearsal fails when a step failed, a tenant was reported as failed or skipped
 //     (tools/rehearse/online.mjs), or afterwards a tenant is not in storage 2 with its overrides
 //     as patches (`tools/config/storage.ts --check rows` and `--check patches`, and
@@ -46,7 +50,7 @@ import { buildId, buildTimestamp } from '../build/build-id.mjs';
 import { literal, psql } from '../db/lib.mjs';
 import { freePorts, root } from '../dev/lib.mjs';
 import { codeFor, hostRequest, inboxFor, sleep } from './lib.mjs';
-import { onlineProblems, readOnlineSteps } from './online.mjs';
+import { earlierSteps, onlineProblems, readOnlineSteps } from './online.mjs';
 
 export const DATABASE = 'erp_rehearsal';
 export const MIN_REQUESTS = 5000;
@@ -536,6 +540,20 @@ async function rehearse() {
   run('pnpm', ['db:migrate', '--target', 'rehearsal']);
   run('pnpm', ['seed', '--target', 'rehearsal', '--storage', '1']);
   run('pnpm', ['exec', 'tsx', 'tools/rehearse/overrides.ts', '--publish', '--target', 'rehearsal']);
+  run('pnpm', ['exec', 'tsx', 'tools/rehearse/online-earlier.ts', '--target', 'rehearsal']);
+  {
+    const rows = readOnlineSteps(DATABASE);
+    const earlier = earlierSteps(rows.map((r) => r.id));
+    const problems = onlineProblems(rows, earlier);
+    if (problems.length > 0) {
+      throw new Error(
+        `the online steps of earlier releases did not finish: ${problems.join('; ')}`,
+      );
+    }
+    if (rows.some((r) => !earlier.includes(r.id))) {
+      throw new Error('a step of this release ran before the load');
+    }
+  }
   rmSync(WORK, { recursive: true, force: true });
   mkdirSync(INBOX, { recursive: true });
 

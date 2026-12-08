@@ -8,6 +8,17 @@ import { psql } from '../db/lib.mjs';
 export const REQUIRED_STEPS = ['0400_config_object_rows', '0401_config_overrides'];
 
 /**
+ * The steps of earlier releases: the ids, in file order, that come before the first of
+ * `required`. The rehearsal runs them to their end before the load starts, as the release before
+ * left them (tools/rehearse/online-earlier.ts), so that only the steps of this release run under
+ * load and the load is not kept going by their waits (0101 waits 60 seconds by its rule).
+ */
+export function earlierSteps(ids, required = REQUIRED_STEPS) {
+  const first = [...required].sort()[0];
+  return [...ids].sort().filter((id) => first === undefined || id < first);
+}
+
+/**
  * The rows of `meta.online_steps` from the lines `id|status|state` psql prints (`-At`); `state`
  * is JSON text or `null`.
  */

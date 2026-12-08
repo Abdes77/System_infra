@@ -2,7 +2,7 @@
 // `meta.online_steps` as psql prints them, and the problems that stop the rehearsal without a
 // K4 result: a step that did not run or did not finish, a tenant failed or skipped.
 import { describe, expect, it } from 'vitest';
-import { onlineProblems, parseOnlineSteps, REQUIRED_STEPS } from '../online.mjs';
+import { earlierSteps, onlineProblems, parseOnlineSteps, REQUIRED_STEPS } from '../online.mjs';
 
 const done = (id: string, state: unknown = null) => ({ id, status: 'done', state });
 
@@ -52,5 +52,19 @@ describe('the online steps of the rehearsal', () => {
       '0401_config_overrides: tenant t1 failed: proof failed',
       '0401_config_overrides: tenant t2 skipped: in storage 1',
     ]);
+  });
+
+  it('runs the steps of earlier releases before the load: every step before the first required one', () => {
+    const files = [
+      '0401_config_overrides',
+      '0002_search_index',
+      '0400_config_object_rows',
+      '0101_launch_record_index_fill',
+      '0500_later',
+    ];
+    expect(earlierSteps(files)).toEqual(['0002_search_index', '0101_launch_record_index_fill']);
+    expect(earlierSteps(['0400_config_object_rows', '0401_config_overrides'])).toEqual([]);
+    expect(earlierSteps(['0002_a', '0003_b'], ['0003_b'])).toEqual(['0002_a']);
+    expect(earlierSteps(['0002_a'], [])).toEqual(['0002_a']);
   });
 });
