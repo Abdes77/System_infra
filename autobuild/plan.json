@@ -35,63 +35,63 @@
       "name": "Corpus examples passing, server and browser",
       "target": "100 % of at least 300 examples",
       "how": "FORMULA_KPI=1 pnpm test packages/formula/test/corpus.test.ts packages/formula/test/corpus-browser.test.ts; row in docs/KPI_LOG.md",
-      "step": "T07BS17"
+      "step": "T07BS17a"
     },
     {
       "id": "KF2",
       "name": "Generated cases",
       "target": "10,000 cases, 0 differences",
       "how": "FORMULA_KPI=1 pnpm test packages/formula/test/generated.test.ts packages/records/test/formula/to-expr-sql.test.ts; row in docs/KPI_LOG.md",
-      "step": "T07BS17"
+      "step": "T07BS17a"
     },
     {
       "id": "KF3",
       "name": "Size of the @erp/formula/eval bundle",
       "target": "at most 25 kB gzip, no Chevrotain module",
       "how": "FORMULA_KPI=1 pnpm test packages/formula/test/bundle.test.ts; row in docs/KPI_LOG.md",
-      "step": "T07BS17"
+      "step": "T07BS17a"
     },
     {
       "id": "KF4",
       "name": "Speed of the reference plan",
       "target": "10,000 evaluations in at most 250 ms",
       "how": "FORMULA_KPI=1 pnpm test packages/formula/test/speed.test.ts; row in docs/KPI_LOG.md",
-      "step": "T07BS17"
+      "step": "T07BS17a"
     },
     {
       "id": "K1",
       "name": "Tenant isolation leaks",
       "target": "0 (unchanged)",
-      "how": "gate of T07BS17: the strict acceptance run once T00 is merged, else pnpm kpi:k1 and validate --pass K1",
-      "step": "T07BS17"
+      "how": "gate of T07BS17a: the strict acceptance run once T00 is merged, else pnpm kpi:k1 and validate --pass K1",
+      "step": "T07BS17a"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 % (unchanged)",
-      "how": "gate of T07BS17: the strict acceptance run once T00 is merged, else pnpm kpi:k2 and validate --pass K2",
-      "step": "T07BS17"
+      "how": "gate of T07BS17a: the strict acceptance run once T00 is merged, else pnpm kpi:k2 and validate --pass K2",
+      "step": "T07BS17a"
     },
     {
       "id": "K3",
       "name": "List and total speed at volume",
       "target": "not worse than on main",
-      "how": "gate of T07BS17 (accept:run --only kpi:k3, or pnpm kpi:k3); verdict against main's reading in T07BS18",
-      "step": "T07BS17"
+      "how": "gate of T07BS17a (accept:run --only kpi:k3, or pnpm kpi:k3); verdict against main's reading in T07BS18",
+      "step": "T07BS17a"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse than on main",
-      "how": "gate of T07BS17 (kpi:k6); verdict in T07BS18",
-      "step": "T07BS17"
+      "how": "gate of T07BS17a (kpi:k6); verdict in T07BS18",
+      "step": "T07BS17a"
     },
     {
       "id": "K7",
       "name": "Fixture cases",
       "target": "not worse than on main",
-      "how": "gate of T07BS17 (kpi:k7); verdict in T07BS18",
-      "step": "T07BS17"
+      "how": "gate of T07BS17a (kpi:k7); verdict in T07BS18",
+      "step": "T07BS17a"
     }
   ],
   "milestones": [
@@ -840,13 +840,13 @@
       }
     },
     {
-      "id": "T07BS17",
+      "id": "T07BS17a",
       "title": "Acceptance run of track T07B",
       "milestone": "M8",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "The builder only runs the four KF commands, writes their rows and copies main's readings; the gate runs the browser suite and the KPIs; code is protected, and an opus review checks the readings against the files.",
+      "why": "The builder only runs the four KF commands, writes their rows and copies main's readings; the gate runs the check selftest and the KPIs (the browser suite moves to the track's closing, CHAIN 6c, after main is merged); code is protected, and an opus review checks the readings against the files.",
       "depends_on": [
         "T07BS15",
         "T07BS16"
@@ -877,7 +877,7 @@
         "FORMULA_KPI=1 pnpm test packages/formula/test/speed.test.ts",
         "for k in KF1 KF2 KF3 KF4; do node tools/checks/kpi-log.mjs $k || exit 1; done",
         {
-          "cmd": "if grep -q -- '--strict' tools/accept/run.mjs; then pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2 --strict; else pnpm test:e2e && pnpm check:selftest && pnpm kpi:k1 && pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K1 --pass K2; fi",
+          "cmd": "if grep -q -- '--strict' tools/accept/run.mjs; then pnpm accept:run --only verify,check:selftest,frozen:reviewed,kpi:k1,kpi:k2 --strict; else pnpm check:selftest && pnpm kpi:k1 && pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K1 --pass K2; fi",
           "timeout_s": 5400
         },
         {
@@ -927,7 +927,7 @@
       "effort": "medium",
       "why": "Added sections from a brief that lists every fact and place, plus the not-worse verdicts from recorded readings; greps and an added-lines-only check prove the shape, and an opus review checks the content against the code.",
       "depends_on": [
-        "T07BS17"
+        "T07BS17a"
       ],
       "covers": [
         "Q7.21",
