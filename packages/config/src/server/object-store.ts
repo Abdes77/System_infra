@@ -129,16 +129,20 @@ export interface Head {
 }
 
 const HEAD = `select ${STATE_COLUMNS},
-  case when storage = 2 and draft is not null then
+  case when $2::boolean and storage = 2 and draft is not null then
     (select coalesce(jsonb_agg(jsonb_build_object(
        'id', e.object_id, 'format', e.format, 'entry', e.entry)), '[]'::jsonb)
        from tenant.config_draft_entries e where e.tenant_id = s.tenant_id)
   end as draft_entries
   from tenant.config_state s where s.tenant_id = $1::uuid`;
 
-/** The state row with its form (`storage`) and the draft's entries, in one statement. */
-export async function readHead(tx: TenantTx): Promise<Head | null> {
-  const rows = await tx.query(HEAD, [tx.tenantId]);
+/**
+ * The state row with its form (`storage`) and the draft's entries, in one statement. A reader
+ * that shows nothing of a draft (`getPublished`, `listVersions`) passes `false` and gets
+ * the state row alone, so it never fetches an open draft it does not answer from.
+ */
+export async function readHead(tx: TenantTx, entries = true): Promise<Head | null> {
+  const rows = await tx.query(HEAD, [tx.tenantId, entries]);
   const row = rows[0];
   if (!row) return null;
   const raw = row.draft_entries;
@@ -161,12 +165,14 @@ async function loadedOf(tx: TenantTx, head: Head): Promise<RowsLocked> {
   }
   // A storage-2 draft is always the marker; anything else is refused, never read as rows.
   if (!isRowsMarker(state.draft)) throw new Error('the open draft is not stored as rows');
+  // A head read without the entries (`readHead(tx, false)`) cannot answer for an open draft.
+  if (head.entries === null) throw new Error('the entries of the open draft were not read');
   const base =
     state.draftBaseVersion === published.version
       ? published.doc
       : await readVersionDoc(tx, state.draftBaseVersion);
   if (!base) throw new Error(`config version ${state.draftBaseVersion} is missing`);
-  const entries = entriesOf(head.entries ?? []);
+  const entries = entriesOf(head.entries);
   return { state: { ...state, draft: overlay(base, entries) }, published, entries };
 }
 
@@ -189,7 +195,7 @@ function storage2(head: Head): Head {
 /** configuration.md §7.10 in storage 2. */
 export function getPublished(db: TenantDb): Promise<PublishedConfig | null> {
   return db.read(async (tx) => {
-    const head = await readHead(tx);
+    const head = await readHead(tx, false);
     return head ? loadVersion(tx, storage2(head).state.publishedVersion) : null;
   });
 }
@@ -197,7 +203,7 @@ export function getPublished(db: TenantDb): Promise<PublishedConfig | null> {
 /** configuration.md §7.10 in storage 2: `tenant.config_versions` stays the list of versions. */
 export function listVersions(db: TenantDb): Promise<VersionInfo[]> {
   return db.read(async (tx) => {
-    const head = await readHead(tx);
+    const head = await readHead(tx, false);
     if (head) storage2(head);
     return versionsOf(tx);
   });

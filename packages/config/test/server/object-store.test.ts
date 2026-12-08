@@ -24,7 +24,7 @@ import {
   publish,
   rollback,
 } from '../../src/server/index.ts';
-import { ROWS_MARKER, readVersionDoc } from '../../src/server/object-store.ts';
+import { draftOf, ROWS_MARKER, readHead, readVersionDoc } from '../../src/server/object-store.ts';
 import { setStoreSeam } from '../../src/server/store.ts';
 import {
   CRM,
@@ -315,6 +315,41 @@ describe('the object store (storage 2)', () => {
     expect([await stored(t), await traceOf(t)]).toEqual(before);
   });
 
+  it('writers follow one another: of several draft saves at once exactly one is kept', async () => {
+    const t = await tenantWith(customized(), [P1], 2);
+    const results = await Promise.allSettled(
+      ['a05', 'a06', 'a07', 'a08'].map((n) =>
+        applyDraftOps(t.db, userActor, { expectedRev: 0, ops: [add(n)] }),
+      ),
+    );
+    const kept = results.filter((r) => r.status === 'fulfilled');
+    expect(kept).toHaveLength(1);
+    for (const r of results) {
+      if (r.status === 'rejected') expect(r.reason).toMatchObject({ reason: 'draft_rev' });
+    }
+    const s = await stored(t);
+    expect(s.state).toMatchObject({ draft: ROWS_MARKER, draft_rev: 1 });
+    expect(s.drafts).toHaveLength(1);
+    expect(await getDraft(t.db)).toEqual((kept[0] as PromiseFulfilledResult<unknown>).value);
+  });
+
+  it('only a reader of the draft fetches its entries; a head without them never answers for it', async () => {
+    const t = await tenantWith(customized(), [P1], 2);
+    await applyDraftOps(t.db, userActor, { expectedRev: 0, ops: [add('a05')] });
+    const [full, light] = await t.db.read(async (tx) => [
+      await readHead(tx),
+      await readHead(tx, false),
+    ]);
+    expect(full?.entries?.map((e) => e.id)).toEqual([id('a05')]);
+    expect(light).toEqual({ state: full?.state, entries: null });
+    // Without the entries the open draft would read as the published document: refused instead.
+    await expect(
+      t.db.read(async (tx) => draftOf(tx, (await readHead(tx, false)) as never)),
+    ).rejects.toThrow(/entries of the open draft/);
+    expect((await getPublished(t.db))?.doc).toEqual(customized());
+    expect(await listVersions(t.db)).toHaveLength(1);
+  });
+
   it('a marker is refused by the format of a build from before part 4 (fails closed)', () => {
     expect(() => parseConfigDoc(ROWS_MARKER)).toThrow(ConfigFormatError);
     expect(JSON.stringify(ROWS_MARKER)).toBe('{"schemaVersion":2,"stored":"rows"}');
@@ -455,6 +490,94 @@ describe('the dispatcher when a tenant moves', () => {
     expect(await getDraft(t.db)).toEqual(view);
     expect(ran.count).toBe(1);
     expect(await getPublished(t.db)).toMatchObject({ version: 1, doc: customized() });
+  });
+});
+
+describe('a tenant whose versions were written in both forms', () => {
+  const setStorage = (t: Tenant, storage: 1 | 2) =>
+    sql(t, `update tenant.config_state set storage = $1`, [storage]);
+  /** Publishes `ops` on the published version and returns the document that was published. */
+  async function publishOps(t: Tenant, ...ops: DraftOp[]): Promise<ConfigDoc> {
+    const draft = await getDraft(t.db);
+    const view = await applyDraftOps(t.db, userActor, { expectedRev: draft?.rev ?? 0, ops });
+    await publish(t.db, userActor, { baseVersion: view.baseVersion, expectedRev: view.rev });
+    return view.doc;
+  }
+
+  it('reads every version and rolls back to any of them, in either storage', async () => {
+    const t = await tenantWith(customized(), [P1], 2);
+    const written = new Map<number, ConfigDoc>([[1, customized()]]);
+    const copy = (version: number) => written.get(version) as ConfigDoc;
+    // v2 in storage 1: a whole document on top of a version stored as rows.
+    await setStorage(t, 1);
+    written.set(2, await publishOps(t, add('a05'), restore('402')));
+    // v3 in storage 2: its rows are written against the rows as of v1, not against v2's document.
+    await setStorage(t, 2);
+    written.set(3, await publishOps(t, update('a05', fieldBody('G'))));
+    let s = await stored(t);
+    expect(s.versions.map((v) => v.doc)).toEqual([ROWS_MARKER, copy(2), ROWS_MARKER]);
+    expect(revsOf(s.revs, 2)).toEqual([]);
+    expect(revsOf(s.revs, 3)).toEqual([
+      { id: id('402'), v: 3, format: 1, entry: null },
+      { id: id('a05'), v: 3, format: 1, entry: entryOf(copy(3), id('a05')) },
+    ]);
+    expect(await versionDocs(t)).toEqual(written);
+    // Storage 2 rolls back to a version stored as rows and to one stored as a whole document.
+    for (const toVersion of [1, 2, 3]) {
+      const info = await rollback(t.db, staffActor, { toVersion });
+      written.set(info.version, copy(toVersion));
+      expect((await getPublished(t.db))?.doc).toEqual(copy(toVersion));
+    }
+    expect(await versionDocs(t)).toEqual(written);
+    // Storage 1 again: a rollback to a version written as rows, then storage 2 on top of it.
+    await setStorage(t, 1);
+    await rollback(t.db, staffActor, { toVersion: 4 });
+    written.set(7, copy(4));
+    await setStorage(t, 2);
+    written.set(8, await publishOps(t, add('a07')));
+    s = await stored(t);
+    expect(s.versions.map((v) => (v.doc as { stored?: string }).stored === 'rows')).toEqual([
+      ...[true, false, true, true, true, true, false, true],
+    ]);
+    expect(await versionDocs(t)).toEqual(written);
+    expect((await getPublished(t.db))?.doc).toEqual(copy(8));
+  });
+
+  it('two provisions at once in different forms leave one tenant wholly in one form', async () => {
+    for (const order of [
+      [1, 2],
+      [2, 1],
+      [1, 2],
+      [2, 1],
+    ] as const) {
+      const t = await tenantWith(null);
+      const results = await Promise.allSettled(
+        order.map((storage) =>
+          commitVersion(t.db, staffActor, {
+            source: 'provision',
+            expectedVersion: null,
+            pins: [P1],
+            doc: customized(),
+            storage,
+          }),
+        ),
+      );
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      const lost = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+      expect(lost.reason).toMatchObject({ reason: 'stale_base' });
+      const s = await stored(t);
+      expect(s.versions).toHaveLength(1);
+      if (s.state?.storage === 2) {
+        expect(s.versions[0]?.doc).toEqual(ROWS_MARKER);
+        expect(s.revs).toHaveLength(customized().objects.length);
+      } else {
+        expect(s.state?.storage).toBe(1);
+        expect(s.versions[0]?.doc).toEqual(customized());
+        expect(s.revs).toEqual([]);
+      }
+      expect((await getPublished(t.db))?.doc).toEqual(customized());
+      expect((await traceOf(t)).audit).toHaveLength(1);
+    }
   });
 });
 

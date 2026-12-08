@@ -42,9 +42,12 @@ export function setStoreSeam(fn: Seam | null): void {
 /** How often a write follows a tenant that was moved to the other form before giving up. */
 const MOVES_MAX = 4;
 
-/** The state row, its form and the draft's entries, in one statement; then the seam. */
-async function headOf(tx: TenantTx): Promise<rows.Head | null> {
-  const head = await rows.readHead(tx);
+/**
+ * The state row, its form and (with `entries`) the draft's entries, in one statement; then the
+ * seam. Only `getDraft` answers from a draft, so only it reads the entries.
+ */
+async function headOf(tx: TenantTx, entries: boolean): Promise<rows.Head | null> {
+  const head = await rows.readHead(tx, entries);
   if (seam) await seam('read');
   return head;
 }
@@ -52,7 +55,7 @@ async function headOf(tx: TenantTx): Promise<rows.Head | null> {
 /** configuration.md §7.10: the published version; null before the tenant has one. */
 export function getPublished(db: TenantDb): Promise<PublishedConfig | null> {
   return db.read(async (tx) => {
-    const head = await headOf(tx);
+    const head = await headOf(tx, false);
     if (!head) return null;
     // A version is read in the form it was written in, whatever the tenant's storage is now.
     return documents.loadVersion(tx, head.state.publishedVersion);
@@ -63,7 +66,7 @@ export function getPublished(db: TenantDb): Promise<PublishedConfig | null> {
 export function listVersions(db: TenantDb): Promise<VersionInfo[]> {
   // `tenant.config_versions` is the list of versions in both forms (design 3.1).
   return db.read(async (tx) => {
-    await headOf(tx);
+    await headOf(tx, false);
     return documents.versionsOf(tx);
   });
 }
@@ -71,7 +74,7 @@ export function listVersions(db: TenantDb): Promise<VersionInfo[]> {
 /** configuration.md §7.11: the draft, or the published version as a draft that is not open. */
 export async function getDraft(db: TenantDb): Promise<DraftView | null> {
   const loaded = await db.read(async (tx) => {
-    const head = await headOf(tx);
+    const head = await headOf(tx, true);
     if (!head) return null;
     if (head.state.storage === 2) return rows.draftOf(tx, head);
     // Storage 1: the whole draft is in the state row the head read.
@@ -83,7 +86,9 @@ export async function getDraft(db: TenantDb): Promise<DraftView | null> {
 
 /** The form of the tenant as a first guess, or `absent` when it has no state row. */
 async function guessOf(db: TenantDb, absent: 1 | 2): Promise<1 | 2> {
-  const found = await db.read((tx) => tx.query(`select storage from tenant.config_state`));
+  const found = await db.read((tx) =>
+    tx.query(`select storage from tenant.config_state where tenant_id = $1::uuid`, [tx.tenantId]),
+  );
   const storage = found[0] ? Number(found[0].storage) : absent;
   if (seam) await seam('write');
   return storage === 2 ? 2 : 1;
