@@ -79,8 +79,26 @@
       "review": "none"
     },
     "T01CS07": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live stripe",
+          "missing": [
+            "STRIPE_SECRET_KEY"
+          ]
+        },
+        {
+          "cmd": "pnpm backup:live",
+          "missing": [
+            "BACKUP_STORE"
+          ]
+        }
+      ],
+      "done_at": "2026-12-08T02:47:18Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T01CS08": {
       "status": "todo",
