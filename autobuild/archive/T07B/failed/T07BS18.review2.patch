@@ -1,0 +1,62 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index b6d2b4a..68d25d2 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -441,9 +441,10 @@ The language is described in `docs/FORMULAS.md`; the design is `docs/design/part
+ - `@erp/records/formula` (browser safe): `formulaEnv(schema, typeId, options)` (the type
+   environment: names, reverse names, option labels, `filterOps`), `toFValue`, `fromFValue`,
+   `currencyDigits` and `rowContext` (the evaluation context of one record).
+-- `@erp/records/formula/server`: `planFormula(text, env, purpose, { vars, expect })` with the
+-  six purposes `computed`, `default`, `showWhen`, `rule`, `condition` and `value`, and the
+-  option `moneyRound` (a stored money field is checked for rounding at save only with it);
++- `@erp/records/formula/server`: `planFormula(schema, typeId, text, purpose, { vars, expect })`
++  with the six purposes `computed`, `default`, `showWhen`, `rule`, `condition` and `value`;
++  each purpose fixes what it allows and whether `moneyRound` applies (`computed` and `default`
++  only: a stored money result must be rounded, checked at save; `PURPOSE_RULES`);
+   `loadNeeds` reads what a plan needs through the record store; `evalOnRecords` evaluates under
+   the caller's store, so permissions and hidden fields apply. Store-call rule: the only reads
+   are `get`, `list` and `totals` of the caller's store (MIN and MAX rollups read through `list`,
+diff --git a/docs/BUILD_REPORT.md b/docs/BUILD_REPORT.md
+index 4afbf50..e32da56 100644
+--- a/docs/BUILD_REPORT.md
++++ b/docs/BUILD_REPORT.md
+@@ -338,7 +338,7 @@ at T07BS18):
+ | KPI | Before (main) | After (track) | Verdict |
+ | --- | --- | --- | --- |
+ | K3 | list p95 569.8 ms, grouped total 851.4 ms; target missed | list p95 645.4 ms, total 897 ms; target missed | not worse: main's own rows span list p95 569.8 to 780.2 ms and total 848.5 to 989.4 ms with the read condition; the track changes no list code. The target is missed on main too (the MVP acceptance run also failed it) |
+-| K6 | navigation p95 68.2 ms, shell 265.98 kB; met | navigation p95 109.1 ms, shell 265.98 kB; met | not worse: the shell is the same size to the byte; the hovered reading varied from 68.2 to 109.1 ms between runs of the same code on 2026-12-08 (108.7 and 109.1), both far under 150 ms |
++| K6 | navigation p95 68.2 ms, shell 265.98 kB; met | navigation p95 109.1 ms, shell 265.98 kB; met | not worse in code, higher in reading: the hovered p95 (108.7 and 109.1 ms in the two runs of 2026-12-08) is above main's earlier spread (68.2 to 82 ms since S082 round 2), but the track changes no file under `apps/`, `packages/blocks` or `packages/runtime` and the shell is the same size to the byte, so the rise is attributed to the machine; the target (150 ms) is still met |
+ | K7 | 13 of 13 fixtures open; met | 13 of 13 fixtures open; met | not worse: the same |
+ 
+ Steps not reviewed: T07BS17 (acceptance, measurements only) and this step. Every other step of
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index c1c5b76..af30cff 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -74,17 +74,21 @@ time, never while `pnpm dev:stack --target e2e` runs. Stop every server you star
+    and add one line to `packages/formula/src/functions/all.ts`. The function is pure, or
+    `volatile: true` when it reads the clock or the user; it never reads data (rollups are
+    plan nodes, not functions).
+-2. Set the flags it needs: `money` (accepts money), `options` (names an option field), `label`
+-   (takes `LABEL` pairs), `volatile`, `lazy` (arguments are evaluated only when needed).
++2. Set the flags it needs: `money` (`rounds` or `keeps`: how its money result counts for the
++   rounding rule of design 2.26), `options` (`in` or `switch`: later arguments name options of
++   the first argument's choice field), `label` (the checker appends the field's option id and
++   label pairs as arguments), `volatile`, `lazy` (arguments come as thunks, evaluated only when
++   needed).
+ 3. Add its text `formula:fn.<NAME>` to `packages/i18n/locales/en.json` and run
+    `pnpm i18n:test-language`.
+ 4. Add corpus examples under `packages/formula/test/corpus/` and add the name to
+-   `FUNCTION_NAMES`; `pnpm test packages/formula` shows what is missing.
++   `FUNCTION_NAMES` in `packages/formula/test/corpus-format.ts`; `pnpm test packages/formula` shows what is missing.
+ 
+ ## How to use a formula in a new place
+ 
+-1. Call `planFormula(text, formulaEnv(schema, typeId, ...), purpose, { vars, expect })` from
+-   `@erp/records/formula/server` with the purpose that fits the place and the `vars` it offers.
++1. Call `planFormula(schema, typeId, text, purpose, { vars, expect })` from
++   `@erp/records/formula/server` with the purpose that fits the place and the `vars` it offers
++   (it builds the `formulaEnv` itself).
+    Show the issues it returns; a refused formula is never saved.
+ 2. Evaluate with `evalOnRecords` under the caller's record store, never a raw connection. In the
+    browser use `rowContext` with `evaluatePlan` from `@erp/formula/eval`.

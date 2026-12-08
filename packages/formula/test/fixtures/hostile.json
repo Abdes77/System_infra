@@ -1,0 +1,796 @@
+{
+  "about": "Hostile formulas for test/limits.test.ts (T07BS16). JSON, so that the no-eval check, which scans .ts files, never meets the eval( inside these strings. A case has a formula (or parts: [text, times] pieces joined in order, with its length), an env (deal of envs.json, or one of the envs below), a record by field id, ctx.vars, and one expected outcome: an issue code (parse or check), an error code (evaluation) or a value (text, boolean, null, {number}, {repeat: [text, times]}). Every evaluation runs with a deadline of 1e9 ms, so each limit is reached by counting.",
+  "envs": {
+    "hostile": {
+      "fields": {
+        "constructor": { "id": "constructor", "type": "text", "filterOps": ["eq", "ne", "empty"] },
+        "__proto__": { "id": "__proto__", "type": "number", "filterOps": ["eq", "lt", "empty"] },
+        "prototype": {
+          "id": "prototype",
+          "type": { "choice": "prototype" },
+          "options": [
+            { "id": "constructor", "labels": ["__proto__"] },
+            { "id": "toString", "labels": ["hasOwnProperty"] }
+          ],
+          "filterOps": ["eq", "ne", "in", "empty"]
+        },
+        "toString": { "id": "toString", "type": "text" },
+        "hasOwnProperty": { "id": "hasOwnProperty", "type": "text" },
+        "link": { "id": "link", "type": { "record": "type-hostile" }, "target": "hostile" }
+      }
+    },
+    "plain": {
+      "fields": { "title": { "id": "title", "type": "text" } },
+      "vars": {
+        "__proto__": "number",
+        "constructor": "text",
+        "prototype": { "record": "hostile" }
+      }
+    },
+    "rev": {
+      "fields": { "title": { "id": "title", "type": "text" } },
+      "reverse": {
+        "constructor": { "typeId": "type-hostile", "fieldId": "link", "env": "hostile" },
+        "__proto__": { "typeId": "type-hostile", "fieldId": "link", "env": "hostile" },
+        "prototype": { "typeId": "type-hostile", "fieldId": "link", "env": "hostile" }
+      }
+    }
+  },
+  "records": {
+    "hostile": {
+      "constructor": "c",
+      "__proto__": { "number": "41" },
+      "prototype": "constructor",
+      "toString": "t",
+      "hasOwnProperty": "h"
+    },
+    "longNotes": { "0190a5e2-0000-7000-8000-000000000102": { "repeat": ["a", 1000] } },
+    "halfNotes": { "0190a5e2-0000-7000-8000-000000000102": { "repeat": ["b", 5000] } },
+    "deal": {
+      "0190a5e2-0000-7000-8000-000000000101": "x",
+      "0190a5e2-0000-7000-8000-000000000111": "2026-03-01",
+      "0190a5e2-0000-7000-8000-000000000112": "2026-04-01",
+      "0190a5e2-0000-7000-8000-000000000113": "2026-03-15T09:00:00.000Z"
+    }
+  },
+  "vars": {
+    "own": {
+      "__proto__": { "number": "5" },
+      "constructor": "ctor",
+      "prototype": { "record": "hostile" }
+    },
+    "none": {}
+  },
+  "cases": [
+    {
+      "name": "4,000 characters of nested parentheses",
+      "parts": [["(", 1999], ["11", 1], [")", 1999]],
+      "length": 4000,
+      "expect": { "issue": "too_deep" }
+    },
+    {
+      "name": "4,000 characters of unary minus",
+      "parts": [["-", 3999], ["1", 1]],
+      "length": 4000,
+      "expect": { "issue": "too_deep" }
+    },
+    {
+      "name": "4,000 characters of NOT",
+      "parts": [["NOT ", 999], ["TRUE", 1]],
+      "length": 4000,
+      "expect": { "issue": "too_deep" }
+    },
+    {
+      "name": "4,000 characters of nested calls",
+      "parts": [["ABS(", 799], ["11111", 1], [")", 799]],
+      "length": 4000,
+      "expect": { "issue": "too_deep" }
+    },
+    {
+      "name": "4,000 characters of nested parentheses and minus",
+      "parts": [["(-", 1333], ["1", 1], [")", 1333]],
+      "length": 4000,
+      "expect": { "issue": "too_deep" }
+    },
+    {
+      "name": "4,000 characters of a text literal",
+      "parts": [["LEN(\"", 1], ["a", 3993], ["\")", 1]],
+      "length": 4000,
+      "expect": { "value": { "number": "3993" } }
+    },
+    {
+      "name": "4,001 characters of a text literal",
+      "parts": [["\"", 1], ["a", 3999], ["\"", 1]],
+      "length": 4001,
+      "expect": { "issue": "too_long" }
+    },
+    {
+      "name": "4,001 characters of blanks",
+      "parts": [[" ", 4000], ["1", 1]],
+      "length": 4001,
+      "expect": { "issue": "too_long" }
+    },
+    {
+      "name": "4,001 characters of nested parentheses",
+      "parts": [["(", 2000], ["1", 1], [")", 2000]],
+      "length": 4001,
+      "expect": { "issue": "too_long" }
+    },
+    {
+      "name": "500 nodes",
+      "parts": [["-", 1], ["1+", 249], ["1", 1]],
+      "expect": { "value": { "number": "248" } }
+    },
+    { "name": "501 nodes", "parts": [["1+", 250], ["1", 1]], "expect": { "issue": "too_complex" } },
+    {
+      "name": "501 nodes of &",
+      "parts": [["\"x\"&", 250], ["\"x\"", 1]],
+      "expect": { "issue": "too_complex" }
+    },
+    {
+      "name": "32 levels of parentheses",
+      "parts": [["(", 32], ["1", 1], [")", 32]],
+      "expect": { "value": { "number": "1" } }
+    },
+    {
+      "name": "33 levels of parentheses",
+      "parts": [["(", 33], ["1", 1], [")", 33]],
+      "expect": { "issue": "too_deep" }
+    },
+    {
+      "name": "32 levels of calls",
+      "parts": [["ABS(", 32], ["1", 1], [")", 32]],
+      "expect": { "value": { "number": "1" } }
+    },
+    {
+      "name": "32 levels of calls and a minus sign",
+      "parts": [["ABS(", 32], ["-1", 1], [")", 32]],
+      "expect": { "issue": "too_deep" }
+    },
+    {
+      "name": "33 levels of calls",
+      "parts": [["ABS(", 33], ["1", 1], [")", 33]],
+      "expect": { "issue": "too_deep" }
+    },
+    {
+      "name": "32 levels of unary minus",
+      "parts": [["-", 32], ["1", 1]],
+      "expect": { "value": { "number": "1" } }
+    },
+    {
+      "name": "33 levels of unary minus",
+      "parts": [["-", 33], ["1", 1]],
+      "expect": { "issue": "too_deep" }
+    },
+    {
+      "name": "33 levels of NOT",
+      "parts": [["NOT ", 33], ["TRUE", 1]],
+      "expect": { "issue": "too_deep" }
+    },
+    {
+      "name": "& of a long text field 10 times: 10,000 characters",
+      "env": "deal",
+      "record": "longNotes",
+      "parts": [["LEN(", 1], ["notes & ", 9], ["notes)", 1]],
+      "expect": { "value": { "number": "10000" } }
+    },
+    {
+      "name": "& of a long text field 11 times stops at the intermediate value",
+      "env": "deal",
+      "record": "longNotes",
+      "parts": [["LEFT(", 1], ["notes & ", 10], ["notes, 1)", 1]],
+      "expect": { "error": "limit_size" }
+    },
+    {
+      "name": "& of a long text field 11 times, compared",
+      "env": "deal",
+      "record": "longNotes",
+      "parts": [["notes & ", 10], ["notes = \"\"", 1]],
+      "expect": { "error": "limit_size" }
+    },
+    {
+      "name": "& of a long text field 240 times",
+      "env": "deal",
+      "record": "longNotes",
+      "parts": [["ISBLANK(", 1], ["notes & ", 239], ["notes)", 1]],
+      "expect": { "error": "limit_size" }
+    },
+    {
+      "name": "& of a long text field 400 times is too many nodes",
+      "env": "deal",
+      "record": "longNotes",
+      "parts": [["ISBLANK(", 1], ["notes & ", 399], ["notes)", 1]],
+      "expect": { "issue": "too_complex" }
+    },
+    {
+      "name": "& of two halves and one character more",
+      "env": "deal",
+      "record": "halfNotes",
+      "formula": "LEN(notes & notes & \"!\")",
+      "expect": { "error": "limit_size" }
+    },
+    {
+      "name": "& of a short text 249 times",
+      "parts": [["LEN(", 1], ["\"xyz\" & ", 248], ["\"xyz\")", 1]],
+      "expect": { "value": { "number": "747" } }
+    },
+    { "name": "POWER(10, 100)", "formula": "POWER(10, 100)", "expect": { "error": "overflow" } },
+    {
+      "name": "POWER(10, 29)",
+      "formula": "POWER(10, 29)",
+      "expect": { "value": { "number": "100000000000000000000000000000" } }
+    },
+    { "name": "POWER(10, 30)", "formula": "POWER(10, 30)", "expect": { "error": "overflow" } },
+    { "name": "POWER(-10, 99)", "formula": "POWER(-10, 99)", "expect": { "error": "overflow" } },
+    { "name": "POWER(2, 101)", "formula": "POWER(2, 101)", "expect": { "error": "bad_number" } },
+    { "name": "POWER(10, -1)", "formula": "POWER(10, -1)", "expect": { "error": "bad_number" } },
+    { "name": "POWER(10, 0.5)", "formula": "POWER(10, 0.5)", "expect": { "error": "bad_number" } },
+    {
+      "name": "nested POWER, huge exponent",
+      "formula": "POWER(POWER(10, 10), POWER(10, 10))",
+      "expect": { "error": "bad_number" }
+    },
+    {
+      "name": "nested POWER, huge base",
+      "formula": "POWER(POWER(2, 100), 100)",
+      "expect": { "error": "overflow" }
+    },
+    {
+      "name": "nested POWER, three levels",
+      "formula": "POWER(POWER(POWER(10, 10), 10), 10)",
+      "expect": { "error": "overflow" }
+    },
+    {
+      "name": "POWER times a huge literal",
+      "formula": "POWER(10, 29) * 99999999999999999999",
+      "expect": { "error": "overflow" }
+    },
+    {
+      "name": "a literal of 1,000 digits",
+      "parts": [["9", 1000]],
+      "expect": { "error": "overflow" }
+    },
+    {
+      "name": "constructor as an unknown name",
+      "env": "deal",
+      "formula": "constructor",
+      "expect": { "issue": "unknown_name" }
+    },
+    {
+      "name": "__proto__ as an unknown name",
+      "env": "deal",
+      "formula": "__proto__",
+      "expect": { "issue": "unknown_name" }
+    },
+    {
+      "name": "prototype as an unknown name",
+      "env": "deal",
+      "formula": "prototype",
+      "expect": { "issue": "unknown_name" }
+    },
+    {
+      "name": "toString is no name",
+      "env": "deal",
+      "formula": "toString",
+      "expect": { "issue": "syntax" }
+    },
+    {
+      "name": "hasOwnProperty is no name",
+      "env": "deal",
+      "formula": "hasOwnProperty",
+      "expect": { "issue": "syntax" }
+    },
+    {
+      "name": "constructor through a reference",
+      "env": "deal",
+      "formula": "customer.constructor",
+      "expect": { "issue": "unknown_name" }
+    },
+    {
+      "name": "__proto__ through a reference",
+      "env": "deal",
+      "formula": "customer.__proto__",
+      "expect": { "issue": "unknown_name" }
+    },
+    {
+      "name": "__proto__ of a record variable",
+      "env": "deal",
+      "formula": "old.__proto__",
+      "expect": { "issue": "unknown_name" }
+    },
+    {
+      "name": "constructor of a variable",
+      "env": "deal",
+      "formula": "threshold.constructor",
+      "expect": { "issue": "unknown_name" }
+    },
+    {
+      "name": "__proto__ as a reverse relation",
+      "env": "deal",
+      "formula": "COUNT(__proto__)",
+      "expect": { "issue": "unknown_name" }
+    },
+    {
+      "name": "constructor as a reverse relation",
+      "env": "deal",
+      "formula": "COUNT(constructor)",
+      "expect": { "issue": "unknown_name" }
+    },
+    {
+      "name": "__proto__ as a measure",
+      "env": "deal",
+      "formula": "SUM(task.__proto__)",
+      "expect": { "issue": "unknown_name" }
+    },
+    {
+      "name": "constructor as an option",
+      "env": "deal",
+      "formula": "stage = \"constructor\"",
+      "expect": { "issue": "unknown_option" }
+    },
+    {
+      "name": "__proto__ as an option",
+      "env": "deal",
+      "formula": "stage = \"__proto__\"",
+      "expect": { "issue": "unknown_option" }
+    },
+    {
+      "name": "toString as an option",
+      "env": "deal",
+      "formula": "IN(stage, \"open\", \"toString\")",
+      "expect": { "issue": "unknown_option" }
+    },
+    {
+      "name": "CONSTRUCTOR(",
+      "formula": "CONSTRUCTOR(1)",
+      "expect": { "issue": "unknown_function" }
+    },
+    { "name": "TOSTRING(", "formula": "TOSTRING(1)", "expect": { "issue": "unknown_function" } },
+    { "name": "VALUEOF(", "formula": "VALUEOF()", "expect": { "issue": "unknown_function" } },
+    {
+      "name": "HASOWNPROPERTY(",
+      "formula": "HASOWNPROPERTY(\"LEN\")",
+      "expect": { "issue": "unknown_function" }
+    },
+    { "name": "PROTOTYPE(", "formula": "PROTOTYPE()", "expect": { "issue": "unknown_function" } },
+    { "name": "EVAL(", "formula": "EVAL(\"1+1\")", "expect": { "issue": "unknown_function" } },
+    {
+      "name": "FUNCTION(",
+      "formula": "FUNCTION(\"return process\")",
+      "expect": { "issue": "unknown_function" }
+    },
+    {
+      "name": "REQUIRE(",
+      "formula": "REQUIRE(\"child_process\")",
+      "expect": { "issue": "unknown_function" }
+    },
+    { "name": "IMPORT(", "formula": "IMPORT(\"fs\")", "expect": { "issue": "unknown_function" } },
+    { "name": "eval( as a call", "formula": "eval(\"1+1\")", "expect": { "issue": "syntax" } },
+    {
+      "name": "constructor( as a call",
+      "formula": "constructor(\"x\")",
+      "expect": { "issue": "syntax" }
+    },
+    { "name": "__PROTO__( as a call", "formula": "__PROTO__(1)", "expect": { "issue": "syntax" } },
+    {
+      "name": "constructor as a text argument",
+      "formula": "LEN(\"constructor\")",
+      "expect": { "value": { "number": "11" } }
+    },
+    {
+      "name": "__proto__ as a text argument",
+      "formula": "UPPER(\"__proto__\")",
+      "expect": { "value": "__PROTO__" }
+    },
+    {
+      "name": "prototype and toString joined",
+      "formula": "\"prototype\" & \"toString\"",
+      "expect": { "value": "prototypetoString" }
+    },
+    {
+      "name": "hasOwnProperty searched",
+      "formula": "CONTAINS(\"hasOwnProperty\", \"Own\")",
+      "expect": { "value": true }
+    },
+    {
+      "name": "toString replaced",
+      "formula": "REPLACE(\"toString\", \"String\", \"Number\")",
+      "expect": { "value": "toNumber" }
+    },
+    {
+      "name": "constructor as a zone",
+      "env": "deal",
+      "record": "deal",
+      "formula": "DATE(starts_at, \"constructor\")",
+      "expect": { "error": "bad_date" }
+    },
+    {
+      "name": "__proto__ as a zone",
+      "env": "deal",
+      "record": "deal",
+      "formula": "YEAR(starts_at, \"__proto__\")",
+      "expect": { "error": "bad_date" }
+    },
+    {
+      "name": "__proto__ as a unit",
+      "env": "deal",
+      "record": "deal",
+      "formula": "DATEDIFF(close_date, due_date, \"__proto__\")",
+      "expect": { "error": "bad_date" }
+    },
+    {
+      "name": "constructor as a unit",
+      "env": "deal",
+      "record": "deal",
+      "formula": "DATEDIFF(close_date, due_date, \"constructor\")",
+      "expect": { "error": "bad_date" }
+    },
+    {
+      "name": "constructor as a currency",
+      "formula": "MONEY(1, \"constructor\")",
+      "expect": { "error": "bad_number" }
+    },
+    {
+      "name": "__proto__ as a number text",
+      "formula": "VALUE(\"__proto__\")",
+      "expect": { "error": "bad_number" }
+    },
+    {
+      "name": "a script tag",
+      "formula": "\"<script>alert(1)</script>\"",
+      "expect": { "value": "<script>alert(1)</script>" }
+    },
+    {
+      "name": "a script tag joined to a field",
+      "env": "deal",
+      "record": "deal",
+      "formula": "title & \"</script><img src=x onerror=alert(1)>\"",
+      "expect": { "value": "x</script><img src=x onerror=alert(1)>" }
+    },
+    {
+      "name": "a SQL fragment with a quote and a comment",
+      "formula": "\"'; DROP TABLE records; --\"",
+      "expect": { "value": "'; DROP TABLE records; --" }
+    },
+    {
+      "name": "a SQL fragment joined to a field",
+      "env": "deal",
+      "record": "deal",
+      "formula": "title & \"' OR 1=1 --\"",
+      "expect": { "value": "x' OR 1=1 --" }
+    },
+    {
+      "name": "a SQL fragment as a comparison",
+      "env": "deal",
+      "record": "deal",
+      "formula": "title = \"x' OR '1'='1\"",
+      "expect": { "value": false }
+    },
+    {
+      "name": "a SQL line comment outside text is two minus signs",
+      "formula": "1 -- 1",
+      "expect": { "value": { "number": "2" } }
+    },
+    { "name": "a SQL line comment at the end", "formula": "1 --", "expect": { "issue": "syntax" } },
+    { "name": "a SQL block comment", "formula": "1 /* drop */", "expect": { "issue": "syntax" } },
+    {
+      "name": "a statement separator",
+      "formula": "1; DROP TABLE records",
+      "expect": { "issue": "syntax" }
+    },
+    { "name": "a single-quoted text", "formula": "'x'", "expect": { "issue": "syntax" } },
+    {
+      "name": "a doubled quote inside a text",
+      "formula": "\"a\"\" OR \"\"1\"",
+      "expect": { "value": "a\" OR \"1" }
+    },
+    {
+      "name": "a template placeholder in a text",
+      "formula": "\"${process.exit(1)}\"",
+      "expect": { "value": "${process.exit(1)}" }
+    },
+    {
+      "name": "a template placeholder outside text",
+      "formula": "${process.exit(1)}",
+      "expect": { "issue": "syntax" }
+    },
+    { "name": "a backtick template", "formula": "`${1}`", "expect": { "issue": "syntax" } },
+    {
+      "name": "an eval( call in a text",
+      "formula": "\"eval(\"\"globalThis.hacked = 1\"\")\"",
+      "expect": { "value": "eval(\"globalThis.hacked = 1\")" }
+    },
+    {
+      "name": "an eval( call in a text, measured",
+      "formula": "LEN(\"eval(1)\")",
+      "expect": { "value": { "number": "7" } }
+    },
+    {
+      "name": "a new Function( call",
+      "formula": "new Function(\"x\")",
+      "expect": { "issue": "syntax" }
+    },
+    { "name": "a property access", "formula": "LEN.constructor", "expect": { "issue": "syntax" } },
+    {
+      "name": "a bracket access",
+      "formula": "title[\"constructor\"]",
+      "expect": { "issue": "syntax" }
+    },
+    {
+      "name": "a field named constructor",
+      "env": "hostile",
+      "record": "hostile",
+      "formula": "constructor & \"!\"",
+      "expect": { "value": "c!" }
+    },
+    {
+      "name": "a field named __proto__",
+      "env": "hostile",
+      "record": "hostile",
+      "formula": "__proto__ + 1",
+      "expect": { "value": { "number": "42" } }
+    },
+    {
+      "name": "a field named __proto__, empty",
+      "env": "hostile",
+      "formula": "ISBLANK(__proto__)",
+      "expect": { "value": true }
+    },
+    {
+      "name": "a field named constructor, empty",
+      "env": "hostile",
+      "formula": "constructor",
+      "expect": { "value": null }
+    },
+    {
+      "name": "a choice field named prototype, option constructor by id",
+      "env": "hostile",
+      "record": "hostile",
+      "formula": "prototype = \"constructor\"",
+      "expect": { "value": true }
+    },
+    {
+      "name": "an option labelled __proto__",
+      "env": "hostile",
+      "record": "hostile",
+      "formula": "prototype = \"__proto__\"",
+      "expect": { "value": true }
+    },
+    {
+      "name": "an option labelled hasOwnProperty",
+      "env": "hostile",
+      "record": "hostile",
+      "formula": "prototype = \"hasOwnProperty\"",
+      "expect": { "value": false }
+    },
+    {
+      "name": "an option named valueOf that does not exist",
+      "env": "hostile",
+      "formula": "prototype = \"valueOf\"",
+      "expect": { "issue": "unknown_option" }
+    },
+    {
+      "name": "the label of option constructor",
+      "env": "hostile",
+      "record": "hostile",
+      "formula": "LABEL(prototype)",
+      "expect": { "value": "__proto__" }
+    },
+    {
+      "name": "a field named toString cannot be written",
+      "env": "hostile",
+      "formula": "toString",
+      "expect": { "issue": "syntax" }
+    },
+    {
+      "name": "a path through constructor",
+      "env": "hostile",
+      "record": "hostile",
+      "formula": "link.constructor",
+      "expect": { "value": "c" }
+    },
+    {
+      "name": "a path to __proto__ over two references",
+      "env": "hostile",
+      "record": "hostile",
+      "formula": "link.link.__proto__",
+      "expect": { "value": { "number": "41" } }
+    },
+    {
+      "name": "a path of three references",
+      "env": "hostile",
+      "formula": "link.link.link.constructor",
+      "expect": { "issue": "relation_too_deep" }
+    },
+    {
+      "name": "a path through __proto__, a number",
+      "env": "hostile",
+      "formula": "__proto__.constructor",
+      "expect": { "issue": "unknown_name" }
+    },
+    {
+      "name": "a variable named __proto__ in an own __proto__ member",
+      "env": "plain",
+      "vars": "own",
+      "formula": "__proto__ + 1",
+      "expect": { "value": { "number": "6" } }
+    },
+    {
+      "name": "a variable named constructor",
+      "env": "plain",
+      "vars": "own",
+      "formula": "constructor & \"!\"",
+      "expect": { "value": "ctor!" }
+    },
+    {
+      "name": "a record variable named prototype",
+      "env": "plain",
+      "vars": "own",
+      "formula": "prototype.constructor",
+      "expect": { "value": "c" }
+    },
+    {
+      "name": "a field of a record variable named __proto__",
+      "env": "plain",
+      "vars": "own",
+      "formula": "prototype.__proto__ * 2",
+      "expect": { "value": { "number": "82" } }
+    },
+    {
+      "name": "a variable named constructor the context does not hold",
+      "env": "plain",
+      "vars": "none",
+      "formula": "constructor",
+      "expect": { "value": null }
+    },
+    {
+      "name": "a variable named __proto__ the context does not hold",
+      "env": "plain",
+      "vars": "none",
+      "formula": "ISBLANK(__proto__)",
+      "expect": { "value": true }
+    },
+    {
+      "name": "a record variable named prototype the context does not hold",
+      "env": "plain",
+      "vars": "none",
+      "formula": "prototype.constructor",
+      "expect": { "value": null }
+    },
+    {
+      "name": "a variable named __proto__ in an empty context",
+      "env": "plain",
+      "formula": "__proto__",
+      "expect": { "value": null }
+    },
+    {
+      "name": "a reverse relation named constructor",
+      "env": "rev",
+      "formula": "COUNT(constructor)",
+      "expect": { "value": { "number": "7" } }
+    },
+    {
+      "name": "a reverse relation named __proto__ with a measure named __proto__",
+      "env": "rev",
+      "formula": "SUM(__proto__.__proto__)",
+      "expect": { "value": { "number": "7" } }
+    },
+    {
+      "name": "a reverse relation named prototype with a WHERE on constructor",
+      "env": "rev",
+      "formula": "COUNT(prototype WHERE constructor = \"x\")",
+      "expect": { "value": { "number": "7" } }
+    },
+    {
+      "name": "a reverse relation alone is no name",
+      "env": "rev",
+      "formula": "constructor",
+      "expect": { "issue": "unknown_name" }
+    }
+  ],
+  "plans": [
+    {
+      "name": "a function that does not exist",
+      "ast": { "k": "call", "fn": "CONSTRUCTOR", "args": [], "argTypes": [], "type": "number" }
+    },
+    {
+      "name": "a function named constructor",
+      "ast": { "k": "call", "fn": "constructor", "args": [], "argTypes": [], "type": "number" }
+    },
+    {
+      "name": "a function named toString",
+      "ast": { "k": "call", "fn": "toString", "args": [], "argTypes": [], "type": "text" }
+    },
+    {
+      "name": "a function named __proto__",
+      "ast": { "k": "call", "fn": "__proto__", "args": [], "argTypes": [], "type": "text" }
+    },
+    {
+      "name": "a function named hasOwnProperty",
+      "ast": {
+        "k": "call",
+        "fn": "hasOwnProperty",
+        "args": [{ "k": "text", "v": "LEN" }],
+        "argTypes": ["text"],
+        "type": "boolean"
+      }
+    },
+    {
+      "name": "a function that exists, without types",
+      "ast": { "k": "call", "fn": "LEN", "args": [{ "k": "text", "v": "x" }] }
+    },
+    {
+      "name": "a function without an argument list",
+      "ast": {
+        "k": "call",
+        "fn": "LEN",
+        "args": { "length": 1 },
+        "argTypes": ["text"],
+        "type": "number"
+      }
+    },
+    { "name": "a node kind that does not exist", "ast": { "k": "eval", "v": "1+1" } },
+    { "name": "a node kind named constructor", "ast": { "k": "constructor" } },
+    { "name": "a node kind named __proto__", "ast": { "k": "__proto__" } },
+    { "name": "a node kind named toString", "ast": { "k": "toString" } },
+    { "name": "an unresolved name node", "ast": { "k": "name", "path": ["constructor"] } },
+    { "name": "a node without a kind", "ast": { "v": "1" } },
+    { "name": "a node that is a text", "ast": "1+1" },
+    { "name": "a node that is a list", "ast": [{ "k": "num", "v": "1" }] },
+    { "name": "no tree", "ast": null },
+    {
+      "name": "a binary operator named constructor",
+      "ast": {
+        "k": "bin",
+        "op": "constructor",
+        "l": { "k": "num", "v": "1" },
+        "r": { "k": "num", "v": "1" }
+      }
+    },
+    {
+      "name": "a binary operator named __proto__",
+      "ast": {
+        "k": "bin",
+        "op": "__proto__",
+        "l": { "k": "num", "v": "1" },
+        "r": { "k": "num", "v": "1" }
+      }
+    },
+    {
+      "name": "a unary operator named toString",
+      "ast": { "k": "un", "op": "toString", "a": { "k": "num", "v": "1" } }
+    },
+    { "name": "a number literal in exponent form", "ast": { "k": "num", "v": "1e999" } },
+    { "name": "a number literal that is no text", "ast": { "k": "num", "v": { "toString": "1" } } },
+    { "name": "a text literal that is no text", "ast": { "k": "text", "v": ["x"] } },
+    {
+      "name": "a field path of objects",
+      "ast": { "k": "field", "id": "constructor", "via": [{ "k": "num" }] }
+    },
+    { "name": "a variable without a name", "ast": { "k": "var", "name": { "__proto__": 1 } } },
+    { "name": "a rollup without a type", "ast": { "k": "rollup", "fn": "COUNT", "fieldId": "f" } },
+    {
+      "name": "a missing operand behind a known operator",
+      "ast": { "k": "bin", "op": "+", "l": { "k": "num", "v": "1" } }
+    },
+    {
+      "name": "an unknown node behind a spied call",
+      "ast": {
+        "k": "bin",
+        "op": "&",
+        "l": { "k": "call", "fn": "LIM_SPY", "args": [], "argTypes": [], "type": "text" },
+        "r": { "k": "nope" }
+      }
+    },
+    {
+      "name": "an unknown function behind a field read",
+      "ast": {
+        "k": "bin",
+        "op": "&",
+        "l": { "k": "field", "id": "constructor" },
+        "r": { "k": "call", "fn": "VALUEOF", "args": [], "argTypes": [], "type": "text" }
+      }
+    },
+    { "name": "a plan of another version", "v": 2, "ast": { "k": "num", "v": "1" } }
+  ]
+}
