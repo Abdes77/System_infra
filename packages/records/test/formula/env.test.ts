@@ -350,6 +350,13 @@ describe('formulaEnv: hidden fields do not exist', () => {
     expect(env.variable('secret')).toBe('number');
   });
 
+  it('a system name answers for a hidden field of the same key', () => {
+    const item = formulaEnv(schema, 'type-item', {
+      hidden: (typeId, fieldId) => typeId === 'type-item' && fieldId === 'i-owner',
+    });
+    expect(field(item, 'owner')).toMatchObject({ id: 'ownerId', type: 'user' });
+  });
+
   it('a hidden reference is no reverse relation and keeps the names of the others', () => {
     expect(env.reverse('audit_by_deal')).toMatchObject({ fieldId: 'a-deal' });
     expect(env.reverse('audit_by_backup')).toBeUndefined();

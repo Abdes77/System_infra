@@ -128,9 +128,9 @@ class EnvBuilder {
 
     const field = (name: string): FieldInfo | undefined => {
       const def = byKey.get(name);
-      if (def !== undefined) {
-        return this.isHidden(typeId, def.id) ? undefined : this.fieldInfo(type, def);
-      }
+      // A hidden field does not exist, so the next name in the collision order (a system name)
+      // answers, as a variable does for any other hidden key.
+      if (def !== undefined && !this.isHidden(typeId, def.id)) return this.fieldInfo(type, def);
       const system = FORMULA_SYSTEM_NAMES.get(name);
       if (system === undefined || this.isHidden(typeId, system)) return undefined;
       return this.systemInfo(typeId, system);
