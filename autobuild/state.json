@@ -4,16 +4,7 @@
   "started_at": "2026-12-08T20:12:34Z",
   "runner": "016VpDmjqRzVuCS5iFbCHxwp",
   "lean": true,
-  "current": {
-    "id": "TSEC1S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "992afce2ae7f0a8f5cab8430ddf5601f050276af",
-    "issued": false,
-    "issued_at": "2026-12-08T22:46:22Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TSEC1S01": {
       "status": "done",
@@ -43,9 +34,13 @@
       "review": "applied"
     },
     "TSEC1S04": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-08T23:28:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TSEC1S05": {
       "status": "todo",
@@ -75,13 +70,5 @@
     "TSEC1S08"
   ],
   "watchdog": "trig_01M1MUQuK2ATreCgqgcrDA6f",
-  "runner_started_at": "2026-12-08T20:12:39Z",
-  "last_failure": {
-    "id": "TSEC1S04",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TSEC1S04.md) says:\nEverything in the step is built and every \"Done when\" item holds except one: gate check 7. That check\ncan't pass if the step is built correctly. It reverts only the search path of `usage_add`, and expects\nthe attack case to fail. But the same step (QSEC1.2, rule 2) also schema-qualifies every type in the\nbody, and that alone closes the hole. Nothing in the function is still looked up in `pg_temp`, so the\ncase correctly passes on that copy. Shown below with a control experiment. The brief also requires\nthe catalog test (check 8) to pass, and no body satisfies both check 7 and check 8.\n\n## What was built\n\n- `packages/db/migrations/platform/0090_functions_search_path_pg_temp.sql`. It re-creates the 23\n  platform functions listed from the catalog: 21 in `platform_api` (from `0003`, `0005`, `0007`),\n  plus `platform.signup_insert` and `platform.template_versions_guard`. Each now has\n  `set search_path = pg_catalog, platform, pg_temp`. Every type in its arguments, results, `returns table` columns, declarations and\n  casts is qualified (`pg_catalog.int4/int8/bool/...`, `platform.signups`). `interval '…'` became\n  `'…'::pg_catalog.interval`, `\\d` became `[[:digit:]]` and `\\.` became `[.]`.",
-    "log": null,
-    "at": "2026-12-08T22:41:56Z"
-  }
+  "runner_started_at": "2026-12-08T20:12:39Z"
 }
