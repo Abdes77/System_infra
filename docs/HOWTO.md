@@ -26,7 +26,8 @@ admin app (plans, or an override per customer). `pnpm check` runs `feature-keys`
 ## Add a migration
 
 Add the next numbered, additive `.sql` file under `packages/db/migrations/platform` or
-`packages/db/migrations/tenant`. A tenant table starts its primary key with `tenant_id` and is
+`packages/db/migrations/tenant`, numbered in the block of your part (`NN00` to `NN99`,
+`autobuild/CHAIN.md`, rule 1). A tenant table starts its primary key with `tenant_id` and is
 protected with `tenant_fn.protect`; add its row factory to `packages/db/test/tenant-rows.ts`.
 Run `pnpm db:migrate`. Never edit a migration that was applied.
 
@@ -42,9 +43,12 @@ Run `pnpm db:online`; progress is kept in `meta.online_steps`. Release the migra
 ## Add a check
 
 Add `tools/checks/<name>.mjs` that takes an optional root folder as its first argument and ends
-with `finish(name, errors, summary)` from `tools/checks/lib.mjs`. Add its name to
-`tools/checks/index.json` and a fixture folder under `tools/checks/fixtures/<name>/` so
-`pnpm check:selftest` proves it fails when it should. Run `pnpm check`.
+with `finish(name, errors, summary)` from `tools/checks/lib.mjs`. Add an entry to
+`tools/checks/index.json`: its name, optionally followed by the arguments it runs with
+(`"pending --none"`, `"findings --report"`); `pnpm check` and the self-test pass the same
+arguments. Add at least one fixture folder under `tools/checks/fixtures/<name>/<case>/` (the
+case folder is the root the check scans; an `expect.txt` there holds text the failure must
+contain) so `pnpm check:selftest` proves it fails when it should. Run `pnpm check`.
 
 ## Close a security finding
 
@@ -106,16 +110,16 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
    also refuses an entry with an empty or `TODO` field, a file that does not exist, a `test` text
    that is not in the file, and a form the file does not hold (a stale entry).
 4. The report is written after the step's gate, so `pnpm verify` cannot ask for it:
-   `node tools/checks/e2e-gate.mjs --reviewed` does, on every pull request into `main` (job
-   `verify` of the workflow). When the track closes, its reports move to
+   `node tools/checks/e2e-gate.mjs --reviewed` does, at the track's acceptance (suite
+   `e2e-gate:reviewed`) and on every pull request into `main` (job `verify` of the workflow). When the track closes, its reports move to
    `autobuild/archive/<track id>/reports/`; the check finds them in either place.
 
 ## Commands
 
 | Command | Does |
 | --- | --- |
-| `pnpm verify` | installs if needed, database check, typecheck, lint, `pnpm check`, fast tests |
-| `pnpm check` | every check of `tools/checks/index.json` and the self-test of each |
+| `pnpm verify` | installs if needed, database check, typecheck, lint, `pnpm check`, fast tests; about three minutes, no browser |
+| `pnpm check` | every check of `tools/checks/index.json` (with `frozen`, `e2e-gate` and `findings --report`) and the self-test of each |
 | `pnpm test`, `pnpm test:contract <paths>`, `pnpm test:collect <paths>` | fast tests; frozen contract tests including pending ones; collection only |
 | `pnpm test:contract:indexed <paths>` | the same with every sample field marked `indexed` |
 | `pnpm test:split` | the database tests with platform, tenant and one tenant in three databases |
@@ -125,17 +129,42 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
 | `pnpm preview:client` | builds the client app for production and serves it |
-| `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them (`--gate` makes a missed target exit 1) |
+| `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured |
+| `pnpm kpi:k<n> --gate` | the same reading; exits 1 when it does not pass its target |
 | `pnpm kpi:k1:selftest` | plants three leaks and requires the isolation suite to fail on each |
-| `pnpm accept:run [--extras]` | runs every suite and records the result in `docs/acceptance/suites.json` |
+| `pnpm accept:run [--extras]` | runs every suite and records `pass`, `fail`, `missed`, `not built` or `skipped` in `docs/acceptance/suites.json` |
 | `pnpm accept:run --only <ids> --strict` | runs the named suites (comma-separated ids), merges their entries into `docs/acceptance/suites.json`, and exits 1 when one is fail, missed or not built |
-| `node tools/accept/run.mjs --floor [--raise]` | runs nothing: checks that every browser suite has a passing entry with its full count of tests; `--raise` lifts `minPassed` in `tools/accept/suites.json` to the count that passed |
+| `node tools/accept/run.mjs --floor [--raise]` | runs nothing: checks that every browser suite has a passing entry with at least `minPassed` passed tests and none failed, skipped, flaky or not run; `--raise` lifts `minPassed` in `tools/accept/suites.json` to the count that passed. A track that adds browser tests raises `minPassed` this way; no number is ever lowered |
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals |
-| `pnpm contract:record` | rebuilds the frozen-contract manifest and prints the record lines to append to `docs/DECISIONS.md` |
+| `pnpm contract:record` | rebuilds the frozen-contract manifest and prints the record lines (after a real merge, the merge lines) to append to `docs/DECISIONS.md` |
+| `node tools/checks/frozen.mjs --reviewed` | the frozen check, plus the review report of every record line and the merge commit of every merge line |
+| `node tools/checks/e2e-gate.mjs --reviewed` | the review report of every entry of `tools/e2e-gate-allow.json` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export; gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 
 Browser suites share ports, the `erp_e2e` database and `apps/client/dist`: run them one at a
-time, never while `pnpm dev:stack --target e2e` runs. Stop every server you start.
+time, never while `pnpm dev:stack --target e2e` runs. Stop every server you start. They run in
+the Chromium that `tools/e2e/browser.mjs` chooses: with `E2E_BROWSER` unset the pre-installed
+one at `/opt/pw-browsers/chromium` (never run `playwright install` on the build machine); with
+`E2E_BROWSER=bundled`, as in job `e2e` of `.github/workflows/ci.yml`, the one that
+`pnpm exec playwright install --with-deps chromium` installed.
+
+## After merging main
+
+`autobuild/CHAIN.md`, rules 6 and 8, as steps. Do them after every merge of `main` into a
+track's branch, then run `pnpm verify`.
+
+1. Run `pnpm contract:record`. Write the record lines it prints at the end of
+   `docs/DECISIONS.md`, or the merge lines where the track and `main` both changed one frozen
+   file ("How to change a frozen contract", step 3).
+2. In `docs/acceptance/suites.json` keep `main`'s entries, then run the track's own suites again
+   with `pnpm accept:run --only <ids>` (comma-separated); their entries replace the old ones.
+3. For a browser suite's `minPassed` in `tools/accept/suites.json` take the larger of the two
+   numbers, run the suite (`pnpm accept:run --only test:e2e`, say), then
+   `node tools/accept/run.mjs --floor --raise`.
+4. Regenerate the line `- Security:` of `docs/BUILD_REPORT.md` with
+   `node tools/checks/findings.mjs --report --write`.
+5. Never keep both sides of these generated lines in a conflict: the commands above write them
+   again.

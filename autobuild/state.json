@@ -106,8 +106,12 @@
       "review": "none"
     },
     "P00S13": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T00:36:26Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
