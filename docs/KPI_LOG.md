@@ -38,6 +38,10 @@ fails unless this table has a row for that KPI.
 | 2026-12-07 | S083 | K4 | 0 failed of 5109; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-07 | S066 | K5 | signup 3.42 s; provisioning 0.72 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-07 | S081 | K6 | navigation p95 68.2 ms; shell 265.98 kB gzip | target met; visited p95 32 ms, hovered p95 68.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-07 | T01CS04 | KF | recovered in 3.9 s; 42 tables equal; sign-in ok | pnpm rehearse:recovery; a second local database as the other host |
+| 2026-12-08 | T01CS07 | KF | recovered in 4.2 s; 42 tables equal; sign-in ok | pnpm rehearse:recovery; a second local database as the other host |
+| 2026-12-08 | T01CS07 | K5 | signup 5.49 s; provisioning 1.13 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T01CS07 | K5 | signup 3.57 s; provisioning 0.61 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-07 | P00S11 | K6 | navigation p95 78.4 ms; shell 266.11 kB gzip | target met; visited p95 44.3 ms, hovered p95 78.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-07 | P00S11 | K3 | list p95 639.6 ms; total 733.1 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-07 | P00S11 | K6 | navigation p95 84.9 ms; shell 266.11 kB gzip | target met; visited p95 39.4 ms, hovered p95 84.9 ms; browser test e2e/perf/navigation.spec.ts |
@@ -60,3 +64,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T11BS06 | K3 | list p95 526 ms; total 907 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | T11BS06 | K5 | signup 3.57 s; provisioning 0.72 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | T11BS06 | K6 | navigation p95 76.2 ms; shell 266.11 kB gzip | target met; visited p95 40.7 ms, hovered p95 76.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T01C | K5 | signup 3.98 s; provisioning 0.79 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T01C | K5 | signup 3.73 s; provisioning 0.67 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11BS06 | K4 | 0 failed of 6316; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS06 | KF1 | max p95 24.1 ms at 5,000 tenants | target met; p95 at 5,000: first page 6.6 ms, search 24.1 ms, filtered next page 4.3 ms; at 50,000 (no target): first page 7 ms, search 135 ms, filtered next page 10.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |

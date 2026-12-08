@@ -27,16 +27,30 @@ export interface CheckoutInput {
 export interface CheckoutParamsInput extends CheckoutInput {
   email: string;
   priceId: string;
+  /** A Stripe customer id: the session then belongs to that customer instead of an email. */
+  customer?: string;
 }
 
-/** The Checkout session of a signup: a subscription of `seats` units of the per-seat price. */
+/**
+ * The Checkout session of a signup: a subscription of `seats` units of the per-seat price.
+ * Stripe always calculates tax (the company sells from Sweden, so VAT is due from the first sale;
+ * there is no switch), collects a tax id if the buyer has one, and always collects the billing
+ * address. With a `customer` the session carries it in place of `customer_email` (Stripe refuses
+ * both) and lets Checkout save the address and name on the customer, which Stripe needs for the
+ * tax calculation (`customer_update` is allowed only together with `customer`).
+ */
 export function checkoutParams(input: CheckoutParamsInput): Stripe.Checkout.SessionCreateParams {
   return {
     mode: 'subscription',
     line_items: [{ price: input.priceId, quantity: input.seats }],
     payment_method_collection: 'always',
     client_reference_id: input.signupId,
-    customer_email: input.email,
+    ...(input.customer
+      ? { customer: input.customer, customer_update: { address: 'auto', name: 'auto' } }
+      : { customer_email: input.email }),
+    automatic_tax: { enabled: true },
+    tax_id_collection: { enabled: true },
+    billing_address_collection: 'required',
     success_url: input.successUrl,
     cancel_url: input.cancelUrl,
     metadata: { signupId: input.signupId },

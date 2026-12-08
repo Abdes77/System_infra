@@ -23,6 +23,11 @@ that every proof below is a test file that exists or a finding that exists.
    in one transaction (R33); audit append-only and readable by staff only.
 6. Availability: the API functions, the shared database pools and the email sending reputation.
 7. Export archives: a full copy of one tenant, produced by staff.
+8. The nightly copies (track T01C): a full copy of every database, every tenant's rows included, in
+   write-once storage outside the database host, and the secrets that come with them: the copy
+   job's AWS credentials, the two heartbeat addresses (`BACKUP_HEARTBEAT_URL`,
+   `BACKUP_VERIFY_HEARTBEAT_URL`) and the URL of the copy role `erp_backup`, which bypasses
+   row-level security.
 
 ## Actors
 
@@ -80,6 +85,11 @@ control is missing or unproven.
 | Database role at start (not in the inventory) | an API runs as a superuser, a `BYPASSRLS` role or the table owner | `assertSafeDbRole` at start; `/api/health` answers 503 | `packages/server-admin/test/boundary/startup.test.ts` |
 | Browser data cache (not in the inventory) | record data outlives sign-out, a tenant switch or a permission change | data cache in memory only, cleared on all three | `packages/runtime/test/data/storage.test.tsx`, `packages/runtime/test/data/clear.test.tsx` |
 | The service worker | `/api` answers or the start page are cached and shown to the next user | the worker caches the shell only, never `/api` | `e2e/pwa/pwa.spec.ts` |
+| Nightly copies (track T01C) | a stolen job credential deletes or overwrites a copy | the `s3` driver never deletes (`DELETE_REFUSED`, nothing is sent) and refuses an existing key (`KEY_EXISTS`, and the conditional write); Object Lock `COMPLIANCE` until the retain-until date; the job's policy holds six actions and no delete action; old copies go by the bucket's lifecycle rules; `pnpm backup:live` must be refused both deletes | `tools/backup/test/s3.test.ts`, `tools/backup/test/store.test.ts`, `tools/backup/test/aws-files.test.ts`, `tools/backup/test/live.test.ts` |
+| Nightly copies (track T01C) | the copy role `erp_backup`, which bypasses row-level security, is used outside the job, or a role that cannot read past row-level security makes a copy without tenant rows | its URL lives only in the job's secret `BACKUP_DATABASES`; the run stops with `BackupRoleError` before it writes a key when the role is neither a superuser nor `BYPASSRLS`, the restore check and the restore command refuse such a role as well | `tools/backup/test/run.test.ts`, `tools/backup/test/verify.test.ts`, `tools/backup/test/restore.test.ts` |
+| Nightly copies (track T01C) | a damaged or incomplete copy is taken for a good one | a copy is complete only with its sidecar; size, sha256 and the row count of every table are compared at the restore check (monthly) and at every restore; no heartbeat after a failure, so the missed night raises the alert | `tools/backup/test/verify.test.ts`, `tools/backup/test/restore.test.ts`, `tools/backup/test/store.test.ts`, `tools/backup/test/heartbeat.test.ts` |
+| Nightly copies (track T01C) | a restore or the emptying of the scratch database reaches a database that is being copied | a target equal to an entry of `BACKUP_DATABASES` is refused before any statement; the scratch database is emptied only when it has no table or holds its own marker, and a scratch URL equal to a source is refused before anything is sent | `tools/backup/test/restore.test.ts`, `tools/backup/test/verify.test.ts` |
+| Nightly copies (track T01C) | a database URL, a password or a heartbeat address reaches an argument list, a log line or an error | the PostgreSQL client programs get the connection only through `PG*` variables; the temporary dump is mode 0600 in its own folder; every error is re-created with a message cleaned of URLs, passwords and heartbeat addresses, without cause or extra properties | `tools/backup/test/run.test.ts`, `tools/backup/test/heartbeat.test.ts`, `tools/backup/test/restore.test.ts`, `tools/backup/test/verify.test.ts`, `tools/backup/test/s3.test.ts` |
 
 ## What is accepted
 
