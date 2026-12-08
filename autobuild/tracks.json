@@ -961,10 +961,10 @@
    "groups": "L2",
    "needs": [],
    "steps_estimate": 8,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t15t",
    "session": "session_016VpDmkpJ4eiEHoC14tjBMv",
-   "pr": null,
+   "pr": 22,
    "priority": 3
   },
   {
