@@ -80,10 +80,10 @@
    "groups": "S2",
    "needs": [],
    "steps_estimate": 16,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t02a",
    "session": "session_016VpDmmjxQ6JeqrQG57m2JP",
-   "pr": null,
+   "pr": 16,
    "priority": 2
   },
   {
