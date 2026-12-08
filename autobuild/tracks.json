@@ -998,17 +998,73 @@
    "pr": null
   },
   {
-   "id": "T16",
+   "id": "T16V",
    "part": 16,
-   "name": "Inventory and warehouses",
+   "name": "Stock valuation package",
+   "groups": "M3",
+   "needs": [],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-t16v",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T16C",
+   "part": 16,
+   "name": "Stock moves, ledger, balances and warehouses",
    "groups": "M3",
    "needs": [
     "T15I",
-    "T12C"
+    "T16V"
    ],
-   "steps_estimate": 19,
-   "state": "waiting",
-   "branch": "claude/final-build-t16",
+   "steps_estimate": 25,
+   "state": "prepared",
+   "branch": "claude/final-build-t16c",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T16I",
+   "part": 16,
+   "name": "Invoices take goods out of stock",
+   "groups": "M3",
+   "needs": [
+    "T16C"
+   ],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "branch": "claude/final-build-t16i",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T16W",
+   "part": 16,
+   "name": "Low-stock alerts in workflows",
+   "groups": "M3",
+   "needs": [
+    "T16C",
+    "T08E"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t16w",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T16L",
+   "part": 16,
+   "name": "Stock postings to the general ledger",
+   "groups": "M3",
+   "needs": [
+    "T16C",
+    "T18A"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t16l",
    "session": null,
    "pr": null
   },
@@ -1018,7 +1074,7 @@
    "name": "Purchasing",
    "groups": "M4",
    "needs": [
-    "T16"
+    "T16C"
    ],
    "steps_estimate": 11,
    "state": "waiting",
