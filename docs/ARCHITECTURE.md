@@ -761,6 +761,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `emailDomains` (feature `email.domains`, grant `customize`) | `list`, `add`, `check`, `remove` |
 | `emailSenders` (feature `email.domains`, grant `customize`) | `list`, `create`, `update`, `remove` |
 | `emailSettings` (feature `email.domains`, grant `customize`) | `get`, `set`, `sendTest` |
+| `emailLog` (feature `email.domains`, grant `customize`) | `list` |
+| `emailSuppressions` (feature `email.domains`, grant `customize`) | `check`, `remove` |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `builder` (feature `builder`, grant `customize`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
 | `billing` (lock-exempt) | `status`, `portal` |

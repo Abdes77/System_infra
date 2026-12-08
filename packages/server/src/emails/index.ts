@@ -2,6 +2,11 @@
 import { createElement, type ReactElement } from 'react';
 import { render, toPlainText } from 'react-email';
 import type { EmailContent } from '../adapters/email.ts';
+import {
+  DomainFailedEmail,
+  type DomainFailedEmailProps,
+  domainFailedSubject,
+} from './domain-failed.tsx';
 import { InvitationEmail, type InvitationEmailProps, invitationSubject } from './invitation.tsx';
 import {
   SendingPausedEmail,
@@ -12,7 +17,13 @@ import { SignInCodeEmail, type SignInCodeEmailProps, signInCodeSubject } from '.
 import { TestEmail, type TestEmailProps, testSubject } from './test-message.tsx';
 
 export { emailText } from './text.ts';
-export type { InvitationEmailProps, SendingPausedEmailProps, SignInCodeEmailProps, TestEmailProps };
+export type {
+  DomainFailedEmailProps,
+  InvitationEmailProps,
+  SendingPausedEmailProps,
+  SignInCodeEmailProps,
+  TestEmailProps,
+};
 
 async function message(to: string, subject: string, element: ReactElement): Promise<EmailContent> {
   const html = await render(element);
@@ -46,6 +57,18 @@ export function sendingPausedMessage(
     to,
     sendingPausedSubject(props.tenant, props.lang),
     createElement(SendingPausedEmail, props),
+  );
+}
+
+/** The alert that a verified sending domain failed its daily re-check, ready for `sendEmail`. */
+export function domainFailedMessage(
+  to: string,
+  props: DomainFailedEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    domainFailedSubject(props.domain, props.lang),
+    createElement(DomainFailedEmail, props),
   );
 }
 

@@ -176,3 +176,81 @@ export const emailSettings = {
     .input(z.object({ senderId: z.string().optional() }))
     .output(emailResultSchema),
 };
+
+/** The statuses a row of the message log can hold (design 3.3). */
+export const emailMessageStatusSchema = z.enum([
+  'sent',
+  'delayed',
+  'delivered',
+  'bounced',
+  'complained',
+  'failed',
+  'held',
+  'suppressed',
+  'limited',
+  'paused',
+  'invalid',
+]);
+
+/** One row of the workspace's message log: never a subject or a body (design 2.33). */
+export const emailLogItemSchema = z.object({
+  id: z.string(),
+  createdAt: z.string(),
+  kind: z.string(),
+  audience: z.enum(['member', 'external']),
+  recipient: z.string(),
+  /** The from address used; null when the message was not sent. */
+  sender: z.string().nullable(),
+  via: z.enum(['own', 'fallback']).nullable(),
+  status: emailMessageStatusSchema,
+  statusAt: z.string(),
+  errorCode: z.string().nullable(),
+  /** What the message is about; null when it names nothing. */
+  ref: z.object({ kind: z.string().nullable(), id: z.string().nullable() }).nullable(),
+});
+
+export const emailLog = {
+  /**
+   * The workspace's messages of the last 90 days, newest first by `(createdAt desc, id)`.
+   * `recipient` is an exact address (matched through its fingerprint, case and outer spaces
+   * ignored). `cursor` is the `nextCursor` of the page before; one that is not is `VALIDATION`
+   * (path `cursor`, code `invalid_cursor`). `limit` defaults to 50.
+   */
+  list: procedure(manage)
+    .input(
+      z.object({
+        status: emailMessageStatusSchema.optional(),
+        kind: z.string().max(40).optional(),
+        recipient: z.string().max(254).optional(),
+        cursor: z.string().max(400).optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      }),
+    )
+    .output(z.object({ items: z.array(emailLogItemSchema), nextCursor: z.string().nullable() })),
+};
+
+const addressInput = z.object({ address: z.string() });
+
+export const emailSuppressions = {
+  /**
+   * Whether the workspace suppresses mail to the address (by its fingerprint, design 2.32), why
+   * and since when. `VALIDATION` (path `address`, code `invalid_address`) for a text that is no
+   * single address.
+   */
+  check: procedure(manage)
+    .input(addressInput)
+    .output(
+      z.object({
+        suppressed: z.boolean(),
+        reason: z.enum(['bounce', 'complaint', 'manual']).nullable(),
+        at: z.string().nullable(),
+      }),
+    ),
+  /**
+   * Lifts the suppression (audit action `email_suppression.remove`, the fingerprint as object id);
+   * `ok` is false when the address was not suppressed. Same `VALIDATION` as `check`.
+   */
+  remove: procedure(manage)
+    .input(addressInput)
+    .output(z.object({ ok: z.boolean() })),
+};

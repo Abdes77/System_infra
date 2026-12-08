@@ -14,6 +14,12 @@ import {
   removeEmailDomain,
 } from '../email/domains.ts';
 import {
+  checkEmailSuppression,
+  EmailLogRefused,
+  listEmailLog,
+  removeEmailSuppression,
+} from '../email/log.ts';
+import {
   createEmailSender,
   EmailSenderConflict,
   EmailSenderRefused,
@@ -54,6 +60,12 @@ function mappedSender(raise: Raise, error: unknown): unknown {
   if (error instanceof EmailSenderConflict) return emailConflict(raise, error.reason);
   if (error instanceof EmailSettingsStale) return emailConflict(raise, error.reason);
   if (error instanceof EmailTestLimited) return emailRefusal(raise, 'senderId', error.code);
+  return error;
+}
+
+/** The API error of a refused cursor or address; anything else unchanged. */
+function mappedLog(raise: Raise, error: unknown): unknown {
+  if (error instanceof EmailLogRefused) return emailRefusal(raise, error.path, error.code);
   return error;
 }
 
@@ -151,5 +163,36 @@ export const emailSettings = {
     }
     if (!result) throw errors.NOT_FOUND();
     return result;
+  }),
+};
+
+export const emailLog = {
+  list: impl.emailLog.list.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    try {
+      return await listEmailLog(t.tenant.id, input);
+    } catch (error) {
+      throw mappedLog(errors as unknown as Raise, error);
+    }
+  }),
+};
+
+export const emailSuppressions = {
+  check: impl.emailSuppressions.check.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    try {
+      return await checkEmailSuppression(t.tenant.id, input.address);
+    } catch (error) {
+      throw mappedLog(errors as unknown as Raise, error);
+    }
+  }),
+
+  remove: impl.emailSuppressions.remove.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    try {
+      return { ok: await removeEmailSuppression(t.tenant.id, t.actor, input.address) };
+    } catch (error) {
+      throw mappedLog(errors as unknown as Raise, error);
+    }
   }),
 };

@@ -6,8 +6,9 @@
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { appDomain } from '../../src/domain.ts';
+import { addressHash } from '../../src/email/hash.ts';
 import { testApp } from '../../src/testing.ts';
-import { setLimits } from '../email/tenant-support.ts';
+import { inTenant, setLimits, suppress } from '../email/tenant-support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
 
@@ -240,4 +241,289 @@ describe('each refusal', () => {
     expect(r.data).toMatchObject(issue('rate_limited'));
     expect((await remove(a, name)).status).toBe(200);
   }, 60_000);
+});
+
+// `emailLog.list` and `emailSuppressions.*` (T09CS08).
+interface LogItem {
+  id: string;
+  createdAt: string;
+  kind: string;
+  audience: string;
+  recipient: string;
+  sender: string | null;
+  via: string | null;
+  status: string;
+  statusAt: string;
+  errorCode: string | null;
+  ref: { kind: string | null; id: string | null } | null;
+}
+interface LogPage {
+  items: LogItem[];
+  nextCursor: string | null;
+}
+const logList = (w: Workspace, input?: unknown) => call<LogPage>(w, 'emailLog.list', input ?? {});
+
+interface Seed {
+  id: string;
+  recipient: string;
+  status?: string;
+  kind?: string;
+  /** The time, as SQL text, e.g. `'2030-01-01 00:00:00.000123+00'`. */
+  at: string;
+  refKind?: string;
+}
+
+/** Writes message rows of the workspace with the given times. */
+async function seedLog(w: Workspace, rows: Seed[]): Promise<void> {
+  await inTenant(
+    w.tenantId,
+    async (q) => {
+      for (const r of rows) {
+        await q(
+          `insert into tenant.email_messages
+             (tenant_id, id, idempotency_key, kind, audience, recipient, recipient_hash, status,
+              created_at, status_at, ref_kind, ref_id, sender, via, error_code)
+           values ($1::uuid, $2::uuid, $3, $4, 'external', $5, $6, $7, $8::timestamptz,
+                   $8::timestamptz, $9, $10, 'hello@own.example.test', 'own', $11)`,
+          [
+            w.tenantId,
+            r.id,
+            `key-${r.id}`,
+            r.kind ?? 'workflow',
+            r.recipient,
+            addressHash(w.tenantId, r.recipient),
+            r.status ?? 'delivered',
+            r.at,
+            r.refKind ?? null,
+            r.refKind ? 'deal-7' : null,
+            r.status === 'failed' ? 'provider_500' : null,
+          ],
+        );
+      }
+    },
+    true,
+  );
+}
+
+/** Ids that sort in a known order: `00000000-0000-4000-8000-0000000000NN`. */
+const uid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+describe('emailLog and emailSuppressions: who may use them', () => {
+  it('answer NOT_FOUND without the feature and FORBIDDEN without the grant', async () => {
+    const viewer = app.as(a.members.viewer.session, a.host);
+    for (const [path, input] of [
+      ['emailLog.list', {}],
+      ['emailSuppressions.check', { address: 'x@example.test' }],
+      ['emailSuppressions.remove', { address: 'x@example.test' }],
+    ] as const) {
+      expect((await call(plain, path, input)).status, path).toBe(404);
+      expect((await viewer.call(path, input)).status, path).toBe(403);
+    }
+    expect((await app.as(null, a.host).call('emailLog.list', {})).status).toBe(401);
+  });
+});
+
+describe('emailLog.list', () => {
+  it("lists newest first with every member, filters, and never another tenant's rows", async () => {
+    const w = await crmWorkspace();
+    await grant(w.tenantId);
+    const other = await crmWorkspace();
+    await grant(other.tenantId);
+    await seedLog(w, [
+      {
+        id: uid(1),
+        recipient: 'Ann@Example.test',
+        at: '2030-01-01 10:00:00+00',
+        kind: 'invitation',
+      },
+      { id: uid(2), recipient: 'bob@example.test', at: '2030-01-01 11:00:00+00', status: 'failed' },
+      { id: uid(3), recipient: 'ann@example.test', at: '2030-01-01 12:00:00+00', refKind: 'deal' },
+      { id: uid(4), recipient: 'cy@example.test', at: '2030-01-01 13:00:00+00', status: 'bounced' },
+    ]);
+    await seedLog(other, [
+      { id: uid(9), recipient: 'ann@example.test', at: '2030-01-02 00:00:00+00' },
+    ]);
+
+    const all = (await logList(w)).data;
+    expect(all.nextCursor).toBeNull();
+    expect(all.items.map((i) => i.id)).toEqual([uid(4), uid(3), uid(2), uid(1)]);
+    expect(all.items[1]).toEqual({
+      id: uid(3),
+      createdAt: '2030-01-01T12:00:00.000Z',
+      kind: 'workflow',
+      audience: 'external',
+      recipient: 'ann@example.test',
+      sender: 'hello@own.example.test',
+      via: 'own',
+      status: 'delivered',
+      statusAt: '2030-01-01T12:00:00.000Z',
+      errorCode: null,
+      ref: { kind: 'deal', id: 'deal-7' },
+    });
+    expect(all.items[2]).toMatchObject({ status: 'failed', errorCode: 'provider_500', ref: null });
+
+    const ids = async (input: unknown) => (await logList(w, input)).data.items.map((i) => i.id);
+    expect(await ids({ status: 'failed' })).toEqual([uid(2)]);
+    expect(await ids({ kind: 'invitation' })).toEqual([uid(1)]);
+    expect(await ids({ status: 'delivered', kind: 'workflow' })).toEqual([uid(3)]);
+    // The recipient is exact: the fingerprint ignores case and outer spaces, not part of a name.
+    expect(await ids({ recipient: ' ANN@example.test ' })).toEqual([uid(3), uid(1)]);
+    expect(await ids({ recipient: 'ann@example' })).toEqual([]);
+    expect(await ids({ recipient: 'nobody@example.test' })).toEqual([]);
+    expect((await logList(other)).data.items.map((i) => i.id)).toEqual([uid(9)]);
+  });
+
+  it('pages to the end without a repeat, ties by id and microseconds kept', async () => {
+    const w = await crmWorkspace();
+    await grant(w.tenantId);
+    // Two rows share one instant, three differ by single microseconds, one is older.
+    await seedLog(w, [
+      { id: uid(1), recipient: 'a@example.test', at: '2030-02-01 10:00:00.000001+00' },
+      { id: uid(2), recipient: 'a@example.test', at: '2030-02-01 10:00:00.000002+00' },
+      { id: uid(3), recipient: 'a@example.test', at: '2030-02-01 10:00:00.000003+00' },
+      { id: uid(5), recipient: 'a@example.test', at: '2030-02-01 10:00:00.000003+00' },
+      { id: uid(4), recipient: 'a@example.test', at: '2030-02-01 10:00:00.000003+00' },
+      { id: uid(6), recipient: 'a@example.test', at: '2030-02-01 09:00:00+00' },
+    ]);
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    do {
+      const page = (await logList(w, { limit: 2, ...(cursor ? { cursor } : {}) })).data;
+      expect(page.items.length).toBeLessThanOrEqual(2);
+      seen.push(...page.items.map((i) => i.id));
+      cursor = page.nextCursor ?? undefined;
+      pages += 1;
+    } while (cursor);
+    expect(pages).toBe(3);
+    expect(seen).toEqual([uid(3), uid(4), uid(5), uid(2), uid(1), uid(6)]);
+    expect(new Set(seen).size).toBe(seen.length);
+    // The last page reports no cursor even when it is exactly full.
+    expect((await logList(w, { limit: 6 })).data.nextCursor).toBeNull();
+  });
+
+  it('defaults to 50 rows and takes at most 100', async () => {
+    const w = await crmWorkspace();
+    await grant(w.tenantId);
+    await inTenant(
+      w.tenantId,
+      (q) =>
+        q(
+          `insert into tenant.email_messages
+             (tenant_id, id, idempotency_key, kind, audience, recipient, recipient_hash, status)
+           select $1::uuid, gen_random_uuid(), 'k' || n, 'workflow', 'external', 'x@example.test',
+                  'h', 'sent'
+             from generate_series(1, 120) n`,
+          [w.tenantId],
+        ),
+      true,
+    );
+    expect((await logList(w)).data.items).toHaveLength(50);
+    expect((await logList(w, { limit: 100 })).data.items).toHaveLength(100);
+    for (const limit of [0, 101, 1.5]) {
+      expect((await logList(w, { limit })).status, String(limit)).toBe(400);
+    }
+    expect((await logList(w, { status: 'nonsense' })).status).toBe(400);
+  });
+
+  it('refuses a malformed cursor with invalid_cursor on the path cursor', async () => {
+    const forged = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+    for (const cursor of [
+      'x',
+      '!!!',
+      forged('nope'),
+      forged([1, 2]),
+      forged(['2030-01-01', uid(1)]),
+      forged(['2030-01-01T00:00:00.000000Z', 'not-a-uuid']),
+    ]) {
+      const r = await logList(a, { cursor });
+      expect(r.status, cursor).toBe(422);
+      expect(r.data, cursor).toMatchObject({
+        data: { issues: [{ path: 'cursor', code: 'invalid_cursor' }] },
+      });
+    }
+  });
+});
+
+describe('emailSuppressions', () => {
+  const who = (label: string) => `${label}-${unique('s')}@example.test`;
+  const auditRows = (w: Workspace, hash: string) =>
+    inTenant(w.tenantId, async (q) => ({
+      audit: await q(
+        `select action, object_kind, object_id, detail::text as detail
+           from tenant.audit_log where tenant_id = $1::uuid and object_id = $2`,
+        [w.tenantId, hash],
+      ),
+      events: await q(
+        `select topic, payload::text as payload from tenant.outbox
+          where tenant_id = $1::uuid and topic = 'email_suppression.remove'`,
+        [w.tenantId],
+      ),
+    }));
+
+  it('checks, removes and checks again; the audit row holds the fingerprint, no address', async () => {
+    const w = await crmWorkspace();
+    await grant(w.tenantId);
+    const address = who('blocked');
+    const hash = addressHash(w.tenantId, address);
+    const check = (input: string) =>
+      call<{ suppressed: boolean; reason: string | null; at: string | null }>(
+        w,
+        'emailSuppressions.check',
+        { address: input },
+      );
+    expect((await check(address)).data).toEqual({ suppressed: false, reason: null, at: null });
+
+    await suppress(w.tenantId, address);
+    const found = (await check(`  ${address.toUpperCase()} `)).data;
+    expect(found).toMatchObject({ suppressed: true, reason: 'manual' });
+    expect(Date.parse(found.at ?? '')).not.toBeNaN();
+
+    const removed = await call(w, 'emailSuppressions.remove', { address: ` ${address} ` });
+    expect(removed).toEqual({ status: 200, data: { ok: true } });
+    expect((await check(address)).data).toEqual({ suppressed: false, reason: null, at: null });
+
+    const { audit, events } = await auditRows(w, hash);
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ action: 'email_suppression.remove', object_id: hash });
+    const written = JSON.stringify([audit, events]).toLowerCase();
+    expect(written).not.toContain(address.toLowerCase());
+    expect(written).not.toContain('@');
+    expect(events).toHaveLength(1);
+
+    // Nothing left to lift: ok false and no new audit row.
+    expect((await call(w, 'emailSuppressions.remove', { address })).data).toEqual({ ok: false });
+    expect((await auditRows(w, hash)).audit).toHaveLength(1);
+  });
+
+  it('keeps suppressions apart per workspace', async () => {
+    const w = await crmWorkspace();
+    await grant(w.tenantId);
+    const address = who('shared');
+    await suppress(a.tenantId, address);
+    const mine = await call<{ suppressed: boolean }>(w, 'emailSuppressions.check', { address });
+    expect(mine.data.suppressed).toBe(false);
+    expect((await call(w, 'emailSuppressions.remove', { address })).data).toEqual({ ok: false });
+    const theirs = await call<{ suppressed: boolean }>(a, 'emailSuppressions.check', { address });
+    expect(theirs.data.suppressed).toBe(true);
+  });
+
+  it('refuses a text that is no single address with invalid_address on the path address', async () => {
+    for (const address of [
+      '',
+      '   ',
+      'no-at-sign',
+      'a@b@c',
+      'two words@example.test',
+      '<a@b.test>',
+    ]) {
+      for (const path of ['emailSuppressions.check', 'emailSuppressions.remove']) {
+        const r = await call(a, path, { address });
+        expect(r.status, `${path} ${address}`).toBe(422);
+        expect(r.data).toMatchObject({
+          data: { issues: [{ path: 'address', code: 'invalid_address' }] },
+        });
+      }
+    }
+  });
 });

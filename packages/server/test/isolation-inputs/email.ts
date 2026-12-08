@@ -78,8 +78,30 @@ function senderProcedures(): ProcedureInputs {
   };
 }
 
+// `emailLog.list` and `emailSuppressions.*` (T09CS08): nothing in the input names another
+// tenant's row (the log is read by the tenant of the session, an address is fingerprinted with
+// the tenant's id), so no swap case exists. No API call suppresses an address, so the valid
+// `remove` of A answers `ok: false` (nothing suppressed, nothing written) and `check` answers
+// `suppressed: false`.
+const suppressedAddress = (t: TenantIds): string => `blocked@${t.subdomain}.example.test`;
+
+function logProcedures(): ProcedureInputs {
+  return {
+    'emailLog.list': { input: () => ({ limit: 10 }), swap: {} },
+    'emailSuppressions.check': {
+      input: (t) => ({ address: suppressedAddress(t) }),
+      swap: {},
+    },
+    'emailSuppressions.remove': {
+      input: (t) => ({ address: suppressedAddress(t) }),
+      swap: {},
+    },
+  };
+}
+
 export const procedures: ProcedureInputs = {
   ...senderProcedures(),
+  ...logProcedures(),
   'emailDomains.list': { input: () => undefined, swap: {} },
   // The valid call adds a pending domain; it needs no prepared state.
   'emailDomains.add': { input: domain.input, swap: {} },

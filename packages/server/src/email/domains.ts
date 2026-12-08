@@ -126,7 +126,7 @@ function recordsOf(records: readonly Json[]): ProviderDomainRecord[] {
   return out;
 }
 
-const recordsJson = (records: readonly ProviderDomainRecord[]): Json[] =>
+export const recordsJson = (records: readonly ProviderDomainRecord[]): Json[] =>
   records.map((r) => ({
     type: r.type,
     name: r.name,
