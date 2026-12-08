@@ -84,10 +84,13 @@ export function databaseOf(env) {
   return { host: url.host, name: decodeURIComponent(url.pathname.replace(/^\//, '')) };
 }
 
-/** The number of staff users who hold the role owner and are not banned. */
-export async function countActiveOwners(env) {
+/**
+ * The number of staff users who hold the role owner and are not banned, read on `db` (the
+ * command's transaction, which holds the lock of staff changes; default: the admin pool of `env`).
+ */
+export async function countActiveOwners(env, db) {
   const { authDb } = await import('../../packages/db/src/index.ts');
-  const rows = await authDb('admin', env).query(
+  const rows = await (db ?? authDb('admin', env)).query(
     `select count(*)::int as n from staff."user" where role_key = 'owner' and coalesce(banned, false) = false`,
   );
   return Number(rows[0]?.n ?? 0);
@@ -150,20 +153,32 @@ export async function runStaffOwner(argv, deps = {}) {
     }
   }
 
-  if (!args.another && (await ownerCount(effective)) > 0) {
-    error('a staff owner exists already; use --another to add one more');
-    return 1;
-  }
-
   const staff = await import('../../packages/server-admin/src/auth/index.ts');
   const { authDb } = await import('../../packages/db/src/index.ts');
   const { newId } = await import('../../packages/db/src/id.ts');
-  const id = await staff.ensureStaffUser({ email, name, roleKey: 'owner', totpSecret: null });
-  await authDb('admin', effective).query(
-    `insert into platform.staff_audit (id, staff_id, action, target, detail)
-     values ($1, null, 'staff:owner', $2, $3::text::jsonb)`,
-    [newId(), `staff:${id}`, JSON.stringify({ another: args.another })],
-  );
+  // The count and the write are decided under the lock every staff change takes first
+  // (`lockStaffChanges`), held until the audit row commits: two runs at once, or a run and a staff
+  // procedure, are decided one after the other, so a second run sees the owner the first made.
+  const id = await authDb('admin', effective).transaction(async (tx) => {
+    await staff.lockStaffChanges(tx);
+    if (!args.another && (await ownerCount(effective, tx)) > 0) return null;
+    const created = await staff.ensureStaffUser({
+      email,
+      name,
+      roleKey: 'owner',
+      totpSecret: null,
+    });
+    await tx.query(
+      `insert into platform.staff_audit (id, staff_id, action, target, detail)
+       values ($1, null, 'staff:owner', $2, $3::text::jsonb)`,
+      [newId(), `staff:${created}`, JSON.stringify({ another: args.another })],
+    );
+    return created;
+  });
+  if (id === null) {
+    error('a staff owner exists already; use --another to add one more');
+    return 1;
+  }
 
   log(`staff id: ${id}`);
   log(`admin address: ${adminAddress(effective)}`);
