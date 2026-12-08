@@ -32,7 +32,7 @@ const recordTrigger = z.strictObject({
   when: formulaSchema.optional(),
 });
 
-const scheduleTrigger = z
+export const scheduleTrigger = z
   .strictObject({
     kind: z.literal('schedule'),
     every: z.enum(['hour', 'day', 'week', 'month']),
