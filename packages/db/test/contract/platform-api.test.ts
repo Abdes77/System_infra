@@ -685,7 +685,13 @@ describe('platform_api (§3, R30)', () => {
       // granted to erp_admin only: the client role is refused (nothing of B is answered or changed)
       [
         'branding_set (erp_client gets 42501)',
-        (a) => sqlState(pa().branding_set(a.tenantId, { colors: { primary: '#ffffff' } })),
+        async (a) => {
+          const state = await sqlState(
+            pa().branding_set(a.tenantId, { colors: { primary: '#ffffff' } }),
+          );
+          expect(state).toBe(DENIED);
+          return state;
+        },
       ],
       ['usage_add', (a) => pa().usage_add(use(a.tenantId, 1))],
       ['funnel_track', (a) => pa().funnel_track(null, a.tenantId, 'workspace_first_opened')],
