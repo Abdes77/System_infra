@@ -11,7 +11,7 @@
    "groups": "GitHub checks, frozen-contract guard, KPI verdicts",
    "needs": [],
    "steps_estimate": 13,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t00",
    "session": "session_016VpDmnpaytmWTaCv9btUtN",
    "pr": 4

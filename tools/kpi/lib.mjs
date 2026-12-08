@@ -40,6 +40,24 @@ export function writeReading(id, { value, target, pass, detail, notBuilt }, root
   return entry;
 }
 
+// The verdict of a reading: "pass" (a value that meets the target), "missed" (a value that does
+// not) or "none" (no value, or no reading at all). A missed KPI is never a pass.
+export function kpiVerdict(entry) {
+  if (!entry || entry.value === null || entry.value === undefined) return 'none';
+  return entry.pass === true ? 'pass' : 'missed';
+}
+
+// 1 when the arguments hold `--gate` and the reading is not a pass, else 0.
+export function gateExit(entry, argv = process.argv) {
+  return argv.includes('--gate') && kpiVerdict(entry) !== 'pass' ? 1 : 0;
+}
+
+// Writes the reading and says what the command should exit with; it does not touch `process`.
+export function record(kpi, reading, argv = process.argv, root = repoRoot) {
+  const entry = writeReading(kpi, reading, root);
+  return { entry, verdict: kpiVerdict(entry), exitCode: gateExit(entry, argv) };
+}
+
 // The reading of a KPI whose measurement is not written yet.
 export function notMeasured(id, root = repoRoot) {
   return writeReading(id, { value: null, pass: false, detail: 'not measured yet' }, root);

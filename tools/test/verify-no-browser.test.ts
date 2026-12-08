@@ -1,0 +1,107 @@
+// The fast gate (`pnpm verify`) starts no browser: not in its own steps, not in a registered
+// check, not in a test the Vitest projects collect. The browser suite has its own gate (the job
+// `e2e` of the workflow) and its own check (`e2e-gate`), which reads files only.
+// The patterns are put together from pieces so that this file does not match itself.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, matchesGlob, relative } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import config from '../../vitest.config.ts';
+
+type Project = { test: { name: string; include: string[]; exclude: string[] } };
+const projects = (config as { test: { projects: Project[] } }).test.projects;
+
+const root = join(import.meta.dirname, '..', '..');
+const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
+
+const pw = 'play' + 'wright';
+const names = [
+  pw,
+  'chrom' + 'ium',
+  'test:' + 'e2e',
+  'test:' + 'a11y',
+  'test:' + 'pwa',
+  'test:' + 'perf',
+];
+const importsBrowser = new RegExp(
+  `(?:\\bfrom|\\bimport|\\brequire\\s*\\()\\s*\\(?\\s*['"\`](?:@${pw}/test|${pw})['"\`]`,
+);
+const launches = new RegExp(`chrom${'ium'}\\s*\\.\\s*launch`);
+const runsSuite = new RegExp(`\\b${pw}\\s+test\\b`);
+const reasons = (text: string): string[] =>
+  [
+    importsBrowser.test(text) && 'imports the browser library',
+    launches.test(text) && 'launches a browser',
+    runsSuite.test(text) && 'runs the browser suite',
+  ].filter((x): x is string => x !== false);
+
+const inProjects = (file: string) =>
+  projects.some(
+    ({ test }) =>
+      test.include.some((g) => matchesGlob(file, g)) &&
+      !test.exclude.some((g) => matchesGlob(file, g)),
+  );
+
+/** The test files, as paths relative to the root, that some Vitest project collects. */
+function collected(): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.isSymbolicLink() || ['node_modules', 'dist', '.turbo'].includes(e.name)) continue;
+      const full = join(dir, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (/\.test\.tsx?$/.test(e.name)) {
+        const rel = relative(root, full).split('\\').join('/');
+        if (inProjects(rel)) out.push(rel);
+      }
+    }
+  };
+  for (const d of ['apps', 'packages', 'tools']) walk(join(root, d));
+  return out.sort();
+}
+
+describe('the fast gate starts no browser', () => {
+  it('tools/verify.mjs names no browser and no browser command', () => {
+    const text = read('tools/verify.mjs');
+    for (const n of names) expect(text, n).not.toContain(n);
+  });
+
+  it('no project of vitest.config.ts collects a browser spec', () => {
+    for (const file of ['e2e/a11y/client.spec.ts', 'e2e/smoke.spec.ts', 'e2e/pwa/pwa.spec.ts']) {
+      expect(inProjects(file), file).toBe(false);
+    }
+    for (const { test } of projects) {
+      expect(
+        test.include.some((g) => matchesGlob('e2e/a11y/client.spec.ts', g)),
+        test.name,
+      ).toBe(false);
+    }
+  });
+
+  it('no script registered in tools/checks/index.json starts a browser', () => {
+    const entries: string[] = JSON.parse(read('tools/checks/index.json'));
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      const file = `tools/checks/${entry.split(/\s+/)[0]}.mjs`;
+      expect({ file, reasons: reasons(read(file)) }).toEqual({ file, reasons: [] });
+    }
+  });
+
+  it('no test file that a Vitest project collects starts a browser', () => {
+    const files = collected();
+    expect(files.length).toBeGreaterThan(10);
+    expect(files).toContain('tools/test/verify-no-browser.test.ts');
+    for (const file of files) {
+      expect({ file, reasons: reasons(read(file)) }).toEqual({ file, reasons: [] });
+    }
+  });
+
+  it('the patterns find what they look for', () => {
+    expect(reasons(`import { test } from '@${pw}/test';`)).toEqual(['imports the browser library']);
+    expect(reasons(`const { chromium } = require("${pw}");`)).toEqual([
+      'imports the browser library',
+    ]);
+    expect(reasons(`await chrom${'ium'}.launch();`)).toEqual(['launches a browser']);
+    expect(reasons(`run: ${pw} test e2e`)).toEqual(['runs the browser suite']);
+    expect(reasons(`export const pins = ['@${pw}/test'];`)).toEqual([]);
+  });
+});

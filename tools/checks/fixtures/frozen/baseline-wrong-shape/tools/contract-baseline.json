@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "run": "T00",
+  "hash": "sha256",
+  "files": [
+    "docs/contracts/demo.md",
+    "packages/demo/test/contract/rules.json"
+  ]
+}

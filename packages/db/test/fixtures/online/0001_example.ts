@@ -2,7 +2,7 @@
 // stopped after each batch, so a step that stops halfway continues from its saved state. A
 // real step copies this shape and does one batch of work per loop (for example, fills a new
 // column for the next 1,000 rows).
-import type { OnlineStep, OnlineStepContext } from '../src/contract.ts';
+import type { OnlineStep, OnlineStepContext } from '../../../src/contract.ts';
 
 export const total = 1000;
 export const batch = 100;
