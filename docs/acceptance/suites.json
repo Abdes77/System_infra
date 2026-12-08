@@ -445,5 +445,14 @@
     "seconds": 0,
     "at": "2026-12-08T00:19:43.918Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
+  },
+  {
+    "id": "rehearse:recovery",
+    "command": "pnpm rehearse:recovery",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 12.7,
+    "at": "2026-12-08T02:59:28.078Z",
+    "tail": "seed: acme ready (50 records made)\nseed: globex ready (50 records made)\nseed: acme branding set\nseed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom and records.search\nseed: gallery ready (30 items made)\nrehearse:recovery ok   database seeded (42 tables)\nrehearse:recovery ok   copy written to the store (rehearsal/daily/2026-12-08.dump)\nrehearse:recovery ok   copy restored into the second database (42 tables, 691 rows, 0.4 s)\nrehearse:recovery ok   row counts of every table equal (42 tables, 691 rows)\nrehearse:recovery ok   the tables are those of the sidecar (42 tables)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:recovery ok   /api/health answers 200 (status 200)\nrehearse:recovery ok   config.resolved answers 200 (status 200)\nrehearse:recovery ok   a record type is configured (5 types)\nrehearse:recovery ok   records.list returns a row (company: 5 rows, status 200)\nrehearse:recovery ok   /api/health answers 503 database-unavailable once the database is gone (status 503, reason database-unavailable)\nrehearse:recovery restore to sign-in (steps 3 to 6): 4.3 s\nrehearse:recovery total: 12 s\nrehearse:recovery ok   done within 300 s (12 s)\nrehearse:recovery done"
   }
 ]

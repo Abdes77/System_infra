@@ -50,6 +50,12 @@
     "perf:seed": "tsx tools/perf/seed.ts",
     "rehearse:upgrade": "node tools/rehearse/upgrade.mjs",
     "rehearse:restore": "tsx tools/rehearse/restore.mjs",
+    "backup:run": "node tools/backup/run.mjs",
+    "backup:restore": "node tools/backup/restore.mjs",
+    "backup:verify": "node tools/backup/verify.mjs",
+    "backup:live": "node tools/backup/live.mjs",
+    "rehearse:recovery": "tsx tools/rehearse/recovery.mjs",
+    "rehearse:hosted-restore": "tsx tools/rehearse/hosted-restore.mjs",
     "i18n:test-language": "tsx packages/i18n/scripts/test-language.ts",
     "test:live": "node tools/test/live.mjs",
     "seed": "tsx tools/seed/index.mjs",
@@ -62,6 +68,8 @@
     "bundle:report": "node tools/bundle/report.mjs"
   },
   "devDependencies": {
+    "@aws-sdk/client-s3": "catalog:",
+    "@aws-sdk/lib-storage": "catalog:",
     "@axe-core/playwright": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@biomejs/biome": "catalog:",

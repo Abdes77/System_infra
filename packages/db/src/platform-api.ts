@@ -58,6 +58,38 @@ function poolOf(role: DbRole, env?: Env): Sql {
   return sql;
 }
 
+/** How long `pingDb` waits for an answer, in milliseconds. */
+export const PING_LIMIT_MS = 5000;
+
+/**
+ * `select 1` on the pooled platform connection of `role`; it reads no table. It rejects when the
+ * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
+ * database cannot fill the pool with waiting pings.
+ */
+export async function pingDb(
+  role: DbRole = 'client',
+  env?: Env,
+  limitMs: number = PING_LIMIT_MS,
+): Promise<void> {
+  const query = poolOf(role, env).unsafe('select 1');
+  // Whatever happens to the query after the race is settled is not an unhandled rejection.
+  query.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      try {
+        query.cancel();
+      } catch {}
+      reject(new Error(`the database did not answer within ${limitMs} ms`));
+    }, limitMs);
+  });
+  try {
+    await Promise.race([query, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const iso = (d: Date): string => d.toISOString();
 
 function toPlatformError(error: unknown): unknown {
