@@ -249,7 +249,8 @@ export async function invitationsInLastDay(tenantId: string): Promise<number> {
 
 /**
  * Invites an address to the tenant with the given tenant roles, as the signed-in member. The
- * library mails the invitation. Does not look at seats: the caller checks `countSeats`.
+ * request mails nothing: the job `auth.invitation.email` mails the invitation from the event
+ * `invitation.create`. Does not look at seats: the caller checks `countSeats`.
  */
 export async function inviteMember(
   headers: Headers,

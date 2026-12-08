@@ -12,7 +12,7 @@ import { openQueue } from '@erp/db/queue';
 import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox, sendEmail } from '../../src/adapters/email.ts';
 import { inviteMember } from '../../src/auth/index.ts';
 import { invitationMessage } from '../../src/emails/index.ts';
@@ -236,6 +236,94 @@ describe('auth.invitation.email', () => {
     } finally {
       await queue.close({ timeoutMs: 1000 });
     }
+  }, 90_000);
+
+  it('a stored host that is more than a bare hostname (a port, a final dot, a path, a user) fails with no_host and sends nothing', async () => {
+    // `resolveTenant` drops a port and a final dot before it looks a name up: without the check
+    // of the job, `<host>:8443` would be confirmed as the tenant's host and mailed with the port.
+    const t = await bare();
+    const stored = [`${t.host}:8443`, `${t.host}.`, `${t.host}/x`, `someone@${t.host}`];
+    const invited: string[] = [];
+    for (const host of stored) {
+      await setMetadata(t.tenantId, { host });
+      const email = `${unique('shape')}@example.test`;
+      invited.push(email);
+      await t.invite(email);
+      const ran = ofJob(await run(t.tenantId));
+      expect(ran.length, host).toBeGreaterThan(1);
+      expect(
+        ran.every((r) => r.outcome === 'failed'),
+        host,
+      ).toBe(true);
+      expect(await readFakeInbox(email), host).toEqual([]);
+    }
+    expect(await failureCodes(t.tenantId)).toEqual(stored.map(() => 'no_host'));
+
+    // Control: the bare hostname of the same tenant is mailed.
+    await setMetadata(t.tenantId, { host: t.host });
+    const email = `${unique('shapeok')}@example.test`;
+    const id = await t.invite(email);
+    expect(ofJob(await run(t.tenantId)).map((r) => r.outcome)).toEqual(['done']);
+    const box = await readFakeInbox(email);
+    expect(box).toHaveLength(1);
+    expect(box[0]?.text).toContain(`https://${t.host}/accept-invitation?id=${id}`);
+    for (const address of invited) expect(await readFakeInbox(address)).toEqual([]);
+  }, 120_000);
+
+  it('a send that fails leaves the address in no failure and no log line, and every attempt carries the same idempotency key', async () => {
+    const t = await bare();
+    const email = `${unique('unsent')}@example.test`;
+    const id = await t.invite(email);
+    // The provider is down in two ways: the call throws with the address in its text, then it
+    // answers 500 with the address in its body.
+    let calls = 0;
+    const fetchMock = vi.fn(async (_url: unknown, _init?: RequestInit) => {
+      calls++;
+      if (calls % 2 === 1) throw new Error(`connect failed while mailing ${email}`);
+      return new Response(JSON.stringify({ message: `cannot deliver to ${email}` }), {
+        status: 500,
+      });
+    });
+    const logged: string[] = [];
+    const spies = (['error', 'warn', 'log', 'info'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+        logged.push(args.map(String).join(' '));
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    process.env.RESEND_API_KEY = 'test-key-not-real';
+    let ran: RanJob[];
+    try {
+      ran = ofJob(await run(t.tenantId));
+    } finally {
+      delete process.env.RESEND_API_KEY;
+      vi.unstubAllGlobals();
+      for (const spy of spies) spy.mockRestore();
+    }
+    expect(ran.length).toBeGreaterThan(1);
+    expect(ran.every((r) => r.outcome === 'failed')).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(ran.length);
+    // Control: the provider was really asked to mail this address, each time under the one key
+    // of the event, so an attempt that did reach the provider is not mailed again by the next.
+    const keys = new Set<string | null>();
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(String(init?.body)).toContain(email);
+      expect(String(init?.body)).toContain(`/accept-invitation?id=${id}`);
+      keys.add(new Headers(init?.headers).get('idempotency-key'));
+    }
+    expect([...keys]).toEqual([`${INVITATION_EMAIL_JOB}:${ran[0]?.ref}`]);
+
+    expect(logged.some((line) => line.startsWith('job.failed '))).toBe(true);
+    expect(logged.join('\n')).not.toContain(email);
+    const queue = await openQueue();
+    try {
+      const { rows } = await queue.failures.list({ tenantId: t.tenantId });
+      expect(rows.filter((r) => r.job === INVITATION_EMAIL_JOB)).toHaveLength(1);
+      expect(JSON.stringify(rows)).not.toContain(email);
+    } finally {
+      await queue.close({ timeoutMs: 1000 });
+    }
+    expect(await readFakeInbox(email)).toEqual([]);
   }, 90_000);
 
   it('the link is http://<host>:<port> for APP_DOMAIN=localhost:3000', async () => {

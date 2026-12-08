@@ -17,6 +17,8 @@ export const INVITATION_EMAIL_JOB = 'auth.invitation.email';
 export const INVITATION_EMAIL_TOPIC = 'invitation.create';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A bare hostname in lower case: labels and dots only, so no port, path, user or final dot. */
+const HOSTNAME = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/;
 
 /** A failure with a fixed code and text: nothing of the invitation or the host is in it. */
 export class InvitationEmailError extends Error {
@@ -59,7 +61,11 @@ function appDomainPort(): string {
  * `no_host` when there is no such hostname.
  */
 async function acceptLink(tenantId: string, metadata: unknown, invitationId: string) {
-  const host = hostOfMetadata(metadata)?.trim().toLowerCase() ?? null;
+  const stored = hostOfMetadata(metadata)?.trim().toLowerCase() ?? null;
+  // `resolveTenant` drops a port and a final dot before it looks the name up, so a stored value
+  // such as `<host>:8443` would be confirmed as `<host>` and then mailed with the port. Only a
+  // bare hostname is taken: what is confirmed is then exactly what the link names.
+  const host = stored && HOSTNAME.test(stored) ? stored : null;
   const resolved = host ? await resolveTenant(host) : null;
   if (!host || !resolved || resolved.tenantId !== tenantId || resolved.status !== 'active') {
     throw new InvitationEmailError(
