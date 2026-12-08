@@ -325,3 +325,11 @@ Designs (7 December 2026, 21:20 UTC): parts 0 to 7 and the languages group (part
 written; part 6 is four tracks (T06A, T06B, T06C, T06D). Parts 12 and 14 were interrupted by
 the usage limit and are designed again from the start when they come due; a partly written
 `docs/design/part-14.md` may be read as a draft, it is not a design yet.
+
+Merges (8 December 2026, 01:10 UTC): the chain session's permission system refuses
+`gh api -X PUT .../pulls/<n>/merge`. The owner's conversation asked: do not try to merge and do
+not look for another way; check each ready pull request as "Merge" says, then report it (number
+and the lines for the owner) to the owner's conversation and answer the track "not merged yet,
+wait". When a pull request shows `merged` (`gh api repos/Abdes77/System_infra/pulls/<n>`), do
+the rest of "Merge": answer the track "merged", merge `origin/main`, update the files, start
+what it unblocks.

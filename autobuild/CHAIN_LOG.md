@@ -2,6 +2,13 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 01:15 UTC
+
+Track T00 is in main (you merged pull request #4). Two tracks that were waiting for it have
+started: T01A (launch items: sign-in and tenancy) and T01B (launch items: record index and
+list speed). Six tracks are now running. From now on the chain session does not merge: it
+reports each ready pull request to your conversation, and you decide how it is merged.
+
 ## 8 December 2026, 01:10 UTC
 
 Track T00 (the checks every other track is measured with) is finished: 13 of 13 steps, all
