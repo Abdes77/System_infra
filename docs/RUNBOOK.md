@@ -109,6 +109,10 @@ be done.
 4. To force everyone onto the new build, set `MIN_CLIENT_BUILD` in the client project to the id
    of the new build and redeploy that project. Pages of an older build then get a "refresh
    required" answer and show a refresh prompt. Set it back to `0` to stop requiring anything.
+5. (from T01A) The release order is always: verify, then e2e, then migrate, then deploy (the
+   CI job `deploy` waits for the other three). After a release that adds an online step (a new
+   file under `packages/db/online/`), run `pnpm db:online` against the hosted database ("Run
+   migrations and online steps"); CI never runs it.
 
 ## Extend a tenant's grace period
 
@@ -116,6 +120,14 @@ When a customer's payment failed, their workspace locks after the grace period (
 default). To give more time: in the staff application open the tenant, then Overrides, and
 either set the number of grace days or set "grace until" to a date. Save. The workspace
 unlocks at once if the new date is in the future. The change is recorded in the audit log.
+
+(from T01A) A workspace that has not paid goes through two dates: from the end of the grace period
+(day 14 by default) it is read-only (everyone can open, search and export, nothing can be
+changed, a banner names the person responsible for payment), and from day 30 by default it is shut
+except the payment page. On the same Overrides page, "Shut after (days)" (`shutDays`, days counted
+from the failed payment; below the grace days the workspace shuts when the grace ends) or "Fixed
+shut date" (`shutUntil`; clear it to go back to the days) move the shut date; extending the grace period moves both dates.
+The page shows the stage and both dates.
 
 ## When the scheduled job stops
 
@@ -187,6 +199,11 @@ customer's workspace. The link works once, the session lasts at most one hour, a
 shows all the time that a staff member is signed in. The reason, and both identities (staff and
 customer user), are in the audit log with every change made during the session. Close the tab
 or sign out to end it.
+(from T01A) The customer sees it too: before the session starts, a row is written in the
+tenant's own staff-access list (your display name, the user, start and latest end; never your
+email or the reason), the tenant's admins (members who may manage members) are emailed, and they
+see the entry on the page "Staff sign-ins" (`/settings/staff-access`, linked from the members
+page). If that row cannot be written, no session starts.
 
 ## Turn a feature on or off for one customer (feature overrides)
 

@@ -39,6 +39,55 @@ resumable; use `forEachTenant(fn)` for each tenant's context. A number is never 
 part of the build uses its own block `<NN>00` to `<NN>99` (`autobuild/CHAIN.md`, rule 1). `0001`
 was the example and may be recorded in older databases; `pnpm db:online` leaves such a row alone.
 Run `pnpm db:online`; progress is kept in `meta.online_steps`. Release the migration first.
+CI never runs online steps: after the release that adds one, run `pnpm db:online` against the
+hosted database (`docs/RUNBOOK.md`, "Release a new build...").
+
+## Set `effect` on a new procedure
+
+Every procedure of `packages/api-contract` names an `effect` in its `meta`, beside `feature` and
+`scope`: `read` (answers without changing anything: lists, gets, search, export), `change`
+(writes tenant or platform data) or `spend` (costs money or quota, such as `ai.ask`). In the
+read-only stage of a workspace that has not paid (`restricted`, `docs/ARCHITECTURE.md` §12)
+`stageRefusal` in `packages/server/src/middleware/rpc.ts` lets only `read` through and answers
+`402 TENANT_READ_ONLY` to everything else; a procedure without `effect` counts as `change` and is
+refused there, and `packages/server/test/billing-stage/matrix.test.ts` fails on it. Mark a
+procedure `lockExempt` only when a shut workspace must still reach it (today `me` and `billing`).
+Add the new procedure's valid call to `packages/server/test/isolation-inputs/` as usual; the
+matrix then calls it in each of the four stages.
+
+## Add an auth function and key
+
+The client role holds nothing in schema `auth` (F-01); the sign-in library reaches it only through
+keyed functions (design part 1, sections 2.1 and 10). When the library needs a lookup or write it
+cannot do yet (a test fails with `AUTH_KEY_REQUIRED` or `AUTH_WRITE_NOT_ALLOWED`):
+
+1. Add a migration in your part's block with `platform_api.auth_<table>_<verb>`: `security
+   definer`, `set search_path = pg_catalog, auth, pg_temp`, owner `erp_migrator`, `revoke all ...
+   from public`, `grant execute` to `erp_client` and `erp_admin`. Follow the key rule of
+   migration `0100`: one key value (or an array of at most 200, else `AUTH_TOO_MANY_KEYS`), null
+   or empty matches nothing, lists ordered by `(created_at, id)` and paged at most 200, writes
+   limited to a writable column list (`AUTH_COLUMN_NOT_WRITABLE`), no dynamic SQL.
+2. Name the function and its key column in `AUTH_KEYS` of `packages/server/src/auth/keys.ts`;
+   `census.test.ts` requires `AUTH_KEYS` to list exactly the functions the migrations create.
+3. Add the function to `docs/contracts/tenancy.md` §1.3 and its `EXECUTE` line to
+   `packages/db/test/contract/client-role.allow.json`. Both are frozen: run `pnpm contract:record`,
+   write the record lines at the end of `docs/DECISIONS.md` and have the change independently
+   reviewed ("How to change a frozen contract"). Never grant a table of `auth` to `erp_client`.
+4. Add its valid call to `packages/server/test/isolation-inputs/platform-api.ts` and its verdict
+   to `SURFACE` in `packages/server/test/isolation/client-functions.test.ts` (with a row in
+   `docs/THREAT_MODEL.md` when it opens a new path).
+5. Run the server suites with `AUTH_CENSUS_FILE=$PWD/.tmp/census.jsonl` and merge the new lines
+   into `packages/server/test/auth/census.json`.
+
+## Build a workspace host
+
+Workspaces live under `TENANT_DOMAIN`, not `APP_DOMAIN`. Build a workspace's host as
+`` `${subdomain}.${tenantDomain()}` `` with `tenantDomain()` of `@erp/server`
+(`packages/server/src/domain.ts`; it falls back to `appDomain()` when `TENANT_DOMAIN` is unset),
+never from `APP_DOMAIN` and never by hand. `tenantDomain()` gives the name in lower case without a
+port (a URL adds scheme and port); `app.` and `admin.` stay on `appDomain()`. Locally
+`TENANT_DOMAIN` is `ws.localhost:<port>`; in browser tests use `tenantHost(name)` of
+`e2e/helpers.ts`. Emails to a tenant's admins go to `tenantAdmins(tenantId)`.
 
 ## Add a check
 
