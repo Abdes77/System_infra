@@ -31,6 +31,10 @@ order. Several items change frozen contract files: the owner gave standing conse
    the check in `tools/checks/report.mjs` that expects the old wording.
    - Confirm: `pnpm test packages/db/test/contract/client-role.test.ts`, `pnpm kpi:k1` and
      `pnpm test:e2e e2e/signin.spec.ts` pass.
+   - Done in track T01A (T01AS04): migration `0101` revokes every grant on schema `auth` from
+     `erp_client`, F-01 is closed and R30 reads "met"; the residual chain through the keyed
+     functions (`sweep_tenants`, then the member, invitation and user lists) is written in
+     tenancy.md §1.3 and reviewed by T01AS23.
 1.2 **F-02: take the branding function away from the client role.** A new migration
    `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`; remove
    the entry from `packages/db/test/contract/client-role.allow.json`; name it in

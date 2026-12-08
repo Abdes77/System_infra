@@ -227,9 +227,7 @@ describe('report checker', () => {
         (k) => `| ${k} | t | - | ${k === 'K3' ? kpiVerdict : 'not built (S1)'} |`,
       ),
       '| verify | pnpm verify | pass |',
-      ...ids('R', 1, 56).map(
-        (r) => `| ${r} | cmd | ${r === 'R30' ? 'met with exception' : 'pass'} |`,
-      ),
+      ...ids('R', 1, 56).map((r) => `| ${r} | cmd | ${r === 'R30' ? 'met' : 'pass'} |`),
     ];
     writeFileSync(join(root, 'docs', 'BUILD_REPORT.md'), lines.join('\n'));
     const heads = [

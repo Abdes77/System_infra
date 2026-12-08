@@ -38,9 +38,9 @@ it is.
 - Every other suite passed. The live checks (email, Stripe, AI chat) were skipped because no
   account or key exists; the custom-domain live check has no suite and is on the checklist.
 - Every requirement R1 to R63 has a command that proves it. All pass.
-  R30 is "met with exception" (the sign-in library's own tables, see below); the owner must
-  confirm that exception first in `docs/HUMAN_TODO.md`.
-- Security: 16 findings, 13 closed by a test, 2 accepted, 1 open (F-01).
+  R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
+  (checklist item 1.1).
+- Security: 16 findings, 14 closed by a test, 2 accepted, none open.
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -171,7 +171,7 @@ with `pg_ctlcluster 16 main start`).
 | R27 | No serious or critical accessibility findings | `pnpm test:a11y` | pass: `pnpm test:a11y` passes, 13 passed, 0 failed (the search box was the one cause of the findings, repaired in track T00); a person with a screen reader is still on the checklist |
 | R28 | `tenant_id` first in every primary key, row security forced | `pnpm test packages/db/test/contract/rls-catalog.test.ts` | pass |
 | R29 | Isolation through app, API and SQL | `pnpm kpi:k1`; `pnpm test packages/db/test/contract/sql-isolation.test.ts` | pass |
-| R30 | Separate schemas, `getTenantDb`, narrow functions for the client role, `SET LOCAL`, split databases | `pnpm test packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts packages/db/test/contract/tenant-context.test.ts packages/db/test/platform`; `pnpm check:db-access`; `pnpm check:auth-imports`; `pnpm test:split`; `pnpm kpi:k1` | met with exception (see below) |
+| R30 | Separate schemas, `getTenantDb`, narrow functions for the client role, `SET LOCAL`, split databases | `pnpm test packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts packages/db/test/contract/tenant-context.test.ts packages/db/test/platform`; `pnpm check:db-access`; `pnpm check:auth-imports`; `pnpm test:split`; `pnpm kpi:k1` | met |
 | R31 | Hostname to tenant through `tenant_domains`, reserved names, preview parameter | `pnpm test packages/db/test/contract/resolve-tenant.test.ts packages/server/test/security/F-15-preview-vercel-env.test.ts` | pass |
 | R32 | UUID v7 from the application and the browser | `pnpm test packages/db/test/id` | pass |
 | R33 | One write path with audit and outbox in one transaction | `pnpm test packages/db/test/contract/write-path.test.ts packages/db/test/write-path` | pass |
@@ -220,7 +220,7 @@ held (outcome "applied"); the others had none in the plan. Each extra also ran `
 its step, and all passed (see the `S09x:check` rows of "Suites"). K1 and K2 were measured again
 after S097 and S099 and still pass (K1 now with 343 cases).
 
-### R30: met with exception
+### R30: met
 
 R30 asks that the client app's database role reaches platform data only through a short list of
 narrow functions. That holds for every platform table (tenants, domains, signups, billing state,
@@ -244,6 +244,15 @@ and writes the sign-in adapter does, and no table grant on `auth` for `erp_clien
 decided on 7 December 2026 to fix it before launch (checklist item 1.1); the frozen contract
 files change under the owner's standing consent (D11), each change recorded and independently
 reviewed.
+
+Closed by T01AS04 (track T01A): migration `0101_launch_auth_revoke.sql` revokes every privilege
+on schema `auth` from `erp_client`, which now reaches the sign-in tables only through the 40
+keyed `platform_api.auth_*` functions of tenancy.md §1.3, so R30 is met without exception. The
+frozen `client-role.test.ts` refuses any privilege on `auth`, and
+`packages/server/test/isolation/sign-in-tables.test.ts` (K1) proves every verb on every `auth`
+table is refused. What remains is written in tenancy.md §1.3 and the threat model: the functions
+trust their caller, so `sweep_tenants` and the keyed lists still reach every tenant's members,
+invitations and users, and a session or membership can be forged for a known user.
 
 ## Steps
 
@@ -276,11 +285,11 @@ steps had no review in the plan.
 
 ## Security findings
 
-From `docs/security/findings.json`. One is open, F-01 (high): the owner decided on 7 December 2026 to fix it before launch (checklist item 1.1). F-02 was closed by T01AS01 (checklist item 1.2).
+From `docs/security/findings.json`. None is open: F-01 (high), which the owner decided on 7 December 2026 to fix before launch, was closed by T01AS04 (checklist item 1.1); F-02 was closed by T01AS01 (checklist item 1.2).
 
 | Finding | Severity | Title | State |
 | --- | --- | --- | --- |
-| F-01 | high | The client database role reads and writes schema `auth` directly | open: the owner decided to fix it before launch (checklist item 1.1) |
+| F-01 | high | The client database role reads and writes schema `auth` directly | closed by T01AS04 (`packages/server/test/isolation/sign-in-tables.test.ts`) |
 | F-02 | low | `erp_client` may call `platform_api.branding_set` for any tenant | closed by T01AS01 (`packages/server/test/security/F-02-branding-set.test.ts`) |
 | F-03 | high | No shared rate limit on sending and trying sign-in codes | closed by S089 (`packages/server/test/security/F-03-rate-limit.test.ts`) |
 | F-04 | medium | Acceptance of an invitation by a signed-in user who is not its recipient is unproven | closed by S089 (`F-04-foreign-invitation.test.ts`) |

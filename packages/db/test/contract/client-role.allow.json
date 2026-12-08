@@ -1,17 +1,7 @@
 [
   "USAGE on schema public",
-  "USAGE on schema auth",
   "USAGE on schema platform_api",
   "USAGE on schema tenant",
-
-  "SELECT, INSERT, UPDATE on auth.user",
-  "SELECT, INSERT, UPDATE, DELETE on auth.session",
-  "SELECT on auth.account",
-  "SELECT, INSERT, UPDATE, DELETE on auth.verification",
-  "SELECT, INSERT, UPDATE on auth.organization",
-  "SELECT, INSERT, UPDATE, DELETE on auth.member",
-  "SELECT, INSERT, UPDATE on auth.invitation",
-  "SELECT, INSERT, UPDATE on auth.subscription",
 
   "EXECUTE on platform_api.resolve_host",
   "EXECUTE on platform_api.tenant_runtime",
