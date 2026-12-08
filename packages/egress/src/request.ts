@@ -10,6 +10,7 @@ import { isIP } from 'node:net';
 import { checkUrl, validatePolicy } from './check.ts';
 import { normalizeHost, normalizePattern } from './hosts.ts';
 import { isPublicAddress } from './ranges.ts';
+import { replacer } from './replace.ts';
 import {
   type CheckSettings,
   type Egress,
@@ -64,51 +65,116 @@ export interface EgressOptions {
 
 type Secrets = Readonly<Record<string, string>>;
 
-/** Replaces every occurrence of each non-empty secret value with `[secret]`. */
+/**
+ * Replaces every occurrence of each non-empty secret value with `[secret]`; where occurrences
+ * overlap, the whole stretch they cover.
+ */
 export function redactSecrets(text: string, secrets: Secrets): string {
-  const values = Object.values(secrets)
-    .filter((v) => typeof v === 'string' && v !== '')
-    .sort((a, b) => b.length - a.length);
-  let out = text;
-  for (const value of values) out = out.split(value).join(REDACTED);
-  return out;
+  return replacer(Object.values(secrets), () => REDACTED)(text);
+}
+
+/** What a request has injected so far: each value by name, and the names that went into a URL. */
+interface Injected {
+  values: Record<string, string>;
+  inUrl: Set<string>;
+}
+
+/** Where a placeholder can sit in a request target: a path or a query, inside or at the end. */
+const URL_SPOTS: readonly (readonly [head: string, tail: string])[] = [
+  ['/zq/', '/zq'],
+  ['/zq/', ''],
+  ['/?zq=', '&zq'],
+  ['/?zq=', ''],
+];
+
+/**
+ * What the URL serializer writes for `value` between `head` and `tail` of a request target: its
+ * own percent-encoding (not that of `encodeURI`), `\` as `/` in a path, tabs and line ends
+ * removed, the value cut at a `#`, white space at the end of the URL removed. '' when the value
+ * rewrote what stood around it (a dot segment), so there is no stretch that is the value.
+ */
+function serialized(head: string, value: string, tail: string): string {
+  let target: string;
+  try {
+    const parsed = new URL(`https://zq.test${head}${value}${tail}`);
+    target = `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return '';
+  }
+  if (!target.startsWith(head)) return '';
+  const rest = target.slice(head.length);
+  // A '#' in the value ends the request target there: `tail` is not sent at all.
+  if (tail === '' || value.includes('#')) return rest;
+  return rest.endsWith(tail) ? rest.slice(0, rest.length - tail.length) : '';
 }
 
 /**
- * The forms an injected value can come back in: as sent, percent-encoded the way the URL
- * serializer or a server's own encoder writes it, and as the latin1 reading of its UTF-8 bytes
- * (how Node decodes response header values).
+ * The forms an injected value can come back in: as sent; percent-encoded the way a server's own
+ * encoder writes it; escaped as a JSON string (also with `\/`, as PHP writes it); and, for a
+ * value that went into a URL (`sentInUrl`), the forms the URL serializer sent it in.
  */
-function redactionForms(injected: Secrets): Record<string, string> {
-  const forms = new Set<string>();
-  for (const value of Object.values(injected)) {
-    if (typeof value !== 'string' || value === '') continue;
-    forms.add(value);
-    forms.add(Buffer.from(value, 'utf8').toString('latin1'));
-    try {
-      forms.add(encodeURI(value));
-      forms.add(encodeURIComponent(value));
-    } catch {
-      // A lone surrogate has no percent-encoded form; the value itself is still redacted.
-    }
+function formsOf(value: string, sentInUrl: boolean): string[] {
+  if (typeof value !== 'string' || value === '') return [];
+  const forms = [value];
+  try {
+    forms.push(encodeURI(value), encodeURIComponent(value));
+  } catch {
+    // A lone surrogate has no percent-encoded form; the value itself is still redacted.
   }
-  const out: Record<string, string> = {};
-  [...forms].forEach((form, i) => {
-    out[i] = form;
-  });
+  const json = JSON.stringify(value).slice(1, -1);
+  forms.push(json, json.replace(/\//g, '\\/'));
+  if (sentInUrl) for (const [head, tail] of URL_SPOTS) forms.push(serialized(head, value, tail));
+  return forms.filter((form) => form !== '');
+}
+
+/**
+ * The forms as they read in bytes taken one by one (how Node decodes response header values, and
+ * how the body is searched): the UTF-8 bytes of a form, and its single bytes when it has only
+ * such characters (a header value is sent that way, and a server may echo those bytes).
+ */
+function wireForms(forms: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const form of forms) {
+    out.push(Buffer.from(form, 'utf8').toString('latin1'));
+    if (Buffer.from(form, 'latin1').toString('latin1') === form) out.push(form);
+  }
   return out;
 }
 
-/** Byte-wise redaction of a body that may not be text. */
-function redactBytes(body: Buffer, secrets: Secrets): Uint8Array {
-  const values = Object.values(secrets).filter((v) => v !== '');
-  if (values.length === 0) return new Uint8Array(body);
-  const latin1: Record<string, string> = {};
-  values.forEach((v, i) => {
-    latin1[i] = Buffer.from(v, 'utf8').toString('latin1');
-  });
-  const text = redactSecrets(body.toString('latin1'), latin1);
-  return new Uint8Array(Buffer.from(text, 'latin1'));
+/** The redaction of a response: every form of every value this request injected. */
+function responseForms(injected: Injected): string[] {
+  const forms: string[] = [];
+  for (const [name, value] of Object.entries(injected.values)) {
+    forms.push(...formsOf(value, injected.inUrl.has(name)));
+  }
+  return wireForms(forms);
+}
+
+/** Keeps injected values out of the record of a redirected hop. */
+interface Scrub {
+  host: (text: string) => string;
+  path: (text: string) => string;
+}
+
+/**
+ * A location is written by the server, which holds every value it was sent: in the record of the
+ * next hop a value in the path becomes its placeholder again, in any form the URL serializer or
+ * an encoder writes it, and one in a host (lower case there) becomes `[secret]`. `origin`, the
+ * host the caller named, holds no value and stays as it is.
+ */
+function scrubOf(injected: Injected, origin: string): Scrub {
+  const names = new Map<string, string>();
+  for (const [name, value] of Object.entries(injected.values)) {
+    for (const form of formsOf(value, true)) if (!names.has(form)) names.set(form, name);
+  }
+  const host = replacer(
+    [...names.keys()].map((form) => form.toLowerCase()),
+    () => REDACTED,
+  );
+  return {
+    host: (text) => (text === origin ? text : host(text)),
+    path: replacer(names.keys(), (form) => `{{secret:${names.get(form) ?? ''}}}`),
+  };
 }
 
 /** One timer for the whole call, redirects included. */
@@ -189,21 +255,27 @@ function markPlaceholders(raw: string) {
     names.push(name);
     return `${token}${names.length - 1}x`;
   });
-  const back = new RegExp(`${token}(\\d+)x`, 'g');
-  const restore = (text: string) =>
-    text.replace(back, (_m, i: string) => `{{secret:${names[Number(i)] ?? ''}}}`);
+  const back = new RegExp(`${token}(\\d+)x`);
+  // `clean` sees only the text between placeholders, never a placeholder's own name.
+  const restore = (text: string, clean: (plain: string) => string = (plain) => plain) =>
+    text
+      .split(back)
+      .map((part, i) => (i % 2 === 1 ? `{{secret:${names[Number(part)] ?? ''}}}` : clean(part)))
+      .join('');
   return { token, names, marked, restore };
 }
 
 /**
  * Checks the URL of one hop with its placeholders in place: placeholders only in the path or the
- * query (anything else is `host_not_allowed`), then `checkUrl`.
+ * query (anything else is `host_not_allowed`), then `checkUrl`. `scrub` (a redirected hop) keeps
+ * the values the server was sent out of the record.
  */
 function prepareUrl(
   raw: string,
   method: EgressMethod,
   policy: EgressPolicy,
   settings: CheckSettings,
+  scrub?: Scrub,
 ): PreparedUrl {
   if (typeof raw !== 'string') throw new EgressError('host_not_allowed');
   const { token, names, marked, restore } = markPlaceholders(raw);
@@ -214,7 +286,11 @@ function prepareUrl(
     throw new EgressError('host_not_allowed');
   }
   const host0 = normalizeHost(parsed.hostname) || parsed.hostname;
-  const call: EgressCallRecord = { method, host: restore(host0), path: restore(parsed.pathname) };
+  const call: EgressCallRecord = {
+    method,
+    host: restore(host0, scrub?.host),
+    path: restore(parsed.pathname, scrub?.path),
+  };
   if (names.length > 0) {
     const outside = `${parsed.protocol}//${parsed.username}:${parsed.password}@${parsed.host}${parsed.hash}`;
     if (outside.includes(token)) throw new EgressError('host_not_allowed', call);
@@ -223,7 +299,8 @@ function prepareUrl(
   if (!result.ok) throw new EgressError(result.code, call);
   if (result.host !== host0) throw new EgressError('host_not_allowed', call);
   const port = parsed.port === '' ? 443 : Number(parsed.port);
-  return { raw, host: result.host, port, names, call: { ...call, host: result.host } };
+  // The host of the record is the checked host (no placeholder can sit in it), scrubbed.
+  return { raw, host: result.host, port, names, call };
 }
 
 /**
@@ -263,6 +340,8 @@ export function injectUrl(
 function bodyBuffer(body: string | Uint8Array | undefined): Buffer | undefined {
   if (body === undefined) return undefined;
   if (typeof body === 'string') return Buffer.from(body, 'utf8');
+  // Anything else is a programming error, like a method outside EgressMethod.
+  if (!(body instanceof Uint8Array)) throw new TypeError('invalid egress body');
   return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
 }
 
@@ -381,6 +460,8 @@ export function createEgress(opts: EgressOptions = {}): Egress {
           lookup: pinned,
           family,
           agent,
+          // Said outright: NODE_TLS_REJECT_UNAUTHORIZED=0 only changes the default.
+          rejectUnauthorized: true,
           ...(tls ? { ca: tls.ca, checkServerIdentity: tls.checkServerIdentity } : {}),
         });
       } catch {
@@ -441,7 +522,7 @@ export function createEgress(opts: EgressOptions = {}): Egress {
     secrets: Secrets,
     policy: EgressPolicy,
     deadline: Deadline,
-    injected: Record<string, string>,
+    injected: Injected,
   ) => {
     const { call } = prepared;
     if (body !== undefined && body.byteLength > MAX_BODY_BYTES) {
@@ -476,7 +557,8 @@ export function createEgress(opts: EgressOptions = {}): Egress {
       if (BAD_HEADER_VALUE.test(replaced)) throw new EgressError('header_not_allowed', call);
       sent[name] = replaced;
     }
-    for (const name of names) injected[name] = secrets[name] as string;
+    for (const name of names) injected.values[name] = secrets[name] as string;
+    for (const name of prepared.names) injected.inUrl.add(name);
     if (!('user-agent' in sent)) sent['user-agent'] = USER_AGENT;
     sent.host = prepared.port === 443 ? prepared.host : `${prepared.host}:${prepared.port}`;
     if (body !== undefined) sent['content-length'] = String(body.byteLength);
@@ -503,17 +585,26 @@ export function createEgress(opts: EgressOptions = {}): Egress {
     // A method outside EgressMethod (CONNECT, TRACE, a malformed token) is a programming error.
     if (!METHODS.has(req.method)) throw new TypeError('invalid egress method');
     const started = performance.now();
+    // Before the timer starts: a body of the wrong type throws here and leaves no timer behind.
+    let body = bodyBuffer(req.body);
     const deadline = new Deadline(policy.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     const secrets: Secrets = req.secrets ?? {};
-    const injected: Record<string, string> = {};
+    const injected: Injected = { values: {}, inUrl: new Set() };
     const maxRedirects = policy.maxRedirects ?? 0;
     let method = req.method;
     let url = req.url;
-    let body = bodyBuffer(req.body);
     let headers: Map<string, string> | undefined;
+    let origin = '';
     try {
       for (let hops = 0; ; hops++) {
-        const checked = prepareUrl(url, method, policy, settings);
+        const checked = prepareUrl(
+          url,
+          method,
+          policy,
+          settings,
+          hops === 0 ? undefined : scrubOf(injected, origin),
+        );
+        if (hops === 0) origin = checked.host;
         if (headers === undefined) headers = cleanHeaders(req.headers, checked.call);
         const { raw, final, prepared, address } = await hop(
           checked,
@@ -535,7 +626,7 @@ export function createEgress(opts: EgressOptions = {}): Egress {
           } catch {
             throw new EgressError('host_not_allowed', prepared.call);
           }
-          url = nextHopUrl(next, injected);
+          url = nextHopUrl(next, injected.values);
           if (
             raw.status === 303 ||
             ((raw.status === 301 || raw.status === 302) && method === 'POST')
@@ -552,15 +643,19 @@ export function createEgress(opts: EgressOptions = {}): Egress {
           }
           continue;
         }
-        const forms = redactionForms(injected);
+        const forms = responseForms(injected);
+        const redact = replacer(forms, () => REDACTED);
         const outHeaders: Record<string, string> = {};
         for (const [name, value] of Object.entries(raw.headers)) {
-          outHeaders[name] = redactSecrets(value, forms);
+          outHeaders[name] = redact(value);
         }
         return {
           status: raw.status,
           headers: outHeaders,
-          body: redactBytes(raw.body, forms),
+          body:
+            forms.length === 0
+              ? new Uint8Array(raw.body)
+              : new Uint8Array(Buffer.from(redact(raw.body.toString('latin1')), 'latin1')),
           address,
           ms: Math.round(performance.now() - started),
           call: prepared.call,
@@ -587,13 +682,19 @@ export function createEgress(opts: EgressOptions = {}): Egress {
  */
 function nextHopUrl(next: URL, injected: Record<string, string>): string {
   const escapeBraces = (text: string) => text.replace(/\{/g, '%7B').replace(/\}/g, '%7D');
-  let pathQuery = escapeBraces(`${next.pathname}${next.search}`);
-  const entries = Object.entries(injected)
-    .filter(([, v]) => v !== '')
-    .sort((a, b) => b[1].length - a[1].length);
-  for (const [name, value] of entries) {
-    pathQuery = pathQuery.split(value).join(`{{secret:${name}}}`);
+  const names = new Map<string, string>();
+  for (const [name, value] of Object.entries(injected)) {
+    if (!names.has(value)) names.set(value, name);
   }
+  // 'exact': each placeholder stands for one whole value, so the next hop sends the same target.
+  const restore = replacer(
+    names.keys(),
+    (value) => `{{secret:${names.get(value) ?? ''}}}`,
+    'exact',
+  );
+  const target = escapeBraces(`${next.pathname}${next.search}`);
+  // The first slash stays: a placeholder straight after the host would be one before the path.
+  const pathQuery = `${target.slice(0, 1)}${restore(target.slice(1))}`;
   const user =
     next.username !== '' || next.password !== ''
       ? `${next.username}${next.password ? `:${next.password}` : ''}@`
@@ -629,13 +730,14 @@ function withoutPort(domain: string | undefined): string | undefined {
  */
 export function egressFromEnv(env: Record<string, string | undefined> = process.env): Egress {
   const blocked = blockedHosts(env.EGRESS_BLOCKED_HOSTS);
+  // A port on any of them is removed: with it the name would match no host and guard nothing.
   const selfDomains = [
-    withoutPort(env.APP_DOMAIN),
+    env.APP_DOMAIN,
     env.TENANT_DOMAIN,
     env.FALLBACK_EMAIL_DOMAIN,
     env.FILES_DOMAIN,
   ]
-    .map((d) => d?.trim())
+    .map(withoutPort)
     .filter((d): d is string => typeof d === 'string' && d !== '');
   return createEgress({ blocked, selfDomains });
 }

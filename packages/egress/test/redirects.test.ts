@@ -1,6 +1,7 @@
 // Redirects of the gate (step T08AS02): none followed by default; every hop checked again;
 // at most maxRedirects hops; 303 (and 301/302 after POST) become GET without a body, 307 and 308
 // keep both; a hop to another host drops every header that held a placeholder.
+import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EgressError, type EgressPolicy } from '../src/index.ts';
 import {
@@ -215,5 +216,95 @@ describe('redirects', () => {
     expect(res.status).toBe(200);
     expect(server.requests[1]?.url).not.toContain('tok-123456');
     expect(server.requests[1]?.query.leak).toBe('{{secret:token}}');
+  });
+
+  it('keeps an injected value out of the record of the next hop, whatever its form', async () => {
+    // A redirect that adds a slash keeps the path, with the value as the URL serializer wrote it.
+    const value = 'p ss<w>rd';
+    reply = (req) =>
+      req.path.endsWith('/')
+        ? { status: 200 }
+        : { status: 301, headers: { location: `${req.path}/` } };
+    const res = await gate().request(
+      { method: 'GET', url: at(A, '/hook/{{secret:k}}'), secrets: { k: value } },
+      policy({ maxRedirects: 2 }),
+    );
+    expect(server.requests[1]?.url).toBe('/hook/p%20ss%3Cw%3Erd/');
+    expect(res.call).toEqual({ method: 'GET', host: A, path: '/hook/{{secret:k}}/' });
+
+    reply = (req) => ({ status: 301, headers: { location: `${req.path}/x` } });
+    const err = await gate()
+      .request(
+        { method: 'GET', url: at(A, '/hook/{{secret:k}}'), secrets: { k: value } },
+        policy({ maxRedirects: 1 }),
+      )
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    expect(err).toBeInstanceOf(EgressError);
+    expect((err as EgressError).code).toBe('too_many_redirects');
+    expect((err as EgressError).call?.path).toBe('/hook/{{secret:k}}/x');
+    expect(`${inspect(err, { depth: 10 })}\n${JSON.stringify(err)}`).not.toContain('p%20ss');
+  });
+
+  it('keeps a value the server wrote into the host of a location out of the record', async () => {
+    reply = (req) => ({
+      status: 302,
+      headers: { location: at(`${req.headers['x-key']}.b.example.com`, '/x') },
+    });
+    const err = await gate()
+      .request(
+        {
+          method: 'GET',
+          url: at(A, '/start'),
+          headers: { 'x-key': '{{secret:token}}' },
+          secrets: { token: 'TOK-abc123' },
+        },
+        policy({ maxRedirects: 2 }),
+      )
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    expect(err).toBeInstanceOf(EgressError);
+    expect((err as EgressError).code).toBe('host_not_allowed');
+    expect((err as EgressError).call?.host).toBe('[secret].b.example.com');
+    expect(`${inspect(err, { depth: 10 })}\n${JSON.stringify(err)}`).not.toMatch(/tok-abc123/i);
+  });
+
+  it('follows a location whose path starts with an injected value', async () => {
+    // A placeholder straight after the host would be refused as one before the path: the first
+    // slash of the next hop's path is never part of a placeholder.
+    reply = (req) =>
+      req.path === '/start'
+        ? { status: 302, headers: { location: `${req.query.to}/done` } }
+        : { status: 200 };
+    const res = await gate().request(
+      { method: 'GET', url: at(A, '/start?to={{secret:back}}'), secrets: { back: '/hook' } },
+      policy({ maxRedirects: 2 }),
+    );
+    expect(res.status).toBe(200);
+    expect(server.requests[1]?.url).toBe('/hook/done');
+    expect(res.call.path).toBe('{{secret:back}}/done');
+  });
+
+  it('puts placeholders back in one pass and leaves the host the caller named alone', async () => {
+    // The value `e` is a letter of the other secret's placeholder and of the host.
+    reply = (req) =>
+      req.path.endsWith('/')
+        ? { status: 200 }
+        : { status: 301, headers: { location: req.url.replace('?', '/?') } };
+    const res = await gate().request(
+      {
+        method: 'GET',
+        url: at(A, '/h/{{secret:api_key}}?r={{secret:region}}'),
+        secrets: { api_key: 'longvalue-123', region: 'e' },
+      },
+      policy({ maxRedirects: 2 }),
+    );
+    expect(res.status).toBe(200);
+    expect(server.requests[1]?.url).toBe('/h/longvalue-123/?r=e');
+    expect(res.call).toEqual({ method: 'GET', host: A, path: '/h/{{secret:api_key}}/' });
   });
 });

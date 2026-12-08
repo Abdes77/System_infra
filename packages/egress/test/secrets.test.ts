@@ -217,6 +217,127 @@ describe('secrets', () => {
     expect(res.headers['x-target']).toBe('/e/[secret]?k=[secret]');
   });
 
+  it('redacts a value in the form the URL serializer sent it in', async () => {
+    // The server echoes the request target as it arrived. The serializer encodes less than
+    // encodeURI does (| ^ [ ] % stay), encodes ' in a query only, writes \ as / in a path and
+    // drops a tab.
+    reply = (req) => ({ status: 200, headers: { 'x-target': req.url }, body: req.url });
+    for (const value of ['a b|c', 'a%zz b', "it's a", 'a^b c', 'a[b] c', 'x\\y z', 'tab\tin']) {
+      const res = await gate().request(
+        { method: 'GET', url: url('/e/{{secret:v}}/t?k={{secret:v}}&z=1'), secrets: { v: value } },
+        policy(),
+      );
+      expect(new TextDecoder().decode(res.body)).toBe('/e/[secret]/t?k=[secret]&z=1');
+      expect(res.headers['x-target']).toBe('/e/[secret]/t?k=[secret]&z=1');
+    }
+    const seen = server.requests.map((r) => r.url);
+    expect(seen[0]).toBe('/e/a%20b|c/t?k=a%20b|c&z=1');
+    expect(seen[2]).toBe("/e/it's%20a/t?k=it%27s%20a&z=1");
+    expect(seen[5]).toBe('/e/x/y%20z/t?k=x\\y%20z&z=1');
+    expect(seen[6]).toBe('/e/tabin/t?k=tabin&z=1');
+  });
+
+  it('redacts what was sent of a value the URL parser cut short', async () => {
+    reply = (req) => ({ status: 200, body: req.url });
+    // Cut at '#': only what stands before it is sent.
+    const cut = await gate().request(
+      { method: 'GET', url: url('/e/{{secret:v}}/t'), secrets: { v: 'KEY-55e1b2#frag' } },
+      policy(),
+    );
+    expect(server.requests[0]?.url).toBe('/e/KEY-55e1b2');
+    expect(new TextDecoder().decode(cut.body)).toBe('/e/[secret]');
+    // White space at the end of the URL is removed.
+    const trimmed = await gate().request(
+      { method: 'GET', url: url('/e?k={{secret:v}}'), secrets: { v: 'KEY-55e1b2 ' } },
+      policy(),
+    );
+    expect(server.requests[1]?.url).toBe('/e?k=KEY-55e1b2');
+    expect(new TextDecoder().decode(trimmed.body)).toBe('/e?k=[secret]');
+  });
+
+  it('does not shorten a value that went into a header only', async () => {
+    reply = () => ({ status: 200, body: 'KEY-55 and KEY-55#e1b2' });
+    const res = await gate().request(
+      {
+        method: 'GET',
+        url: url('/'),
+        headers: { 'x-api-key': '{{secret:v}}' },
+        secrets: { v: 'KEY-55#e1b2' },
+      },
+      policy(),
+    );
+    expect(new TextDecoder().decode(res.body)).toBe('KEY-55 and [secret]');
+  });
+
+  it('redacts a header value that comes back as the bytes it was sent in', async () => {
+    // Node sends a header value one byte per character; a server that echoes those bytes
+    // answers the value in latin1, not in UTF-8.
+    const value = 'clé-secrète';
+    reply = (req) => ({
+      status: 200,
+      body: Buffer.from(`key=${req.headers['x-api-key']} `, 'latin1'),
+    });
+    const res = await gate().request(
+      {
+        method: 'GET',
+        url: url('/'),
+        headers: { 'x-api-key': '{{secret:v}}' },
+        secrets: { v: value },
+      },
+      policy(),
+    );
+    expect(server.requests[0]?.headers['x-api-key']).toBe(value);
+    expect(Buffer.from(res.body).toString('latin1')).toBe('key=[secret] ');
+  });
+
+  it('redacts a value that comes back escaped as a JSON string', async () => {
+    // JSON.stringify escapes " and \; PHP's json_encode also writes / as \/.
+    const value = 'pa"ss\\w/rd+1=';
+    reply = (req) => {
+      const json = JSON.stringify({ key: req.headers['x-api-key'] });
+      return { status: 200, body: `${json}\n${json.replace(/\//g, '\\/')}` };
+    };
+    const res = await gate().request(
+      {
+        method: 'GET',
+        url: url('/'),
+        headers: { 'x-api-key': '{{secret:v}}' },
+        secrets: { v: value },
+      },
+      policy(),
+    );
+    expect(server.requests[0]?.headers['x-api-key']).toBe(value);
+    expect(new TextDecoder().decode(res.body)).toBe('{"key":"[secret]"}\n{"key":"[secret]"}');
+  });
+
+  it('redacts a large answer of a hostile server without holding the thread', async () => {
+    // Values and answer are both the tenant's: each value fits for 2 000 letters at every place
+    // of the body before it fails, in each of its forms.
+    const secrets = {
+      a: `${'a'.repeat(2040)} "/${'a'.repeat(2040)}`,
+      b: `${'a'.repeat(2030)} "/${'a'.repeat(2040)}`,
+      c: `${'a'.repeat(2020)} "/${'a'.repeat(2040)}`,
+    };
+    reply = (req) => ({
+      status: 200,
+      headers: { 'x-echo': String(req.headers['x-a']) },
+      body: 'a'.repeat(1_048_576),
+    });
+    const started = performance.now();
+    const res = await gate().request(
+      {
+        method: 'GET',
+        url: url('/'),
+        headers: { 'x-a': '{{secret:a}}', 'x-b': '{{secret:b}}', 'x-c': '{{secret:c}}' },
+        secrets,
+      },
+      policy(),
+    );
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(res.body.byteLength).toBe(1_048_576);
+    expect(res.headers['x-echo']).toBe('[secret]');
+  });
+
   it('never injects or redacts an empty value', async () => {
     reply = () => ({ status: 200, body: 'abc' });
     const res = await gate().request(
@@ -232,6 +353,12 @@ describe('secrets', () => {
       'a [secret] b [secret] [secret]',
     );
     expect(redactSecrets('nothing here', {})).toBe('nothing here');
+  });
+
+  it('redactSecrets works in one pass: a short value does not reach into [secret]', () => {
+    expect(redactSecrets('KEY-1 e', { a: 'KEY-1', b: 'e' })).toBe('[secret] [secret]');
+    expect(redactSecrets('a.b (c)', { a: 'a.b', b: '(c)' })).toBe('[secret] [secret]');
+    expect(redactSecrets('axb', { a: 'a.b' })).toBe('axb');
   });
 
   it('keeps every secret value and the query out of every error', async () => {

@@ -1041,15 +1041,22 @@ index exports `checkUrl`, `validatePolicy`, `isPrivateName`, `hostMatches`, `add
    for CR/LF; `host`, `connection`, `transfer-encoding`, `upgrade` and `te` cannot be set.
 4. The socket is opened with `https.request` whose `lookup` can return only the checked address (the
    pinned address), `servername` is the host, and each call has its own `https.Agent` (no keep-alive)
-   destroyed at the end. A proxy variable in the environment is never used.
+   destroyed at the end. A proxy variable in the environment is never used, and certificates are
+   verified whatever `NODE_TLS_REJECT_UNAUTHORIZED` says.
 5. Redirects: followed only when the policy allows (at most 5), each hop through steps 1 to 4;
    headers that held a placeholder are dropped when a hop changes host.
 6. Limits: request body 262 144 bytes, response 1 048 576 bytes by default, timeout 10 000 ms by
    default (at most 15 000), whole call under one deadline. Codes: `body_too_large`,
    `response_too_large`, `timeout`, `connect_failed`, `tls`, `too_many_redirects`.
-7. The response (body and headers) is redacted for every secret in four forms (as sent,
-   `encodeURI`, `encodeURIComponent`, latin1). Error messages carry only the code; call records
-   keep placeholders and no query.
+7. The response (body and header values) is redacted for every injected secret in each form it
+   can come back in: as sent (its UTF-8 bytes and, for a header value, its single bytes),
+   `encodeURI`, `encodeURIComponent`, escaped as a JSON string (also with `\/`) and, for a value
+   that went into the URL, as the URL serializer wrote it in a path and in a query (cut at `#`,
+   tabs removed). Not covered: other rewritings by the far side (case, base64, HTML entities,
+   `\uXXXX`, compression). The search is one pass in linear time (`replace.ts`), whatever the
+   values and the body are. Error messages carry only the code; call records keep placeholders and
+   no query, and on a redirected hop a value the server wrote into the location is taken out of
+   the record again (a placeholder in the path, `[secret]` in the host).
 
 `@erp/egress/testing` (`createTestEgress`, which accepts loopback addresses only) is for test code.
 Check `egress-only` (`tools/checks/egress-only.mjs`) fails on a global `fetch`, `WebSocket`,

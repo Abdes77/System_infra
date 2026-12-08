@@ -296,6 +296,31 @@ describe('Egress.request', () => {
     expect(await codeOf(egress.request({ method: 'GET', url: url() }, policy()))).toBe('tls');
   });
 
+  it('verifies certificates even when the environment turns verification off', async () => {
+    vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0');
+    const egress = createEgress({
+      resolve: async () => ['127.0.0.1'],
+      allowAddresses: ['127.0.0.1'],
+    });
+    expect(await codeOf(egress.request({ method: 'GET', url: url() }, policy()))).toBe('tls');
+    expect(server.requests).toHaveLength(0);
+  });
+
+  it('refuses a body that is neither text nor bytes, and leaves no timer behind', async () => {
+    vi.useFakeTimers();
+    try {
+      for (const body of [5, null, { text: 'x' }]) {
+        await expect(
+          gate().request({ method: 'POST', url: url(), body: body as never }, policy()),
+        ).rejects.toThrow(TypeError);
+      }
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(server.requests).toHaveLength(0);
+  });
+
   it('reports a refused connection as connect_failed', async () => {
     const port = server.port;
     await server.close();
@@ -343,6 +368,22 @@ describe('egressFromEnv', () => {
       expect(egress.check(`https://${host}/`, open)).toEqual({ ok: false, code: 'self_host' });
     }
     expect(egress.check('https://other.test/', open)).toEqual({ ok: true, host: 'other.test' });
+  });
+
+  it('refuses a platform domain that is written with a port', () => {
+    const egress = egressFromEnv({
+      TENANT_DOMAIN: 'tenants.test:3001',
+      FALLBACK_EMAIL_DOMAIN: ' mail.erp.test:3001 ',
+      FILES_DOMAIN: 'files.test:8443',
+    });
+    const open = { hosts: ['*.test', 'files.test'] };
+    for (const host of ['x.tenants.test', 'in.mail.erp.test', 'files.test']) {
+      expect(egress.check(`https://${host}/`, open)).toEqual({ ok: false, code: 'self_host' });
+    }
+    expect(egress.check('https://partner.test/', { hosts: ['partner.test'] })).toEqual({
+      ok: true,
+      host: 'partner.test',
+    });
   });
 
   it('reads no variable that opens the gate to a local address', async () => {
