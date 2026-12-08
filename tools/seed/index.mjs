@@ -17,6 +17,11 @@ import { commandEnv, localDbEnv, targetFromArgs } from '../../packages/db/src/en
 import { LOCAL_ADMIN_AUTH_SECRET } from '../dev/lib.mjs';
 
 const DOMAIN = 'localhost';
+// The domain the workspaces live under, from the caller's TENANT_DOMAIN (host part, no port);
+// unset means the same as APP_DOMAIN, so `acme.localhost` (rehearsals, restore checks).
+const tenantHostDomain = () =>
+  (process.env.TENANT_DOMAIN ?? '').trim().toLowerCase().replace(/:\d*$/, '').replace(/\.$/, '') ||
+  DOMAIN;
 const PORT = 3000;
 const SEATS = 50;
 const PLAN = 'standard';
@@ -133,7 +138,7 @@ async function main() {
   const templateByKey = new Map(crmObjects.map((o) => [o.key, o]));
 
   const actorOf = (userId) => ({ userId, staffId: null, requestId: 'seed' });
-  const hostOf = (name) => `${name}.${DOMAIN}`;
+  const hostOf = (name) => `${name}.${tenantHostDomain()}`;
 
   async function user(email) {
     const id = await server.findOrCreateUser(email);
@@ -156,7 +161,7 @@ async function main() {
       planKey: PLAN,
       seats: SEATS,
     });
-    return (await provision(signup.id, { domain: DOMAIN })).tenantId;
+    return (await provision(signup.id, { domain: tenantHostDomain() })).tenantId;
   }
 
   async function ensureConfig(tenantId, ownerId) {

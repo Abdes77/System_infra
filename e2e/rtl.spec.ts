@@ -5,10 +5,10 @@
 // entry falls back to English, so labels and tenant data are allowed to stay unwrapped.
 import { expect, type Page, test } from '@playwright/test';
 import { ADMIN, signInStaff } from './admin/helpers';
-import { call, signIn } from './helpers';
+import { call, signIn, tenantHost } from './helpers';
 
-const ACME = 'acme.localhost:3000';
-const GALLERY = 'gallery.localhost:3000';
+const ACME = tenantHost('acme');
+const GALLERY = tenantHost('gallery');
 const LANG = 'ar-XB';
 
 /** Every string anywhere in a JSON value (configured labels, record values, names). */

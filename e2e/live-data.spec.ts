@@ -3,9 +3,9 @@
 // through the API from Node; each change shows in the open list within 35 s, and the page is
 // never loaded again. The company is removed afterwards (other tests count ten per type on acme).
 import { expect, type Page, test } from '@playwright/test';
-import { type ApiSession, apiSignIn, call, signIn, unique } from './helpers';
+import { type ApiSession, apiSignIn, call, signIn, tenantHost, unique } from './helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 const LIVE_MS = 35_000;
 
 type Config = {

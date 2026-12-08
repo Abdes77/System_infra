@@ -2,12 +2,12 @@
 // language and in the test language. See e2e/a11y/scan.ts.
 import { expect, test } from '@playwright/test';
 import { movePastDueBack, subscriptionIdOf } from '../db';
-import { call, signIn, unique } from '../helpers';
+import { call, signIn, tenantHost, unique } from '../helpers';
 import { emailedCode, signInOnPage } from '../ui';
 import { scanBoth } from './scan';
 
 const APP = 'app.localhost:3000';
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 
@@ -136,7 +136,7 @@ test('a read-only workspace with its banner, and the payment page of a shut one'
   const email = `${unique('a11y')}@nonpayment.test`;
   const company = unique('Company');
   const subdomain = unique('np');
-  const host = `${subdomain}.localhost:3000`;
+  const host = tenantHost(subdomain);
   await page.goto(`http://${APP}/signup`);
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Send code' }).click();

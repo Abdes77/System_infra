@@ -7,10 +7,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { literal, psql } from '../tools/db/lib.mjs';
-import { api, apiSignIn, call, unique } from './helpers';
+import { api, apiSignIn, call, tenantHost, unique } from './helpers';
 import { emailedCode } from './ui';
 
-const GALLERY = 'gallery.localhost:3000';
+const GALLERY = tenantHost('gallery');
 const ADMIN_API = 'localhost:3101';
 const STAFF = { email: 'support@staff.test', totpSecret: 'ERPSUPPORTSTAFFTESTAUTHENTICATOR' };
 const db = { db: 'erp_e2e' };

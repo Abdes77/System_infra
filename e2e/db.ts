@@ -19,7 +19,7 @@ async function asMigrator<T>(fn: (sql: ReturnType<typeof platformSql>) => Promis
   }
 }
 
-/** The Stripe subscription id of the workspace `<subdomain>.localhost`. */
+/** The Stripe subscription id of the workspace `<subdomain>.ws.localhost`. */
 export async function subscriptionIdOf(subdomain: string): Promise<string> {
   return asMigrator(async (sql) => {
     const rows = await sql<{ id: string }[]>`

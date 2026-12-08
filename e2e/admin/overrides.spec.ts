@@ -10,7 +10,7 @@
 //   4. `support` may extend a grace period and may not change a plan or a feature.
 import { expect, type Page, test } from '@playwright/test';
 import postgres from 'postgres';
-import { apiSignIn, call, signIn, unique } from '../helpers';
+import { apiSignIn, call, signIn, tenantHost, unique } from '../helpers';
 import { ADMIN, signInStaff } from './helpers';
 
 const DAY = 86_400_000;
@@ -29,7 +29,7 @@ async function makeTenant(page: Page, label: string): Promise<Made> {
     planKey: 'standard',
   });
   expect(made.status, JSON.stringify(made.data)).toBe(200);
-  return { id: made.data.id, name, subdomain, email, host: `${subdomain}.localhost:3000` };
+  return { id: made.data.id, name, subdomain, email, host: tenantHost(subdomain) };
 }
 
 /**

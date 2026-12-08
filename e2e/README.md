@@ -15,13 +15,13 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
   next key; the drag library listens for arrow keys only from the task after the lift.
 - Role changes are made on `sales2@acme.test` only; every other seeded user keeps its role.
 - `signIn(page, email, host)` leaves the session in the browser; `call(page, host, 'me.get')`.
-- Hosts look like `acme.localhost:3000`; the sign-in code arrives in the fake inbox.
+- Workspace hosts look like `acme.ws.localhost:3000` (`tenantHost('acme')` in `e2e/helpers.ts`; the platform is `app.localhost:3000`, staff `localhost:3001`); the sign-in code arrives in the fake inbox.
 
 | Tenant | Host | Users (role) |
 | --- | --- | --- |
-| acme (CRM, logo and colours) | `acme.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
-| globex (CRM) | `globex.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
-| gallery (CRM + `item`, 30 items) | `gallery.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
+| acme (CRM, logo and colours) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
+| globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
+| gallery (CRM + `item`, 30 items) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
 | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
 
 Ten records per record type in acme and globex. The gallery has one page per file in

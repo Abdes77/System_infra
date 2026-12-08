@@ -7,10 +7,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { type ApiSession, apiSignIn, call, signIn, unique } from './helpers';
+import { type ApiSession, apiSignIn, call, signIn, tenantHost, unique } from './helpers';
 import { emailedCode } from './ui';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 
 type Draft = { draft: { open: boolean; rev: number } };
 type Config = {

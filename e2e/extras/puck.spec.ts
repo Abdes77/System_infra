@@ -5,10 +5,10 @@
 // sees no visual mode and downloads no Puck chunk. The tenant is put back to the version it had.
 import { expect, test } from '@playwright/test';
 import { editorKeys, storedProblems } from '../../packages/builder/test/puck/pages';
-import { type ApiSession, apiSignIn, call, signIn, unique } from '../helpers';
+import { type ApiSession, apiSignIn, call, signIn, tenantHost, unique } from '../helpers';
 
-const ACME = 'acme.localhost:3000';
-const GLOBEX = 'globex.localhost:3000';
+const ACME = tenantHost('acme');
+const GLOBEX = tenantHost('globex');
 
 type Node = {
   id: string;

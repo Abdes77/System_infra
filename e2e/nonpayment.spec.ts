@@ -5,7 +5,7 @@
 // again without a reload.
 import { expect, type Page, test } from '@playwright/test';
 import { movePastDueBack, subscriptionIdOf } from './db';
-import { call, unique } from './helpers';
+import { call, tenantHost, unique } from './helpers';
 import { emailedCode } from './ui';
 
 const APP = 'app.localhost:3000';
@@ -37,7 +37,7 @@ async function newWorkspace(page: Page) {
   await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible({
     timeout: 45_000,
   });
-  return { email, company, subdomain, host: `${subdomain}.localhost:3000` };
+  return { email, company, subdomain, host: tenantHost(subdomain) };
 }
 
 /** Waits until the server (its tenant state is cached for 30 s) reports `stage`. */
@@ -77,7 +77,7 @@ test('a failed payment warns the contact, locks after the grace period and pays 
   const email = `${unique('billing')}@nonpayment.test`;
   const company = unique('Company');
   const subdomain = unique('np');
-  const host = `${subdomain}.localhost:3000`;
+  const host = tenantHost(subdomain);
 
   // A new workspace, paid in the stand-in; its owner is the billing contact.
   await page.goto(`http://${APP}/signup`);

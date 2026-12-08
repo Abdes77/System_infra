@@ -4,10 +4,10 @@
 // run writes nothing) and written only after the confirmation. Names come from `unique()`, and
 // the test removes the deals it made so the seeded counts hold for other tests.
 import { expect, type Page, test } from '@playwright/test';
-import { call, signIn, unique } from '../helpers';
+import { call, signIn, tenantHost, unique } from '../helpers';
 
-const ACME = 'acme.localhost:3000';
-const GLOBEX = 'globex.localhost:3000';
+const ACME = tenantHost('acme');
+const GLOBEX = tenantHost('globex');
 
 type Config = {
   pages: { id: string; key: string }[];

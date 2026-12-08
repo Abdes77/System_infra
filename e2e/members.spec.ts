@@ -2,10 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { psql } from '../tools/db/lib.mjs';
-import { call, signIn, unique } from './helpers';
+import { call, signIn, tenantHost, unique } from './helpers';
 import { emailedCode } from './ui';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 
 const inboxDir = (): string => {
   const dir = process.env.FAKE_INBOX_DIR || '.tmp/inbox-e2e';
@@ -55,7 +55,7 @@ const invite = async (page: Page, email: string, role: string) => {
   await page.getByRole('button', { name: 'Send invitation' }).click();
 };
 
-const acmeTenant = `(select tenant_id from platform.tenant_domains where hostname = 'acme.localhost')`;
+const acmeTenant = `(select tenant_id from platform.tenant_domains where hostname = 'acme.ws.localhost')`;
 
 test('invite, accept, change roles, hit the seat limit, revoke and remove', async ({ browser }) => {
   test.setTimeout(240_000);

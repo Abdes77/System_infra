@@ -4,10 +4,10 @@
 // labels of the fields the user sees. Nothing is created, so nothing needs removing.
 import { expect, type Page, test } from '@playwright/test';
 import { pdfText } from '../../packages/blocks/test/print/pdfText';
-import { call, signIn } from '../helpers';
+import { call, signIn, tenantHost } from '../helpers';
 
-const ACME = 'acme.localhost:3000';
-const GLOBEX = 'globex.localhost:3000';
+const ACME = tenantHost('acme');
+const GLOBEX = tenantHost('globex');
 
 type Config = {
   pages: { id: string; key: string }[];

@@ -12,9 +12,9 @@ import {
   type Page,
   test,
 } from '@playwright/test';
-import { api, signIn } from '../helpers';
+import { api, signIn, tenantHost } from '../helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 const HOME = `http://${ACME}`;
 const assetsDir = join(import.meta.dirname, '..', '..', 'apps', 'client', 'dist', 'assets');
 const assets = readdirSync(assetsDir).filter((f) => f.endsWith('.js'));
