@@ -24,6 +24,7 @@
     "@erp/permissions": "workspace:*",
     "@erp/print": "workspace:*",
     "@erp/records": "workspace:*",
+    "@erp/workflow": "workspace:*",
     "@orpc/server": "catalog:",
     "ai": "catalog:",
     "better-auth": "catalog:",
