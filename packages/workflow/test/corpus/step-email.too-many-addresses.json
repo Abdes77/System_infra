@@ -1,0 +1,46 @@
+{
+  "about": "An email goes to at most 20 addresses.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "email",
+        "to": [
+          { "formula": "\"user0@example.com\"" },
+          { "formula": "\"user1@example.com\"" },
+          { "formula": "\"user2@example.com\"" },
+          { "formula": "\"user3@example.com\"" },
+          { "formula": "\"user4@example.com\"" },
+          { "formula": "\"user5@example.com\"" },
+          { "formula": "\"user6@example.com\"" },
+          { "formula": "\"user7@example.com\"" },
+          { "formula": "\"user8@example.com\"" },
+          { "formula": "\"user9@example.com\"" },
+          { "formula": "\"user10@example.com\"" },
+          { "formula": "\"user11@example.com\"" },
+          { "formula": "\"user12@example.com\"" },
+          { "formula": "\"user13@example.com\"" },
+          { "formula": "\"user14@example.com\"" },
+          { "formula": "\"user15@example.com\"" },
+          { "formula": "\"user16@example.com\"" },
+          { "formula": "\"user17@example.com\"" },
+          { "formula": "\"user18@example.com\"" },
+          { "formula": "\"user19@example.com\"" },
+          { "formula": "\"user20@example.com\"" }
+        ],
+        "subject": { "en": "Hello" },
+        "body": { "en": "Hello" }
+      }
+    ]
+  },
+  "issues": [{ "path": "steps.00000000-0000-4000-8000-000000000001.to", "code": "too_large" }]
+}

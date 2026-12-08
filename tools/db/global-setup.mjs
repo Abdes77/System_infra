@@ -1,8 +1,8 @@
 // Vitest global setup: database check, then migrations of the test target (`split` under pnpm test:split).
 import { spawnSync } from 'node:child_process';
 import { readdirSync, rmSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { root } from './lib.mjs';
+import { join, resolve } from 'node:path';
+import { psql, root } from './lib.mjs';
 import { pruneTestTenants, testPlatformDatabase } from './prune-test-tenants.mjs';
 
 function run(cmd, args) {
@@ -30,10 +30,78 @@ function pruneFakeInbox(olderThanMinutes = 5) {
   }
 }
 
+/** The tenant databases of the test target: `erp_test`, or the two of `split`. */
+function testTenantDatabases(target) {
+  return target === 'split' ? ['erp_test_tenant', 'erp_test_tenant_b'] : ['erp_test'];
+}
+
+/**
+ * Deletes pointers older than `olderThanMinutes` from `jobs.due` of the test tenant databases,
+ * as the local superuser: tests write a pointer with every change and nothing consumes them.
+ * A database without the table is left alone.
+ */
+function pruneTestPointers(target, olderThanMinutes = 5) {
+  for (const db of testTenantDatabases(target)) {
+    psql(
+      `do $$ begin
+         if to_regclass('jobs.due') is not null then
+           delete from jobs.due where created_at < now() - make_interval(mins => ${olderThanMinutes});
+         end if;
+       end $$`,
+      { db },
+    );
+  }
+}
+
+/**
+ * Drops scratch queue schemas (`pgboss_t_<unix seconds>_<random>`, made by `scratchQueue` of
+ * `@erp/db/testing`) older than `olderThanMinutes` in the test tenant databases, as the local
+ * superuser: a test run that was killed leaves its schema behind.
+ */
+function pruneScratchQueues(target, olderThanMinutes = 15) {
+  for (const db of testTenantDatabases(target)) {
+    psql(
+      `do $$ declare s text; begin
+         for s in select nspname from pg_namespace
+                   where nspname ~ '^pgboss_t_[0-9]+_[0-9a-f]+$'
+                     and split_part(nspname, '_', 3)::bigint
+                         < extract(epoch from now()) - ${olderThanMinutes * 60}
+         loop
+           execute format('drop schema %I cascade', s);
+         end loop;
+       end $$`,
+      { db },
+    );
+  }
+}
+
+/** Removes documents the fake PDF renderer kept in earlier runs, so the folder does not grow. */
+function pruneFakePdfs(olderThanMinutes = 5) {
+  const dir = resolve(root, process.env.FAKE_PDF_DIR || '.tmp/fake-pdf');
+  const cutoff = Date.now() - olderThanMinutes * 60_000;
+  let names = [];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    const file = join(dir, name);
+    try {
+      if (/\.json(\.part)?$/.test(name) && statSync(file).mtimeMs < cutoff) rmSync(file);
+    } catch {
+      // another run removed it first
+    }
+  }
+}
+
 export default function setup(project) {
   pruneFakeInbox();
+  pruneFakePdfs();
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
   run('pnpm', ['db:migrate', '--target', target]);
+  pruneTestPointers(target);
+  pruneScratchQueues(target);
   project.provide('staleTenantsClosed', pruneTestTenants(testPlatformDatabase()));
 }

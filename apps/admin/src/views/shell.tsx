@@ -1,5 +1,5 @@
-// The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, and Staff
-// for staff holding `staff.manage`), the user
+// The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Operations,
+// Service credits for roles that hold `credits.read`, and Staff for staff holding `staff.manage`), the user
 // menu with sign-out, and the content area.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AppShell } from '@erp/ui';
@@ -40,6 +40,22 @@ export function StaffShell() {
               href: '/upgrades',
               active: section('/upgrades'),
             },
+            {
+              key: 'operations',
+              label: t('operations.nav'),
+              href: '/operations',
+              active: section('/operations'),
+            },
+            ...(me.data.permissions.includes('credits.read')
+              ? [
+                  {
+                    key: 'credits',
+                    label: t('credits'),
+                    href: '/credits',
+                    active: section('/credits'),
+                  },
+                ]
+              : []),
             ...(canManageStaff
               ? [{ key: 'staff', label: t('staff'), href: '/staff', active: section('/staff') }]
               : []),

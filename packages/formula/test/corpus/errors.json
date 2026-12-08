@@ -1,0 +1,414 @@
+[
+  {
+    "name": "errors: a number divided by zero",
+    "formula": "1 / 0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "errors: zero divided by zero",
+    "formula": "0 / 0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "errors: divided by a field that is zero",
+    "formula": "quantity / discount",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "5"
+      },
+      "0190a5e2-0000-7000-8000-000000000107": {
+        "num": "0"
+      }
+    },
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "errors: money divided by zero",
+    "formula": "budget / 0",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "10",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "errors: money divided by zero money",
+    "formula": "budget / (budget - budget)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "10",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "errors: a duration divided by zero",
+    "formula": "(ends_at - starts_at) / 0",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-15T10:00:00.000Z"
+      }
+    },
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "errors: an error is not compared",
+    "formula": "1 / 0 = BLANK",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "errors: both operands are evaluated before empty decides",
+    "formula": "BLANK + 1 / 0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "errors: an error inside a join",
+    "formula": "\"x\" & 1 / 0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "errors: an error under NOT",
+    "formula": "NOT (1 / 0 > 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "errors: OR does not stop at false",
+    "formula": "FALSE OR 1 / 0 > 0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "errors: AND does not stop at true",
+    "formula": "TRUE AND 1 / 0 > 0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "errors: OR stops at true",
+    "formula": "TRUE OR 1 / 0 > 0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "errors: AND stops at false",
+    "formula": "FALSE AND 1 / 0 > 0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "errors: AND stops at an empty operand",
+    "formula": "active AND 1 / 0 > 0",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "errors: money in two currencies added",
+    "formula": "budget + unit_price",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "USD"
+      }
+    },
+    "expected": {
+      "error": "currency_mix"
+    }
+  },
+  {
+    "name": "errors: money in two currencies subtracted",
+    "formula": "budget - unit_price",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "USD"
+      }
+    },
+    "expected": {
+      "error": "currency_mix"
+    }
+  },
+  {
+    "name": "errors: money in two currencies divided",
+    "formula": "budget / unit_price",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "USD"
+      }
+    },
+    "expected": {
+      "error": "currency_mix"
+    }
+  },
+  {
+    "name": "errors: an error ends the evaluation",
+    "formula": "budget + unit_price = budget OR TRUE",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "USD"
+      }
+    },
+    "expected": {
+      "error": "currency_mix"
+    }
+  },
+  {
+    "name": "errors: a skipped operand raises nothing",
+    "formula": "TRUE OR budget + unit_price = budget",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "USD"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "errors: a date after the year 9999",
+    "formula": "close_date + (ends_at - starts_at) * 3000000",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T00:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T00:00:00.000Z"
+      }
+    },
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "errors: a date before the year 1",
+    "formula": "close_date - (ends_at - starts_at) * 800000",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T00:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T00:00:00.000Z"
+      }
+    },
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "errors: a date-time after the year 9999",
+    "formula": "starts_at + (ends_at - starts_at) * 3000000",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T00:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T00:00:00.000Z"
+      }
+    },
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "errors: a date near the end of the range",
+    "formula": "close_date + (ends_at - starts_at) * 2900000",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T00:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T00:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "9966-03-06"
+      }
+    }
+  },
+  {
+    "name": "errors: a sum reaching ten to the thirtieth",
+    "formula": "999999999999999999999999999999 + 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "overflow"
+    }
+  },
+  {
+    "name": "errors: a product reaching ten to the thirtieth",
+    "formula": "1000000000000000 * 1000000000000000",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "overflow"
+    }
+  },
+  {
+    "name": "errors: an intermediate value overflows",
+    "formula": "1000000000000000 * 1000000000000000 / 10",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "overflow"
+    }
+  },
+  {
+    "name": "errors: a negative value overflows",
+    "formula": "-999999999999999999999999999999 - 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "overflow"
+    }
+  },
+  {
+    "name": "errors: a money value overflows",
+    "formula": "budget * 1000000000000000000000000000",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1000",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "error": "overflow"
+    }
+  },
+  {
+    "name": "errors: money just below the limit",
+    "formula": "budget * 999999999999999999999999999",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1000",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "999999999999999999999999999000",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "errors: a sum just below the limit",
+    "formula": "999999999999999999999999999998 + 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "999999999999999999999999999999"
+      }
+    }
+  }
+]

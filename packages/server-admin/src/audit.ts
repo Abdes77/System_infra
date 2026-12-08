@@ -32,6 +32,11 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'overrides.get',
   'audit.list',
   'usage.daily',
+  'credits.months',
+  'credits.month',
+  'credits.schedule',
+  'jobs.overview',
+  'jobs.failures',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
@@ -41,7 +46,8 @@ export const changesSomething = (procedure: string): boolean =>
 export interface StaffAuditEntry {
   /** The row id, one per request: writing the same id twice leaves one row. */
   id: string;
-  staffId: string;
+  /** Null for work no staff member started (the monthly run of the service credits). */
+  staffId: string | null;
   /** The dotted procedure path, stored as `action`. */
   procedure: string;
   target: string | null;

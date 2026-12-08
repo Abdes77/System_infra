@@ -135,6 +135,30 @@ describe('the staff audit', () => {
     });
   });
 
+  it('a change sent as multipart leaves the same row: its target and input', async () => {
+    // oRPC reads a `multipart/form-data` body as it reads JSON; the audit must read it too.
+    const id = tenantId();
+    const form = new FormData();
+    form.set('data', JSON.stringify({ json: { tenantId: id, graceDays: 7 }, meta: [], maps: [] }));
+    const res = await app.fetch(
+      new Request(`https://${ADMIN_TEST_HOST}/api/rpc/overrides/setGrace`, {
+        method: 'POST',
+        headers: { origin: `https://${ADMIN_TEST_HOST}`, cookie: owner.cookie },
+        body: form,
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ json: { tenantId: id } });
+    const found = await rows(owner.staffId, `tenant:${id}`);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      staff_id: owner.staffId,
+      action: 'overrides.setGrace',
+      target: `tenant:${id}`,
+      detail: { input: { tenantId: id, graceDays: 7 } },
+    });
+  });
+
   it('a change audited in its own transaction leaves exactly one row', async () => {
     const id = tenantId();
     const input = { tenantId: id, key: 'builder', enabled: true };

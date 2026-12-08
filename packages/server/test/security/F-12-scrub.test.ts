@@ -1,6 +1,7 @@
 // F-12 (docs/security/findings.json): error reports and logs carry no email address, token,
 // connection URL credentials or payment key. The staff API's default reporter is tested in
 // packages/server-admin/test/security/F-12-reporter.test.ts.
+import { randomUUID } from 'node:crypto';
 import { platformApi } from '@erp/db';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { scrubSecrets } from '../../src/adapters/index.ts';
@@ -84,11 +85,16 @@ describe('F-12: secrets are scrubbed from reports and logs', () => {
     vi.spyOn(console, 'error').mockImplementation((...args) => void logged.push(args));
     vi.stubEnv('CRON_SECRET', 'f12-cron-secret');
     const api = platformApi();
-    const cursor = await api.job_cursor_get(CRON_CURSOR);
+    // A cursor of this test only, so the walk never moves the shared `cron.sweep` under another
+    // test file running in parallel on the same database.
+    const cursorName = `${CRON_CURSOR}.test-f12-${randomUUID()}`;
+    const cursor = await api.job_cursor_get(cursorName);
     try {
       const app = testApp({
         routes: [
           cronRoute({
+            drain: false,
+            cursor: cursorName,
             budgetMs: 0,
             jobs: [
               {
@@ -109,7 +115,7 @@ describe('F-12: secrets are scrubbed from reports and logs', () => {
       );
       expect(res.status).toBe(200);
     } finally {
-      await api.job_cursor_set(CRON_CURSOR, cursor ?? '');
+      await api.job_cursor_set(cursorName, cursor ?? '');
       vi.unstubAllEnvs();
     }
     const text = logged.map((args) => args.map(String).join(' ')).join('\n');

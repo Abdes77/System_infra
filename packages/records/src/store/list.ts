@@ -1,5 +1,7 @@
 // `list` (docs/contracts/records.md §6.2 to §6.5): server-side filter, sort and keyset paging.
-import { ValidationError } from '@erp/db';
+// The page is found by the plan of `index-plan.ts`: through the shared record index (lookup or
+// walk) or by the scan; the rows and the cursor are the same either way.
+import { type TenantReadTx, ValidationError } from '@erp/db';
 import {
   type Expr,
   ExprError,
@@ -25,6 +27,7 @@ import { decodeCursor, encodeCursor, invalidCursor, queryFingerprint } from './c
 import {
   type ReadAccess,
   readAccess,
+  readSettings,
   rowColumns,
   type StoreContext,
   selectRows,
@@ -32,6 +35,21 @@ import {
   toRow,
   typeOf,
 } from './get.ts';
+import {
+  type AttemptBase,
+  countIndexPlan,
+  type IndexPlanChoice,
+  type IndexPlanPath,
+  type IndexPlanQuery,
+  indexFieldsOf,
+  indexPlanLimits,
+  lookupStatement,
+  planList,
+  readyIndexFields,
+  type WalkCursor,
+  type WalkFallback,
+  walkStatement,
+} from './index-plan.ts';
 
 /** One column of the order: a sort key is one, a money key two (currency, then amount). */
 interface Atom {
@@ -219,6 +237,7 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
   const atoms = keys.flatMap((k) => k.atoms);
   const fingerprint = queryFingerprint(type.id, filter, keys);
 
+  let cursor: WalkCursor | null = null;
   if (q.cursor !== undefined) {
     const at = decodeCursor(q.cursor, fingerprint, keys.length);
     const values: unknown[] = [];
@@ -228,11 +247,13 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
       values.push(...v);
     }
     where.push(afterSql(atoms, values, at.id, params));
+    cursor = { value: values[0] ?? null, id: at.id };
   }
   where.push(...readCondition);
 
   const order = [...atoms.map((a) => `${a.sql} ${a.dir} nulls last`), 'r.id asc'].join(', ');
   params.push(limit + 1);
+  const limitRef = `$${params.length}`;
   // The page is chosen by ids first and its rows are built after: the sort then carries only
   // the id and its keys, and the row columns (times as text, typed columns as JSON) are
   // computed for the rows of the page, not for every row that passes the filter (K3,
@@ -241,9 +262,48 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     `select ${rowColumns(type)} from ${tableOf(type)} r ` +
     `where r.type_id = $1::uuid and r.id in (` +
     `select r.id from ${tableOf(type)} r where ${where.join(' and ')} ` +
-    `order by ${order} limit $${params.length}) ` +
+    `order by ${order} limit ${limitRef}) ` +
     `order by ${order}`;
-  const raw = await selectRows(ctx, text, params);
+
+  // The index is considered only now, after `access.resolve` accepted the filter and the sort
+  // (design §2.3 fork 5). Without a field it could use, `list` reads no state row.
+  const planQuery: IndexPlanQuery = {
+    typeId: type.id,
+    filter,
+    sort: keys,
+    cursorEmpty: cursor !== null && keys.length > 0 && cursor.value === null,
+  };
+  const fields = indexFieldsOf(ctx.schema, planQuery);
+  let answer: Answer;
+  if (fields.length === 0) {
+    answer = { raw: await selectRows(ctx, text, params), path: 'scan' };
+  } else {
+    // The same rows as the scan's, through a page statement over candidate conditions.
+    const base: AttemptBase = {
+      tenantId: ctx.db.tenantId,
+      params,
+      rows: (extra) =>
+        `select ${rowColumns(type)}, row_number() over (order by ${order}) as plan_pos ` +
+        `from ${tableOf(type)} r where r.type_id = $1::uuid and r.id in (` +
+        `select r.id from ${tableOf(type)} r where ${[...where, ...extra].join(' and ')} ` +
+        `order by ${order} limit ${limitRef})`,
+    };
+    answer = await ctx.db.read(async (tx) => {
+      await readSettings(tx);
+      const ready = await readyIndexFields(tx, type.id, fields);
+      const choice = planList(ctx.schema, { ...planQuery, ready });
+      return attempt(tx, choice, {
+        base,
+        limit,
+        cursor,
+        oneKey: keys.length === 1,
+        sortSql: atoms[0]?.sql ?? '',
+        scan: () => tx.query<RawPageRow>(text, params),
+      });
+    });
+  }
+  countIndexPlan(answer.path, answer.fallback);
+  const raw = answer.raw;
 
   const rows = raw.slice(0, limit).map((r) => toRow(type, r, access));
   const last = rows.at(-1);
@@ -252,4 +312,76 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
       ? encodeCursor(fingerprint, { k: keys.map((k) => k.keyOf(last)), id: last.id })
       : null;
   return { rows, nextCursor };
+}
+
+type RawPageRow = Parameters<typeof toRow>[1] & Record<string, unknown>;
+/** The rows of the page (at most `limit + 1`) and the path that answered, as counted. */
+interface Answer {
+  raw: RawPageRow[];
+  path: IndexPlanPath;
+  fallback?: WalkFallback;
+}
+/** A row of an attempt: the page's row columns, null in the one row of an empty page. */
+type AttemptRow = Partial<RawPageRow> & {
+  plan_entries?: number;
+  plan_left?: number;
+  plan_cands?: number;
+};
+const pageOf = (result: AttemptRow[]): RawPageRow[] =>
+  result.filter((r) => r.id !== null && r.id !== undefined) as RawPageRow[];
+
+/**
+ * Runs the plan in one read transaction, one statement per attempt (design §2.3 fork 5): the
+ * lookup when its probe holds at most `lookupMax` entries; else the walk at the first size, then
+ * at the second when fewer than `limit + 1` rows matched; else the scan, with the reason a walk
+ * fell back.
+ */
+async function attempt(
+  tx: TenantReadTx,
+  choice: IndexPlanChoice,
+  run: {
+    base: AttemptBase;
+    limit: number;
+    cursor: WalkCursor | null;
+    oneKey: boolean;
+    sortSql: string;
+    scan: () => Promise<RawPageRow[]>;
+  },
+): Promise<Answer> {
+  const limits = indexPlanLimits();
+  if (choice.lookup) {
+    const s = lookupStatement(run.base, choice.lookup, limits.lookupMax);
+    const result = await tx.query<AttemptRow>(s.text, s.params);
+    if (Number(result[0]?.plan_entries) <= limits.lookupMax) {
+      return { raw: pageOf(result), path: 'lookup' };
+    }
+  }
+  let fallback: WalkFallback | undefined;
+  if (choice.walk) {
+    for (const [i, size] of limits.walkSizes.entries()) {
+      const s = walkStatement(run.base, choice.walk, {
+        size,
+        spreadFactor: limits.spreadFactor,
+        cursor: run.cursor,
+        oneKey: run.oneKey,
+        sortSql: run.sortSql,
+      });
+      const result = await tx.query<AttemptRow>(s.text, s.params);
+      const page = pageOf(result);
+      if (Number(result[0]?.plan_cands) > size * limits.spreadFactor) {
+        fallback = 'walkTooSpread';
+        break;
+      }
+      // Every record outside the candidates sorts after all of them: a full page is exact.
+      if (page.length > run.limit) return { raw: page, path: i === 0 ? 'walk1' : 'walk2' };
+      if (Number(result[0]?.plan_left) < size) {
+        // All entries left were candidates; records without a value may follow them.
+        fallback = 'walkNotFilled';
+        break;
+      }
+      fallback = 'walkTooFew';
+    }
+  }
+  const raw = await run.scan();
+  return fallback ? { raw, path: 'scan', fallback } : { raw, path: 'scan' };
 }

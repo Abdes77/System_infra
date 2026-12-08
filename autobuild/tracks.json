@@ -217,7 +217,7 @@
    "groups": "F4: the formula language as a package of its own, and its record adapter",
    "needs": [],
    "steps_estimate": 14,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t07b",
    "session": "session_016VpDmoRrHNvCxSyTS3Zmef",
    "pr": 7
@@ -274,10 +274,10 @@
    "groups": "F5, F8 connector registry",
    "needs": [],
    "steps_estimate": 8,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t08b",
    "session": "session_016VpDmpSevVqP8RKqhiP91h",
-   "pr": null
+   "pr": 10
   },
   {
    "id": "T08C",
@@ -518,10 +518,10 @@
    "groups": "S8",
    "needs": [],
    "steps_estimate": 6,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t11b",
    "session": "session_016VpDmkYL7m4QPmftzNjaGy",
-   "pr": null
+   "pr": 9
   },
   {
    "id": "T11C",
@@ -588,9 +588,9 @@
    "groups": "F12",
    "needs": [],
    "steps_estimate": 11,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t12a",
-   "session": null,
+   "session": "session_016VpDmof7VeTw7BsSPL2b4u",
    "pr": null
   },
   {
@@ -600,9 +600,9 @@
    "groups": "F10",
    "needs": [],
    "steps_estimate": 10,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t12b",
-   "session": null,
+   "session": "session_016VpDmoZTAz4iecFRDUjMh1",
    "pr": null
   },
   {

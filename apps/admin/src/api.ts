@@ -56,15 +56,31 @@ export const PAGE_SIZE = 20;
 
 export const meQuery = () =>
   queryOptions({ queryKey: ['me'], queryFn: () => api.staff.me(), staleTime: 30_000 });
-export const tenantsQuery = (search: string, page: number) =>
+/** What the tenants list asks for; the same values are the search parameters of `/tenants`. */
+export type TenantsFilter = {
+  search?: string;
+  status?: 'active' | 'closed';
+  planKey?: string;
+  region?: string;
+  databaseId?: string;
+  sort?: 'created_desc' | 'name_asc';
+  /** The `nextCursor` of the page before; absent for the first page. */
+  cursor?: string;
+};
+export const tenantsQuery = (filter: TenantsFilter) =>
   queryOptions({
-    queryKey: ['tenants', 'list', search, page],
-    queryFn: () =>
-      api.tenants.list({
-        ...(search ? { search } : {}),
-        limit: PAGE_SIZE,
-        offset: page * PAGE_SIZE,
-      }),
+    queryKey: ['tenants', 'list', filter],
+    queryFn: () => {
+      const input: Parameters<typeof api.tenants.list>[0] = { limit: PAGE_SIZE };
+      if (filter.search) input.search = filter.search;
+      if (filter.status) input.status = filter.status;
+      if (filter.planKey) input.planKey = filter.planKey;
+      if (filter.region) input.region = filter.region;
+      if (filter.databaseId) input.databaseId = filter.databaseId;
+      if (filter.sort) input.sort = filter.sort;
+      if (filter.cursor) input.cursor = filter.cursor;
+      return api.tenants.list(input);
+    },
   });
 export const tenantQuery = (tenantId: string) =>
   queryOptions({

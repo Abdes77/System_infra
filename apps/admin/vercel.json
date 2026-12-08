@@ -77,5 +77,11 @@
         }
       ]
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/internal/cron",
+      "schedule": "* * * * *"
+    }
   ]
 }

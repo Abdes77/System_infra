@@ -6,6 +6,7 @@ import { codeExtensions, finish, lineOf, read, rootFromArgs, sourceFiles } from 
 const root = rootFromArgs();
 const driverNames = [
   'pg',
+  'pg-boss',
   'postgres',
   '@neondatabase/serverless',
   'pg-native',

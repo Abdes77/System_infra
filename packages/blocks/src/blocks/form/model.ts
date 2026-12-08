@@ -1,12 +1,18 @@
 // Pure helpers of the form and detail blocks: which fields a section shows, which record the
 // block is about, what a save sends. No React here.
-import type { ResolvedRecordType } from '@erp/config';
+import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import type { Scope, ScopeValue } from '@erp/records/expr';
-import type { RecordRow, FieldValue as StoredValue, Values, ValuesPatch } from '@erp/records/model';
-import type { DataNeed } from '../../contract.ts';
+import {
+  normalizeValue,
+  type RecordRow,
+  type FieldValue as StoredValue,
+  type Values,
+  type ValuesPatch,
+} from '@erp/records/model';
+import type { DataNeed, EventPayload } from '../../contract.ts';
 import { sameValue } from '../../fields/format.ts';
 import { fieldOf, type ListField } from '../list/query.ts';
-import { type RecordOperand, type Section, UUID } from './settings.ts';
+import { type FormDefault, type RecordOperand, type Section, UUID } from './settings.ts';
 
 export interface SectionView {
   title?: Record<string, string>;
@@ -46,6 +52,98 @@ export function resolveRecordId(operand: RecordOperand | undefined, scope: Scope
     else if (name.startsWith('vars.')) value = scope.vars?.[name.slice(5)];
   }
   return typeof value === 'string' && UUID.test(value) ? value : null;
+}
+
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DATE_TIME =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** `YYYY-MM-DD` naming a real day. */
+function isDay(year: number, month: number, day: number): boolean {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
+/** The value in the stored form of the field type, or `undefined` when it does not fit. */
+function fitted(field: ResolvedField, value: ScopeValue | undefined): StoredValue | undefined {
+  if (value === null || value === undefined) return undefined;
+  switch (field.type) {
+    case 'text':
+    case 'longText':
+    case 'email':
+    case 'phone':
+    case 'url':
+      return typeof value === 'string' && value !== '' ? value : undefined;
+    case 'number':
+      return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+    case 'boolean':
+      return typeof value === 'boolean' ? value : undefined;
+    case 'date': {
+      const m = typeof value === 'string' ? DATE.exec(value) : null;
+      return m && isDay(Number(m[1]), Number(m[2]), Number(m[3])) ? (value as string) : undefined;
+    }
+    case 'dateTime': {
+      const m = typeof value === 'string' ? DATE_TIME.exec(value) : null;
+      if (!m || !isDay(Number(m[1]), Number(m[2]), Number(m[3]))) return undefined;
+      if (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6] ?? 0) > 59) return undefined;
+      const at = new Date(value as string);
+      return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
+    }
+    case 'choice':
+      return typeof value === 'string' && field.options?.some((o) => o.id === value)
+        ? value
+        : undefined;
+    case 'reference':
+    case 'user':
+      return typeof value === 'string' && UUID.test(value) ? value : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/** The value an operand of `defaults` names; `undefined` when there is none. */
+function defaultOperand(
+  from: FormDefault['from'],
+  scope: Scope,
+  payload: EventPayload | undefined,
+): ScopeValue | undefined {
+  if ('value' in from) return from.value;
+  if ('field' in from) return payload?.[from.field];
+  const name = from.var;
+  if (name === 'user.id') return scope.user.id;
+  if (name === 'now') return scope.now;
+  if (name === 'today') return scope.today ?? scope.now.slice(0, 10);
+  if (name.startsWith('page.')) return scope.page?.[name.slice(5)];
+  if (name.startsWith('vars.')) return scope.vars?.[name.slice(5)];
+  return undefined;
+}
+
+/**
+ * The starting values of a create form, by field id. A field the user does not see (not in the
+ * resolved type), a read-only field, an unknown or system field, a `money` or `multiChoice`
+ * field and a value that does not fit the field's type (or that the record store would refuse)
+ * give no default. A default applies
+ * whether or not a section shows the field.
+ */
+export function resolveDefaults(
+  defaults: readonly FormDefault[] | undefined,
+  type: ResolvedRecordType,
+  scope: Scope,
+  payload?: EventPayload,
+): Values {
+  const out: Values = {};
+  for (const entry of defaults ?? []) {
+    const field = type.fields.find((f) => f.id === entry.field);
+    if (!field || field.readonly) continue;
+    const value = fitted(field, defaultOperand(entry.from, scope, payload));
+    if (value === undefined) continue;
+    // The stored form the record store accepts: a value it would refuse (a text with a line
+    // break or over its length, a malformed e-mail, phone or URL) gives no default, so a save
+    // never fails on a value the person did not type.
+    const stored = normalizeValue(field, value);
+    if (stored.ok && stored.value !== null) out[field.id] = stored.value;
+  }
+  return out;
 }
 
 /** The record a form (in edit mode) or a detail view reads before the user acts. */

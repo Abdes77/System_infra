@@ -1,0 +1,1028 @@
+[
+  {
+    "name": "rollups: COUNT of related records",
+    "formula": "COUNT(task)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "4"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "4"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT of none is zero",
+    "formula": "COUNT(task)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "0"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT with a WHERE on an option",
+    "formula": "COUNT(task WHERE status = \"Open\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "2"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT of a field counts values",
+    "formula": "COUNT(task.hours)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "3"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "3"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT with WHERE AND and a comparison",
+    "formula": "COUNT(task WHERE status = \"Open\" AND hours > 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT with WHERE ISBLANK",
+    "formula": "COUNT(task WHERE ISBLANK(due))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT with WHERE IN",
+    "formula": "COUNT(task WHERE IN(hours, 1, 2, 3))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "2"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT with WHERE CONTAINS",
+    "formula": "COUNT(task WHERE CONTAINS(title, \"call\"))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT with WHERE STARTSWITH",
+    "formula": "COUNT(task WHERE STARTSWITH(title, \"call\"))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT with WHERE NOT call",
+    "formula": "COUNT(task WHERE NOT(done))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "3"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "3"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT with WHERE OR call",
+    "formula": "COUNT(task WHERE OR(done, hours > 8))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "2"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT with WHERE on the current user",
+    "formula": "COUNT(task WHERE owner = CURRENT_USER())",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT with WHERE TODAY is volatile",
+    "formula": "COUNT(task WHERE due < TODAY())",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT with WHERE TODAY without volatile",
+    "formula": "COUNT(task WHERE due < TODAY())",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 23,
+          "to": 30,
+          "span": "TODAY()"
+        }
+      ]
+    },
+    "options": {
+      "allow": {
+        "volatile": false
+      }
+    }
+  },
+  {
+    "name": "rollups: COUNT with WHERE on a long text with startsWith",
+    "formula": "COUNT(deal WHERE STARTSWITH(notes, \"urgent\"))",
+    "env": "customer",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT with WHERE on a long text without eq",
+    "formula": "COUNT(deal WHERE notes = \"urgent\")",
+    "env": "customer",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "where_not_filterable",
+          "from": 17,
+          "to": 33,
+          "span": "notes = \"urgent\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: WHERE with arithmetic is not filterable",
+    "formula": "COUNT(task WHERE hours * 2 > 8)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "where_not_filterable",
+          "from": 17,
+          "to": 30,
+          "span": "hours * 2 > 8"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: WHERE with a function outside the subset",
+    "formula": "COUNT(task WHERE LEN(title) > 3)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "where_not_filterable",
+          "from": 17,
+          "to": 31,
+          "span": "LEN(title) > 3"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: WHERE with ENDSWITH is not filterable",
+    "formula": "SUM(task.hours WHERE ENDSWITH(title, \"x\"))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "where_not_filterable",
+          "from": 21,
+          "to": 41,
+          "span": "ENDSWITH(title, \"x\")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: WHERE comparing two fields is not filterable",
+    "formula": "COUNT(task WHERE hours > hours)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "where_not_filterable",
+          "from": 17,
+          "to": 30,
+          "span": "hours > hours"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: WHERE through a relation is not filterable",
+    "formula": "COUNT(task WHERE deal.title = \"x\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "where_not_filterable",
+          "from": 17,
+          "to": 33,
+          "span": "deal.title = \"x\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: WHERE names fields of the related type",
+    "formula": "COUNT(task WHERE hours > quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 25,
+          "to": 33,
+          "span": "quantity",
+          "name": "quantity"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: WHERE an unknown option of the related type",
+    "formula": "COUNT(task WHERE status = \"Won\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_option",
+          "from": 26,
+          "to": 31,
+          "span": "\"Won\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: WHERE on a call that is no rollup",
+    "formula": "SUM(quantity WHERE quantity > 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 19,
+          "to": 31,
+          "span": "quantity > 1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: SUM of related numbers",
+    "formula": "SUM(task.hours)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "12.5"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "12.5"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: SUM of related money",
+    "formula": "SUM(task.cost)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "120.4",
+        "currency": "EUR"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "money": "120.4",
+          "currency": "EUR"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: SUM of no related money is empty",
+    "formula": "SUM(task.cost)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": null
+    },
+    "ctx": {
+      "rollups": [null]
+    }
+  },
+  {
+    "name": "rollups: SUM with a bare boolean WHERE",
+    "formula": "SUM(task.hours WHERE done)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "5"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "5"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: SUM of related records",
+    "formula": "SUM(task)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 8,
+          "span": "task"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: SUM of related text",
+    "formula": "SUM(task.title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 14,
+          "span": "task.title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: SUM of an unknown related field",
+    "formula": "SUM(task.nope)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 4,
+          "to": 13,
+          "span": "task.nope",
+          "name": "nope"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: SUM of numbers skips empty values",
+    "formula": "SUM(quantity, discount, 2)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "1.5"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "3.5"
+      }
+    }
+  },
+  {
+    "name": "rollups: SUM of only empty numbers is zero",
+    "formula": "SUM(quantity, discount)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0"
+      }
+    }
+  },
+  {
+    "name": "rollups: SUM of only empty money is empty",
+    "formula": "SUM(budget, line_total)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": null
+    }
+  },
+  {
+    "name": "rollups: SUM without arguments",
+    "formula": "SUM()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 5,
+          "span": "SUM()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: SUM of a bare key of a pair",
+    "formula": "SUM(handover.value)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 4,
+          "to": 18,
+          "span": "handover.value",
+          "name": "handover"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: AVG of related numbers",
+    "formula": "AVG(task.hours)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2.5"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "2.5"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: AVG of none is empty",
+    "formula": "AVG(task.hours)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    },
+    "ctx": {
+      "rollups": [null]
+    }
+  },
+  {
+    "name": "rollups: AVG of numbers keeps 20 places",
+    "formula": "AVG(2, 2, 3)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2.33333333333333333333"
+      }
+    }
+  },
+  {
+    "name": "rollups: AVG skips empty values",
+    "formula": "AVG(quantity, discount, 4)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000107": {
+        "num": "2"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "3"
+      }
+    }
+  },
+  {
+    "name": "rollups: AVG of money is not rounded",
+    "formula": "AVG(budget, unit_price)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "530.125",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "rollups: AVG of an empty value",
+    "formula": "AVG(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "rollups: AVG of text",
+    "formula": "AVG(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 9,
+          "span": "title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: MIN of related dates",
+    "formula": "MIN(task.due)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-03-20"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "date": "2026-03-20"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: MIN of no related values is empty",
+    "formula": "MIN(task.hours)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    },
+    "ctx": {
+      "rollups": [null]
+    }
+  },
+  {
+    "name": "rollups: MAX of related dates with WHERE",
+    "formula": "MAX(task.due WHERE NOT(done))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-04-30"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "date": "2026-04-30"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: MAX of related money through a pair",
+    "formula": "MAX(handover_by_to_deal.value)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "300",
+        "currency": "EUR"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "money": "300",
+          "currency": "EUR"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: MAX of related text",
+    "formula": "MAX(task.title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 14,
+          "span": "task.title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: MIN of a related choice",
+    "formula": "MIN(task.status)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 15,
+          "span": "task.status"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: two rollups in the order they appear",
+    "formula": "SUM(task.hours) / COUNT(task)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "3"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "12"
+        },
+        {
+          "num": "4"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: the same rollup twice is loaded once",
+    "formula": "COUNT(task) + COUNT(task)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "6"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "3"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: rollups of both relations of a pair",
+    "formula": "COUNT(handover_by_from_deal) + COUNT(handover_by_to_deal)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "5"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "2"
+        },
+        {
+          "num": "3"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: a rollup of another type",
+    "formula": "SUM(deal.budget WHERE stage = \"Won\")",
+    "env": "customer",
+    "record": null,
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "8400",
+        "currency": "EUR"
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "money": "8400",
+          "currency": "EUR"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT of a field of the own record",
+    "formula": "COUNT(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 14,
+          "span": "quantity"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT of a number",
+    "formula": "COUNT(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 7,
+          "span": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: COUNT with two arguments",
+    "formula": "COUNT(task, task)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 17,
+          "span": "COUNT(task, task)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rollups: a rollup without rollup allowed",
+    "formula": "COUNT(task) > 0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 11,
+          "span": "COUNT(task)"
+        }
+      ]
+    },
+    "options": {
+      "allow": {
+        "rollup": false
+      }
+    }
+  },
+  {
+    "name": "rollups: a rollup without cross allowed",
+    "formula": "1 + SUM(task.hours)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 4,
+          "to": 19,
+          "span": "SUM(task.hours)"
+        }
+      ]
+    },
+    "options": {
+      "allow": {
+        "cross": false
+      }
+    }
+  },
+  {
+    "name": "rollups: AVG without arguments",
+    "formula": "AVG()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 5,
+          "span": "AVG()"
+        }
+      ]
+    }
+  }
+]

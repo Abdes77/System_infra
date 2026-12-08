@@ -5,6 +5,7 @@ import type { EmailMessage } from '../adapters/email.ts';
 import { InvitationEmail, type InvitationEmailProps, invitationSubject } from './invitation.tsx';
 import { SignInCodeEmail, type SignInCodeEmailProps, signInCodeSubject } from './sign-in-code.tsx';
 
+export { serviceCreditText } from './service-credit.tsx';
 export { emailText } from './text.ts';
 export type { InvitationEmailProps, SignInCodeEmailProps };
 

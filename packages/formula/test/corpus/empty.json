@@ -1,0 +1,594 @@
+[
+  {
+    "name": "empty: equal with an empty operand is false",
+    "formula": "quantity = 1",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: not equal with an empty operand is true",
+    "formula": "quantity <> 1",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "empty: less than with an empty operand is false",
+    "formula": "quantity < 1",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: less or equal with an empty operand is false",
+    "formula": "quantity <= 1",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: greater than with an empty operand is false",
+    "formula": "quantity > 1",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: greater or equal with an empty operand is false",
+    "formula": "quantity >= 0",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: NOT over a false comparison is true",
+    "formula": "NOT (quantity < 1)",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "empty: an empty right operand is false",
+    "formula": "1 > quantity",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: two empties are not equal",
+    "formula": "BLANK = BLANK",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: two empties are different",
+    "formula": "BLANK <> BLANK",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "empty: two empty fields are not equal",
+    "formula": "quantity = discount",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: two empty fields are different",
+    "formula": "quantity <> discount",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "empty: a text never equals the empty text",
+    "formula": "title = \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "Acme"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: a text differs from the empty text",
+    "formula": "title <> \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "Acme"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "empty: the empty text does not equal itself",
+    "formula": "\"\" = \"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: an order comparison with the empty text is false",
+    "formula": "\"a\" > \"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: joining two empty texts is empty",
+    "formula": "\"\" & \"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: joining two BLANKs is empty",
+    "formula": "BLANK & BLANK",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: join reads an empty field as no text",
+    "formula": "title & \"x\"",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "text",
+      "value": "x"
+    }
+  },
+  {
+    "name": "empty: an empty field in the middle of a join",
+    "formula": "\"<\" & title & \">\"",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "text",
+      "value": "<>"
+    }
+  },
+  {
+    "name": "empty: joining an empty number with the empty text is empty",
+    "formula": "quantity & \"\"",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: sum with an empty operand is empty",
+    "formula": "quantity + 1",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: empty times zero is empty",
+    "formula": "quantity * 0",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: unary minus of empty is empty",
+    "formula": "-quantity",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: empty divided by zero is empty",
+    "formula": "quantity / 0",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: a number divided by an empty field is empty",
+    "formula": "1 / quantity",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: a sum with one empty field is empty",
+    "formula": "quantity + discount",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000107": {
+        "num": "2"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: money plus empty money is empty",
+    "formula": "budget + unit_price",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "10",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: money times an empty number is empty",
+    "formula": "budget * quantity",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "10",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: date minus an empty date is empty",
+    "formula": "due_date - close_date",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: date plus an empty duration is empty",
+    "formula": "close_date + (ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: BLANK plus a number is an empty number",
+    "formula": "BLANK + 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: unary minus of BLANK is an empty number",
+    "formula": "-BLANK",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: BLANK plus money is empty money",
+    "formula": "BLANK + budget",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "10",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: money times BLANK is empty money",
+    "formula": "budget * BLANK",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "10",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: date minus BLANK is an empty duration",
+    "formula": "close_date - BLANK",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: BLANK times BLANK is an empty number",
+    "formula": "BLANK * BLANK",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: an empty boolean field is empty",
+    "formula": "active",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: NOT reads empty as false",
+    "formula": "NOT active",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "empty: NOT twice over empty is false",
+    "formula": "NOT NOT active",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: AND reads empty as false",
+    "formula": "active AND TRUE",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: OR with empty and true is true",
+    "formula": "active OR TRUE",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "empty: OR reads empty as false",
+    "formula": "active OR FALSE",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: NOT BLANK is true",
+    "formula": "NOT BLANK",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "empty: an empty boolean is not FALSE",
+    "formula": "active = FALSE",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: an empty boolean differs from TRUE",
+    "formula": "active <> TRUE",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "empty: zero is a value",
+    "formula": "quantity = 0",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "0"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "empty: FALSE is a value",
+    "formula": "active = FALSE",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000110": false
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "empty: an amount of zero is a value",
+    "formula": "budget = budget",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "0",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "empty: date comparison with an empty date is false",
+    "formula": "close_date < due_date",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "empty: an empty list joins as empty",
+    "formula": "tags & \"\"",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "empty: an empty reference is empty",
+    "formula": "customer",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": {
+        "record": "0190a5e1-0000-7000-8000-000000000002"
+      },
+      "value": null
+    }
+  },
+  {
+    "name": "empty: an empty user is not equal",
+    "formula": "assignee = owner",
+    "env": "deal",
+    "record": {
+      "ownerId": "0190a5e0-0000-7000-8000-00000000aaaa"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  }
+]

@@ -124,3 +124,74 @@ describe('staff.roles as data (migration 1200)', () => {
     }
   });
 });
+
+// Migration platform/1201: the names `main` added to `STAFF_PERMISSIONS` while roles became rows
+// (`credits.*` of T11C, `jobs.*` of T02A) reach the rows of a database made before them.
+const MIGRATION_1201 = readFileSync(
+  new URL('../../migrations/platform/1201_staff_roles_main_permissions.sql', import.meta.url),
+  'utf8',
+);
+const MAIN_NAMES = ['credits.read', 'credits.manage', 'jobs.read', 'jobs.manage'];
+
+describe('staff.roles after the merge of main (migration 1201)', () => {
+  it('gives owner the four names and support credits.read and jobs.read, once, keeping an edit', async () => {
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        // The rows as migration 1200 wrote them before the merge, `support` edited by staff.
+        await c.query(
+          `update staff.roles set permissions = $1::text[], version = 3 where key = 'owner'`,
+          [STAFF_PERMISSIONS.filter((p) => !MAIN_NAMES.includes(p))],
+        );
+        await c.query(
+          `update staff.roles set permissions = '{tenants.read,usage.read,jobs.read}', version = 5
+            where key = 'support'`,
+        );
+        const read = () =>
+          c.query(
+            `select key, permissions, version from staff.roles where key in ('owner', 'support')`,
+          );
+        await c.query(MIGRATION_1201);
+        const once = await read();
+        await c.query(MIGRATION_1201);
+        const twice = await read();
+        return { once, twice };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    for (const rows of [result.once, result.twice]) {
+      const role = (key: string) => rows.find((r) => r.key === key);
+      expect(sorted(role('owner')?.permissions as string[])).toEqual(sorted(STAFF_PERMISSIONS));
+      expect(role('owner')?.version).toBe(4);
+      // Only added: the edit stays, `credits.read` is added, `jobs.read` is not doubled.
+      expect(sorted(role('support')?.permissions as string[])).toEqual(
+        sorted(['tenants.read', 'usage.read', 'jobs.read', 'credits.read']),
+      );
+      expect(role('support')?.version).toBe(6);
+      expect(role('support')?.permissions).not.toContain('credits.manage');
+      expect(role('support')?.permissions).not.toContain('jobs.manage');
+    }
+  });
+
+  it('leaves rows that hold the names already untouched', async () => {
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        const read = () =>
+          c.query(
+            `select key, permissions, version, updated_at from staff.roles
+              where key in ('owner', 'support') order by key`,
+          );
+        const before = await read();
+        await c.query(MIGRATION_1201);
+        return { before, after: await read() };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(result.after).toEqual(result.before);
+  });
+});
