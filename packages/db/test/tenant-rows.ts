@@ -73,4 +73,57 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
+  record_versions: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      record_id: newId(),
+      version: 1,
+      action: 'create',
+    },
+  }),
+  record_links: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      from_type_id: newId(),
+      from_record_id: newId(),
+      field_id: newId(),
+      to_record_id: newId(),
+    },
+  }),
+  record_unique_fields: (tenantId) => ({
+    row: { tenant_id: tenantId, field_id: newId(), type_id: newId(), state: 'building' },
+  }),
+  record_unique_keys: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      field_id: newId(),
+      value_hash: newId(),
+      type_id: newId(),
+      record_id: newId(),
+    },
+  }),
+  record_counters: (tenantId) => ({
+    row: { tenant_id: tenantId, field_id: newId(), type_id: newId() },
+  }),
+  command_log: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      command_id: newId(),
+      action: 'record.create',
+      object_kind: 'record',
+      object_id: newId(),
+    },
+  }),
+  file_objects: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      kind: 'attachment',
+      name: 'test.txt',
+      content_type: 'text/plain',
+      size: 3,
+      status: 'uploading',
+    },
+  }),
 };

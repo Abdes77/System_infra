@@ -7,5 +7,12 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.record_index_fields",
   "USAGE on schema jobs",
   "INSERT on jobs.due",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done",
+  "SELECT, INSERT on tenant.record_versions",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_links",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_unique_fields",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_unique_keys",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_counters",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.command_log",
+  "SELECT, INSERT, UPDATE on tenant.file_objects"
 ]
