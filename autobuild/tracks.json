@@ -1083,16 +1083,119 @@
    "pr": null
   },
   {
-   "id": "T18",
+   "id": "T18P",
    "part": 18,
-   "name": "Accounting",
+   "name": "Ledger package (accounts, starter charts, entry checks)",
+   "groups": "M5",
+   "needs": [],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-t18p",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T18L",
+   "part": 18,
+   "name": "Ledger core: accounts, journal entries, balances",
    "groups": "M5",
    "needs": [
+    "T15D",
+    "T12D",
+    "T18P"
+   ],
+   "steps_estimate": 27,
+   "state": "prepared",
+   "branch": "claude/final-build-t18l",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T18A",
+   "part": 18,
+   "name": "Automatic posting of invoices and payments",
+   "groups": "M5",
+   "needs": [
+    "T18L",
     "T15I"
    ],
-   "steps_estimate": 26,
-   "state": "waiting",
-   "branch": "claude/final-build-t18",
+   "steps_estimate": 18,
+   "state": "prepared",
+   "branch": "claude/final-build-t18a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T18R",
+   "part": 18,
+   "name": "Financial reports",
+   "groups": "M5",
+   "needs": [
+    "T18L"
+   ],
+   "steps_estimate": 15,
+   "state": "prepared",
+   "branch": "claude/final-build-t18r",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T18V",
+   "part": 18,
+   "name": "VAT report and EC sales list",
+   "groups": "M5",
+   "needs": [
+    "T18L",
+    "T15K"
+   ],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-t18v",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T18S",
+   "part": 18,
+   "name": "SIE 4 export and import",
+   "groups": "M5",
+   "needs": [
+    "T18L"
+   ],
+   "steps_estimate": 12,
+   "state": "prepared",
+   "branch": "claude/final-build-t18s",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T18W",
+   "part": 18,
+   "name": "Journal entries in workflows",
+   "groups": "M5",
+   "needs": [
+    "T18L",
+    "T08E"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t18w",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T18X",
+   "part": 18,
+   "name": "Ledger reports exported to PDF and spreadsheet",
+   "groups": "M5",
+   "needs": [
+    "T18R",
+    "T18V",
+    "T10B"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t18x",
    "session": null,
    "pr": null
   },
