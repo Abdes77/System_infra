@@ -24,8 +24,16 @@ describe('health with a ping', () => {
 
   it('20 calls at once with a slow ping make one ping and all answer 200', async () => {
     let release: () => void = () => {};
-    const ping = vi.fn(() => new Promise<void>((resolve) => (release = resolve)));
+    let slow = false;
+    const ping = vi.fn(() =>
+      slow ? new Promise<void>((resolve) => (release = resolve)) : Promise.resolve(),
+    );
     const app = testApp({ routes: [healthRouteWith(ping)] });
+    // A first call fills the role check's cache, so the 20 calls below reach the ping together
+    // (otherwise a call whose role check ends after the release would start a second ping).
+    expect((await get(app)).status).toBe(200);
+    ping.mockClear();
+    slow = true;
     const calls = Array.from({ length: 20 }, () => get(app));
     await vi.waitFor(() => expect(ping).toHaveBeenCalledTimes(1));
     release();
