@@ -140,6 +140,12 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    in Stockholm (`eu-north-1`) with write-once storage (Object Lock) and the nightly copy job.
    You create the account and turn on two-factor sign-in for its root user.
    - Confirm: the bucket exists in Stockholm and refuses to delete a test file.
+   - (from T01CS09) Not verified against AWS: the Object Lock, storage-class and
+     conditional-write settings of `tools/backup/s3.mjs`, and the lifecycle rules and the
+     job's policy in `tools/backup/aws/backup.yml`. `pnpm backup:live` settles the storage
+     part: it must be refused both deletes.
+   - (from T01CS09) Not verified against Neon: that the copy role `erp_backup` may have
+     `BYPASSRLS`. `pnpm backup:run` says so in its first line if it may not.
 2.8 **Uptime monitoring: Better Stack** (betterstack.com), for item 12.12: free to start, the
    phone-alert licence from the first paying customer (`docs/plan/COSTS.md`).
    - Confirm: the dashboard opens.

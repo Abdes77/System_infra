@@ -18,6 +18,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
+import { s3Driver } from './s3.mjs';
 
 export const RETENTION_DAYS = Object.freeze({ daily: 30, monthly: 93 });
 
@@ -220,7 +221,7 @@ function fileDriver(location) {
 }
 
 /** The drivers by scheme. A driver: `(location, options) => { put, read, get, head, list, remove }`. */
-export const drivers = { file: fileDriver };
+export const drivers = { file: fileDriver, s3: s3Driver };
 
 /**
  * Opens a store. `spec` is `<scheme>:<location>` (`file:<folder>`); `options.now` (`() => Date`)
