@@ -1,7 +1,7 @@
 // The PDF renderer adapter (autobuild/steps/T10PS07.md): the modes, the Gotenberg request against
 // a local server that imitates Gotenberg (it reads the multipart body with Request.formData()),
 // its answers, and the fake with readFakePdfs.
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readdir, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -470,6 +470,17 @@ describe('renderPdf with the fake', () => {
     expect(kept[0]?.headerHtml).toBeNull();
     process.env.FAKE_PDF_DIR = join(tmpdir(), `fake-pdf-missing-${Date.now()}`);
     expect(readFakePdfs()).toEqual([]);
+  });
+
+  it('never leaves a half-written document where readFakePdfs reads', async () => {
+    const dir = process.env.FAKE_PDF_DIR as string;
+    // A write still in progress elsewhere: an empty file under the temporary name.
+    await writeFile(join(dir, '999999999999999-000000001-other.json.part'), '');
+    await renderPdf({ document: doc({ html: '<p>kept</p>' }) });
+    const names = (await readdir(dir)).filter((n) => !n.startsWith('999'));
+    expect(names).toHaveLength(1);
+    expect(names[0]).toMatch(/^\d{15}-\d{9}-[0-9a-f-]{36}\.json$/);
+    expect(readFakePdfs().map((k) => k.html)).toEqual(['<p>kept</p>']);
   });
 
   it("gives renderer_failed for a caller's signal that is already aborted", async () => {

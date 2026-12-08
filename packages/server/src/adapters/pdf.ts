@@ -5,7 +5,7 @@
 // A hosted environment (APP_ENV not development or test) without a renderer has none: `null`.
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import type { BuiltDocument } from '@erp/print';
@@ -256,7 +256,10 @@ async function renderFake(doc: BuiltDocument): Promise<Uint8Array> {
   };
   fakeSequence = (fakeSequence + 1) % 1_000_000_000;
   const name = `${String(Date.now()).padStart(15, '0')}-${String(fakeSequence).padStart(9, '0')}-${randomUUID()}.json`;
-  await writeFile(join(dir, name), JSON.stringify(kept), 'utf8');
+  // Written under another name, then renamed: a reader never sees a half-written `.json` file.
+  const part = join(dir, `${name}.part`);
+  await writeFile(part, JSON.stringify(kept), 'utf8');
+  await rename(part, join(dir, name));
   return fakePdf(doc);
 }
 

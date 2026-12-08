@@ -43,7 +43,7 @@ function pruneFakePdfs(olderThanMinutes = 5) {
   for (const name of names) {
     const file = join(dir, name);
     try {
-      if (name.endsWith('.json') && statSync(file).mtimeMs < cutoff) rmSync(file);
+      if (/\.json(\.part)?$/.test(name) && statSync(file).mtimeMs < cutoff) rmSync(file);
     } catch {
       // another run removed it first
     }
