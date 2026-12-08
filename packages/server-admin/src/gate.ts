@@ -59,7 +59,10 @@ export function adminInternalError(requestId: string): Response {
   });
 }
 
-/** The default role data: the roles of `@erp/api-contract-admin`, which the seed writes to `staff.roles`. */
+/**
+ * The roles of `@erp/api-contract-admin` as first inserted, for tests that want them without the
+ * database. The app reads `staff.roles` instead (`tableRolePermissions` in `staff-roles.ts`).
+ */
 export const seededRolePermissions: RolePermissionReader = (roleKey) =>
   Object.hasOwn(STAFF_ROLES, roleKey) ? STAFF_ROLES[roleKey as keyof typeof STAFF_ROLES] : [];
 

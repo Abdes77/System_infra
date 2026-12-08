@@ -34,3 +34,8 @@ export type { AdminContext } from './procedures/base.ts';
 export { type DeletedTenant, deleteTenant } from './procedures/delete.ts';
 export { exportTenant } from './procedures/export.ts';
 export { procedures } from './procedures/index.ts';
+export {
+  clearStaffRoleCache,
+  STAFF_ROLE_CACHE_MS,
+  tableRolePermissions,
+} from './staff-roles.ts';
