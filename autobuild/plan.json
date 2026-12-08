@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "requirements": {
     "Q8.20": "packages/workflow (@erp/workflow) exists: browser-safe, imports no workspace package, zod from the catalog, listed in tools/checks/layout.mjs and .dependency-cruiser.cjs (importers config, builder, server), exporting exactly the names of design 4.2a",
@@ -27,65 +26,64 @@
       "name": "Format tests",
       "target": "100 % pass, the corpus and the 1,000 generated trees included",
       "how": "pnpm test packages/workflow, recorded as suite workflow-format by pnpm accept:run",
-      "step": "T08BS07"
+      "step": "T08BS08"
     },
     {
       "id": "K1",
       "name": "Tenant isolation leaks",
       "target": "unchanged: 0 leaks, every tenant table and procedure covered (this track adds no table and no procedure)",
       "how": "pnpm accept:run --only kpi:k1 --strict (a missed target fails, as pnpm kpi:k1 --gate would)",
-      "step": "T08BS07"
+      "step": "T08BS08"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "unchanged: 100 %",
       "how": "pnpm accept:run --only kpi:k2 --strict",
-      "step": "T08BS07"
+      "step": "T08BS08"
     },
     {
       "id": "K6",
       "name": "Feel: navigation and shell size",
       "target": "not worse: K6 passes and the shell is not larger than the reading before the step (nothing in the client imports the package)",
-      "how": "K6_STEP=T08BS07 pnpm accept:run --only kpi:k6, compared with git show HEAD:autobuild/kpi.json",
-      "step": "T08BS07"
+      "how": "K6_STEP=T08BS08 pnpm accept:run --only kpi:k6, compared with git show HEAD:autobuild/kpi.json",
+      "step": "T08BS08"
     },
     {
       "id": "KA",
       "name": "Browser suite",
       "target": "100 % pass, at least minPassed tests, none failed, flaky or skipped",
       "how": "pnpm test:e2e recorded as suite test:e2e; node tools/accept/run.mjs --floor",
-      "step": "T08BS07"
+      "step": "T08BS08"
     }
   ],
   "milestones": [
     {
       "id": "M1",
-      "title": "The package: shape, step registry, tree checks, scope and templates"
+      "title": "The package: shape, step registry and tree checks"
     },
     {
       "id": "M2",
-      "title": "Walking the tree, schedules, and the corpus with the format document"
+      "title": "Scope and templates, walking the tree, schedules"
     },
     {
       "id": "M3",
-      "title": "Acceptance and the documents that describe what is built"
+      "title": "Corpus and format document, acceptance, and the documents that describe what is built"
     }
   ],
   "steps": [
     {
       "id": "T08BS01",
-      "title": "Package, types, shape and step registry",
+      "title": "Package wiring, types, limits and the strict shape",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Every later step and three later tracks build on these types, schemas and step definitions, and the brief leaves real judgment in the zod shapes and the per-type formulas, expectations and references; opus at high, with an opus review at high because its own tests come from the same agent.",
+      "why": "Every later step and three later tracks build on these types and zod shapes, and the brief leaves real judgment in how each rule is expressed in zod with exact paths; opus at high, with an opus review at high because its tests come from the same agent.",
       "depends_on": [],
       "covers": [
         "Q8.20",
-        "Q8.21",
-        "Q8.22"
+        "Q8.21"
       ],
       "checks": [
         "pnpm test packages/workflow/test/schema.test.ts",
@@ -101,14 +99,47 @@
     },
     {
       "id": "T08BS02",
+      "title": "Step registry and the eight step definitions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The per-type formulas, expected types, references and paths feed T08C's checks directly and the table leaves judgment on the updateRecord target and the sealed registry; opus at high, with an opus review at high because registry.test.ts is written by the same agent and later steps protect it.",
+      "depends_on": [
+        "T08BS01"
+      ],
+      "covers": [
+        "Q8.22"
+      ],
+      "checks": [
+        "pnpm test packages/workflow/test/registry.test.ts packages/workflow/test/schema.test.ts",
+        "git diff --quiet HEAD -- packages/workflow/package.json pnpm-lock.yaml"
+      ],
+      "protect": [
+        "packages/workflow/test/schema.test.ts",
+        "vitest.config.ts",
+        "tools/contract-pending.json",
+        "biome.json",
+        ".dependency-cruiser.cjs",
+        "tools/checks",
+        "tsconfig.base.json",
+        "packages/config/src/features.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08BS03",
       "title": "Tree checks, references and feature units",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Mapping zod issues to codes and paths and proving the tree property (in-degree, reachability) needs judgment on edge cases; opus at high builds it, and an opus review at medium suffices because a test per code pins the behaviour.",
+      "why": "Mapping zod issues to codes and paths and proving the tree property needs judgment on edge cases; opus at high builds it and an opus review at high checks the paths, which T08C and the editor depend on.",
       "depends_on": [
-        "T08BS01"
+        "T08BS02"
       ],
       "covers": [
         "Q8.21",
@@ -116,39 +147,18 @@
       ],
       "checks": [
         "pnpm test packages/workflow/test/tree.test.ts packages/workflow/test/refs.test.ts",
-        "for c in invalid_shape duplicate_step unknown_step step_reached_twice unreachable_step start_missing too_many_steps invalid_name name_taken deleted_alone invalid_schedule too_large; do grep -q \"'$c'\" packages/workflow/test/tree.test.ts || { echo \"no case for $c\"; exit 1; }; done"
-      ],
-      "protect": [
-        "packages/workflow/test/schema.test.ts"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "medium"
-      }
-    },
-    {
-      "id": "T08BS03",
-      "title": "Scope, templates and the formula checker",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Scope rules decide what every formula of T08C may name, and the template scanner must respect the formula language's quoting; a wrong scope leaks a variable across branches silently, so opus at high with an opus review at high.",
-      "depends_on": [
-        "T08BS02"
-      ],
-      "covers": [
-        "Q8.23",
-        "Q8.24"
-      ],
-      "checks": [
-        "pnpm test packages/workflow/test/scope.test.ts packages/workflow/test/template.test.ts packages/workflow/test/issues.test.ts packages/workflow/test/tree.test.ts",
-        "grep -q \"'invalid_template'\" packages/workflow/test/template.test.ts && grep -q \"'author_text_formula'\" packages/workflow/test/template.test.ts && grep -q \"'unknown_name'\" packages/workflow/test/scope.test.ts"
+        "for c in invalid_shape duplicate_step unknown_step step_reached_twice unreachable_step start_missing too_many_steps invalid_name name_taken deleted_alone invalid_schedule too_large; do grep -q \"'$c'\" packages/workflow/test/tree.test.ts || { echo \"no case for $c\"; exit 1; }; done",
+        "git diff --quiet HEAD -- packages/workflow/package.json pnpm-lock.yaml"
       ],
       "protect": [
         "packages/workflow/test/schema.test.ts",
-        "packages/workflow/test/tree.test.ts",
-        "packages/workflow/test/refs.test.ts"
+        "packages/workflow/test/registry.test.ts",
+        "vitest.config.ts",
+        "tools/contract-pending.json",
+        "biome.json",
+        ".dependency-cruiser.cjs",
+        "tools/checks",
+        "tsconfig.base.json"
       ],
       "review": {
         "model": "opus",
@@ -157,64 +167,78 @@
     },
     {
       "id": "T08BS04",
-      "title": "Walking the tree: nextStep, simulate and the generated trees",
+      "title": "Scope, templates and the formula checker",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "Small, well-specified functions, but the seeded generator must produce bodies that really pass treeIssues across every step type; opus at medium, and an opus review at medium checks that the property test is not hollow.",
+      "effort": "high",
+      "why": "Scope rules decide what every formula of T08C may name and the template scanner must respect the formula language's quoting; a wrong scope leaks a variable across branches silently, so opus at high with an opus review at high.",
       "depends_on": [
-        "T08BS02"
+        "T08BS03"
+      ],
+      "covers": [
+        "Q8.23",
+        "Q8.24"
+      ],
+      "checks": [
+        "pnpm test packages/workflow/test/scope.test.ts packages/workflow/test/template.test.ts packages/workflow/test/issues.test.ts packages/workflow/test/tree.test.ts",
+        "grep -q \"'invalid_template'\" packages/workflow/test/template.test.ts && grep -q \"'author_text_formula'\" packages/workflow/test/template.test.ts && grep -q \"'unknown_name'\" packages/workflow/test/scope.test.ts",
+        "git diff --quiet HEAD -- packages/workflow/package.json pnpm-lock.yaml"
+      ],
+      "protect": [
+        "packages/workflow/test/schema.test.ts",
+        "packages/workflow/test/registry.test.ts",
+        "packages/workflow/test/tree.test.ts",
+        "packages/workflow/test/refs.test.ts",
+        "vitest.config.ts",
+        "tools/contract-pending.json",
+        "biome.json",
+        ".dependency-cruiser.cjs",
+        "tools/checks",
+        "tsconfig.base.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08BS05",
+      "title": "Walking the tree: nextStep, simulate and the generated trees",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Two small functions fully specified by the brief, and the generator's constraints are listed; sonnet at high, with an opus review at high that checks the property test is not hollow and the generator meets every rule of treeIssues.",
+      "depends_on": [
+        "T08BS03",
+        "T08BS04"
       ],
       "covers": [
         "Q8.25"
       ],
       "checks": [
-        "pnpm test packages/workflow/test/simulate.test.ts",
+        {
+          "cmd": "timeout 25 pnpm test packages/workflow/test/simulate.test.ts",
+          "timeout_s": 60
+        },
         "! grep -n 'Math.random' packages/workflow/test/gen.ts packages/workflow/test/simulate.test.ts",
         "git diff --quiet HEAD -- packages/workflow/package.json pnpm-lock.yaml"
       ],
       "protect": [
         "packages/workflow/test/schema.test.ts",
-        "packages/workflow/test/tree.test.ts",
-        "packages/workflow/test/refs.test.ts",
-        "packages/workflow/test/scope.test.ts",
-        "packages/workflow/test/template.test.ts",
-        "packages/workflow/test/issues.test.ts"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "medium"
-      }
-    },
-    {
-      "id": "T08BS05",
-      "title": "Schedules and canonical JSON",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Time-zone arithmetic with skipped and repeated local times is where plausible code is wrong, and nothing but a careful test catches it; opus at high, and an opus review at high re-derives the transition cases.",
-      "depends_on": [
-        "T08BS01"
-      ],
-      "covers": [
-        "Q8.26"
-      ],
-      "checks": [
-        "pnpm test packages/workflow/test/schedule.test.ts packages/workflow/test/canonical.test.ts",
-        "for z in Europe/Stockholm America/New_York Asia/Tokyo; do grep -q \"$z\" packages/workflow/test/schedule.test.ts || exit 1; done",
-        "git diff --quiet HEAD -- packages/workflow/package.json pnpm-lock.yaml"
-      ],
-      "protect": [
-        "packages/workflow/test/schema.test.ts",
+        "packages/workflow/test/registry.test.ts",
         "packages/workflow/test/tree.test.ts",
         "packages/workflow/test/refs.test.ts",
         "packages/workflow/test/scope.test.ts",
         "packages/workflow/test/template.test.ts",
         "packages/workflow/test/issues.test.ts",
-        "packages/workflow/test/simulate.test.ts",
-        "packages/workflow/test/gen.ts"
+        "vitest.config.ts",
+        "tools/contract-pending.json",
+        "biome.json",
+        ".dependency-cruiser.cjs",
+        "tools/checks",
+        "tsconfig.base.json"
       ],
       "review": {
         "model": "opus",
@@ -223,28 +247,77 @@
     },
     {
       "id": "T08BS06",
-      "title": "Corpus, export list and the format document",
+      "title": "Schedules and canonical JSON",
       "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Time-zone arithmetic with skipped and repeated local times is where plausible code is wrong, and only a careful test catches it; opus at high, and an opus review at high re-derives the transition cases.",
+      "depends_on": [
+        "T08BS01"
+      ],
+      "covers": [
+        "Q8.26"
+      ],
+      "checks": [
+        {
+          "cmd": "timeout 25 pnpm test packages/workflow/test/schedule.test.ts packages/workflow/test/canonical.test.ts",
+          "timeout_s": 60
+        },
+        "for z in Europe/Stockholm America/New_York Asia/Tokyo; do grep -q \"$z\" packages/workflow/test/schedule.test.ts || exit 1; done",
+        "git diff --quiet HEAD -- packages/workflow/package.json pnpm-lock.yaml"
+      ],
+      "protect": [
+        "packages/workflow/test/schema.test.ts",
+        "packages/workflow/test/registry.test.ts",
+        "packages/workflow/test/tree.test.ts",
+        "packages/workflow/test/refs.test.ts",
+        "packages/workflow/test/scope.test.ts",
+        "packages/workflow/test/template.test.ts",
+        "packages/workflow/test/issues.test.ts",
+        "packages/workflow/test/simulate.test.ts",
+        "packages/workflow/test/gen.ts",
+        "vitest.config.ts",
+        "tools/contract-pending.json",
+        "biome.json",
+        ".dependency-cruiser.cjs",
+        "tools/checks",
+        "tsconfig.base.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08BS07",
+      "title": "Corpus, export list and the format document",
+      "milestone": "M3",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Writing example bodies and describing members already built is work a precise brief fully determines, and the corpus test checks every file against treeIssues; sonnet at high, with an opus review at medium that reads the document against the code.",
+      "why": "Writing example bodies and describing members already built is work the brief fully determines, and the corpus test checks every file against treeIssues; sonnet at high, with an opus review at high that checks each refused file against the written rules and the design and reads every src/ change.",
       "depends_on": [
-        "T08BS03",
         "T08BS04",
-        "T08BS05"
+        "T08BS05",
+        "T08BS06"
       ],
       "covers": [
         "Q8.20",
         "Q8.27"
       ],
       "checks": [
-        "pnpm test packages/workflow",
+        {
+          "cmd": "timeout 40 pnpm test packages/workflow",
+          "timeout_s": 120
+        },
         "test \"$(ls packages/workflow/test/corpus/*.json | wc -l)\" -ge 24",
-        "test \"$(grep -c '^<!-- corpus: [a-z0-9.-]*\\.json -->$' docs/WORKFLOWS.md)\" -ge 12"
+        "test \"$(grep -c '^<!-- corpus: [a-z0-9.-]*\\.json -->$' docs/WORKFLOWS.md)\" -ge 12",
+        "git diff --quiet HEAD -- packages/workflow/package.json pnpm-lock.yaml"
       ],
       "protect": [
         "packages/workflow/test/schema.test.ts",
+        "packages/workflow/test/registry.test.ts",
         "packages/workflow/test/tree.test.ts",
         "packages/workflow/test/refs.test.ts",
         "packages/workflow/test/scope.test.ts",
@@ -253,15 +326,21 @@
         "packages/workflow/test/simulate.test.ts",
         "packages/workflow/test/gen.ts",
         "packages/workflow/test/schedule.test.ts",
-        "packages/workflow/test/canonical.test.ts"
+        "packages/workflow/test/canonical.test.ts",
+        "vitest.config.ts",
+        "tools/contract-pending.json",
+        "biome.json",
+        ".dependency-cruiser.cjs",
+        "tools/checks",
+        "tsconfig.base.json"
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
-      "id": "T08BS07",
+      "id": "T08BS08",
       "title": "Acceptance: run and record the track's suites and readings",
       "milestone": "M3",
       "kind": "accept",
@@ -274,7 +353,8 @@
         "T08BS03",
         "T08BS04",
         "T08BS05",
-        "T08BS06"
+        "T08BS06",
+        "T08BS07"
       ],
       "covers": [
         "Q8.20",
@@ -288,10 +368,11 @@
       ],
       "checks": [
         {
-          "cmd": "K6_STEP=T08BS07 pnpm accept:run --only verify,test:e2e,kpi:k1,kpi:k2,kpi:k6,workflow-format --strict",
-          "timeout_s": 3600
+          "cmd": "K6_STEP=T08BS08 pnpm accept:run --only verify,test:e2e,kpi:k1,kpi:k2,kpi:k6,workflow-format --strict",
+          "timeout_s": 4800
         },
-        "node -e \"const l=require('./tools/accept/suites.json');const s=l.suites.find(x=>x.id==='workflow-format');const e=require('./docs/acceptance/suites.json').find(x=>x.id==='workflow-format');if(!s||s.command!=='pnpm test packages/workflow'||s.step!=='T08BS06'||s.extras||s.kpi||!(s.timeout>0&&s.timeout<=180)||!e||e.result!=='pass'){console.error(JSON.stringify([s,e]));process.exit(1)}\"",
+        "node -e \"const l=require('./tools/accept/suites.json');const s=l.suites.find(x=>x.id==='workflow-format');const e=require('./docs/acceptance/suites.json').find(x=>x.id==='workflow-format');if(!s||s.command!=='pnpm test packages/workflow'||s.step!=='T08BS07'||s.extras||s.kpi||s.timeout!==60||!e||e.result!=='pass'){console.error(JSON.stringify([s,e]));process.exit(1)}\"",
+        "node -e \"const cp=require('child_process');const u=require('util');const now=require('./tools/accept/suites.json');const was=JSON.parse(cp.execSync('git show HEAD:tools/accept/suites.json',{encoding:'utf8'}));const rest={...now,suites:now.suites.filter(s=>s.id!=='workflow-format')};if(!u.isDeepStrictEqual(rest,was)){console.error('tools/accept/suites.json changed beyond the workflow-format entry');process.exit(1)}\"",
         "node -e \"const fs=require('fs');const cp=require('child_process');const now=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const was=JSON.parse(cp.execSync('git show HEAD:autobuild/kpi.json',{encoding:'utf8'})).K6;if(!(now&&now.pass===true&&now.value&&was&&was.value&&now.value.shellKb<=was.value.shellKb)){console.error(JSON.stringify({now,was}));process.exit(1)}\"",
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K6",
         "node tools/accept/run.mjs --floor",
@@ -330,13 +411,13 @@
       "skip_verify": true
     },
     {
-      "id": "T08BS08",
+      "id": "T08BS09",
       "title": "Documents: architecture, how-to, map of documents and build report",
       "milestone": "M3",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added lines whose places and facts the brief names, each proved by a search, with every code path protected; sonnet at medium with a sonnet review at medium as the spec's outline says. Documents only, so pnpm check stands in for pnpm verify.",
+      "why": "Added lines whose places and facts the brief names, each proved by a search and a deletions count, with every code path protected; sonnet at medium, with an opus review at medium that reads the lines against the code. It depends only on the corpus step so it still runs (with not-run rows) if acceptance is blocked; it is listed after acceptance.",
       "depends_on": [
         "T08BS07"
       ],
@@ -344,12 +425,12 @@
         "Q8.27"
       ],
       "checks": [
-        "pnpm check",
         "node tools/checks/report.mjs --extras",
         "grep -q '^| `packages/workflow` |' docs/ARCHITECTURE.md && grep -Eq '^workflow +-> \\(none\\)' docs/ARCHITECTURE.md && for p in config builder server; do grep -Eq \"^$p +->.*workflow\" docs/ARCHITECTURE.md || exit 1; done",
-        "test \"$(grep -c '^## Add a workflow step type$' docs/HOWTO.md)\" = 1 && for w in defineStepType 'src/steps/index.ts' defineStepRunner 'steps/<type>.tsx' 'test/corpus' 'docs/WORKFLOWS.md'; do awk '/^## Add a workflow step type$/{s=1;next} /^## /{s=0} s' docs/HOWTO.md | grep -qF \"$w\" || { echo \"missing $w\"; exit 1; }; done",
+        "test \"$(grep -c '^## Add a workflow step type$' docs/HOWTO.md)\" = 1 && for w in 'src/types.ts' defineStepType 'src/steps/index.ts' 'src/next.ts' 'test/gen.ts' 'test/corpus' 'docs/WORKFLOWS.md' 'steps/<type>.tsx' defineStepRunner; do awk '/^## Add a workflow step type$/{s=1;next} /^## /{s=0} s' docs/HOWTO.md | grep -qF \"$w\" || { echo \"missing $w\"; exit 1; }; done",
         "grep -q '^| `WORKFLOWS.md` |' docs/README.md",
-        "test \"$(grep -c '^## Final build, track T08B$' docs/BUILD_REPORT.md)\" = 1 && awk '/^## Final build, track T08B$/{s=1} s' docs/BUILD_REPORT.md | grep -q '^| workflow-format |' && test \"$(grep -c '^## Final build, track T08B$' docs/DECISIONS.md)\" = 1"
+        "test \"$(grep -c '^## Final build, track T08B$' docs/BUILD_REPORT.md)\" = 1 && awk '/^## Final build, track T08B$/{s=1} s' docs/BUILD_REPORT.md | grep -q '^| workflow-format |' && test \"$(grep -c '^## Final build, track T08B$' docs/DECISIONS.md)\" = 1",
+        "git diff --numstat HEAD -- docs/HOWTO.md docs/README.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/ARCHITECTURE.md | awk '{ if ($3==\"docs/ARCHITECTURE.md\") { if ($2>3) bad=1 } else if ($2>0) bad=1 } END { exit bad }'"
       ],
       "protect": [
         "packages",
@@ -372,10 +453,9 @@
         "autobuild/archive"
       ],
       "review": {
-        "model": "sonnet",
+        "model": "opus",
         "effort": "medium"
-      },
-      "skip_verify": true
+      }
     }
   ]
 }
