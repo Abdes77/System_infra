@@ -52,6 +52,14 @@ export interface TenantIds {
   latestVersion: number;
   /** Read again before every call: the `version` of `recordId`. */
   recordVersion: number;
+  /** An org unit of this tenant alone; `memberId` belongs to it. */
+  orgUnitId: string;
+  /** Read again before every call: the `version` of `orgUnitId`. */
+  orgUnitVersion: number;
+  /** A group of this tenant alone, key `k1_group` in every tenant; `memberId` is in it. */
+  groupId: string;
+  /** Read again before every call: the `version` of `groupId`. */
+  groupVersion: number;
 }
 export type IdKind = keyof TenantIds;
 

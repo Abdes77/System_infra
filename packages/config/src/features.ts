@@ -75,6 +75,11 @@ export const FEATURES = [
     description:
       'The slack connector: posts messages through a Slack incoming webhook; off unless granted',
   },
+  {
+    key: 'org.units',
+    description:
+      'Org units (branches, departments, teams) and groups of members, with their settings pages; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

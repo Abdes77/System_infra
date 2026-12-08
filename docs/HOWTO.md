@@ -32,6 +32,15 @@ Add `{ key, description }` to `FEATURES` in `packages/config/src/features.ts`, t
 from a block or procedure. A new key starts off: no plan has it until you give it one in the
 admin app (plans, or an override per customer). `pnpm check` runs `feature-keys`.
 
+## Add an org unit kind
+
+Add one entry to `ORG_UNIT_KINDS` in `packages/permissions/src/org.ts` (`@erp/api-contract`
+re-exports it). Add the same entry to the second written copy of the list in
+`apps/client/src/views/settings/organisation.tsx` (kept there for the shell size, K6; `tsc`
+refuses it until both lists match). Add a label under the key `organisation.kinds.<kind>` in
+`packages/i18n/locales/en.json` and run `pnpm i18n:test-language`. There is no migration: kinds
+are checked in code, and the procedures accept the new kind at once. Run `pnpm verify`.
+
 ## Add a migration
 
 Add the next numbered, additive `.sql` file under `packages/db/migrations/platform` or
