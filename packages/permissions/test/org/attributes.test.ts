@@ -214,6 +214,49 @@ describe('user attributes and their cache', () => {
     expect(got.groups).toEqual([group.id]);
   });
 
+  it('orgUnitsBelow stops at the smallest ids too; colleagues follow every unit below', async () => {
+    // More units below one assignment than the cap (a raised `org.unitsMax`), written in bulk
+    // beside the write path, largest id first, in a tenant of its own.
+    const wide = await createTestTenant();
+    try {
+      const db = getTenantDb(wide.tenantId);
+      const root = await makeUnit(db, 'wide');
+      const children = ascending(Array.from({ length: ORG_ATTRIBUTES_CAP + 2 }, () => newId()));
+      await inTenant(
+        'migrator',
+        wide.target,
+        wide.tenantId,
+        async (c) => {
+          await c.query(
+            `insert into tenant.org_units (tenant_id, id, parent_id, kind, name)
+             select $1::uuid, u, $2::uuid, 'team', '{"en":"child"}'::jsonb from unnest($3::uuid[]) as u`,
+            [wide.tenantId, root.id, [...children].reverse()],
+          );
+          await c.query(
+            `insert into tenant.org_unit_closure (tenant_id, ancestor_id, descendant_id, depth)
+             select $1::uuid, u, u, 0 from unnest($3::uuid[]) as u
+             union all
+             select $1::uuid, $2::uuid, u, 1 from unnest($3::uuid[]) as u`,
+            [wide.tenantId, root.id, [...children].reverse()],
+          );
+        },
+        true,
+      );
+      const [me, mate] = [newId(), newId()];
+      await setMembership(db, actor, me, [{ orgUnitId: root.id }]);
+      // On the unit with the largest id, which the capped list leaves out.
+      await setMembership(db, actor, mate, [{ orgUnitId: children.at(-1) as string }]);
+      const all = ascending([root.id, ...children]);
+      expect(all).toHaveLength(ORG_ATTRIBUTES_CAP + 3);
+      const got = await getUserAttributes(db, me);
+      expect(got.orgUnitsBelow).toEqual(all.slice(0, ORG_ATTRIBUTES_CAP + 1));
+      expect(got.orgUnits).toEqual([root.id]);
+      expect(got.colleagues).toEqual(ascending([me, mate]));
+    } finally {
+      await purgeTenant(wide.tenantId);
+    }
+  });
+
   it('each database handle answers with its own tenant only', async () => {
     const me = newId();
     const [unitA, unitB] = [await makeUnit(dbA, 'in a'), await makeUnit(dbB, 'in b')];
@@ -301,6 +344,50 @@ describe('user attributes and their cache', () => {
     // w is still held; u was dropped when w was loaded and is read again.
     expect((await cache.get(dbA, w)).orgUnits).toEqual([before.id]);
     expect((await cache.get(dbA, u)).orgUnits).toEqual([after.id]);
+  });
+
+  it('the cache evicts by load order: serving keeps an entry in place, a reload moves it last', async () => {
+    const [one, two, three] = [
+      await makeUnit(dbA, 'o1'),
+      await makeUnit(dbA, 'o2'),
+      await makeUnit(dbA, 'o3'),
+    ];
+    const at = (db: TenantDb, user: string, unit: OrgUnit) =>
+      setMembership(db, actor, user, [{ orgUnitId: unit.id }]);
+    const units = async (cache: ReturnType<typeof createAttributeCache>, user: string) =>
+      (await cache.get(dbA, user)).orgUnits;
+    const [u, v, w] = [newId(), newId(), newId()];
+    for (const user of [u, v, w]) await at(dbA, user, one);
+    let t = 0;
+    const cache = createAttributeCache({ ttlMs: 1000, now: () => t, maxEntries: 2 });
+    expect(await units(cache, u)).toEqual([one.id]);
+    t = 1;
+    expect(await units(cache, v)).toEqual([one.id]);
+    t = 2;
+    expect(await units(cache, u)).toEqual([one.id]);
+    for (const user of [u, v]) await at(dbA, user, two);
+    t = 3;
+    // Loading w drops u, loaded first, although u was served last.
+    expect(await units(cache, w)).toEqual([one.id]);
+    expect(await units(cache, v)).toEqual([one.id]);
+    expect(await units(cache, u)).toEqual([two.id]);
+
+    // An entry read again after its time to live counts as loaded then.
+    const [p, q, r] = [newId(), newId(), newId()];
+    for (const user of [p, q, r]) await at(dbA, user, one);
+    t = 10_000;
+    const again = createAttributeCache({ ttlMs: 1000, now: () => t, maxEntries: 2 });
+    expect(await units(again, p)).toEqual([one.id]);
+    t += 900;
+    expect(await units(again, q)).toEqual([one.id]);
+    await at(dbA, p, two);
+    t += 100;
+    expect(await units(again, p)).toEqual([two.id]);
+    await at(dbA, p, three);
+    t += 1;
+    // Loading r drops q, now the entry loaded longest ago; p is still held.
+    expect(await units(again, r)).toEqual([one.id]);
+    expect(await units(again, p)).toEqual([two.id]);
   });
 
   it('a changed answer leaves the cache as it was; a failed load is not kept', async () => {
