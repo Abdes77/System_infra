@@ -576,3 +576,7 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 ## Final build, track TCI
 
 - TCIS01: GitHub starts the workflow `ci` on pull requests (into any branch) and on pushes to `main` only; a push to a track's branch starts nothing, and check `ci-workflow` refuses a `push` trigger that is not limited to `main` alone. Reason: from 7 December 2026 to the early hours of 8 December 2026, 255 workflow runs were made on this private repository (each gate of each track pushes, and each push ran `verify` and `e2e`), and GitHub then stopped starting jobs ("recent account payments have failed or your spending limit needs to be increased"). A track already proves each step on its own machine, and its pull request proves the whole.
+
+## Final build, track T11C
+
+- T11CS01: `1105_service_credits.sql` revokes `delete` on `platform.service_credits` from `erp_admin` (it keeps select, insert and update from the default privileges of `0001`): a credit is the owner's financial record and the app never deletes it, as `platform.staff_audit` is narrowed in `0002`.
