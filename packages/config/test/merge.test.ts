@@ -960,6 +960,24 @@ describe('rebasePatch: each status of an upgrade', () => {
       ],
     });
     expect(rebasePatch('role', from, to, patch, { [path]: 'drop' }).patch).toBeNull();
+    // A dropped unit of a rule that comes back for another unit is gone from it: it never
+    // returns with its old value, wider than the tenant's (a condition) and the template's (none).
+    const narrowed = changed(from, (b) => {
+      const rule = b.rules[id(TICKET)];
+      if (rule) {
+        rule.read = { allow: true, when: condition };
+        rule.update = { allow: false };
+      }
+    });
+    const two = deepFreeze(diffBody('role', from, narrowed)) as ObjectPatch;
+    const dropped = rebasePatch('role', from, to, two, { [path]: 'drop' });
+    expect(dropped.units.map((u) => [u.unit, u.status, u.take])).toEqual([
+      [path, 'gone', 'drop'],
+      [`/rules/${id(TICKET)}/update`, 'gone', 'tenant'],
+    ]);
+    const back = applyPatch('role', to, dropped.patch).body.rules[id(TICKET)];
+    expect(back).toEqual({ ...from.rules[id(TICKET)], read: undefined, update: { allow: false } });
+    expect(back).not.toHaveProperty('read');
     // On version 2 the rule is still there and gained `create`: the tenant's `read` joins it.
     const v2 = bodyOf(V2, AGENT, 'role');
     const merged = applyPatch('role', v2, rebasePatch('role', from, v2, patch).patch).body;

@@ -1651,6 +1651,14 @@ export function rebasePatch<K extends ObjectKind>(
       again.set(ref.typeId, holder);
     } else setPath(merged, ref, getPath(bodies.tenant, ref));
   }
+  // A unit of such a rule that staff dropped goes with the template's removal: it never comes
+  // back with its old value, which could be wider than both the tenant's and the template's.
+  for (const { unit, take } of units) {
+    if (take !== 'drop' || unit.type !== 'path') continue;
+    const ref = parsePath(kind, unit.name, false);
+    const holder = ref && (ref.at === 'ruleKey' || ref.at === 'ruleField') && again.get(ref.typeId);
+    if (ref && holder) setPath(holder, ref, undefined);
+  }
   for (const [typeId, holder] of again) {
     setPath(merged, { at: 'rule', typeId }, getPath(holder, { at: 'rule', typeId }));
   }
