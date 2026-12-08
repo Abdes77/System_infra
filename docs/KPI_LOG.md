@@ -47,3 +47,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T01AS15 | K4 | 0 failed of 6730; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T01AS15 | K4 | 0 failed of 6848; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T01AS15 | K4 | 0 failed of 7265; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01AS15 | K4 | 0 failed of 6663; old session worked | target met; pnpm rehearse:upgrade |
