@@ -306,9 +306,9 @@
    "groups": "F7",
    "needs": [],
    "steps_estimate": 11,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t10p",
-   "session": null,
+   "session": "session_016VpDmjh8vd6wnTLqAEjYZf",
    "pr": null
   },
   {
@@ -352,9 +352,9 @@
    "groups": "M1",
    "needs": [],
    "steps_estimate": 8,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t10c",
-   "session": null,
+   "session": "session_016VpDmmNZHBT3nXKzv2hjs1",
    "pr": null
   },
   {
