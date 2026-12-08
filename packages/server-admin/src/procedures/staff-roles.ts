@@ -116,7 +116,7 @@ function roleOf(row: StaffRoleRow): StaffRole {
  * column refuses (the save would fail inside the transaction), with half a surrogate pair as
  * U+FFFD, which is what the driver would store for it, and without white space around it.
  */
-function cleanText(text: string): string {
+export function cleanText(text: string): string {
   return storableText(text.replaceAll('\u0000', '')).trim();
 }
 

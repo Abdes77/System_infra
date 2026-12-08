@@ -2,7 +2,10 @@
 // with `staff.manage` list staff users, add one, change a user's role and disable or enable a user.
 // `add`, `setRole` and `setDisabled` work in this order:
 //   1. malformed input is refused before any database work (`invalid_id`, `invalid_email`,
-//      `required`); the address is trimmed and put in lower case, the id in lower case;
+//      `required`); the address is trimmed and put in lower case, the id in lower case. What the
+//      database cannot store as sent never reaches it: an address with a control character or
+//      half a surrogate pair is `invalid_email`, and the name is cleaned as a role's name is (NUL
+//      characters removed); a role key with such a character names no role (`unknown_role`);
 //   2. one transaction of `authDb('admin')`: `lockStaffChanges` first, then the editor's rights read
 //      fresh (`editorRights`, never the gate's 30-second cache): none, or without `staff.manage`,
 //      is `FORBIDDEN`;
@@ -19,6 +22,7 @@
 import type { StaffPermission } from '@erp/api-contract-admin';
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { storableText } from '../audit.ts';
 import {
   endStaffSessions,
   endSupportAccess,
@@ -39,7 +43,7 @@ import {
   staffCovers,
 } from '../staff-rules.ts';
 import { impl } from './base.ts';
-import { grantedBy } from './staff-roles.ts';
+import { cleanText, grantedBy } from './staff-roles.ts';
 
 /** The permission an editor of staff users must hold, read fresh inside the transaction. */
 const MANAGE: StaffPermission = 'staff.manage';
@@ -47,6 +51,14 @@ const MANAGE: StaffPermission = 'staff.manage';
 const SUPPORT_SIGNIN: StaffPermission = 'support.signin';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** A control character (NUL among them, which a `text` column refuses): no address holds one. */
+const CONTROL = /\p{Cc}/u;
+
+/**
+ * True when the database holds this text as it was sent: no NUL character, which a `text` column
+ * and a query parameter refuse, and no half of a surrogate pair, which the driver would replace.
+ */
+const storable = (text: string): boolean => storableText(text) === text;
 
 /** A change of the staff users, as the three write procedures ask for it. */
 export type StaffUserChange =
@@ -80,8 +92,10 @@ export function parseStaffUserChange(change: StaffUserChange): Parsed {
   const issues: UserIssue[] = [];
   if (change.kind === 'add') {
     const email = change.email.trim().toLowerCase();
-    const name = change.name.trim();
-    if (!EMAIL.test(email)) issues.push({ path: 'email', code: 'invalid_email' });
+    const name = cleanText(change.name);
+    if (!EMAIL.test(email) || CONTROL.test(email) || !storable(email)) {
+      issues.push({ path: 'email', code: 'invalid_email' });
+    }
     if (name === '') issues.push({ path: 'name', code: 'required' });
     if (issues.length > 0) return { ok: false, issues };
     return { ok: true, value: { kind: 'add', email, name, roleKey: change.roleKey } };
@@ -121,7 +135,8 @@ export async function applyStaffUserChange(
   // The role given, for `add` and `setRole`: it exists and the editor holds all it grants.
   let given: { key: string; grants: StaffPermission[] } | null = null;
   if (change.kind !== 'setDisabled') {
-    const row = await readStaffRoleRow(tx, change.roleKey);
+    // A key the database cannot hold as sent is the key of no role, and is never sent to it.
+    const row = storable(change.roleKey) ? await readStaffRoleRow(tx, change.roleKey) : null;
     if (!row) return refuse('roleKey', 'unknown_role');
     given = { key: row.key, grants: grantedBy(row.key, row.permissions) };
   }

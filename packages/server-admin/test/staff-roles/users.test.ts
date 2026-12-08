@@ -368,6 +368,135 @@ describe('staffUsers through the staff API', () => {
     expect(await userRow(weakTarget.staffId)).toEqual(before[2]);
   });
 
+  it('cleans or refuses an address, a name and a role key the database cannot store as sent', async () => {
+    const target = await userOf(reader);
+    const tail = newId().slice(-10);
+    const fresh = (local: string) => `${local}.${tail}@staff.test`;
+    const before = (await auditRows(editor.staffId)).length;
+
+    // A NUL character (a text column refuses it) and half a surrogate pair (the driver would
+    // store another character for it) in the name: stored like a role's name, without the first
+    // and with U+FFFD for the second.
+    const added = await app.call('staffUsers.add', {
+      email: fresh('odd'),
+      name: ' Od\u0000d \ud83d! ',
+      roleKey: reader,
+    });
+    expect(added.status, JSON.stringify(added.data)).toBe(200);
+    const { staffId } = added.data as { staffId: string };
+    staffIds.push(staffId);
+    const [stored] = await sql<{ name: string; email: string }>(
+      'select name, email from staff."user" where id = $1',
+      [staffId],
+    );
+    expect(stored).toEqual({ name: 'Odd �!', email: fresh('odd') });
+
+    // Refused with the code of the field, never an error of the database after the lock.
+    const refusals: [string, unknown, unknown][] = [
+      [
+        'staffUsers.add',
+        { email: fresh('nul\u0000'), name: 'N', roleKey: reader },
+        [{ path: 'email', code: 'invalid_email' }],
+      ],
+      [
+        'staffUsers.add',
+        { email: fresh('bell\u0007'), name: 'N', roleKey: reader },
+        [{ path: 'email', code: 'invalid_email' }],
+      ],
+      [
+        'staffUsers.add',
+        { email: fresh('c1\u0085'), name: 'N', roleKey: reader },
+        [{ path: 'email', code: 'invalid_email' }],
+      ],
+      [
+        'staffUsers.add',
+        { email: fresh('half\ud83d'), name: 'N', roleKey: reader },
+        [{ path: 'email', code: 'invalid_email' }],
+      ],
+      [
+        'staffUsers.add',
+        { email: fresh('noname'), name: ' \u0000 ', roleKey: reader },
+        [{ path: 'name', code: 'required' }],
+      ],
+      [
+        'staffUsers.add',
+        { email: fresh('nulrole'), name: 'N', roleKey: `${reader}\u0000` },
+        [{ path: 'roleKey', code: 'unknown_role' }],
+      ],
+      [
+        'staffUsers.add',
+        { email: fresh('halfrole'), name: 'N', roleKey: `${reader}\ud83d` },
+        [{ path: 'roleKey', code: 'unknown_role' }],
+      ],
+      [
+        'staffUsers.setRole',
+        { staffId: target.staffId, roleKey: `${reader}\u0000` },
+        [{ path: 'roleKey', code: 'unknown_role' }],
+      ],
+      // The own account is still refused first.
+      [
+        'staffUsers.setRole',
+        { staffId: editor.staffId, roleKey: '\u0000' },
+        [{ path: 'staffId', code: 'own_account' }],
+      ],
+    ];
+    for (const [procedure, input, issues] of refusals) {
+      const res = await app.call(procedure, input);
+      const label = `${procedure} ${JSON.stringify(input)}`;
+      expect(res.status, `${label}: ${JSON.stringify(res.data)}`).toBe(422);
+      expect(issuesOf(res.data), label).toEqual(issues);
+    }
+    const [left] = await sql<{ n: number }>(
+      'select count(*)::int as n from staff."user" where email like $1',
+      [`%.${tail}@staff.test`],
+    );
+    expect(left?.n).toBe(1);
+    expect(await userRow(target.staffId)).toMatchObject({ role_key: reader });
+
+    // One audit row, of the one success; its input summary is the input as sent, made storable.
+    const rows = (await auditRows(editor.staffId)).slice(before);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      action: 'staffUsers.add',
+      target: `staff:${staffId}`,
+      detail: { role: reader, input: { name: ' Od�d �! ', email: fresh('odd') } },
+    });
+  });
+
+  it('refuses malformed input without waiting for the lock of staff changes', async () => {
+    const release = deferred<void>();
+    const held = deferred<void>();
+    const holder = authDb('admin').transaction(async (tx) => {
+      await lockStaffChanges(tx);
+      held.resolve();
+      await release.promise;
+    });
+    try {
+      await held.promise;
+      // The placeholder input of the coverage and isolation tests, and each code of step 1.
+      const calls = [
+        app.call('staffUsers.add', { email: 'x', name: 'x', roleKey: 'x' }),
+        app.call('staffUsers.add', { email: 'x\u0000@staff.test', name: ' \u0000', roleKey: 'x' }),
+        app.call('staffUsers.setRole', { staffId: 'x', roleKey: 'x' }),
+        app.call('staffUsers.setDisabled', { staffId: 'x', disabled: true }),
+      ];
+      for (const call of calls) {
+        expect(await answeredWithin(call, 5_000)).toBe(true);
+        expect((await call).status).toBe(422);
+      }
+      expect(issuesOf((await calls[0])?.data)).toEqual([{ path: 'email', code: 'invalid_email' }]);
+      expect(issuesOf((await calls[1])?.data)).toEqual([
+        { path: 'email', code: 'invalid_email' },
+        { path: 'name', code: 'required' },
+      ]);
+      expect(issuesOf((await calls[2])?.data)).toEqual([{ path: 'staffId', code: 'invalid_id' }]);
+      expect(issuesOf((await calls[3])?.data)).toEqual([{ path: 'staffId', code: 'invalid_id' }]);
+    } finally {
+      release.resolve();
+      await holder.catch(() => {});
+    }
+  }, 30_000);
+
   it('a new role ends the person’s staff sessions: 401 on the next call; audited', async () => {
     const target = await signedIn(await insertRole('moved', ['tenants.read']));
     expect((await me(target.cookie)).status).toBe(200);
@@ -437,6 +566,28 @@ describe('staffUsers through the staff API', () => {
         ['staffUsers.setDisabled', `staff:${target.staffId}`, target.roleKey, true],
         ['staffUsers.setDisabled', `staff:${target.staffId}`, target.roleKey, false],
       ]);
+    }, 30_000);
+
+    it('a disable between the two steps of a sign-in: the authenticator code opens no session', async () => {
+      const target = await userOf(await insertRole('half', ['tenants.read']));
+      const first = await signInWithEmailCode(target.email);
+      expect(first.res.status).toBe(200);
+      expect(first.body.twoFactorRedirect).toBe(true);
+
+      const off = await app.call('staffUsers.setDisabled', {
+        staffId: target.staffId,
+        disabled: true,
+      });
+      expect(off.status, JSON.stringify(off.data)).toBe(200);
+
+      const second = await verifyAuthenticatorCode(
+        totpCode(target.totpSecret as string),
+        first.cookie,
+      );
+      expect(second.res.status).not.toBe(200);
+      expect(await staffSessions(target.staffId)).toBe(0);
+      expect((await me(second.cookie)).status).toBe(401);
+      expect((await me(first.cookie)).status).toBe(401);
     }, 30_000);
   });
 
@@ -593,6 +744,19 @@ function deferred<T>() {
     resolve = r;
   });
   return { promise, resolve };
+}
+
+/** True when `promise` settled within `ms`. */
+function answeredWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), ms);
+  });
+  const done = promise.then(
+    () => true,
+    () => true,
+  );
+  return Promise.race([done, late]).finally(() => clearTimeout(timer));
 }
 
 type Query = <R extends Record<string, unknown>>(text: string, params: unknown[]) => Promise<R[]>;
