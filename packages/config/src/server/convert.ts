@@ -382,18 +382,27 @@ export async function toDocuments(
       if (!loaded) throw new Error('apply before validate');
       const { state, published } = loaded;
       const version = state.publishedVersion + 1;
-      await tx.query(
+      // The pins are copied from the tenant's own published version row by a statement that
+      // names the tenant, so what is written never depends on a read that leaves the tenant to
+      // row-level security alone (`loadVersion` of tenant-store.ts, behind `draftOf`).
+      const written = await tx.query(
         `insert into tenant.config_versions (tenant_id, version, doc, pins, source, note, created_by)
-         values ($1::uuid, $2, $3::jsonb, $4::jsonb, 'upgrade', $5, $6::uuid)`,
+         select $1::uuid, $2::int, $3::jsonb, v.pins, 'upgrade', $4, $5::uuid
+           from tenant.config_versions v
+          where v.tenant_id = $1::uuid and v.version = $6::int
+         returning version`,
         [
           tx.tenantId,
           version,
           JSON.stringify(published.doc),
-          JSON.stringify(published.pins),
           NOTE_BACK,
           actor.userId,
+          state.publishedVersion,
         ],
       );
+      if (written.length !== 1) {
+        throw new ConfigConversionError(`config version ${state.publishedVersion} is missing`);
+      }
       await tx.query(`delete from tenant.config_draft_entries where tenant_id = $1::uuid`, [
         tx.tenantId,
       ]);

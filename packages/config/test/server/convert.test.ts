@@ -279,6 +279,10 @@ describe('a tenant that goes back and forth', () => {
     expect(after.revs.filter((r) => Number((r as { v: number }).v) < 4)).toEqual(
       stored.revs.filter((r) => Number((r as { v: number }).v) < 4),
     );
+    // Version 4 (the way back, equal to version 3) got no row; 5 and 6 got theirs.
+    const added = after.revs.map((r) => Number((r as { v: number }).v)).filter((v) => v >= 4);
+    expect([...new Set(added)]).toEqual([5, 6]);
+    expect(added).toHaveLength(again.rows);
     expect(withoutXmin(after.versions)).toEqual(withoutXmin(stored.versions));
     expect(after.versions).toEqual(stored.versions);
     await expectHistory();
