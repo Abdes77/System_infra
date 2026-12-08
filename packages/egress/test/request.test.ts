@@ -218,6 +218,15 @@ describe('Egress.request', () => {
     ).toBe('response_too_large');
   });
 
+  it('refuses a method outside EgressMethod before any request', async () => {
+    for (const method of ['TRACE', 'CONNECT', 'get', 'G ET']) {
+      await expect(
+        gate().request({ method: method as 'GET', url: url() }, policy()),
+      ).rejects.toThrow(TypeError);
+    }
+    expect(server.requests).toHaveLength(0);
+  });
+
   it('refuses the headers a caller may not set', async () => {
     for (const name of [
       'host',

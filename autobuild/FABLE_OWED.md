@@ -1,0 +1,6 @@
+# Fable work owed by track T08A
+
+Fable hit its usage limit on 8 December 2026 (resets 16:00 UTC). Each line below was done on
+opus at high instead and is owed a second look on fable at high after the reset.
+
+- [ ] T08AS02: independent review of the pinned request (the gate, a new outward path). Commits: d079de6..ea2408f (build), plus the review commit.

@@ -201,6 +201,22 @@ describe('secrets', () => {
     expect(res.headers['x-other']).toBe(SECRETS.other);
   });
 
+  it('redacts an injected value that comes back percent-encoded', async () => {
+    // The server echoes the request target as it arrived: the value is percent-encoded there.
+    reply = (req) => ({ status: 200, headers: { 'x-target': req.url }, body: req.url });
+    const value = 'p\u00e4ss w/rd+1';
+    const res = await gate().request(
+      { method: 'GET', url: url('/e/{{secret:v}}?k={{secret:v}}'), secrets: { v: value } },
+      policy(),
+    );
+    const seen = server.requests[0]?.url ?? '';
+    expect(seen).not.toContain(value);
+    expect(seen).toContain('p%C3%A4ss%20w/rd');
+    const body = new TextDecoder().decode(res.body);
+    expect(body).toBe('/e/[secret]?k=[secret]');
+    expect(res.headers['x-target']).toBe('/e/[secret]?k=[secret]');
+  });
+
   it('never injects or redacts an empty value', async () => {
     reply = () => ({ status: 200, body: 'abc' });
     const res = await gate().request(

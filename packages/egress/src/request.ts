@@ -32,6 +32,7 @@ const FORBIDDEN_HEADERS = new Set(['host', 'connection', 'transfer-encoding', 'u
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const BAD_HEADER_VALUE = /[^\t\x20-\x7e\x80-\xff]/;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
 
 /** Where the socket of a host goes instead of the checked address (tests only). */
 export interface ConnectTarget {
@@ -70,6 +71,31 @@ export function redactSecrets(text: string, secrets: Secrets): string {
     .sort((a, b) => b.length - a.length);
   let out = text;
   for (const value of values) out = out.split(value).join(REDACTED);
+  return out;
+}
+
+/**
+ * The forms an injected value can come back in: as sent, percent-encoded the way the URL
+ * serializer or a server's own encoder writes it, and as the latin1 reading of its UTF-8 bytes
+ * (how Node decodes response header values).
+ */
+function redactionForms(injected: Secrets): Record<string, string> {
+  const forms = new Set<string>();
+  for (const value of Object.values(injected)) {
+    if (typeof value !== 'string' || value === '') continue;
+    forms.add(value);
+    forms.add(Buffer.from(value, 'utf8').toString('latin1'));
+    try {
+      forms.add(encodeURI(value));
+      forms.add(encodeURIComponent(value));
+    } catch {
+      // A lone surrogate has no percent-encoded form; the value itself is still redacted.
+    }
+  }
+  const out: Record<string, string> = {};
+  [...forms].forEach((form, i) => {
+    out[i] = form;
+  });
   return out;
 }
 
@@ -324,6 +350,8 @@ export function createEgress(opts: EgressOptions = {}): Egress {
       const agent = new https.Agent({ keepAlive: false, maxSockets: 1 });
       let settled = false;
       let secure = false;
+      // Set once the request exists; `finish` may run before that (a synchronous throw).
+      let offTimer: () => void = () => {};
       const finish = (error: EgressError | undefined, value?: RawResponse) => {
         if (settled) return;
         settled = true;
@@ -337,6 +365,10 @@ export function createEgress(opts: EgressOptions = {}): Egress {
         const tlsFailure = !secure && typeof code === 'string' && TLS_ERROR.test(code);
         finish(new EgressError(tlsFailure ? 'tls' : 'connect_failed', x.call));
       };
+      if (deadline.isExpired) {
+        finish(new EgressError('timeout', x.call));
+        return;
+      }
       let req: ReturnType<typeof https.request>;
       try {
         req = https.request({
@@ -355,7 +387,7 @@ export function createEgress(opts: EgressOptions = {}): Egress {
         finish(new EgressError('connect_failed', x.call));
         return;
       }
-      const offTimer = deadline.onExpire(() => {
+      offTimer = deadline.onExpire(() => {
         req.destroy();
         finish(new EgressError('timeout', x.call));
       });
@@ -468,6 +500,8 @@ export function createEgress(opts: EgressOptions = {}): Egress {
 
   const request = async (req: EgressRequest, policy: EgressPolicy): Promise<EgressResponse> => {
     validatePolicy(policy);
+    // A method outside EgressMethod (CONNECT, TRACE, a malformed token) is a programming error.
+    if (!METHODS.has(req.method)) throw new TypeError('invalid egress method');
     const started = performance.now();
     const deadline = new Deadline(policy.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     const secrets: Secrets = req.secrets ?? {};
@@ -518,14 +552,15 @@ export function createEgress(opts: EgressOptions = {}): Egress {
           }
           continue;
         }
+        const forms = redactionForms(injected);
         const outHeaders: Record<string, string> = {};
         for (const [name, value] of Object.entries(raw.headers)) {
-          outHeaders[name] = redactSecrets(value, injected);
+          outHeaders[name] = redactSecrets(value, forms);
         }
         return {
           status: raw.status,
           headers: outHeaders,
-          body: redactBytes(raw.body, injected),
+          body: redactBytes(raw.body, forms),
           address,
           ms: Math.round(performance.now() - started),
           call: prepared.call,
