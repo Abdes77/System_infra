@@ -13,16 +13,16 @@
     "command": "pnpm test:e2e",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 848,
-    "at": "2026-12-08T13:22:57.913Z",
+    "seconds": 832.7,
+    "at": "2026-12-08T20:09:28.344Z",
     "counts": {
-      "passed": 114,
+      "passed": 124,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "  ✓  101 [chromium] › e2e/signin.spec.ts:109:1 › a session on acme is not a session on globex (1.3s)\n[WebServer] stripe-mock: customer.subscription.created evt_mock60c1a89c3f4d42d9e9 -> 200\n[WebServer] stripe-mock: invoice.paid evt_mock6f466824119bbabc97 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mocka0a67236b2b4715862 -> 200\nK5_RESULT {\"signupMs\":2994,\"provisionMs\":615}\n  ✓  102 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.2s)\n  ✓  103 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.0s)\n  ✓  104 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (1.0s)\n  ✓  105 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (633ms)\n  ✓  106 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (3.1s)\n  ✓  107 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.3s)\n  ✓  108 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (1.1s)\n  ✓  109 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (827ms)\n  ✓  110 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (6ms)\n  ✓  111 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (628ms)\n  ✓  112 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (192ms)\n  ✓  113 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (302ms)\n  ✓  114 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (2.4s)\n\n  114 passed (14.0m)"
+    "tail": "  ✓  111 [chromium] › e2e/signin.spec.ts:109:1 › a session on acme is not a session on globex (1.2s)\n[WebServer] stripe-mock: customer.subscription.created evt_mock5bbd6f56e3f1912485 -> 200\n[WebServer] stripe-mock: invoice.paid evt_mockc1f7abb9454bfd0be4 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mocka7537c04f837e16e67 -> 200\nK5_RESULT {\"signupMs\":2657,\"provisionMs\":592}\n  ✓  112 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (2.8s)\n  ✓  113 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (1.4s)\n  ✓  114 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (998ms)\n  ✓  115 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (488ms)\n  ✓  116 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (2.5s)\n  ✓  117 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.1s)\n  ✓  118 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (980ms)\n  ✓  119 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (778ms)\n  ✓  120 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (5ms)\n  ✓  121 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (596ms)\n  ✓  122 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (155ms)\n  ✓  123 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (222ms)\n  ✓  124 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (2.2s)\n\n  124 passed (13.8m)"
   },
   {
     "id": "test:a11y",
@@ -498,5 +498,23 @@
     "seconds": 415.4,
     "at": "2026-12-08T17:34:53.452Z",
     "tail": "kpi:jobs: KJ1: kill 4: pid 7146 killed with SIGKILL, gone, had written 39 effects; 1933 events open (17.8 s)\n  [worker 7186] worker.started {\"id\":\"01a256b2-ecbb-74e6-8022-29dc3ddc8e11\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\nkpi:jobs: KJ1: kill 5: pid 7186 killed with SIGKILL, gone, had written 40 effects; 1913 events open (20.6 s)\n  [worker 7226] worker.started {\"id\":\"01a256b2-f78d-731f-b2a4-645aa93f9850\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\nkpi:jobs: KJ1: every run recorded after 254 s (261.8 s)\n  [worker 7226] worker.stopping {\"id\":\"01a256b2-f78d-731f-b2a4-645aa93f9850\",\"kind\":\"worker\",\"graceMs\":25000}\n  [worker 7226] worker.stopped {\"id\":\"01a256b2-f78d-731f-b2a4-645aa93f9850\",\"kind\":\"worker\"}\n  [worker 7817] worker.started {\"id\":\"01a256b6-a833-706c-8269-cd5099b0f94f\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\n  [events 7833] KJ_COMMITTED 500\nkpi:jobs: KJ2: p95 1.33 s, p50 0.93 s, max 1.44 s from commit to handler start over 500 events (100 ms apart, one worker) (314.0 s)\n  [queue 7894] KJ_COMMITTED 2000\nkpi:jobs: KJ3: 2000 automation jobs queued by one tenant and running (315.4 s)\n  [events 7916] KJ_COMMITTED 100\nkpi:jobs: KJ3: p95 1.13 s, p50 1.09 s, max 2.04 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1800 not yet started at the end) (415.1 s)\n  [worker 7817] worker.stopping {\"id\":\"01a256b6-a833-706c-8269-cd5099b0f94f\",\"kind\":\"worker\",\"graceMs\":25000}\n  [worker 7817] worker.stopped {\"id\":\"01a256b6-a833-706c-8269-cd5099b0f94f\",\"kind\":\"worker\"}\nKJ1: {\"lost\":0,\"twice\":0}; 2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 7016 (51 effects), 7065 (16 effects), 7105 (32 effects), 7146 (39 effects), 7186 (40 effects); 0 lost, 0 database effects twice; all in after 254 s; target met\nKJ2: 1.33; p95 1.33 s, p50 0.93 s, max 1.44 s from commit to handler start over 500 events (100 ms apart, one worker); target met\nKJ3: 1.13; p95 1.13 s, p50 1.09 s, max 2.04 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1800 not yet started at the end); target met\nkpi:jobs: done (415.2 s)"
+  },
+  {
+    "id": "egress:attacks",
+    "command": "pnpm test packages/egress/test/attacks.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 2.3,
+    "at": "2026-12-08T19:55:26.762Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/egress/test/attacks.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  1 passed (1)\n      Tests  221 passed (221)\n   Start at  19:55:25\n   Duration  1.72s (tests 96%, import 2%, transform 1%)"
+  },
+  {
+    "id": "connectors:leak",
+    "command": "pnpm test packages/server/test/connectors/leak.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 6.6,
+    "at": "2026-12-08T19:55:33.362Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/connectors/leak.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  14 passed (14)\n   Start at  19:55:27\n   Duration  6.07s (tests 81%, import 15%, transform 4%)"
   }
 ]
