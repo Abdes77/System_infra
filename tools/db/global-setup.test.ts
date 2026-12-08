@@ -1,0 +1,91 @@
+// pruneFakeInbox removes the messages and the idempotency markers of earlier runs, and nothing
+// a run in progress still needs.
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { emailProvider } from '../../packages/server/src/adapters/email-provider.ts';
+import { pruneFakeInbox } from './global-setup.mjs';
+
+const saved = { key: process.env.RESEND_API_KEY, inbox: process.env.FAKE_INBOX_DIR };
+const dirs: string[] = [];
+afterEach(async () => {
+  for (const [name, value] of [
+    ['RESEND_API_KEY', saved.key],
+    ['FAKE_INBOX_DIR', saved.inbox],
+  ] as const) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
+});
+
+async function inbox(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'inbox-global-setup-'));
+  dirs.push(dir);
+  return dir;
+}
+
+/** Sets the last write of every file of `dir` to `minutes` ago. */
+async function age(dir: string, minutes: number): Promise<void> {
+  const then = new Date(Date.now() - minutes * 60_000);
+  for (const name of await readdir(dir)) await utimes(join(dir, name), then, then);
+}
+
+const message = (idempotencyKey: string) => ({
+  from: 'platform@example.test',
+  to: 'someone@example.test',
+  subject: 'Hello',
+  html: '<p>Hi</p>',
+  text: 'Hi',
+  headers: {},
+  idempotencyKey,
+  tags: {},
+});
+
+describe('pruneFakeInbox', () => {
+  it('removes the messages and the idempotency markers of earlier runs', async () => {
+    const dir = await inbox();
+    delete process.env.RESEND_API_KEY;
+    process.env.FAKE_INBOX_DIR = dir;
+    await emailProvider().send(message('key-old-1'));
+    await emailProvider().send(message('key-old-2'));
+    expect((await readdir(dir)).filter((n) => n.endsWith('.json'))).toHaveLength(2);
+    expect(await readdir(join(dir, '.keys'))).toHaveLength(2);
+    await age(join(dir, '.keys'), 6);
+    await age(dir, 6);
+
+    pruneFakeInbox(5, dir);
+
+    expect(await readdir(dir)).toEqual(['.keys']);
+    expect(await readdir(join(dir, '.keys'))).toEqual([]);
+  });
+
+  it('keeps what a run in progress wrote: a repeated key is still sent once', async () => {
+    const dir = await inbox();
+    delete process.env.RESEND_API_KEY;
+    process.env.FAKE_INBOX_DIR = dir;
+    const first = await emailProvider().send(message('key-new'));
+
+    pruneFakeInbox(5, dir);
+
+    expect((await readdir(dir)).filter((n) => n.endsWith('.json'))).toHaveLength(1);
+    expect(await readdir(join(dir, '.keys'))).toHaveLength(1);
+    expect(await emailProvider().send(message('key-new'))).toEqual(first);
+    expect((await readdir(dir)).filter((n) => n.endsWith('.json'))).toHaveLength(1);
+  });
+
+  it('leaves other files of the inbox alone and takes a missing folder as empty', async () => {
+    const dir = await inbox();
+    await mkdir(join(dir, 'other'));
+    await writeFile(join(dir, 'notes.txt'), 'kept', 'utf8');
+    await age(dir, 60);
+
+    pruneFakeInbox(5, dir);
+    pruneFakeInbox(5, join(dir, 'missing'));
+
+    expect((await readdir(dir)).sort()).toEqual(['notes.txt', 'other']);
+    expect(existsSync(join(dir, 'missing'))).toBe(false);
+  });
+});

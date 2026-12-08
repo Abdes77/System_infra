@@ -3,13 +3,18 @@
 // whether a retry can help, and the type cases that make TypeScript refuse a send that does not
 // choose stay in place.
 import { readFileSync } from 'node:fs';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newId } from '@erp/db/id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EmailSendError, readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
+import {
+  EmailSendError,
+  emailProvider,
+  readFakeInbox,
+  sendEmail,
+} from '../../src/adapters/index.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const saved = {
@@ -91,17 +96,147 @@ describe('platform mail', () => {
   });
 });
 
+describe('platform mail through Resend', () => {
+  const capture = () => {
+    process.env.RESEND_API_KEY = 're_test_key';
+    const fetchSpy = vi.fn(
+      async (_url: string, _init: RequestInit) => new Response('{"id":"re_1"}', { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+    const sent = () =>
+      fetchSpy.mock.calls.map(([url, init]) => ({
+        url,
+        key: (init.headers as Record<string, string>)['Idempotency-Key'],
+        body: JSON.parse(String(init.body)) as Record<string, unknown>,
+      }));
+    return sent;
+  };
+
+  it('goes from EMAIL_FROM with the idempotency key of the caller, no tags and no headers', async () => {
+    const sent = capture();
+    const to = `${newId()}@example.test`;
+    const result = await sendEmail({
+      ...content(to),
+      platform: true,
+      idempotencyKey: 'key-1',
+      tenantId: 'tenant-1',
+    });
+    expect(result).toEqual({ status: 'sent', messageId: null, providerId: 're_1' });
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0]).toMatchObject({ url: 'https://api.resend.com/emails', key: 'key-1' });
+    expect(sent()[0]?.body).toEqual({
+      from: 'Platform <platform@example.test>',
+      to: [to],
+      subject: 'Hello',
+      html: '<p>Hi</p>',
+      text: 'Hi',
+    });
+  });
+
+  it('gives each send without a key its own, so a second sign-in code is not deduplicated', async () => {
+    const sent = capture();
+    const to = `${newId()}@example.test`;
+    await sendEmail({ ...content(to), platform: true });
+    await sendEmail({ ...content(to), platform: true });
+    const keys = sent().map((s) => s.key);
+    expect(keys).toHaveLength(2);
+    for (const key of keys) expect(key).toMatch(/\S{8,}/);
+    expect(keys[0]).not.toBe(keys[1]);
+  });
+});
+
 describe('tenant mail before the tenant path', () => {
+  const today = () => new Date().toISOString().slice(0, 10);
+
   it('goes the same way and answers sent', async () => {
     const to = `${newId()}@example.test`;
-    const usage = vi.fn(async () => {});
+    const day = today();
+    const usage = vi.fn(async (_batch: unknown[]) => {});
     const result = await sendEmail(
       { ...content(to), tenant: { id: 'tenant-1', audience: 'member', kind: 'invitation' } },
       { usage },
     );
     expect(result).toMatchObject({ status: 'sent', messageId: null });
-    expect(await readFakeInbox(to)).toHaveLength(1);
-    expect(usage).toHaveBeenCalledTimes(1);
+    const box = await readFakeInbox(to);
+    expect(box).toHaveLength(1);
+    expect(box[0]).toMatchObject({ from: 'Platform <platform@example.test>', tenantId: null });
+    // Counted for the tenant the mail belongs to.
+    expect(usage.mock.calls).toEqual([
+      [[{ tenantId: 'tenant-1', day, metric: 'emails_sent', value: 1 }]],
+    ]);
+  });
+
+  it('is counted once, for `tenant.id`, when the caller sets `tenantId` as well', async () => {
+    const to = `${newId()}@example.test`;
+    const usage = vi.fn(async (_batch: { tenantId: string }[]) => {});
+    await sendEmail(
+      {
+        ...content(to),
+        tenant: { id: 'tenant-1', audience: 'member', kind: 'invitation' },
+        tenantId: 'tenant-1',
+      },
+      { usage },
+    );
+    await sendEmail(
+      {
+        ...content(to),
+        tenant: { id: 'tenant-1', audience: 'external', kind: 'workflow' },
+        tenantId: 'tenant-2',
+      },
+      { usage },
+    );
+    expect(usage.mock.calls.map(([batch]) => batch.map((item) => item.tenantId))).toEqual([
+      ['tenant-1'],
+      ['tenant-1'],
+    ]);
+  });
+});
+
+describe('the fake inbox reader', () => {
+  it('still reads a file written before the provider: no sender, reply address or tag', async () => {
+    const to = `${newId()}@example.test`;
+    const before = {
+      to,
+      subject: 'Old',
+      html: '<p>old</p>',
+      text: 'old',
+      tenantId: 'tenant-1',
+      id: 'old-1',
+      sentAt: '2026-01-01T00:00:00.000Z',
+    };
+    await writeFile(
+      join(process.env.FAKE_INBOX_DIR as string, '1767225600000-old-1.json'),
+      JSON.stringify(before),
+      'utf8',
+    );
+    expect(await readFakeInbox(to)).toEqual([
+      {
+        id: 'old-1',
+        to,
+        subject: 'Old',
+        html: '<p>old</p>',
+        text: 'old',
+        sentAt: '2026-01-01T00:00:00.000Z',
+        from: '',
+        replyTo: null,
+        attachments: [],
+        // The metering member of the old file is not the tag of tenant mail.
+        tenantId: null,
+      },
+    ]);
+  });
+
+  it('reads the tag `erp_tenant` of a message as its tenantId', async () => {
+    const to = `${newId()}@example.test`;
+    await emailProvider().send({
+      ...content(to),
+      from: 'Acme <hello@acme.example.test>',
+      headers: {},
+      idempotencyKey: newId(),
+      tags: { erp_tenant: 'tenant-1', erp_message: 'm-1' },
+    });
+    const [record] = await readFakeInbox(to);
+    expect(record).toMatchObject({ from: 'Acme <hello@acme.example.test>', tenantId: 'tenant-1' });
   });
 });
 
