@@ -40,6 +40,9 @@ const env = {
   // writes each call into this folder (relative to the repository root) and answers 200 {}.
   FAKE_EGRESS_DIR: process.env.FAKE_EGRESS_DIR || `.tmp/egress-${target}`,
   ...envFile(target),
+  // The master key of the secrets of connections reaches the client API only (its `extra` below);
+  // a key in the calling shell is not handed to the other processes and steps.
+  TENANT_SECRETS_KEYS: '',
 };
 
 function step(args) {
