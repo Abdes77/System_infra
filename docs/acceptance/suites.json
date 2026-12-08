@@ -465,5 +465,15 @@
     "seconds": 7.2,
     "at": "2026-12-08T10:27:39.291Z",
     "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/workflow\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  12 passed (12)\n      Tests  407 passed (407)\n   Start at  10:27:32\n   Duration  6.50s (tests 68%, environment 21%, import 6%, transform 5%)"
+  },
+  {
+    "id": "kpi:fleet",
+    "command": "pnpm kpi:fleet",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 18.5,
+    "at": "2026-12-08T11:19:01.988Z",
+    "kpi": "KF1",
+    "tail": "> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 3999 fleet tenants added, 5000 tenants in all (241 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: 5000 tenants: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms\n\n> erp@ perf:fleet-seed /home/user/System_infra\n> tsx tools/perf/fleet-seed.ts --tenants 50000\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 45000 fleet tenants added, 50000 tenants in all (2597 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: 50000 tenants: first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms\nKF1: p95 at 5,000: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms; at 50,000 (no target): first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50; target met"
   }
 ]

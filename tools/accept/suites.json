@@ -21,7 +21,7 @@
       "command": "pnpm test:e2e",
       "step": "S044",
       "timeout": 1500,
-      "minPassed": 96
+      "minPassed": 98
     },
     {
       "id": "test:a11y",
@@ -106,8 +106,15 @@
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 300,
+      "timeout": 240,
       "kpi": "K7"
+    },
+    {
+      "id": "kpi:fleet",
+      "command": "pnpm kpi:fleet",
+      "step": "T11BS05",
+      "timeout": 70,
+      "kpi": "KF1"
     },
     {
       "id": "kpi:k1:selftest",

@@ -847,7 +847,23 @@
       "total": "{{count}} tenants",
       "previous": "Previous",
       "next": "Next",
-      "page": "Page {{page}} of {{pages}}"
+      "page": "Page {{page}} of {{pages}}",
+      "filters": "Filters",
+      "statusFilter": "Status",
+      "statusAll": "All statuses",
+      "statusActive": "Active",
+      "statusClosed": "Closed",
+      "planFilter": "Plan",
+      "planAll": "All plans",
+      "region": "Region",
+      "database": "Database",
+      "sort": "Sort",
+      "sortCreated": "Newest first",
+      "sortName": "Name A to Z",
+      "created": "Created",
+      "lastActive": "Last active",
+      "firstPage": "First page",
+      "nextPage": "Next page"
     },
     "create": {
       "open": "Create tenant",
@@ -1137,7 +1153,16 @@
       "seats": "Seats",
       "records": "Records",
       "day": "Day",
-      "chart": "API calls per day"
+      "chart": "API calls per day",
+      "metric": {
+        "api_calls": "API calls",
+        "seats": "Seats",
+        "records": "Records",
+        "api_errors": "API errors",
+        "emails_sent": "Emails sent",
+        "ai_requests": "AI requests",
+        "ai_tokens": "AI tokens"
+      }
     }
   },
   "emails": {

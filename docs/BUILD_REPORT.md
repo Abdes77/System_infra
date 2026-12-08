@@ -58,6 +58,7 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 | K6 | Feel after first load | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 95.3 ms (visited 35.9 ms over 60, hovered 95.3 ms over 20, 7 pages); shell 266.11 kB gzip (production build); the shell grew from 259.49 kB at the core acceptance (worse), still within target | pass | `pnpm kpi:k6` |
 | K7 | Saved configuration still opens | 100% of fixtures | 100%: 13 of 13 fixture cases open, 0 fail | pass | `pnpm kpi:k7` |
 | K8 | Signup completion (live only) | >= 60% of started signups reach a first opened workspace | no reading: K8 can only be measured on real signups after launch; the build proves the three funnel events fire (R56, `pnpm test packages/server/test/signup`) | not built (S065) | after launch, from the three funnel events per tenant (R56); no build command |
+| KF1 | Staff tenant list at fleet size (track T11B) | p95 <= 200 ms at 5,000 tenants | 21.5 ms, the largest of: first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms; at 50,000 tenants (no target) first page 8 ms, search 116.8 ms, filtered next page 8.1 ms; each sort reads its own index (`tenants_created_idx`, `tenants_name_idx`) | pass | `pnpm kpi:fleet` (needs `pg_ctlcluster 16 main start`; seeds and removes the fleet on `erp_perf`) |
 
 `missed` means the KPI was measured, it has a value, and the value does not meet the target; `fail` means no value was recorded (the measurement did not run or stopped before it could record one).
 
@@ -96,6 +97,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:k5 | `pnpm kpi:k5` | pass | 15.6 | K5 |
 | kpi:k6 | `pnpm kpi:k6` | pass | 33.4 | K6 |
 | kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
+| kpi:fleet | `pnpm kpi:fleet` | pass | 19.1 | KF1 (track T11B): p95 of the staff tenant list at 5,000 tenants, first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms (target 200 ms); at 50,000 recorded only, search 116.8 ms; the fleet rows are removed afterwards |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
 | frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
@@ -498,6 +500,60 @@ the workflow on …") and the two files generated from it, `.claude/agents/autob
 and `.claude/agents/autobuild-reviewer.md` (`node autobuild/ab.mjs agents` writes them), still
 say the old trigger. A track may not edit build tooling.
 
+## Final build, track T11B
+
+Track T11B made the staff tenant list fit a fleet: keyset paging with filters and search on two
+new indexes, a list page that keeps its state in the address, two more meters (`api_errors`,
+`emails_sent`) shown in the usage tab, and `probeIsolation` with `pnpm isolation:probe`, which
+checks tenant isolation on a running database. KF1 measures the list at 5,000 and 50,000 tenants.
+Its design is `docs/design/part-11.md`; the tables above hold the readings of the earlier tracks.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T11BS01 | The keyset tenant list: indexes, filters, search, summary fields | done, review applied |
+| T11BS02 | The tenant list page and every metric in usage.daily and the usage tab | done, review applied |
+| T11BS03 | Two meters: api_errors in the usage stage, emails_sent in sendEmail and its callers | done, review applied |
+| T11BS04 | The isolation probe: probeIsolation, pnpm isolation:probe, planted-defect tests | done, review applied |
+| T11BS05 | KF1: the fleet seed and pnpm kpi:fleet | done |
+| T11BS06 | Acceptance: the track's suites, K1 to K7 and KF1, the browser floor | done |
+| T11BS07 | Documents: architecture, runbook, how-to, build report and decisions describe what is built | the documents |
+
+Readings at the end of the track, next to the start of the track (`git show 0c297cc:autobuild/kpi.json`):
+
+| KPI | Start of the track | End of the track | Verdict |
+| --- | --- | --- | --- |
+| KF1 | not measured | 21.5 ms p95 at 5,000 tenants (first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms), target 200 ms; at 50,000 first page 8 ms, search 116.8 ms, filtered next page 8.1 ms | pass |
+| K1 | 0 leaks (343 cases) | 0 leaks (343 cases; 9 of 9 tables, 35 of 35 procedures) | pass |
+| K2 | 100% (737 of 737) | 100% (737 of 737) | pass |
+| K4 | 0 failed of 5109 requests | 0 failed of 6127 requests; the old session kept working; A drained 128 open requests in 1536 ms (with migrations 1100 and 1101 in the schema) | pass |
+| K3 | list p95 542.3 ms, grouped total 851.2 ms | list p95 526 ms, grouped total 907 ms (the list target of 300 ms is still missed; the limit of the track was +20% of the start) | missed |
+| K5 | signup 3.42 s, provisioning 0.72 s | signup 3.57 s, provisioning 0.72 s | pass |
+| K6 | navigation p95 95.3 ms, shell 266.11 kB gzip | navigation p95 76.2 ms, shell 266.11 kB gzip | pass |
+| K7 | 100% (13 of 13) | 100% (13 of 13) | pass |
+
+`minPassed` of the suite `test:e2e` in `tools/accept/suites.json` is now 98 (it was 96): the two
+tests of `e2e/admin/tenants-list.spec.ts` (the list page and the usage tab); `test:a11y` stays at 13.
+The acceptance run (T11BS06) found every suite green on its first run; `kpi:k3` reads `missed`
+as before. The suites use 16,100 of the 16,200 seconds that `tools/accept/test/accept.test.ts`
+allows, so a track that adds a suite must raise that cap or rebalance the limits.
+
+Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): none is recorded. T11BS01
+saw 26 tests of other files fail in its first `pnpm verify` on test databases that `pnpm db:setup`
+had only just created (seeding races on a fresh database: `ensurePlan` hit a foreign key
+violation); the same files passed alone, the second full run passed, and no code changed between.
+
+Not verified:
+
+- Building the two indexes (migrations 1100 and 1101, `create index concurrently`) on a hosted
+  database under load. K4 shows only that the upgrade keeps working with the track's migrations in
+  the schema, on a local database whose `platform.tenants` is small.
+- `pnpm isolation:probe --role admin` against the hosted database: no hosted database exists
+  (`docs/HUMAN_TODO.md`, section 9). The planted-defect tests and the three roles on the local
+  test database prove the probe, not the hosted roles.
+- The hourly run of the probe, its stored result and its alert (track T11D).
+- KF1 at 50,000 tenants is recorded without a target, and the fleet holds platform and usage rows
+  only, no tenant data; the tenant list reads `platform` tables alone.
+- The checks `verify` and `e2e` of the track's pull request on GitHub (see track TCI above).
 ## Final build, track T08B
 
 Track T08B adds the workflow format as the package `packages/workflow`: the types, the strict
