@@ -159,6 +159,16 @@ describe('buildEmail samples', () => {
     }
   });
 
+  it('sets no physical side: every padding or margin shorthand is the same at start and end', () => {
+    for (const [name, sample] of Object.entries(SAMPLES)) {
+      const { html } = buildEmail({ body: sample.body, lang: 'ar' });
+      for (const m of html.matchAll(/(?<![\w-])(padding|margin):\s*([^;"]+)/g)) {
+        const parts = (m[2] ?? '').trim().split(/\s+/);
+        if (parts.length === 4) expect(parts[1], `${name}: ${m[0]}`).toBe(parts[3]);
+      }
+    }
+  });
+
   it('replaces a lang that is not a language tag with en', () => {
     for (const lang of ['', 'e', 'ar"', 'ar dir=rtl', 'ar-', 42, null, undefined]) {
       expect(email({ kind: 'text', text: 'x' }, { lang }).html).toContain(

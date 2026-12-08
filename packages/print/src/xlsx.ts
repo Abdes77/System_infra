@@ -84,9 +84,8 @@ function cleanSheetName(raw: unknown): string {
   return cutName(named).replace(/^'|'$/g, '_');
 }
 
-/** At most `PRINT_LIMITS.xlsxSheetName` characters, never ending in half a surrogate pair. */
-function cutName(name: string): string {
-  const max = PRINT_LIMITS.xlsxSheetName;
+/** At most `max` characters (`PRINT_LIMITS.xlsxSheetName`), never ending in half a surrogate pair. */
+function cutName(name: string, max: number = PRINT_LIMITS.xlsxSheetName): string {
   if (name.length <= max) return name;
   const high = name.charCodeAt(max - 1);
   return name.slice(0, high >= 0xd800 && high <= 0xdbff ? max - 1 : max);
@@ -102,7 +101,7 @@ function sheetNames(sheets: readonly unknown[]): string[] {
     let candidate = name;
     for (let n = 2; used.has(candidate.toLowerCase()); n += 1) {
       const suffix = ` (${n})`;
-      candidate = cutName(name).slice(0, PRINT_LIMITS.xlsxSheetName - suffix.length) + suffix;
+      candidate = cutName(name, PRINT_LIMITS.xlsxSheetName - suffix.length) + suffix;
     }
     used.add(candidate.toLowerCase());
     return candidate;

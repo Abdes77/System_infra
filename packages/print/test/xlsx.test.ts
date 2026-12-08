@@ -458,6 +458,12 @@ describe('structure', () => {
     expect(open(buildXlsx([sheet([], [], 7 as never)])).sheets[0]?.name).toBe('Sheet1');
   });
 
+  it('never splits a surrogate pair when it makes a duplicate name unique', () => {
+    const name = '😀'.repeat(20);
+    const book = open(buildXlsx([sheet([['v']], [], name), sheet([['v']], [], name)]));
+    expect(book.sheets.map((s) => s.name)).toEqual(['😀'.repeat(15), `${'😀'.repeat(13)} (2)`]);
+  });
+
   it('writes a title of a column that is not a string as an empty cell', () => {
     const s = one([[1]], [{ title: 5 as never }, { title: 'B' }]);
     expect(s.grid.get('A1')).toBeUndefined();

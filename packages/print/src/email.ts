@@ -354,7 +354,7 @@ class Writer {
       const r = fields(raw);
       if (!r) continue;
       const strong = r.strong === true ? '; font-weight: 700; color: #111827' : '';
-      rows += `<tr><th scope="row" style="padding: 3px 12px 3px 0; color: #4b5563; font-weight: 400; vertical-align: top; text-align: start${strong}">${htmlText(r.label)}</th><td style="padding: 3px 0; vertical-align: top; text-align: end; white-space: pre-line; word-wrap: break-word${strong}">${htmlText(r.value)}</td></tr>`;
+      rows += `<tr><th scope="row" style="padding: 3px 0; padding-inline-end: 12px; color: #4b5563; font-weight: 400; vertical-align: top; text-align: start${strong}">${htmlText(r.label)}</th><td style="padding: 3px 0; vertical-align: top; text-align: end; white-space: pre-line; word-wrap: break-word${strong}">${htmlText(r.value)}</td></tr>`;
       lines.push(`${plainText(r.label)}: ${plainText(r.value)}`);
     }
     const place = own(KV_PLACE, n.align) ?? KV_PLACE.start;
