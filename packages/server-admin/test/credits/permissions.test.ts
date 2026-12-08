@@ -3,9 +3,10 @@
 // writes with 403 and no audit row, through a fake session and through the seeded support role
 // signed in for real; every owner write that succeeds leaves one `platform.staff_audit` row with
 // its action. Months 2015; the owner's writes run inside `creditsLock`.
+import { adminContract, contractToJson } from '@erp/api-contract-admin';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { StaffAuditEntry } from '../../src/audit.ts';
+import { changesSomething, type StaffAuditEntry } from '../../src/audit.ts';
 import { readSchedule } from '../../src/credits/schedule.ts';
 import { readCreditMonth, setManualUptime } from '../../src/credits/store.ts';
 import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
@@ -92,6 +93,18 @@ async function nothingWritten(): Promise<void> {
 describe('credits: the gate', () => {
   it('names credits.read on the three reads and credits.manage on the six writes', () => {
     expect(READS.length + WRITES.length).toBe(Object.keys(malformed).length);
+    const named = Object.fromEntries(
+      contractToJson(adminContract)
+        .procedures.filter((p) => p.path.startsWith('credits.'))
+        .map((p) => [p.path, (p.meta as { permission: string }).permission]),
+    );
+    expect(named).toEqual({
+      ...Object.fromEntries(READS.map((p) => [p, 'credits.read'])),
+      ...Object.fromEntries(WRITES.map((p) => [p, 'credits.manage'])),
+    });
+    // The reads leave no audit row; every write leaves one.
+    for (const path of READS) expect(changesSomething(path), path).toBe(false);
+    for (const path of WRITES) expect(changesSomething(path), path).toBe(true);
   });
 
   it('refuses each procedure without a session with 401', async () => {
