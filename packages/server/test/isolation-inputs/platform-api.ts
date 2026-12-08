@@ -161,6 +161,34 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] },
     ],
   },
+  // Custom-domain safety (migration 0104, docs/design/part-01.md 2.7 and section 5, row 1.10).
+  // Each reaches only the custom rows of the tenant it is given: A's id with B's hostname, or B's
+  // id with A's own host (a subdomain row, never custom), finds no row; the check and the
+  // deactivation then raise DOMAIN_NOT_FOUND and change nothing, so no session of B ends and no
+  // name B holds or is verifying is freed. B's ids of another kind name no tenant.
+  domain_check_record: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] },
+      { type: 'boolean', value: () => false },
+    ],
+  },
+  domain_deactivate: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] },
+    ],
+  },
+  domain_due: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  domain_list: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   // The keyed functions of the sign-in tables (migration 0100, docs/design/part-01.md 2.1). A read
   // serves the key it is given, by contract ("what remains possible": a user by an email or id
   // the caller knows, a session by its token, a code row by its id or identifier), so B's own key

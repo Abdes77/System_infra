@@ -136,16 +136,25 @@ export async function verifyDomain(
   return viewOf(after, check.record);
 }
 
-/** Removes one of the tenant's domains; false when it has no such custom domain. */
+/**
+ * Removes one of the tenant's domains and ends the sessions created on it; false when it has no
+ * such custom domain.
+ */
 export async function removeCustomDomain(
   tenantId: string,
   actor: Actor,
   hostname: string,
 ): Promise<boolean> {
   const name = normaliseHostname(hostname);
-  if (!(await domainsOf(tenantId)).some((d) => d.hostname === name)) return false;
   // The platform row first: from here on the name no longer resolves, whatever the hosting does.
-  await platformApi().domain_activate(tenantId, name, true);
+  // `domain_deactivate` also ends every session of the tenant created on that name (design 2.7),
+  // so a cookie of it is refused even if the name is connected again.
+  try {
+    await platformApi().domain_deactivate(tenantId, name);
+  } catch (error) {
+    if (error instanceof PlatformApiError && error.code === 'DOMAIN_NOT_FOUND') return false;
+    throw error;
+  }
   await audit(tenantId, actor, 'domain.remove', name);
   try {
     await removeDomain(name);

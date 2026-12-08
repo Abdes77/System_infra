@@ -179,12 +179,45 @@ export interface PlatformApi {
     hostname: string | null,
     remove?: boolean,
   ): Promise<CustomDomain[]>;
+  /**
+   * Records the outcome of one check of the tenant's custom domain (docs/design/part-01.md 2.7):
+   * `checkedAt` now; `ok` clears `failingSince`, a failure sets it when it is null. Returns
+   * `failingSince` afterwards. `DOMAIN_NOT_FOUND` when the tenant has no such custom domain.
+   */
+  domain_check_record(tenantId: string, hostname: string, ok: boolean): Promise<Date | null>;
+  /**
+   * Deletes the tenant's custom domain and every session of that tenant created on that
+   * hostname; returns the number of sessions ended. `DOMAIN_NOT_FOUND` when the tenant has no
+   * such custom domain (nothing is deleted then).
+   */
+  domain_deactivate(tenantId: string, hostname: string): Promise<number>;
+  /**
+   * The tenant's custom domains that are pending, or active and checked 60 minutes ago or more
+   * (or never), or failing for 48 hours or more; oldest first.
+   */
+  domain_due(tenantId: string): Promise<DueDomain[]>;
+  /** Every custom domain of the tenant with its clocks; oldest first. */
+  domain_list(tenantId: string): Promise<ListedDomain[]>;
 }
 
 /** A custom domain of a tenant (`platform.tenant_domains`, kind `custom`). */
 export interface CustomDomain {
   hostname: string;
   status: 'pending' | 'active';
+  verifiedAt: Date | null;
+}
+
+/** A custom domain as the rules of `domainAction` read it (`platform_api.domain_due`). */
+export interface DueDomain {
+  hostname: string;
+  status: 'pending' | 'active';
+  requestedAt: Date;
+  checkedAt: Date | null;
+  failingSince: Date | null;
+}
+
+/** A custom domain with its clocks (`platform_api.domain_list`). */
+export interface ListedDomain extends DueDomain {
   verifiedAt: Date | null;
 }
 
@@ -204,7 +237,8 @@ export type PlatformErrorCode =
   | 'INVALID_LIMIT'
   | 'RESERVED_HOSTNAME'
   | 'HOSTNAME_TAKEN'
-  | 'TOO_MANY_DOMAINS';
+  | 'TOO_MANY_DOMAINS'
+  | 'DOMAIN_NOT_FOUND';
 
 // ---------- write path (tenancy.md §5) ----------
 

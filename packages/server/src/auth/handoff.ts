@@ -17,6 +17,8 @@ export interface HandoffSession {
 interface SessionFields {
   tenantId: string;
   handoffId: string;
+  /** The redeeming hostname; the session hook stores it normalised (`auth.session.host`). */
+  host: string | null;
   supportStaffId?: string;
   expiresAt?: Date;
 }
@@ -51,16 +53,18 @@ async function sessionFor(
 }
 
 /**
- * A session for `userId` on the tenant, linked to the hand-off it came from. The cookie has no
- * Domain attribute, so only the host that redeemed the hand-off receives it.
+ * A session for `userId` on the tenant, linked to the hand-off it came from and recording `host`,
+ * the hostname that redeemed it. The cookie has no Domain attribute, so only that host receives
+ * it.
  */
 export async function createHandoffSession(
   userId: string,
   tenantId: string,
   handoffId: string,
+  host: string | null,
   auth?: ClientAuth,
 ): Promise<HandoffSession> {
-  return sessionFor(userId, { tenantId, handoffId }, auth);
+  return sessionFor(userId, { tenantId, handoffId, host }, auth);
 }
 
 /** The end of a support session that starts now: one hour later. */
@@ -69,7 +73,8 @@ export const supportSessionEnd = (now = Date.now()): Date =>
 
 /**
  * The support sign-in of `staffId` as `userId` on the tenant: `support_staff_id` set and an expiry
- * one hour from now (or `expiresAt`, the end the caller recorded) that is never extended.
+ * one hour from now (or `expiresAt`, the end the caller recorded) that is never extended. `host`
+ * is the hostname that redeemed the hand-off (the redeem route always gives it).
  */
 export async function createSupportSession(
   userId: string,
@@ -78,6 +83,11 @@ export async function createSupportSession(
   staffId: string,
   auth?: ClientAuth,
   expiresAt: Date = supportSessionEnd(),
+  host: string | null = null,
 ): Promise<HandoffSession> {
-  return sessionFor(userId, { tenantId, handoffId, supportStaffId: staffId, expiresAt }, auth);
+  return sessionFor(
+    userId,
+    { tenantId, handoffId, host, supportStaffId: staffId, expiresAt },
+    auth,
+  );
 }

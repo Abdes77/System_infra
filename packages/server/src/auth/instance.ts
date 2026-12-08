@@ -3,7 +3,7 @@
 // Stripe plugins on schema `auth`. Six-digit codes stored hashed, 30-day sessions, host-only cookies, ids from
 // newId(). Users cannot create organizations; the library's roles are never read by the product.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { authDb, getTenantDb, platformApi, resolveTenant } from '@erp/db';
+import { authDb, getTenantDb, normaliseHost, platformApi, resolveTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
 import { betterAuth } from 'better-auth';
@@ -249,6 +249,9 @@ function build(deps: AuthDeps) {
         tenantId: { type: 'string', required: false, input: false },
         supportStaffId: { type: 'string', required: false, input: false },
         handoffId: { type: 'string', required: false, input: false },
+        // The normalised hostname the session was created on (design 2.7): deactivating a custom
+        // domain ends the sessions of that name. Set by the hook below only.
+        host: { type: 'string', required: false, input: false },
       },
     },
     advanced: {
@@ -263,12 +266,20 @@ function build(deps: AuthDeps) {
     databaseHooks: {
       session: {
         create: {
-          // §6.1: the tenant of the hostname the session is issued on; nothing else sets it.
+          // §6.1: the tenant of the hostname the session is issued on; nothing else sets it. The
+          // session also records that hostname as `resolveTenant` compares it (lower case, no
+          // port, no trailing dot), so `domain_deactivate` finds the sessions of a custom domain.
+          // A request's own host always wins; only server code without a request (the hand-off,
+          // ./handoff.ts) gives the tenant and host itself; a server call gives none: null.
           before: async (session, ctx) => {
-            const host = hostOf(ctx as HookContext | null);
-            const given = (session as { tenantId?: string | null }).tenantId ?? null;
-            const tenantId = host ? await tenantOfHost(host) : given;
-            return { data: { ...session, tenantId } };
+            const requestHost = hostOf(ctx as HookContext | null);
+            const given = session as { tenantId?: string | null; host?: string | null };
+            const tenantId = requestHost
+              ? await tenantOfHost(requestHost)
+              : (given.tenantId ?? null);
+            const named = requestHost ?? given.host ?? null;
+            const host = named ? normaliseHost(named) || null : null;
+            return { data: { ...session, tenantId, host } };
           },
         },
       },

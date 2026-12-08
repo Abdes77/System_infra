@@ -47,7 +47,7 @@ async function redeemSelf(
   if (handoff.tenantId !== tenant.id) return fail(c, 'NOT_FOUND');
   // A person removed since the hand-off was made gets no session.
   if (!(await isMember(tenant.id, handoff.userId))) return fail(c, 'FORBIDDEN');
-  const session = await createHandoffSession(handoff.userId, tenant.id, handoff.id);
+  const session = await createHandoffSession(handoff.userId, tenant.id, handoff.id, tenant.host);
   return signedIn(session.setCookie, c.get('requestId'));
 }
 
@@ -146,6 +146,7 @@ async function redeemSupport(
     staff.staffId,
     undefined,
     expiresAt,
+    tenant.host,
   );
   return signedIn(session.setCookie, c.get('requestId'));
 }

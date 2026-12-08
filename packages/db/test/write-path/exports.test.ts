@@ -28,6 +28,9 @@ const ENTRY_FUNCTIONS = [
   'getTenantDb',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
+  // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
+  // `resolveTenant` uses; the session host is stored with it. It reaches no database.
+  'normaliseHost',
   'platformApi',
   'processOutbox',
   'purgeTenantData',
