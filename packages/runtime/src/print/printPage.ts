@@ -1,6 +1,6 @@
 // `printPage()` of the open page: loads what the printing blocks need through the record store's
 // API (so hidden fields stay removed), builds the print layout and downloads it as a PDF.
-import type { BlockRegistry, DataNeed, PrintContext, Scope } from '@erp/blocks';
+import type { BlockRegistry, DataNeed, PrintContext, RecordsQuery, Scope } from '@erp/blocks';
 import type { ResolvedPage, ResolvedRecordType } from '@erp/config';
 import type { RecordRow } from '@erp/records/model';
 import type { RuntimeApi } from '../data/index.ts';
@@ -22,19 +22,49 @@ export interface PrintEnv {
 
 const recordKey = (typeId: string, id: string) => `${typeId}/${id}`;
 
+/** A list need as the key its rows are found by: the query without `source` and `kind`. */
+const queryKey = (q: RecordsQuery) =>
+  JSON.stringify([q.typeId, q.filter ?? null, q.sort ?? null, q.limit ?? null]);
+
 /** The print context: the records the blocks need, and the labels of the records they point to. */
 export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
-  const walk = { registry: env.registry, features: env.features, scope: env.scope };
-  const needs = printNeeds(env.page.root, walk).filter(
+  const walk = {
+    registry: env.registry,
+    features: env.features,
+    scope: env.scope,
+    recordTypes: env.recordTypes,
+  };
+  const allNeeds = printNeeds(env.page.root, walk);
+  const needs = allNeeds.filter(
     (n): n is Extract<DataNeed, { kind: 'record' }> => n.kind === 'record',
   );
+  const listNeeds = allNeeds.filter(
+    (n): n is Extract<DataNeed, { kind: 'list' }> => n.kind === 'list',
+  );
+  const lists = new Map<string, readonly RecordRow[]>();
+  const loadLists = Promise.all(
+    listNeeds.map(async (n) => {
+      try {
+        const page = await env.api.records.list({
+          typeId: n.typeId,
+          ...(n.filter ? { filter: n.filter } : {}),
+          ...(n.sort ? { sort: n.sort } : {}),
+          ...(n.limit !== undefined ? { limit: n.limit } : {}),
+        });
+        lists.set(queryKey(n), page.rows as RecordRow[]);
+      } catch {
+        // a list that cannot be loaded prints as empty, as a record that cannot be loaded is null
+      }
+    }),
+  );
   const rows = new Map<string, RecordRow>();
-  await Promise.all(
-    needs.map(async (n) => {
+  await Promise.all([
+    loadLists,
+    ...needs.map(async (n) => {
       const row = (await env.api.records.get({ typeId: n.typeId, id: n.id })) as RecordRow | null;
       if (row) rows.set(recordKey(n.typeId, n.id), row);
     }),
-  );
+  ]);
   // Reference fields print the label of the record they point to.
   const wanted = new Map<string, Set<string>>();
   for (const row of rows.values()) {
@@ -60,6 +90,7 @@ export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
     scope: env.scope,
     recordTypes: env.recordTypes,
     record: (typeId, id) => rows.get(recordKey(typeId, id)) ?? null,
+    list: (query) => lists.get(queryKey(query)) ?? [],
     label: (typeId, id) => labels.get(recordKey(typeId, id)),
     t: env.t,
   };
@@ -70,7 +101,12 @@ export async function makePagePdf(env: PrintEnv): Promise<Blob> {
   const ctx = await loadPrintContext(env);
   const tree = printTree(
     env.page.root,
-    { registry: env.registry, features: env.features, scope: env.scope },
+    {
+      registry: env.registry,
+      features: env.features,
+      scope: env.scope,
+      recordTypes: env.recordTypes,
+    },
     ctx,
   );
   return renderPdf(tree, env.title);

@@ -676,6 +676,99 @@ Track readings, kept in `.tmp/print-kpi/` and not in `autobuild/kpi.json`: KP1, 
 
 Not verified: the real Gotenberg (only the stand-in and the fake ran, and the image was never built); PDF/A (the adapter sends it only when confirmed, part 15 adds it); the look of the sample PDFs and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md` items 9.10 and 9.11); the Gotenberg tag and flags against its documentation (item 9.12); GitHub's checks `verify` and `e2e`, none ran. Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): none recorded.
 
+## Final build, track T14P
+
+Track T14P added `packages/money` (`@erp/money`): the pure code for currency digits, exchange
+rates, exact conversion between currencies, the rule that picks a rate, conversion of money
+totals, fiscal years and local days. It has no dependency, and the import rules allow six
+packages to use it. Nothing changes for people using the app until track T14E, because no package
+imports it yet.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T14PS01 | Package and currencies | done |
+| T14PS02 | Rates and exact conversion: the tests (the fixed table, the reference, 2,000 generated cases) | done |
+| T14PS03 | Rates and exact conversion: the code | done |
+| T14PS04 | Picking a rate and converting totals | done |
+| T14PS05 | Fiscal years and local days | done |
+| T14PS06 | Acceptance | done |
+| T14PS07 | Documents describe the money library as built | done |
+
+T14PS02 is the tests-only step split from the spec's "Rates and exact conversion", so the spec's
+T14PS03 to T14PS06 are T14PS04 to T14PS07 here.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 8 December 2026 |
+| `pnpm test:e2e` | exit 0, 96 passed, none failed, flaky or skipped, 8 December 2026 |
+| `pnpm check:selftest` | exit 0, 108 fixtures of 23 checks, 8 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `pnpm kpi:k1` | exit 0, 343 cases, 0 failed |
+| `pnpm kpi:k2` | exit 0, 737 of 737 matrix cases pass |
+| `pnpm kpi:k6` | exit 0, navigation p95 93.9 ms, shell 266.18 kB gzip |
+| `node tools/accept/run.mjs --floor` | the gate passed it |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KM1 exact conversion | 100 % of the fixed table in both environments; 100 % of 2,000 generated cases | not applicable (the package is new) | 195 table rows (203 tests with the digit tests) pass in happy-dom and in node; 2,000 of 2,000 generated cases pass (`pnpm test packages/money`: 2841 tests passed) | met |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 343 cases | 0 leaks, 343 cases, 0 failed | met, unchanged |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 737 of 737 | 100 %, 737 of 737 | met, unchanged |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 95 ms, shell 266.18 kB | navigation p95 93.9 ms, shell 266.18 kB | not worse: the shell is the same size to the byte and the navigation reading is 1.1 ms below main's; target met |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | not run | not run | not run: no migration, no online step, no store or provisioning change, nothing imports `@erp/money`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | not run | not run | not run: no migration, no online step, no store or provisioning change, nothing imports `@erp/money`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | not run | not run | not run: no migration, no online step, no store or provisioning change, nothing imports `@erp/money`; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | not run | not run | not run: no migration, no online step, no store or provisioning change, nothing imports `@erp/money`; main's reading stands |
+
+Not verified: the GitHub checks of the track's pull request (run at the track's closing). The ISO
+4217 list was read from the maintenance agency (list one, published 2026-09-17), so that part is
+verified.
+
+## Final build, track T10C
+
+Track T10C adds the standard block `calendar` (feature `calendar.view`, off) and the setting
+`defaults` of block `form`. For people using the app: with `calendar.view` on and a `calendar`
+block on a page, records show by date in month, week or agenda view, open on a click and move by
+dragging or by keyboard; forms opened from a page can start with values from that page. Nothing
+changes otherwise. No migration, no online step; K1 and K2 are unchanged.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T10CS01 | Form defaults | done |
+| T10CS02 | Calendar model | done |
+| T10CS03 | Calendar block | done |
+| T10CS04 | Moving entries | done |
+| T10CS05 | Keyboard, texts, print | done |
+| T10CS06 | Browser suites | done |
+| T10CS07 | Acceptance | done |
+| T10CS08 | Documents | done |
+| T10CS09 | Print of lists in the print path | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k6 --strict` | exit 0, 106 browser tests passed (14 accessibility tests), 8 December 2026 |
+| `pnpm accept:run --only kpi:k1,kpi:k2` | exit 0, 8 December 2026 |
+| `node tools/accept/run.mjs --floor` | exit 0, 8 December 2026 |
+| `KC1_STRICT=1 pnpm test packages/blocks/test/calendar/component.test.tsx` | exit 0, 21 tests passed, 8 December 2026 |
+
+- KC1 (month view, 500 entries, first render): 58.6 ms, target at most 200 ms.
+- K6: navigation p95 101.7 ms; shell 269.02 kB gzip, 2.91 kB above 266.11 kB (limit 269.11 kB; the calendar component loads on demand).
+- K1: 0 failed of 343 cases, unchanged. K2: 737 of 737 cases pass, unchanged.
+
+Not verified: the checks `verify` and `e2e` of the track's pull request. `GITHUB_E2E:` of T10CS07
+says GitHub did not start the job (run 48040580915: "recent account payments have failed or your
+spending limit needs to be increased"); `docs/HUMAN_TODO.md` item 10.3 holds the billing step. The
+browser test `e2e/blocks-board.spec.ts:88` failed once in a full run and passed 20 of 20 alone and
+in the later runs; it belongs to the board block. To give customers the calendar, grant
+`calendar.view` (`docs/HUMAN_TODO.md`, item 12.13).
+
+After merging `main` (T07B, T08B, T01B, T11B, T10P), 8 December 2026: `pnpm verify` exit 0
+(7147 tests passed, 5 skipped); `pnpm accept:run --only verify,test:e2e,test:a11y,kpi:k6` exit 0,
+114 browser tests passed (floor raised from 106 to 114) and 14 accessibility tests (floor 14);
+K6 navigation p95 117.4 ms, shell 269.09 kB gzip (limit 269.11 kB); KC1 73.7 ms
+(`KC1_STRICT=1`, 21 tests passed); `node tools/checks/frozen.mjs --reviewed` and
+`node tools/checks/e2e-gate.mjs --reviewed` exit 0.
+
 ## Final build, track T02A
 
 Track T02A adds the job system: a queue inside PostgreSQL (pg-boss 12 behind `@erp/db/queue`), a fourth database role `erp_dispatch`, a pointer written with every event, the package `@erp/jobs` (registry, dispatcher, runner, schedules, rebuild), two worker programs (`pnpm worker`, `pnpm worker:staff`), a stand-in in both cron routes while no worker host exists (drain mode), transaction limits (5 seconds in an API process, 30 in a worker), the invitation email as a job, the staff procedures `jobs.*` and the Operations page. What is built is described in `docs/ARCHITECTURE.md` section 20.

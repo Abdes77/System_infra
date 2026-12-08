@@ -1,4 +1,4 @@
-// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all twenty-one
+// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all twenty-two
 // folders. Used by tools/checks/imports.mjs (`pnpm check:imports`), which also fails when an
 // app or package folder is missing from `folders`.
 
@@ -16,6 +16,7 @@ const folders = [
   'packages/formula',
   'packages/i18n',
   'packages/jobs',
+  'packages/money',
   'packages/permissions',
   'packages/print',
   'packages/records',
@@ -47,14 +48,16 @@ const allowed = {
   'packages/db': [],
   'packages/formula': [],
   'packages/i18n': [],
+  'packages/money': [],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
-  'packages/records': [T('db'), T('formula')],
+  'packages/records': [T('db'), T('formula'), T('money')],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: exprModel }),
     T('permissions'),
     T('db', { fromSub: 'server' }),
+    T('money'),
     T('workflow'),
   ],
   'packages/print': [T('records', { subs: exprModel }), T('config')],
@@ -67,6 +70,7 @@ const allowed = {
     T('config'),
     T('print'),
     T('db', { subs: idOnly }),
+    T('money'),
   ],
   'packages/runtime': [
     T('formula', browserFormula),
@@ -78,6 +82,7 @@ const allowed = {
     T('api-contract'),
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
+    T('money'),
   ],
   'packages/builder': [
     T('formula', browserFormula),
@@ -90,6 +95,7 @@ const allowed = {
     T('api-contract'),
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
+    T('money'),
     T('workflow'),
   ],
   'packages/server': [
@@ -101,6 +107,7 @@ const allowed = {
     T('config'),
     T('print'),
     T('api-contract'),
+    T('money'),
     T('workflow'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],

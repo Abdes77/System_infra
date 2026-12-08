@@ -2,6 +2,36 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 10:25 UTC
+
+T07B is in main: the formula language behind formulas, computed fields, validation rules and
+conditional display (same answer in browser and server, 10,000 cases, 0 differences). Every
+part is now designed: 122 tracks, about 1,460 steps left. Next in line to merge: T01B (list
+page p95 31.5 ms against 300 ms), then T11B (tenant list, meters, isolation probe).
+
+## 8 December 2026, 10:25 UTC
+
+T07B is in main: the formula language behind formulas, computed fields, validation rules and
+conditional display (same answer in browser and server, 10,000 cases, 0 differences). Every
+part is now designed: 122 tracks, about 1,460 steps left. Next in line to merge: T01B (list
+page p95 31.5 ms against 300 ms), then T11B (tenant list, meters, isolation probe).
+
+## 8 December 2026, 07:15 UTC
+
+The account's five-hour usage limit stopped all work from about 06:05 to 06:30 UTC (ten
+tracks and four designers). The tracks resume through their hourly check-ins; the four
+designs (parts 16, 18, S7, S9) were restarted. Parts 8 to 15 and 19 to 21 and S6 are
+designed; 17 tracks are ready to start as places free. If the limit stops the build again,
+the number of tracks running at once is lowered by one.
+
+## 8 December 2026, 05:55 UTC
+
+T01C is in main: plan extras, tax at checkout, nightly copies of every database to a second
+provider, and a rehearsed recovery (a copy restored to working sign-in in 4.3 s). Not verified:
+the live Stripe and backup checks (no keys; docs/HUMAN_TODO.md). Parts 8 to 14 and 20 are
+designed on Opus; ten tracks are building and ten more are ready for the next free places;
+parts 15, 19, 21 and S6 are being designed.
+
 ## 8 December 2026, 05:20 UTC
 
 The first tracks freed by the owner's "more builds at the same time" have started: T10P (the

@@ -37,6 +37,7 @@ listed is forbidden and `pnpm check:imports` (dependency-cruiser) fails on it.
 ```
 db            -> (none)
 i18n          -> (none)            ui -> i18n
+money         -> (none)
 workflow      -> (none)
 records       -> db
 permissions   -> records (only /expr and /model), db (only from permissions/server)
@@ -86,6 +87,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/formula` imports no workspace package. `records`, `server` and `server-admin` may
   import it; `blocks`, `runtime` and `builder` only its `index`, `eval` and `print` entries;
   `config` none (`.dependency-cruiser.cjs`, track T07B).
+- `packages/money` imports nothing and has no dependency; `records`, `config`, `blocks`,
+  `runtime`, `builder` and `server` may import it (any part of it), no other package
+  (`.dependency-cruiser.cjs`, track T14P); no package imports it yet (track T14E is the first).
 
 ## 3. Databases, schemas and roles
 
@@ -535,6 +539,53 @@ The language is described in `docs/FORMULAS.md`; the design is `docs/design/part
   result for rounding. `loadNeeds` takes `{ schema, policy?, scope? }`; `evalOnRecords` takes
   `{ schema, policy? }` and uses the context's `today` as the rollup filters' scope.
 
+## 6b. Money library (track T14P)
+
+The design is `docs/design/part-14.md` (D2: a package of its own with no workspace dependency;
+D6: digits are a table in code; D8: which rate applies; D10: exact arithmetic; section 4.1: the
+names). The package is not used by the app yet.
+
+- `packages/money` (`@erp/money`) has `"sideEffects": false`, one entry (`exports` has only `"."`,
+  file `src/index.ts`) and no dependency. A test (`imports.test.ts`) proves that `src` imports
+  only relative files. Every number is a JS number in whole minor units; rates are decimal
+  strings; all rate and conversion arithmetic is in `BigInt`.
+- `currencies.ts`: `CURRENCY_CODES` (ISO 4217 list one, edition 2026-09-17, sorted, unique, 176
+  codes; `XTS` and `XXX` left out), `isCurrency(code)`, `currencyDigits(code)` (a map of the 42
+  codes whose digits are not 2; 2 for any other code, also an unknown one). The digits equal Node
+  22's `Intl` for every code; `currencies.test.ts` compares them and its exception list is empty.
+- `rates.ts`: `Rate` (a string), `RATE_DIGITS` (12), `isRate(text)` (true only for a string of
+  1 to 12 digits, optionally a point and 1 to 12 digits, above zero; no sign, exponent or empty
+  text), `normalizeRate(text)` (no leading or trailing zeros; `RangeError` when `isRate` refuses),
+  `invertRate(rate)` and `crossRate(basePerFrom, basePerTo)` (rounded half away from zero to 12
+  digits; `RangeError` when the result is 0 or has 13 integer digits), `roundHalfAway(n, d)`
+  (BigInt division rounded half away from zero; `RangeError` for `d = 0n`; defined here and
+  re-exported by `convert.ts`).
+- `convert.ts`: `convertAmount(amount, from, to, rate)` converts exactly in `BigInt`, scaling by
+  the digits of both currencies, rounded half away from zero; it returns 0, never -0; it throws
+  `RangeError` when `isRate` refuses the rate, when `amount` is not a safe integer and when the
+  result is not one.
+- `pick.ts`: `RateCandidate`, `pickRate(candidates, day)` (latest day not after the asked day; on
+  one day manual before `ecb`, then direct before reversed; array order breaks a full tie; `null`
+  without a candidate), `isStale(rateDay, askedDay)` (more than 7 days; `RangeError` for a text
+  that is not a real `YYYY-MM-DD` day).
+- `totals.ts`: `MoneyEntry`, `convertEntries(fn, entries, target, rateOf)` for `sum` and `avg`:
+  the target entry first, then the entries without a rate unchanged in code order; `used` and
+  `missing` by code; an entry already in the target needs no rate and `rateOf` is asked at most
+  once per other currency; no converted entry when no entry is in the target and none has a
+  rate; `avg` is the converted sums over the summed counts, rounded half away from zero (0 when
+  the counts add to 0), and throws `TypeError` for an entry that enters it without a safe-integer
+  `count` and `sum`; `RangeError` when a total is not a safe integer.
+- `fiscal.ts`: `fiscalYearOf(startMonth, day)` (`RangeError` for a start month outside 1 to 12 or
+  a day that is not a real `YYYY-MM-DD`), `localDay(instant, timeZone)` (the calendar day in that
+  zone, `YYYY-MM-DD`), `isTimeZone(name)` (an IANA name that `Intl` accepts; offsets and
+  non-strings answer false).
+- Tests: `convert.test.ts` (the `browser` project, happy-dom) and `convert.node.test.ts`
+  (`// @vitest-environment node`) run the same fixed table of 195 rows (`convert-cases.ts`) in
+  both environments (KM1); `table.test.ts` checks every expected value of that table against the
+  reference without importing the code; `generated.test.ts` runs 2,000 generated cases (seed 140202) against
+  the slow decimal-string reference in `reference.ts`; `rates`, `pick`, `totals`, `fiscal`,
+  `currencies` and `imports` have their own test files.
+
 ## 7. Permissions
 
 Pinned by `docs/contracts/permissions.md`.
@@ -687,6 +738,7 @@ interface BlockDefinition<S> {
   settings: z.ZodType<S>                              // forms are generated from it
   migrate(settings: unknown, fromVersion: number): S
   data?(settings: S, scope: Scope): DataNeed[]        // each need names source: 'records'
+  // also: data?(settings: S, scope: Scope, recordTypes?: readonly ResolvedRecordType[]): DataNeed[]
   events?: readonly string[]
   slots?: 'children' | readonly string[]
   print?(props: BlockProps<S>): PrintNode
@@ -699,6 +751,7 @@ type Action =
   | { do: 'updateRecord'; typeId: string; id: Operand; values: Record<string, Operand> }
   | { do: 'setVariable'; name: string; value: Operand }
 createRegistry(): BlockRegistry        // register(def), get(type), list()
+// PrintContext.list?(query: RecordsQuery): readonly RecordRow[]   // filled by the print path from a printing block's list needs
 ```
 
 - `@erp/blocks` exports the hooks `useRecords` (pages, `hasMore`, `loadMore`), `useRecord`,
@@ -722,9 +775,17 @@ createRegistry(): BlockRegistry        // register(def), get(type), list()
   has a `text` root; `tabs` takes one named slot per tab, named by the tab ids of its
   settings (its definition lists no static slots). The active tab is a page variable that the
   tabs block also writes to the address (`?<variable>=<tab id>`), so a reload keeps the tab.
+- The standard set also holds `calendar` (feature `calendar.view`, off): month, week and agenda
+  views of up to three record types, each placed by a date or date-time field; a move goes
+  through `updateRecord` with the record's version; the views are a `role="grid"` with a keyboard
+  model; in print it is an agenda table. Block `form` takes `defaults` (applied on create to
+  fields without a value; `{ value }`, `{ var }` or `{ field }`; a value of the wrong type is
+  ignored). `BlockDefinition.data` takes the optional `recordTypes`, and `PrintContext` the
+  optional `list(query)`, which the print path fills from a printing block's list needs.
 - Settings schemas label every property for the generated settings form: `title`,
   `x-label` (a catalog key `records:<type>.settings.<key>`) and, where the type alone is not
   enough, `x-widget`: `recordType`, `field`, `expression`, `operand` or `markdown`.
+- The block `calendar` is registered with `registerStandardBlocks` (`packages/blocks/src/blocks/calendar/`); its component loads on demand, so the shell grows only by its definition.
 - An unknown block type, a failed `migrate`, a failed lazy load or a render error shows a
   placeholder block; the rest of the page keeps working. A block whose feature the tenant
   lacks renders nothing.
@@ -739,6 +800,7 @@ createRegistry(): BlockRegistry        // register(def), get(type), list()
 `platform.features`; a key is on for a tenant only through its plan or an override. Keys
 today: `core`, `builder`; extras add their own, all off by default. Admin procedures use
 `admin.core` and also name a staff permission.
+`calendar.view` (block `calendar`, off unless granted).
 
 Track T01C adds the key `staff` last in `FEATURES`: it is off, in no plan, and no code reads it
 yet; tenant number one gets it by an override (`docs/HUMAN_TODO.md` item 8.2). Plan `standard`
