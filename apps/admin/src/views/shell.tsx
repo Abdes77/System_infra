@@ -1,6 +1,7 @@
-// The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Operations,
-// Service credits for roles that hold `credits.read`, and Staff for staff holding `staff.manage`), the user
-// menu with sign-out, and the content area.
+// The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Operations
+// for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`, and Staff for
+// staff holding `staff.manage`), the user menu with sign-out, and the content area. Staff roles are
+// rows that staff edit, so a role may hold neither `jobs.read` nor `credits.read`.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AppShell } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -40,12 +41,16 @@ export function StaffShell() {
               href: '/upgrades',
               active: section('/upgrades'),
             },
-            {
-              key: 'operations',
-              label: t('operations.nav'),
-              href: '/operations',
-              active: section('/operations'),
-            },
+            ...(me.data.permissions.includes('jobs.read')
+              ? [
+                  {
+                    key: 'operations',
+                    label: t('operations.nav'),
+                    href: '/operations',
+                    active: section('/operations'),
+                  },
+                ]
+              : []),
             ...(me.data.permissions.includes('credits.read')
               ? [
                   {

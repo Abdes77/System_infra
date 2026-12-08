@@ -1530,6 +1530,8 @@ The first staff owner on a database is made with `pnpm staff:owner -- --email â€
 
 For an address that is a staff user already (the recovery of `docs/RUNBOOK.md`), the same transaction ends that person's staff sessions after `ensureStaffUser` returned, as a `setRole` does: a session opened under the earlier role does not go on as an owner's, not even between the write of the user and the end of the sessions, because both commit together (`packages/server-admin/test/staff-integration/owner-commit.test.ts`). The command works on one database only: it refuses an environment that names another platform database or secret than the one `ensureStaffUser` writes with, and an `ADMIN_PLATFORM_DATABASE_URL` that the fallback to the dev databases would replace (`PLATFORM_DATABASE_URL` not set).
 
+Since the merge of `main` into the track: migration `1201_staff_roles_main_permissions.sql` adds `credits.read`, `credits.manage`, `jobs.read` and `jobs.manage` to the `owner` row and `credits.read` and `jobs.read` to the `support` row of a database made before them (only added, only where missing, an edited `support` keeps its edit and gets the two names, a custom role is never touched). The sidebar of the admin app (`apps/admin/src/views/shell.tsx`) offers Operations only with `jobs.read`, Service credits only with `credits.read` and Staff only with `staff.manage`, because a role is now any mix of names; the pages themselves still answer "not allowed" to a direct address.
+
 ## 19. Print engine and PDF renderer
 
 Track T10P (design: `docs/design/part-10.md`). It adds server-side PDF without changing the browser PDF of the MVP (`records.pdf`).

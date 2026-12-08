@@ -61,6 +61,9 @@ test('a role made in the screen limits what the staff member it is given to can 
     const nav = member.locator('[data-slot="sidebar"]').first();
     await expect(nav.getByRole('link', { name: 'Tenants' })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Staff', exact: true })).toHaveCount(0);
+    // Nor the entries of the permissions `main` added, which the role does not hold either.
+    await expect(nav.getByRole('link', { name: 'Operations', exact: true })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Service credits', exact: true })).toHaveCount(0);
     const made = await call(member, ADMIN, 'tenants.create', {
       name: 'Not allowed',
       subdomain: unique('no'),
