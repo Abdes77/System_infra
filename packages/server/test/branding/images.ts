@@ -27,6 +27,19 @@ export function png(width: number, height: number): Buffer {
   ]);
 }
 
+/**
+ * Apple's `CgBI` variant of a PNG of `width` by `height` pixels: the PNG signature, then a `CgBI`
+ * chunk before the header chunk. No browser draws it.
+ */
+export function applePng(width: number, height: number): Buffer {
+  const plain = png(width, height);
+  return Buffer.concat([
+    plain.subarray(0, 8),
+    chunk('CgBI', Buffer.from([0x50, 0x00, 0x20, 0x02])),
+    plain.subarray(8),
+  ]);
+}
+
 /** The start of a JPEG (SOI, APP0 JFIF) and a frame header of 192 by 192 pixels. */
 export function jpeg(): Buffer {
   return Buffer.from([

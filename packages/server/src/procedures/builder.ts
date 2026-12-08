@@ -205,6 +205,13 @@ export const THEME_FILE_MAX_BASE64 = Math.ceil(MAX_FILE_BYTES / 3) * 4;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 /** The side in pixels of each icon purpose: the PNG header must say this width and height. */
 const ICON_SIDE: Record<string, number> = { icon192: 192, icon512: 512, iconMaskable512: 512 };
+/**
+ * Whether the first chunk of a PNG is its header (`IHDR`), as the format requires. Apple's `CgBI`
+ * variant puts a chunk of its own first; `image-dimensions` reads its size all the same, but no
+ * browser draws it, so it is no icon.
+ */
+const startsWithHeaderChunk = (b: Uint8Array): boolean =>
+  b[12] === 0x49 && b[13] === 0x48 && b[14] === 0x44 && b[15] === 0x52;
 
 /**
  * The bytes of a file of the theme and the kind it is stored as, or `ValidationError`. The size
@@ -237,7 +244,7 @@ export function themeFileOf(input: { purpose: string; contentType: string; data:
   const side = ICON_SIDE[purpose];
   if (side === undefined) return fail({ path: 'purpose', code: 'invalid_value' });
   const found = imageDimensionsFromData(bytes);
-  if (found?.type !== 'png') {
+  if (found?.type !== 'png' || !startsWithHeaderChunk(bytes)) {
     fail({ path: 'data', code: 'file_content', message: 'an icon is a PNG' });
   }
   if (contentType !== 'image/png') {

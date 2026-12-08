@@ -15,7 +15,7 @@ import { testApp } from '../../src/testing.ts';
 import { APP_HOST } from '../isolation/world.ts';
 import { type GrantWorkspace, grantWorkspace, overrideFeatures } from '../permissions/support.ts';
 import type { Member } from '../procedures/support.ts';
-import { b64, jpeg, notAnImage, png, webp } from './images.ts';
+import { applePng, b64, jpeg, notAnImage, png, webp } from './images.ts';
 
 const actor = { userId: null, staffId: null, requestId: 'theme-test' };
 const STATIC_ICONS = [
@@ -214,6 +214,21 @@ describe('builder.themeUpload', () => {
     );
     // A PNG icon stated as another type.
     expectInvalid(await upload(admin(), 'icon192', png(192, 192), 'image/webp'), 'file_type', 'w');
+  });
+
+  it("refuses Apple's CgBI variant of a PNG as an icon, whatever size its header says", async () => {
+    // It starts with the PNG signature and its header chunk says the right size, but the header
+    // is not the first chunk: no browser draws it.
+    for (const [purpose, side] of [
+      ['icon192', 192],
+      ['icon512', 512],
+      ['iconMaskable512', 512],
+    ] as const) {
+      const res = await upload(admin(), purpose, applePng(side, side), 'image/png');
+      expectInvalid(res, 'file_content', purpose);
+      // Control: the same picture as a plain PNG is taken.
+      expect((await upload(admin(), purpose, png(side, side), 'image/png')).status).toBe(200);
+    }
   });
 
   it('needs config.edit.pages', async () => {
@@ -476,5 +491,37 @@ describe('brandingOf, branding.get and the manifest', () => {
     expect((await get(g.ws.host, `/api/files/${other}`)).status).toBe(404);
     expect((await get(g.ws.host, `/api/files/${icons.s192}`)).status).toBe(200);
     expect((await get(APP_HOST, `/api/files/${icons.s192}`)).status).toBe(404);
+  });
+
+  it('without builder.theme a published theme is still shown, and cannot be edited', async () => {
+    // The feature gates editing only (design part 4, 4.5): what is published is always drawn.
+    const shown = (await manifest()).body;
+    expect(shown).toMatchObject({ name: 'Theme Works', theme_color: '#123abc' });
+    try {
+      await setFeatures({ 'builder.theme': false });
+      expect((await manifest()).body).toEqual(shown);
+      expect((await call(null, 'branding.get')).data).toMatchObject({
+        name: 'Theme Works',
+        logoUrl: `/api/files/${logoId}`,
+        iconUrl: `/api/files/${icons.s192}`,
+      });
+      expect((await get(g.ws.host, `/api/files/${icons.s192}`)).status).toBe(200);
+      // The published theme has no entry in a draft of its own yet: its kind is still read from
+      // what is stored, and every operation on it is refused.
+      for (const op of [
+        { op: 'update', id: THEME_ID, body: { appName: 'Taken' } },
+        { op: 'remove', id: THEME_ID },
+      ]) {
+        const res = await apply([op]);
+        expect(res.status, `${op.op} ${JSON.stringify(res.data)}`).toBe(422);
+        expect(res.data, op.op).toMatchObject({
+          data: { issues: [{ path: 'ops.0', code: 'feature_off' }] },
+        });
+        expect((await g.draft()).doc, `${op.op}: nothing applied`).toEqual(res.before.doc);
+      }
+      expect((await manifest()).body).toEqual(shown);
+    } finally {
+      await setFeatures({ 'builder.theme': true });
+    }
   });
 });
