@@ -19,6 +19,7 @@
     "db:setup": "node tools/db/setup.mjs",
     "db:migrate": "tsx packages/db/src/migrate.ts",
     "db:online": "tsx packages/db/src/online.ts",
+    "secrets:key": "node tools/secrets/key.mjs",
     "build": "turbo run build",
     "check:licences": "node tools/checks/licences.mjs",
     "check:imports": "node tools/checks/imports.mjs",
