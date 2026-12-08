@@ -74,8 +74,15 @@
       "review": "none"
     },
     "T01BS09": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 4,
+      "flaky_checks": [
+        "pnpm accept:run --only verify,test:e2e,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k3,kpi:k4,rehearse:restore,records:index-plan --strict"
+      ],
+      "done_at": "2026-12-08T07:43:38Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "none"
     },
     "T01BS10": {
       "status": "todo",

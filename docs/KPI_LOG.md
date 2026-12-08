@@ -55,3 +55,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | S083 | K4 | 0 failed of 5112; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | S066 | K5 | signup 3 s; provisioning 0.56 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | S081 | K6 | navigation p95 70.2 ms; shell 266.11 kB gzip | target met; visited p95 30.6 ms, hovered p95 70.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T01BS09 | K3 | list p95 20.1 ms; total 660.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S083 | K4 | 0 failed of 5107; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01BS09 | K3 | list p95 23.6 ms; total 692.8 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S083 | K4 | 0 failed of 5105; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01BS09 | K3 | list p95 29 ms; total 704.7 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T01BS09 | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-08 | S083 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01BS09 | K3 | list p95 26.9 ms; total 722.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S083 | K4 | 0 failed of 5108; old session worked | target met; pnpm rehearse:upgrade |
