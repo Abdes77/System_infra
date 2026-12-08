@@ -9,8 +9,19 @@ import {
   type PrintNode,
   registerStandardBlocks,
 } from '@erp/blocks';
-import type { BlockNode } from '@erp/config';
-import { describe, expect, it } from 'vitest';
+import type { BlockNode, ResolvedPage } from '@erp/config';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  AT,
+  TITLE as CAL_TITLE,
+  itemType as calendarItemType,
+  record as calendarRecord,
+  DUE,
+  ITEM,
+  MEETING,
+  meetingType,
+  SUBJECT,
+} from '../../../blocks/test/calendar/helpers.tsx';
 import {
   itemType,
   PRICE,
@@ -23,7 +34,8 @@ import {
 } from '../../../blocks/test/list/helpers.tsx';
 import { pdfText } from '../../../blocks/test/print/pdfText.ts';
 import { renderPdf } from '../../src/print/pdf.tsx';
-import { printTree } from '../../src/print/tree.ts';
+import { loadPrintContext, type PrintEnv } from '../../src/print/printPage.ts';
+import { printNeeds, printTree } from '../../src/print/tree.ts';
 
 const registry = createRegistry();
 registerStandardBlocks(registry);
@@ -118,4 +130,111 @@ describe('the PDF', () => {
     }
     expect(text).not.toContain('TOP-SECRET-VALUE');
   }, 60_000);
+});
+
+describe('loadPrintContext', () => {
+  const task = calendarRecord(ITEM, { [CAL_TITLE]: 'Ship it', [DUE]: '2030-02-12' });
+  const call = calendarRecord(MEETING, { [SUBJECT]: 'Call', [AT]: '2030-02-11T10:00:00.000Z' });
+  const calendar: BlockNode = {
+    id: '0190a2c4-0000-7000-8000-0000000000e1',
+    type: 'calendar',
+    v: 1,
+    settings: {
+      label: { en: 'Plan' },
+      sources: [
+        { typeId: ITEM, startFieldId: DUE, titleFieldId: CAL_TITLE },
+        { typeId: MEETING, startFieldId: AT, titleFieldId: SUBJECT },
+      ],
+    },
+  };
+  const calendarScope = {
+    user: { id: null },
+    now: '2030-02-10T12:00:00.000Z',
+    today: '2030-02-10',
+    page: {},
+    vars: {},
+  };
+  const stub = (list: (q: { typeId: string }) => Promise<{ rows: unknown[] }>) => {
+    const api = {
+      records: {
+        list: vi.fn(list),
+        get: vi.fn(async ({ id }: { id: string }) => (id === record.id ? record : null)),
+        labels: vi.fn(async () => ({})),
+      },
+    };
+    return api;
+  };
+  const env = (root: BlockNode, api: ReturnType<typeof stub>): PrintEnv =>
+    ({
+      page: { root } as unknown as ResolvedPage,
+      title: 'Plan',
+      registry,
+      api: api as unknown as PrintEnv['api'],
+      features: ['core', 'calendar.view'],
+      scope: calendarScope,
+      recordTypes: [calendarItemType(), meetingType(), itemType()],
+      lang: 'en',
+      t: (key) => ({ 'field.empty': '—' })[key] ?? key,
+    }) as PrintEnv;
+  const rowsOf = (typeId: string) => (typeId === ITEM ? [task] : [call]);
+
+  it('hands the record types to the blocks, loads each list need and answers list() by query', async () => {
+    const api = stub(async (q) => ({ rows: rowsOf(q.typeId) }));
+    const e = env(calendar, api);
+    const needs = printNeeds(calendar, {
+      registry,
+      features: e.features,
+      scope: calendarScope,
+      recordTypes: e.recordTypes,
+    });
+    expect(needs.map((n) => n.kind)).toEqual(['list', 'list']);
+    // Without the record types the calendar declares nothing.
+    expect(printNeeds(calendar, { registry, features: e.features, scope: calendarScope })).toEqual(
+      [],
+    );
+
+    const ctx = await loadPrintContext(e);
+    expect(api.records.list).toHaveBeenCalledTimes(2);
+    for (const need of needs) {
+      const { source: _s, kind: _k, ...query } = need as typeof need & { typeId: string };
+      expect(ctx.list?.(query)).toEqual(rowsOf(query.typeId));
+    }
+    expect(ctx.list?.({ typeId: ITEM })).toEqual([]);
+
+    const tree = printTree(
+      calendar,
+      { registry, features: e.features, scope: calendarScope, recordTypes: e.recordTypes },
+      ctx,
+    );
+    expect(JSON.stringify(tree)).toContain('Ship it');
+    expect(JSON.stringify(tree)).toContain('Call');
+  });
+
+  it('gives [] for a list need that fails to load, and the other needs still load', async () => {
+    const api = stub(async (q) => {
+      if (q.typeId === MEETING) throw new Error('boom');
+      return { rows: rowsOf(q.typeId) };
+    });
+    const e = env(calendar, api);
+    const ctx = await loadPrintContext(e);
+    const queries = printNeeds(calendar, {
+      registry,
+      features: e.features,
+      scope: calendarScope,
+      recordTypes: e.recordTypes,
+    }).map(({ source: _s, kind: _k, ...q }) => q as { typeId: string });
+    expect(ctx.list?.(queries[0] as { typeId: string })).toEqual([task]);
+    expect(ctx.list?.(queries[1] as { typeId: string })).toEqual([]);
+  });
+
+  it('still loads and prints a detail block as before', async () => {
+    const api = stub(async () => ({ rows: [] }));
+    const root: BlockNode = { ...page, id: '0190a2c4-0000-7000-8000-0000000000e2' };
+    const e = env(root, api);
+    const ctx = await loadPrintContext(e);
+    expect(api.records.get).toHaveBeenCalledTimes(1);
+    expect(api.records.list).not.toHaveBeenCalled();
+    expect(ctx.record(TYPE, record.id)).toEqual(record);
+    expect(ctx.list?.({ typeId: TYPE })).toEqual([]);
+  });
 });

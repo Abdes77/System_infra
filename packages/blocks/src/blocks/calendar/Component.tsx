@@ -227,6 +227,7 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
   const { t, i18n } = useTranslation('calendar');
   const lang = i18n.language;
   const { scope } = usePageScope();
+  const { printPage } = useAction();
   const timeZone = useMemo(browserTimeZone, []);
   const today = dayOfInstant(scope.now, timeZone);
   const firstDay = firstDayOfWeek(settings.weekStart, lang);
@@ -327,6 +328,17 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
             </Button>
           ))}
         </fieldset>
+        {printPage ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-slot="calendar-pdf"
+            onClick={() => printPage()}
+          >
+            {t('pdf')}
+          </Button>
+        ) : null}
       </header>
       <SourceChain sources={sources} queries={queries} index={0} loaded={[]}>
         {(loaded) => (

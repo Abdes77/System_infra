@@ -94,6 +94,12 @@ export interface PrintContext {
   recordTypes: readonly ResolvedRecordType[];
   /** A record the block's `data` needs named, or `null` when it was not loaded. */
   record(typeId: string, id: string): RecordRow | null;
+  /**
+   * The rows of a `list` need the block's `data` declared (its first page, what the user may
+   * see): the need is found by its `typeId`, `filter`, `sort` and `limit`. `[]` when it was not
+   * loaded. Optional so that a context built before lists were printed stays valid.
+   */
+  list?(query: RecordsQuery): readonly RecordRow[];
   /** The label of a referenced record, when it was loaded. */
   label(typeId: string, id: string): string | undefined;
   /** A text of the `records` catalog. */
