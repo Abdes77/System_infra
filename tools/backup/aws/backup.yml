@@ -1,0 +1,349 @@
+# The nightly copy job and its bucket (SPEC Q1.10, docs/design/part-01.md section 2.9).
+# Described here; nothing in the build creates or runs it (docs/HUMAN_TODO.md item 2.7).
+# Long forms only (Ref:, Fn::Sub:, Fn::GetAtt:), so any YAML parser reads the file.
+#
+# - The bucket in eu-north-1: versioning, Object Lock, encryption, no public access. The job sets
+#   the retention of every copy itself (COMPLIANCE, 30 days daily, 93 days monthly).
+# - Old copies are removed by lifecycle rules filtered on the tag `copy` the job sets, never by
+#   the job: its policy can write, tag, read and list, and nothing else.
+# - A scheduled container task runs `pnpm backup:run` every night and `pnpm backup:verify` once a
+#   month. Its secrets are parameters (Secrets Manager ARNs), never values in this file.
+#
+# Create the stack in eu-north-1 from the image built from tools/backup/Dockerfile:
+#   aws cloudformation deploy --region eu-north-1 --stack-name erp-backup \
+#     --template-file tools/backup/aws/backup.yml --capabilities CAPABILITY_NAMED_IAM \
+#     --parameter-overrides BucketName=... ImageUri=... SubnetIds=... SecurityGroupId=... \
+#       DatabasesSecretArn=... HeartbeatSecretArn=... ScratchUrlSecretArn=... \
+#       VerifyHeartbeatSecretArn=...
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Nightly copies of the ERP databases to S3 with Object Lock (eu-north-1).
+
+Parameters:
+  BucketName:
+    Type: String
+    Description: Name of the bucket of the copies (globally unique).
+    AllowedPattern: "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+  ImageUri:
+    Type: String
+    Description: The image built from tools/backup/Dockerfile (an ECR repository URI with tag).
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Subnets the task runs in (with a route to the internet or NAT).
+  SecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Security group of the task (outbound HTTPS and PostgreSQL only).
+  DatabasesSecretArn:
+    Type: String
+    Description: Secrets Manager ARN holding BACKUP_DATABASES (name=url, comma-separated).
+  HeartbeatSecretArn:
+    Type: String
+    Description: Secrets Manager ARN holding BACKUP_HEARTBEAT_URL.
+  ScratchUrlSecretArn:
+    Type: String
+    Description: Secrets Manager ARN holding BACKUP_SCRATCH_URL (the restore check's database).
+  VerifyHeartbeatSecretArn:
+    Type: String
+    Description: Secrets Manager ARN holding BACKUP_VERIFY_HEARTBEAT_URL.
+
+Rules:
+  StockholmOnly:
+    Assertions:
+      - Assert:
+          Fn::Equals:
+            - Ref: AWS::Region
+            - eu-north-1
+        AssertDescription: The copies are kept in Stockholm; create the stack in eu-north-1.
+
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName:
+        Ref: BucketName
+      VersioningConfiguration:
+        Status: Enabled
+      ObjectLockEnabled: true
+      ObjectLockConfiguration:
+        ObjectLockEnabled: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: true
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          # Expiration adds a delete marker once the retention has run out; the noncurrent
+          # version it leaves is then removed a day later (a locked version never is).
+          - Id: daily-copies
+            Status: Enabled
+            TagFilters:
+              - Key: copy
+                Value: daily
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+          - Id: monthly-copies
+            Status: Enabled
+            TagFilters:
+              - Key: copy
+                Value: monthly
+            ExpirationInDays: 93
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+          # A rule with a tag filter cannot remove delete markers or unfinished uploads, so this
+          # one covers the whole bucket.
+          - Id: delete-markers-and-unfinished-uploads
+            Status: Enabled
+            Prefix: ""
+            ExpiredObjectDeleteMarker: true
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 2
+
+  # The job's own credentials: write, retain, tag, read and list the copies of this bucket.
+  JobRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: nightly-copy-objects
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: CopiesInTheBucket
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:PutObjectRetention
+                  - s3:PutObjectTagging
+                  - s3:GetObject
+                  - s3:AbortMultipartUpload
+                Resource:
+                  Fn::Sub: "arn:aws:s3:::${Bucket}/*"
+              - Sid: TheBucket
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource:
+                  Fn::GetAtt:
+                    - Bucket
+                    - Arn
+
+  # Used by ECS to pull the image, write the log and read the four secrets.
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+      Policies:
+        - PolicyName: nightly-copy-secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource:
+                  - Ref: DatabasesSecretArn
+                  - Ref: HeartbeatSecretArn
+                  - Ref: ScratchUrlSecretArn
+                  - Ref: VerifyHeartbeatSecretArn
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /erp/backup
+      RetentionInDays: 90
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: erp-backup
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: erp-backup
+      RequiresCompatibilities:
+        - FARGATE
+      NetworkMode: awsvpc
+      Cpu: "1024"
+      Memory: "2048"
+      EphemeralStorage:
+        SizeInGiB: 50
+      RuntimePlatform:
+        OperatingSystemFamily: LINUX
+        CpuArchitecture: X86_64
+      ExecutionRoleArn:
+        Fn::GetAtt:
+          - ExecutionRole
+          - Arn
+      TaskRoleArn:
+        Fn::GetAtt:
+          - JobRole
+          - Arn
+      ContainerDefinitions:
+        - Name: backup
+          Image:
+            Ref: ImageUri
+          Essential: true
+          Command:
+            - pnpm
+            - backup:run
+          Environment:
+            - Name: BACKUP_STORE
+              Value:
+                Fn::Sub: "s3://${Bucket}"
+            - Name: BACKUP_REGION
+              Value: eu-north-1
+          Secrets:
+            - Name: BACKUP_DATABASES
+              ValueFrom:
+                Ref: DatabasesSecretArn
+            - Name: BACKUP_HEARTBEAT_URL
+              ValueFrom:
+                Ref: HeartbeatSecretArn
+            - Name: BACKUP_SCRATCH_URL
+              ValueFrom:
+                Ref: ScratchUrlSecretArn
+            - Name: BACKUP_VERIFY_HEARTBEAT_URL
+              ValueFrom:
+                Ref: VerifyHeartbeatSecretArn
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group:
+                Ref: LogGroup
+              awslogs-region: eu-north-1
+              awslogs-stream-prefix: backup
+
+  # Lets EventBridge Scheduler start the task.
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: run-backup-task
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ecs:RunTask
+                Resource:
+                  Fn::Sub: "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/erp-backup:*"
+              - Effect: Allow
+                Action:
+                  - iam:PassRole
+                Resource:
+                  - Fn::GetAtt:
+                      - ExecutionRole
+                      - Arn
+                  - Fn::GetAtt:
+                      - JobRole
+                      - Arn
+
+  # Every night at 01:30 UTC: pnpm backup:run (the task's default command).
+  NightlyCopySchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: erp-backup-nightly
+      ScheduleExpression: "cron(30 1 * * ? *)"
+      ScheduleExpressionTimezone: UTC
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn:
+          Fn::GetAtt:
+            - Cluster
+            - Arn
+        RoleArn:
+          Fn::GetAtt:
+            - SchedulerRole
+            - Arn
+        Input: '{"containerOverrides":[{"name":"backup","command":["pnpm","backup:run"]}]}'
+        EcsParameters:
+          TaskDefinitionArn:
+            Ref: TaskDefinition
+          LaunchType: FARGATE
+          NetworkConfiguration:
+            AwsvpcConfiguration:
+              Subnets:
+                Ref: SubnetIds
+              SecurityGroups:
+                - Ref: SecurityGroupId
+              AssignPublicIp: ENABLED
+
+  # On the 2nd of every month at 05:00 UTC, after the monthly copy of the 1st:
+  # pnpm backup:verify restores the latest copies into BACKUP_SCRATCH_URL and checks them.
+  MonthlyVerifySchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: erp-backup-verify-monthly
+      ScheduleExpression: "cron(0 5 2 * ? *)"
+      ScheduleExpressionTimezone: UTC
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn:
+          Fn::GetAtt:
+            - Cluster
+            - Arn
+        RoleArn:
+          Fn::GetAtt:
+            - SchedulerRole
+            - Arn
+        Input: '{"containerOverrides":[{"name":"backup","command":["pnpm","backup:verify"]}]}'
+        EcsParameters:
+          TaskDefinitionArn:
+            Ref: TaskDefinition
+          LaunchType: FARGATE
+          NetworkConfiguration:
+            AwsvpcConfiguration:
+              Subnets:
+                Ref: SubnetIds
+              SecurityGroups:
+                - Ref: SecurityGroupId
+              AssignPublicIp: ENABLED
+
+Outputs:
+  BackupStore:
+    Description: The value of BACKUP_STORE for pnpm backup:live with the job's credentials.
+    Value:
+      Fn::Sub: "s3://${Bucket}"
+  JobRoleArn:
+    Description: The role pnpm backup:live must run as, so it proves the job cannot delete.
+    Value:
+      Fn::GetAtt:
+        - JobRole
+        - Arn

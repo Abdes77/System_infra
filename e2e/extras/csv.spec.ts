@@ -1,10 +1,12 @@
 // CSV export and import from the list toolbar (step S095), on the deal list of acme (which has
-// `records.csv` by override) and of globex (which has not). The file is what the user's own
+// `records.csv` by override) and of globex put on a plan with only `core` and `builder` for the
+// one test that needs a workspace without the feature (the seeded plan has CSV). The file is what the user's own
 // permissions allow: the viewer's export has no amount; the sales import is checked first (a dry
 // run writes nothing) and written only after the confirmation. Names come from `unique()`, and
 // the test removes the deals it made so the seeded counts hold for other tests.
 import { expect, type Page, test } from '@playwright/test';
 import { call, signIn, unique } from '../helpers';
+import { withPlan } from '../plan';
 
 const ACME = 'acme.localhost:3000';
 const GLOBEX = 'globex.localhost:3000';
@@ -157,10 +159,12 @@ test('a workspace without the feature has no CSV entries and the API says not fo
 }) => {
   test.setTimeout(150_000);
   const { typeId, pageId } = await setup(page, 'admin@globex.test', GLOBEX);
-  await page.goto(`http://${GLOBEX}/p/${pageId}`);
-  await expect(page.locator('[data-slot="list-block"]').first()).toBeVisible();
-  await expect(page.locator('[data-slot="csv-export"]')).toHaveCount(0);
-  await expect(page.locator('[data-slot="csv-import-open"]')).toHaveCount(0);
-  const refused = await call(page, GLOBEX, 'records.exportCsv', { typeId });
-  expect(refused.status).toBe(404);
+  await withPlan(page, GLOBEX, ['core', 'builder'], async () => {
+    await page.goto(`http://${GLOBEX}/p/${pageId}`);
+    await expect(page.locator('[data-slot="list-block"]').first()).toBeVisible();
+    await expect(page.locator('[data-slot="csv-export"]')).toHaveCount(0);
+    await expect(page.locator('[data-slot="csv-import-open"]')).toHaveCount(0);
+    const refused = await call(page, GLOBEX, 'records.exportCsv', { typeId });
+    expect(refused.status).toBe(404);
+  });
 });

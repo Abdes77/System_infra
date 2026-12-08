@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-07T21:07:12Z",
+  "runner": "016VpDmkHWPj5cc48GyDobLS",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T01CS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T23:02:09Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T01CS02": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live stripe",
+          "missing": [
+            "STRIPE_SECRET_KEY"
+          ]
+        }
+      ],
+      "done_at": "2026-12-07T23:22:25Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T01CS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T23:47:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T01CS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T00:15:32Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T01CS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T00:45:43Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T01CS09": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm backup:live",
+          "missing": [
+            "BACKUP_STORE"
+          ]
+        }
+      ],
+      "done_at": "2026-12-08T01:11:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T01CS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T02:11:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "T01CS07": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live stripe",
+          "missing": [
+            "STRIPE_SECRET_KEY"
+          ]
+        },
+        {
+          "cmd": "pnpm backup:live",
+          "missing": [
+            "BACKUP_STORE"
+          ]
+        }
+      ],
+      "done_at": "2026-12-08T02:47:18Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T01CS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T02:58:09Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T01CS01",
+    "T01CS02",
+    "T01CS03",
+    "T01CS04",
+    "T01CS05",
+    "T01CS09",
+    "T01CS06",
+    "T01CS07",
+    "T01CS08"
+  ],
+  "watchdog": "trig_01Vd7er7LVGA57vRKbmRk3tU",
+  "runner_started_at": "2026-12-07T21:07:19Z",
+  "finished_at": "2026-12-08T02:58:13Z"
+}

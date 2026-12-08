@@ -55,6 +55,12 @@
       "timeout": 600
     },
     {
+      "id": "rehearse:recovery",
+      "command": "pnpm rehearse:recovery",
+      "step": "T01CS04",
+      "timeout": 150
+    },
+    {
       "id": "kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S087",

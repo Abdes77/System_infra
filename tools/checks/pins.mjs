@@ -75,6 +75,9 @@ const allowedMajor = {
   'tw-animate-css': '1',
   // Draws the authenticator enrolment QR code of the admin app (S071; MIT, no dependencies).
   'qrcode-generator': '2',
+  // The s3 driver of the nightly copy, tools/backup/s3.mjs (T01CS09; Apache-2.0, development only).
+  '@aws-sdk/client-s3': '3',
+  '@aws-sdk/lib-storage': '3',
 };
 
 const errors = [];
