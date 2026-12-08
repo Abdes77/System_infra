@@ -10,7 +10,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
 
 const today = () => new Date().toISOString().slice(0, 10);
-const message = (to: string) => ({ to, subject: 'Hello', html: '<b>hi</b>', text: 'hi' });
+const message = (to: string) => ({
+  to,
+  subject: 'Hello',
+  html: '<b>hi</b>',
+  text: 'hi',
+  platform: true as const,
+});
 
 let t: TestTenant;
 const saved = { key: process.env.RESEND_API_KEY, inbox: process.env.FAKE_INBOX_DIR };
@@ -84,7 +90,7 @@ describe('emails_sent', () => {
     };
     await expect(
       sendEmail({ ...message(to), tenantId: t.tenantId }, { usage }),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({ status: 'sent', messageId: null });
     expect(await readFakeInbox(to)).toHaveLength(1);
     expect(log).toHaveBeenCalledTimes(1);
     const line = log.mock.calls[0]?.map(String).join(' ') ?? '';

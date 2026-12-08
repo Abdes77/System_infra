@@ -1,9 +1,13 @@
 export {
+  type EmailContent,
   type EmailMessage,
+  type EmailResult,
+  EmailSendError,
   readFakeInbox,
   type SendEmailOptions,
   type StoredEmail,
   sendEmail,
+  type TenantMail,
 } from './email.ts';
 export {
   type EmailAttachment,

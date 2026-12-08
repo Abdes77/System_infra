@@ -1,19 +1,66 @@
-// Email adapter: Resend over HTTP when RESEND_API_KEY is set, otherwise one JSON file per
-// message in FAKE_INBOX_DIR (default .tmp/inbox). A message sent for a tenant adds
-// `emails_sent` 1 to that tenant's UTC day (design part 11, 2.19); that write never fails a send.
-import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+// Email adapter (design part 9, 2.23 and 4.4): every send says whose mail it is. Platform mail
+// (`platform: true`: sign-in codes, staff mail, alerts) goes from EMAIL_FROM; tenant mail
+// (`tenant: {...}`: invitations, notifications, workflow emails) is the tenant's. Both go through
+// `emailProvider()`: Resend when RESEND_API_KEY is set, otherwise one JSON file per message in
+// FAKE_INBOX_DIR (default .tmp/inbox). A message sent for a tenant adds `emails_sent` 1 to that
+// tenant's UTC day (design part 11, 2.19); that write never fails a send.
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { newId } from '@erp/db/id';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
+import { type EmailAttachment, EmailProviderError, emailProvider } from './email-provider.ts';
 import { scrubError } from './scrub.ts';
 
-export interface EmailMessage {
+export type { EmailAttachment };
+
+/** What a message says and to whom. */
+export interface EmailContent {
   to: string;
   subject: string;
   html: string;
   text: string;
-  /** The tenant the message is sent for; counted as `emails_sent`, never sent to the provider. */
+}
+
+/** Whose tenant mail it is, to whom it goes (a member or someone outside) and what it is about. */
+export interface TenantMail {
+  id: string;
+  audience: 'member' | 'external';
+  kind: string;
+  ref?: { kind: string; id: string };
+  senderId?: string;
+}
+
+/**
+ * One message. It is platform mail or tenant mail, never neither and never both: TypeScript
+ * refuses a call that does not choose (`email.type-cases.ts`).
+ */
+export type EmailMessage = EmailContent & {
+  replyTo?: string;
+  attachments?: EmailAttachment[];
+  idempotencyKey?: string;
+  /** The tenant the message is counted for as `emails_sent`; never sent to the provider. */
   tenantId?: string;
+} & ({ platform: true; tenant?: never } | { tenant: TenantMail; platform?: never });
+
+export type EmailResult =
+  /** `messageId` is null for platform mail (it has no log row). */
+  | { status: 'sent'; messageId: string | null; providerId: string | null }
+  | { status: 'held' | 'suppressed' | 'limited' | 'paused' | 'invalid'; messageId: string };
+
+/**
+ * A send that failed. `transient` (the provider was not reached, or answered 429 or 5xx) means
+ * "retry with the same idempotency key"; otherwise the provider refused the message for good.
+ */
+export class EmailSendError extends Error {
+  constructor(
+    message: string,
+    readonly transient: boolean,
+    readonly code: string,
+    options?: { cause?: unknown },
+  ) {
+    super(message, options);
+    this.name = 'EmailSendError';
+  }
 }
 
 export interface SendEmailOptions {
@@ -21,22 +68,33 @@ export interface SendEmailOptions {
   usage?: UsageWriter;
 }
 
-export interface StoredEmail extends EmailMessage {
+/** A message in the fake inbox (tests only). */
+export interface StoredEmail extends EmailContent {
   id: string;
   sentAt: string;
+  from: string;
+  replyTo: string | null;
+  /** The attachments' file names. */
+  attachments: string[];
+  /** The tag `erp_tenant` of tenant mail; null for platform mail. */
+  tenantId: string | null;
 }
 
-const RESEND_URL = 'https://api.resend.com/emails';
+const DEFAULT_FROM = 'onboarding@resend.dev';
 
 const inboxDir = (): string => process.env.FAKE_INBOX_DIR || '.tmp/inbox';
 
-/** Sends one message; the sender is `EMAIL_FROM` or a Resend test address. */
+/** Sends one message through `emailProvider()`; resolves its result or throws `EmailSendError`. */
 export async function sendEmail(
   message: EmailMessage,
   options: SendEmailOptions = {},
-): Promise<void> {
-  await deliver(message);
-  if (message.tenantId) await countSent(message.tenantId, options.usage ?? defaultUsageWriter);
+): Promise<EmailResult> {
+  // Until the tenant path (T09CS05) replaces it, tenant mail goes as platform mail does and is
+  // counted for its tenant.
+  const tenantId = message.tenant ? message.tenant.id : message.tenantId;
+  const providerId = await deliver(message);
+  if (tenantId) await countSent(tenantId, options.usage ?? defaultUsageWriter);
+  return { status: 'sent', messageId: null, providerId };
 }
 
 /** One `emails_sent` item for the tenant's UTC day; a failed write is logged and swallowed. */
@@ -49,28 +107,61 @@ async function countSent(tenantId: string, write: UsageWriter): Promise<void> {
   }
 }
 
-async function deliver(message: EmailMessage): Promise<void> {
-  const key = process.env.RESEND_API_KEY;
-  if (key) {
-    const response = await fetch(RESEND_URL, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        from: process.env.EMAIL_FROM || 'onboarding@resend.dev',
-        to: [message.to],
-        subject: message.subject,
-        html: message.html,
-        text: message.text,
-      }),
+/** Sends from EMAIL_FROM with no tags; the provider's id of the message. */
+async function deliver(message: EmailMessage): Promise<string | null> {
+  try {
+    const { providerId } = await emailProvider().send({
+      from: process.env.EMAIL_FROM || DEFAULT_FROM,
+      to: message.to,
+      ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+      subject: message.subject,
+      html: message.html,
+      text: message.text,
+      ...(message.attachments?.length ? { attachments: message.attachments } : {}),
+      headers: {},
+      idempotencyKey: message.idempotencyKey || newId(),
+      tags: {},
     });
-    if (!response.ok) throw new Error(`email: Resend answered ${response.status}`);
-    return;
+    return providerId;
+  } catch (error) {
+    throw sendError(error);
   }
-  const dir = inboxDir();
-  await mkdir(dir, { recursive: true });
-  const id = randomUUID();
-  const stored: StoredEmail = { ...message, id, sentAt: new Date().toISOString() };
-  await writeFile(join(dir, `${Date.now()}-${id}.json`), JSON.stringify(stored), 'utf8');
+}
+
+/** The provider's error as `EmailSendError`; its message names the status, never a body. */
+function sendError(error: unknown): EmailSendError {
+  if (error instanceof EmailProviderError) {
+    const transient = error.status === 429 || error.status >= 500;
+    return new EmailSendError(error.message, transient, `provider_${error.status}`, {
+      cause: error,
+    });
+  }
+  return new EmailSendError('email: the provider was not reached', true, 'network_error', {
+    cause: error,
+  });
+}
+
+const text = (value: unknown): string | null =>
+  typeof value === 'string' && value !== '' ? value : null;
+
+/** One fake inbox file as a `StoredEmail`. */
+function stored(raw: Record<string, unknown>): StoredEmail {
+  const tags = (raw.tags && typeof raw.tags === 'object' ? raw.tags : {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    id: String(raw.id ?? ''),
+    to: String(raw.to ?? ''),
+    subject: String(raw.subject ?? ''),
+    html: String(raw.html ?? ''),
+    text: String(raw.text ?? ''),
+    sentAt: String(raw.sentAt ?? ''),
+    from: String(raw.from ?? ''),
+    replyTo: text(raw.replyTo),
+    attachments: Array.isArray(raw.attachments) ? raw.attachments.map(String) : [],
+    tenantId: text(tags.erp_tenant),
+  };
 }
 
 /** The messages written for one address, oldest first (tests only). */
@@ -85,15 +176,15 @@ export async function readFakeInbox(to: string): Promise<StoredEmail[]> {
   }
   const out: StoredEmail[] = [];
   for (const name of names) {
-    let text: string;
+    let content: string;
     try {
-      text = await readFile(join(dir, name), 'utf8');
+      content = await readFile(join(dir, name), 'utf8');
     } catch (error) {
       // Another test run's prune of old messages removed it after the listing.
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
       throw error;
     }
-    const message = JSON.parse(text) as StoredEmail;
+    const message = stored(JSON.parse(content) as Record<string, unknown>);
     if (message.to.toLowerCase() === to.toLowerCase()) out.push(message);
   }
   return out.sort((a, b) => a.sentAt.localeCompare(b.sentAt));

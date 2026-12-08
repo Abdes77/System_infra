@@ -177,6 +177,7 @@ function build(deps: AuthDeps) {
     (async ({ email, code, tenantId }: { email: string; code: string; tenantId: string | null }) =>
       sendEmail({
         ...(await signInCodeMessage(email, { code, minutes: CODE_SECONDS / 60 })),
+        platform: true,
         // Counted as `emails_sent` of the host's tenant; none on app.<domain>.
         ...(tenantId ? { tenantId } : {}),
       }));
@@ -336,6 +337,13 @@ function build(deps: AuthDeps) {
               organization: data.organization.name,
               link,
             })),
+            // Tenant mail to a member; no idempotency key, so a resent invitation goes out again.
+            tenant: {
+              id: data.organization.id,
+              audience: 'member',
+              kind: 'invitation',
+              ref: { kind: 'invitation', id: data.id },
+            },
             // §7.2: the organization id is the tenant id; counted as its `emails_sent`.
             tenantId: data.organization.id,
           });

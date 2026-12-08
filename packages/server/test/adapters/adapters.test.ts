@@ -22,8 +22,14 @@ describe('email', () => {
     delete process.env.RESEND_API_KEY;
     process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-'));
     const to = `${newId()}@example.test`;
-    await sendEmail({ to, subject: 'Code', html: '<b>123456</b>', text: '123456' });
-    await sendEmail({ to: 'other@example.test', subject: 'x', html: 'x', text: 'x' });
+    await sendEmail({ to, subject: 'Code', html: '<b>123456</b>', text: '123456', platform: true });
+    await sendEmail({
+      to: 'other@example.test',
+      subject: 'x',
+      html: 'x',
+      text: 'x',
+      platform: true,
+    });
     const box = await readFakeInbox(to);
     expect(box).toHaveLength(1);
     expect(box[0]).toMatchObject({ to, subject: 'Code', html: '<b>123456</b>', text: '123456' });
