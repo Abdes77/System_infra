@@ -254,3 +254,15 @@ test('the open modal window on the gallery tenant', async ({ page }) => {
     },
   );
 });
+
+// --- The theme editor (T04S22), on globex (no search box in its header). Nothing is written: the
+// section is only opened and scanned whole, in both languages.
+test('the theme section on globex', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBuilder(page, 'Theme');
+  const editor = page.locator('[data-slot="theme-editor"]');
+  await expect(editor).toBeVisible();
+  await expect(editor.getByLabel('App name', { exact: true })).toBeVisible();
+  await expect(editor.locator('[data-slot="theme-icon"] input[type="file"]')).toBeVisible();
+  await scanBoth(page, 'theme editor');
+});

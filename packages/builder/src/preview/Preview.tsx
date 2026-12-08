@@ -11,8 +11,8 @@ import type { BlockRegistry } from '@erp/blocks';
 import type { LocalizedText, ResolvedConfig } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import { AppRuntime, type RuntimeApi } from '@erp/runtime';
-import { Label, Switch } from '@erp/ui';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { Label, Switch, type ThemeColors, themeVariables } from '@erp/ui';
+import { type CSSProperties, useEffect, useId, useMemo, useState } from 'react';
 import { RolePicker } from '../forms/RolePicker.tsx';
 import { describeError } from '../store.ts';
 
@@ -55,6 +55,12 @@ export interface PreviewProps {
   features?: readonly string[] | undefined;
   /** The draft's roles, offered by "View as". */
   roles?: readonly PreviewRole[] | undefined;
+  /**
+   * The colours of the theme of the preview stack (the draft's, for anyone who may preview). They
+   * are set as variables on the preview's own element only, so the builder around it keeps the
+   * published colours.
+   */
+  colors?: ThemeColors | undefined;
 }
 
 export function Preview({
@@ -66,6 +72,7 @@ export function Preview({
   rev,
   features = [],
   roles = [],
+  colors,
 }: PreviewProps) {
   const { t, i18n } = useTranslation('builder');
   const liveId = useId();
@@ -89,6 +96,12 @@ export function Preview({
     setLive(false);
     setChosen(ids);
   };
+  const primary = colors?.primary;
+  const accent = colors?.accent;
+  const themeStyle = useMemo(
+    () => themeVariables({ primary, accent }) as CSSProperties,
+    [primary, accent],
+  );
   const [config, setConfig] = useState<ResolvedConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [href, setHref] = useState(pageId ? `/p/${pageId}` : '/');
@@ -178,6 +191,7 @@ export function Preview({
           data-preview-rev={rev}
           data-preview-live={isLive}
           data-preview-roles={viewingKey}
+          style={themeStyle}
         >
           <AppRuntime
             key={`${rev}:${viewingKey ? `roles:${viewingKey}` : isLive ? 'live' : 'read-only'}`}

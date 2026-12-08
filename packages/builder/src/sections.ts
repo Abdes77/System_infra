@@ -1,12 +1,15 @@
-// The sections of the builder: one tab each: pages, navigation, data (record types and
-// fields), roles and the version history. Each names the grant that opens it; a section whose
-// grant the user lacks is not shown.
+// The sections of the builder: one tab each: pages, navigation, theme, data (record types and
+// fields), roles and the version history. Each names the grant that opens it, and may name a
+// feature it also needs; a section whose grant the user lacks, or whose feature is off, is not
+// shown.
 import { CONFIG_GRANT_KEYS, type GrantKey } from '@erp/config';
 import type { ComponentType } from 'react';
 import { NavEditor } from './nav-editor/NavEditor.tsx';
 import { PageEditor } from './page-editor/PageEditor.tsx';
 import { RolesEditor } from './roles-editor/RolesEditor.tsx';
 import { SchemaEditor } from './schema-editor/SchemaEditor.tsx';
+import { THEME_FEATURE } from './theme-editor/model.ts';
+import { ThemeEditor } from './theme-editor/ThemeEditor.tsx';
 import { VersionsSection } from './versions/VersionsSection.tsx';
 
 export interface BuilderSection {
@@ -15,11 +18,14 @@ export interface BuilderSection {
   Component: ComponentType;
   /** The grant that shows the section; a list: any of them. */
   grant: GrantKey | readonly GrantKey[];
+  /** A feature key the tenant must have for the section to show; absent: none. */
+  feature?: string;
 }
 
 export const defaultSections: readonly BuilderSection[] = [
   { key: 'pages', Component: PageEditor, grant: 'config.edit.pages' },
   { key: 'navigation', Component: NavEditor, grant: 'config.edit.pages' },
+  { key: 'theme', Component: ThemeEditor, grant: 'config.edit.pages', feature: THEME_FEATURE },
   { key: 'data', Component: SchemaEditor, grant: 'config.edit.data' },
   { key: 'roles', Component: RolesEditor, grant: 'config.edit.roles' },
   { key: 'versions', Component: VersionsSection, grant: CONFIG_GRANT_KEYS },

@@ -504,7 +504,8 @@
       "navigation": "Navigation",
       "data": "Data",
       "roles": "Roles",
-      "versions": "Versions"
+      "versions": "Versions",
+      "theme": "Theme"
     },
     "previewBanner": "Preview of your draft. Others see the published version until you publish.",
     "previewLoading": "Loading the preview…",
@@ -807,6 +808,46 @@
       "more": "Showing {{shown}} of {{total}}. Type to narrow the list.",
       "noMatch": "No role matches.",
       "limit": "At most {{max}} roles can be chosen."
+    },
+    "theme": {
+      "title": "Theme",
+      "intro": "The look of the installed app. A change goes into the draft like every other change: see it in the preview, publish it to put it live, roll it back from the versions.",
+      "appName": "App name",
+      "appNameHint": "The name of the installed app and of the sign-in page. At most {{max}} characters; leave empty to use the workspace name.",
+      "appNameShows": "The app is called: {{value}}",
+      "nameFallback": "the workspace name",
+      "shortName": "Short name",
+      "shortNameHint": "The name under the icon on a phone's home screen. At most {{max}} characters; leave empty to use the app name.",
+      "shortNameShows": "Under the icon: {{value}}",
+      "shortFallback": "the app name",
+      "blank": "Use at least one character that is not a space.",
+      "tooLong": "Use at most {{max}} characters.",
+      "primary": "Primary colour",
+      "accent": "Accent colour",
+      "picker": "{{label}}, colour picker",
+      "colorHint": "Written as #rrggbb, for example #2563eb. Leave empty to keep the built-in colour.",
+      "colorFormat": "Write the colour as #rrggbb, for example #2563eb.",
+      "sample": "Sample text",
+      "contrast": "Contrast with the text colour the app draws on it ({{text}}): {{ratio}} to 1",
+      "contrastLow": "Warning: the contrast is below 4.5 to 1, so small text on this colour is hard to read. Choose a darker or a lighter colour.",
+      "contrastOk": "The contrast is enough for normal text.",
+      "logo": "Logo",
+      "logoHint": "A PNG, JPEG or WebP image of at most 512 kB.",
+      "logoAlt": "The current logo",
+      "logoNone": "No logo is set.",
+      "removeLogo": "Remove the logo",
+      "icon": "App icon",
+      "iconHint": "One square PNG, JPEG or WebP image of at least 512 by 512 pixels. The editor makes the icons of 192 and 512 pixels from it.",
+      "iconAlt": "The current app icon",
+      "iconNone": "No app icon is set.",
+      "removeIcon": "Remove the app icon",
+      "uploading": "Uploading…",
+      "fileType": "Use a PNG, JPEG or WebP image.",
+      "fileSize": "The file is larger than 512 kB.",
+      "notSquare": "The image is not square. Use an image whose width and height are the same.",
+      "tooSmall": "The image is smaller than 512 by 512 pixels.",
+      "unreadable": "The image could not be read.",
+      "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
     }
   },
   "billing": {
@@ -1042,7 +1083,8 @@
         "forbidden": "Your role may not edit templates.",
         "discardRefused": "A template draft cannot be discarded. Edit it, or publish it as a new version.",
         "recordsRefused": "A template has no records.",
-        "builder": "Template builder"
+        "builder": "Template builder",
+        "themeUploadRefused": "A template's theme is edited without files. Set the name and the colours here; the tenant adds its own logo and icon."
       }
     },
     "upgradesPage": {
@@ -1161,7 +1203,8 @@
     },
     "configTab": {
       "forbidden": "Your role may not edit the configuration of a tenant.",
-      "recordsRefused": "The preview of a tenant's configuration shows no records."
+      "recordsRefused": "The preview of a tenant's configuration shows no records.",
+      "themeUploadRefused": "Files of a tenant's theme are uploaded by the tenant in its own builder."
     },
     "planTab": {
       "plan": "Plan",

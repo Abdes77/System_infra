@@ -25,6 +25,7 @@ type Me = Awaited<ReturnType<BuilderApi['me']['get']>>;
 /** The catalog texts the editor shows as errors; read when needed, in the current language. */
 export interface EditorTexts {
   recordsRefused(): string;
+  themeUploadRefused(): string;
 }
 
 export interface TenantEditor {
@@ -87,10 +88,16 @@ export function tenantEditor(tenantId: string, texts: EditorTexts): TenantEditor
     throw new Error(texts.recordsRefused());
   };
 
+  const refuseUpload = async (): Promise<never> => {
+    throw new Error(texts.themeUploadRefused());
+  };
+
   const builderApi: BuilderApi = {
     me: { get: me },
     builder: new Proxy({} as BuilderApi['builder'], {
       get: (_target, name) => {
+        // The staff API has no upload of theme files: the editor shows this text.
+        if (name === 'themeUpload') return refuseUpload;
         throw new Error(`the tenant builder API is not used by the staff editor: ${String(name)}`);
       },
     }),

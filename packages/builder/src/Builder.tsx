@@ -13,6 +13,7 @@ import { rolesOf } from './roles-editor/model.ts';
 import { type BuilderSection, defaultSections } from './sections.ts';
 import { type BuilderApi, type DraftSource, tenantSource } from './source.ts';
 import { useDraftStore } from './store.ts';
+import { themeColorsOf } from './theme-editor/model.ts';
 
 export interface BuilderProps {
   api: BuilderApi;
@@ -65,8 +66,13 @@ export function Builder({
   const state = store.state;
   // The sections the user's grants open; the first of them opens when the chosen one is not.
   const shown = useMemo(
-    () => (state ? sections.filter((s) => holdsAny(state.grants, s.grant)) : []),
-    [sections, state],
+    () =>
+      state
+        ? sections.filter(
+            (s) => holdsAny(state.grants, s.grant) && (!s.feature || features.includes(s.feature)),
+          )
+        : [],
+    [sections, state, features],
   );
   const section = shown.find((s) => s.key === sectionKey) ?? shown[0];
   // The draft's roles, for "View as" in the preview.
@@ -74,6 +80,8 @@ export function Builder({
     () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
     [store.objects],
   );
+  // The colours of the draft's theme, for the preview.
+  const themeColors = useMemo(() => themeColorsOf(store.objects), [store.objects]);
   const publishes = state ? mayPublish(state.grants) : false;
   const blocked = store.invalid.size > 0;
   const canPublish =
@@ -94,6 +102,7 @@ export function Builder({
     <BuilderProvider
       value={{
         store,
+        api,
         source: own,
         registry,
         features,
@@ -194,6 +203,7 @@ export function Builder({
             rev={state.rev}
             features={features}
             roles={draftRoles}
+            colors={themeColors}
           />
         ) : section ? (
           <section.Component />

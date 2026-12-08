@@ -31,6 +31,7 @@ export function EditPage({ templateId }: { templateId: string }) {
       templateEditor(templateId, {
         discardRefused: () => text.current('templatesPage.edit.discardRefused'),
         recordsRefused: () => text.current('templatesPage.edit.recordsRefused'),
+        themeUploadRefused: () => text.current('templatesPage.edit.themeUploadRefused'),
       }),
     [templateId],
   );

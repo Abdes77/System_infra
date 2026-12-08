@@ -31,6 +31,7 @@ type Me = Awaited<ReturnType<BuilderApi['me']['get']>>;
 export interface EditorTexts {
   discardRefused(): string;
   recordsRefused(): string;
+  themeUploadRefused(): string;
 }
 
 export interface TemplateEditor {
@@ -125,11 +126,17 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
     throw new Error(texts.recordsRefused());
   };
 
+  const refuseUpload = async (): Promise<never> => {
+    throw new Error(texts.themeUploadRefused());
+  };
+
   const builderApi: BuilderApi = {
     me: { get: me },
     // The default `tenantSource` is the only caller, and `source` replaces it.
     builder: new Proxy({} as BuilderApi['builder'], {
       get: (_target, name) => {
+        // A template's theme is edited without files: the editor shows this text.
+        if (name === 'themeUpload') return refuseUpload;
         throw new Error(`the tenant builder API is not used for a template: ${String(name)}`);
       },
     }),

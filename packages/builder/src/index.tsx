@@ -29,4 +29,5 @@ export {
   type VersionEntry,
 } from './source.ts';
 export { type DraftStore, describeError, type EditOptions, useDraftStore } from './store.ts';
+export * from './theme-editor/index.ts';
 export * from './versions/index.ts';
