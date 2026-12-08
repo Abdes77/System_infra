@@ -46,3 +46,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | P00S11 | K3 | list p95 542.3 ms; total 851.2 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | T11BS01 | K4 | 0 failed of 5882; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T11BS01 | K4 | 0 failed of 6185; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS01 | K4 | 0 failed of 6133; old session worked | target met; pnpm rehearse:upgrade |

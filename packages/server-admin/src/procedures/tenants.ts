@@ -88,7 +88,8 @@ function decodeListCursor(cursor: string): { sort: ListSort; key: string; id: st
   const id = text.slice(last + 1);
   if (!UUID.test(id)) return null;
   if (sort === 'created_desc') return validPgTime(key) ? { sort, key, id } : null;
-  if (sort === 'name_asc') return { sort, key, id };
+  // A NUL byte is no PostgreSQL text value: the query would fail as a 500.
+  if (sort === 'name_asc') return key.includes('\0') ? null : { sort, key, id };
   return null;
 }
 

@@ -143,6 +143,12 @@ describe('tenants.list', () => {
         search: token,
         cursor: Buffer.from(`by_size|x|${crypto.randomUUID()}`).toString('base64url'),
       },
+      {
+        // A NUL byte cannot be a PostgreSQL text value: refused, never a 500 from the query.
+        search: token,
+        sort: 'name_asc',
+        cursor: Buffer.from(`name_asc|a\0b|${crypto.randomUUID()}`).toString('base64url'),
+      },
     ];
     for (const input of bad) {
       const res = await app.call('tenants.list', input, owner.cookie);
