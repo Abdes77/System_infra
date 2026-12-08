@@ -1,0 +1,19 @@
+{
+  "about": "A button without a record type: there is no trigger record.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": { "kind": "button" },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "notify",
+        "to": { "roles": ["30000000-0000-4000-8000-000000000001"] },
+        "title": { "en": "Something happened, {actor}" }
+      }
+    ]
+  },
+  "issues": []
+}

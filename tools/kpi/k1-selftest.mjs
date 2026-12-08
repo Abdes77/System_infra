@@ -4,12 +4,14 @@
 //               of the test database (K1_SCRATCH_DATABASE), which is removed afterwards
 //   membership  the membership check skipped (module mock in packages/server/test/isolation/faults.ts)
 //   handoff     a hand-off redeemed on the wrong host (module mock in the same file)
+// A fourth proof runs nothing again: the reading of the green run, recomputed with one more
+// expected job that has no case, must fail (K1 requires a case `tenant job <name>:` per job).
 // Faults are planted only by this harness: it fails when a product file under apps/ or
 // packages/*/src names the variable that selects them.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { psql } from '../db/lib.mjs';
-import { isolationRun, K1_MIN_CASES, K1_SUITE } from './k1.mjs';
+import { expectedCoverage, isolationRun, K1_MIN_CASES, K1_SUITE, k1Reading } from './k1.mjs';
 import { isMain, repoRoot } from './lib.mjs';
 import { runSuite } from './suite.mjs';
 
@@ -17,6 +19,8 @@ export const FAULT_VARIABLE = 'K1_FAULT';
 export const SCRATCH_DATABASE = 'erp_k1_scratch';
 /** The tenant table whose policy the `policy` fault drops. */
 export const FAULT_TABLE = 'records';
+/** The job the fourth proof adds to the expected ones: no case names it. */
+export const UNCOVERED_JOB = 'k1selftest.no-case';
 
 const SKIP = new Set(['node_modules', 'dist', '.turbo', 'coverage', '.vite', 'build']);
 const TEXT = /\.(c|m)?(j|t)sx?$|\.json$|\.sql$|\.html$|\.css$/;
@@ -51,7 +55,24 @@ function runOnce(env) {
   const summary = runSuite([K1_SUITE], { minCases: K1_MIN_CASES, run });
   const failedTitles = seen.cases.filter((c) => c.status === 'failed').map((c) => c.title);
   const red = summary.failed > 0 || seen.failedFiles.length > 0;
-  return { ...summary, failedFiles: seen.failedFiles, failedTitles, red };
+  return { ...summary, summary, seen, failedFiles: seen.failedFiles, failedTitles, red };
+}
+
+/**
+ * The fourth proof: the reading of a run, recomputed with `expected` plus a job no case names,
+ * fails and names that job. Runs nothing; returns the reading and the problems found.
+ */
+export function uncoveredJobProof(run, expected) {
+  const more = { ...expected, jobs: [...(expected.jobs ?? []), UNCOVERED_JOB] };
+  const reading = k1Reading(run.summary, run.seen, more);
+  const problems = [];
+  if (reading.pass) {
+    problems.push(`the reading passed with the job "${UNCOVERED_JOB}" without a case`);
+  }
+  if (!reading.detail.includes(`job ${UNCOVERED_JOB}`)) {
+    problems.push(`the reading does not name the job "${UNCOVERED_JOB}" as not covered`);
+  }
+  return { reading, problems };
 }
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -82,7 +103,7 @@ function withScratchCopy(fn) {
   }
 }
 
-export function selftest() {
+export async function selftest() {
   const problems = [];
   const switches = productSwitches();
   for (const file of switches) problems.push(`${file} names ${FAULT_VARIABLE}`);
@@ -91,6 +112,9 @@ export function selftest() {
   const green = runOnce({});
   results.push(['no fault', green]);
   if (green.red) problems.push('the suite is red without a fault');
+  const expected = await expectedCoverage();
+  const proof = uncoveredJobProof(green, expected);
+  problems.push(...proof.problems);
 
   const faults = [
     [
@@ -115,13 +139,16 @@ export function selftest() {
     );
     for (const title of r.failedTitles.slice(0, 5)) console.log(`    ${title}`);
   }
+  console.log(
+    `k1-selftest: job without a case: the green run's reading with "${UNCOVERED_JOB}" expected -> ${proof.reading.pass ? 'green' : 'red'} (${proof.reading.detail})`,
+  );
   return problems;
 }
 
 if (isMain(import.meta.url)) {
   let problems;
   try {
-    problems = selftest();
+    problems = await selftest();
   } catch (e) {
     problems = [String(e?.message ?? e)];
   }
@@ -129,5 +156,7 @@ if (isMain(import.meta.url)) {
     console.error(`k1-selftest failed:\n${problems.map((p) => `  ${p}`).join('\n')}`);
     process.exit(1);
   }
-  console.log('k1-selftest ok: green without a fault, red for each of the three');
+  console.log(
+    'k1-selftest ok: green without a fault, red for each of the three, and for a job without a case',
+  );
 }

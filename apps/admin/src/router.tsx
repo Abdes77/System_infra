@@ -1,8 +1,11 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
-// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit` `/upgrades` and `/connectors`.
+// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`, `/operations`, `/credits` and `/credits/<month>`.
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import { errorCode, meQuery, queryClient } from './api';
 import { ConnectorsPage } from './routes/connectors';
+import { CreditsMonthPage } from './routes/credits/month';
+import { CreditsPage } from './routes/credits/page';
+import { OperationsPage } from './routes/operations/page';
 import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
 import { LibraryPage } from './routes/templates/library';
@@ -12,7 +15,7 @@ import { NotFound } from './views/not-found';
 import { Root } from './views/root';
 import { StaffShell } from './views/shell';
 import { TenantPage } from './views/tenants/detail';
-import { TenantsPage } from './views/tenants/list';
+import { TenantsPage, validateTenantsSearch } from './views/tenants/list';
 
 /** Resolves to true when a staff session exists; false for "not signed in"; other errors are thrown. */
 async function hasSession(): Promise<boolean> {
@@ -56,6 +59,7 @@ const indexRoute = createRoute({
 const tenantsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/tenants',
+  validateSearch: validateTenantsSearch,
   component: TenantsPage,
 });
 
@@ -104,6 +108,27 @@ const connectorsRoute = createRoute({
   component: ConnectorsPage,
 });
 
+const operationsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/operations',
+  component: OperationsPage,
+});
+
+const creditsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/credits',
+  component: CreditsPage,
+});
+
+const creditsMonthRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/credits/$month',
+  component: function CreditsMonth() {
+    const { month } = creditsMonthRoute.useParams();
+    return <CreditsMonthPage month={month} />;
+  },
+});
+
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     loginRoute,
@@ -116,6 +141,9 @@ export const router = createRouter({
       templateEditRoute,
       upgradesRoute,
       connectorsRoute,
+      operationsRoute,
+      creditsRoute,
+      creditsMonthRoute,
     ]),
   ]),
 });

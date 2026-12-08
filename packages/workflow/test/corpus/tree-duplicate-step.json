@@ -1,0 +1,31 @@
+{
+  "about": "Two steps with one id.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "notify",
+        "to": { "roles": ["30000000-0000-4000-8000-000000000001"] },
+        "title": { "en": "Something happened, {actor}" },
+        "next": "00000000-0000-4000-8000-000000000002"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "type": "notify",
+        "to": { "roles": ["30000000-0000-4000-8000-000000000001"] },
+        "title": { "en": "Something happened, {actor}" }
+      },
+      { "id": "00000000-0000-4000-8000-000000000002", "type": "wait", "hours": 1 }
+    ]
+  },
+  "issues": [{ "path": "steps.00000000-0000-4000-8000-000000000002", "code": "duplicate_step" }]
+}

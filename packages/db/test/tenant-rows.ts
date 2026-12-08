@@ -48,6 +48,18 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   search_index: (tenantId) => ({
     row: { tenant_id: tenantId, type_id: newId(), record_id: newId(), tsv: "'test'" },
   }),
+  record_index: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      record_id: newId(),
+      field_id: newId(),
+      v_num: 1,
+    },
+  }),
+  record_index_fields: (tenantId) => ({
+    row: { tenant_id: tenantId, type_id: newId(), field_id: newId() },
+  }),
   config_versions: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -79,5 +91,8 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       path: '/items',
       duration_ms: 12,
     },
+  }),
+  jobs_done: (tenantId) => ({
+    row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
 };

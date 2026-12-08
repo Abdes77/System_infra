@@ -1,0 +1,23 @@
+{
+  "about": "updateRecord on the trigger record.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "updateRecord",
+        "target": { "kind": "trigger" },
+        "values": { "20000000-0000-4000-8000-000000000003": { "formula": "\"checked\"" } }
+      }
+    ]
+  },
+  "issues": []
+}

@@ -54,8 +54,9 @@ export interface TestApp {
   as(session: { cookie: string } | null, host: string): TestClient;
 }
 
-/** The staff feature belongs to no plan: a tenant never has it. */
-// A feature added later starts off, so a test plan does not have it (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`, `connectors.*`).
+/** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
+// A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not.
+// A feature added later starts off, so a test plan does not have it (`calendar.view`, `connectors.*`).
 const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
     key !== 'admin.core' &&
@@ -65,6 +66,8 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'ai.chat' &&
     key !== 'domains.custom' &&
     key !== 'records.search' &&
+    key !== 'calendar.view' &&
+    key !== 'staff' &&
     !key.startsWith('connectors.'),
 );
 

@@ -32,7 +32,8 @@ export interface UsageSweepResult {
 
 const cursorName = (tenantId: string): string => `${USAGE_SWEEP_CURSOR}:${tenantId}`;
 
-async function defaultSchemaOf(tenantId: string): Promise<SchemaView> {
+/** The record types of the published configuration of a tenant; none when it has none. */
+export async function defaultSchemaOf(tenantId: string): Promise<SchemaView> {
   try {
     return toSchemaView(effectiveConfig(await loadConfigInput(tenantId)));
   } catch (error) {

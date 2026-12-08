@@ -16,7 +16,7 @@ import { tenantLimits } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
 import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
 import { appDomain as domainOf } from '../domain.ts';
-import { invitationMessage, signInCodeMessage } from '../emails/index.ts';
+import { signInCodeMessage } from '../emails/index.ts';
 import { authAdapter } from './adapter.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
@@ -77,8 +77,8 @@ export function authSecret(): string {
   throw new Error('AUTH_SECRET is not set');
 }
 
-/** Secure cookies everywhere but a plain-HTTP local domain. */
-function secureCookies(): boolean {
+/** Secure cookies everywhere but a plain-HTTP local domain (also the scheme of mailed links). */
+export function secureCookies(): boolean {
   const domain = appDomain();
   return !(domain === 'localhost' || domain.endsWith('.localhost'));
 }
@@ -174,8 +174,12 @@ function build(deps: AuthDeps) {
 
   const sendCode =
     deps.sendCode ??
-    (async ({ email, code }: { email: string; code: string }) =>
-      sendEmail(await signInCodeMessage(email, { code, minutes: CODE_SECONDS / 60 })));
+    (async ({ email, code, tenantId }: { email: string; code: string; tenantId: string | null }) =>
+      sendEmail({
+        ...(await signInCodeMessage(email, { code, minutes: CODE_SECONDS / 60 })),
+        // Counted as `emails_sent` of the host's tenant; none on app.<domain>.
+        ...(tenantId ? { tenantId } : {}),
+      }));
   // The member limit is the tenant's seat limit: the subscription's quantity, capped by
   // `limits.seats` of its plan and overrides.
   const seatLimit =
@@ -314,25 +318,16 @@ function build(deps: AuthDeps) {
         // the product's access comes from tenant.user_roles. Every member may therefore call the
         // server-side member and invitation functions; `members.*` checks `manageMembers`.
         roles: { owner: ownerAc, admin: adminAc, member: adminAc },
-        async sendInvitationEmail(data, request) {
-          if (deps.sendInvitation) {
-            await deps.sendInvitation({
-              email: data.email,
-              invitationId: data.id,
-              tenantId: data.organization.id,
-              inviterUserId: data.inviter.user.id,
-            });
-            return;
-          }
-          const link = `${originOf(request)}/accept-invitation?id=${encodeURIComponent(data.id)}`;
-          const inviter = data.inviter.user.name || data.inviter.user.email;
-          await sendEmail(
-            await invitationMessage(data.email, {
-              inviter,
-              organization: data.organization.name,
-              link,
-            }),
-          );
+        // The invitation email is the job `auth.invitation.email` on the event
+        // `invitation.create` (../jobs/invitation-email.ts): by default the request sends nothing.
+        async sendInvitationEmail(data) {
+          if (!deps.sendInvitation) return;
+          await deps.sendInvitation({
+            email: data.email,
+            invitationId: data.id,
+            tenantId: data.organization.id,
+            inviterUserId: data.inviter.user.id,
+          });
         },
         organizationHooks: {
           // §7.2: only provisionOrganization creates an organization, and its id is the tenant id.

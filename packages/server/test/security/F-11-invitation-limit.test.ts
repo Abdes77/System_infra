@@ -1,13 +1,25 @@
 // F-11 (docs/security/findings.json): a workspace can send 50 invitations in 24 hours; the 51st
 // answers 422 with the issue rate_limited and sends nothing, also when earlier invitations were
 // revoked. Another workspace is not affected.
-import { describe, expect, it } from 'vitest';
+import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
+import { registerServerJobs } from '../../src/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
 
 const INVITATIONS_PER_DAY = 50;
+
+// The invitation email is the job `auth.invitation.email`: the mails exist once the jobs ran.
+beforeAll(() => {
+  resetJobs();
+  registerServerJobs();
+});
+afterAll(async () => {
+  await closeJobsHarness();
+  resetJobs();
+});
 
 describe('F-11: invitations per workspace and day', () => {
   it('F-11: 50 invitations succeed, the 51st answers 422 rate_limited with no email, also after revoking', async () => {
@@ -41,8 +53,12 @@ describe('F-11: invitations per workspace and day', () => {
     const stillOver = await invite(again);
     expect(stillOver.status).toBe(422);
     expect(JSON.stringify(stillOver.data)).toContain('rate_limited');
+    await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+    expect(await readFakeInbox(refused)).toEqual([]);
     expect(await readFakeInbox(again)).toEqual([]);
-    expect((await readFakeInbox(addresses[0] as string)).length).toBeGreaterThan(0);
+    // The first five were revoked before the job ran, so they are not mailed; the others are.
+    expect(await readFakeInbox(addresses[0] as string)).toEqual([]);
+    expect((await readFakeInbox(addresses[5] as string)).length).toBe(1);
 
     // Another workspace can still invite.
     const other = await crmWorkspace();
@@ -51,6 +67,7 @@ describe('F-11: invitations per workspace and day', () => {
       .as(other.members.admin.session, other.host)
       .call('members.invite', { email, roleIds: [] });
     expect(fine.status).toBe(200);
+    await runJobsUntilIdle({ tenantIds: [other.tenantId] });
     expect((await readFakeInbox(email)).length).toBe(1);
   }, 120_000);
 });

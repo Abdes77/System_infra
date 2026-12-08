@@ -27,13 +27,14 @@ export const WEBHOOK_URL = `https://${APP_HOST}/api/auth/stripe/webhook`;
 
 export type StripeMock = Awaited<ReturnType<typeof startStripeMock>>;
 
-/** Plan `standard` with the tenant feature keys it has (never the staff key `admin.core`), as provisioning expects it. */
+/** Plan `standard` with the tenant feature keys it has (never `admin.core` or `staff`), as provisioning expects it. */
 export async function ensureStandardPlan(): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
     await c.query(
       `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
     );
-    // A feature added later starts off: no plan has it (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search` and `connectors.*` are granted by override).
+    // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not.
+    // A feature added later starts off: no plan has it (`calendar.view` and `connectors.*` are granted by override).
     for (const key of FEATURE_KEYS.filter(
       (k) =>
         k !== 'admin.core' &&
@@ -43,6 +44,8 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'ai.chat' &&
         k !== 'domains.custom' &&
         k !== 'records.search' &&
+        k !== 'calendar.view' &&
+        k !== 'staff' &&
         !k.startsWith('connectors.'),
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [

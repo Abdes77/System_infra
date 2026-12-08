@@ -1,5 +1,8 @@
-// `usage.daily` (docs/ARCHITECTURE.md section 13): the metrics of one tenant in `platform.usage_daily`
-// (`api_calls`, `seats`, `records`), one entry per day that has any, oldest first.
+// `usage.daily` (docs/ARCHITECTURE.md section 13): the metrics of one tenant in `platform.usage_daily`,
+// one entry per day that has any metric, oldest first. `apiCalls`, `seats` and `records` hold the
+// three known metrics (zero when the day lacks one); `metrics` holds every metric of the day by key,
+// those three included, so that a meter added later shows without a change here.
+import type { UsageDay } from '@erp/api-contract-admin';
 import { authDb } from '@erp/db';
 import { impl } from './base.ts';
 
@@ -35,14 +38,20 @@ export const usageDaily = impl.usage.daily.handler(async ({ input, errors }) => 
       order by day, metric`,
     [input.tenantId, input.from, input.to],
   );
-  const days = new Map<string, { day: string; apiCalls: number; seats: number; records: number }>();
+  const days = new Map<string, UsageDay & { metrics: Record<string, number> }>();
   for (const r of rows) {
-    const entry = days.get(r.day) ?? { day: r.day, apiCalls: 0, seats: 0, records: 0 };
+    const entry = days.get(r.day) ?? {
+      day: r.day,
+      apiCalls: 0,
+      seats: 0,
+      records: 0,
+      metrics: {},
+    };
     const value = Number(r.value);
+    entry.metrics[r.metric] = value;
     if (r.metric === 'api_calls') entry.apiCalls = value;
     else if (r.metric === 'seats') entry.seats = value;
     else if (r.metric === 'records') entry.records = value;
-    else continue;
     days.set(r.day, entry);
   }
   return { days: [...days.values()] };

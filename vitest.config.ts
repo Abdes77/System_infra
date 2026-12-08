@@ -6,6 +6,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // (including ones added later) and the apps.
 const nodePackages = [
   'db',
+  'jobs',
   'records',
   'permissions',
   'config',
