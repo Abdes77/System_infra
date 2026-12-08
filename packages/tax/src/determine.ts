@@ -1,6 +1,7 @@
 // EU VAT rules for one invoice line (design part 15, D11 and 4.1): which tax code applies, or
 // which issue stops the posting. Pure: no clock, no I/O; the draft screen and the posting call
 // the same function. The rules and their order are fixed by test/determine-cases.ts.
+import { TAX_CATEGORIES } from './categories.ts';
 import { isEuCountry, vatPrefixOf } from './countries.ts';
 import type { LanguageMap, RateClass, TaxCategory } from './types.ts';
 
@@ -60,24 +61,22 @@ function prefixOfNumber(vatNumber: string): string {
     .toUpperCase();
 }
 
-/** The code `find` gives for a category of the seller's country, or `no_code_for_category`. */
-function lookup(
-  input: DetermineInput,
-  category: TaxCategory,
-  reason: 'intra_eu_goods' | 'reverse_charge' | 'export' | 'outside_scope',
-): DetermineResult {
-  const code = input.find(input.seller.country, { category });
-  if (code === null) return { ok: false, issue: 'no_code_for_category' };
-  return { ok: true, code, reason };
+function isObject(value: unknown): value is object {
+  return typeof value === 'object' && value !== null;
 }
 
 /**
- * Decides the tax code of one line, rules 0 to 6 in order. Throws `RangeError` for a country
- * code that is not two upper-case letters. Never changes its input; calls `find` only where a
- * rule names it and returns its answer as is.
+ * Refuses an input a typed caller cannot build: `TypeError` for a missing part (input, seller,
+ * buyer, chosen, registrations, find), `RangeError` for a malformed value (a country that is not
+ * two upper-case letters, a supply other than `goods`/`services`, a chosen category outside
+ * `TAX_CATEGORIES`). The countries are checked right after the objects that hold them, before
+ * any other part, as rule 0 says.
  */
-export function determineTax(input: DetermineInput): DetermineResult {
-  const { seller, buyer, supply, chosen } = input;
+function checkInput(input: DetermineInput): void {
+  if (!isObject(input)) throw new TypeError('determineTax: input must be an object');
+  const { seller, buyer } = input;
+  if (!isObject(seller)) throw new TypeError('determineTax: seller must be an object');
+  if (!isObject(buyer)) throw new TypeError('determineTax: buyer must be an object');
 
   // Rule 0: country codes.
   if (typeof seller.country !== 'string' || !COUNTRY_SHAPE.test(seller.country)) {
@@ -91,6 +90,42 @@ export function determineTax(input: DetermineInput): DetermineResult {
   ) {
     throw new RangeError(`buyer country must be two upper-case letters: ${String(buyer.country)}`);
   }
+
+  if (input.supply !== 'goods' && input.supply !== 'services') {
+    throw new RangeError(`supply must be goods or services: ${String(input.supply)}`);
+  }
+  if (!isObject(input.chosen)) throw new TypeError('determineTax: chosen must be an object');
+  if (!TAX_CATEGORIES.includes(input.chosen.category)) {
+    throw new RangeError(`chosen category is not a tax category: ${String(input.chosen.category)}`);
+  }
+  if (!Array.isArray(seller.registrations) || !seller.registrations.every(isObject)) {
+    throw new TypeError('determineTax: seller.registrations must be an array of objects');
+  }
+  if (typeof input.find !== 'function')
+    throw new TypeError('determineTax: find must be a function');
+}
+
+/** The code `find` gives for a category of the seller's country, or `no_code_for_category`. */
+function lookup(
+  input: DetermineInput,
+  category: TaxCategory,
+  reason: 'intra_eu_goods' | 'reverse_charge' | 'export' | 'outside_scope',
+): DetermineResult {
+  const code = input.find(input.seller.country, { category });
+  if (code === null || code === undefined) return { ok: false, issue: 'no_code_for_category' };
+  return { ok: true, code, reason };
+}
+
+/**
+ * Decides the tax code of one line, rules 0 to 6 in order. Throws `RangeError` for a country
+ * code that is not two upper-case letters (and the other malformed values of `checkInput`),
+ * `TypeError` for a missing part. Never changes its input; calls `find` only where a rule names
+ * it and returns its answer as is (`undefined` counts as `null`). A `vatValid` that is neither
+ * `true` nor `false` counts as unchecked.
+ */
+export function determineTax(input: DetermineInput): DetermineResult {
+  checkInput(input);
+  const { seller, buyer, supply, chosen } = input;
 
   const hasNumber = typeof buyer.vatNumber === 'string' && buyer.vatNumber.trim() !== '';
   const prefix = hasNumber ? prefixOfNumber(buyer.vatNumber as string) : null;
@@ -107,8 +142,8 @@ export function determineTax(input: DetermineInput): DetermineResult {
       if (buyer.country !== null && buyer.country !== seller.country && !buyerEu) {
         return { ok: false, issue: 'vat_number_invalid' };
       }
-      if (buyer.vatValid === null) return { ok: false, issue: 'vat_number_unchecked' };
       if (buyer.vatValid === false) return { ok: false, issue: 'vat_number_invalid' };
+      if (buyer.vatValid !== true) return { ok: false, issue: 'vat_number_unchecked' };
     }
     return { ok: true, code: chosen, reason: 'chosen' };
   }
@@ -124,8 +159,8 @@ export function determineTax(input: DetermineInput): DetermineResult {
     if (hasNumber) {
       // Rule 3: intra-EU supply to a business.
       if (prefix === vatPrefixOf(seller.country)) return { ok: false, issue: 'vat_number_invalid' };
-      if (buyer.vatValid === null) return { ok: false, issue: 'vat_number_unchecked' };
       if (buyer.vatValid === false) return { ok: false, issue: 'vat_number_invalid' };
+      if (buyer.vatValid !== true) return { ok: false, issue: 'vat_number_unchecked' };
       return supply === 'goods'
         ? lookup(input, 'K', 'intra_eu_goods')
         : lookup(input, 'AE', 'reverse_charge');
@@ -133,7 +168,7 @@ export function determineTax(input: DetermineInput): DetermineResult {
     // Rule 4: a consumer in another member state.
     if (seller.registrations.some((r) => r.scheme === 'oss')) {
       const code = input.find(buyer.country, { rateClass: chosen.rateClass });
-      if (code === null) return { ok: false, issue: 'no_code_for_country' };
+      if (code === null || code === undefined) return { ok: false, issue: 'no_code_for_country' };
       return { ok: true, code, reason: 'oss' };
     }
     return { ok: true, code: chosen, reason: 'domestic' };

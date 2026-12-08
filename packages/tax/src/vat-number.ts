@@ -45,15 +45,20 @@ export type VatNumberResult =
   | { ok: true; country: string; number: string; full: string }
   | { ok: false; code: 'invalid_format' | 'unknown_country' };
 
-const NOISE = /[\s.-]/g; // `\s` includes the no-break space
+const NOISE = /[\s.-]/g; // `\s` includes the no-break space and the other Unicode spaces
+
+/** Upper case for the ASCII letters only: `ß`, `ſ` or a dotless `ı` never turn into `SS`, `S`, `I`. */
+function asciiUpper(text: string): string {
+  return text.replace(/[a-z]+/g, (letters) => letters.toUpperCase());
+}
 
 /**
- * Normalizes a VAT number typed by a person: white space, dots and hyphens removed, upper case,
+ * Normalizes a VAT number typed by a person: white space, dots and hyphens removed, ASCII upper case,
  * the prefix split off and the shape checked. `country` is the ISO code (`GR` for Greece) or `XI`.
  */
 export function normalizeVatNumber(text: string, country?: string): VatNumberResult {
   if (typeof text !== 'string') return { ok: false, code: 'invalid_format' };
-  const cleaned = text.replace(NOISE, '').toUpperCase();
+  const cleaned = asciiUpper(text.replace(NOISE, ''));
   if (cleaned === '') return { ok: false, code: 'invalid_format' };
 
   let iso: string;

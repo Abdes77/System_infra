@@ -51,10 +51,14 @@ const RATE_SCALE = 1_000_000n;
 /**
  * The plain decimal text of `n`: JavaScript's shortest round-trip text (`String(n)`) with any
  * exponent written out, no trailing zeros, no `+`, `-0` as `'0'`. `null` when `n` is not finite
- * or has more than `maxDigits` digits after the point.
+ * or has more than `maxDigits` digits after the point, and when `maxDigits` is not a whole number
+ * of zero or more.
  */
 export function toDecimalString(n: number, maxDigits: number): string | null {
   if (typeof n !== 'number' || !Number.isFinite(n)) return null;
+  if (typeof maxDigits !== 'number' || !Number.isSafeInteger(maxDigits) || maxDigits < 0) {
+    return null;
+  }
   if (n === 0) return '0';
   const negative = n < 0;
   const text = String(Math.abs(n));
@@ -120,6 +124,7 @@ function netFactors(
   line: Pick<CalcLine, 'quantity' | 'unitPrice' | 'discountPercent'>,
   index: number | null,
 ): NetFactors {
+  if (typeof line !== 'object' || line === null) throw new TaxCalcError('out_of_range', index);
   const { quantity, unitPrice } = line;
   if (typeof quantity !== 'number' || !Number.isFinite(quantity)) {
     throw new TaxCalcError('out_of_range', index);
@@ -173,7 +178,8 @@ function normalizeRate(rate: unknown, index: number): NormalRate {
 
 /**
  * The net of one line from quantity, unit price and discount only (a line editor may ask before a
- * tax code is chosen). Throws `TaxCalcError` with `line: null`.
+ * tax code is chosen). Throws `TaxCalcError` with `line: null` (`out_of_range` when `line` is not
+ * an object).
  */
 export function lineNet(
   line: Pick<CalcLine, 'quantity' | 'unitPrice' | 'discountPercent'>,
@@ -188,11 +194,13 @@ type Row = { category: TaxCategory; rate: NormalRate; taxable: bigint; tax: bigi
 
 /**
  * Line nets, the VAT breakdown (one row per category and rate, tax on the row's sum of nets) and
- * the totals. Throws `TaxCalcError`: `empty`; then the first failing field of the first failing
- * line (fields in the order quantity, unit price, discount, rate, category); then the first net
- * that is not a safe integer; then a row or total that is not one (`line: null`).
+ * the totals. Throws `TaxCalcError`: `out_of_range` (line `null`) when `lines` is not an array;
+ * `empty`; then the first failing field of the first failing line (fields in the order quantity,
+ * unit price, discount, rate, category; a line that is not an object fails at once); then the
+ * first net that is not a safe integer; then a row or total that is not one (`line: null`).
  */
 export function calculateDocument(lines: readonly CalcLine[]): Calculation {
+  if (!Array.isArray(lines)) throw new TaxCalcError('out_of_range', null);
   if (lines.length === 0) throw new TaxCalcError('empty', null);
 
   const checked: Checked[] = [];
