@@ -47,9 +47,12 @@ const check = (errors: unknown, issues: Issue[]): void => {
   if (issues.length > 0) refuse(errors, issues);
 };
 
-/** The issues of a month field; empty when it is a `YYYY-MM`. */
+/**
+ * The issues of a month field; empty when it is a `YYYY-MM` the database can hold: `parseMonth`
+ * takes the year 0000, which is no date in PostgreSQL and would fail as a database error.
+ */
 const monthIssues = (month: string, path = 'month'): Issue[] =>
-  parseMonth(month) ? [] : [{ path, code: 'invalid_month' }];
+  parseMonth(month) && !month.startsWith('0000-') ? [] : [{ path, code: 'invalid_month' }];
 
 /** The issues of an optional tenant id (a cursor or `after`). */
 const idIssues = (value: string | undefined, path: string): Issue[] =>

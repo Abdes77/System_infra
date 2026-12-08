@@ -4,8 +4,9 @@
 // applied once. The procedures use the default `stripeClient()`, pointed at this file's stand-in
 // before the first call. Months 2016; the month's work runs inside `creditsLock`.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { StaffAuditEntry } from '../../src/audit.ts';
 import { monthOf } from '../../src/credits/calendar.ts';
-import { adminTestApp } from '../../src/testing.ts';
+import { ADMIN_TEST_HOST, adminTestApp } from '../../src/testing.ts';
 import {
   clearMonths,
   creditsLock,
@@ -22,6 +23,8 @@ import {
 const MONTH = '2016-03';
 /** A month that is over and never has a figure. */
 const EMPTY = '2016-01';
+/** A month that only gets a typed figure (the multipart call). */
+const TYPED = '2016-05';
 
 let mock: StripeMock;
 let stripe: Awaited<ReturnType<typeof standIn>>['stripe'];
@@ -32,11 +35,11 @@ const app = adminTestApp({
 beforeAll(async () => {
   ({ mock, stripe } = await standIn());
   process.env.STRIPE_MOCK_URL = mock.url;
-  await clearMonths(MONTH, EMPTY);
+  await clearMonths(MONTH, EMPTY, TYPED);
 });
 
 afterAll(async () => {
-  await clearMonths(MONTH, EMPTY);
+  await clearMonths(MONTH, EMPTY, TYPED);
   await mock.close();
 });
 
@@ -57,7 +60,8 @@ describe('credits: validation', () => {
   const thisMonth = monthOf(new Date());
 
   it('a malformed month is refused before anything is looked up', async () => {
-    for (const month of ['x', '2016-13', '2016-3', '16-03', '2016-03-01', '']) {
+    // `0000-01` has the shape, but the database has no year 0000: refused, never a 500.
+    for (const month of ['x', '2016-13', '2016-3', '16-03', '2016-03-01', '', '0000-01']) {
       expect(await issuesOf('credits.month', { month })).toEqual(one('month', 'invalid_month'));
       expect(await issuesOf('credits.compute', { month })).toEqual(one('month', 'invalid_month'));
       expect(await issuesOf('credits.apply', { month })).toEqual(one('month', 'invalid_month'));
@@ -74,9 +78,9 @@ describe('credits: validation', () => {
   });
 
   it('cursors and `after` are checked', async () => {
-    expect(await issuesOf('credits.months', { cursor: 'x' })).toEqual(
-      one('cursor', 'invalid_month'),
-    );
+    for (const cursor of ['x', '0000-12']) {
+      expect(await issuesOf('credits.months', { cursor })).toEqual(one('cursor', 'invalid_month'));
+    }
     expect(await issuesOf('credits.month', { month: MONTH, cursor: 'x' })).toEqual(
       one('cursor', 'invalid_cursor'),
     );
@@ -184,6 +188,29 @@ describe('credits: validation', () => {
     expect(await issuesOf('credits.compute', { month: thisMonth })).toEqual(
       one('month', 'month_not_over'),
     );
+  });
+});
+
+describe('credits: the audit row of a write sent as multipart', () => {
+  it('names the month and the figure as the row of a JSON call does', async () => {
+    const written: StaffAuditEntry[] = [];
+    const audited = adminTestApp({
+      session: { staffId: newId(), roleKey: 'owner', secondFactor: true },
+      audit: async (entry) => void written.push(entry),
+    });
+    const input = { month: TYPED, availabilityPct: 97.5, note: 'typed' };
+    const form = new FormData();
+    form.set('data', JSON.stringify({ json: input, meta: [], maps: [] }));
+    const res = await audited.fetch(
+      new Request(`https://${ADMIN_TEST_HOST}/api/rpc/credits/setUptime`, {
+        method: 'POST',
+        body: form,
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ json: { month: TYPED, availabilityPct: 97.5 } });
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatchObject({ procedure: 'credits.setUptime', input });
   });
 });
 
