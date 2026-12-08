@@ -63,7 +63,9 @@ export function OperationsPage() {
           {t('operations.loadFailed')}
         </p>
       ) : overview.data ? (
-        <Overview overview={overview.data} />
+        // The time of the answer, not of the render: a refresh with the same data (workers that
+        // stopped, nothing else moving) renders again only because this time changed.
+        <Overview overview={overview.data} now={overview.dataUpdatedAt} />
       ) : (
         <p role="status" className="m-0 text-sm text-muted-foreground">
           {t('operations.loading')}

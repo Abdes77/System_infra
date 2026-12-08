@@ -12,12 +12,13 @@ export function noWorkerSeen(overview: JobsOverview, now: number): boolean {
   return !overview.workers.some((w) => now - Date.parse(w.seenAt) < WORKER_FRESH_SECONDS * 1000);
 }
 
-export function Overview({ overview }: { overview: JobsOverview }) {
+/** `now` is the time the overview was read (`dataUpdatedAt` of its query). */
+export function Overview({ overview, now }: { overview: JobsOverview; now: number }) {
   const { t } = useTranslation('admin');
   const { age, when } = useFormat();
   return (
     <div className="flex flex-col gap-4" data-slot="operations-overview">
-      {noWorkerSeen(overview, Date.now()) ? (
+      {noWorkerSeen(overview, now) ? (
         <p role="alert" data-slot="no-worker" className="m-0 text-sm text-destructive">
           {t('operations.noWorker')}
         </p>
