@@ -85,7 +85,7 @@ export type ProcedureInputs = Record<string, ProcedureEntry>;
 /** One argument of a `platform_api` function, in SQL order. */
 export interface PlatformArg {
   /** The SQL type the parameter is cast to. */
-  type: 'uuid' | 'text' | 'int' | 'jsonb' | 'timestamptz';
+  type: 'uuid' | 'text' | 'int' | 'jsonb' | 'timestamptz' | 'date';
   /** The value of a valid call as the tenant whose ids are given. */
   value: (ids: TenantIds) => unknown;
   /** The id of tenant A that `value` reads; swapped for each id of tenant B in `swap`. */
