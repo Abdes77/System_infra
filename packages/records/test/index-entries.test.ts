@@ -288,6 +288,31 @@ describe.each(STORAGES)('index entries on %s storage', (storage) => {
     expect(await stateKeys()).toEqual([...SUPPORTED].sort());
   });
 
+  it('keeps the entry of a field removed from the type while the record lives', async () => {
+    const row = await storeWith(FLAGGED).create(base.id, { values: byKey(FULL) });
+    // The `number` field is removed (a tombstone); a rollback may bring it back with its values.
+    const type = typeWith(FLAGGED);
+    const without = { ...type, fields: type.fields.filter((x) => x.key !== 'number') };
+    const schema = sampleSchema();
+    const store = createRecordStore({
+      db,
+      schema: { types: schema.types.map((t) => (t.id === without.id ? without : t)) },
+      policy: systemPolicy(),
+      actor: { userId: USER, staffId: null, requestId: 'test.index-entries' },
+    });
+    await store.update(base.id, row.id, {
+      expectedVersion: 1,
+      values: Object.fromEntries([[f('choice'), 'done']]) as never,
+    });
+    const got = await entries(row.id);
+    expect(got.number).toMatchObject({ column: 'v_num', value: '12.5' });
+    expect(got.choice).toMatchObject({ column: 'v_text', value: 'done' });
+    // The value is still in the row, so the entry is right when the field comes back.
+    expect(await indexed(row.id, ['number'])).toEqual({ number: '12.5' });
+    await store.remove(base.id, row.id, { expectedVersion: 2 });
+    expect(await entries(row.id)).toEqual({});
+  });
+
   it('every sample field flagged: entries equal indexValueSql for every supported field', async () => {
     const all = base.fields.map((x) => x.key);
     const row = await storeWith(all).create(base.id, { values: byKey(FULL) });

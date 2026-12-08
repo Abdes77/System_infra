@@ -64,8 +64,11 @@ export function indexValueSql(type: RecordTypeDef, field: FieldDef): string {
  * Keeps the index entries of one record after a write of the store, in the write's transaction.
  * The fields kept are the supported fields of the type that are flagged `indexed` or have a state
  * row; a flagged one without a state row gets one (`ready` false). Afterwards the record has an
- * entry exactly for each kept field with a value; a soft-deleted record has none. A type without
- * a supported field costs no query; otherwise at most two statements, whatever the field count.
+ * entry exactly for each kept field with a value; a soft-deleted record has none. The entry of a
+ * field that is no longer in the type is left alone while the record lives: its value cannot be
+ * written while the field is gone and stays in the row, so the entry is still right when a
+ * rollback brings the field back. A type without a supported field costs no query; otherwise at
+ * most two statements, whatever the field count.
  */
 export async function maintainIndex(
   tx: TenantWriteTx,
@@ -84,7 +87,7 @@ export async function maintainIndex(
     );
   }
 
-  const params: unknown[] = [tx.tenantId, type.id, recordId, flagged];
+  const params: unknown[] = [tx.tenantId, type.id, recordId, flagged, fields.map((f) => f.id)];
   const rows = fields.map((field) => {
     params.push(field.id);
     const own = indexColumnOf(field) as IndexColumn;
@@ -114,6 +117,7 @@ export async function maintainIndex(
        delete from tenant.record_index i
         where i.tenant_id = $1::uuid and i.type_id = $2::uuid and i.record_id = $3::uuid
           and not exists (select 1 from kept where kept.field_id = i.field_id)
+          and (i.field_id = any($5::uuid[]) or not exists (select 1 from vals))
      )
      insert into tenant.record_index (tenant_id, type_id, record_id, field_id, ${list})
      select $1::uuid, $2::uuid, $3::uuid, kept.field_id, ${COLUMNS.map((c) => `kept.${c}`).join(', ')}
