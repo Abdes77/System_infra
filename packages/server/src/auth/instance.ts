@@ -122,7 +122,10 @@ interface InvitationLookup {
  */
 async function refuseForeignInvitation(ctx: HookContext & InvitationLookup): Promise<void> {
   const invitationId = (ctx.body as { invitationId?: unknown } | undefined)?.invitationId;
-  if (typeof invitationId !== 'string' || !UUID.test(invitationId)) return;
+  // The id is looked up exactly as the library will look it up (the same adapter, which reads a
+  // uuid in any letter case and finds nothing for another text). A narrower test here would let
+  // an id the library still finds (upper case) pass both refusals below.
+  if (typeof invitationId !== 'string') return;
   const invitation = await ctx.context.adapter.findOne<{ organizationId: string }>({
     model: 'invitation',
     where: [{ field: 'id', value: invitationId }],
