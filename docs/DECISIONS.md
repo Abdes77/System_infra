@@ -578,3 +578,8 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 - T01BS08: `packages/records/test/index-end-to-end.test.ts` counts the plan of only the `list` call made with the index (`resetIndexPlanCounts()` before it), since the comparison call with `RECORD_INDEX=off` counts as a scan.
 - T01BS08: K4's load (`tools/rehearse/load.mjs`, outside this track) writes `company`, which has no field flagged `indexed`, so its saves run `maintainIndex` but keep no entry; saves that keep entries under concurrent load are proven by `index-fill.test.ts` (three writers during the fill) and the end-to-end test, not by K4. Reported for the chain session; the load is unchanged.
 - T01BS09: the entry `records:index-plan` takes timeout 300 s as the brief says; that brings the extras budget to 16280 s, over `MAX_EXTRAS_TOTAL_SECONDS` 16200 s of the frozen `tools/accept/run.mjs` and its frozen test, so the extras suite `S099:kpi:k2` goes from 300 s to 220 s (its last run took 6.1 s); extras total 16200 s, core total 11580 s.
+
+## Final build, track T01B
+
+- T01BS10: the K3 row of the KPI table and the `kpi:k3` row of the suite table are rewritten to the reading of `autobuild/kpi.json` (list p95 26.9 ms, grouped total 722.2 ms, verdict `pass`), the only existing lines changed; the old passage "K3: what was tried and what is left" and the line in "Other gaps" that say the target is missed are left as they are (the chain session reconciles them), and the new section says what holds now.
+- T01BS10: the relation field type is `reference` in the code; the documents say "relation" for the people-facing name and name `reference` where the code does.

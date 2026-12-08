@@ -410,6 +410,67 @@ Inside the store (`packages/records/src/store/`):
 - `FieldDef.indexed` changes nothing yet: no index table exists and no frozen K3 field is
   `indexed`. The `indexed` run of the frozen suites (`pnpm test:contract:indexed`) therefore
   exercises the same SQL.
+  Since track T01B that bullet no longer holds: see "Record index" below.
+
+### Record index (track T01B)
+
+A shared index of field values lets `list` find the page of a large type without scanning all of
+its records. It is a derived copy of record data, keyed by tenant, type and record id: a reader
+takes only ids from it and gets the rows, the filter, the read conditions and the sort from
+`tenant.records`.
+
+- Tables (migration `0111_launch_record_index.sql`, both protected with `tenant_fn.protect`).
+  `tenant.record_index` has one row per record and indexed field with a value: `tenant_id`,
+  `type_id`, `record_id`, `field_id` (the primary key, in that order) and the value columns
+  `v_num` (numeric), `v_date`, `v_time` (timestamptz), `v_text` (text, collation "C") and `v_id`
+  (uuid); one of them is set. Five partial indexes, one per value column, on
+  `(tenant_id, type_id, field_id, <column>, record_id) where <column> is not null`.
+  `tenant.record_index_fields` is the state row of a field the index keeps: `tenant_id`,
+  `type_id`, `field_id` (primary key), `ready` (default false), `fill_after` (the cursor of the
+  fill), `created_at`, `ready_at`. Grants: both app roles may read and write both tables
+  (`packages/db/test/client-role.extras.json`); the staff role (`erp_admin`) may only read them.
+  Neither table is in the tenant export or its manifest (`DERIVED_TABLES` in
+  `packages/server-admin/src/procedures/export.ts`); the deletion of a tenant removes them with
+  every other tenant row.
+- Field types and columns: number `v_num`; date `v_date`; date-time `v_time`; choice `v_text`
+  (the option id); relation (`reference`) and user `v_id`. For every other type the `indexed`
+  flag has no effect (`INDEX_FIELD_TYPES`, `indexColumnOf` in
+  `packages/records/src/store/index-entries.ts`).
+- Write path. Create, update, remove, restore and CSV import call `maintainIndex`
+  (`index-entries.ts`) in the write's own transaction, after the row is written. For every
+  supported field of the type that is flagged `indexed` or has a state row it keeps one entry when
+  the field has a value and none when it has no value or the record is soft-deleted; a flagged
+  field without a state row gets one (`ready` false). The value comes from `indexValueSql`, the
+  expression that filters and sorting read, so the fill, the agreement test and the perf seed
+  agree with it. A type without a supported field costs no query; otherwise at most two statements.
+- Fill. `ensureRecordIndexFields` (pass 1) gives every flagged, supported field of the view a
+  state row; `fillRecordIndex` (pass 2, `packages/records/src/index-fill.ts`) fills one not-ready
+  field at a time, no sooner than 60 seconds after its state row was created (so every write that
+  began before the row has finished; later writes keep the entries themselves), in pages of
+  1,000 live records locked `FOR SHARE`, one `commitChange` per page that saves `fill_after`, and
+  sets `ready` when no record is left. A not-ready state row whose field is gone or of an
+  unsupported type cannot be filled and is deleted. A stopped fill continues at `fill_after`.
+- Who fills. The scheduled job `record-index-fill` (`packages/server/src/record-index-fill.ts`)
+  runs pass 1 once a UTC day per tenant (so a field flagged on a type nobody writes is picked up
+  without a release) and, when a not-ready state row exists, a fill capped per call at 5 seconds
+  and at most a third of the route's remaining budget. The online step
+  `0101_launch_record_index_fill` (`packages/db/online`, work in `tools/records/index-fill.ts`)
+  does both passes for every tenant with no cap, for the first release, and can be stopped and
+  run again.
+- Reads. `planList` (`packages/records/src/store/index-plan.ts`) chooses the plan of one `list`
+  call from the filter, the sort, the cursor and the set of ready fields; only a field that is
+  flagged in the current configuration and has a ready state row counts. `lookup`: the first
+  top-level `and` part (or the root) is `eq`, or `in` with literal values, on such a field and
+  the index holds at most 20,000 entries for those values; they are the candidates. `walk`: the
+  first sort key is such a number, date or date-time field; the candidates are the whole groups of
+  equal values from the cursor up to the 2,000th entry, then up to the 20,000th; more than four
+  times that many candidates, fewer than a page, or a cursor with an empty first sort value fall
+  back to `scan`. `scan` is the plan of `list` without the index. Each attempt is one SQL
+  statement (the boundary, the candidates and the rows share one snapshot); the lookup is tried
+  first, then the walk, then the scan. `list` reads the state rows only when a flagged field of a
+  kept type could be used. Entries only supply candidate ids, so a plan never changes a result.
+- `RECORD_INDEX=off` forces the scan on the process that reads it; the writes still keep the
+  entries.
 
 ## 7. Permissions
 
@@ -983,6 +1044,9 @@ built", and `pnpm accept:run` uses the same rule.
 
 Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
 `K6_STEP` set it (each has a default), `K4_NOTE` adds a note to the K4 row.
+The step tag of `pnpm kpi:k3` is `K3_STEP`, else the current step of `autobuild/state.json`, else
+`manual`; a failed run adds the row "no reading: <reason>" and exits 1. Its data set is marked
+`k3-volume-v2` (three indexed fields: `status`, `amount`, `day`).
 
 ## 18. Environment variables
 
@@ -999,3 +1063,4 @@ Application: `APP_DOMAIN`, `APP_ENV`, `PORT`, `BUILD_ID` (empty: the build makes
 `SAMPLE_FORCE_INDEXED`, `ERP_TEST_ENV`, `ERP_CONTRACT`, `LOAD_RATE`, `REHEARSAL_PORT`,
 `K3_STEP` … `K6_STEP`, `K4_NOTE`. The browser suites read `.env.e2e`, the split tests
 `.env.test.split`. Secrets exist only in the environment; none is needed by `pnpm verify`.
+`RECORD_INDEX` (both client and server-admin; `off` forces the plan without the record index).

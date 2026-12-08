@@ -85,8 +85,12 @@
       "review": "none"
     },
     "T01BS10": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T07:51:39Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     }
   },
   "known": [

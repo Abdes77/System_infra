@@ -40,6 +40,17 @@ part of the build uses its own block `<NN>00` to `<NN>99` (`autobuild/CHAIN.md`,
 was the example and may be recorded in older databases; `pnpm db:online` leaves such a row alone.
 Run `pnpm db:online`; progress is kept in `meta.online_steps`. Release the migration first.
 
+## Flag a field indexed
+
+Set `indexed: true` on the field in the record type. It has an effect for the types number, date,
+date-time, choice, relation and user; on any other type nothing happens. The record store then keeps
+the field's index entries on every write, and the job `record-index-fill` (or `pnpm db:online`
+at a release) fills the existing records; a list uses the index for that field only once its
+state row in `tenant.record_index_fields` is `ready`, and falls back to the scan until then. The
+flag never changes a result, only how fast a list is answered. A new plan or a new field type is
+tested in `packages/records/test/index-plan.test.ts`: it must return the same pages as the same
+`list` with `RECORD_INDEX=off`. See `docs/RUNBOOK.md`, "Switch the record index off, and fill it".
+
 ## Add a check
 
 Add `tools/checks/<name>.mjs` that takes an optional root folder as its first argument and ends

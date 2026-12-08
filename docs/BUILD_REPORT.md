@@ -52,7 +52,7 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 | --- | --- | --- | --- | --- | --- |
 | K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35 (the extras added a table and procedures) | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
 | K2 | Permission correctness | 100% of >= 500 cases | 100%: 737 of 737 matrix cases pass, 0 fail | pass | `pnpm kpi:k2` |
-| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 542.3 ms (missed by 242.3 ms; the reading of this run, P00S11, not the core acceptance's); grouped total 851.2 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 465.4 ms, page 21 p95 542.3 ms; count and money sum by status 851.2 ms, count by month 676.7 ms | missed | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
+| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 26.9 ms (met); grouped total 722.2 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 26.9 ms, page 21 p95 25.8 ms; count and money sum by status 722.2 ms, count by month 616.4 ms; the reading of step T01BS09 of track T01B (it was list p95 542.3 ms before the record index) | pass | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
 | K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5109 requests (60/s over 85 s; build A 798, build B 4311; latency p50 1828 ms, p95 3299 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1346 ms | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
 | K5 | Signup to usable workspace | signup <= 60 s, provisioning <= 5 s | signup 3.42 s end to end, provisioning 0.72 s (mock payment, `e2e/signup.spec.ts`); slower than at the core acceptance (2.99 s, 0.66 s), still within target | pass | `pnpm kpi:k5` |
 | K6 | Feel after first load | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 95.3 ms (visited 35.9 ms over 60, hovered 95.3 ms over 20, 7 pages); shell 266.11 kB gzip (production build); the shell grew from 259.49 kB at the core acceptance (worse), still within target | pass | `pnpm kpi:k6` |
@@ -90,7 +90,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
-| kpi:k3 | `pnpm kpi:k3` | missed | 114.3 | K3: exits 0 and records a reading (list p95 542.3 ms, grouped total 851.2 ms); the 300 ms list target is missed, repair is track T01 |
+| kpi:k3 | `pnpm kpi:k3` | pass | 32 | K3: exits 0 and records a reading (list p95 26.9 ms, grouped total 722.2 ms); both targets are met since track T01B |
 | kpi:k4 | `pnpm kpi:k4` | pass | 91.9 | K4 (upgrade rehearsal, R51) |
 | kpi:k5 | `pnpm kpi:k5` | pass | 15.6 | K5 |
 | kpi:k6 | `pnpm kpi:k6` | pass | 33.4 | K6 |
@@ -132,6 +132,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | S099:tools/kpi/validate.mjs---pass-K2 | `node tools/kpi/validate.mjs --pass K2` | pass | 0 | the recorded KPI reading still passes |
 | S099:test:contract-packages/db/test/contract/rls-catalog.test.ts-packages/db/test/contract/client-role.test.ts-packages/db/test/contract/sql-isolation.test.ts | `pnpm test:contract packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts` | pass | 2.6 | frozen contract tests after the step |
 | S099:check | `pnpm check` | pass | 75.5 | typecheck, lint and every registered check after the step |
+| records:index-plan | `pnpm test packages/records/test/index-plan.test.ts` | pass | 30.1 | KD: `list` with the record index returns what it returns with `RECORD_INDEX=off` (track T01B) |
 
 ## Requirements
 
@@ -357,3 +358,42 @@ Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): P00S08, `
 cause was `packages/server/test/signup/signup.test.ts` reading a fake-inbox file that another run
 had just removed from the shared `.tmp/inbox`; the test now uses a private folder, as the sign-in
 tests do, and passed five times in a row.
+
+
+## Final build, track T01B
+
+Track T01B adds the shared record index: two tenant tables that the record store keeps on every
+write and a background fill builds for existing records, and two plans for `list` (lookup and
+walk) that use it only for ready fields and never change a result. It also makes `pnpm kpi:k3`
+record a reading, or a "no reading" row, on every run, tagged with the step.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T01BS01 | Record index tables and the write path | done |
+| T01BS02 | The tenant export leaves out the index tables | done |
+| T01BS03 | The fill: `ensureRecordIndexFields`, `fillRecordIndex`, job `record-index-fill`, online step `0101` | done |
+| T01BS04 | The agreement test of the index plans, the indexed sample rows, and the `records.md` change | done |
+| T01BS05 | `list` uses the index: the lookup and walk plans, and `RECORD_INDEX` | done |
+| T01BS06 | K3 measured: indexed perf model, seed of entries, and a reading on every run | done |
+| T01BS07 | Optimize K3 against the target | done |
+| T01BS08 | Integrate: the whole suite, the KPIs and the upgrade rehearsal | done |
+| T01BS09 | Acceptance: add the KD suite, then the gate runs and records the track's suites | done |
+| T01BS10 | Documents: architecture, build report, runbook, how-to and checklist line for the record index | this step |
+
+The acceptance run of T01BS09 passed every suite it ran (`verify`, `test:e2e`, `frozen:reviewed`,
+`e2e-gate:reviewed`, `kpi:k1` to `kpi:k4`, `rehearse:restore`, `records:index-plan`).
+
+KPIs of the track, from `autobuild/kpi.json`:
+
+| KPI | Target | Reading | Result |
+| --- | --- | --- | --- |
+| K3 list page | list p95 <= 300 ms | list p95 26.9 ms (before the track: 542.3 ms) | pass |
+| K3 grouped total | <= 1,000 ms | grouped total 722.2 ms (before the track: 851.2 ms) | pass |
+| KD index agrees with the scan | 0 differing pages | `records:index-plan`: 0 differing pages | pass |
+| K1 isolation | 0 leaks, every tenant table covered | 0 leaks; 351 cases; tenant tables covered 11 of 11 | pass |
+| K2 permission matrix | 100% | 100%: 737 of 737 cases | pass |
+| K4 upgrade | 0 failed of >= 5,000 | 0 failed of 5108 requests | pass |
+
+Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): T01BS08,
+`pnpm test:contract:indexed`; T01BS09, the `pnpm accept:run --only ...` run of the gate. Each
+failed in one run and passed in the next; the step reports record no cause.

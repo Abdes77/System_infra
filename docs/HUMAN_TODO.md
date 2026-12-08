@@ -42,6 +42,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    (it was 570 ms). Also make `pnpm kpi:k3` record a reading on every run (it did three times on
    7 December 2026; `docs/plan/BUILD_ORDER.md`).
    - Confirm: `pnpm kpi:k3` prints a list p95 at or below 300 ms.
+   - Done in track T01B (T01BS09): pnpm kpi:k3 read list p95 26.9 ms, grouped total 722.2 ms.
 1.4 **Accessibility scans fail after the extras (R27).** Four scans of the client app fail
    `pnpm test:a11y`; WCAG 2.2 AA is a requirement (`docs/REQUIREMENTS.md` section 8).
    - Confirm: `pnpm test:a11y` passes.
