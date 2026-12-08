@@ -4,16 +4,7 @@
   "started_at": "2026-12-08T05:57:48Z",
   "runner": "016VpDmjh8vd6wnTLqAEjYZf",
   "lean": true,
-  "current": {
-    "id": "T10PS04",
-    "phase": "review",
-    "attempt": 2,
-    "base": "8d3a232a1b1db3d486b29c5d40ac9cf0892c0cdc",
-    "issued": false,
-    "issued_at": "2026-12-08T07:40:55Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T10PS01": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "T10PS04": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-08T07:55:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T10PS03": {
       "status": "todo",
@@ -87,13 +82,5 @@
     "T10PS11"
   ],
   "watchdog": "trig_01WEzobKTi9GcknDK68EVmxU",
-  "runner_started_at": "2026-12-08T05:57:54Z",
-  "last_failure": {
-    "id": "T10PS04",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node -e \"const v=require('./packages/print/test/fixtures/qr-vectors.json');if(!Array.isArray(v)||v.length<3){console.error('need at least three QR vectors');process.exit(1)}\"\" exited with code 1 (twice in a row). Last output:\nneed at least three QR vectors",
-    "log": "autobuild/logs/T10PS04.build.1.log",
-    "at": "2026-12-08T07:40:55Z"
-  }
+  "runner_started_at": "2026-12-08T05:57:54Z"
 }
