@@ -26,5 +26,12 @@
     "complaintRate": "Over the last 7 days, more than 0.1 % of the messages {{tenant}} sent to outside addresses were reported as spam by their readers. To protect the delivery of everyone's mail, {{tenant}} no longer sends email to outside addresses.",
     "members": "Email to the members of your workspace still goes out.",
     "resume": "Make sure your lists hold only people who expect your mail, then contact support to resume sending."
+  },
+  "testMessage": {
+    "subject": "Test message from {{tenant}}",
+    "preview": "This is a test message from {{tenant}}",
+    "heading": "Your test message",
+    "intro": "If you can read this, email from {{tenant}} reaches you. Check the sender and the reply address your mail client shows.",
+    "note": "You asked for this message in the email settings. No one else received it."
   }
 }

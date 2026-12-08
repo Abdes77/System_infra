@@ -1,9 +1,10 @@
-// `emailDomains`: the sending domains of a workspace. The request path has checked the feature
-// `email.domains` and the grant `customize` before a handler runs. The work is in
-// ../email/domains.ts; here its refusals become the API's errors, the mapping every email
-// procedure group uses (docs/DECISIONS.md, T09CS07): a refusal is `VALIDATION` with one issue on
-// path `domain`, a taken name `CONFLICT` with its reason, a domain the tenant does not hold
-// `NOT_FOUND`.
+// `emailDomains`, `emailSenders` and `emailSettings`: the sending domains, senders and settings
+// of a workspace. The request path has checked the feature `email.domains` and the grant
+// `customize` before a handler runs. The work is in ../email/domains.ts, senders.ts and
+// settings.ts; here its refusals become the API's errors, the mapping every email procedure
+// group uses (docs/DECISIONS.md, T09CS07): a refusal is `VALIDATION` with one issue on the path
+// of the input member refused (`domain` for the domain procedures), a taken name or a stale
+// version `CONFLICT` with its reason, a domain or sender the tenant does not hold `NOT_FOUND`.
 import {
   addEmailDomain,
   checkEmailDomain,
@@ -12,6 +13,21 @@ import {
   listEmailDomains,
   removeEmailDomain,
 } from '../email/domains.ts';
+import {
+  createEmailSender,
+  EmailSenderConflict,
+  EmailSenderRefused,
+  listEmailSenders,
+  removeEmailSender,
+  updateEmailSender,
+} from '../email/senders.ts';
+import {
+  EmailSettingsStale,
+  EmailTestLimited,
+  getEmailSettings,
+  sendTestEmail,
+  setEmailSettings,
+} from '../email/settings.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
@@ -29,6 +45,15 @@ export const emailConflict = (raise: Raise, reason: string): Error =>
 function mapped(raise: Raise, error: unknown): unknown {
   if (error instanceof EmailDomainRefused) return emailRefusal(raise, 'domain', error.code);
   if (error instanceof EmailDomainConflict) return emailConflict(raise, error.reason);
+  return mappedSender(raise, error);
+}
+
+/** The API error of a sender or settings refusal or conflict; anything else unchanged. */
+function mappedSender(raise: Raise, error: unknown): unknown {
+  if (error instanceof EmailSenderRefused) return emailRefusal(raise, error.path, error.code);
+  if (error instanceof EmailSenderConflict) return emailConflict(raise, error.reason);
+  if (error instanceof EmailSettingsStale) return emailConflict(raise, error.reason);
+  if (error instanceof EmailTestLimited) return emailRefusal(raise, 'senderId', error.code);
   return error;
 }
 
@@ -63,5 +88,68 @@ export const emailDomains = {
     const t = tenantContext(context);
     if (!(await removeEmailDomain(t.tenant.id, t.actor, input.domain))) throw errors.NOT_FOUND();
     return { ok: true as const };
+  }),
+};
+
+export const emailSenders = {
+  list: impl.emailSenders.list.handler(async ({ context }) => {
+    const t = tenantContext(context);
+    return { items: await listEmailSenders(t.tenant.id) };
+  }),
+
+  create: impl.emailSenders.create.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    try {
+      return await createEmailSender(t.tenant.id, t.actor, input);
+    } catch (error) {
+      throw mappedSender(errors as unknown as Raise, error);
+    }
+  }),
+
+  update: impl.emailSenders.update.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    const { id, ...patch } = input;
+    let found: boolean;
+    try {
+      found = await updateEmailSender(t.tenant.id, t.actor, id, patch);
+    } catch (error) {
+      throw mappedSender(errors as unknown as Raise, error);
+    }
+    if (!found) throw errors.NOT_FOUND();
+    return { ok: true as const };
+  }),
+
+  remove: impl.emailSenders.remove.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    if (!(await removeEmailSender(t.tenant.id, t.actor, input.id))) throw errors.NOT_FOUND();
+    return { ok: true as const };
+  }),
+};
+
+export const emailSettings = {
+  get: impl.emailSettings.get.handler(async ({ context }) => {
+    const t = tenantContext(context);
+    return getEmailSettings(t.tenant.id);
+  }),
+
+  set: impl.emailSettings.set.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    try {
+      return await setEmailSettings(t.tenant.id, t.actor, input);
+    } catch (error) {
+      throw mappedSender(errors as unknown as Raise, error);
+    }
+  }),
+
+  sendTest: impl.emailSettings.sendTest.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    let result: Awaited<ReturnType<typeof sendTestEmail>>;
+    try {
+      result = await sendTestEmail(t.tenant, t.user, input.senderId);
+    } catch (error) {
+      throw mappedSender(errors as unknown as Raise, error);
+    }
+    if (!result) throw errors.NOT_FOUND();
+    return result;
   }),
 };

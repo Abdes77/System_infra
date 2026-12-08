@@ -9,9 +9,10 @@ import {
   sendingPausedSubject,
 } from './sending-paused.tsx';
 import { SignInCodeEmail, type SignInCodeEmailProps, signInCodeSubject } from './sign-in-code.tsx';
+import { TestEmail, type TestEmailProps, testSubject } from './test-message.tsx';
 
 export { emailText } from './text.ts';
-export type { InvitationEmailProps, SendingPausedEmailProps, SignInCodeEmailProps };
+export type { InvitationEmailProps, SendingPausedEmailProps, SignInCodeEmailProps, TestEmailProps };
 
 async function message(to: string, subject: string, element: ReactElement): Promise<EmailContent> {
   const html = await render(element);
@@ -46,4 +47,9 @@ export function sendingPausedMessage(
     sendingPausedSubject(props.tenant, props.lang),
     createElement(SendingPausedEmail, props),
   );
+}
+
+/** The test message of the email settings, ready for `sendEmail`. */
+export function testMessage(to: string, props: TestEmailProps): Promise<EmailContent> {
+  return message(to, testSubject(props.tenant, props.lang), createElement(TestEmail, props));
 }
