@@ -1,0 +1,1140 @@
+[
+  {
+    "name": "syntax: an empty formula",
+    "formula": "",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 0,
+          "span": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: only spaces",
+    "formula": "   ",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 3,
+          "to": 3,
+          "span": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: an operator at the end",
+    "formula": "1 +",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 3,
+          "to": 3,
+          "span": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a space after the last operator",
+    "formula": "1 + ",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 4,
+          "to": 4,
+          "span": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: two plus signs in a row",
+    "formula": "1 + + 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 4,
+          "to": 5,
+          "span": "+"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: an unclosed parenthesis",
+    "formula": "(1 + 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 6,
+          "to": 6,
+          "span": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: an extra closing parenthesis",
+    "formula": "(1 + 2))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 7,
+          "to": 8,
+          "span": ")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: two numbers without an operator",
+    "formula": "1 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 2,
+          "to": 3,
+          "span": "2"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: two names without an operator",
+    "formula": "title title",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 6,
+          "to": 11,
+          "span": "title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a double equals sign",
+    "formula": "1 == 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 3,
+          "to": 4,
+          "span": "="
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: not-equal written !=",
+    "formula": "1 != 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 2,
+          "to": 3,
+          "span": "!"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: =< is not an operator",
+    "formula": "1 =< 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 3,
+          "to": 4,
+          "span": "<"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: single quotes",
+    "formula": "'a'",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 1,
+          "span": "'"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: an unterminated text",
+    "formula": "\"abc",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 1,
+          "span": "\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: an unterminated text after a value",
+    "formula": "1 & \"abc",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 4,
+          "to": 5,
+          "span": "\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a number ending in a dot",
+    "formula": "1.",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 1,
+          "to": 2,
+          "span": "."
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a number starting with a dot",
+    "formula": ".5",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 1,
+          "span": "."
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: two decimal points",
+    "formula": "1.2.3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 3,
+          "to": 4,
+          "span": "."
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: an exponent",
+    "formula": "1e3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 1,
+          "to": 3,
+          "span": "e3"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a hexadecimal number",
+    "formula": "0x10",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 1,
+          "to": 4,
+          "span": "x10"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a digit separator",
+    "formula": "1_000",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 1,
+          "to": 5,
+          "span": "_000"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a number glued to a name",
+    "formula": "12abc",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 2,
+          "to": 5,
+          "span": "abc"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a mixed-case word",
+    "formula": "Title",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 5,
+          "span": "Title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a capital word without a parenthesis",
+    "formula": "ABC",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 3,
+          "span": "ABC"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a space between a function name and its parenthesis",
+    "formula": "SUM (1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 3,
+          "span": "SUM"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a lower-case name followed by a parenthesis",
+    "formula": "sum(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 3,
+          "to": 4,
+          "span": "("
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a mixed-case function name",
+    "formula": "Sum(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 3,
+          "span": "Sum"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a name ending in a dot",
+    "formula": "customer.",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 8,
+          "to": 9,
+          "span": "."
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: two dots in a name",
+    "formula": "customer..name",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 8,
+          "to": 9,
+          "span": "."
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a name starting with a dot",
+    "formula": ".name",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 1,
+          "span": "."
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a capital segment in a dotted name",
+    "formula": "customer.Name",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 13,
+          "span": "customer.Name"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a keyword with a dot",
+    "formula": "TRUE.x",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 6,
+          "span": "TRUE.x"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a space inside a dotted name",
+    "formula": "customer. name",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 8,
+          "to": 9,
+          "span": "."
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: WHERE outside a call",
+    "formula": "TRUE WHERE TRUE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 5,
+          "to": 10,
+          "span": "WHERE"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: WHERE after a call",
+    "formula": "FOO(1) WHERE TRUE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 7,
+          "to": 12,
+          "span": "WHERE"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: WHERE in a second argument",
+    "formula": "FOO(1, 2 WHERE TRUE)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 9,
+          "to": 14,
+          "span": "WHERE"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: WHERE twice in a first argument",
+    "formula": "FOO(1 WHERE TRUE WHERE TRUE)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 17,
+          "to": 22,
+          "span": "WHERE"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a caret",
+    "formula": "2 ^ 3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 2,
+          "to": 3,
+          "span": "^"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a percent sign",
+    "formula": "50 %",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 3,
+          "to": 4,
+          "span": "%"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a unary plus",
+    "formula": "+1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 1,
+          "span": "+"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: empty parentheses",
+    "formula": "()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 1,
+          "to": 2,
+          "span": ")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a comma outside a call",
+    "formula": "1,2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 1,
+          "to": 2,
+          "span": ","
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: NOT without an operand",
+    "formula": "NOT",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 3,
+          "to": 3,
+          "span": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: AND without a left operand",
+    "formula": "AND TRUE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 3,
+          "span": "AND"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: AND followed by OR",
+    "formula": "TRUE AND OR FALSE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 9,
+          "to": 11,
+          "span": "OR"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a comparison without a left operand",
+    "formula": "= 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 1,
+          "span": "="
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a minus sign alone",
+    "formula": "-",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 1,
+          "to": 1,
+          "span": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: two texts without an operator",
+    "formula": "\"a\" \"b\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 4,
+          "to": 7,
+          "span": "\"b\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: only the first issue is reported",
+    "formula": "1 2 3 +",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 2,
+          "to": 3,
+          "span": "2"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: an unknown character after a value",
+    "formula": "1 + @",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 4,
+          "to": 5,
+          "span": "@"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: an unknown character first",
+    "formula": "@ + (",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 0,
+          "to": 1,
+          "span": "@"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a character outside the basic plane outside text",
+    "formula": "1 + 😀",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 4,
+          "to": 6,
+          "span": "😀"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a position after a character outside the basic plane",
+    "formula": "\"😀\" +",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 6,
+          "to": 6,
+          "span": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: NOT as the operand of a comparison",
+    "formula": "TRUE = NOT FALSE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 7,
+          "to": 10,
+          "span": "NOT"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a trailing comma in a call",
+    "formula": "FOO(1,)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 6,
+          "to": 7,
+          "span": ")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a leading comma in a call",
+    "formula": "FOO(,1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 4,
+          "to": 5,
+          "span": ","
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: an empty argument between commas",
+    "formula": "FOO(1,,2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 6,
+          "to": 7,
+          "span": ","
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: an unclosed call",
+    "formula": "FOO(1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 5,
+          "to": 5,
+          "span": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a name after a closing parenthesis",
+    "formula": "(1) title",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 4,
+          "to": 9,
+          "span": "title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a semicolon",
+    "formula": "1;",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 1,
+          "to": 2,
+          "span": ";"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a backslash escape in text is not an escape",
+    "formula": "\"a\\\"b\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "syntax",
+          "from": 4,
+          "to": 5,
+          "span": "b"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: spaces, tabs and line breaks between tokens",
+    "formula": "1 +\n\t2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "3"
+      }
+    }
+  },
+  {
+    "name": "syntax: no spaces needed",
+    "formula": "1+2*3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "7"
+      }
+    }
+  },
+  {
+    "name": "syntax: nested parentheses",
+    "formula": "(((1)))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    }
+  },
+  {
+    "name": "syntax: leading and trailing spaces",
+    "formula": "  7  ",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "7"
+      }
+    }
+  },
+  {
+    "name": "syntax: NOT with a space before the parenthesis is the operator",
+    "formula": "NOT (TRUE)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "syntax: the operator NOT over a parenthesized comparison",
+    "formula": "NOT (1 = 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "syntax: a keyword directly followed by a parenthesis is a call",
+    "formula": "TRUE()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_function",
+          "from": 0,
+          "to": 4,
+          "span": "TRUE"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: BLANK directly followed by a parenthesis is a call",
+    "formula": "BLANK()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_function",
+          "from": 0,
+          "to": 5,
+          "span": "BLANK"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: WHERE inside a first argument parses",
+    "formula": "FOO(1 WHERE TRUE)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_function",
+          "from": 0,
+          "to": 3,
+          "span": "FOO"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a call without arguments parses",
+    "formula": "FOO()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_function",
+          "from": 0,
+          "to": 3,
+          "span": "FOO"
+        }
+      ]
+    }
+  },
+  {
+    "name": "syntax: a call inside a text is text",
+    "formula": "\"SUM(1)\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "SUM(1)"
+    }
+  },
+  {
+    "name": "syntax: a line break inside a text is kept",
+    "formula": "\"a\nb\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "a\nb"
+    }
+  },
+  {
+    "name": "syntax: operators inside a text are text",
+    "formula": "\"1 + 2\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "1 + 2"
+    }
+  }
+]

@@ -1,0 +1,318 @@
+[
+  {
+    "name": "volatile: NOW is the context time",
+    "formula": "NOW()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-03-15T10:30:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "volatile: NOW of another context",
+    "formula": "NOW()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-12-31T23:59:59.999Z"
+      }
+    },
+    "ctx": {
+      "now": "2026-12-31T23:59:59.999Z"
+    }
+  },
+  {
+    "name": "volatile: NOW minus a date-time",
+    "formula": "NOW() - starts_at",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "5400000"
+      }
+    }
+  },
+  {
+    "name": "volatile: HOUR of NOW in the context zone",
+    "formula": "HOUR(NOW())",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "11"
+      }
+    }
+  },
+  {
+    "name": "volatile: DATE of NOW crosses midnight in the zone",
+    "formula": "DATE(NOW())",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-03-15"
+      }
+    },
+    "ctx": {
+      "now": "2026-03-14T23:30:00.000Z"
+    }
+  },
+  {
+    "name": "volatile: NOW with an argument",
+    "formula": "NOW(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 6,
+          "span": "NOW(1)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "volatile: NOW without volatile",
+    "formula": "NOW()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 5,
+          "span": "NOW()"
+        }
+      ]
+    },
+    "options": {
+      "allow": {
+        "volatile": false
+      }
+    }
+  },
+  {
+    "name": "volatile: TODAY is the context day",
+    "formula": "TODAY()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-03-15"
+      }
+    }
+  },
+  {
+    "name": "volatile: TODAY of another context",
+    "formula": "TODAY()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-12-31"
+      }
+    },
+    "ctx": {
+      "today": "2026-12-31"
+    }
+  },
+  {
+    "name": "volatile: TODAY minus a date",
+    "formula": "TODAY() - close_date",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-01"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "1209600000"
+      }
+    }
+  },
+  {
+    "name": "volatile: TODAY in a condition",
+    "formula": "IF(close_date < TODAY(), \"late\", \"on time\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-10"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "late"
+    }
+  },
+  {
+    "name": "volatile: TODAY plus days",
+    "formula": "TODAY() + DAYS(30)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-04-14"
+      }
+    }
+  },
+  {
+    "name": "volatile: TODAY with an argument",
+    "formula": "TODAY(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 8,
+          "span": "TODAY(1)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "volatile: TODAY without volatile",
+    "formula": "close_date < TODAY()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 13,
+          "to": 20,
+          "span": "TODAY()"
+        }
+      ]
+    },
+    "options": {
+      "allow": {
+        "volatile": false
+      }
+    }
+  },
+  {
+    "name": "volatile: CURRENT_USER is the context user",
+    "formula": "CURRENT_USER()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "user",
+      "value": "0190a5e0-0000-7000-8000-00000000aaaa"
+    }
+  },
+  {
+    "name": "volatile: CURRENT_USER is empty when nobody is signed in",
+    "formula": "CURRENT_USER()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "user",
+      "value": null
+    },
+    "ctx": {
+      "userId": null
+    }
+  },
+  {
+    "name": "volatile: CURRENT_USER compared with a user field",
+    "formula": "assignee = CURRENT_USER()",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000aaaa"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "volatile: CURRENT_USER nobody signed in is not equal",
+    "formula": "owner = CURRENT_USER()",
+    "env": "deal",
+    "record": {
+      "ownerId": "0190a5e0-0000-7000-8000-00000000aaaa"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    },
+    "ctx": {
+      "userId": null
+    }
+  },
+  {
+    "name": "volatile: CURRENT_USER without volatile",
+    "formula": "CURRENT_USER() = owner",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 14,
+          "span": "CURRENT_USER()"
+        }
+      ]
+    },
+    "options": {
+      "allow": {
+        "volatile": false
+      }
+    }
+  },
+  {
+    "name": "volatile: an unknown volatile-looking function",
+    "formula": "NOWW()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_function",
+          "from": 0,
+          "to": 4,
+          "span": "NOWW"
+        }
+      ]
+    }
+  },
+  {
+    "name": "volatile: CURRENT_USER with an argument",
+    "formula": "CURRENT_USER(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 15,
+          "span": "CURRENT_USER(1)"
+        }
+      ]
+    }
+  }
+]

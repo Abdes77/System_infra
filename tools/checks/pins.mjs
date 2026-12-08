@@ -75,6 +75,12 @@ const allowedMajor = {
   'tw-animate-css': '1',
   // Draws the authenticator enrolment QR code of the admin app (S071; MIT, no dependencies).
   'qrcode-generator': '2',
+  // Parser library of packages/formula, only its /parse entry imports it (T07B, design 2.12; Apache-2.0).
+  chevrotain: '13',
+  // Exact decimals of packages/formula (T07B, design 2.15; MIT).
+  'big.js': '7',
+  // Types of big.js, which ships none (T07B; MIT, development only).
+  '@types/big.js': '7',
   // The s3 driver of the nightly copy, tools/backup/s3.mjs (T01CS09; Apache-2.0, development only).
   '@aws-sdk/client-s3': '3',
   '@aws-sdk/lib-storage': '3',

@@ -77,6 +77,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - Record data is read only through the record store (§6). A copy of record data outside
   `tenant.records` and typed tables is keyed by tenant, type and record id and returned only
   after the store has re-checked the ids and removed hidden fields.
+- `packages/formula` imports no workspace package. `records`, `server` and `server-admin` may
+  import it; `blocks`, `runtime` and `builder` only its `index`, `eval` and `print` entries;
+  `config` none (`.dependency-cruiser.cjs`, track T07B).
 
 ## 3. Databases, schemas and roles
 
@@ -422,6 +425,47 @@ Inside the store (`packages/records/src/store/`):
 - `FieldDef.indexed` changes nothing yet: no index table exists and no frozen K3 field is
   `indexed`. The `indexed` run of the frozen suites (`pnpm test:contract:indexed`) therefore
   exercises the same SQL.
+
+## 6a. Formulas (track T07B)
+
+The language is described in `docs/FORMULAS.md`; the design is `docs/design/part-07.md`.
+
+- `packages/formula` has seven entries: `.` (types, constants, limits), `./parse` (the only
+  entry that loads Chevrotain), `./check`, `./eval`, `./print`, `./expr` (`toExpr`,
+  `whereToExpr`) and `./functions` (the registry). A test (`imports.test.ts`) fixes the entries
+  and fails when an entry other than `/parse` reaches Chevrotain, so the browser bundle of
+  `./eval` stays small (KF3).
+- Numbers are decimals from `big.js` (MIT), division has 20 places, and a result of 10^30 or
+  more is `bad_number`. `@erp/formula/eval` re-exports the value helpers (`dec`, `toText`,
+  `dateDiff` and their kin) that `@erp/records/formula` needs; this adds to design 4.3.
+- Text is parsed once, by `/parse`, into a node tree; `/check` turns it into a plan. A plan is
+  JSON data (`version: 1`) that `evaluatePlan` walks. A plan is never turned into code: no
+  `eval`, `new Function` or generated function, and `evaluatePlan` throws a `TypeError` for an
+  edited plan (unknown node, operator or function) before it evaluates anything. Only the
+  formula text is stored; plans are derived from it and rebuilt when needed.
+- Limits (`FORMULA_LIMITS`): text 4,000 characters, 500 nodes, depth 32, relation depth 2,
+  10,000 evaluation steps, lists of 200 elements, texts of 10,000 characters, a deadline of
+  50 ms on the server and 20 ms in the browser checked every 256 steps.
+- `toExpr(plan)` turns a boolean plan in the filterable subset into the version 1 condition
+  format of §6 (`{ v: 1, root }`); there is no version 2. `compileExpr` and `evaluate` of
+  `@erp/records/expr` run the result, so a formula used as a filter reaches SQL only through
+  `fieldSql`.
+- `@erp/records/formula` (browser safe): `formulaEnv(schema, typeId, options)` (the type
+  environment: names, reverse names, option labels, `filterOps`), `toFValue`, `fromFValue`,
+  `currencyDigits` and `rowContext` (the evaluation context of one record).
+- `@erp/records/formula/server`: `planFormula(text, env, purpose, { vars, expect })` with the
+  six purposes `computed`, `default`, `showWhen`, `rule`, `condition` and `value`, and the
+  option `moneyRound` (a stored money field is checked for rounding at save only with it);
+  `loadNeeds` reads what a plan needs through the record store; `evalOnRecords` evaluates under
+  the caller's store, so permissions and hidden fields apply. Store-call rule: the only reads
+  are `get`, `list` and `totals` of the caller's store (MIN and MAX rollups read through `list`,
+  up to 2,000 records). A restricted rollup answers empty and the result is marked `partial`.
+- Correction (review of T07BS18) to the bullet above: the signature is
+  `planFormula(schema, typeId, text, purpose, { vars, hidden, optionLabels, expect })`; it
+  builds the environment with `formulaEnv` itself. `moneyRound` is not a caller's option: the
+  purpose fixes it (`PURPOSE_RULES`), and only `computed` and `default` check a stored money
+  result for rounding. `loadNeeds` takes `{ schema, policy?, scope? }`; `evalOnRecords` takes
+  `{ schema, policy? }` and uses the context's `today` as the rollup filters' scope.
 
 ## 7. Permissions
 
