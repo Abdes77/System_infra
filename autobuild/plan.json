@@ -73,14 +73,14 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "A small, fully specified change to one block with its typing rules written in the brief, so sonnet; high because the 'never overwrite' and re-render rules are easy to get subtly wrong, and an opus review checks them as the spec asks.",
+      "why": "A small, fully specified change to one block with its typing rules and the list shape written in the brief, so sonnet; high because the keep-the-person's-edit and re-render rules are easy to get subtly wrong, and an opus review at high checks them and the settings-form fit.",
       "depends_on": [],
       "covers": [
         "Q10.60"
       ],
       "checks": [
-        "pnpm test packages/blocks/test/form-defaults.test.tsx packages/blocks/test/form packages/blocks/test/standard.test.ts packages/i18n",
-        "grep -q 'defaults' packages/blocks/src/blocks/form/settings.ts && grep -q 'defaults' docs/BLOCKS.md && grep -q '^## Final build, track T10C$' docs/DECISIONS.md"
+        "pnpm test packages/blocks/test/form-defaults.test.tsx packages/blocks/test/form packages/blocks/test/standard.test.ts packages/builder/test/forms packages/i18n",
+        "grep -q 'page.date' docs/BLOCKS.md && grep -q 'defaults' packages/blocks/src/blocks/form/settings.ts && grep -q '^## Final build, track T10C$' docs/DECISIONS.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -117,11 +117,12 @@
         "packages/server",
         "e2e",
         "tools/seed",
-        "tools/accept"
+        "tools/accept",
+        "packages/builder/src"
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
@@ -189,7 +190,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       },
       "skip_verify": true
     },
@@ -208,11 +209,12 @@
         "Q10.62"
       ],
       "checks": [
-        "pnpm test packages/blocks/test/calendar packages/blocks/test/standard.test.ts packages/api-contract/test/contract.test.ts packages/i18n",
+        "KC1_STRICT=1 pnpm test packages/blocks/test/calendar packages/blocks/test/standard.test.ts packages/builder/test/forms packages/api-contract/test/contract.test.ts packages/i18n",
         "node tools/checks/feature-keys.mjs",
         "grep -q \"feature: 'calendar.view'\" packages/blocks/src/blocks/calendar/definition.ts && grep -q \"'calendar.view'\" packages/config/src/features.ts && grep -q 'calendar.view' tools/seed/index.mjs && grep -q \"component: () => import('./Component.tsx')\" packages/blocks/src/blocks/calendar/definition.ts",
-        "test -s e2e/fixtures/gallery/calendar.json && grep -q 'calendar' docs/BLOCKS.md",
-        "! grep -nE \"from './(Component|MoveDialog)\" packages/blocks/src/blocks/calendar/definition.ts"
+        "test -s e2e/fixtures/gallery/calendar.json && grep -q 'calendar.view' docs/BLOCKS.md && grep -q 'x-field-types' packages/blocks/src/blocks/calendar/settings.ts",
+        "! grep -nE \"from './(Component|MoveDialog)\" packages/blocks/src/blocks/calendar/definition.ts",
+        "pnpm bundle:report > /dev/null && node -e \"const r=require('./apps/client/dist/bundle-report.json');if(!(r.shellKb<=269.11)){console.error('shellKb',r.shellKb);process.exit(1)}\""
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -253,11 +255,12 @@
         "e2e/blocks-board.spec.ts",
         "e2e/blocks-form.spec.ts",
         "e2e/blocks-list.spec.ts",
-        "tools/accept"
+        "tools/accept",
+        "packages/builder/src"
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
@@ -276,7 +279,8 @@
       ],
       "checks": [
         "pnpm test packages/blocks/test/calendar",
-        "test -s packages/blocks/src/blocks/calendar/MoveDialog.tsx && grep -q 'updateRecord' packages/blocks/src/blocks/calendar/Component.tsx"
+        "test -s packages/blocks/src/blocks/calendar/MoveDialog.tsx && grep -q 'updateRecord' packages/blocks/src/blocks/calendar/Component.tsx",
+        "! grep -nE \"from './(Component|MoveDialog)\" packages/blocks/src/blocks/calendar/definition.ts"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -318,32 +322,32 @@
         "packages/server",
         "e2e",
         "tools/seed",
-        "tools/accept"
+        "tools/accept",
+        "packages/builder/src"
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
       "id": "T10CS05",
-      "title": "Keyboard grid, catalog and right to left, print",
+      "title": "Keyboard grid, catalog texts and right to left",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "The key table, the catalog keys and the print path are written out in the brief and proven by unit tests, so sonnet at high as the outline says; the opus review watches the additive PrintContext change and the print loader.",
+      "why": "The key table and the catalog work are written out in the brief and proven by unit tests, so sonnet at high as the outline says; an opus review at high checks focus handling and the right-to-left behaviour that tests can miss.",
       "depends_on": [
         "T10CS04"
       ],
       "covers": [
-        "Q10.64",
-        "Q10.65"
+        "Q10.64"
       ],
       "checks": [
-        "pnpm test packages/blocks/test/calendar packages/runtime/test/print packages/i18n",
+        "pnpm test packages/blocks/test/calendar packages/i18n",
         "node tools/checks/logical-css.mjs && node tools/checks/literal-text.mjs",
-        "grep -q 'list?' packages/blocks/src/contract.ts && grep -q 'print' packages/blocks/src/blocks/calendar/definition.ts"
+        "ls packages/blocks/test/calendar | grep -q '^keyboard\\.test\\.tsx\\?$'"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -381,15 +385,88 @@
         "packages/blocks/test/calendar/move.test.tsx",
         "packages/blocks/src/hooks.ts",
         "packages/blocks/src/blocks/form",
-        "packages/runtime/src/data",
         "packages/server",
         "e2e",
         "tools/seed",
-        "tools/accept"
+        "tools/accept",
+        "packages/blocks/src/contract.ts",
+        "packages/runtime",
+        "packages/builder/src"
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T10CS09",
+      "title": "Print: PrintContext.list, the print path loads list needs, the calendar's agenda table",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "An additive contract member and a loader change written out exactly in the brief, proven by unit tests of both packages, so sonnet at high; an opus review at high because it touches the shared print path and the block contract.",
+      "depends_on": [
+        "T10CS05"
+      ],
+      "covers": [
+        "Q10.65"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/calendar packages/blocks/test/print packages/runtime/test/print packages/i18n",
+        "grep -q 'list?' packages/blocks/src/contract.ts && grep -q 'print' packages/blocks/src/blocks/calendar/definition.ts && grep -q 'recordTypes' packages/runtime/src/print/tree.ts",
+        "! grep -nE \"from './(Component|MoveDialog)\" packages/blocks/src/blocks/calendar/definition.ts",
+        "pnpm bundle:report > /dev/null && node -e \"const r=require('./apps/client/dist/bundle-report.json');if(!(r.shellKb<=269.11)){console.error('shellKb',r.shellKb);process.exit(1)}\""
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/verify.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "templates",
+        "packages/blocks/test/form-defaults.test.tsx",
+        "packages/blocks/test/calendar/model.test.ts",
+        "packages/blocks/test/calendar/move.test.tsx",
+        "packages/blocks/src/hooks.ts",
+        "packages/blocks/src/blocks/form",
+        "packages/server",
+        "e2e",
+        "tools/seed",
+        "tools/accept",
+        "packages/blocks/test/calendar/component.test.tsx",
+        "packages/runtime/src/data",
+        "packages/builder/src",
+        "packages/blocks/test/calendar/keyboard.test.ts",
+        "packages/blocks/test/calendar/keyboard.test.tsx"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
       }
     },
     {
@@ -413,7 +490,7 @@
           "timeout_s": 3000
         },
         "node tools/accept/run.mjs --floor",
-        "node -e \"const {execSync}=require('child_process');const s=require('./tools/accept/suites.json').suites;const n=(a)=>+/Total: (\\d+) tests?/.exec(execSync('pnpm exec playwright test '+a+' --list',{env:{...process.env,E2E_RESET_DONE:'1'}}).toString())[1];const m=(id)=>s.find(x=>x.id===id).minPassed;const e=n(''),a=n('e2e/a11y'),c=n('e2e/blocks-calendar.spec.ts'),y=n('e2e/a11y/calendar.spec.ts');if(c<8||y<1||m('test:e2e')!==e||e<105||m('test:a11y')!==a||a<14){console.error(JSON.stringify({e,a,c,y,minE:m('test:e2e'),minA:m('test:a11y')}));process.exit(1)}\"",
+        "node -e \"const {execSync}=require('child_process');const s=require('./tools/accept/suites.json').suites;const n=(a)=>+/Total: (\\d+) tests?/.exec(execSync('pnpm exec playwright test '+a+' --list',{env:{...process.env,E2E_RESET_DONE:'1'}}).toString())[1];const m=(id)=>s.find(x=>x.id===id).minPassed;const e=n(''),a=n('e2e/a11y'),c=n('e2e/blocks-calendar.spec.ts'),y=n('e2e/a11y/calendar.spec.ts');if(c<9||y<1||m('test:e2e')!==e||e<106||m('test:a11y')!==a||a<14){console.error(JSON.stringify({e,a,c,y,minE:m('test:e2e'),minA:m('test:a11y')}));process.exit(1)}\"",
         "node tools/checks/e2e-gate.mjs"
       ],
       "protect": [
@@ -453,7 +530,12 @@
         "packages/blocks/test/calendar/move.test.tsx",
         "tools/seed",
         "packages/server",
-        "packages/runtime"
+        "packages/runtime",
+        "packages/builder/src",
+        "packages/blocks/test/calendar/keyboard.test.ts",
+        "packages/blocks/test/calendar/keyboard.test.tsx",
+        "packages/blocks/test/calendar/print.test.ts",
+        "packages/blocks/test/calendar/print.test.tsx"
       ],
       "review": {
         "model": "opus",
@@ -467,13 +549,14 @@
       "kind": "accept",
       "model": "opus",
       "effort": "medium",
-      "why": "Running and recording is mostly mechanical, but a red suite needs diagnosis without weakening anything, so opus at medium as the outline says; the opus review reads the GitHub answer and any repair, which no gate check can judge.",
+      "why": "Running and recording is mostly mechanical, but a red suite needs diagnosis without weakening anything, so opus at medium as the outline says; the review stays because the GitHub reading and any repair are not proven by a check, and it reruns only what a repair touched.",
       "depends_on": [
         "T10CS01",
         "T10CS02",
         "T10CS03",
         "T10CS04",
         "T10CS05",
+        "T10CS09",
         "T10CS06"
       ],
       "covers": [
@@ -497,7 +580,7 @@
         "node tools/accept/run.mjs --floor",
         "node -e \"const fs=require('fs');const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8'));let bad=0;for(const id of ['verify','test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k6']){const x=e.find(y=>y.id===id);if(!x||x.result!=='pass'||!(Date.now()-Date.parse(x.at)<2*3600000)){console.error(id,JSON.stringify(x&&{result:x.result,at:x.at}));bad=1}}process.exit(bad)\"",
         "node -e \"const fs=require('fs');const {execSync}=require('child_process');const base=JSON.parse(execSync('git show 360b5a5:autobuild/kpi.json').toString()).K6.value.shellKb;const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8')).find(x=>x.id==='kpi:k6');if(!(k&&k.pass===true&&k.value&&k.value.shellKb<=base+3&&e&&e.result==='pass'&&Date.now()-Date.parse(e.at)<2*3600000)){console.error(JSON.stringify({base,k,e}));process.exit(1)}\"",
-        "out=$(pnpm test packages/blocks/test/calendar/component.test.tsx 2>&1) || { printf '%s\\n' \"$out\" | tail -n 40; exit 1; }; ms=$(printf '%s\\n' \"$out\" | grep -oE 'KC1 month view 500 entries first render [0-9.]+ ms' | head -n 1 | grep -oE '[0-9.]+ ms' | grep -oE '[0-9.]+'); test -n \"$ms\" && node -e \"process.exit(Number(process.argv[1])<=200?0:1)\" \"$ms\"",
+        "out=$(KC1_STRICT=1 pnpm test packages/blocks/test/calendar/component.test.tsx 2>&1) || { printf '%s\\n' \"$out\" | tail -n 40; exit 1; }; ms=$(printf '%s\\n' \"$out\" | grep -oE 'KC1 month view 500 entries first render [0-9.]+ ms' | head -n 1 | grep -oE '[0-9.]+ ms' | grep -oE '[0-9.]+'); test -n \"$ms\" && node -e \"process.exit(Number(process.argv[1])<=200?0:1)\" \"$ms\"",
         "test \"$(grep -Ec '^GITHUB_E2E: (green [0-9]+|red [0-9]+, .+|not started [0-9]+ \\(.+\\)|not seen \\(.+\\))$' autobuild/reports/T10CS07.md)\" = 1 && test \"$(grep -c '^GITHUB_E2E:' autobuild/reports/T10CS07.md)\" = 1"
       ],
       "protect": [
@@ -538,7 +621,11 @@
         "packages/blocks/test/calendar/move.test.tsx",
         "docs/BUILD_REPORT.md",
         "docs/ARCHITECTURE.md",
-        "docs/HUMAN_TODO.md"
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/calendar/keyboard.test.ts",
+        "packages/blocks/test/calendar/keyboard.test.tsx",
+        "packages/blocks/test/calendar/print.test.ts",
+        "packages/blocks/test/calendar/print.test.tsx"
       ],
       "review": {
         "model": "opus",
@@ -553,7 +640,7 @@
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Copying readings and decisions into named sections with the code frozen, so sonnet at medium; the checks hold the report and the added-lines rule, and the opus review compares the text with the code as the outline says.",
+      "why": "Copying readings and decisions into named sections with the code frozen, so sonnet at medium; the checks hold the report and the added-lines rule, and a sonnet review compares the text with the code.",
       "depends_on": [
         "T10CS07"
       ],
@@ -568,9 +655,10 @@
       ],
       "checks": [
         "node tools/checks/report.mjs --extras",
-        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/DECISIONS.md | awk '$2 != 0 {print; bad=1} END {exit bad}'",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/DECISIONS.md docs/HUMAN_TODO.md | awk '$2 != 0 {print; bad=1} END {exit bad}'",
         "tail -n 400 docs/BUILD_REPORT.md | awk '/^## Final build, track T10C$/{f=1} f' | grep -q 'T10CS08' && tail -n 400 docs/BUILD_REPORT.md | awk '/^## Final build, track T10C$/{f=1} f' | grep -q 'KC1' && tail -n 400 docs/BUILD_REPORT.md | awk '/^## Final build, track T10C$/{f=1} f' | grep -q 'Not verified' && test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T10C'",
-        "grep -q 'calendar.view' docs/ARCHITECTURE.md && test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T10C' && awk '/^## Final build, track T10C$/{f=1} f' docs/DECISIONS.md | grep -q 'recordTypes' && awk '/^## Final build, track T10C$/{f=1} f' docs/DECISIONS.md | grep -q 'PrintContext'"
+        "grep -q 'calendar.view' docs/ARCHITECTURE.md && test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T10C' && awk '/^## Final build, track T10C$/{f=1} f' docs/DECISIONS.md | grep -q 'recordTypes' && awk '/^## Final build, track T10C$/{f=1} f' docs/DECISIONS.md | grep -q 'PrintContext'",
+        "grep -q 'calendar.view' docs/HUMAN_TODO.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -610,11 +698,10 @@
         "docs/acceptance",
         "autobuild/kpi.json",
         "docs/KPI_LOG.md",
-        "docs/BLOCKS.md",
-        "docs/HUMAN_TODO.md"
+        "docs/BLOCKS.md"
       ],
       "review": {
-        "model": "opus",
+        "model": "sonnet",
         "effort": "medium"
       }
     }
