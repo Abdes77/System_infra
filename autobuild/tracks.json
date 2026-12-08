@@ -1394,17 +1394,58 @@
    "pr": null
   },
   {
-   "id": "TS9",
+   "id": "TS9A",
    "part": 32,
-   "name": "Pre-computed totals and a reporting copy",
+   "name": "Reporting copy for heavy reads",
+   "groups": "S9",
+   "needs": [],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-ts9a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS9M",
+   "part": 32,
+   "name": "Totals matcher and planner",
+   "groups": "S9",
+   "needs": [],
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-ts9m",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS9B",
+   "part": 32,
+   "name": "Stored totals in the record store",
    "groups": "S9",
    "needs": [
+    "TS9M",
     "T02B",
+    "T06A"
+   ],
+   "steps_estimate": 18,
+   "state": "prepared",
+   "branch": "claude/final-build-ts9b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS9C",
+   "part": 32,
+   "name": "Report pages on stored totals, exports from the reporting copy",
+   "groups": "S9",
+   "needs": [
+    "TS9A",
+    "TS9B",
     "T10B"
    ],
-   "steps_estimate": 6,
-   "state": "waiting",
-   "branch": "claude/final-build-ts9",
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-ts9c",
    "session": null,
    "pr": null
   },
