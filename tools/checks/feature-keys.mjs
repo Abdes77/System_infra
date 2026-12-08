@@ -5,6 +5,9 @@
 // forms, and must hold `feature: '<key>'` as a string literal at their top level:
 //   defineBlock({ ... })                  registry.register({ ... }) (any `...Registry` receiver)
 //   const x: BlockDefinition<S> = { ... }  const x = { ... } satisfies BlockDefinition<S>
+// Print definitions (`@erp/print/walk`) are found as `definePrint({ ... })` and
+// `definePrint<S>({ ... })` and get the same verdict; the declaration `function definePrint<S>(def
+// ...)` is not a call with an object literal and does not count.
 // Test files (`test/` folders, `*.test.*`) register nothing and are not scanned.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -178,6 +181,7 @@ function topLevel(text, masked, open, close, name) {
 
 const forward = [
   /\bdefineBlock\s*(?:<[^>(]*>)?\s*\(\s*\{/g,
+  /\bdefinePrint\s*(?:<[^>(]*>)?\s*\(\s*\{/g,
   /\b\w*[Rr]egistry\s*\.register\s*\(\s*\{/g,
   /:\s*BlockDefinition\b[^=;{}]*=\s*\{/g,
 ];
@@ -186,7 +190,7 @@ let blocks = 0;
 for (const rel of sourceFiles(root, { extensions: codeExtensions })) {
   if (testFile(rel) || rel.endsWith('.d.ts')) continue;
   const text = read(root, rel);
-  if (!/defineBlock|register|BlockDefinition/.test(text)) continue;
+  if (!/defineBlock|definePrint|register|BlockDefinition/.test(text)) continue;
   const masked = mask(text);
   const objects = [];
   for (const re of forward) {

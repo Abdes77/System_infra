@@ -30,6 +30,8 @@ catalog:
   "better-auth": 1.7.29
   "create-better-t-stack": 3.49.3
   "dependency-cruiser": 18.9.0
+  "fflate": 0.8.4
+  "pdfjs-dist": 6.5.438
   "drizzle-kit": 0.31.11
   "drizzle-orm": 0.45.4
   "happy-dom": 21.0.4

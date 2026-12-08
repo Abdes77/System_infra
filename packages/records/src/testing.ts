@@ -10,6 +10,7 @@ import type {
   SchemaView,
   Values,
 } from './contract.ts';
+import { indexColumnOf, maintainIndex } from './store/index-entries.ts';
 
 const FIELDS: [key: string, type: FieldTypeKey, column?: string][] = [
   ['text', 'text', 'c_text'],
@@ -71,13 +72,20 @@ const NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
 const json = (value: unknown) => JSON.stringify(value);
 const stamp = (value: string) => new Date(value).toISOString();
 
-/** records.md §7.2: writes one row as it is given, without the store. */
+/**
+ * records.md §7.2: writes one row as it is given, without the store. With `SAMPLE_FORCE_INDEXED=1`
+ * and no `opts.schema` (so a sample type, every field flagged `indexed`), the same `commitChange`
+ * also writes the row's index entries of the supported fields, as the store's write path does
+ * (none for a deleted row), and their state rows with `ready` true, so the frozen read suites
+ * run through the index (records.md, Deviations §7.2).
+ */
 export async function insertRawRecord(
   db: TenantDb,
   typeId: string,
   values: Values,
   opts: RawRecordOptions = {},
 ): Promise<RecordRow> {
+  const forceIndexed = process.env.SAMPLE_FORCE_INDEXED === '1' && opts.schema === undefined;
   const schema = opts.schema ?? sampleSchema();
   const type = schema.types.find((t) => t.id === typeId);
   if (!type) throw new Error(`insertRawRecord: no record type ${typeId}`);
@@ -152,6 +160,18 @@ export async function insertRawRecord(
     validate: async () => {},
     apply: async (tx) => {
       await tx.query(text, params);
+      if (forceIndexed) {
+        const kept = type.fields.filter((f) => indexColumnOf(f) !== null).map((f) => f.id);
+        await tx.query(
+          `insert into tenant.record_index_fields (tenant_id, type_id, field_id, ready, ready_at)
+           select $1::uuid, $2::uuid, f.id, true, now() from unnest($3::uuid[]) as f(id)
+           on conflict (tenant_id, type_id, field_id)
+           do update set ready = true,
+                         ready_at = coalesce(tenant.record_index_fields.ready_at, excluded.ready_at)`,
+          [db.tenantId, typeId, kept],
+        );
+        await maintainIndex(tx, type, row.id);
+      }
       return row;
     },
     audit: (r) => ({ typeId: r.typeId }),

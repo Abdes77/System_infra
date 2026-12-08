@@ -52,12 +52,13 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 | --- | --- | --- | --- | --- | --- |
 | K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35 (the extras added a table and procedures) | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
 | K2 | Permission correctness | 100% of >= 500 cases | 100%: 737 of 737 matrix cases pass, 0 fail | pass | `pnpm kpi:k2` |
-| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 542.3 ms (missed by 242.3 ms; the reading of this run, P00S11, not the core acceptance's); grouped total 851.2 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 465.4 ms, page 21 p95 542.3 ms; count and money sum by status 851.2 ms, count by month 676.7 ms | missed | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
+| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 26.9 ms (met); grouped total 722.2 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 26.9 ms, page 21 p95 25.8 ms; count and money sum by status 722.2 ms, count by month 616.4 ms; the reading of step T01BS09 of track T01B (it was list p95 542.3 ms before the record index) | pass | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
 | K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5109 requests (60/s over 85 s; build A 798, build B 4311; latency p50 1828 ms, p95 3299 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1346 ms | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
 | K5 | Signup to usable workspace | signup <= 60 s, provisioning <= 5 s | signup 3.42 s end to end, provisioning 0.72 s (mock payment, `e2e/signup.spec.ts`); slower than at the core acceptance (2.99 s, 0.66 s), still within target | pass | `pnpm kpi:k5` |
 | K6 | Feel after first load | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 95.3 ms (visited 35.9 ms over 60, hovered 95.3 ms over 20, 7 pages); shell 266.11 kB gzip (production build); the shell grew from 259.49 kB at the core acceptance (worse), still within target | pass | `pnpm kpi:k6` |
 | K7 | Saved configuration still opens | 100% of fixtures | 100%: 13 of 13 fixture cases open, 0 fail | pass | `pnpm kpi:k7` |
 | K8 | Signup completion (live only) | >= 60% of started signups reach a first opened workspace | no reading: K8 can only be measured on real signups after launch; the build proves the three funnel events fire (R56, `pnpm test packages/server/test/signup`) | not built (S065) | after launch, from the three funnel events per tenant (R56); no build command |
+| KF1 | Staff tenant list at fleet size (track T11B) | p95 <= 200 ms at 5,000 tenants | 21.5 ms, the largest of: first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms; at 50,000 tenants (no target) first page 8 ms, search 116.8 ms, filtered next page 8.1 ms; each sort reads its own index (`tenants_created_idx`, `tenants_name_idx`) | pass | `pnpm kpi:fleet` (needs `pg_ctlcluster 16 main start`; seeds and removes the fleet on `erp_perf`) |
 
 `missed` means the KPI was measured, it has a value, and the value does not meet the target; `fail` means no value was recorded (the measurement did not run or stopped before it could record one).
 
@@ -91,11 +92,12 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
-| kpi:k3 | `pnpm kpi:k3` | missed | 114.3 | K3: exits 0 and records a reading (list p95 542.3 ms, grouped total 851.2 ms); the 300 ms list target is missed, repair is track T01 |
+| kpi:k3 | `pnpm kpi:k3` | pass | 32 | K3: exits 0 and records a reading (list p95 26.9 ms, grouped total 722.2 ms); both targets are met since track T01B |
 | kpi:k4 | `pnpm kpi:k4` | pass | 91.9 | K4 (upgrade rehearsal, R51) |
 | kpi:k5 | `pnpm kpi:k5` | pass | 15.6 | K5 |
 | kpi:k6 | `pnpm kpi:k6` | pass | 33.4 | K6 |
 | kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
+| kpi:fleet | `pnpm kpi:fleet` | pass | 19.1 | KF1 (track T11B): p95 of the staff tenant list at 5,000 tenants, first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms (target 200 ms); at 50,000 recorded only, search 116.8 ms; the fleet rows are removed afterwards |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
 | frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
@@ -133,6 +135,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | S099:tools/kpi/validate.mjs---pass-K2 | `node tools/kpi/validate.mjs --pass K2` | pass | 0 | the recorded KPI reading still passes |
 | S099:test:contract-packages/db/test/contract/rls-catalog.test.ts-packages/db/test/contract/client-role.test.ts-packages/db/test/contract/sql-isolation.test.ts | `pnpm test:contract packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts` | pass | 2.6 | frozen contract tests after the step |
 | S099:check | `pnpm check` | pass | 75.5 | typecheck, lint and every registered check after the step |
+| records:index-plan | `pnpm test packages/records/test/index-plan.test.ts` | pass | 30.1 | KD: `list` with the record index returns what it returns with `RECORD_INDEX=off` (track T01B) |
 
 ## Requirements
 
@@ -461,6 +464,45 @@ cause was `packages/server/test/signup/signup.test.ts` reading a fake-inbox file
 had just removed from the shared `.tmp/inbox`; the test now uses a private folder, as the sign-in
 tests do, and passed five times in a row.
 
+
+## Final build, track T01B
+
+Track T01B adds the shared record index: two tenant tables that the record store keeps on every
+write and a background fill builds for existing records, and two plans for `list` (lookup and
+walk) that use it only for ready fields and never change a result. It also makes `pnpm kpi:k3`
+record a reading, or a "no reading" row, on every run, tagged with the step.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T01BS01 | Record index tables and the write path | done |
+| T01BS02 | The tenant export leaves out the index tables | done |
+| T01BS03 | The fill: `ensureRecordIndexFields`, `fillRecordIndex`, job `record-index-fill`, online step `0101` | done |
+| T01BS04 | The agreement test of the index plans, the indexed sample rows, and the `records.md` change | done |
+| T01BS05 | `list` uses the index: the lookup and walk plans, and `RECORD_INDEX` | done |
+| T01BS06 | K3 measured: indexed perf model, seed of entries, and a reading on every run | done |
+| T01BS07 | Optimize K3 against the target | done |
+| T01BS08 | Integrate: the whole suite, the KPIs and the upgrade rehearsal | done |
+| T01BS09 | Acceptance: add the KD suite, then the gate runs and records the track's suites | done |
+| T01BS10 | Documents: architecture, build report, runbook, how-to and checklist line for the record index | this step |
+
+The acceptance run of T01BS09 passed every suite it ran (`verify`, `test:e2e`, `frozen:reviewed`,
+`e2e-gate:reviewed`, `kpi:k1` to `kpi:k4`, `rehearse:restore`, `records:index-plan`).
+
+KPIs of the track, from `autobuild/kpi.json`:
+
+| KPI | Target | Reading | Result |
+| --- | --- | --- | --- |
+| K3 list page | list p95 <= 300 ms | list p95 26.9 ms (before the track: 542.3 ms) | pass |
+| K3 grouped total | <= 1,000 ms | grouped total 722.2 ms (before the track: 851.2 ms) | pass |
+| KD index agrees with the scan | 0 differing pages | `records:index-plan`: 0 differing pages | pass |
+| K1 isolation | 0 leaks, every tenant table covered | 0 leaks; 351 cases; tenant tables covered 11 of 11 | pass |
+| K2 permission matrix | 100% | 100%: 737 of 737 cases | pass |
+| K4 upgrade | 0 failed of >= 5,000 | 0 failed of 5108 requests | pass |
+
+Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): T01BS08,
+`pnpm test:contract:indexed`; T01BS09, the `pnpm accept:run --only ...` run of the gate. Each
+failed in one run and passed in the next; the step reports record no cause.
+
 ## Final build, track TCI
 
 Track TCI changed when GitHub starts the workflow `ci`: on pull requests (into any branch) and on
@@ -497,6 +539,142 @@ Left to the chain session: `autobuild/RULES.md` (Environment section, the senten
 the workflow on …") and the two files generated from it, `.claude/agents/autobuild-builder.md`
 and `.claude/agents/autobuild-reviewer.md` (`node autobuild/ab.mjs agents` writes them), still
 say the old trigger. A track may not edit build tooling.
+
+## Final build, track T11B
+
+Track T11B made the staff tenant list fit a fleet: keyset paging with filters and search on two
+new indexes, a list page that keeps its state in the address, two more meters (`api_errors`,
+`emails_sent`) shown in the usage tab, and `probeIsolation` with `pnpm isolation:probe`, which
+checks tenant isolation on a running database. KF1 measures the list at 5,000 and 50,000 tenants.
+Its design is `docs/design/part-11.md`; the tables above hold the readings of the earlier tracks.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T11BS01 | The keyset tenant list: indexes, filters, search, summary fields | done, review applied |
+| T11BS02 | The tenant list page and every metric in usage.daily and the usage tab | done, review applied |
+| T11BS03 | Two meters: api_errors in the usage stage, emails_sent in sendEmail and its callers | done, review applied |
+| T11BS04 | The isolation probe: probeIsolation, pnpm isolation:probe, planted-defect tests | done, review applied |
+| T11BS05 | KF1: the fleet seed and pnpm kpi:fleet | done |
+| T11BS06 | Acceptance: the track's suites, K1 to K7 and KF1, the browser floor | done |
+| T11BS07 | Documents: architecture, runbook, how-to, build report and decisions describe what is built | the documents |
+
+Readings at the end of the track, next to the start of the track (`git show 0c297cc:autobuild/kpi.json`):
+
+| KPI | Start of the track | End of the track | Verdict |
+| --- | --- | --- | --- |
+| KF1 | not measured | 21.5 ms p95 at 5,000 tenants (first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms), target 200 ms; at 50,000 first page 8 ms, search 116.8 ms, filtered next page 8.1 ms | pass |
+| K1 | 0 leaks (343 cases) | 0 leaks (343 cases; 9 of 9 tables, 35 of 35 procedures) | pass |
+| K2 | 100% (737 of 737) | 100% (737 of 737) | pass |
+| K4 | 0 failed of 5109 requests | 0 failed of 6127 requests; the old session kept working; A drained 128 open requests in 1536 ms (with migrations 1100 and 1101 in the schema) | pass |
+| K3 | list p95 542.3 ms, grouped total 851.2 ms | list p95 526 ms, grouped total 907 ms (the list target of 300 ms is still missed; the limit of the track was +20% of the start) | missed |
+| K5 | signup 3.42 s, provisioning 0.72 s | signup 3.57 s, provisioning 0.72 s | pass |
+| K6 | navigation p95 95.3 ms, shell 266.11 kB gzip | navigation p95 76.2 ms, shell 266.11 kB gzip | pass |
+| K7 | 100% (13 of 13) | 100% (13 of 13) | pass |
+
+`minPassed` of the suite `test:e2e` in `tools/accept/suites.json` is now 98 (it was 96): the two
+tests of `e2e/admin/tenants-list.spec.ts` (the list page and the usage tab); `test:a11y` stays at 13.
+The acceptance run (T11BS06) found every suite green on its first run; `kpi:k3` reads `missed`
+as before. The suites use 16,100 of the 16,200 seconds that `tools/accept/test/accept.test.ts`
+allows, so a track that adds a suite must raise that cap or rebalance the limits.
+
+Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): none is recorded. T11BS01
+saw 26 tests of other files fail in its first `pnpm verify` on test databases that `pnpm db:setup`
+had only just created (seeding races on a fresh database: `ensurePlan` hit a foreign key
+violation); the same files passed alone, the second full run passed, and no code changed between.
+
+Not verified:
+
+- Building the two indexes (migrations 1100 and 1101, `create index concurrently`) on a hosted
+  database under load. K4 shows only that the upgrade keeps working with the track's migrations in
+  the schema, on a local database whose `platform.tenants` is small.
+- `pnpm isolation:probe --role admin` against the hosted database: no hosted database exists
+  (`docs/HUMAN_TODO.md`, section 9). The planted-defect tests and the three roles on the local
+  test database prove the probe, not the hosted roles.
+- The hourly run of the probe, its stored result and its alert (track T11D).
+- KF1 at 50,000 tenants is recorded without a target, and the fleet holds platform and usage rows
+  only, no tenant data; the tenant list reads `platform` tables alone.
+- The checks `verify` and `e2e` of the track's pull request on GitHub (see track TCI above).
+## Final build, track T08B
+
+Track T08B adds the workflow format as the package `packages/workflow`: the types, the strict
+shape, the step registry with the eight step types, tree checks, scope, templates, the formula
+checker, walking (`nextStep`, `simulate`), schedules and canonical JSON, with the format document
+`docs/WORKFLOWS.md` pinned by a corpus test. It is pure code that nothing in the app imports yet;
+nothing changes for people using the app.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T08BS01 | Package wiring, types, limits and the strict shape | done |
+| T08BS02 | Step registry and the eight step definitions | done |
+| T08BS03 | Tree checks, references and feature units | done |
+| T08BS04 | Scope, templates and the formula checker | done |
+| T08BS05 | Walking the tree: nextStep, simulate and the generated trees | done |
+| T08BS06 | Schedules and canonical JSON | done |
+| T08BS07 | Corpus, export list and the format document | done |
+| T08BS08 | Acceptance: run and record the track's suites and readings | done |
+| T08BS09 | Documents: architecture, how-to, map of documents and build report | done |
+
+| Suite | Command | Result | Seconds | Reading |
+| --- | --- | --- | --- | --- |
+| verify | `pnpm verify` | pass | 173.7 | 4532 tests passed, 4 skipped |
+| test:e2e | `pnpm test:e2e` | pass | 580.8 | 96 passed |
+| kpi:k1 | `pnpm kpi:k1` | pass | 12.6 | 0 leaks (343 cases, 0 failed) |
+| kpi:k2 | `pnpm kpi:k2` | pass | 6 | 100% (737 of 737 matrix cases pass, 0 fail) |
+| kpi:k6 | `pnpm kpi:k6` | pass | 34.6 | navigation p95 96.4 ms; shell 266.11 kB gzip |
+| workflow-format | `pnpm test packages/workflow` | pass | 7.2 | 407 tests in 12 files passed |
+
+Track KPIs against their targets:
+
+| Measure | Target | Before (HEAD) | After |
+| --- | --- | --- | --- |
+| Format tests (`pnpm test packages/workflow`) | all pass | none (package new) | 407 passed in 12 files |
+| K1 | 0 leaks over >= 40 cases | 0 leaks, 343 cases | 0 leaks, 343 cases |
+| K2 | 100% of >= 500 cases | 100%, 737 of 737 | 100%, 737 of 737 |
+| K6 navigation p95 | <= 150 ms | 95.3 ms | 96.4 ms |
+| K6 shell | <= 350 kB gzip | 266.11 kB | 266.11 kB |
+| Browser suite (`pnpm test:e2e`) | none failed, flaky or skipped | 96 passed | 96 passed, 0 failed, 0 flaky, 0 skipped |
+
+Not verified: the checks `verify` and `e2e` of the track's pull request (GitHub starts no job
+until the owner has settled the billing, `docs/HUMAN_TODO.md`, item 10.3). The format has no
+reader yet: the editor (T08D) and the engine (T08E) are not built, so no step type has run
+against a real tenant. K3, K4, K5, K7 and K8 were not measured by this track.
+
+## Final build, track T10P
+
+Track T10P adds the print engine: the package `@erp/print` (document model, HTML and e-mail builders, charts and barcodes, value formatting, spreadsheet writer, print walk), the adapter that turns a document into PDF through a renderer (Gotenberg in production, a stand-in with the local Chromium in the browser suites, a fake in fast tests), the image for the real renderer, the lock-down and render suites, the sample PDFs and the live check. Nothing changes for people using the app: no block, page or procedure uses it yet, and the browser PDF of the MVP stays.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T10PS01 | The package `@erp/print` and its document model | done |
+| T10PS02 | Value formatting | done |
+| T10PS03 | The HTML builder, escaping and the hostile corpus | done |
+| T10PS04 | Charts and barcodes | done |
+| T10PS05 | The e-mail builder and the spreadsheet writer | done |
+| T10PS06 | The print walk | done |
+| T10PS07 | The PDF renderer adapter | done |
+| T10PS08 | The renderer stand-in, its place in the local stack, and the production image | done |
+| T10PS09 | Lock-down and render suites | done |
+| T10PS10 | Acceptance of track T10P | done |
+| T10PS11 | Documents: architecture, runbook, how-to, the owner's checklist and the build report | done |
+| T10PS12 | Sample PDFs for the owner and the live check | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 8 December 2026 |
+| `pnpm test:e2e` | exit 0, 102 passed, none failed, flaky or skipped, 8 December 2026 |
+| `pnpm test:a11y` | exit 0, 13 passed, 8 December 2026 |
+| `pnpm check:selftest` | exit 0, 8 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 8 December 2026 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 8 December 2026 |
+| KPI K6, shell and navigation | pass: navigation p95 89.7 ms, shell 266.11 kB gzip (target 150 ms and 350 kB) |
+| KPI K1, tenant isolation | pass: 0 leaks in 343 cases |
+| KPI K2, permission matrix | pass: 737 of 737 cases |
+
+Track readings, kept in `.tmp/print-kpi/` and not in `autobuild/kpi.json`: KP1, a two-page sample through the stand-in, 121 ms at p95 of 10 runs (89 to 121 ms), target at most 3000 ms, verdict pass. KP2, requests that left the renderer, 0 (target 0, pass), with 33 attempts blocked and listed by the stand-in, so the test is not empty. The report of T10PS10 says 114 ms for KP1: the file was rewritten by a later browser run, and the file's value is given here.
+
+`GITHUB_E2E:` is the line of the acceptance step that says what GitHub's `e2e` job did on this branch. It reads "not seen": GitHub starts the workflow on pull requests and on pushes to `main` only, and the branch had no run (`gh api` returned `total_count` 0).
+
+Not verified: the real Gotenberg (only the stand-in and the fake ran, and the image was never built); PDF/A (the adapter sends it only when confirmed, part 15 adds it); the look of the sample PDFs and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md` items 9.10 and 9.11); the Gotenberg tag and flags against its documentation (item 9.12); GitHub's checks `verify` and `e2e`, none ran. Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): none recorded.
 
 ## Final build, track T14P
 

@@ -90,6 +90,49 @@ line such as `online: 1 recorded step(s) without a file, left as they are: 0001_
 step's file is gone on purpose; its row in `meta.online_steps` is left as it is. Nothing is to
 be done.
 
+Two migrations of track T11B build an index with `create index concurrently`, so they run outside
+a transaction: `1100_fleet_tenants_created_idx.sql` (index `tenants_created_idx`) and
+`1101_fleet_tenants_name_idx.sql` (index `tenants_name_idx`), both on `platform.tenants`. If one
+of them fails (the connection drops, or a lock timeout stops it), PostgreSQL leaves an invalid
+index of that name and the migration is not recorded, so `pnpm db:migrate` tries it again and the
+rerun fails on the existing name. Recover: `drop index concurrently platform.tenants_created_idx;`
+(or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
+list still works, only slower.
+
+## Switch the record index off, and fill it
+
+The record index (`tenant.record_index`, `docs/ARCHITECTURE.md` section 6) makes large filtered,
+sorted lists fast. It never changes what a list returns, so it can be switched off at any time.
+
+**Switch it off.** Set `RECORD_INDEX=off` in the environment of the client project and of the
+admin project (both build a record store), then restart or redeploy the projects so the
+variable is read; no release of code and no migration is needed. People notice only that large
+lists are slower (a list of a type with millions of records can take over half a second); the
+results are the same. Writes still keep the index up to date, so nothing is lost. Switch it on
+again by removing the variable (or setting it to anything but `off`) in both projects.
+
+**How a field gets filled.** A field of type number, date, date-time, choice, relation or user
+that a type flags `indexed` gets a state row and is filled in the background; it is used by lists
+only once it is `ready`. At the first release, run `pnpm db:online` after `pnpm db:migrate`: the
+online step `0101_launch_record_index_fill` fills every tenant and can be stopped and run again,
+it continues at the saved cursor. For a field flagged later, the scheduled job `record-index-fill`
+does it: once a day it gives each flagged field a state row, and every minute it fills for at
+most 5 seconds per tenant (and at most a third of the call's time), starting no sooner than 60
+seconds after the state row was made. The fill can be stopped at any moment (a stopped job, a
+stopped `pnpm db:online`) and continues where it stopped.
+
+**See progress.** In the tenant database:
+
+```
+select type_id, field_id, ready, fill_after, created_at, ready_at
+  from tenant.record_index_fields where tenant_id = '<tenant id>';
+```
+
+`ready` is false while the field is being filled; `fill_after` is the id of the last record
+visited and moves up on every page; `ready_at` is set when the field is done. A field that stays
+not ready and whose `fill_after` does not move: check that the scheduled job runs (the section
+"When the scheduled job stops") and that the row is older than 60 seconds.
+
 ## Release a new build and require clients to refresh
 
 1. Run the migrations first (above).
@@ -206,6 +249,51 @@ The steps are in "Export one tenant" and "Delete one tenant" above; both are don
 application under Tenants, need the permission to write tenants, and are recorded in the audit
 log. Export before every delete.
 
+## Check tenant isolation on a running database
+
+The isolation probe reads the catalog of every tenant database and asks, with no tenant set and
+with a random one, whether any row is visible where none may be (`docs/design/part-11.md`, 2.22).
+It reads only: every transaction is `read only`, it writes nothing and it changes no role or
+table. Run it:
+
+- after a migration (also a hosted one: after the first migration of a database, and after each
+  one that adds a tenant table);
+- after any change of a database role or of what a role may do;
+- when the hourly alert of track T11D names a defect.
+
+```
+export ADMIN_PLATFORM_DATABASE_URL="<admin role, platform database>"
+export ADMIN_TENANT_DATABASE_URL="<admin role, tenant database>"
+pnpm isolation:probe --role admin
+```
+
+Set the admin role's URLs of the admin project (the `ADMIN_` forms win over the plain
+`PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL`; `TENANT_DATABASE_URL_<ID>` for each further
+tenant database). Never put the client role's credentials in the admin project; the probe does
+not need them. `pnpm isolation:probe --role client` and `--role migrator` run the same probe as
+those roles where their URLs are set (on a local machine, or in the client project). Add
+`--json` to print only the report.
+
+Exit 0 and a line `isolation:probe ok` means no defect. Exit 1 means a defect or an error (a
+database that cannot be reached prints the error, not a defect). Each defect line names a code,
+the relation or role, and the rule of `docs/contracts/tenancy.md`:
+
+| Code | Means |
+| --- | --- |
+| `not_table` | a view, materialized view or foreign table sits in a tenant schema |
+| `rls_off` | a table has row-level security disabled |
+| `rls_not_forced` | a table does not force row-level security on its owner |
+| `policy_count` | a table has no policy, or more than one |
+| `policy_text` | the policy is not the `tenant_isolation` policy that `tenant_fn.protect` creates |
+| `first_key` | the primary key does not start with `tenant_id` |
+| `role_attribute` | an app role is a superuser, or has `BYPASSRLS`, `CREATEROLE`, `CREATEDB`, `REPLICATION`, may create in the database, or is a member of another role |
+| `role_owns` | an app role owns a table, function or schema |
+| `client_privilege` | the client role holds a privilege tenancy section 1.5 forbids |
+| `rows_visible` | the probing role could read a row with no tenant set or with a random tenant |
+
+A defect is a security incident. Stop: do not release, do not run more migrations, and read the
+whole report. Nothing in the probe repairs anything; the fix is a reviewed migration or a role
+change made by a person, and the probe is run again after it and must exit 0.
 ## Come back at another host from the nightly copy
 
 Use this when the database host, its account or the Frankfurt region is lost and the database
@@ -360,3 +448,21 @@ your own domain. Nothing here is created by the build.
    the status page turns red and your phone rings; start it again and check that the alert
    closes. For a heartbeat, do not call its address for one period and its grace and check the
    alert.
+
+## Run the PDF renderer
+
+The renderer is Gotenberg, a packaged Chromium that turns the HTML of `@erp/print` into PDF. Locally the stand-in of `pnpm print:renderer` does this job; hosted environments need the real one.
+
+1. Build the image: `docker build -t erp-pdf-renderer tools/print` (from `tools/print/Dockerfile`; check its tag and flags against the Gotenberg documentation first).
+2. Run it as a private service in the worker's region: no public address and no outbound network. Its flags are set in the image: `--chromium-disable-javascript=true`, `--chromium-allow-list=^file:///tmp/.*`, `--chromium-proxy-server=http://127.0.0.1:9`, `--api-timeout=30s`, `--api-disable-download-from=true`, `--webhook-disable=true`, `--libreoffice-disable-routes=true`, and basic authentication (`--api-enable-basic-auth=true`, with `GOTENBERG_API_BASIC_AUTH_USERNAME` and `GOTENBERG_API_BASIC_AUTH_PASSWORD` in the container's environment).
+3. In the worker's and the client API's environment set `PDF_RENDERER_URL` (the private address) and `PDF_RENDERER_AUTH` (`user:password` of step 2).
+4. Run `pnpm test:live pdf` with `LIVE_PDF_CANARY_URL` set to an address you watch; it must receive nothing. The command prints what else to check.
+
+What the person printing sees when it fails:
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `renderer_missing` | `PDF_RENDERER_URL` is empty or not an address in a hosted environment | set it (step 3) |
+| `renderer_refused` | the renderer answered 4xx: wrong credentials or a document it will not print | check `PDF_RENDERER_AUTH`; if right, the document is the problem |
+| `renderer_failed` | the renderer answered 5xx, something other than a PDF, or the connection broke | look at the renderer's log; printing again may work |
+| `renderer_timeout` | no answer within the time given (15 seconds by default; the renderer's own limit is 30) | print a shorter document, or check the renderer's load |

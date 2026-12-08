@@ -1,0 +1,18 @@
+{
+  "about": "The day of the month is 1 to 28, so that every month has it.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "schedule",
+      "every": "month",
+      "monthDay": 29,
+      "hour": 8,
+      "minute": 0,
+      "timeZone": "UTC"
+    },
+    "runAs": { "kind": "trigger" },
+    "steps": []
+  },
+  "issues": [{ "path": "trigger.monthDay", "code": "invalid_schedule" }]
+}

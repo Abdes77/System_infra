@@ -42,6 +42,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    (it was 570 ms). Also make `pnpm kpi:k3` record a reading on every run (it did three times on
    7 December 2026; `docs/plan/BUILD_ORDER.md`).
    - Confirm: `pnpm kpi:k3` prints a list p95 at or below 300 ms.
+   - Done in track T01B (T01BS09): pnpm kpi:k3 read list p95 26.9 ms, grouped total 722.2 ms.
 1.4 **Accessibility scans fail after the extras (R27).** Four scans of the client app fail
    `pnpm test:a11y`; WCAG 2.2 AA is a requirement (`docs/REQUIREMENTS.md` section 8).
    - Confirm: `pnpm test:a11y` passes.
@@ -172,6 +173,12 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
 2.8 **Uptime monitoring: Better Stack** (betterstack.com), for item 12.12: free to start, the
    phone-alert licence from the first paying customer (`docs/plan/COSTS.md`).
    - Confirm: the dashboard opens.
+2.9 (from T10PS11) **PDF renderer: a private container service** on your container host, in the
+   worker's region. Build the image from `tools/print/Dockerfile`, run it with no public address
+   and no outbound network, and set `PDF_RENDERER_URL` (its private address) and
+   `PDF_RENDERER_AUTH` in the worker's environment (and the client API's). Then run
+   `pnpm test:live pdf`. Steps: `docs/RUNBOOK.md`, "Run the PDF renderer".
+   - Confirm: `pnpm test:live pdf` passes.
 
 ## 3. Database roles and the direct URL for migrations
 
@@ -380,6 +387,23 @@ Each needs an account from item 2. The commands run from a computer with the rep
    against it; if an answer differs, fix `packages/server/src/adapters/hosting.ts`. Skipped in the
    build because no hosting account exists.
    - Confirm: the command passes and the verified name opens the workspace.
+9.8 (from T11BS07) **Isolation probe on the hosted database.** After the first migration of the hosted database (item 6), set the admin project's database URLs (`PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL`, admin role) and run `pnpm isolation:probe --role admin` (`docs/RUNBOOK.md`, "Check tenant isolation on a running database"); it must exit 0.
+9.9 (from T10PS11) **Live lock-down check of the PDF renderer.** `pnpm test:live pdf` renders the
+   hostile document against the real renderer. Set `LIVE_PDF_CANARY_URL` to an address you watch
+   (a second private service) and confirm it received nothing.
+   - Confirm: the command passes and the watched address shows no request.
+9.10 (from T10PS11) **Look at the sample PDFs.** `pnpm print:samples` writes the sample documents
+   to `.tmp/print-samples/`, in English and Arabic. Open them and say if a layout is wrong.
+   - Confirm: you looked at each file and wrote down what is wrong, or that nothing is.
+9.11 (from T10PS11) **Arabic in the real renderer.** Make the samples with the real renderer
+   (`PDF_RENDERER_URL` set to it, then `pnpm print:samples`) and check that the Arabic text in
+   `.tmp/print-samples/` is joined and runs right to left.
+   - Confirm: the Arabic lines are joined letters, right to left.
+9.12 (from T10PS11) **Check the Gotenberg image and flags against its documentation.** The tag of
+   `tools/print/Dockerfile` (`gotenberg/gotenberg:8.40.0`) must exist, and its flags and the form
+   fields of `packages/server/src/adapters/pdf.ts` must match the Gotenberg documentation of that
+   version (the flags were written from memory and compared only with the 8.x configuration page).
+   - Confirm: the image builds, and `pnpm test:live pdf` passes.
 
 ## 10. CI workflow
 

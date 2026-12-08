@@ -1,0 +1,18 @@
+{
+  "about": "A weekday goes with a weekly schedule only.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "schedule",
+      "every": "day",
+      "hour": 8,
+      "minute": 0,
+      "weekday": 2,
+      "timeZone": "UTC"
+    },
+    "runAs": { "kind": "trigger" },
+    "steps": []
+  },
+  "issues": [{ "path": "trigger.weekday", "code": "invalid_schedule" }]
+}

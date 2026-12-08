@@ -1,4 +1,4 @@
-// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all eighteen
+// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all twenty
 // folders. Used by tools/checks/imports.mjs (`pnpm check:imports`), which also fails when an
 // app or package folder is missing from `folders`.
 
@@ -16,11 +16,13 @@ const folders = [
   'packages/i18n',
   'packages/money',
   'packages/permissions',
+  'packages/print',
   'packages/records',
   'packages/runtime',
   'packages/server',
   'packages/server-admin',
   'packages/ui',
+  'packages/workflow',
 ];
 
 const short = (f) => f.split('/')[1];
@@ -53,7 +55,9 @@ const allowed = {
     T('permissions'),
     T('db', { fromSub: 'server' }),
     T('money'),
+    T('workflow'),
   ],
+  'packages/print': [T('records', { subs: exprModel }), T('config')],
   'packages/api-contract': [T('records', { subs: exprModel }), T('permissions'), T('config')],
   'packages/blocks': [
     T('formula', browserFormula),
@@ -61,6 +65,7 @@ const allowed = {
     T('i18n'),
     T('records', { subs: exprModel }),
     T('config'),
+    T('print'),
     T('db', { subs: idOnly }),
     T('money'),
   ],
@@ -70,6 +75,7 @@ const allowed = {
     T('ui'),
     T('i18n'),
     T('config'),
+    T('print'),
     T('api-contract'),
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
@@ -82,10 +88,12 @@ const allowed = {
     T('ui'),
     T('i18n'),
     T('config'),
+    T('print'),
     T('api-contract'),
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
     T('money'),
+    T('workflow'),
   ],
   'packages/server': [
     T('db'),
@@ -93,8 +101,10 @@ const allowed = {
     T('formula'),
     T('permissions'),
     T('config'),
+    T('print'),
     T('api-contract'),
     T('money'),
+    T('workflow'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -108,6 +118,7 @@ const allowed = {
     T('api-contract-admin'),
   ],
   'packages/blocks-staff': [T('blocks')],
+  'packages/workflow': [],
   'apps/client': [], // filled below
   'apps/admin': [], // filled below
 };
@@ -168,7 +179,16 @@ for (const f of folders) {
 
 // Browser code never reaches the server-only subpaths.
 const serverSubpath = `^(@erp/(config|permissions)/server(/|$)|packages/(config|permissions)/src/server([/.]|$))`;
-for (const f of ['ui', 'i18n', 'blocks', 'blocks-staff', 'runtime', 'builder', 'api-contract']) {
+for (const f of [
+  'ui',
+  'i18n',
+  'blocks',
+  'blocks-staff',
+  'runtime',
+  'builder',
+  'api-contract',
+  'print',
+]) {
   forbidden.push({
     name: `browser-server-subpath:${f}`,
     comment: `${p(f)} is browser code and may not import a /server subpath`,

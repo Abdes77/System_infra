@@ -847,7 +847,23 @@
       "total": "⟦{{count}} ţéñáñţš⟧",
       "previous": "⟦Þŕéṽíöüš⟧",
       "next": "⟦Ñéẋţ⟧",
-      "page": "⟦Þáĝé {{page}} öƒ {{pages}}⟧"
+      "page": "⟦Þáĝé {{page}} öƒ {{pages}}⟧",
+      "filters": "⟦Ƒíļţéŕš⟧",
+      "statusFilter": "⟦Šţáţüš⟧",
+      "statusAll": "⟦Åļļ šţáţüšéš⟧",
+      "statusActive": "⟦Åçţíṽé⟧",
+      "statusClosed": "⟦Çļöšéð⟧",
+      "planFilter": "⟦Þļáñ⟧",
+      "planAll": "⟦Åļļ þļáñš⟧",
+      "region": "⟦Ŕéĝíöñ⟧",
+      "database": "⟦Ðáţáƀášé⟧",
+      "sort": "⟦Šöŕţ⟧",
+      "sortCreated": "⟦Ñéŵéšţ ƒíŕšţ⟧",
+      "sortName": "⟦Ñáɱé Å ţö Ž⟧",
+      "created": "⟦Çŕéáţéð⟧",
+      "lastActive": "⟦Ļášţ áçţíṽé⟧",
+      "firstPage": "⟦Ƒíŕšţ þáĝé⟧",
+      "nextPage": "⟦Ñéẋţ þáĝé⟧"
     },
     "create": {
       "open": "⟦Çŕéáţé ţéñáñţ⟧",
@@ -1137,7 +1153,16 @@
       "seats": "⟦Šéáţš⟧",
       "records": "⟦Ŕéçöŕðš⟧",
       "day": "⟦Ðáý⟧",
-      "chart": "⟦ÅÞÍ çáļļš þéŕ ðáý⟧"
+      "chart": "⟦ÅÞÍ çáļļš þéŕ ðáý⟧",
+      "metric": {
+        "api_calls": "⟦ÅÞÍ çáļļš⟧",
+        "seats": "⟦Šéáţš⟧",
+        "records": "⟦Ŕéçöŕðš⟧",
+        "api_errors": "⟦ÅÞÍ éŕŕöŕš⟧",
+        "emails_sent": "⟦Éɱáíļš šéñţ⟧",
+        "ai_requests": "⟦ÅÍ ŕéɋüéšţš⟧",
+        "ai_tokens": "⟦ÅÍ ţöķéñš⟧"
+      }
     }
   },
   "emails": {

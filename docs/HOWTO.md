@@ -8,6 +8,15 @@ Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, on
 `packages/blocks/src/standard.ts`, a feature key written as a string literal. Staff-only blocks
 go in `packages/blocks-staff`. Blocks get data only through the hooks of `@erp/blocks`.
 
+## How to add a print block
+
+A print block has two halves.
+
+1. The pure half, in `@erp/print/walk`: `definePrint({ ... })` with a settings schema, `needs` (the data it asks the walk to load) and `print`, which returns a `DocNode`. Register it in a `PrintRegistry` (`createPrintRegistry`).
+2. The screen half: a block definition in `packages/blocks` that wraps the pure half (as "Add a block" above: folder, one line in `packages/blocks/src/standard.ts`, a feature key as a string literal; new keys start off).
+
+Return only nodes of the document model; HTML comes only from `buildDocument`, never from hand-written markup. Write values through `@erp/print/format`. Add a test with toy definitions as in `packages/print/test/walk.test.ts`, then run `pnpm verify`.
+
 ## Add a record type to the CRM template
 
 1. Add `templates/crm/objects/<type>.json` next to `company.json` and `deal.json`: fields, with
@@ -40,6 +49,17 @@ part of the build uses its own block `<NN>00` to `<NN>99` (`autobuild/CHAIN.md`,
 was the example and may be recorded in older databases; `pnpm db:online` leaves such a row alone.
 Run `pnpm db:online`; progress is kept in `meta.online_steps`. Release the migration first.
 
+## Flag a field indexed
+
+Set `indexed: true` on the field in the record type. It has an effect for the types number, date,
+date-time, choice, relation and user; on any other type nothing happens. The record store then keeps
+the field's index entries on every write, and the job `record-index-fill` (or `pnpm db:online`
+at a release) fills the existing records; a list uses the index for that field only once its
+state row in `tenant.record_index_fields` is `ready`, and falls back to the scan until then. The
+flag never changes a result, only how fast a list is answered. A new plan or a new field type is
+tested in `packages/records/test/index-plan.test.ts`: it must return the same pages as the same
+`list` with `RECORD_INDEX=off`. See `docs/RUNBOOK.md`, "Switch the record index off, and fill it".
+
 ## Add a check
 
 Add `tools/checks/<name>.mjs` that takes an optional root folder as its first argument and ends
@@ -49,6 +69,25 @@ with `finish(name, errors, summary)` from `tools/checks/lib.mjs`. Add an entry t
 arguments. Add at least one fixture folder under `tools/checks/fixtures/<name>/<case>/` (the
 case folder is the root the check scans; an `expect.txt` there holds text the failure must
 contain) so `pnpm check:selftest` proves it fails when it should. Run `pnpm check`.
+
+## Add a workflow step type
+
+Write the member in the `Step` union in `packages/workflow/src/types.ts` by hand. Add
+`packages/workflow/src/steps/<type>.ts`: its zod schema typed against that member, and
+`defineStepType` with its branches, refs, formulas (each with purpose and expected type),
+templates, declaration and feature key. Add one line in `src/steps/index.ts` (the fixed list; the
+registry is sealed after it). Branch members come only from the outcome names of `nextStep`
+(`next`, `then`, `else`, `approved`, `rejected`); a new member means changing `src/next.ts`,
+`src/tree.ts` and `src/simulate.ts`. Add a sample in `test/schema.test.ts` and in the generator
+`test/gen.ts`, and a valid and a refused file in `packages/workflow/test/corpus/`. Write its part
+of `docs/WORKFLOWS.md`. Add its feature key as in "Add a feature key".
+In `src/steps/index.ts` the type goes, after its import, into both lists there (the definitions
+and `stepSchemas`) at the same position; loading the module throws when the two differ.
+
+The form in the editor is `packages/builder/src/workflow-editor/steps/<type>.tsx` (track T08D,
+not built yet). The runner in the engine is `defineStepRunner(type, run)` in
+`packages/server/src/workflows/steps/<type>.ts`, listed in `steps/index.ts` there (track T08E,
+not built yet). End with `pnpm test packages/workflow` and `pnpm verify`.
 
 ## Close a security finding
 
@@ -136,6 +175,9 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
 | `pnpm accept:run --only <ids> --strict` | runs the named suites (comma-separated ids), merges their entries into `docs/acceptance/suites.json`, and exits 1 when one is fail, missed or not built |
 | `node tools/accept/run.mjs --floor [--raise]` | runs nothing: checks that every browser suite has a passing entry with at least `minPassed` passed tests and none failed, skipped, flaky or not run; `--raise` lifts `minPassed` in `tools/accept/suites.json` to the count that passed. A track that adds browser tests raises `minPassed` this way; no number is ever lowered |
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals |
+| `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | reads the catalog and probes every tenant database for the tenant-isolation rules; read-only; exits 1 on a defect (`docs/RUNBOOK.md`, "Check tenant isolation on a running database") |
+| `pnpm perf:fleet-seed --tenants <level>` | seeds `fleet-<n>` tenants into `erp_perf` for KF1; `pnpm kpi:fleet` removes them |
+| `pnpm kpi:fleet [--gate]` | the fleet reading KF1: p95 of the staff tenant list at 5,000 and 50,000 tenants on `erp_perf`; `--gate` exits 1 when it misses 200 ms |
 | `pnpm contract:record` | rebuilds the frozen-contract manifest and prints the record lines (after a real merge, the merge lines) to append to `docs/DECISIONS.md` |
 | `node tools/checks/frozen.mjs --reviewed` | the frozen check, plus the review report of every record line and the merge commit of every merge line |
 | `node tools/checks/e2e-gate.mjs --reviewed` | the review report of every entry of `tools/e2e-gate-allow.json` |

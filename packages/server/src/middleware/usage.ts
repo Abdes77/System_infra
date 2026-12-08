@@ -1,6 +1,8 @@
 // Item 9 of the request path: one `usage_add` call per request, made when the request ends,
 // whether the handler answered or failed. It runs after the host stage, so only requests that
-// belong to a tenant are counted.
+// belong to a tenant are counted. Every counted request adds `api_calls` 1; one whose answer has
+// status 500 or more, or whose handler threw past every error handler, also adds `api_errors` 1
+// in the same batch (design part 11, 2.19). 2xx, 3xx and 4xx answers add nothing more.
 import type { MiddlewareHandler } from 'hono';
 import { closeUsage, openUsage, type UsageWriter, writeUsage } from '../usage.ts';
 import type { AppEnv } from './context.ts';
@@ -11,9 +13,12 @@ export function usageStage(write: UsageWriter): MiddlewareHandler<AppEnv> {
     if (!tenantId) return next();
     const counters = openUsage(c.req.raw);
     counters.add('api_calls', 1);
+    let failed = true;
     try {
       await next();
+      failed = c.res.status >= 500;
     } finally {
+      if (failed) counters.add('api_errors', 1);
       closeUsage(c.req.raw);
       await writeUsage(write, tenantId, counters);
     }
