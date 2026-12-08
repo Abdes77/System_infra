@@ -713,3 +713,10 @@ spending limit needs to be increased"); `docs/HUMAN_TODO.md` item 10.3 holds the
 browser test `e2e/blocks-board.spec.ts:88` failed once in a full run and passed 20 of 20 alone and
 in the later runs; it belongs to the board block. To give customers the calendar, grant
 `calendar.view` (`docs/HUMAN_TODO.md`, item 12.13).
+
+After merging `main` (T07B, T08B, T01B, T11B, T10P), 8 December 2026: `pnpm verify` exit 0
+(7147 tests passed, 5 skipped); `pnpm accept:run --only verify,test:e2e,test:a11y,kpi:k6` exit 0,
+114 browser tests passed (floor raised from 106 to 114) and 14 accessibility tests (floor 14);
+K6 navigation p95 117.4 ms, shell 269.09 kB gzip (limit 269.11 kB); KC1 73.7 ms
+(`KC1_STRICT=1`, 21 tests passed); `node tools/checks/frozen.mjs --reviewed` and
+`node tools/checks/e2e-gate.mjs --reviewed` exit 0.
