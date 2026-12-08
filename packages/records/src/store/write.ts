@@ -44,6 +44,7 @@ import {
   typeOf,
   UUID,
 } from './get.ts';
+import { callerVersion, writeVersion } from './history.ts';
 import { maintainIndex } from './index-entries.ts';
 import { removeSearchIndex, syncSearchIndex } from './search.ts';
 
@@ -263,6 +264,7 @@ export async function create(
       const changes: Changes = {};
       for (const [field, value] of Object.entries(values)) changes[field] = [null, value];
       const row = toRow(type, raw, allowed);
+      await writeVersion(tx, callerVersion(ctx, type, id, row.version, 'create', changes));
       // The changes are listed in stored form; the row is what the caller may see.
       return { row, changes };
     },
@@ -379,7 +381,9 @@ export async function update(
         const was = old[field] ?? null;
         if (!sameValue(was, value)) changes[field] = [was, value];
       }
-      return { row: step.row(raw), changes };
+      const row = step.row(raw);
+      await writeVersion(tx, callerVersion(ctx, type, id, row.version, 'update', changes));
+      return { row, changes };
     },
     audit: (w) => ({ typeId: type.id, version: w.row.version, changes: asJson(w.changes) }),
     events: (w) => [
@@ -429,7 +433,9 @@ export async function remove(
       await removeSearchIndex(tx, type.id, id);
       // A soft-deleted record has no index entries.
       await maintainIndex(tx, type, id);
-      return { row: step.row(raw), changes: {} };
+      const row = step.row(raw);
+      await writeVersion(tx, callerVersion(ctx, type, id, row.version, 'delete', {}));
+      return { row, changes: {} };
     },
     audit: (w) => ({ typeId: type.id, version: w.row.version, changes: {} }),
     events: (w) => [

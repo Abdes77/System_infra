@@ -834,6 +834,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` | `list`, `get`, `totals`, `labels`, `create`, `update`, `remove` |
 | `records` (feature `records.csv`) | `exportCsv`, `importCsv` |
 | `records` (feature `records.search`) | `search` (`query`, `typeIds?`, `limit?`; at most 50 rows, each through `getMany`, matches tested again on the visible fields) |
+| `records` (feature `records.history`) | `history` (`typeId`, `id`, `cursor?`, `limit?`; the versions of a readable record newest first, each cut to the fields the user may see now, records.md §6.13) |
 | `ai` (feature `ai.chat`) | `ask` |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |

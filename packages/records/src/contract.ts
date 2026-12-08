@@ -376,6 +376,43 @@ export interface UpdateInput {
 export interface RemoveInput {
   expectedVersion: number;
 }
+/** `history`: the default and largest number of entries of a page (records.md §6.13). */
+export const HISTORY_LIMIT_DEFAULT = 25;
+export const HISTORY_LIMIT_MAX = 100;
+/** What a write changed: field id to `[old, new]`, `null` for no value (records.md §6.12). */
+export type FieldChanges = Record<string, [FieldValue | null, FieldValue | null]>;
+/** Why a system write happened: a link of another record, or a number given by the store. */
+export interface HistoryCause {
+  kind: 'link' | 'number';
+  typeId?: string;
+  recordId?: string;
+}
+/**
+ * One version of a record as the reader may see it now (records.md §6.13, permissions.md §3.9):
+ * `changes` holds only fields of the type that the reader may see today.
+ */
+export interface HistoryEntry {
+  /** The record's version after the write. */
+  version: number;
+  /** When the write happened, in the stored date-time form. */
+  at: string;
+  action: 'create' | 'update' | 'delete';
+  /** `staff`: a staff id made the write (the id is never given); `system`: neither a user nor staff. */
+  actor: { userId: string | null; staff: boolean; system: boolean };
+  changes: FieldChanges;
+  cause?: HistoryCause;
+}
+/** Newest first; `nextCursor` is absent exactly when no further entry follows. */
+export interface HistoryPage {
+  entries: HistoryEntry[];
+  nextCursor?: string;
+}
+export interface HistoryOptions {
+  /** The `nextCursor` of the page before. */
+  cursor?: string;
+  /** 1 to `HISTORY_LIMIT_MAX`; default `HISTORY_LIMIT_DEFAULT`. */
+  limit?: number;
+}
 export interface RecordStore {
   list(q: ListQuery): Promise<ListResult>;
   get(typeId: string, id: string): Promise<RecordRow | null>;
@@ -390,6 +427,11 @@ export interface RecordStore {
   update(typeId: string, id: string, input: UpdateInput): Promise<RecordRow>;
   /** Soft delete. */
   remove(typeId: string, id: string, input: RemoveInput): Promise<void>;
+  /**
+   * records.md §6.13: the versions of a record the caller may read, newest first, each cut to the
+   * fields the caller may see now. An unknown or unreadable record is `NotFoundError`.
+   */
+  history(typeId: string, id: string, options?: HistoryOptions): Promise<HistoryPage>;
 }
 export interface RecordStoreDeps {
   db: TenantDb;

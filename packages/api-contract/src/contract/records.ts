@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import {
   exprSchema,
+  historyPageSchema,
   listQuerySchema,
   listResultSchema,
   recordRowSchema,
@@ -15,6 +16,7 @@ import {
 const tenant = { feature: 'core', scope: 'tenant' } as const;
 const csv = { feature: 'records.csv', scope: 'tenant' } as const;
 const search = { feature: 'records.search', scope: 'tenant' } as const;
+const history = { feature: 'records.history', scope: 'tenant' } as const;
 
 export const records = {
   list: procedure(tenant).input(listQuerySchema).output(listResultSchema),
@@ -99,4 +101,20 @@ export const records = {
       }),
     )
     .output(z.object({ rows: z.array(recordRowSchema) })),
+  /**
+   * The versions of a record the user may read, newest first, each with only the fields the user
+   * may see now; an update that changed only other fields is left out. `limit` 1 to 100 (default
+   * 25); `nextCursor` is absent exactly when no further entry follows. A record the user may not
+   * read, a deleted one included, is `NOT_FOUND`.
+   */
+  history: procedure(history)
+    .input(
+      z.object({
+        typeId: z.string(),
+        id: z.string(),
+        cursor: z.string().optional(),
+        limit: z.number().int().optional(),
+      }),
+    )
+    .output(historyPageSchema),
 };

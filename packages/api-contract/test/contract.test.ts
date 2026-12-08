@@ -121,7 +121,7 @@ describe('tenant contract', () => {
 });
 
 describe('feature keys', () => {
-  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search and calendar.view, the tenant key staff, re-exported unchanged from @erp/config', () => {
+  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, calendar.view and records.history, the tenant key staff, re-exported unchanged from @erp/config', () => {
     expect(FEATURES).toBe(CONFIG_FEATURES);
     expect(FEATURES.map((f) => f.key)).toEqual([
       'core',
@@ -134,6 +134,7 @@ describe('feature keys', () => {
       'domains.custom',
       'records.search',
       'calendar.view',
+      'records.history',
       'staff',
     ]);
     for (const f of FEATURES) {

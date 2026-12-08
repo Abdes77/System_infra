@@ -124,6 +124,8 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
       exportCsv: refuse,
       importCsv: refuse,
       search: refuse,
+      // The preview has no records, so no record has a history either.
+      history: async () => ({ entries: [] }),
     },
     config: {
       async resolved() {

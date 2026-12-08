@@ -24,6 +24,8 @@ import type { Grants, RoleGrants, RoleRules } from '@erp/permissions';
 import type {
   CreateInput,
   Expr,
+  HistoryOptions,
+  HistoryPage,
   ListQuery,
   ListResult,
   RecordRow,
@@ -57,6 +59,8 @@ export type Checks = [
   Assert<Extends<Omit<Inputs['records']['create'], 'typeId'>, CreateInput>>,
   Assert<Extends<RecordRow, In<typeof s.recordRowSchema>>>,
   Assert<Same<Outputs['records']['get'], RecordRow | null>>,
+  Assert<Same<Out<typeof s.historyPageSchema>, HistoryPage>>,
+  Assert<Extends<Omit<Inputs['records']['history'], 'typeId' | 'id'>, HistoryOptions>>,
   // permissions
   Assert<Same<Out<typeof s.grantsSchema>, Grants>>,
   Assert<Same<Out<typeof s.roleGrantsSchema>, RoleGrants>>,

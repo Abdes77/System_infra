@@ -102,6 +102,8 @@ export function tenantEditor(tenantId: string, texts: EditorTexts): TenantEditor
       exportCsv: refuse,
       importCsv: refuse,
       search: refuse,
+      // The preview has no records, so no record has a history either.
+      history: async () => ({ entries: [] }),
     },
     config: {
       async resolved() {

@@ -57,6 +57,11 @@ export const FEATURES = [
       'Calendar block: records of up to three record types by a date field in a month, week or agenda view; off unless granted',
   },
   {
+    key: 'records.history',
+    description:
+      'The history of a record: who changed which field when, only for the records and fields a user may see now; off unless granted',
+  },
+  {
     key: 'staff',
     description:
       "Tenant entitlement for the platform owner's own workspace; no plan has it, it is switched on by an override only",

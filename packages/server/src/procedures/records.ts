@@ -60,4 +60,10 @@ export const records = {
       return { id: input.id };
     }),
   ),
+  history: impl.records.history.handler(({ input, context, errors }) =>
+    mapped(errors, () => {
+      const { typeId, id, ...options } = input;
+      return tenantContext(context).store.history(typeId, id, options);
+    }),
+  ),
 };

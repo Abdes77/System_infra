@@ -1,0 +1,278 @@
+// The history of records (docs/contracts/records.md §6.13, permissions.md §3.4, §3.9; design
+// part 03, D3 and D4). Every create, update and remove of the store writes one row of
+// `tenant.record_versions` inside its own `commitChange` (`writeVersion`); `history` reads them
+// back through the read rule and the field modes of the reader at the time of reading:
+//
+// - the record must be one `get` finds for the reader now, otherwise `NotFoundError`;
+// - each entry's `changes` keeps only the fields the reader may see now that are still fields of
+//   the type (the filter `readAccessOrNull(...).values` applies to a row);
+// - an update entry with nothing left is left out before paging: it does not count against
+//   `limit`, and no count, cursor or empty page tells that it existed;
+// - the staff id of a write never leaves the database, only whether there was one.
+import { type SqlRunner, type TenantWriteTx, ValidationError } from '@erp/db';
+import {
+  type FieldChanges,
+  HISTORY_LIMIT_DEFAULT,
+  HISTORY_LIMIT_MAX,
+  type HistoryCause,
+  type HistoryEntry,
+  type HistoryOptions,
+  type HistoryPage,
+  NotFoundError,
+  type RecordTypeDef,
+  type Values,
+} from '../contract.ts';
+import { invalidCursor } from './cursor.ts';
+import {
+  type ReadAccess,
+  readAccessOrNull,
+  readSettings,
+  type StoreContext,
+  tableOf,
+  typeOf,
+  UUID,
+} from './get.ts';
+
+/** One version of a record as the store writes it; the optional members are `null` when absent. */
+export interface VersionRow {
+  typeId: string;
+  recordId: string;
+  /** The record's version after the write. */
+  version: number;
+  action: HistoryEntry['action'];
+  /** The `changes` of the write's audit row (records.md §6.12). */
+  changes: FieldChanges;
+  /** Set when a save was merged: the `expectedVersion` it came with. */
+  baseVersion?: number | null;
+  /** Set for system writes. */
+  cause?: HistoryCause | null;
+  actorUserId?: string | null;
+  actorStaffId?: string | null;
+  /** The `commandId` of the save, if any. */
+  commandId?: string | null;
+}
+
+/** Inserts the history row of one write, in the write's own transaction (design D3). */
+export async function writeVersion(tx: TenantWriteTx, row: VersionRow): Promise<void> {
+  await tx.query(
+    `insert into tenant.record_versions
+       (tenant_id, type_id, record_id, version, action, changes, base_version, cause,
+        actor_user_id, actor_staff_id, command_id)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::int, $5::text, $6::jsonb, $7::int, $8::jsonb,
+             $9::uuid, $10::uuid, $11::uuid)`,
+    [
+      tx.tenantId,
+      row.typeId,
+      row.recordId,
+      row.version,
+      row.action,
+      JSON.stringify(row.changes),
+      row.baseVersion ?? null,
+      row.cause ? JSON.stringify(row.cause) : null,
+      row.actorUserId ?? null,
+      row.actorStaffId ?? null,
+      row.commandId ?? null,
+    ],
+  );
+}
+
+/** The history row of a write the store's caller made: the actor of the store, nothing optional. */
+export function callerVersion(
+  ctx: StoreContext,
+  type: RecordTypeDef,
+  id: string,
+  version: number,
+  action: HistoryEntry['action'],
+  changes: FieldChanges,
+): VersionRow {
+  return {
+    typeId: type.id,
+    recordId: id,
+    version,
+    action,
+    changes,
+    actorUserId: ctx.actor.userId,
+    actorStaffId: ctx.actor.staffId,
+  };
+}
+
+/**
+ * The field ids named in the `changes` of the versions `fromVersion + 1` to `toVersion` of a
+ * record, and the number of history rows found for that range (a caller compares it with
+ * `toVersion - fromVersion` to know whether the history is complete).
+ */
+export async function changedSince(
+  tx: SqlRunner,
+  type: RecordTypeDef,
+  id: string,
+  fromVersion: number,
+  toVersion: number,
+): Promise<{ fields: Set<string>; rows: number }> {
+  const rows = await tx.query<{ changes: Record<string, unknown> | null }>(
+    `select changes from tenant.record_versions
+     where type_id = $1::uuid and record_id = $2::uuid and version > $3::int and version <= $4::int`,
+    [type.id, id, fromVersion, toVersion],
+  );
+  const fields = new Set<string>();
+  for (const r of rows) for (const field of Object.keys(r.changes ?? {})) fields.add(field);
+  return { fields, rows: rows.length };
+}
+
+// ---------- reading ----------
+
+/** History rows read per statement; entries left out are skipped and the next rows read. */
+const BATCH = 200;
+const VERSION_MAX = 2_147_483_647;
+const BASE64URL = /^[A-Za-z0-9_-]+$/;
+const CURSOR_MEMBERS = ['b', 'r', 't', 'v'];
+
+/** `base64url(JSON.stringify({ v: 1, t, r, b }))`: type, record and the lowest version returned. */
+function encodeHistoryCursor(typeId: string, recordId: string, before: number): string {
+  return Buffer.from(JSON.stringify({ v: 1, t: typeId, r: recordId, b: before }), 'utf8').toString(
+    'base64url',
+  );
+}
+
+/** The version a cursor of this record's history ends at; `invalid_cursor` otherwise. */
+function decodeHistoryCursor(cursor: unknown, typeId: string, recordId: string): number {
+  if (typeof cursor !== 'string' || !BASE64URL.test(cursor)) throw invalidCursor();
+  let data: unknown;
+  try {
+    data = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    throw invalidCursor();
+  }
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) throw invalidCursor();
+  const c = data as Record<string, unknown>;
+  const ok =
+    Object.keys(c).sort().join() === CURSOR_MEMBERS.join() &&
+    c.v === 1 &&
+    c.t === typeId &&
+    c.r === recordId &&
+    typeof c.b === 'number' &&
+    Number.isInteger(c.b) &&
+    c.b >= 1 &&
+    c.b <= VERSION_MAX;
+  if (!ok) throw invalidCursor();
+  return c.b as number;
+}
+
+/** `limit` of a history page: an integer from 1 to 100, 25 when absent. */
+function limitOf(limit: unknown): number {
+  if (limit === undefined) return HISTORY_LIMIT_DEFAULT;
+  if (
+    typeof limit === 'number' &&
+    Number.isInteger(limit) &&
+    limit >= 1 &&
+    limit <= HISTORY_LIMIT_MAX
+  ) {
+    return limit;
+  }
+  throw new ValidationError([{ path: 'limit', code: 'out_of_range' }]);
+}
+
+interface VersionRaw {
+  version: number;
+  action: HistoryEntry['action'];
+  changes: Record<string, unknown> | null;
+  cause: unknown;
+  actor_user_id: string | null;
+  staff: boolean;
+  at: string;
+}
+
+/** The members of a stored cause that an entry carries. */
+function causeOf(raw: unknown): HistoryCause | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+  const c = raw as Record<string, unknown>;
+  if (c.kind !== 'link' && c.kind !== 'number') return undefined;
+  const cause: HistoryCause = { kind: c.kind };
+  if (typeof c.typeId === 'string') cause.typeId = c.typeId;
+  if (typeof c.recordId === 'string') cause.recordId = c.recordId;
+  return cause;
+}
+
+/**
+ * A stored version as the reader may see it now, or null when it is an update of which nothing
+ * is left: its `changes` pass the same filter as the `values` of a row (permissions.md §3.4).
+ */
+function entryOf(raw: VersionRaw, read: ReadAccess): HistoryEntry | null {
+  const changes = read.values((raw.changes ?? {}) as Values) as unknown as FieldChanges;
+  if (raw.action === 'update' && Object.keys(changes).length === 0) return null;
+  const staff = raw.staff === true;
+  const entry: HistoryEntry = {
+    version: Number(raw.version),
+    at: raw.at,
+    action: raw.action,
+    actor: { userId: raw.actor_user_id, staff, system: raw.actor_user_id === null && !staff },
+    changes,
+  };
+  const cause = causeOf(raw.cause);
+  if (cause) entry.cause = cause;
+  return entry;
+}
+
+/** records.md §6.13: the readable history of a record, newest first. */
+export async function history(
+  ctx: StoreContext,
+  typeId: string,
+  id: string,
+  options: HistoryOptions = {},
+): Promise<HistoryPage> {
+  const type = typeOf(ctx, typeId);
+  // A record the reader may not read now has no history for them, on an unreadable type too.
+  const read = readAccessOrNull(ctx, type);
+  if (!read || typeof id !== 'string' || !UUID.test(id))
+    throw new NotFoundError('record not found');
+  return ctx.db.read(async (tx) => {
+    await readSettings(tx);
+    const params: unknown[] = [type.id, id];
+    const where = [
+      'r.type_id = $1::uuid',
+      'r.id = $2::uuid',
+      'r.deleted_at is null',
+      ...read.conditions(params),
+    ];
+    const found = await tx.query(
+      `select 1 from ${tableOf(type)} r where ${where.join(' and ')}`,
+      params,
+    );
+    if (found.length === 0) throw new NotFoundError('record not found');
+
+    const opts = options ?? {};
+    const limit = limitOf(opts.limit);
+    let before =
+      opts.cursor === undefined ? VERSION_MAX + 1 : decodeHistoryCursor(opts.cursor, type.id, id);
+    const entries: HistoryEntry[] = [];
+    let more = false;
+    for (;;) {
+      const rows = await tx.query<VersionRaw & Record<string, unknown>>(
+        `select v.version, v.action, v.changes, v.cause, v.actor_user_id::text as actor_user_id,
+                (v.actor_staff_id is not null) as staff,
+                to_char(v.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at
+         from tenant.record_versions v
+         where v.type_id = $1::uuid and v.record_id = $2::uuid and v.version < $3::bigint
+         order by v.version desc
+         limit ${BATCH}`,
+        [type.id, id, before],
+      );
+      for (const raw of rows) {
+        const entry = entryOf(raw, read);
+        if (!entry) continue;
+        // One more visible entry than the page holds: only then is there a next page.
+        if (entries.length === limit) {
+          more = true;
+          break;
+        }
+        entries.push(entry);
+      }
+      const last = rows[rows.length - 1];
+      if (more || rows.length < BATCH || !last) break;
+      before = Number(last.version);
+    }
+    const lowest = entries[entries.length - 1];
+    return more && lowest
+      ? { entries, nextCursor: encodeHistoryCursor(type.id, id, lowest.version) }
+      : { entries };
+  });
+}
