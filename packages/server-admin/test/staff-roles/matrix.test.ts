@@ -80,10 +80,17 @@ beforeEach(() => {
   clearStaffRoleCache();
 });
 afterAll(async () => {
-  if (signedUp.length) {
-    await sql('delete from staff.two_factor where user_id = any($1::uuid[])', [signedUp]);
-    await sql('delete from staff."user" where id = any($1::uuid[])', [signedUp]);
-  }
+  // Every user of the custom role goes first, also one a failed sign-in made but did not return.
+  await sql(
+    `delete from staff.two_factor
+      where user_id = any($1::uuid[])
+         or user_id in (select id from staff."user" where role_key = $2)`,
+    [signedUp, CUSTOM],
+  );
+  await sql('delete from staff."user" where id = any($1::uuid[]) or role_key = $2', [
+    signedUp,
+    CUSTOM,
+  ]);
   await sql('delete from staff.roles where key = $1', [CUSTOM]);
 });
 
