@@ -1,6 +1,8 @@
 // The K3 volume data set: its sizes, the one record type and where its ids are kept. Used by
 // the seed (seed.ts) and the timing harness (k3-run.ts). Tools only; no application code
 // imports this.
+import { performance } from 'node:perf_hooks';
+import type postgres from 'postgres';
 import { localDbEnv } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import type { SchemaView } from '../../packages/records/src/contract.ts';
@@ -93,6 +95,75 @@ export async function readMarker(): Promise<PerfState | null> {
     const state = rows[0]?.state;
     if (state === undefined) return null;
     return (typeof state === 'string' ? JSON.parse(state) : state) as PerfState;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/** What warming read: the heap pages of `tenant.records` when it began and the pages its scan touched. */
+export interface WarmReading {
+  heapPages: number;
+  pagesRead: number;
+  ms: number;
+}
+
+interface PlanNode {
+  'Node Type'?: string;
+  'Relation Name'?: string;
+  'Shared Hit Blocks'?: number;
+  'Shared Read Blocks'?: number;
+  Plans?: PlanNode[];
+}
+
+/** The shared pages (hit or read) of every sequential scan of `relation` in an explain plan. */
+export function seqScanPages(node: PlanNode, relation: string): number {
+  const own =
+    node['Node Type'] === 'Seq Scan' && node['Relation Name'] === relation
+      ? (node['Shared Hit Blocks'] ?? 0) + (node['Shared Read Blocks'] ?? 0)
+      : 0;
+  return own + (node.Plans ?? []).reduce((n, child) => n + seqScanPages(child, relation), 0);
+}
+
+/**
+ * Reads every heap page of `tenant.records` once with a sequential scan on `sql`, a migrator
+ * connection, so the operating system holds the K3 data set in its page cache before the
+ * harness opens its first app-role transaction. The migrator is exempt from the tenant
+ * transaction limit by design (requirement Q2.14); every K3 list and totals query is a
+ * sequential scan of this heap, so on a cold cache its first read is bound by the disk and can
+ * pass the 5 s limit, while warm it takes about half a second. Index paths are switched off for
+ * this one transaction so the scan touches the heap, whatever rows row-level security lets the
+ * migrator see. Throws when the scan touched fewer pages than the heap had.
+ */
+export async function warmRecords(sql: postgres.Sql): Promise<WarmReading> {
+  const start = performance.now();
+  return sql.begin(async (tx) => {
+    await tx.unsafe(
+      `select set_config('enable_indexscan', 'off', true), set_config('enable_indexonlyscan', 'off', true), set_config('enable_bitmapscan', 'off', true)`,
+    );
+    const size = await tx.unsafe(
+      `select pg_relation_size('tenant.records'::regclass) / current_setting('block_size')::int as pages`,
+    );
+    const heapPages = Number(size[0]?.pages);
+    const explained = await tx.unsafe(
+      `explain (analyze, buffers, timing off, format json) select count(*) from tenant.records`,
+    );
+    const raw = explained[0]?.['QUERY PLAN'];
+    const plan = (typeof raw === 'string' ? JSON.parse(raw) : raw) as { Plan: PlanNode }[];
+    const pagesRead = seqScanPages(plan[0]?.Plan ?? {}, 'records');
+    if (!(pagesRead >= heapPages)) {
+      throw new Error(
+        `warming read ${pagesRead} of the ${heapPages} heap pages of tenant.records, not all`,
+      );
+    }
+    return { heapPages, pagesRead, ms: performance.now() - start };
+  }) as Promise<WarmReading>;
+}
+
+/** Warms the K3 data set on `erp_perf` as the migrator (see `warmRecords`). */
+export async function warmDataSet(): Promise<WarmReading> {
+  const sql = connect(migratorUrl());
+  try {
+    return await warmRecords(sql);
   } finally {
     await sql.end({ timeout: 5 });
   }
