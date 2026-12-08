@@ -119,12 +119,32 @@ describe('the gate', () => {
     const app = adminTestApp({ session: session('owner') });
     expect([...withHandler].sort()).toEqual([
       'audit.list',
+      'credits.apply',
+      'credits.compute',
+      'credits.hold',
+      'credits.month',
+      'credits.months',
+      'credits.schedule',
+      'credits.setSchedule',
+      'credits.setUptime',
+      'credits.waive',
+      'jobs.discard',
+      'jobs.failures',
+      'jobs.overview',
+      'jobs.retry',
       'overrides.get',
       'overrides.setFeature',
       'overrides.setGrace',
       'overrides.setLimit',
       'overrides.setPlan',
       'staff.me',
+      'staffRoles.list',
+      'staffRoles.remove',
+      'staffRoles.save',
+      'staffUsers.add',
+      'staffUsers.list',
+      'staffUsers.setDisabled',
+      'staffUsers.setRole',
       'support.start',
       'templates.create',
       'templates.draftApply',
@@ -206,10 +226,12 @@ describe('the seeded roles', () => {
     for (const p of write) expect((await app.call(p.path, p.input)).status, p.path).toBe(403);
     const me = await app.call('staff.me');
     expect(me.status).toBe(200);
-    expect(me.data).toEqual({
+    // The reader of staff.roles answers in the order of STAFF_PERMISSIONS, so compare sorted.
+    const data = me.data as { permissions: string[] };
+    expect({ ...data, permissions: [...data.permissions].sort() }).toEqual({
       staffId: 'staff-1',
       roleKey: 'support',
-      permissions: [...STAFF_ROLES.support],
+      permissions: [...STAFF_ROLES.support].sort(),
     });
   });
 

@@ -38,6 +38,173 @@ fails unless this table has a row for that KPI.
 | 2026-12-07 | S083 | K4 | 0 failed of 5109; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-07 | S066 | K5 | signup 3.42 s; provisioning 0.72 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-07 | S081 | K6 | navigation p95 68.2 ms; shell 265.98 kB gzip | target met; visited p95 32 ms, hovered p95 68.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T07BS17 | KF1 | 1086/1086 server and browser | target met; 0 corrections |
+| 2026-12-08 | T07BS17 | KF2 | 10000 generated cases, 0 differences; 500 SQL formulas x 30 rows, 0 differences | target met; json and table storage |
+| 2026-12-08 | T07BS17 | KF3 | 15.47 kB gzip, no Chevrotain | target met; limit 25 kB |
+| 2026-12-08 | T07BS17 | KF4 | 57.6 ms for 10000 evaluations | target met; limit 250 ms |
+| 2026-12-08 | S025 | K3 | list p95 615.9 ms; total 854.8 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S081 | K6 | navigation p95 108.7 ms; shell 265.98 kB gzip | target met; visited p95 40.2 ms, hovered p95 108.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S025 | K3 | list p95 645.4 ms; total 897 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S081 | K6 | navigation p95 109.1 ms; shell 265.98 kB gzip | target met; visited p95 43.7 ms, hovered p95 109.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-07 | T01CS04 | KF | recovered in 3.9 s; 42 tables equal; sign-in ok | pnpm rehearse:recovery; a second local database as the other host |
+| 2026-12-08 | T01CS07 | KF | recovered in 4.2 s; 42 tables equal; sign-in ok | pnpm rehearse:recovery; a second local database as the other host |
+| 2026-12-08 | T01CS07 | K5 | signup 5.49 s; provisioning 1.13 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T01CS07 | K5 | signup 3.57 s; provisioning 0.61 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-07 | P00S11 | K6 | navigation p95 78.4 ms; shell 266.11 kB gzip | target met; visited p95 44.3 ms, hovered p95 78.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-07 | P00S11 | K3 | list p95 639.6 ms; total 733.1 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-07 | P00S11 | K6 | navigation p95 84.9 ms; shell 266.11 kB gzip | target met; visited p95 39.4 ms, hovered p95 84.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-07 | P00S11 | K3 | list p95 579.1 ms; total 746.9 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | P00S11 | K6 | navigation p95 95.3 ms; shell 266.11 kB gzip | target met; visited p95 35.9 ms, hovered p95 95.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | P00S11 | K3 | list p95 542.3 ms; total 851.2 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T01BS06 | K3 | list p95 28.3 ms; total 679.6 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T01BS06 | K3 | list p95 29.8 ms; total 669 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T01BS07 | K3 | list p95 29.5 ms; total 669.6 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T01BS07 | K3 | list p95 29 ms; total 658.8 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T01BS07 | K3 | list p95 25.7 ms; total 691.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S083 | K4 | 0 failed of 5111; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S066 | K5 | signup 3.76 s; provisioning 0.64 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 71.2 ms; shell 266.11 kB gzip | target met; visited p95 30.5 ms, hovered p95 71.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S083 | K4 | 0 failed of 5112; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S066 | K5 | signup 3 s; provisioning 0.56 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 70.2 ms; shell 266.11 kB gzip | target met; visited p95 30.6 ms, hovered p95 70.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T01BS09 | K3 | list p95 20.1 ms; total 660.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S083 | K4 | 0 failed of 5107; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01BS09 | K3 | list p95 23.6 ms; total 692.8 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S083 | K4 | 0 failed of 5105; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01BS09 | K3 | list p95 29 ms; total 704.7 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T01BS09 | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-08 | S083 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01BS09 | K3 | list p95 26.9 ms; total 722.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S083 | K4 | 0 failed of 5108; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS01 | K4 | 0 failed of 5882; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS01 | K4 | 0 failed of 6185; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS01 | K4 | 0 failed of 6133; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS05 | KF1 | max p95 27.5 ms at 5,000 tenants | target met; p95 at 5,000: first page 5.4 ms, search 27.5 ms, filtered next page 7.3 ms; at 50,000 (no target): first page 7.7 ms, search 137.3 ms, filtered next page 13.3 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 35 at 5,000; page 50 |
+| 2026-12-08 | T11BS05 | KF1 | max p95 21.4 ms at 5,000 tenants | target met; p95 at 5,000: first page 4.7 ms, search 21.4 ms, filtered next page 5.6 ms; at 50,000 (no target): first page 7.9 ms, search 148.2 ms, filtered next page 9.7 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 35 at 5,000; page 50 |
+| 2026-12-08 | T11BS05 | KF1 | max p95 22.3 ms at 5,000 tenants | target met; p95 at 5,000: first page 4.4 ms, search 22.3 ms, filtered next page 4.4 ms; at 50,000 (no target): first page 9.3 ms, search 143.7 ms, filtered next page 10.7 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 35 at 5,000; page 50 |
+| 2026-12-08 | T11BS06 | K4 | 0 failed of 6247; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS06 | KF1 | max p95 25.2 ms at 5,000 tenants | target met; p95 at 5,000: first page 3.9 ms, search 25.2 ms, filtered next page 4.7 ms; at 50,000 (no target): first page 8.3 ms, search 144.2 ms, filtered next page 9.4 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 35 at 5,000; page 50 |
+| 2026-12-08 | T11BS06 | K3 | list p95 561.5 ms; total 722.2 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T11BS06 | K5 | signup 3.26 s; provisioning 0.72 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11BS06 | K6 | navigation p95 82.3 ms; shell 266.11 kB gzip | target met; visited p95 32.3 ms, hovered p95 82.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T11BS06 | K4 | 0 failed of 6127; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS06 | KF1 | max p95 21.5 ms at 5,000 tenants | target met; p95 at 5,000: first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms; at 50,000 (no target): first page 8 ms, search 116.8 ms, filtered next page 8.1 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |
+| 2026-12-08 | T11BS06 | K3 | list p95 526 ms; total 907 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T11BS06 | K5 | signup 3.57 s; provisioning 0.72 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11BS06 | K6 | navigation p95 76.2 ms; shell 266.11 kB gzip | target met; visited p95 40.7 ms, hovered p95 76.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T08BS08 | K6 | navigation p95 91 ms; shell 266.11 kB gzip | target met; visited p95 40 ms, hovered p95 91 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T08BS08 | K6 | navigation p95 87.5 ms; shell 266.11 kB gzip | target met; visited p95 44.8 ms, hovered p95 87.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T08BS08 | K6 | navigation p95 96.4 ms; shell 266.11 kB gzip | target met; visited p95 34 ms, hovered p95 96.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T01C | K5 | signup 3.98 s; provisioning 0.79 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T01C | K5 | signup 3.73 s; provisioning 0.67 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T01B | K3 | list p95 33.5 ms; total 698.9 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T01B | K4 | 0 failed of 5411; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01B | K3 | list p95 31.5 ms; total 885.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T01B | K4 | 0 failed of 5465; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01B | K5 | signup 3.11 s; provisioning 0.58 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T01B | K6 | navigation p95 79.6 ms; shell 266.17 kB gzip | target met; visited p95 41.4 ms, hovered p95 79.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 95 ms; shell 266.18 kB gzip | target met; visited p95 41.6 ms, hovered p95 95 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S025 | K3 | list p95 562.5 ms; total 789.3 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | manual | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-08 | S083 | K4 | 0 failed of 5350; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | manual | K3 | list p95 34.8 ms; total 746.8 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | manual | K3 | list p95 26 ms; total 674.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S083 | K4 | 0 failed of 5226; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S066 | K5 | signup 3.25 s; provisioning 0.56 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 79.1 ms; shell 266.18 kB gzip | target met; visited p95 38.2 ms, hovered p95 79.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T11BS06 | K4 | 0 failed of 6316; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS06 | KF1 | max p95 24.1 ms at 5,000 tenants | target met; p95 at 5,000: first page 6.6 ms, search 24.1 ms, filtered next page 4.3 ms; at 50,000 (no target): first page 7 ms, search 135 ms, filtered next page 10.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |
+| 2026-12-08 | S081 | K6 | navigation p95 95 ms; shell 266.18 kB gzip | target met; visited p95 41.6 ms, hovered p95 95 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S025 | K3 | list p95 562.5 ms; total 789.3 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T11BS06 | K4 | 0 failed of 6302; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS06 | KF1 | max p95 25 ms at 5,000 tenants | target met; p95 at 5,000: first page 6.5 ms, search 25 ms, filtered next page 5.5 ms; at 50,000 (no target): first page 8 ms, search 141 ms, filtered next page 11.1 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |
+| 2026-12-08 | S081 | K6 | navigation p95 85.8 ms; shell 266.18 kB gzip | target met; visited p95 42.3 ms, hovered p95 85.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T11BS06 | KF1 | max p95 15.3 ms at 5,000 tenants | target met; p95 at 5,000: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms; at 50,000 (no target): first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |
+| 2026-12-08 | T10PS10 | K6 | navigation p95 99.9 ms; shell 266.11 kB gzip | target met; visited p95 35.9 ms, hovered p95 99.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10PS10 | K6 | navigation p95 86.8 ms; shell 266.11 kB gzip | target met; visited p95 50.2 ms, hovered p95 86.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10PS10 | K6 | navigation p95 89.7 ms; shell 266.11 kB gzip | target met; visited p95 34.6 ms, hovered p95 89.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10P | K6 | navigation p95 77.9 ms; shell 266.18 kB gzip | target met; visited p95 40.2 ms, hovered p95 77.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 102.7 ms; shell 269.03 kB gzip | target met; visited p95 43.1 ms, hovered p95 102.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 100.4 ms; shell 269.03 kB gzip | target met; visited p95 43.6 ms, hovered p95 100.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 101.7 ms; shell 269.02 kB gzip | target met; visited p95 49.8 ms, hovered p95 101.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 115.9 ms; shell 269.02 kB gzip | target met; visited p95 39.4 ms, hovered p95 115.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 91.6 ms; shell 269.03 kB gzip | target met; visited p95 47.1 ms, hovered p95 91.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 108.9 ms; shell 269.03 kB gzip | target met; visited p95 46.6 ms, hovered p95 108.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10C | K6 | navigation p95 117.4 ms; shell 269.09 kB gzip | target met; visited p95 41.4 ms, hovered p95 117.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T14PS06 | KM1 | 195 table rows, 203 tests passed in happy-dom and 203 in node; 2000 of 2000 generated | target met |
+| 2026-12-08 | S081 | K6 | navigation p95 93.9 ms; shell 266.18 kB gzip | target met; visited p95 49.5 ms, hovered p95 93.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 65.5 ms; shell 266.18 kB gzip | target met; visited p95 32.9 ms, hovered p95 65.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T11CS07a | K3 | list p95 672.8 ms; total 914.7 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T11CS07a | K3 | list p95 681.7 ms; total 1001.9 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T11CS07a | K3 | list p95 603.2 ms; total 871.3 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T11CS07a | K4 | 0 failed of 7446; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11CS07a | K5 | signup 3.76 s; provisioning 0.67 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11CS07a | K6 | navigation p95 103.4 ms; shell 266.17 kB gzip | target met; visited p95 40.1 ms, hovered p95 103.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T11CS07a | K4 | 0 failed of 7149; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11CS07a | K5 | signup 4.01 s; provisioning 0.74 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11CS07a | K6 | navigation p95 100.7 ms; shell 266.17 kB gzip | target met; visited p95 41.5 ms, hovered p95 100.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T11CS07b | K4 | 0 failed of 6722; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11CS07b | K4 | 0 failed of 6672; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11CS07b | K5 | signup 3.71 s; provisioning 0.73 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11CS07b | K6 | navigation p95 97.3 ms; shell 266.17 kB gzip | target met; visited p95 41.9 ms, hovered p95 97.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T11CS07b | K4 | 0 failed of 6795; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11CS07b | K5 | signup 3.5 s; provisioning 0.72 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11CS07b | K6 | navigation p95 105.3 ms; shell 266.17 kB gzip | target met; visited p95 46.3 ms, hovered p95 105.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S083 | K4 | 0 failed of 6606; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S066 | K5 | signup 2.93 s; provisioning 0.53 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 67 ms; shell 265.98 kB gzip | target met; visited p95 31.6 ms, hovered p95 67 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S066 | K5 | signup 2.99 s; provisioning 0.55 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 68.3 ms; shell 265.98 kB gzip | target met; visited p95 32.8 ms, hovered p95 68.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S066 | K5 | signup 3.67 s; provisioning 0.69 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 84.8 ms; shell 265.98 kB gzip | target met; visited p95 41.1 ms, hovered p95 84.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T02AS11 | K4 | 0 failed of 6255; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS11 | K3 | list p95 605.4 ms; total 1009.5 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS11 | K3 | list p95 630.5 ms; total 805.7 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS11 | K4 | 0 failed of 6010; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS11 | K3 | list p95 614.7 ms; total 771.2 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS11 | K4 | 0 failed of 6075; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS11 | K3 | list p95 598.3 ms; total 842.8 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS11 | K4 | 0 failed of 7031; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS11 | K3 | list p95 625.7 ms; total 876.3 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 414.9 s) |
+| 2026-12-08 | T02AS18 | KJ2 | p95 1.35 s | target met; pnpm kpi:jobs (whole run 414.9 s) |
+| 2026-12-08 | T02AS18 | KJ3 | p95 1.26 s | target met; pnpm kpi:jobs (whole run 414.9 s) |
+| 2026-12-08 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 413.4 s) |
+| 2026-12-08 | T02AS18 | KJ2 | p95 1.33 s | target met; pnpm kpi:jobs (whole run 413.4 s) |
+| 2026-12-08 | T02AS18 | KJ3 | p95 1.16 s | target met; pnpm kpi:jobs (whole run 413.4 s) |
+| 2026-12-08 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 415.7 s) |
+| 2026-12-08 | T02AS18 | KJ2 | p95 1.38 s | target met; pnpm kpi:jobs (whole run 415.7 s) |
+| 2026-12-08 | T02AS18 | KJ3 | p95 1.02 s | target met; pnpm kpi:jobs (whole run 415.7 s) |
+| 2026-12-08 | T02AS19 | K4 | 0 failed of 5955; old session worked; jobs 1786 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS19 | K4 | 0 failed of 6494; old session worked; jobs 1948 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS19 | K4 | 0 failed of 6365; old session worked; jobs 1909 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS20a | K3 | list p95 591 ms; total 781.9 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS20a | K3 | list p95 558.8 ms; total 758.9 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS20a | K3 | list p95 558.6 ms; total 874.2 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS20a | K3 | list p95 550.4 ms; total 802 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS20a | K3 | list p95 611.5 ms; total 771.5 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS20a | K3 | list p95 622.4 ms; total 967.6 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02A | K3 | list p95 34.8 ms; total 821.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02A | K4 | 0 failed of 5945; old session worked; jobs 1783 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02A | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 469.8 s) |
+| 2026-12-08 | T02A | KJ2 | p95 1.34 s | target met; pnpm kpi:jobs (whole run 469.8 s) |
+| 2026-12-08 | T02A | KJ3 | p95 1.04 s | target met; pnpm kpi:jobs (whole run 469.8 s) |
+| 2026-12-08 | T02A | K4 | 0 failed of 5652; old session worked; jobs 1696 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02A | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 415.2 s) |
+| 2026-12-08 | T02A | KJ2 | p95 1.33 s | target met; pnpm kpi:jobs (whole run 415.2 s) |
+| 2026-12-08 | T02A | KJ3 | p95 1.13 s | target met; pnpm kpi:jobs (whole run 415.2 s) |
+| 2026-12-08 | T02A | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-08 | manual | K3 | list p95 30.9 ms; total 813.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S083 | K4 | 0 failed of 5101; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 1 failed of 5110; old session worked | target missed; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 5108; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 5644; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 5111; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S081 | K6 | navigation p95 73.1 ms; shell 267.06 kB gzip | target met; visited p95 34.7 ms, hovered p95 73.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S083 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S081 | K6 | navigation p95 81.8 ms; shell 269.96 kB gzip | target met; visited p95 34.5 ms, hovered p95 81.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T04S17 | K4 | 0 failed of 5889; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T04S17 | K4 | 0 failed of 6369; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T04S17 | K4 | 0 failed of 5955; old session worked | target met; pnpm rehearse:upgrade |

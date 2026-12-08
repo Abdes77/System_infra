@@ -52,14 +52,12 @@ export const columnKeyboard: KeyboardCoordinateGetter = (
 };
 
 /**
- * The keyboard drag of the board: Space lifts, the arrow keys move a column, Space or Enter
- * drops, Escape cancels. When the columns are wider than the screen, an arrow key scrolls the page
- * or the board instead of moving the card; that scroll is instant, so the column announced as the
- * one the card is over is the column it is dropped on. With the default smooth scroll the column
- * under the card kept changing while the scroll ran, and a drop right after the announcement
- * could land on another column.
+ * The keyboard drag: Space lifts and drops, Escape cancels, the arrows move between columns. When
+ * the next column is out of view the board scrolls at once, not smoothly: a smooth scroll still
+ * moving the columns under the card after the board announced the column could end the drag over
+ * another one than the one announced.
  */
-export const BOARD_KEYBOARD: KeyboardSensorOptions = {
+export const columnKeyboardOptions: KeyboardSensorOptions = {
   coordinateGetter: columnKeyboard,
   keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
   scrollBehavior: 'instant',

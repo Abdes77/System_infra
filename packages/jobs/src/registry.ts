@@ -1,0 +1,240 @@
+// The job registry (docs/design/part-02.md section 10): what is defined, which event a job
+// takes and which schedules exist. Pure bookkeeping: nothing here touches the database.
+import type { Actor, Change, Json, OutboxHandler, TenantDb } from '@erp/db';
+import type { WorkQueueName } from '@erp/db/queue';
+
+/** The queues a job may name: the work queues of `@erp/db/queue` (never `dead`). */
+export type QueueName = WorkQueueName;
+
+export interface JobContext {
+  job: string;
+  tenantId: string;
+  attempt: number;
+  lastAttempt: boolean;
+  signal: AbortSignal;
+  /** `getTenantDb(tenantId)` in the worker's role. */
+  db: TenantDb;
+  /** The system actor; request id `job:<queue job id>`. */
+  actor: Actor;
+  /** None when the job was scheduled. */
+  event?: { id: string; topic: string; payload: Json; createdAt: Date };
+  /** `<job>:<event id>`, or `<job>:<tenant id>:<scheduled time>`. */
+  idempotencyKey: string;
+  /** `commitChange` and "done" in one transaction. */
+  commit<T>(change: Change<T>): Promise<T>;
+}
+
+// biome-ignore lint/suspicious/noConfusingVoidType: handlers that return nothing are `Promise<void>`
+export type JobResult = void | { again: { afterSeconds?: number } };
+
+export interface JobDef {
+  name: string;
+  queue: QueueName;
+  /** A feature key; `@erp/jobs` may import `@erp/db` only, so it is a plain string here. */
+  feature: string;
+  handler(ctx: JobContext): Promise<JobResult>;
+}
+
+export interface ScheduleDef {
+  name: string;
+  job: JobDef;
+  everySeconds: number;
+}
+
+/** The queues a job may name, in the order of `WORK_QUEUES` of `@erp/db/queue`. */
+export const JOB_QUEUES: readonly QueueName[] = [
+  'interactive',
+  'automation',
+  'bulk',
+  'pdf',
+  'staff',
+];
+
+export const JOB_NAME = /^[a-z0-9][a-z0-9_.-]*$/;
+export const STAFF_PREFIX = 'staff.';
+const OUTBOX_PREFIX = 'on.';
+const MIN_SCHEDULE_SECONDS = 60;
+const WITHHELD = 'error message withheld';
+
+const jobs = new Map<string, JobDef>();
+const schedules = new Map<string, ScheduleDef>();
+// topic (exact, or `<prefix>.*`) -> jobs in registration order
+const subscriptions = new Map<string, JobDef[]>();
+const outboxEntries = new Map<string, OutboxHandler>();
+let scrub: ((text: string) => string) | undefined;
+
+/** Empties every registry (tests); the scrubber stays. */
+export function clearRegistry(): void {
+  jobs.clear();
+  schedules.clear();
+  subscriptions.clear();
+  outboxEntries.clear();
+}
+
+/** Sets what `scrubMessage` uses; the runner never shows a raw error message. */
+export function configureJobs(options: { scrub?: (text: string) => string }): void {
+  scrub = options.scrub;
+}
+
+/** The configured scrubber applied to `text`; a fixed text when none is configured. */
+export function scrubMessage(text: string): string {
+  return scrub ? scrub(text) : WITHHELD;
+}
+
+function add(def: JobDef, internal: boolean): JobDef {
+  const name = def?.name;
+  if (typeof name !== 'string') throw new Error(`job "${String(name)}": the name must be a string`);
+  // `internal` jobs are `on.<key>`, named by this file: their key may hold `*`.
+  if (!internal) {
+    if (name.startsWith(OUTBOX_PREFIX) || name.startsWith('@')) {
+      throw new Error(
+        `job "${name}": names starting with "on." or "@" are reserved for registerOutboxHandlers and the runner`,
+      );
+    }
+    if (!JOB_NAME.test(name)) throw new Error(`job "${name}": the name must match ${JOB_NAME}`);
+  }
+  if (!JOB_QUEUES.includes(def.queue)) {
+    throw new Error(`job "${name}": unknown queue "${String(def.queue)}"`);
+  }
+  if (typeof def.feature !== 'string' || def.feature === '') {
+    throw new Error(`job "${name}": a feature key is required`);
+  }
+  if (typeof def.handler !== 'function') throw new Error(`job "${name}": a handler is required`);
+  const staffName = name.startsWith(STAFF_PREFIX);
+  if (staffName && def.queue !== 'staff') {
+    throw new Error(`job "${name}": a name starting with "staff." belongs on queue "staff"`);
+  }
+  if (!staffName && def.queue === 'staff') {
+    throw new Error(`job "${name}": queue "staff" takes only names starting with "staff."`);
+  }
+  if (jobs.has(name)) throw new Error(`job "${name}" is already defined`);
+  const registered: JobDef = {
+    name,
+    queue: def.queue,
+    feature: def.feature,
+    handler: def.handler,
+  };
+  jobs.set(name, registered);
+  return registered;
+}
+
+/** Registers a job and returns it. */
+export function defineJob(def: {
+  name: string;
+  queue: QueueName;
+  feature: string;
+  handler(ctx: JobContext): Promise<JobResult>;
+}): JobDef {
+  return add(def, false);
+}
+
+function checkTopic(topic: unknown, owner: string): string {
+  if (typeof topic !== 'string' || topic === '') {
+    throw new Error(`job "${owner}": the topic must be a non-empty string`);
+  }
+  const star = topic.indexOf('*');
+  const ok = star === -1 || (topic.endsWith('.*') && star === topic.length - 1 && topic.length > 2);
+  if (!ok) {
+    throw new Error(`job "${owner}": topic "${topic}" must be exact or "<prefix>.*"`);
+  }
+  return topic;
+}
+
+function subscribe(topic: string, job: JobDef): void {
+  const list = subscriptions.get(topic) ?? [];
+  if (!list.includes(job)) list.push(job);
+  subscriptions.set(topic, list);
+}
+
+/** The job takes the events of an exact topic or of `<prefix>.*`; not for staff jobs. */
+export function onEvent(topic: string, job: JobDef): void {
+  const name = job?.name;
+  checkTopic(topic, String(name));
+  if (jobs.get(name) !== job) throw new Error(`job "${String(name)}" is not defined`);
+  if (name.startsWith(STAFF_PREFIX)) {
+    throw new Error(`job "${name}": a staff job takes no event`);
+  }
+  subscribe(topic, job);
+}
+
+/** Runs `job` once per active tenant every `everySeconds` (60 or more). */
+export function defineSchedule(def: { name: string; job: JobDef; everySeconds: number }): void {
+  const name = def?.name;
+  if (typeof name !== 'string' || !JOB_NAME.test(name)) {
+    throw new Error(`schedule "${String(name)}": the name must match ${JOB_NAME}`);
+  }
+  if (jobs.get(def.job?.name) !== def.job) {
+    throw new Error(`schedule "${name}": its job "${String(def.job?.name)}" is not defined`);
+  }
+  if (!Number.isFinite(def.everySeconds) || def.everySeconds < MIN_SCHEDULE_SECONDS) {
+    throw new Error(
+      `schedule "${name}": it must run at most every ${MIN_SCHEDULE_SECONDS} seconds`,
+    );
+  }
+  if (def.job.name.startsWith(STAFF_PREFIX)) {
+    throw new Error(`schedule "${name}": a staff job cannot be scheduled`);
+  }
+  if (schedules.has(name)) throw new Error(`schedule "${name}" is already defined`);
+  schedules.set(name, { name, job: def.job, everySeconds: def.everySeconds });
+}
+
+export const registeredJobs = (): JobDef[] => [...jobs.values()];
+export const registeredSchedules = (): ScheduleDef[] => [...schedules.values()];
+export const jobByName = (name: string): JobDef | undefined => jobs.get(name);
+
+/**
+ * The jobs that take an event of `topic`, each once: for `job.<name>` the job `<name>` first;
+ * then the jobs of the exact topic; then those of the longest matching `<prefix>.*`, then the
+ * shorter ones.
+ */
+export function subscribersOf(topic: string): JobDef[] {
+  const out: JobDef[] = [];
+  const put = (job: JobDef | undefined) => {
+    if (job && !out.includes(job)) out.push(job);
+  };
+  if (topic.startsWith('job.')) put(jobs.get(topic.slice(4)));
+  for (const job of subscriptions.get(topic) ?? []) put(job);
+  const parts = topic.split('.');
+  for (let n = parts.length - 1; n >= 1; n--) {
+    for (const job of subscriptions.get(`${parts.slice(0, n).join('.')}.*`) ?? []) put(job);
+  }
+  return out;
+}
+
+/**
+ * Every key of `map` becomes the job `on.<key>` (queue `interactive`, feature `core`) that takes
+ * the key's topic and calls the entry with `{ id, tenantId, topic, payload, attempts }`. A key
+ * registered before is left alone when it holds the same function.
+ */
+export function registerOutboxHandlers(map: Record<string, OutboxHandler>): void {
+  for (const [key, entry] of Object.entries(map)) {
+    const name = `${OUTBOX_PREFIX}${key}`;
+    checkTopic(key, name);
+    if (outboxEntries.has(key)) {
+      if (outboxEntries.get(key) !== entry) {
+        throw new Error(`job "${name}" is already defined with another handler`);
+      }
+      continue;
+    }
+    const job = add(
+      {
+        name,
+        queue: 'interactive',
+        feature: 'core',
+        async handler(ctx) {
+          if (!ctx.event) throw new Error(`job "${name}": it needs an event`);
+          await entry({
+            id: ctx.event.id,
+            tenantId: ctx.tenantId,
+            topic: ctx.event.topic,
+            payload: ctx.event.payload,
+            attempts: ctx.attempt - 1,
+          });
+        },
+      },
+      true,
+    );
+    outboxEntries.set(key, entry);
+    subscribe(key, job);
+  }
+}

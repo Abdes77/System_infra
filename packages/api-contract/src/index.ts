@@ -8,6 +8,7 @@ export {
   type FeatureKey,
   isFeatureKey,
 } from '@erp/config';
+export { ORG_UNIT_KINDS } from '@erp/permissions';
 export { contract, type TenantContract } from './contract/index.ts';
 export * from './errors.ts';
 export {

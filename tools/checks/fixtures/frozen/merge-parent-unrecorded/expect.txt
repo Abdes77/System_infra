@@ -1,0 +1,1 @@
+docs/DECISIONS.md line 4: merge of 8f907d2fefdbc7a973abb35842fef23b9d4cb310e6cdc7236bec06ced579b705 has no complete record line for packages/demo/test/contract/rules.json

@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-07T20:45:17Z",
+  "runner": "016VpDmnpaytmWTaCv9btUtN",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "P00S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T20:53:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "P00S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T21:14:45Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "P00S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T21:21:55Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "P00S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T21:34:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "P00S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T21:53:55Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "P00S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T22:03:45Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "P00S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T22:30:59Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "P00S08": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-07T22:54:56Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "P00S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T23:02:50Z",
+      "model": "sonnet",
+      "effort": "low",
+      "review": "none"
+    },
+    "P00S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T23:22:00Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "P00S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T00:21:39Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "P00S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T00:28:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "P00S13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T00:36:26Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "P00S01",
+    "P00S02",
+    "P00S03",
+    "P00S04",
+    "P00S05",
+    "P00S06",
+    "P00S07",
+    "P00S08",
+    "P00S09",
+    "P00S10",
+    "P00S11",
+    "P00S12",
+    "P00S13"
+  ],
+  "watchdog": "trig_019AbPPUFaWj1xZ5wgUmCFhi",
+  "runner_started_at": "2026-12-07T20:45:24Z",
+  "finished_at": "2026-12-08T00:36:30Z"
+}

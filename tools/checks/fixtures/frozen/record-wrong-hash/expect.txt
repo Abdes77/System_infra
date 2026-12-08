@@ -1,0 +1,1 @@
+packages/demo/test/contract/rules.json: the last record line has sha256 8f907d2fefdbc7a973abb35842fef23b9d4cb310e6cdc7236bec06ced579b705, the manifest has e69813fccaf7cc1199c66f3c1cc978aad3dbb33fc7651fddefc8904d1f4e484a

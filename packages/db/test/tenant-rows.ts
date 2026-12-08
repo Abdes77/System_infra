@@ -48,6 +48,18 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   search_index: (tenantId) => ({
     row: { tenant_id: tenantId, type_id: newId(), record_id: newId(), tsv: "'test'" },
   }),
+  record_index: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      record_id: newId(),
+      field_id: newId(),
+      v_num: 1,
+    },
+  }),
+  record_index_fields: (tenantId) => ({
+    row: { tenant_id: tenantId, type_id: newId(), field_id: newId() },
+  }),
   config_versions: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -63,5 +75,29 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   }),
   config_draft_entries: (tenantId) => ({
     row: { tenant_id: tenantId, object_id: newId(), format: 2, entry: { n: 1 } },
+  }),
+  org_units: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), kind: 'team', name: { en: 'Test unit' } },
+  }),
+  org_unit_closure: (tenantId) => {
+    const id = newId();
+    return { row: { tenant_id: tenantId, ancestor_id: id, descendant_id: id, depth: 0 } };
+  },
+  user_org_units: (tenantId) => ({
+    row: { tenant_id: tenantId, user_id: newId(), org_unit_id: newId() },
+  }),
+  user_groups: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      key: `g_${newId().replace(/-/g, '').slice(-12)}`,
+      name: { en: 'Test group' },
+    },
+  }),
+  user_group_members: (tenantId) => ({
+    row: { tenant_id: tenantId, group_id: newId(), user_id: newId() },
+  }),
+  jobs_done: (tenantId) => ({
+    row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
 };

@@ -1,10 +1,11 @@
 // `node tools/checks/report.mjs [--extras] [root]`: checks docs/BUILD_REPORT.md against the readings.
 // It fails unless:
 //   - a table row starting with each of K1 to K8 and R1 to R56 exists (R57 to R63 with --extras);
-//   - each KPI row has a cell equal to its verdict from autobuild/kpi.json: "pass", "fail", or
-//     "not built (<step>)" when the reading carries notBuilt;
+//   - each KPI row has a cell equal to its verdict from autobuild/kpi.json: "pass", "missed" (a value
+//     that misses the target), "fail" (no value), or "not built (<step>)" when the reading carries
+//     notBuilt;
 //   - each suite of docs/acceptance/suites.json has a row starting with its id and a cell equal
-//     to its result ("pass", "fail", "not built", "skipped"); with --extras a suite listed with
+//     to its result ("pass", "fail", "missed", "not built", "skipped"); with --extras a suite listed with
 //     `extras: true` in tools/accept/suites.json and missing from the readings needs "not run";
 //   - the R30 row says "met with exception";
 //   - docs/HUMAN_TODO.md has a heading for each of: R30 decision, accounts, domain, environment
@@ -12,7 +13,7 @@
 //     CI workflow, before the first paying customer.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isMain, kpiIds, readKpi, repoRoot } from '../kpi/lib.mjs';
+import { isMain, kpiIds, kpiVerdict, readKpi, repoRoot } from '../kpi/lib.mjs';
 
 export const TODO_SECTIONS = [
   ['R30 decision', /R30/i],
@@ -46,7 +47,8 @@ export function verdictOf(reading) {
   if (reading && typeof reading.notBuilt === 'string' && (reading.value ?? null) === null) {
     return `not built (${reading.notBuilt})`;
   }
-  return reading?.pass === true ? 'pass' : 'fail';
+  const verdict = kpiVerdict(reading);
+  return verdict === 'none' ? 'fail' : verdict;
 }
 
 export function checkReport({ root = repoRoot, extras = false } = {}) {

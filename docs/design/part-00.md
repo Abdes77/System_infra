@@ -3,8 +3,9 @@
 The requirements are in `autobuild/SPEC.md` (Q0.1 to Q0.8; after the track closes, in
 `autobuild/archive/T00/SPEC.md`). This track adds no product feature. It closes gaps in the
 checks, so that a green result can be trusted by every later track. Steps are `P00S01` to
-`P00S13`. Where behaviour can be pinned by tests, a stronger model writes the tests first
-(P00S01, P00S04) and the next step implements against them without being able to change them.
+`P00S13`, ordered by what they depend on. Where behaviour can be pinned by tests, a stronger
+model writes the tests in a step of their own (P00S01, P00S04); the step that implements
+depends on it and cannot change them.
 
 ## Q0.1 Frozen contracts are guarded (P00S01 tests, P00S02 code)
 
@@ -25,19 +26,25 @@ differs, so the manifest and the baseline cannot be rewritten together unnoticed
 
 **Merge line.** Two tracks will change different clauses of one contract document. After
 `main` is merged into the second track, the file has a third hash and both sides changed the
-same manifest line. The merged file gets a line that needs no clause and no review, and is
-valid only when both hashes it names have complete record lines of their own:
+same manifest line. The merged file gets a line that needs no clause and no review of its own:
 
 ```
 - CONTRACT 2027-01-20 | file: `docs/contracts/tenancy.md` | sha256: <merged> | merge of: <hash A>, <hash B>
 ```
+
+A merge line is no way round the review. It is valid only when the two hashes differ, each
+has a complete record line of its own for that file, and neither is already a parent of
+another merge line; and `--reviewed` (below) asks git for a merge commit whose two parents
+hold the file at exactly these two hashes. Anything else is a change, with its own record
+and review.
 
 **Check** `tools/checks/frozen.mjs` (entry `frozen` of `tools/checks/index.json`, so `pnpm check`
 and `pnpm verify` run it) fails when: a frozen file's hash differs from the manifest; a listed
 file is gone; a file in the frozen folders is not listed (also in a sub-folder or in a new
 package); a manifest entry differs from the baseline and the last record line for that file
 does not carry exactly the manifest's hash; a record line does not have the form or has an
-empty or `TODO` field; a merge line names a hash without a record; the baseline was edited;
+empty or `TODO` field; a merge line names a hash without a record, the same hash twice, or
+a hash that already is a parent of another merge line; the baseline was edited;
 the manifest or the baseline is missing or unreadable. Every failure names the HOWTO section
 "How to change a frozen contract". Twelve fixtures under `tools/checks/fixtures/frozen/` make
 `pnpm check:selftest` prove each failure (KPI KC).
@@ -45,14 +52,18 @@ the manifest or the baseline is missing or unreadable. Every failure names the H
 **The review report** is written after the step's own gate, so `pnpm check` cannot ask for it.
 `node tools/checks/frozen.mjs --reviewed` does: for every record line the report
 `<step id>.review.md` must exist at `autobuild/reports/` or, once the track is closed, at
-`autobuild/archive/<track id>/reports/`, and must name the changed file. It runs as suite
-`frozen:reviewed` at every track's acceptance and, in the GitHub workflow, on every pull
-request into `main`.
+`autobuild/archive/<track id>/reports/`, and must name the changed file by its full path
+(the brief of a step that changes a frozen file tells its reviewer to list each one); for
+every merge line the merge commit must exist in git. It runs as suite `frozen:reviewed` at
+every track's acceptance and, in the GitHub workflow, on every pull request into `main`,
+where the checkout takes the whole history (`fetch-depth: 0`).
 
 **Command** `pnpm contract:record` (`tools/contract/record.mjs`) rebuilds the manifest from the
 files on disk, whatever state the manifest is in (missing, conflict markers, not JSON), and
 prints a skeleton line only for a path whose last record line does not already carry the new
-hash. `docs/HOWTO.md` gains "How to change a frozen contract", including what to do after
+hash. It prints the merge form only when `HEAD` is a merge commit (or a merge is in progress,
+`MERGE_HEAD`) whose two parents hold the file at two different recorded hashes; otherwise the
+normal skeleton with clause, reason and review. `docs/HOWTO.md` gains "How to change a frozen contract", including what to do after
 merging `main` and for a track that was cut before the guard reached `main`.
 `tools/contract-pending.json` keeps its meaning.
 
@@ -80,7 +91,10 @@ failing tests green.
 as `minPassed` on the suites `test:e2e` and `test:a11y` of `tools/accept/suites.json`; the
 acceptance runner stores Playwright's counts in each entry, and
 `node tools/accept/run.mjs --floor` fails below that number or with any failed, skipped, flaky
-or not-run test.
+or not-run test. A later track that adds browser tests raises the numbers with
+`node tools/accept/run.mjs --floor --raise`, which sets `minPassed` to the passed count of a
+passing entry when that is larger and never lowers it; after merging `main` the larger of
+the two numbers is kept, the suite is run and `--floor --raise` follows.
 
 ## Q0.4 and Q0.8 GitHub runs the browser suite; the fast gate starts no browser (P00S06, P00S07)
 
@@ -92,9 +106,13 @@ Playwright launches the Chromium that the job installed with
 (`channel: 'chromium'`). `.github/workflows/ci.yml` gains job `e2e`: PostgreSQL 16 service,
 install, browser install, `pnpm db:setup`, `pnpm test:e2e`; every push and pull request, no
 secret, no retry; one run per branch at a time (`concurrency`, a newer push cancels the older
-run, except on `main`), because every gate of up to six tracks pushes. Job `verify` gains the
-step that runs `node tools/checks/frozen.mjs --reviewed` on pull requests into `main`.
-`tools/checks/ci-workflow.mjs` requires both and refuses a browser command in job `verify`.
+run, except on `main`), because every gate of up to six tracks pushes. Job `verify` checks
+out the whole history (`fetch-depth: 0`) and gains, on pull requests into `main`, the steps
+that run `node tools/checks/frozen.mjs --reviewed` (P00S06) and
+`node tools/checks/e2e-gate.mjs --reviewed` (P00S07). `tools/checks/ci-workflow.mjs` requires
+the job, the checkout depth and both steps with their condition, and refuses a browser
+command in job `verify`, and in job `e2e` a secret, a retry, `continue-on-error`, a
+condition and a missing `concurrency` (eleven fixtures after P00S06, twelve after P00S07).
 The workflow runs on every push of the track's branch: P00S07 reads the first run of job `e2e`
 through `gh api` and repairs the workflow if it is the cause; P00S11 reads the latest run and
 records its id. The pwa and perf configurations and the upgrade rehearsal keep the fixed path:
@@ -137,7 +155,9 @@ A number is never used twice: each part uses its own block `<NN>00` to `<NN>99`
 A finding's `step` can be `open` (with a reason that names its checklist item, which must
 exist) or a step id of the chain. F-01 and F-02 become `open` in `docs/security/findings.json`
 and its lock. Closing a finding is one defined edit: `step` becomes the closing step's id and
-`closedBy` names its test; `--closed <step id>` checks it for any step of the chain.
+`closedBy` names its test; `--closed <step id>` checks it for any step of the chain. A step
+id is `/^(P\d{2}|T[A-Z]?\d{1,2}[A-Z]?)S\d{2,3}[a-z]*$/` (`P00S10`, `TS9S03`, `TF14S01`,
+`T01AS05a`, `T12BS07`).
 `node tools/checks/findings.mjs --report` (entry `findings --report` of `pnpm check`, with
 fixtures) fails when a table row's state or the summary line `- Security: …` differs from the
 findings file. `--report --write` regenerates that line and the wrong cells from the findings
@@ -147,10 +167,15 @@ file, so tracks that both changed a finding do not conflict on a hand-edited lin
 
 P00S11 runs `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict`
 and `pnpm accept:run --only kpi:k3`, then `--floor`. K3 is measured because the runner of the
-online steps, which K3 calls, changed, and so that a real file shows `missed`; K6 because the
-search box is part of the shell. K4 and K5 are not measured: the track adds no migration, no
+online steps, which K3 calls, changed; it is reported, not judged: its entry reads `missed`,
+or `fail` when the run ended without a reading (a statement timeout, as in the MVP's final
+run), and the gate only refuses a `pass` that the reading does not carry. K6 is measured
+because the search box is part of the shell. K4 and K5 are not measured: the track adds no migration, no
 online step and does not touch signup. The step repeats every test an earlier gate flagged as
-flaky, and reads job `e2e` on GitHub. P00S12 writes the readings into `docs/BUILD_REPORT.md`;
+flaky, and reads job `e2e` on GitHub: its report holds one line `GITHUB_E2E: green <run id>`,
+`GITHUB_E2E: red <run id>, repaired: <what>` or `GITHUB_E2E: not seen (<the error>)`, and for
+a red run it may repair the workflow, `tools/e2e/browser.mjs` or `playwright.config.ts`.
+P00S12 writes the readings into `docs/BUILD_REPORT.md`;
 P00S13 brings `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md` and `docs/HOWTO.md` in line with the code.
 
 ## Choices made where the spec was open
@@ -162,6 +187,8 @@ P00S13 brings `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md` and `docs/HOWTO.md` in l
 - `--report` is its own check in `pnpm verify`; the larger report check
   (`tools/checks/report.mjs`) stays outside, because a KPI measured by a gate would otherwise
   turn the next step's `pnpm verify` red.
-- "K3 not worse" is read as: a reading is recorded and its list p95 is at most 700 ms. The
-  audit measured 570 to 627 ms on this machine with unchanged code; the 300 ms target is T01's.
+- "K3 not worse" is reported, not gated: no step of this track may repair K3's timing, so a
+  slow or missing reading must not stop the track. P00S12 writes into the build report
+  whether a reading was recorded and how it compares with 700 ms (the audit measured 570 to
+  627 ms on this machine with unchanged code); the 300 ms target is T01's.
 - `docs/THREAT_MODEL.md` already says that the owner decided to fix F-01 and F-02; it is not edited.

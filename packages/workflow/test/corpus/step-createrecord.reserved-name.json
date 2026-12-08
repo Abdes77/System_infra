@@ -1,0 +1,26 @@
+{
+  "about": "saveAs may not be old, input, trigger_user or id.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "createRecord",
+        "typeId": "10000000-0000-4000-8000-000000000002",
+        "values": {},
+        "saveAs": "old"
+      }
+    ]
+  },
+  "issues": [
+    { "path": "steps.00000000-0000-4000-8000-000000000001.saveAs", "code": "invalid_name" }
+  ]
+}

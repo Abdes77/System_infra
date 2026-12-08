@@ -1,0 +1,1 @@
+tools/contract-baseline.json does not have the shape of a manifest

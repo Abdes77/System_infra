@@ -63,6 +63,20 @@ The build is unattended: nobody is watching and nobody can answer a question.
     are done, so after the report change nothing and run nothing. Your final message is the
     first line of the report plus at most two lines of summary.
 
+14. **Use existing code** (owner, 8 December 2026).
+    Before writing a piece that is not specific to this product (a parser, a protocol client, a
+    file format, a date or money routine, a connector to a public API, a UI widget), look for
+    existing code that already does it: first an installed npm package, then a maintained package
+    on the npm registry, then files on GitHub. Use it when its licence is MIT, Apache-2.0, BSD,
+    ISC, Unlicense or PostgreSQL (MPL-2.0 for development tools only), it is maintained, and it
+    fits the design. An installed package needs nothing more (`pnpm check:licences` covers it). A
+    copied file gets a row in `THIRD_PARTY.md`: file, source URL, commit, licence, changes made;
+    keep the source's copyright notice in the file. Never copy from n8n (its Sustainable Use
+    License is not allowed), nor from the projects `docs/SPEC.md` section 4 names, nor from any
+    AGPL, GPL, LGPL, SSPL, fair-code or business-source project; n8n's nodes may be read to learn
+    which API calls a connector needs, never copied. Write in the step report what was searched
+    and what was used.
+
 ## Rules for reviewers
 
 You review one step that has already passed its checks. Your job is to find what the checks
@@ -86,9 +100,15 @@ cannot: wrong behaviour that happens to pass, and work that will hurt later step
 5. Rules 1 and 7 to 12 for builders apply to you too, including the ban on weakening the
    verify command or a test.
 6. Finish by writing `autobuild/reports/<step id>.review.md`: each problem found, how serious,
-   and what you changed; or `No changes needed.` followed by what you checked. Writing it is
+   and what you changed; or `No changes needed.` followed by what you checked. If the step
+   changed a frozen contract file (`packages/*/test/contract/**`, `docs/contracts/**`), the
+   report lists each changed frozen file by its full path. Writing it is
    your last action: after it, change nothing and run nothing. Your final message is at most
    two lines.
+
+7. Before rule 6: every file copied from elsewhere has its row in `THIRD_PARTY.md` and keeps
+   its source's copyright notice, and nothing is copied from n8n, from the projects of
+   `docs/SPEC.md` section 4, or under a licence rule 14 for builders does not allow.
 
 ## Environment
 
@@ -99,7 +119,7 @@ cannot: wrong behaviour that happens to pass, and work that will hurt later step
   machine. `pnpm test:e2e` and `pnpm test:a11y` start and stop their own servers: run one at a
   time, in the background if over ten minutes. Stop every server you start before you finish.
 - Network: the npm registry is reachable, and GitHub through `gh api` (REST only; `gh pr`,
-  `gh issue`, GraphQL are refused); no other host. GitHub runs the workflow on every push.
+  `gh issue`, GraphQL are refused); no other host. GitHub runs the workflow on pull requests and on pushes to `main` only.
 - No hosting, database, payment, email or AI account exists; create none and deploy nothing.
 - Other tracks build other parts at the same time on other branches. Migrations and online
   steps use the number block of the track's part; new feature keys, block types, procedures

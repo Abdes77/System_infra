@@ -10,7 +10,7 @@ export const targets = {
   K1: '0 leaks over >= 40 cases',
   K2: '100% of >= 500 cases',
   K3: 'list p95 <= 300 ms, grouped total <= 1000 ms',
-  K4: '0 failed of >= 5000',
+  K4: '0 failed of >= 5000; 0 jobs lost or run twice',
   K5: 'signup <= 60 s, provisioning <= 5 s',
   K6: 'navigation p95 <= 150 ms, shell <= 350 kB gzip',
   K7: '100% of fixtures',
@@ -38,6 +38,24 @@ export function writeReading(id, { value, target, pass, detail, notBuilt }, root
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(all, null, 2)}\n`);
   return entry;
+}
+
+// The verdict of a reading: "pass" (a value that meets the target), "missed" (a value that does
+// not) or "none" (no value, or no reading at all). A missed KPI is never a pass.
+export function kpiVerdict(entry) {
+  if (!entry || entry.value === null || entry.value === undefined) return 'none';
+  return entry.pass === true ? 'pass' : 'missed';
+}
+
+// 1 when the arguments hold `--gate` and the reading is not a pass, else 0.
+export function gateExit(entry, argv = process.argv) {
+  return argv.includes('--gate') && kpiVerdict(entry) !== 'pass' ? 1 : 0;
+}
+
+// Writes the reading and says what the command should exit with; it does not touch `process`.
+export function record(kpi, reading, argv = process.argv, root = repoRoot) {
+  const entry = writeReading(kpi, reading, root);
+  return { entry, verdict: kpiVerdict(entry), exitCode: gateExit(entry, argv) };
 }
 
 // The reading of a KPI whose measurement is not written yet.

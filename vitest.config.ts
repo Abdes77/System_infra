@@ -4,7 +4,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 
 // The `node` project takes these packages; the `browser` project takes every other package
 // (including ones added later) and the apps.
-const nodePackages = ['db', 'records', 'permissions', 'config', 'api-contract*', 'server*'];
+const nodePackages = ['db', 'jobs', 'records', 'permissions', 'config', 'api-contract*', 'server*'];
 const testFile = '**/*.test.{ts,tsx}';
 
 // Frozen contract tests that are not implemented yet are skipped by `pnpm test`;

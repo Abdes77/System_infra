@@ -86,8 +86,8 @@ export interface Workspace {
   pin: Pin;
 }
 
-/** A tenant provisioned on the seeded CRM template, with one member per role. */
-export async function crmWorkspace(): Promise<Workspace> {
+/** A tenant provisioned on the seeded CRM template, with one member per role, on plan `plan`. */
+export async function crmWorkspace(plan = 'standard'): Promise<Workspace> {
   // Another test file may be seeding the same template at this moment; the second try finds it.
   const seed = () =>
     withConn('admin', 'platform', (conn) =>
@@ -100,7 +100,7 @@ export async function crmWorkspace(): Promise<Workspace> {
   ) as Record<RoleName | 'mover', string>;
   const tenant = await seedTenant({
     subdomain: unique('crm'),
-    plan: 'standard',
+    plan,
     users: [emails.admin, emails.sales, emails.viewer, emails.limited, emails.mover],
   });
   const db = getTenantDb(tenant.tenantId);

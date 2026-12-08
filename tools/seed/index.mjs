@@ -279,8 +279,8 @@ async function main() {
   }
 
   // acme has the visual page editor (R57), CSV import and export, PDF of a record, the AI chat (R60), the
-  // custom domain (R61) and search across record types by override; no plan has `editor.visual`,
-  // `records.csv`, `records.pdf`, `ai.chat`, `domains.custom` or `records.search`.
+  // custom domain (R61) and search across record types by override, on top of plan `standard`, which
+  // now holds them too (the override stays: the staff tests read it).
   {
     const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
     try {
@@ -334,6 +334,22 @@ async function main() {
     const tenantId = await ensureTenant('gallery', ownerId);
     await server.provisionOrganization(tenantId, 'Gallery', ownerId, undefined, hostOf('gallery'));
     await ensureConfig(tenantId, ownerId);
+    // The gallery shows the calendar block by override: no plan has `calendar.view`.
+    {
+      const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+      try {
+        await sql.unsafe(
+          `insert into platform.tenant_overrides (tenant_id, features)
+           values ($1::uuid, '{"calendar.view": true}'::jsonb)
+           on conflict (tenant_id) do update
+             set features = platform.tenant_overrides.features || '{"calendar.view": true}'::jsonb`,
+          [tenantId],
+        );
+        console.log('seed: gallery has calendar.view');
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
+    }
     const tdb = db.getTenantDb(tenantId);
     const actor = actorOf(ownerId);
     const published = await cfg.getPublished(tdb);

@@ -1,0 +1,35 @@
+{
+  "service": "Better Stack",
+  "monitors": [
+    {
+      "name": "client-api-health",
+      "url": "https://app.<domain>/api/health",
+      "intervalSeconds": 30,
+      "expectStatus": 200
+    },
+    {
+      "name": "admin-api-health",
+      "url": "https://admin.<domain>/api/health",
+      "intervalSeconds": 30,
+      "expectStatus": 200
+    }
+  ],
+  "heartbeats": [
+    {
+      "name": "nightly-copy",
+      "periodSeconds": 86400,
+      "graceSeconds": 10800,
+      "variable": "BACKUP_HEARTBEAT_URL"
+    },
+    {
+      "name": "restore-check",
+      "periodSeconds": 2764800,
+      "graceSeconds": 0,
+      "variable": "BACKUP_VERIFY_HEARTBEAT_URL"
+    }
+  ],
+  "statusPage": {
+    "host": "status.<domain>",
+    "monitors": ["client-api-health", "admin-api-health"]
+  }
+}

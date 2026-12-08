@@ -25,7 +25,7 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
-import { unique } from '../request-path/support.ts';
+import { seedPlan, unique } from '../request-path/support.ts';
 
 interface Row {
   id: string;
@@ -284,7 +284,7 @@ describe('records.search', () => {
   });
 
   it('is not there for a tenant without the feature', async () => {
-    const plain = await crmWorkspace();
+    const plain = await crmWorkspace(await seedPlan(['core', 'builder']));
     const res = await answer<{ code: string }>(
       as(plain.members.admin, plain).call('records.search', { query: 'a' }),
     );

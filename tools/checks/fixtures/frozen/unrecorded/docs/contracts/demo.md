@@ -1,0 +1,3 @@
+# Demo contract
+
+One clause.

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "hash": "sha256",
+  "files": {
+    "docs/contracts/demo.md": "c7ce01474e2491a9d5237dbbb6c2e2ad97efdae8325b50f589af57f777a03249",
+    "packages/demo/test/contract/rules.json": "e69813fccaf7cc1199c66f3c1cc978aad3dbb33fc7651fddefc8904d1f4e484a"
+  }
+}

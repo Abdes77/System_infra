@@ -1,0 +1,28 @@
+{
+  "about": "status is every call's own output, so an output may not be named status.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "callConnector",
+        "connectionId": "50000000-0000-4000-8000-000000000001",
+        "operation": "get_rate",
+        "input": {},
+        "outputs": [{ "name": "status", "pointer": "/status", "type": "number" }],
+        "saveAs": "lookup"
+      }
+    ]
+  },
+  "issues": [
+    { "path": "steps.00000000-0000-4000-8000-000000000001.outputs.0.name", "code": "name_taken" }
+  ]
+}

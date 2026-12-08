@@ -10,7 +10,7 @@ import { jobs } from '../../src/cron.ts';
 import { domainRecheckJob, recheckPendingDomains } from '../../src/custom-domains.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
-import { unique } from '../request-path/support.ts';
+import { seedPlan, unique } from '../request-path/support.ts';
 
 interface DomainOut {
   hostname: string;
@@ -67,7 +67,7 @@ const auditActions = (tenantId: string, hostname: string) =>
 beforeAll(async () => {
   a = await crmWorkspace();
   b = await crmWorkspace();
-  plain = await crmWorkspace();
+  plain = await crmWorkspace(await seedPlan(['core', 'builder']));
   await grant(a.tenantId);
   await grant(b.tenantId);
 }, 180_000);

@@ -66,9 +66,9 @@ sections: "Where the track starts"; "Requirements" (ids `Q<part>.<n>`, each one 
 people using the app"; "Frozen clauses changed"; "Out of scope"; "Decisions taken by default";
 and "Step outline": the intended steps in order (title, kind, what it produces, suggested
 model tier and effort, reviewed or not, the requirements it covers). Steps are small and each
-is proven by a command. Steps that need Fable (a design step with a real open fork; an
-independent review of a change to isolation, sign-in or permissions) come as early as their
-dependencies allow. No step builds on Fable.
+is proven by a command. Steps are ordered by what they depend on. Fable is kept for the few
+steps that need it (a design step with a real open fork; an independent review of a change
+to isolation, sign-in or permissions). No step builds on Fable.
 
 ## Quality bar
 

@@ -1,0 +1,26 @@
+{
+  "about": "record names a variable that no createRecord above saved.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "notify",
+        "to": { "roles": ["30000000-0000-4000-8000-000000000001"] },
+        "title": { "en": "Something happened, {actor}" },
+        "record": { "var": "task" }
+      }
+    ]
+  },
+  "issues": [
+    { "path": "steps.00000000-0000-4000-8000-000000000001.record", "code": "unknown_name" }
+  ]
+}

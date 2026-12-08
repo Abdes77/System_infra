@@ -9,6 +9,7 @@ import { config } from './config.ts';
 import { domains } from './domains.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
+import { org } from './org.ts';
 import { records } from './records.ts';
 import { signup } from './signup.ts';
 import { tenants } from './tenants.ts';
@@ -21,6 +22,7 @@ export const contract = {
   config,
   records,
   members,
+  org,
   builder,
   ai,
   domains,

@@ -18,7 +18,7 @@ function projectsOf(file: string): string[] {
     .map(({ test }) => test.name);
 }
 
-const nodeSide = /^(db|records|permissions|config|api-contract.*|server.*)$/;
+const nodeSide = /^(db|jobs|records|permissions|config|api-contract.*|server.*)$/;
 
 describe('vitest projects', () => {
   const names = [

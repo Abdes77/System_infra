@@ -8,6 +8,7 @@
   "migrations",
   "markers",
   "no-eval",
+  "staff-jobs",
   "logical-css",
   "literal-text",
   "no-crm-code",
@@ -19,5 +20,8 @@
   "feature-keys",
   "contract",
   "pending --none",
+  "frozen",
+  "e2e-gate",
+  "findings --report",
   "selftest"
 ]

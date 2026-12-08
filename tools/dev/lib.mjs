@@ -8,13 +8,17 @@ import { parseEnv } from 'node:util';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** client app, admin app, client API, admin API, the Stripe stand-in (tools/stripe-mock) */
+/**
+ * client app, admin app, client API, admin API, the Stripe stand-in (tools/stripe-mock), the PDF
+ * renderer stand-in (tools/print/renderer.mjs)
+ */
 export const PORTS = {
   clientApp: 3000,
   adminApp: 3001,
   clientApi: 3100,
   adminApi: 3101,
   stripeMock: 12111,
+  pdfRenderer: 3120,
 };
 
 /**
@@ -85,5 +89,7 @@ export function dbEnv(target) {
     out[`${prefix}_PLATFORM_DATABASE_URL`] = url;
     out[`${prefix}_TENANT_DATABASE_URL`] = url;
   }
+  // The queue's role reaches the tenant database only (tenancy.md §1.8): no platform URL.
+  out.DISPATCH_TENANT_DATABASE_URL = `postgres://erp_dispatch:erp_dispatch_local@localhost:5432/${name}`;
   return out;
 }
