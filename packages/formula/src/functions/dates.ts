@@ -90,7 +90,10 @@ function onDay(
     run(args, rt) {
       const a = args as Value[];
       if (a.includes(null)) return null;
-      const zone = zoneArg(a, 1, rt);
+      // A date reads no local time: `ctx.timeZone` is not consulted, but a zone argument given
+      // is still checked (docs/DECISIONS.md, T07BS10).
+      const isDateTime = rt.argTypes[0] === 'dateTime';
+      const zone = isDateTime || a.length > 1 ? zoneArg(a, 1, rt) : 'UTC';
       if (zone === null || isValueError(zone)) return zone;
       const day = dayOf(a[0] as string, rt.argTypes[0], zone);
       return isValueError(day) ? day : fn(day);

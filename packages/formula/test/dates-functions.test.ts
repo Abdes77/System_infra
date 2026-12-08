@@ -241,7 +241,8 @@ describe('date function edges', () => {
     for (const f of [
       'DATE(starts_at)',
       'HOUR(starts_at)',
-      'YEAR(close_date)',
+      'YEAR(starts_at)',
+      'STARTOFMONTH(starts_at)',
       'DATETIME(close_date, 9, 0)',
       'ADDMONTHS(starts_at, 1)',
       'DATEDIFF(starts_at, starts_at + DAYS(40), "months")',
@@ -250,6 +251,11 @@ describe('date function edges', () => {
     }
     expect(show('DATE(starts_at, "UTC")', at, ctx)).toBe('2026-03-15');
     expect(show('ADDMONTHS(close_date, 1)', at, ctx)).toBe('2026-04-15');
+    // Parts of a date read no local time, so ctx.timeZone is not consulted for them.
+    expect(show('YEAR(close_date)', at, ctx)).toBe('2026');
+    expect(show('WEEKDAY(close_date)', at, ctx)).toBe('7');
+    expect(show('ENDOFMONTH(close_date)', at, ctx)).toBe('2026-03-31');
+    expect(show('YEAR(close_date, "Nowhere/Zone")', at, ctx)).toBe('error bad_date');
     expect(show('DATEDIFF(starts_at, starts_at + DAYS(40), "days")', at, ctx)).toBe('40');
   });
 
