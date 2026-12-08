@@ -1052,7 +1052,55 @@
       "finished": "Finished: {{done}} of {{total}} done",
       "upgraded": "Upgraded to template version {{version}} (configuration version {{config}}).",
       "notUpgraded": "Not upgraded ({{code}}): {{message}}",
-      "failed": "The upgrade could not be made. Try again."
+      "failed": "The upgrade could not be made. Try again.",
+      "review": "Review item by item"
+    },
+    "upgradeReview": {
+      "title": "Review an upgrade",
+      "back": "Back to upgrades",
+      "missing": "This page needs a tenant, a template and a version.",
+      "merged": "Where the tenant and the template both changed something",
+      "noMerged": "No object of this tenant is changed by both sides.",
+      "hint": "Each row shows the template before, the template after and the tenant's version. The tenant's change is kept unless you choose otherwise.",
+      "others": "Everything else in this upgrade",
+      "base": "Template before",
+      "template": "Template after",
+      "tenant": "Tenant",
+      "none": "none",
+      "choiceFor": "Choice for {{unit}}",
+      "take": {
+        "tenant": "Keep the tenant's",
+        "template": "Take the template's",
+        "drop": "Drop"
+      },
+      "status": {
+        "tenant": "only the tenant changed it",
+        "both": "both changed it",
+        "gone": "the template removed what it sits on"
+      },
+      "apply": "Apply the upgrade",
+      "failed": "The upgrade could not be made. Nothing was changed.",
+      "unit": {
+        "node": "Block {{id}}",
+        "nodePlace": "Block {{id}}: its place",
+        "nodeType": "Block {{id}}: its type",
+        "nodeSettings": "Block {{id}}: all its settings",
+        "nodeSetting": "Block {{id}}: setting {{name}}",
+        "nodeOn": "Block {{id}}: action on {{name}}",
+        "nodeVisibleWhen": "Block {{id}}: when it shows",
+        "nodeRoles": "Block {{id}}: its roles",
+        "option": "Option {{id}}",
+        "optionPlace": "Option {{id}}: its place",
+        "optionLabel": "Option {{id}}: label ({{name}})",
+        "root": "The top block of the page",
+        "text": "Text {{member}} ({{name}})",
+        "grant": "Permission {{name}}",
+        "color": "Colour {{name}}",
+        "rule": "Rule for record type {{id}}",
+        "ruleAction": "Rule for record type {{id}}: {{name}}",
+        "ruleField": "Rule for record type {{id}}: field {{name}}",
+        "member": "Member {{path}}"
+      }
     },
     "rollback": {
       "title": "Template upgrade",
