@@ -46,6 +46,16 @@ an object or a union too (the operand's `value` and `var`): the form shows every
 are named by id, never by key. Filters are expressions of `@erp/records/expr`, checked with
 `parseExpr`. Give defaults with `.default()`; refuse what the block cannot show.
 
+Block `form` has the optional setting `defaults`, a list of `{ field, from }` (at most 60, a field
+once): a create form starts with these values, shown in the inputs and saved with the record,
+unless the person changed the field. `from` is `{ value }`, `{ var }` (`page.<name>`, `vars.<name>`,
+`user.id`, `today`, `now`) or `{ field }` (a member of the payload that opened the page; the
+runtime passes none today, so it gives no value). Example:
+`"defaults": [{ "field": "<x_due field id>", "from": { "var": "page.date" } }]`. A value that does
+not fit the field's type, a read-only or hidden field, `money` and `multiChoice` give no default.
+A date-time reaches a drawer as a page parameter of type `text` (page parameters have no
+date-time type) holding an ISO instant with `Z` or an offset.
+
 ## Data needs
 
 - `data(settings, scope)` returns the `DataNeed`s the block reads before the user acts, each

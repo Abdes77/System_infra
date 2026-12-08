@@ -311,7 +311,13 @@
         "sections": "⟦Šéçţíöñš⟧",
         "sectionTitle": "⟦Šéçţíöñ ţíţļé⟧",
         "fields": "⟦Ƒíéļðš⟧",
-        "field": "⟦Ƒíéļð⟧"
+        "field": "⟦Ƒíéļð⟧",
+        "defaults": "⟦Šţáŕţíñĝ ṽáļüéš⟧",
+        "defaultField": "⟦Ƒíéļð⟧",
+        "defaultFrom": "⟦Ṽáļüé ƒŕöɱ⟧",
+        "defaultValue": "⟦Ṽáļüé⟧",
+        "defaultVar": "⟦Þáĝé ṽáŕíáƀļé⟧",
+        "defaultPayload": "⟦Ṁéɱƀéŕ öƒ ţĥé þáýļöáð⟧"
       }
     },
     "detail": {

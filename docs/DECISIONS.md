@@ -552,3 +552,10 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 ## Final build, track TCI
 
 - TCIS01: GitHub starts the workflow `ci` on pull requests (into any branch) and on pushes to `main` only; a push to a track's branch starts nothing, and check `ci-workflow` refuses a `push` trigger that is not limited to `main` alone. Reason: from 7 December 2026 to the early hours of 8 December 2026, 255 workflow runs were made on this private repository (each gate of each track pushes, and each push ran `verify` and `e2e`), and GitHub then stopped starting jobs ("recent account payments have failed or your spending limit needs to be increased"). A track already proves each step on its own machine, and its pull request proves the whole.
+
+## Final build, track T10C
+
+- T10CS01: `form.defaults` is a list `{ field, from }[]`, not the record `Record<fieldId, Operand>` of design 4.4, because the builder's generated settings form (`widgetOf`) shows a record-shaped schema as the "unsupported schema" fallback and `packages/builder/src/**` is not changed in this track.
+- T10CS01: `{ field }` defaults read the payload that opened the page; the runtime passes none today (a drawer receives only its parameters), so the component passes none and `{ field }` gives no value (`resolveDefaults` takes the payload for later).
+- T10CS01: a default applies to a field of the resolved type whether or not the sections show it, so a field not shown is still sent with the create (T10D's "New quote" sets `status` this way).
+- T10CS01: defaults are not stored in the draft: a field the person has not edited follows the newly resolved default, an edited (or cleared) one keeps the edit; a save or cancel clears the draft, so the form shows its defaults again.

@@ -311,7 +311,13 @@
         "sections": "Sections",
         "sectionTitle": "Section title",
         "fields": "Fields",
-        "field": "Field"
+        "field": "Field",
+        "defaults": "Starting values",
+        "defaultField": "Field",
+        "defaultFrom": "Value from",
+        "defaultValue": "Value",
+        "defaultVar": "Page variable",
+        "defaultPayload": "Member of the payload"
       }
     },
     "detail": {
