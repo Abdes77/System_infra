@@ -2,6 +2,20 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 10:25 UTC
+
+T07B is in main: the formula language behind formulas, computed fields, validation rules and
+conditional display (same answer in browser and server, 10,000 cases, 0 differences). Every
+part is now designed: 122 tracks, about 1,460 steps left. Next in line to merge: T01B (list
+page p95 31.5 ms against 300 ms), then T11B (tenant list, meters, isolation probe).
+
+## 8 December 2026, 10:25 UTC
+
+T07B is in main: the formula language behind formulas, computed fields, validation rules and
+conditional display (same answer in browser and server, 10,000 cases, 0 differences). Every
+part is now designed: 122 tracks, about 1,460 steps left. Next in line to merge: T01B (list
+page p95 31.5 ms against 300 ms), then T11B (tenant list, meters, isolation probe).
+
 ## 8 December 2026, 07:15 UTC
 
 The account's five-hour usage limit stopped all work from about 06:05 to 06:30 UTC (ten

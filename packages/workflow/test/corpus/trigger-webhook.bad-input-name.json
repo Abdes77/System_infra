@@ -1,0 +1,11 @@
+{
+  "about": "An input name is lower case: a letter, then letters, digits and underscores.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": { "kind": "webhook", "inputs": [{ "name": "Customer Name", "type": "text" }] },
+    "runAs": { "kind": "trigger" },
+    "steps": []
+  },
+  "issues": [{ "path": "trigger.inputs.0.name", "code": "invalid_name" }]
+}

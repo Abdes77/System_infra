@@ -4,41 +4,41 @@
     "command": "pnpm verify",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 207.7,
-    "at": "2026-12-08T18:27:32.984Z",
-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  227 passed | 4 skipped (231)\n      Tests  4447 passed | 4 skipped (4451)\n   Start at  18:25:19\n   Duration  133.92s (tests 72%, import 24%, environment 3%, transform 1%)\n\n\nverify: ok"
+    "seconds": 331.5,
+    "at": "2026-12-08T16:46:37.423Z",
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  318 passed | 6 skipped (324)\n      Tests  10101 passed | 6 skipped (10107)\n   Start at  16:42:56\n   Duration  220.63s (tests 75%, import 20%, environment 4%, transform 1%)\n\n\nverify: ok"
   },
   {
     "id": "test:e2e",
     "command": "pnpm test:e2e",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 927.3,
-    "at": "2026-12-08T19:03:13.412Z",
+    "seconds": 791.3,
+    "at": "2026-12-08T19:26:00.797Z",
     "counts": {
-      "passed": 101,
+      "passed": 124,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "  ✓   88 [chromium] › e2e/signin.spec.ts:109:1 › a session on acme is not a session on globex (921ms)\n[WebServer] stripe-mock: customer.subscription.created evt_mock629a0f9127f34655b6 -> 200\n[WebServer] stripe-mock: invoice.paid evt_mock0f733907fd4677be0f -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mock82ae98ab2d4abf4ca1 -> 200\nK5_RESULT {\"signupMs\":2137,\"provisionMs\":438}\n  ✓   89 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (2.3s)\n  ✓   90 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (1.4s)\n  ✓   91 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (875ms)\n  ✓   92 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (482ms)\n  ✓   93 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (2.3s)\n  ✓   94 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (943ms)\n  ✓   95 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (924ms)\n  ✓   96 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (667ms)\n  ✓   97 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (5ms)\n  ✓   98 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (527ms)\n  ✓   99 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (174ms)\n  ✓  100 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (222ms)\n  ✓  101 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (1.9s)\n\n  101 passed (15.4m)"
+    "tail": "  ✓  111 [chromium] › e2e/signin.spec.ts:109:1 › a session on acme is not a session on globex (853ms)\n[WebServer] stripe-mock: customer.subscription.created evt_mockadab014f40982f9cf1 -> 200\n[WebServer] stripe-mock: invoice.paid evt_mock388d2df528299cbae7 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mocke07751b60bf0b3a45e -> 200\nK5_RESULT {\"signupMs\":3001,\"provisionMs\":411}\n  ✓  112 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.1s)\n  ✓  113 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (1.2s)\n  ✓  114 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (714ms)\n  ✓  115 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (401ms)\n  ✓  116 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (1.8s)\n  ✓  117 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (752ms)\n  ✓  118 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (770ms)\n  ✓  119 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (559ms)\n  ✓  120 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (6ms)\n  ✓  121 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (447ms)\n  ✓  122 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (132ms)\n  ✓  123 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (181ms)\n  ✓  124 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (1.8s)\n\n  124 passed (13.1m)"
   },
   {
     "id": "test:a11y",
     "command": "pnpm test:a11y",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 132.5,
-    "at": "2026-12-08T18:45:27.237Z",
+    "seconds": 94.3,
+    "at": "2026-12-08T19:27:35.096Z",
     "counts": {
-      "passed": 14,
+      "passed": 17,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "\nRunning 14 tests using 1 worker\n\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n  ✓   1 [chromium] › e2e/a11y/admin.spec.ts:11:1 › admin sign-in (2.1s)\n  ✓   2 [chromium] › e2e/a11y/admin.spec.ts:17:1 › tenants list and tenant detail (6.3s)\n  ✓   3 [chromium] › e2e/a11y/admin.spec.ts:31:1 › template versions and the upgrade change list (6.8s)\n  ✓   4 [chromium] › e2e/a11y/client.spec.ts:21:1 › login (2.5s)\n  ✓   5 [chromium] › e2e/a11y/client.spec.ts:27:1 › tenant picker (2.4s)\n  ✓   6 [chromium] › e2e/a11y/client.spec.ts:33:1 › signup, both steps (5.2s)\n  ✓   7 [chromium] › e2e/a11y/client.spec.ts:49:1 › CRM dashboard, companies list and the deals board (10.0s)\n  ✓   8 [chromium] › e2e/a11y/client.spec.ts:66:1 › a record form in a drawer, and a record detail page (6.8s)\n  ✓   9 [chromium] › e2e/a11y/client.spec.ts:86:1 › billing and members (6.4s)\n  ✓  10 [chromium] › e2e/a11y/client.spec.ts:106:1 › the builder's page editor, roles editor and version history (9.4s)\n  ✓  11 [chromium] › e2e/a11y/org-units.spec.ts:21:1 › organisation, groups and the units-and-groups dialog (1.0m)\n  ✓  12 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (342ms)\n  ✓  13 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.1s)\n  ✓  14 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (3.1s)\n\n  14 passed (2.1m)"
+    "tail": "\n  ✓   1 [chromium] › e2e/a11y/admin.spec.ts:13:1 › admin sign-in (2.2s)\n  ✓   2 [chromium] › e2e/a11y/admin.spec.ts:19:1 › tenants list and tenant detail (6.3s)\n  ✓   3 [chromium] › e2e/a11y/admin.spec.ts:33:1 › template versions and the upgrade change list (6.9s)\n  ✓   4 [chromium] › e2e/a11y/admin.spec.ts:105:1 › staff roles with the role form open (2.9s)\n  ✓   5 [chromium] › e2e/a11y/admin.spec.ts:116:1 › staff users with the add form open (4.3s)\n  ✓   6 [chromium] › e2e/a11y/admin.spec.ts:127:1 › operations (2.8s)\n  ✓   7 [chromium] › e2e/a11y/calendar.spec.ts:39:1 › calendar: month, week and agenda views and the Move dialog (11.8s)\n  ✓   8 [chromium] › e2e/a11y/client.spec.ts:21:1 › login (2.0s)\n  ✓   9 [chromium] › e2e/a11y/client.spec.ts:27:1 › tenant picker (2.3s)\n  ✓  10 [chromium] › e2e/a11y/client.spec.ts:33:1 › signup, both steps (5.1s)\n  ✓  11 [chromium] › e2e/a11y/client.spec.ts:49:1 › CRM dashboard, companies list and the deals board (10.0s)\n  ✓  12 [chromium] › e2e/a11y/client.spec.ts:66:1 › a record form in a drawer, and a record detail page (6.5s)\n  ✓  13 [chromium] › e2e/a11y/client.spec.ts:86:1 › billing and members (6.5s)\n  ✓  14 [chromium] › e2e/a11y/client.spec.ts:106:1 › the builder's page editor, roles editor and version history (9.7s)\n  ✓  15 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (378ms)\n  ✓  16 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.1s)\n  ✓  17 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (3.1s)\n\n  17 passed (1.5m)"
   },
   {
     "id": "test:pwa",
@@ -61,57 +61,58 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 7,
-    "at": "2026-12-08T00:18:52.570Z",
-    "tail": "selftest: frozen/baseline-wrong-shape fails as expected\nselftest: frozen/changed fails as expected\nselftest: frozen/manifest-not-json fails as expected\nselftest: frozen/merge-parent-unrecorded fails as expected\nselftest: frozen/no-manifest fails as expected\nselftest: frozen/record-incomplete fails as expected\nselftest: frozen/record-wrong-hash fails as expected\nselftest: frozen/removed fails as expected\nselftest: frozen/unrecorded fails as expected\nselftest: e2e-gate/axe-exclusion fails as expected\nselftest: e2e-gate/only-test fails as expected\nselftest: e2e-gate/retries-config fails as expected\nselftest: e2e-gate/skipped-test fails as expected\nselftest: e2e-gate/stale-allow-entry fails as expected\nselftest: findings/open-item-missing fails as expected\nselftest: findings/row-missing fails as expected\nselftest: findings/summary-count-wrong fails as expected\nselftest: findings/summary-says-none-open fails as expected\nselftest: findings/table-says-accepted fails as expected\nselftest ok: 105 fixtures of 23 checks"
+    "seconds": 8.2,
+    "at": "2026-12-08T07:25:58.320Z",
+    "tail": "selftest: frozen/baseline-wrong-shape fails as expected\nselftest: frozen/changed fails as expected\nselftest: frozen/manifest-not-json fails as expected\nselftest: frozen/merge-parent-unrecorded fails as expected\nselftest: frozen/no-manifest fails as expected\nselftest: frozen/record-incomplete fails as expected\nselftest: frozen/record-wrong-hash fails as expected\nselftest: frozen/removed fails as expected\nselftest: frozen/unrecorded fails as expected\nselftest: e2e-gate/axe-exclusion fails as expected\nselftest: e2e-gate/only-test fails as expected\nselftest: e2e-gate/retries-config fails as expected\nselftest: e2e-gate/skipped-test fails as expected\nselftest: e2e-gate/stale-allow-entry fails as expected\nselftest: findings/open-item-missing fails as expected\nselftest: findings/row-missing fails as expected\nselftest: findings/summary-count-wrong fails as expected\nselftest: findings/summary-says-none-open fails as expected\nselftest: findings/table-says-accepted fails as expected\nselftest ok: 108 fixtures of 23 checks"
   },
   {
     "id": "rehearse:restore",
     "command": "pnpm rehearse:restore",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 7.1,
-    "tail": "seed: staff owner@staff.test (owner) with its test authenticator\nseed: staff support@staff.test (support) with its test authenticator\nseed: acme ready (50 records made)\nseed: globex ready (50 records made)\nseed: acme branding set\nseed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom and records.search\nseed: gallery ready (30 items made)\nrehearse:restore ok   database seeded (42 tables)\nrehearse:restore ok   dump written (.tmp/rehearse-restore/backup.dump)\nrehearse:restore ok   dump restored (erp_rehearsal_copy)\nrehearse:restore ok   row counts of every table equal (42 tables, 684 rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:restore ok   tenants found (acme and globex)\nrehearse:restore ok   export has a manifest of acme (20 entries)\nrehearse:restore ok   manifest matches the live counts (14 tables)\nrehearse:restore ok   each file of the archive has the rows of the manifest\nrehearse:restore ok   acme deleted\nrehearse:restore ok   no row of acme is left\nrehearse:restore ok   globex is unchanged\nrehearse:restore done"
+    "seconds": 7.7,
+    "at": "2026-12-08T10:46:10.922Z",
+    "tail": "seed: staff support@staff.test (support) with its test authenticator\nseed: acme ready (50 records made)\nseed: globex ready (50 records made)\nseed: acme branding set\nseed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom and records.search\nseed: gallery ready (30 items made)\nrehearse:restore ok   database seeded (44 tables)\nrehearse:restore ok   dump written (.tmp/rehearse-restore/backup.dump)\nrehearse:restore ok   dump restored (erp_rehearsal_copy)\nrehearse:restore ok   row counts of every table equal (44 tables, 714 rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:restore ok   tenants found (acme and globex)\nrehearse:restore ok   export has a manifest of acme (20 entries)\nrehearse:restore ok   neither index table is in the archive or its manifest (record_index, record_index_fields)\nrehearse:restore ok   manifest matches the live counts (14 tables)\nrehearse:restore ok   each file of the archive has the rows of the manifest\nrehearse:restore ok   acme deleted\nrehearse:restore ok   no row of acme is left\nrehearse:restore ok   globex is unchanged\nrehearse:restore done"
   },
   {
     "id": "kpi:k1",
     "command": "pnpm kpi:k1",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 14.1,
-    "at": "2026-12-08T18:46:01.425Z",
+    "seconds": 13.5,
+    "at": "2026-12-08T19:12:40.739Z",
     "kpi": "K1",
-    "tail": "> erp@ kpi:k1 /home/user/System_infra\n> node tools/kpi/k1.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-SK2QaW/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-SK2QaW/report.json\nK1: 0 leaks (398 cases, 0 failed; tenant tables covered 14 of 14; tenant procedures covered 42 of 42)"
+    "tail": "\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-Dk9lAv/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-Dk9lAv/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (408 cases, 0 failed; tenant tables covered 12 of 12; tenant procedures covered 35 of 35; tenant jobs covered 1 of 1)"
   },
   {
     "id": "kpi:k2",
     "command": "pnpm kpi:k2",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 5.3,
-    "at": "2026-12-08T18:46:06.731Z",
+    "seconds": 5.1,
+    "at": "2026-12-08T19:12:45.869Z",
     "kpi": "K2",
-    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts --reporter=json --outputFile=/tmp/kpi-suite-E9Pynx/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-E9Pynx/report.json\nK2: 100% (737 of 737 matrix cases pass, 0 fail)"
+    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts --reporter=json --outputFile=/tmp/kpi-suite-Qozl7t/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-Qozl7t/report.json\nK2: 100% (737 of 737 matrix cases pass, 0 fail)"
   },
   {
     "id": "kpi:k3",
     "command": "pnpm kpi:k3",
-    "result": "missed",
+    "result": "pass",
     "exitCode": 0,
-    "seconds": 114.3,
-    "at": "2026-12-08T00:21:38.441Z",
+    "seconds": 228.6,
+    "at": "2026-12-08T13:38:29.446Z",
     "kpi": "K3",
-    "tail": "> tsx tools/perf/seed.ts\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:seed: already done (2000000 records), nothing to do\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\n\n> erp@ db:online /home/user/System_infra\n> tsx packages/db/src/online.ts --target perf\n\nonline: ok on erp_perf, 0 step(s) run, 1 already done\nK3: list p95 542.3 ms, grouped total 851.2 ms (2000000 records, page 50; with the read condition; page 1 p95 465.4 ms; page 21 p95 542.3 ms; count and money sum by status 851.2 ms; count by month 676.7 ms); target missed"
+    "tail": "perf:seed: small tenants 600/1000\nperf:seed: small tenants 700/1000\nperf:seed: small tenants 800/1000\nperf:seed: small tenants 900/1000\nperf:seed: small tenants 1000/1000\nperf:seed: done in 186 s\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\n\n> erp@ db:online /home/user/System_infra\n> tsx packages/db/src/online.ts --target perf\n\nonline: running 0101_launch_record_index_fill\nonline: 1 recorded step(s) without a file, left as they are: 0001_example\nonline: ok on erp_perf, 1 step(s) run, 1 already done\nk3: warmed tenant.records as the migrator: 183334 of 183334 heap pages in 238 ms\nK3: list p95 34.8 ms, grouped total 821.2 ms (2000000 records, page 50; with the read condition; page 1 p95 33.6 ms; page 21 p95 34.8 ms; count and money sum by status 821.2 ms; count by month 721.3 ms); target met"
   },
   {
     "id": "kpi:k4",
     "command": "pnpm kpi:k4",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 92.2,
-    "at": "2026-12-08T18:47:38.882Z",
+    "seconds": 185.8,
+    "at": "2026-12-08T17:27:58.022Z",
     "kpi": "K4",
-    "tail": "\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\ntransforming...\n✓ 2 modules transformed.\nrendering chunks...\ncomputing gzip size...\n.tmp/rehearse/B/sw.mjs  1.16 kB │ gzip: 0.64 kB\n\n✓ built in 25ms\nrehearse: build 20261208T184621Z-a0e5b39 in /home/user/System_infra/.tmp/rehearse/B\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nclient API listening on 3411\nrehearse: switched to build B at 16.5 s (128 request(s) open on A)\nrehearse: API A stopped (exit 0) after 1252 ms\nrehearse: browser: record edited on the old session at 29.2 s\nrehearse: browser: deals board open on the old session at 30.1 s\nrehearse: totals: 5111 requests, 0 failed (60/s over 85 s; A 605, B 4506); old session worked\nK4_RESULT {\"failed\":0,\"total\":5111,\"oldSession\":true,\"rate\":60,\"seconds\":85,\"latencyMs\":{\"p50\":69,\"p95\":2101,\"max\":2337},\"byBuild\":{\"A\":605,\"B\":4506},\"byOp\":{\"list\":{\"total\":1535,\"failed\":0},\"get\":{\"total\":1023,\"failed\":0},\"create\":{\"total\":513,\"failed\":0},\"me\":{\"total\":510,\"failed\":0},\"update\":{\"total\":1020,\"failed\":0},\"config\":{\"total\":510,\"failed\":0}},\"beforeSwitch\":466,\"openOnAAtSwitch\":128,\"drainMs\":1252,\"migrationMs\":472,\"builds\":{\"A\":\"20261208T184607Z-a0e5b39\",\"B\":\"20261208T184621Z-a0e5b39\"},\"scripts\":{\"A\":\"/assets/index-Dn39YgQ-.js\",\"B\":\"/assets/index-Cd-76mcI.js\"},\"old\":{\"edited\":true,\"board\":true,\"sameDocument\":true,\"errors\":[],\"script\":\"/assets/index-Dn39YgQ-.js\",\"refreshPrompt\":0},\"failures\":[]}\nK4: 0 failed of 5111 requests (60/s over 85 s; A 605, B 4506; latency p50 69 ms, p95 2101 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1252 ms; target met"
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse: worker B: worker.started {\"id\":\"01a256b0-46d9-7216-afcc-7e09f2cb748f\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\",\"bulk\",\"pdf\"],\"dispatch\":true,\"build\":\"20261208T172519Z-59af17c\",\"databases\":[\"main\"]}\nclient API listening on 3411\nrehearse: worker B (build 20261208T172519Z-59af17c) first heartbeat at 2026-12-08 17:25:22.83355+00, before the switch, at 30.4 s\nrehearse: switched to build B at 30.4 s (128 request(s) open on A)\njob.failed {\"job\":\"rehearsal.probe.b\",\"queue\":\"interactive\",\"tenantId\":\"01a256af-df07-74b1-9e9d-125fb137f962\",\"code\":\"unknown_job\",\"attempt\":1}\nrehearse: API A stopped (exit 0) after 1552 ms\nrehearse: worker A: worker.stopping {\"id\":\"01a256af-ecd2-74b9-a96e-33d13dac8a8f\",\"kind\":\"worker\",\"graceMs\":25000}\nrehearse: worker A: worker.stopped {\"id\":\"01a256af-ecd2-74b9-a96e-33d13dac8a8f\",\"kind\":\"worker\"}\nrehearse: worker A exited (exit 0) 34 ms after SIGTERM\nrehearse: browser: record edited on the old session at 47.6 s\nrehearse: browser: deals board open on the old session at 48.6 s\nrehearse: jobs: 1696 events, 0 lost, 0 run twice (queue empty after 75052 ms); record.created while both workers ran: 16, 16 reached rehearsal.probe.b\nrehearse: worker B: worker.stopping {\"id\":\"01a256b0-46d9-7216-afcc-7e09f2cb748f\",\"kind\":\"worker\",\"graceMs\":25000}\nrehearse: worker B: worker.stopped {\"id\":\"01a256b0-46d9-7216-afcc-7e09f2cb748f\",\"kind\":\"worker\"}\nrehearse: worker B exited (exit 0) 24 ms after SIGTERM\nrehearse: totals: 5652 requests, 0 failed (60/s over 102 s; A 1192, B 4460); old session worked\nK4_RESULT {\"failed\":0,\"total\":5652,\"oldSession\":true,\"rate\":60,\"seconds\":102,\"latencyMs\":{\"p50\":7654,\"p95\":8802,\"max\":9025},\"byBuild\":{\"A\":1192,\"B\":4460},\"byOp\":{\"list\":{\"total\":1698,\"failed\":0},\"get\":{\"total\":1131,\"failed\":0},\"me\":{\"total\":564,\"failed\":0},\"create\":{\"total\":567,\"failed\":0},\"update\":{\"total\":1128,\"failed\":0},\"config\":{\"total\":564,\"failed\":0}},\"beforeSwitch\":1034,\"openOnAAtSwitch\":128,\"drainMs\":1552,\"migrationMs\":544,\"builds\":{\"A\":\"20261208T172452Z-59af17c\",\"B\":\"20261208T172519Z-59af17c\"},\"jobs\":{\"events\":1696,\"lost\":0,\"twice\":0,\"lostBy\":{\"updatedWithoutProbe\":0,\"createdWithoutProbeB\":0,\"unprocessed\":0},\"created\":{\"afterBeatB\":460,\"bothAlive\":16,\"bothAliveReachedB\":16},\"settleMs\":75052,\"left\":{\"pointers\":0,\"jobs\":0}},\"workers\":{\"beatB\":\"2026-12-08 17:25:22.83355+00\",\"stopA\":\"2026-12-08 17:25:24.858243+00\",\"stopAMs\":34},\"scripts\":{\"A\":\"/assets/index-CcM7_Uep.js\",\"B\":\"/assets/index-B_sXb11Q.js\"},\"old\":{\"edited\":true,\"board\":true,\"sameDocument\":true,\"errors\":[],\"script\":\"/assets/index-CcM7_Uep.js\",\"refreshPrompt\":0},\"failures\":[]}\nK4: 0 failed of 5652 requests (60/s over 102 s; A 1192, B 4460; latency p50 7654 ms, p95 8802 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1552 ms; jobs: 1696 events counted, 0 lost, 0 run twice; target met"
   },
   {
     "id": "kpi:k5",
@@ -126,18 +127,20 @@
     "command": "pnpm kpi:k6",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 33.4,
-    "at": "2026-12-08T00:19:43.849Z",
+    "seconds": 40.8,
+    "at": "2026-12-08T13:25:20.497Z",
     "kpi": "K6",
-    "tail": "       0.79 kB  assets/Component-Cb9lku2Y.js\n       0.47 kB  assets/loaded-PDPQMHYR-PnEgh4oT.js\n       0.45 kB  assets/chunk-KE7W4DVI-lBvJl1_c.js\n       0.43 kB  assets/chunk-LSWL2VF2-DCsBozgu.js\n       0.43 kB  assets/loaded-GLSVWQPW-n1X6TH-i.js\n       0.42 kB  assets/loaded-Y7QGLXJS-qyUoIYSK.js\n       0.34 kB  assets/chunk-GINYEIHX-CeWn9XAq.js\n       0.33 kB  assets/Component-Dxuye4az.js\n       0.19 kB  assets/chunk-H635BA2V-nc1Goiuh.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n\u001b[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\u001b[39m\n\u001b[33m[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\u001b[39m\n[warn] `inlineDynamicImports` option is deprecated, please use `codeSplitting: false` instead.\nK6: navigation p95 95.3 ms (visited 35.9 ms over 60, hovered 95.3 ms over 20, 7 pages); shell 266.11 kB gzip (production build); target met"
+    "tail": "       0.45 kB  assets/chunk-KE7W4DVI-lBvJl1_c.js\n       0.43 kB  assets/chunk-LSWL2VF2-DCsBozgu.js\n       0.43 kB  assets/loaded-GLSVWQPW-n1X6TH-i.js\n       0.42 kB  assets/loaded-Y7QGLXJS-qyUoIYSK.js\n       0.34 kB  assets/chunk-GINYEIHX-CeWn9XAq.js\n       0.33 kB  assets/Component-IdMpHOKU.js\n       0.19 kB  assets/chunk-H635BA2V-nc1Goiuh.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 117.4 ms (visited 41.4 ms over 60, hovered 117.4 ms over 20, 7 pages); shell 269.09 kB gzip (production build); target met"
   },
   {
     "id": "kpi:k7",
     "command": "pnpm kpi:k7",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 1.6,
-    "tail": "\n> erp@ kpi:k7 /home/user/System_infra\n> node tools/kpi/k7.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/config/test/contract/fixtures.test.ts --reporter=json --outputFile=/tmp/kpi-suite-PLse4y/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-PLse4y/report.json\nK7: 100% (13 of 13 fixture cases open, 0 fail)"
+    "seconds": 2,
+    "at": "2026-12-08T07:27:21.971Z",
+    "kpi": "K7",
+    "tail": "\n> erp@ kpi:k7 /home/user/System_infra\n> node tools/kpi/k7.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/config/test/contract/fixtures.test.ts --reporter=json --outputFile=/tmp/kpi-suite-yzHfrq/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-yzHfrq/report.json\nK7: 100% (13 of 13 fixture cases open, 0 fail)"
   },
   {
     "id": "kpi:k1:selftest",
@@ -436,7 +439,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-08T19:08:07.326Z",
+    "at": "2026-12-08T20:24:55.914Z",
     "tail": "frozen ok: 52 frozen files match the manifest and are reviewed"
   },
   {
@@ -445,7 +448,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-08T19:08:07.354Z",
+    "at": "2026-12-08T20:24:55.950Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {
@@ -458,12 +461,58 @@
     "tail": "seed: acme ready (50 records made)\nseed: globex ready (50 records made)\nseed: acme branding set\nseed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom and records.search\nseed: gallery ready (30 items made)\nrehearse:recovery ok   database seeded (42 tables)\nrehearse:recovery ok   copy written to the store (rehearsal/daily/2026-12-08.dump)\nrehearse:recovery ok   copy restored into the second database (42 tables, 691 rows, 0.4 s)\nrehearse:recovery ok   row counts of every table equal (42 tables, 691 rows)\nrehearse:recovery ok   the tables are those of the sidecar (42 tables)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:recovery ok   /api/health answers 200 (status 200)\nrehearse:recovery ok   config.resolved answers 200 (status 200)\nrehearse:recovery ok   a record type is configured (5 types)\nrehearse:recovery ok   records.list returns a row (company: 5 rows, status 200)\nrehearse:recovery ok   /api/health answers 503 database-unavailable once the database is gone (status 503, reason database-unavailable)\nrehearse:recovery restore to sign-in (steps 3 to 6): 4.3 s\nrehearse:recovery total: 12 s\nrehearse:recovery ok   done within 300 s (12 s)\nrehearse:recovery done"
   },
   {
+    "id": "records:index-plan",
+    "command": "pnpm test packages/records/test/index-plan.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 29.6,
+    "at": "2026-12-08T10:49:13.267Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/records/test/index-plan.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  1 passed (1)\n      Tests  85 passed (85)\n   Start at  10:48:44\n   Duration  29.10s (tests 100%)"
+  },
+  {
+    "id": "workflow-format",
+    "command": "pnpm test packages/workflow",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 7.2,
+    "at": "2026-12-08T10:27:39.291Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/workflow\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  12 passed (12)\n      Tests  407 passed (407)\n   Start at  10:27:32\n   Duration  6.50s (tests 68%, environment 21%, import 6%, transform 5%)"
+  },
+  {
+    "id": "kpi:fleet",
+    "command": "pnpm kpi:fleet",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 18.5,
+    "at": "2026-12-08T11:19:01.988Z",
+    "kpi": "KF1",
+    "tail": "> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 3999 fleet tenants added, 5000 tenants in all (241 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: 5000 tenants: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms\n\n> erp@ perf:fleet-seed /home/user/System_infra\n> tsx tools/perf/fleet-seed.ts --tenants 50000\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 45000 fleet tenants added, 50000 tenants in all (2597 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: 50000 tenants: first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms\nKF1: p95 at 5,000: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms; at 50,000 (no target): first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50; target met"
+  },
+  {
+    "id": "kpi:jobs",
+    "command": "pnpm kpi:jobs --gate",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 415.4,
+    "at": "2026-12-08T17:34:53.452Z",
+    "tail": "kpi:jobs: KJ1: kill 4: pid 7146 killed with SIGKILL, gone, had written 39 effects; 1933 events open (17.8 s)\n  [worker 7186] worker.started {\"id\":\"01a256b2-ecbb-74e6-8022-29dc3ddc8e11\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\nkpi:jobs: KJ1: kill 5: pid 7186 killed with SIGKILL, gone, had written 40 effects; 1913 events open (20.6 s)\n  [worker 7226] worker.started {\"id\":\"01a256b2-f78d-731f-b2a4-645aa93f9850\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\nkpi:jobs: KJ1: every run recorded after 254 s (261.8 s)\n  [worker 7226] worker.stopping {\"id\":\"01a256b2-f78d-731f-b2a4-645aa93f9850\",\"kind\":\"worker\",\"graceMs\":25000}\n  [worker 7226] worker.stopped {\"id\":\"01a256b2-f78d-731f-b2a4-645aa93f9850\",\"kind\":\"worker\"}\n  [worker 7817] worker.started {\"id\":\"01a256b6-a833-706c-8269-cd5099b0f94f\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\"],\"dispatch\":true,\"build\":null,\"databases\":[\"main\"]}\n  [events 7833] KJ_COMMITTED 500\nkpi:jobs: KJ2: p95 1.33 s, p50 0.93 s, max 1.44 s from commit to handler start over 500 events (100 ms apart, one worker) (314.0 s)\n  [queue 7894] KJ_COMMITTED 2000\nkpi:jobs: KJ3: 2000 automation jobs queued by one tenant and running (315.4 s)\n  [events 7916] KJ_COMMITTED 100\nkpi:jobs: KJ3: p95 1.13 s, p50 1.09 s, max 2.04 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1800 not yet started at the end) (415.1 s)\n  [worker 7817] worker.stopping {\"id\":\"01a256b6-a833-706c-8269-cd5099b0f94f\",\"kind\":\"worker\",\"graceMs\":25000}\n  [worker 7817] worker.stopped {\"id\":\"01a256b6-a833-706c-8269-cd5099b0f94f\",\"kind\":\"worker\"}\nKJ1: {\"lost\":0,\"twice\":0}; 2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 7016 (51 effects), 7065 (16 effects), 7105 (32 effects), 7146 (39 effects), 7186 (40 effects); 0 lost, 0 database effects twice; all in after 254 s; target met\nKJ2: 1.33; p95 1.33 s, p50 0.93 s, max 1.44 s from commit to handler start over 500 events (100 ms apart, one worker); target met\nKJ3: 1.13; p95 1.13 s, p50 1.09 s, max 2.04 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1800 not yet started at the end); target met\nkpi:jobs: done (415.2 s)"
+  },
+  {
+    "id": "staff-roles",
+    "command": "pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 11.5,
+    "at": "2026-12-08T19:12:27.284Z",
+    "tail": "\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  9 passed (9)\n      Tests  250 passed (250)\n   Start at  19:12:16\n   Duration  11.04s (tests 72%, import 25%, transform 3%)"
+  },
+  {
     "id": "test:org-closure",
     "command": "pnpm test packages/permissions/test/org/units.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 21.2,
-    "at": "2026-12-08T19:08:07.285Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/permissions/test/org/units.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  1 passed (1)\n      Tests  39 passed (39)\n   Start at  19:07:46\n   Duration  20.73s (tests 99%)"
+    "seconds": 22.6,
+    "at": "2026-12-08T20:24:55.863Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/permissions/test/org/units.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  1 passed (1)\n      Tests  46 passed (46)\n   Start at  20:24:33\n   Duration  22.08s (tests 99%)"
   }
 ]

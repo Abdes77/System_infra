@@ -1,0 +1,202 @@
+// One dispatch pass (docs/design/part-02.md sections 2.2 to 2.5 and 4, "One dispatch pass"):
+// due pointers of `jobs.due` become queue jobs. The dispatcher reads no tenant table. Every queue
+// job it sends carries the tenant and the outbox id of the pointer it came from, so one tenant's
+// pointer never becomes another tenant's job; the runner reads the event inside that tenant. A
+// pointer is deleted only after its jobs are sent. A pointer is a hint; the durable row decides.
+import { newId } from '@erp/db/id';
+import {
+  type ClaimedPointer,
+  MAX_CLAIM,
+  parseQueueData,
+  type Queue,
+  type QueueJobData,
+  SETTLE_JOB,
+  type WorkQueueName,
+} from '@erp/db/queue';
+import { STAFF_PREFIX, subscribersOf } from './registry.ts';
+
+/** Claims of a `job.<name>` pointer nobody can send before it becomes a final failure. */
+export const DISPATCH_MAX_TRIES = 10;
+/** The window, in seconds, in which `liveBuilds` counts a build as alive. */
+export const LIVE_BUILD_SECONDS = 90;
+
+const JOB_TOPIC = 'job.';
+/** The job of a failure whose pointer names no valid job (the dead consumer's name too). */
+const UNKNOWN_JOB = '@unknown';
+const UNKNOWN_MESSAGE = 'No build that dispatched the event knows this job.';
+const REFUSED_MESSAGE = 'The queue refused the data of this job.';
+
+export interface DispatchOptions {
+  /** Claim only pointers of these tenants (tests share one database). */
+  tenantIds?: readonly string[];
+  /** Count only the builds of these `jobs.workers` rows; [] counts none (tests). */
+  workerIds?: readonly string[];
+}
+
+/** What one pass did, counted in pointers except `sent` and `duplicates` (queue jobs). */
+export interface DispatchCounts {
+  /** Pointers claimed. */
+  claimed: number;
+  /** Queue jobs sent. */
+  sent: number;
+  /** Sends that queued nothing because the same job waits or runs already (one per key). */
+  duplicates: number;
+  /** Pointers handed to an `@settle` job. */
+  settled: number;
+  /** Pointers that became a row of `jobs.failures`. */
+  failed: number;
+  /** Pointers left for a later pass (they are due again after 60 seconds). */
+  left: number;
+  /** Pointers deleted. */
+  deleted: number;
+}
+
+/** True when the queue takes `job` as a job name. */
+function sendableName(job: string): boolean {
+  try {
+    parseQueueData({ v: 1, job, tenantId: newId(), ref: null, n: 0 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The data of a job for pointer `p`: its tenant and its outbox id, nothing else. */
+const dataOf = (p: ClaimedPointer, job: string): QueueJobData => ({
+  v: 1,
+  job,
+  tenantId: p.tenantId,
+  ref: p.outboxId,
+  n: 0,
+});
+
+/** Why a pointer could not be sent: its job is unknown, or the queue refused the data. */
+type Unsent = { code: 'unknown_job' | 'bad_data'; queue: WorkQueueName; job: string };
+
+/**
+ * Claims up to 500 due pointers (only of `tenantIds` when given) and turns each into one queue
+ * job per job subscribed to its topic, with the pointer's tenant and outbox id; deletes the
+ * pointers it handled. `job.staff.<…>` goes to queue `staff` whether this process knows the job
+ * or not. Another `job.<name>` nobody here takes stays for a later build, and after 10 claims
+ * becomes a failure `unknown_job`. Pointers of other topics without a subscriber become one
+ * `@settle` job per tenant, unless more than one build is alive (another build may take them).
+ */
+export async function dispatchOnce(
+  queue: Queue,
+  options: DispatchOptions = {},
+): Promise<DispatchCounts> {
+  const { tenantIds, workerIds } = options;
+  const pointers = await queue.claimDue(MAX_CLAIM, tenantIds ? { tenantIds } : {});
+  const counts: DispatchCounts = {
+    claimed: pointers.length,
+    sent: 0,
+    duplicates: 0,
+    settled: 0,
+    failed: 0,
+    left: 0,
+    deleted: 0,
+  };
+  const handled: string[] = [];
+  // tenant id -> its pointers that no job takes
+  const unsubscribed = new Map<string, ClaimedPointer[]>();
+
+  const send = async (name: WorkQueueName, data: QueueJobData): Promise<void> => {
+    if ((await queue.send(name, data)) === null) counts.duplicates++;
+    else counts.sent++;
+  };
+
+  /** A pointer nobody can send: left, or after 10 claims a failure and deleted. */
+  const unsent = async (p: ClaimedPointer, why: Unsent): Promise<void> => {
+    if (p.tries < DISPATCH_MAX_TRIES) {
+      counts.left++;
+      return;
+    }
+    await queue.failures.add({
+      id: newId(),
+      queue: why.queue,
+      job: sendableName(why.job) ? why.job : UNKNOWN_JOB,
+      tenantId: p.tenantId,
+      outboxId: p.outboxId,
+      attempts: p.tries,
+      code: why.code,
+      message: why.code === 'unknown_job' ? UNKNOWN_MESSAGE : REFUSED_MESSAGE,
+    });
+    counts.failed++;
+    handled.push(p.seq);
+  };
+
+  try {
+    for (const p of pointers) {
+      const name = p.topic.startsWith(JOB_TOPIC) ? p.topic.slice(JOB_TOPIC.length) : null;
+      if (name?.startsWith(STAFF_PREFIX)) {
+        // The staff worker does not dispatch: its jobs are sent from here, known or not.
+        if (!sendableName(name)) {
+          await unsent(p, { code: 'unknown_job', queue: 'staff', job: name });
+          continue;
+        }
+        await send('staff', dataOf(p, name));
+        handled.push(p.seq);
+        continue;
+      }
+      const jobs = subscribersOf(p.topic);
+      if (jobs.length > 0) {
+        const refused = jobs.find((j) => !sendableName(j.name));
+        if (refused) {
+          await unsent(p, { code: 'bad_data', queue: refused.queue, job: refused.name });
+          continue;
+        }
+        for (const job of jobs) await send(job.queue, dataOf(p, job.name));
+        handled.push(p.seq);
+        continue;
+      }
+      if (name !== null) {
+        await unsent(p, { code: 'unknown_job', queue: 'interactive', job: name });
+        continue;
+      }
+      const list = unsubscribed.get(p.tenantId) ?? [];
+      list.push(p);
+      unsubscribed.set(p.tenantId, list);
+    }
+
+    if (unsubscribed.size > 0) {
+      const builds = await queue.liveBuilds(
+        LIVE_BUILD_SECONDS,
+        workerIds ? { ids: workerIds } : {},
+      );
+      for (const [tenantId, list] of unsubscribed) {
+        // Two builds alive: the other one may take the topic. The pointers return in 60 s.
+        if (builds.length > 1) {
+          counts.left += list.length;
+          continue;
+        }
+        for (let i = 0; i < list.length; i += MAX_CLAIM) {
+          const chunk = list.slice(i, i + MAX_CLAIM);
+          const id = await queue.send('interactive', {
+            v: 1,
+            job: SETTLE_JOB,
+            tenantId,
+            ref: null,
+            n: 0,
+            refs: chunk.map((p) => p.outboxId),
+          });
+          if (id === null) {
+            // An `@settle` job of this tenant waits or runs (one per key): these ids are not in
+            // it, so their pointers stay and come back after 60 seconds.
+            counts.left += chunk.length;
+            continue;
+          }
+          counts.sent++;
+          counts.settled += chunk.length;
+          for (const p of chunk) handled.push(p.seq);
+        }
+      }
+    }
+  } catch (error) {
+    // What was sent is not sent again: delete those pointers, then pass the error on. The
+    // others stay claimed and come back after 60 seconds.
+    await queue.deleteDue(handled).catch(() => 0);
+    throw error;
+  }
+  counts.deleted = await queue.deleteDue(handled);
+  return counts;
+}

@@ -21,20 +21,20 @@
       "command": "pnpm test:e2e",
       "step": "S044",
       "timeout": 1500,
-      "minPassed": 101
+      "minPassed": 124
     },
     {
       "id": "test:a11y",
       "command": "pnpm test:a11y",
       "step": "S080",
       "timeout": 600,
-      "minPassed": 14
+      "minPassed": 17
     },
     {
       "id": "test:pwa",
       "command": "pnpm test:pwa",
       "step": "S077",
-      "timeout": 600
+      "timeout": 540
     },
     {
       "id": "test:split",
@@ -61,6 +61,12 @@
       "timeout": 150
     },
     {
+      "id": "staff-roles",
+      "command": "pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test",
+      "step": "T12AS06",
+      "timeout": 30
+    },
+    {
       "id": "test:org-closure",
       "command": "pnpm test packages/permissions/test/org/units.test.ts",
       "step": "T12BS02",
@@ -84,14 +90,14 @@
       "id": "kpi:k3",
       "command": "pnpm kpi:k3",
       "step": "S025",
-      "timeout": 1200,
+      "timeout": 900,
       "kpi": "K3"
     },
     {
       "id": "kpi:k4",
       "command": "pnpm kpi:k4",
       "step": "S083",
-      "timeout": 1200,
+      "timeout": 900,
       "kpi": "K4"
     },
     {
@@ -112,8 +118,21 @@
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 300,
+      "timeout": 210,
       "kpi": "K7"
+    },
+    {
+      "id": "kpi:jobs",
+      "command": "pnpm kpi:jobs --gate",
+      "step": "T02AS18",
+      "timeout": 600
+    },
+    {
+      "id": "kpi:fleet",
+      "command": "pnpm kpi:fleet",
+      "step": "T11BS05",
+      "timeout": 70,
+      "kpi": "KF1"
     },
     {
       "id": "kpi:k1:selftest",
@@ -170,6 +189,12 @@
       "step": "S064",
       "timeout": 60,
       "needs": ["STRIPE_SECRET_KEY"]
+    },
+    {
+      "id": "records:index-plan",
+      "command": "pnpm test packages/records/test/index-plan.test.ts",
+      "step": "T01BS05",
+      "timeout": 80
     },
     {
       "id": "S093:test-packages/builder/test/puck",
@@ -346,7 +371,7 @@
       "id": "S099:kpi:k2",
       "command": "pnpm kpi:k2",
       "step": "S099",
-      "timeout": 300,
+      "timeout": 220,
       "extras": true,
       "kpi": "K2"
     },
@@ -370,6 +395,12 @@
       "step": "S099",
       "timeout": 200,
       "extras": true
+    },
+    {
+      "id": "workflow-format",
+      "command": "pnpm test packages/workflow",
+      "step": "T08BS07",
+      "timeout": 60
     }
   ]
 }

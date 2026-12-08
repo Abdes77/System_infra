@@ -274,3 +274,15 @@ export const userGroupMembers = tenantSchema.table(
     index('user_group_members_user_idx').on(t.tenantId, t.userId),
   ],
 );
+
+/** Which job has finished which event of the tenant (docs/design/part-02.md 2.4). */
+export const jobsDone = tenantSchema.table(
+  'jobs_done',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    outboxId: uuid('outbox_id').notNull(),
+    job: text('job').notNull(),
+    doneAt: at('done_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.outboxId, t.job] })],
+);

@@ -1,10 +1,10 @@
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile as readFileText } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commitChange, getTenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   enqueueJob,
   MAX_FILE_BYTES,
@@ -27,6 +27,46 @@ describe('email', () => {
     const box = await readFakeInbox(to);
     expect(box).toHaveLength(1);
     expect(box[0]).toMatchObject({ to, subject: 'Code', html: '<b>123456</b>', text: '123456' });
+  });
+
+  it('keeps one message per idempotency key in the fake inbox', async () => {
+    delete process.env.RESEND_API_KEY;
+    process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-'));
+    const to = `${newId()}@example.test`;
+    const message = { to, subject: 'Once', html: 'x', text: 'x' };
+    await sendEmail(message, { idempotencyKey: 'job:1' });
+    await sendEmail(message, { idempotencyKey: 'job:1' });
+    expect(await readFakeInbox(to)).toHaveLength(1);
+    await sendEmail(message, { idempotencyKey: 'job:2' });
+    await sendEmail(message);
+    // File names start with the millisecond: the last one is sent in a later one.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await sendEmail({ ...message, subject: 'Last' });
+    expect(await readFakeInbox(to)).toHaveLength(4);
+    // Readers that sort the file names (the browser tests) see the messages in sending order.
+    const dir = process.env.FAKE_INBOX_DIR as string;
+    const names = (await readdir(dir)).filter((n) => n.endsWith('.json')).sort();
+    expect(names).toHaveLength(4);
+    const last = JSON.parse(await readFileText(join(dir, names.at(-1) as string), 'utf8'));
+    expect(last.subject).toBe('Last');
+  });
+
+  it('sends the idempotency key to Resend as the header Idempotency-Key', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    process.env.RESEND_API_KEY = 'test-key-not-real';
+    try {
+      const message = { to: 'a@example.test', subject: 's', html: 'h', text: 't' };
+      await sendEmail(message, { idempotencyKey: 'auth.invitation.email:1' });
+      await sendEmail(message);
+      const headersOf = (n: number) =>
+        new Headers((fetchMock.mock.calls[n] as unknown as [string, RequestInit])[1].headers);
+      expect(headersOf(0).get('idempotency-key')).toBe('auth.invitation.email:1');
+      expect(headersOf(1).has('idempotency-key')).toBe(false);
+    } finally {
+      delete process.env.RESEND_API_KEY;
+      vi.unstubAllGlobals();
+    }
   });
 });
 

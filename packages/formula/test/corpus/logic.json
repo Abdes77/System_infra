@@ -1,0 +1,1154 @@
+[
+  {
+    "name": "logic: IF picks the then branch",
+    "formula": "IF(quantity > 10, \"big\", \"small\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "12"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "big"
+    }
+  },
+  {
+    "name": "logic: IF picks the else branch",
+    "formula": "IF(quantity > 10, \"big\", \"small\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "5"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "small"
+    }
+  },
+  {
+    "name": "logic: IF without else gives empty",
+    "formula": "IF(quantity > 10, \"big\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "5"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "logic: IF reads an empty condition as false",
+    "formula": "IF(active, budget, unit_price)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "10.25",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "logic: IF with an empty branch value",
+    "formula": "IF(TRUE, quantity, 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "logic: IF does not evaluate the branch it skips",
+    "formula": "IF(TRUE, 1, 1 / 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    }
+  },
+  {
+    "name": "logic: IF does not evaluate the then branch when false",
+    "formula": "IF(FALSE, 1 / 0, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2"
+      }
+    }
+  },
+  {
+    "name": "logic: IF with BLANK takes the type of the other branch",
+    "formula": "IF(quantity > 10, BLANK, quantity)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "12"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "logic: IF condition must be boolean",
+    "formula": "IF(quantity, 1, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 3,
+          "to": 11,
+          "span": "quantity"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: IF branches of two types",
+    "formula": "IF(quantity > 1, 1, \"one\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 20,
+          "to": 25,
+          "span": "\"one\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: IF branches of number and money do not mix",
+    "formula": "IF(active, budget, quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 19,
+          "to": 27,
+          "span": "quantity"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: IF with one argument",
+    "formula": "IF(TRUE)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 8,
+          "span": "IF(TRUE)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: IF with four arguments",
+    "formula": "IF(TRUE, 1, 2, 3)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 17,
+          "span": "IF(TRUE, 1, 2, 3)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: an unknown name in the arguments comes before their number",
+    "formula": "IF(nope)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 3,
+          "to": 7,
+          "span": "nope",
+          "name": "nope"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: IF returns a list",
+    "formula": "IF(active, tags, BLANK)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000110": true,
+      "0190a5e2-0000-7000-8000-000000000117": ["vip", "new"]
+    },
+    "expected": {
+      "type": {
+        "list": {
+          "choice": "0190a5e2-0000-7000-8000-000000000117"
+        }
+      },
+      "value": ["vip", "new"]
+    }
+  },
+  {
+    "name": "logic: IFS the first true condition",
+    "formula": "IFS(quantity > 100, \"large\", quantity > 10, \"medium\", \"small\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "12"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "medium"
+    }
+  },
+  {
+    "name": "logic: IFS the default with an odd number of arguments",
+    "formula": "IFS(quantity > 100, \"large\", \"small\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "5"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "small"
+    }
+  },
+  {
+    "name": "logic: IFS none true and no default gives empty",
+    "formula": "IFS(quantity > 100, \"large\", quantity > 10, \"medium\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "logic: IFS skips the values it does not need",
+    "formula": "IFS(FALSE, 1 / 0, TRUE, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2"
+      }
+    }
+  },
+  {
+    "name": "logic: IFS with one argument",
+    "formula": "IFS(TRUE)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 9,
+          "span": "IFS(TRUE)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: IFS condition must be boolean",
+    "formula": "IFS(quantity, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 12,
+          "span": "quantity"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: IFS values of two types",
+    "formula": "IFS(TRUE, 1, FALSE, \"x\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 20,
+          "to": 23,
+          "span": "\"x\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: SWITCH on a choice with options as cases",
+    "formula": "SWITCH(stage, \"Won\", 1, \"Lost\", 0, 0.5)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "lost"
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0"
+      }
+    }
+  },
+  {
+    "name": "logic: SWITCH the default of an even number of arguments",
+    "formula": "SWITCH(stage, \"Won\", 1, \"Lost\", 0, 0.5)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "open"
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.5"
+      }
+    }
+  },
+  {
+    "name": "logic: SWITCH an empty value matches nothing",
+    "formula": "SWITCH(stage, \"Won\", \"yes\", \"no\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "no"
+    }
+  },
+  {
+    "name": "logic: SWITCH without default and no match gives empty",
+    "formula": "SWITCH(quantity, 1, \"one\", 2, \"two\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "logic: SWITCH the first equal case wins",
+    "formula": "SWITCH(title, \"a\", \"x\", \"a\", \"y\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "a"
+    },
+    "expected": {
+      "type": "text",
+      "value": "x"
+    }
+  },
+  {
+    "name": "logic: SWITCH compares numbers by value",
+    "formula": "SWITCH(quantity, 1, \"one\", 2, \"two\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "2"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "two"
+    }
+  },
+  {
+    "name": "logic: SWITCH does not evaluate the results it skips",
+    "formula": "SWITCH(2, 1, 1 / 0, 2, 20)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "20"
+      }
+    }
+  },
+  {
+    "name": "logic: SWITCH an option by its id",
+    "formula": "SWITCH(priority, \"urgent\", \"!\", \"\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000116": "urgent"
+    },
+    "expected": {
+      "type": "text",
+      "value": "!"
+    }
+  },
+  {
+    "name": "logic: SWITCH an unknown option",
+    "formula": "SWITCH(stage, \"Nope\", 1, 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_option",
+          "from": 14,
+          "to": 20,
+          "span": "\"Nope\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: SWITCH an ambiguous option",
+    "formula": "SWITCH(priority, \"Haute\", 1, 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "ambiguous_option",
+          "from": 17,
+          "to": 24,
+          "span": "\"Haute\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: SWITCH with two arguments",
+    "formula": "SWITCH(stage, \"Won\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 20,
+          "span": "SWITCH(stage, \"Won\")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: SWITCH a case of another type",
+    "formula": "SWITCH(quantity, \"1\", \"one\", \"other\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 17,
+          "to": 20,
+          "span": "\"1\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: SWITCH results of two types",
+    "formula": "SWITCH(title, \"a\", 1, \"b\", \"two\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 27,
+          "to": 32,
+          "span": "\"two\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: AND call all true",
+    "formula": "AND(quantity > 1, active)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "5"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": true
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "logic: AND call reads an empty argument as false",
+    "formula": "AND(TRUE, active)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "logic: AND call stops at the first false",
+    "formula": "AND(FALSE, 1 / 0 > 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "logic: AND call with one argument",
+    "formula": "AND(TRUE)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "logic: AND call without arguments",
+    "formula": "AND()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 5,
+          "span": "AND()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: AND call takes booleans only",
+    "formula": "AND(1, TRUE)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 5,
+          "span": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: OR call one true",
+    "formula": "OR(quantity > 10, active)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "5"
+      },
+      "0190a5e2-0000-7000-8000-000000000110": true
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "logic: OR call reads an empty argument as false",
+    "formula": "OR(active, FALSE)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "logic: OR call stops at the first true",
+    "formula": "OR(TRUE, 1 / 0 > 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "logic: OR call does not stop at false",
+    "formula": "OR(FALSE, 1 / 0 > 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "logic: OR call takes booleans only",
+    "formula": "OR(\"a\", TRUE)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 3,
+          "to": 6,
+          "span": "\"a\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: NOT call of an empty value is true",
+    "formula": "NOT(active)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "logic: NOT call negates",
+    "formula": "NOT(quantity > 1)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "5"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "logic: NOT call compares its result",
+    "formula": "NOT(active) = FALSE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "logic: NOT call with two arguments",
+    "formula": "NOT(TRUE, FALSE)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 16,
+          "span": "NOT(TRUE, FALSE)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: NOT call takes a boolean",
+    "formula": "NOT(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 5,
+          "span": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: ISBLANK of an empty field",
+    "formula": "ISBLANK(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "logic: ISBLANK of zero is false",
+    "formula": "ISBLANK(quantity)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "0"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "logic: ISBLANK of the empty text",
+    "formula": "ISBLANK(\"\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "logic: ISBLANK of an empty list",
+    "formula": "ISBLANK(tags)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000117": null
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "logic: ISBLANK of a list with values",
+    "formula": "ISBLANK(tags)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000117": ["vip"]
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "logic: ISBLANK does not catch an error",
+    "formula": "ISBLANK(1 / 0)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "div_zero"
+    }
+  },
+  {
+    "name": "logic: ISBLANK without arguments",
+    "formula": "ISBLANK()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 9,
+          "span": "ISBLANK()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: ISBLANK of an unusable field",
+    "formula": "ISBLANK(contract)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 8,
+          "to": 16,
+          "span": "contract"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: IFBLANK takes the fallback for an empty value",
+    "formula": "IFBLANK(title, \"untitled\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "untitled"
+    }
+  },
+  {
+    "name": "logic: IFBLANK keeps a value",
+    "formula": "IFBLANK(title, \"untitled\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "Deal Alpha"
+    },
+    "expected": {
+      "type": "text",
+      "value": "Deal Alpha"
+    }
+  },
+  {
+    "name": "logic: IFBLANK does not evaluate an unneeded fallback",
+    "formula": "IFBLANK(quantity, 1 / 0)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "3"
+      }
+    }
+  },
+  {
+    "name": "logic: IFBLANK in arithmetic",
+    "formula": "IFBLANK(discount, 0) + quantity",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "4"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "4"
+      }
+    }
+  },
+  {
+    "name": "logic: IFBLANK of two types",
+    "formula": "IFBLANK(quantity, \"none\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 18,
+          "to": 24,
+          "span": "\"none\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: IFBLANK with three arguments",
+    "formula": "IFBLANK(quantity, 1, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 23,
+          "span": "IFBLANK(quantity, 1, 2)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: IN a choice among options",
+    "formula": "IN(stage, \"Won\", \"Lost\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "lost"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "logic: IN an empty choice is false",
+    "formula": "IN(stage, \"Won\", \"Lost\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "logic: IN a number not among the values",
+    "formula": "IN(quantity, 1, 2, 3)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "4"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "logic: IN a number by value",
+    "formula": "IN(quantity, 1, 2, 3)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "2"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "logic: IN a list of choices holding one",
+    "formula": "IN(tags, \"VIP\", \"Partner\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000117": ["new", "partner"]
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "logic: IN a list of choices holding none",
+    "formula": "IN(tags, \"VIP\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000117": ["new"]
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "logic: IN skips empty values",
+    "formula": "IN(title, \"a\", BLANK, \"b\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "b"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "logic: IN text is exact",
+    "formula": "IN(title, \"Deal\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "deal"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "logic: IN an unknown option",
+    "formula": "IN(stage, \"Won\", \"Nope\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_option",
+          "from": 17,
+          "to": 23,
+          "span": "\"Nope\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: IN an ambiguous option",
+    "formula": "IN(priority, \"Haute\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "ambiguous_option",
+          "from": 13,
+          "to": 20,
+          "span": "\"Haute\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: IN a value of another type",
+    "formula": "IN(quantity, \"1\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 13,
+          "to": 16,
+          "span": "\"1\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: IN with one argument",
+    "formula": "IN(stage)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 9,
+          "span": "IN(stage)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: an unknown function",
+    "formula": "IFF(TRUE, 1, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_function",
+          "from": 0,
+          "to": 3,
+          "span": "IFF"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: an unknown function inside a known one",
+    "formula": "LEN(NOPE(1))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_function",
+          "from": 4,
+          "to": 8,
+          "span": "NOPE"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: an unknown function comes before its arguments",
+    "formula": "SUMIF(nope)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_function",
+          "from": 0,
+          "to": 5,
+          "span": "SUMIF"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: the number of arguments comes before their types",
+    "formula": "LEFT(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 7,
+          "span": "LEFT(1)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: OR call without arguments",
+    "formula": "OR()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 4,
+          "span": "OR()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logic: ISBLANK with two arguments",
+    "formula": "ISBLANK(title, quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 24,
+          "span": "ISBLANK(title, quantity)"
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,34 @@
+{
+  "about": "callConnector: inputs as formulas or templates, declared outputs, and saveAs for the steps below.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "callConnector",
+        "connectionId": "50000000-0000-4000-8000-000000000001",
+        "operation": "get_rate",
+        "input": { "currency": { "formula": "currency" }, "note": { "en": "Order {{ number }}" } },
+        "outputs": [{ "name": "rate", "pointer": "/data/rate", "type": "number" }],
+        "saveAs": "lookup",
+        "next": "00000000-0000-4000-8000-000000000002"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "type": "email",
+        "to": [{ "formula": "trigger_user.email" }],
+        "subject": { "en": "Rate {{ lookup.rate }}" },
+        "body": { "en": "Status {{ lookup.status }}" }
+      }
+    ]
+  },
+  "issues": []
+}

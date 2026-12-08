@@ -418,7 +418,13 @@
         "sections": "Sections",
         "sectionTitle": "Section title",
         "fields": "Fields",
-        "field": "Field"
+        "field": "Field",
+        "defaults": "Starting values",
+        "defaultField": "Field",
+        "defaultFrom": "Value from",
+        "defaultValue": "Value",
+        "defaultVar": "Page variable",
+        "defaultPayload": "Member of the payload"
       }
     },
     "detail": {
@@ -512,6 +518,28 @@
         "groupField": "Group by",
         "period": "Period",
         "kind": "Chart kind"
+      }
+    },
+    "calendar": {
+      "settings": {
+        "sources": "Sources",
+        "typeId": "Record type",
+        "startFieldId": "Start (date or date-time field)",
+        "endFieldId": "End (date or date-time field)",
+        "titleFieldId": "Title",
+        "colorFieldId": "Colour (single choice field)",
+        "filter": "Filter",
+        "view": "View",
+        "weekStart": "First day of the week",
+        "allowMove": "Entries may be moved",
+        "label": "Label"
+      },
+      "print": {
+        "date": "Date",
+        "time": "Time",
+        "allDay": "All day",
+        "title": "Title",
+        "type": "Record type"
       }
     }
   },
@@ -676,7 +704,8 @@
         "text": "Text",
         "tabs": "Tabs",
         "button": "Button",
-        "chat": "Chat"
+        "chat": "Chat",
+        "calendar": "Calendar"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {
@@ -910,6 +939,63 @@
     "tenants": "Tenants",
     "templates": "Templates",
     "upgrades": "Upgrades",
+    "credits": "Service credits",
+    "operations": {
+      "nav": "Operations",
+      "title": "Operations",
+      "background": "Background jobs",
+      "notAllowed": "Your role may not see the background jobs.",
+      "loading": "Loading...",
+      "loadFailed": "The background jobs could not be loaded.",
+      "noWorker": "No worker has been seen: jobs run once a minute",
+      "workers": "Workers",
+      "kind": "Kind",
+      "queues": "Queues",
+      "build": "Build",
+      "lastSeen": "Last seen",
+      "noWorkers": "No worker has reported in the last 24 hours.",
+      "none": "None",
+      "queuesTitle": "Queues",
+      "queue": "Queue",
+      "waiting": "Waiting",
+      "running": "Running",
+      "oldestWaiting": "Oldest waiting job",
+      "pointers": "Waiting pointers",
+      "pointersCount": "{{count}} waiting.",
+      "pointersOldest": "The oldest has waited {{age}}.",
+      "ageSeconds": "{{value}} s",
+      "ageMinutes": "{{value}} min",
+      "ageHours": "{{value}} h",
+      "failures": "Failed jobs",
+      "state": "State",
+      "states": {
+        "open": "Open",
+        "retried": "Retried",
+        "discarded": "Discarded",
+        "all": "All"
+      },
+      "noFailures": "No failed jobs",
+      "failedAt": "Failed at",
+      "job": "Job",
+      "tenant": "Tenant",
+      "attempts": "Attempts",
+      "error": "Error",
+      "actions": "Actions",
+      "retry": "Retry",
+      "discard": "Discard",
+      "more": "Show more",
+      "retried": "The job will run again.",
+      "discarded": "The job was discarded.",
+      "actionFailed": "The action failed. Try again.",
+      "refused": {
+        "scheduled": "A scheduled job cannot be retried: its next run comes by itself.",
+        "not_open": "This failure is no longer open.",
+        "tenant_gone": "The workspace of this job no longer exists.",
+        "dispatch_not_configured": "Jobs cannot be dispatched: the dispatch connection is not configured.",
+        "event_gone": "The event of this job no longer exists.",
+        "forbidden": "Your role may not retry or discard jobs."
+      }
+    },
     "shell": {
       "brand": "Admin",
       "signOut": "Sign out",
@@ -954,7 +1040,23 @@
       "total": "{{count}} tenants",
       "previous": "Previous",
       "next": "Next",
-      "page": "Page {{page}} of {{pages}}"
+      "page": "Page {{page}} of {{pages}}",
+      "filters": "Filters",
+      "statusFilter": "Status",
+      "statusAll": "All statuses",
+      "statusActive": "Active",
+      "statusClosed": "Closed",
+      "planFilter": "Plan",
+      "planAll": "All plans",
+      "region": "Region",
+      "database": "Database",
+      "sort": "Sort",
+      "sortCreated": "Newest first",
+      "sortName": "Name A to Z",
+      "created": "Created",
+      "lastActive": "Last active",
+      "firstPage": "First page",
+      "nextPage": "Next page"
     },
     "create": {
       "open": "Create tenant",
@@ -1244,12 +1346,418 @@
       "seats": "Seats",
       "records": "Records",
       "day": "Day",
-      "chart": "API calls per day"
+      "chart": "API calls per day",
+      "metric": {
+        "api_calls": "API calls",
+        "seats": "Seats",
+        "records": "Records",
+        "api_errors": "API errors",
+        "emails_sent": "Emails sent",
+        "ai_requests": "AI requests",
+        "ai_tokens": "AI tokens"
+      }
+    },
+    "staff": "Staff",
+    "staffPage": {
+      "title": "Staff",
+      "tabs": {
+        "label": "Staff sections",
+        "roles": "Roles",
+        "users": "Users"
+      },
+      "forbidden": "You do not have access to manage staff.",
+      "forbiddenText": "Ask an owner for the permission to manage staff."
+    },
+    "rolesPage": {
+      "title": "Roles",
+      "failed": "The roles could not be loaded. Try again.",
+      "none": "There are no roles yet.",
+      "create": "Create role",
+      "edit": "Edit",
+      "remove": "Remove",
+      "view": "View",
+      "key": "Key",
+      "name": "Name",
+      "description": "Description",
+      "users": "Users",
+      "permissions": "Permissions",
+      "createTitle": "Create a role",
+      "editTitle": "Edit role {{name}}",
+      "viewTitle": "Role {{name}}",
+      "formDescription": "A role is a set of permissions. You can only give permissions you hold yourself.",
+      "keyHint": "2 to 40 characters: a lower-case letter, then lower-case letters, digits, hyphens or underscores. It cannot be changed later.",
+      "ownerFixed": "The owner role always holds every permission and cannot be changed or removed.",
+      "tenantsReadHint": "Every role needs this permission to open the admin app at all.",
+      "save": "Save role",
+      "removeTitle": "Remove role {{name}}?",
+      "removeDescription": "The role is deleted. This cannot be undone.",
+      "removeConfirm": "Remove role",
+      "cancel": "Cancel",
+      "conflict": "This role was changed by someone else. It has been reloaded; check it and save again.",
+      "saveFailed": "The role could not be saved. Try again.",
+      "removeFailed": "The role could not be removed. Try again.",
+      "issue": {
+        "invalid": "This value is not valid.",
+        "required": "This is required.",
+        "invalid_key": "Use 2 to 40 characters: a lower-case letter first, then lower-case letters, digits, hyphens or underscores.",
+        "key_taken": "A role with this key already exists.",
+        "unknown_permission": "One of the permissions is not known.",
+        "exceeds_own_rights": "You cannot give or change permissions that you do not hold yourself.",
+        "owner_fixed": "The owner role cannot be changed or removed.",
+        "in_use": "People still hold this role. Give them another role first.",
+        "last_manager": "This change would leave nobody able to manage staff.",
+        "own_account": "You cannot change your own account.",
+        "unknown_role": "This role does not exist.",
+        "email_taken": "A staff member with this email address already exists.",
+        "invalid_email": "Enter a valid email address."
+      }
+    },
+    "permissions": {
+      "tenants.read": {
+        "label": "View tenants",
+        "description": "See tenants, their members, plans and the template library. Needed to open the admin app."
+      },
+      "tenants.write": {
+        "label": "Change tenants",
+        "description": "Create, close, export and delete tenants."
+      },
+      "templates.read": {
+        "label": "View templates",
+        "description": "See templates and their versions."
+      },
+      "templates.write": {
+        "label": "Change templates",
+        "description": "Edit and publish templates."
+      },
+      "upgrades.run": {
+        "label": "Run upgrades",
+        "description": "Plan, apply and roll back template upgrades for tenants."
+      },
+      "config.edit": {
+        "label": "Edit configuration",
+        "description": "Change the configuration of a tenant."
+      },
+      "plans.write": {
+        "label": "Change plans",
+        "description": "Change a tenant's plan, features and limits."
+      },
+      "billing.override": {
+        "label": "Override billing",
+        "description": "Change the non-payment clock of a tenant."
+      },
+      "support.signin": {
+        "label": "Sign in as a tenant user",
+        "description": "Open a tenant workspace as one of its users, with a reason."
+      },
+      "audit.read": {
+        "label": "Read audit logs",
+        "description": "Read the audit log of a tenant."
+      },
+      "usage.read": {
+        "label": "Read usage",
+        "description": "See the usage of a tenant."
+      },
+      "credits.read": {
+        "label": "Read service credits",
+        "description": "See the monthly availability and the service credits of tenants."
+      },
+      "credits.manage": {
+        "label": "Manage service credits",
+        "description": "Set the availability and the credit schedule, and compute, apply, hold or waive service credits."
+      },
+      "jobs.read": {
+        "label": "Read background jobs",
+        "description": "See the workers, the queues and the background jobs that failed."
+      },
+      "jobs.manage": {
+        "label": "Manage background jobs",
+        "description": "Retry or discard background jobs that failed."
+      },
+      "staff.manage": {
+        "label": "Manage staff",
+        "description": "Create and change staff roles and staff users."
+      }
+    },
+    "usersPage": {
+      "title": "Users",
+      "failed": "The staff users could not be loaded. Try again.",
+      "none": "There are no staff users yet.",
+      "add": "Add user",
+      "addTitle": "Add a staff user",
+      "addDescription": "The person signs in with this email address and sets up an authenticator at the first sign-in. You can only give roles whose permissions you hold yourself.",
+      "name": "Name",
+      "email": "Email",
+      "role": "Role",
+      "status": "Status",
+      "authenticator": "Authenticator",
+      "roleOf": "Role of {{name}}",
+      "noRole": "No role",
+      "you": "(you)",
+      "active": "Active",
+      "disabled": "Disabled",
+      "enrolled": "Enrolled",
+      "notEnrolled": "Not yet",
+      "disable": "Disable",
+      "enable": "Enable",
+      "save": "Add user",
+      "cancel": "Cancel",
+      "addFailed": "The user could not be added. Try again.",
+      "changeFailed": "The change could not be made. Try again.",
+      "issue": {
+        "invalid": "This value is not valid.",
+        "required": "This is required.",
+        "invalid_email": "Enter a valid email address.",
+        "email_taken": "A staff member with this email address already exists.",
+        "unknown_role": "This role does not exist.",
+        "exceeds_own_rights": "You cannot give a role, or change a person, with permissions that you do not hold yourself.",
+        "last_manager": "This change would leave nobody able to manage staff.",
+        "own_account": "You cannot change your own account."
+      }
+    },
+    "creditsPage": {
+      "title": "Service credits",
+      "notAllowed": "Your role may not see service credits.",
+      "months": "Months",
+      "noMonths": "No month has a figure yet.",
+      "loadMore": "Load more",
+      "month": "Month",
+      "availability": "Availability",
+      "source": "Source",
+      "held": "Held",
+      "computed": "Computed",
+      "applied": "Applied",
+      "tenants": "Tenants",
+      "totals": "Credits",
+      "none": "None",
+      "yes": "Yes",
+      "no": "No",
+      "pct": "{{value}} %",
+      "sourceName": {
+        "betterstack": "Better Stack",
+        "file": "File",
+        "manual": "Typed"
+      },
+      "uptimeTitle": "Type the figure of a month",
+      "uptimeMonth": "Month (YYYY-MM)",
+      "uptimeAvailability": "Availability (%)",
+      "uptimeNote": "Note",
+      "uptimeSave": "Save figure",
+      "uptimeSaved": "The figure of {{month}} is saved.",
+      "scheduleTitle": "Schedule",
+      "scheduleHelp": "Below the availability of a band, the credit is its share of the monthly fee. Up to ten bands.",
+      "belowPct": "Availability below (%)",
+      "creditPct": "Credit (%)",
+      "bandBelow": "Band {{n}}: availability below (%)",
+      "bandCredit": "Band {{n}}: credit (%)",
+      "addBand": "Add band",
+      "removeBand": "Remove band {{n}}",
+      "scheduleSave": "Save schedule",
+      "scheduleSaved": "The schedule is saved.",
+      "back": "All months",
+      "monthTitle": "Service credits of {{month}}",
+      "monthNotFound": "This month has no figure.",
+      "heldBadge": "Held: no credit is applied",
+      "summary": "Availability {{pct}} %, {{tenants}} tenants",
+      "rows": "Tenants",
+      "noRows": "This month has no tenant rows.",
+      "tenant": "Tenant",
+      "fee": "Fee",
+      "creditPercent": "Credit %",
+      "credit": "Credit",
+      "state": "State",
+      "appliedAt": "Applied",
+      "reason": "Reason",
+      "actions": "Actions",
+      "stateName": {
+        "none": "No credit",
+        "computed": "Computed",
+        "applied": "Applied",
+        "waived": "Waived"
+      },
+      "compute": "Compute credits",
+      "apply": "Apply credits",
+      "hold": "Hold month",
+      "release": "Release month",
+      "waive": "Waive",
+      "waiveName": "Waive {{name}}",
+      "progressCompute_one": "Computing: {{count}} page done",
+      "progressCompute_other": "Computing: {{count}} pages done",
+      "progressApply_one": "Applying: {{count}} page done, {{applied}} credited",
+      "progressApply_other": "Applying: {{count}} pages done, {{applied}} credited",
+      "finishedCompute": "Computing finished.",
+      "finishedApply": "Applying finished: {{applied}} credited.",
+      "failedTitle": "Not done for these tenants",
+      "failedItem": "{{tenant}}: {{code}}",
+      "applyTitle": "Apply the credits of {{month}}?",
+      "applyDescription": "Each computed credit is added to the balance of its tenant in Stripe. This cannot be undone here.",
+      "applyConfirm": "Apply",
+      "cancel": "Cancel",
+      "waiveTitle": "Waive the credit of {{name}}?",
+      "waiveDescription": "The credit is not applied. Say why.",
+      "waiveReason": "Reason",
+      "waiveConfirm": "Waive credit",
+      "issue": {
+        "invalid_month": "The month must be written as YYYY-MM.",
+        "month_not_over": "This month is not over yet.",
+        "no_uptime": "The month has no availability figure.",
+        "uptime_failed": "The availability could not be read. Type the figure.",
+        "month_held": "The month is held.",
+        "not_computed": "The month is not computed yet.",
+        "not_waivable": "Only a computed credit can be waived.",
+        "not_found": "Not found.",
+        "invalid_cursor": "The page could not be read. Reload it.",
+        "invalid_id": "The tenant is not valid.",
+        "out_of_range": "A figure is outside its range (0 to 100).",
+        "too_long": "The text is too long (500 characters at most).",
+        "required": "This is required.",
+        "count": "The schedule needs 1 to 10 bands.",
+        "duplicate_band": "Two bands have the same limit.",
+        "credit_not_ascending": "The credit must grow as the availability falls.",
+        "invalid_bands": "The schedule is not valid.",
+        "unknown": "This could not be done. Try again."
+      }
     }
   },
   "emails": {
     "invite": {
       "subject": "You are invited to {{workspace}}"
+    }
+  },
+  "calendar": {
+    "unavailable": "This calendar is not available.",
+    "truncated": "Not all entries are shown: there are too many in this range.",
+    "loadFailed": "Some entries could not be loaded.",
+    "untitled": "Untitled",
+    "navigation": "Calendar navigation",
+    "previous": "Previous",
+    "today": "Today",
+    "next": "Next",
+    "views": {
+      "label": "View",
+      "month": "Month",
+      "week": "Week",
+      "agenda": "Agenda"
+    },
+    "allDay": "All day",
+    "more": "+{{count}} more",
+    "less": "Show fewer",
+    "empty": "No entries in this range.",
+    "hour": "Hour",
+    "instructions": "Press Enter for a menu to open this entry or move it to another day, or drag it with the pointer onto another day or hour.",
+    "menu": {
+      "label": "Entry {{title}}",
+      "open": "Open",
+      "moveTo": "Move to…"
+    },
+    "dialog": {
+      "title": "Move entry",
+      "description": "Choose where {{title}} starts. Its length stays the same.",
+      "date": "New date",
+      "dateTime": "New date and time",
+      "move": "Move",
+      "cancel": "Cancel"
+    },
+    "conflict": "{{title}} was changed by someone else in the meantime and was not moved. It is shown as it is now; move it again if needed.",
+    "moveFailed": "{{title}} could not be moved.",
+    "moved": "{{title}} moved to {{date}}.",
+    "movedTime": "{{title}} moved to {{date}}, {{time}}.",
+    "drag": {
+      "start": "Picked up {{title}}.",
+      "over": "{{title}} is over {{date}}.",
+      "overTime": "{{title}} is over {{date}}, {{time}}.",
+      "cancel": "Moving {{title}} was cancelled."
+    },
+    "pdf": "Download PDF"
+  },
+  "formula": {
+    "issue": {
+      "syntax": "The text is not a valid formula. Check the marked place for a missing or extra character.",
+      "too_long": "The formula is longer than 4,000 characters. Shorten it.",
+      "too_complex": "The formula has more than 500 parts. Split it into simpler formulas.",
+      "too_deep": "The formula nests more than 32 levels deep. Flatten the brackets.",
+      "unknown_name": "\"{{name}}\" is not a field, relation or variable you can use here.",
+      "unknown_function": "\"{{name}}\" is not a known function.",
+      "unknown_option": "\"{{name}}\" is not one of the options of this choice field.",
+      "ambiguous_option": "This text matches two or more options of the choice field, so it is unclear which one you mean.",
+      "wrong_arguments": "The function is given too few or too many arguments.",
+      "type_mismatch": "This part has a type the formula cannot use here, for example text where a number is needed.",
+      "result_type": "The formula gives a result of a different type than the field expects.",
+      "relation_too_deep": "The name follows more than two relations, which is not allowed.",
+      "not_allowed_here": "This field, variable, function or WHERE condition cannot be used in this place.",
+      "money_needs_round": "A money result must be rounded with ROUND, ROUNDUP or ROUNDDOWN.",
+      "where_not_filterable": "The WHERE condition is too complex to run as a filter on the related records."
+    },
+    "error": {
+      "div_zero": "The formula divides by zero.",
+      "currency_mix": "The formula mixes two currencies; amounts must be in the same currency.",
+      "bad_date": "A date or time is impossible, out of range, not written correctly, or names an unknown time zone or unit.",
+      "bad_number": "A number is out of range, has a fraction where a whole number is needed, or is not written as a number.",
+      "overflow": "A number, amount or duration is too large.",
+      "limit_steps": "The formula needs too many steps to calculate.",
+      "limit_time": "The formula took too long to calculate.",
+      "limit_size": "The formula produces a text or list that is too long."
+    },
+    "fn": {
+      "ABS": "Returns the absolute value of a number or money amount.",
+      "ADDMONTHS": "Returns the date a number of months later, with the day kept inside the month.",
+      "AMOUNT": "Returns the amount of a money value as a number.",
+      "AND": "Returns true when every argument is true.",
+      "AVG": "Returns the average of numbers or money amounts, or of a related field.",
+      "CEILING": "Returns the smallest multiple of a step that is at least the number.",
+      "CONCAT": "Returns the text forms of all arguments joined together.",
+      "CONTAINS": "Returns true when a text contains another text, ignoring case.",
+      "COUNT": "Returns the number of related records, optionally filtered with WHERE.",
+      "CURRENCY": "Returns the currency code of a money value as text.",
+      "CURRENT_USER": "Returns the signed-in user, or empty when nobody is signed in.",
+      "DATE": "Returns a date made from year, month and day, from text, or from a date-time.",
+      "DATEDIFF": "Returns the whole days, months or years from one date to another.",
+      "DATETIME": "Returns a date-time made from text, or from a date, hour and minute.",
+      "DAY": "Returns the day of the month of a date.",
+      "DAYS": "Returns a duration of that many days, or the number of days a duration spans.",
+      "ENDOFMONTH": "Returns the last day of the month of a date.",
+      "ENDSWITH": "Returns true when a text ends with another text, ignoring case.",
+      "FLOOR": "Returns the largest multiple of a step that is at most the number.",
+      "HOUR": "Returns the hour (0 to 23) of a date-time.",
+      "HOURS": "Returns a duration of that many hours, or the number of hours a duration spans.",
+      "IF": "Returns one value when a condition is true and another when it is not.",
+      "IFBLANK": "Returns the value, or a fallback when the value is empty.",
+      "IFS": "Returns the value of the first condition that is true, or a default.",
+      "IN": "Returns true when a value equals one of the listed values.",
+      "ISBLANK": "Returns true when a value is empty.",
+      "LABEL": "Returns the label of a choice option in the base language.",
+      "LEFT": "Returns the first characters of a text.",
+      "LEN": "Returns the number of characters in a text.",
+      "LOWER": "Returns a text in lower case.",
+      "MAX": "Returns the largest of numbers, money amounts or dates, or of a related field.",
+      "MID": "Returns characters from the middle of a text.",
+      "MIN": "Returns the smallest of numbers, money amounts or dates, or of a related field.",
+      "MINUTE": "Returns the minute (0 to 59) of a date-time.",
+      "MINUTES": "Returns a duration of that many minutes, or the number of minutes a duration spans.",
+      "MOD": "Returns the remainder of a division, with the sign of the divisor.",
+      "MONEY": "Returns a money value from an amount and a three-letter currency code.",
+      "MONTH": "Returns the month number (1 to 12) of a date.",
+      "NOT": "Returns true when the value is false, and false when it is true.",
+      "NOW": "Returns the current date and time.",
+      "OR": "Returns true when at least one argument is true.",
+      "PAD": "Returns a text padded at the start with a fill text up to a width.",
+      "POWER": "Returns a number raised to a whole power.",
+      "REPLACE": "Returns a text with every occurrence of one text replaced by another.",
+      "RIGHT": "Returns the last characters of a text.",
+      "ROUND": "Returns a number or money amount rounded to a number of places, half away from zero.",
+      "ROUNDDOWN": "Returns a number or money amount rounded toward zero.",
+      "ROUNDUP": "Returns a number or money amount rounded away from zero.",
+      "SIGN": "Returns -1, 0 or 1 for a negative, zero or positive value.",
+      "STARTOFMONTH": "Returns the first day of the month of a date.",
+      "STARTSWITH": "Returns true when a text starts with another text, ignoring case.",
+      "SUM": "Returns the sum of numbers or money amounts, or of a related field.",
+      "SWITCH": "Returns the result of the first case equal to the value, or a default.",
+      "TEXT": "Returns the text form of a value, optionally with a fixed number of decimals.",
+      "TODAY": "Returns today's date.",
+      "TRIM": "Returns a text without spaces at both ends.",
+      "UPPER": "Returns a text in upper case.",
+      "VALUE": "Returns the number that a text writes.",
+      "WEEKDAY": "Returns the day of the week of a date, 1 for Monday to 7 for Sunday.",
+      "YEAR": "Returns the year of a date."
     }
   }
 }

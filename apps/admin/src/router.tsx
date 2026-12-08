@@ -1,7 +1,11 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
-// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit` and `/upgrades`.
+// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/operations`,
+// `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`.
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import { errorCode, meQuery, queryClient } from './api';
+import { CreditsMonthPage } from './routes/credits/month';
+import { CreditsPage } from './routes/credits/page';
+import { OperationsPage } from './routes/operations/page';
 import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
 import { LibraryPage } from './routes/templates/library';
@@ -10,8 +14,11 @@ import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { Root } from './views/root';
 import { StaffShell } from './views/shell';
+import { StaffLayout } from './views/staff/layout';
+import { RolesPage } from './views/staff/roles';
+import { UsersPage } from './views/staff/users';
 import { TenantPage } from './views/tenants/detail';
-import { TenantsPage } from './views/tenants/list';
+import { TenantsPage, validateTenantsSearch } from './views/tenants/list';
 
 /** Resolves to true when a staff session exists; false for "not signed in"; other errors are thrown. */
 async function hasSession(): Promise<boolean> {
@@ -55,6 +62,7 @@ const indexRoute = createRoute({
 const tenantsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/tenants',
+  validateSearch: validateTenantsSearch,
   component: TenantsPage,
 });
 
@@ -97,6 +105,53 @@ const upgradesRoute = createRoute({
   component: UpgradesPage,
 });
 
+const operationsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/operations',
+  component: OperationsPage,
+});
+
+const creditsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/credits',
+  component: CreditsPage,
+});
+
+const creditsMonthRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/credits/$month',
+  component: function CreditsMonth() {
+    const { month } = creditsMonthRoute.useParams();
+    return <CreditsMonthPage month={month} />;
+  },
+});
+
+const staffRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/staff',
+  component: StaffLayout,
+});
+
+const staffIndexRoute = createRoute({
+  getParentRoute: () => staffRoute,
+  path: '/',
+  beforeLoad: () => {
+    throw redirect({ to: '/staff/roles' });
+  },
+});
+
+const staffRolesRoute = createRoute({
+  getParentRoute: () => staffRoute,
+  path: '/roles',
+  component: RolesPage,
+});
+
+const staffUsersRoute = createRoute({
+  getParentRoute: () => staffRoute,
+  path: '/users',
+  component: UsersPage,
+});
+
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     loginRoute,
@@ -108,6 +163,10 @@ export const router = createRouter({
       templateRoute,
       templateEditRoute,
       upgradesRoute,
+      operationsRoute,
+      creditsRoute,
+      creditsMonthRoute,
+      staffRoute.addChildren([staffIndexRoute, staffRolesRoute, staffUsersRoute]),
     ]),
   ]),
 });

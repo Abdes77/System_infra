@@ -5,6 +5,7 @@
 import { schemas } from '@erp/api-contract';
 import { z } from 'zod';
 import { adminProcedure } from './meta.ts';
+import { STAFF_PERMISSIONS } from './roles.ts';
 
 const tenantId = z.object({ tenantId: z.string() });
 const opaque = z.record(z.string(), z.unknown());
@@ -15,6 +16,12 @@ export const tenantSummarySchema = z.object({
   subdomain: z.string(),
   status: z.enum(['active', 'closed']),
   planKey: z.string(),
+  /** ISO time the tenant was created (the list sets it). */
+  createdAt: z.string().optional(),
+  region: z.string().optional(),
+  databaseId: z.string().optional(),
+  /** `YYYY-MM-DD`: the latest day with `api_calls`; absent when there is none. */
+  lastActiveDay: z.string().optional(),
 });
 
 /** What the tenant page shows: the summary plus plan, hostnames, billing state, members and template. */
@@ -66,12 +73,29 @@ const tenants = {
   list: adminProcedure('tenants.read')
     .input(
       z.object({
+        /** Name, subdomain, any hostname or the exact id; `%`, `_` and `\` match literally. */
         search: z.string().optional(),
         limit: z.number().int().min(1).max(200).optional(),
+        /** Ignored when `cursor` is given. */
         offset: z.number().int().min(0).optional(),
+        /** The `nextCursor` of the page before, for the same `sort`. */
+        cursor: z.string().optional(),
+        status: z.enum(['active', 'closed']).optional(),
+        planKey: z.string().optional(),
+        region: z.string().optional(),
+        databaseId: z.string().optional(),
+        sort: z.enum(['created_desc', 'name_asc']).optional(),
       }),
     )
-    .output(z.object({ tenants: z.array(tenantSummarySchema), total: z.number().int() })),
+    .output(
+      z.object({
+        tenants: z.array(tenantSummarySchema),
+        /** The rows of the filter and search, without the cursor. */
+        total: z.number().int(),
+        /** `null` when no row follows the page. */
+        nextCursor: z.string().nullable(),
+      }),
+    ),
   get: adminProcedure('tenants.read').input(tenantId).output(tenantDetailSchema),
   /** The plans a new tenant can be given. */
   plans: adminProcedure('tenants.read').output(
@@ -389,6 +413,8 @@ export const usageDaySchema = z.object({
   apiCalls: z.number(),
   seats: z.number(),
   records: z.number(),
+  /** Every metric of the day (the three above included), by metric key; later meters appear by themselves. */
+  metrics: z.record(z.string(), z.number()).optional(),
 });
 export type UsageDay = z.infer<typeof usageDaySchema>;
 
@@ -399,8 +425,266 @@ const usage = {
     .output(z.object({ days: z.array(usageDaySchema) })),
 };
 
+/**
+ * One staff role as the role screens show it: `permissions` as the gate sees them (only names of
+ * `STAFF_PERMISSIONS`, every name for `owner`), `version` for optimistic saves, and how many staff
+ * users (banned ones included) hold it.
+ */
+export const staffRoleSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  description: z.string(),
+  permissions: z.array(z.string()),
+  version: z.number().int(),
+  userCount: z.number().int(),
+});
+export type StaffRole = z.infer<typeof staffRoleSchema>;
+
+/** `staffRoles.save`: without `version` a new role is created, with it the role is updated. */
+export const staffRoleSaveInputSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  description: z.string().optional(),
+  permissions: z.array(z.string()),
+  version: z.number().int().optional(),
+});
+export type StaffRoleSaveInput = z.infer<typeof staffRoleSaveInputSchema>;
+
+/** The staff roles (docs/design/part-12.md 2.3 and 4.2); refusals answer `VALIDATION` with issues. */
+const staffRoles = {
+  /** Every role, and every permission a role can hold (`STAFF_PERMISSIONS`). */
+  list: adminProcedure('staff.manage').output(
+    z.object({ roles: z.array(staffRoleSchema), permissions: z.array(z.enum(STAFF_PERMISSIONS)) }),
+  ),
+  save: adminProcedure('staff.manage').input(staffRoleSaveInputSchema).output(staffRoleSchema),
+  remove: adminProcedure('staff.manage')
+    .input(z.object({ key: z.string() }))
+    .output(z.object({ key: z.string() })),
+};
+
+/**
+ * One staff user as the user screens show it: `disabled` is the sign-in library's `banned`,
+ * `twoFactor` whether an authenticator is enrolled, `createdAt` ISO in UTC. `roleKey` is null for a
+ * user without a role (who cannot use the staff API).
+ */
+export const staffUserSchema = z.object({
+  staffId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  roleKey: z.string().nullable(),
+  disabled: z.boolean(),
+  twoFactor: z.boolean(),
+  createdAt: z.string(),
+});
+export type StaffUser = z.infer<typeof staffUserSchema>;
+
+/** `staffUsers.add`: a new staff user without an authenticator (enrolled at first sign-in). */
+export const staffUserAddInputSchema = z.object({
+  email: z.string(),
+  name: z.string(),
+  roleKey: z.string(),
+});
+export type StaffUserAddInput = z.infer<typeof staffUserAddInputSchema>;
+
+/** `staffUsers.setRole`: gives a staff user another role; ends that person's staff sessions. */
+export const staffUserSetRoleInputSchema = z.object({ staffId: z.string(), roleKey: z.string() });
+export type StaffUserSetRoleInput = z.infer<typeof staffUserSetRoleInputSchema>;
+
+/** `staffUsers.setDisabled`: disables (ends sessions) or enables a staff user. */
+export const staffUserSetDisabledInputSchema = z.object({
+  staffId: z.string(),
+  disabled: z.boolean(),
+});
+export type StaffUserSetDisabledInput = z.infer<typeof staffUserSetDisabledInputSchema>;
+
+/**
+ * The staff users (docs/design/part-12.md 2.3 and 4.2): never on the editor's own account, only
+ * with roles the editor covers, never leaving no active manager; refusals answer `VALIDATION`
+ * with issues.
+ */
+const staffUsers = {
+  /** Every staff user, disabled ones included. */
+  list: adminProcedure('staff.manage').output(z.object({ users: z.array(staffUserSchema) })),
+  add: adminProcedure('staff.manage')
+    .input(staffUserAddInputSchema)
+    .output(z.object({ staffId: z.string() })),
+  setRole: adminProcedure('staff.manage')
+    .input(staffUserSetRoleInputSchema)
+    .output(z.object({ staffId: z.string(), roleKey: z.string() })),
+  setDisabled: adminProcedure('staff.manage')
+    .input(staffUserSetDisabledInputSchema)
+    .output(z.object({ staffId: z.string(), disabled: z.boolean() })),
+};
+
+// ---- background jobs (docs/design/part-02.md section 4, "Staff API") ----
+
+export const jobFailureStateSchema = z.enum(['open', 'retried', 'discarded']);
+export type JobFailureState = z.infer<typeof jobFailureStateSchema>;
+
+/** What `jobs.overview` reports, added up over every tenant database; times are ISO strings. */
+export const jobsOverviewSchema = z.object({
+  /** The workers seen in the last 24 hours, newest heartbeat first. */
+  workers: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.string(),
+      queues: z.array(z.string()),
+      build: z.string().nullable(),
+      seenAt: z.string(),
+    }),
+  ),
+  /** The six queues: waiting and running jobs, and how long the oldest ready job has waited. */
+  queues: z.array(
+    z.object({
+      name: z.string(),
+      queued: z.number().int(),
+      active: z.number().int(),
+      oldestQueuedSeconds: z.number().int(),
+    }),
+  ),
+  /** The pointers waiting in `jobs.due`. */
+  due: z.object({ count: z.number().int(), oldestSeconds: z.number().int() }),
+  openFailures: z.number().int(),
+});
+export type JobsOverview = z.infer<typeof jobsOverviewSchema>;
+
+/** One job that failed for good (a row of `jobs.failures`). */
+export const jobFailureSchema = z.object({
+  id: z.string(),
+  queue: z.string(),
+  job: z.string(),
+  tenantId: z.string().nullable(),
+  /** The event it ran for; null for a scheduled job. */
+  outboxId: z.string().nullable(),
+  attempts: z.number().int(),
+  code: z.string(),
+  message: z.string(),
+  failedAt: z.string(),
+  state: jobFailureStateSchema,
+});
+export type JobFailureEntry = z.infer<typeof jobFailureSchema>;
+
+const jobFailureRef = z.object({ id: z.string() });
+
+const jobs = {
+  overview: adminProcedure('jobs.read').output(jobsOverviewSchema),
+  /** Newest first; pass `nextCursor` as `cursor` for the next page. `limit` 1 to 100, default 50. */
+  failures: adminProcedure('jobs.read')
+    .input(
+      z.object({
+        state: jobFailureStateSchema.optional(),
+        tenantId: z.string().optional(),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      }),
+    )
+    .output(z.object({ rows: z.array(jobFailureSchema), nextCursor: z.string().nullable() })),
+  /** Runs the failed job of an event again; only an `open` failure with an event. */
+  retry: adminProcedure('jobs.manage')
+    .input(jobFailureRef)
+    .output(z.object({ ok: z.literal(true) })),
+  /** Gives the failed job up: its event counts as done for this job. Only an `open` failure. */
+  discard: adminProcedure('jobs.manage')
+    .input(jobFailureRef)
+    .output(z.object({ ok: z.literal(true) })),
+};
+
+export const creditBandSchema = z.object({ belowPct: z.number(), creditPct: z.number() });
+export type CreditBand = z.infer<typeof creditBandSchema>;
+
+/** A month of the service credits: its availability and how far computing and applying went. */
+export const creditMonthSchema = z.object({
+  /** `YYYY-MM`. */
+  month: z.string(),
+  availabilityPct: z.number(),
+  source: z.enum(['betterstack', 'file', 'manual']),
+  held: z.boolean(),
+  /** ISO time; null until a whole computation has run (and again after a changed figure). */
+  computedAt: z.string().nullable(),
+  /** ISO time; set once no computed credit is left to apply. */
+  appliedAt: z.string().nullable(),
+  /** The number of tenant rows of the month. */
+  tenants: z.number(),
+  /** The credits of rows computed or applied, by currency, in minor units. */
+  totals: z.array(z.object({ currency: z.string(), creditMinor: z.number() })),
+});
+export type CreditMonth = z.infer<typeof creditMonthSchema>;
+
+/** One tenant's credit of a month, in minor units of `currency`. */
+export const creditRowSchema = z.object({
+  tenantId: z.string(),
+  /** The tenant's name; '' when the tenant is gone. */
+  name: z.string(),
+  feeMinor: z.number(),
+  currency: z.string(),
+  creditPct: z.number(),
+  creditMinor: z.number(),
+  state: z.enum(['none', 'computed', 'applied', 'waived']),
+  appliedAt: z.string().nullable(),
+  reason: z.string().nullable(),
+});
+export type CreditRow = z.infer<typeof creditRowSchema>;
+
+/** A tenant a page could not compute or apply: its id and a code, never a message. */
+const creditFailure = z.object({ tenantId: z.string(), code: z.string() });
+/** A page of the work: `done` when nothing is left, else pass `next` as `after`. */
+const creditPaging = { done: z.boolean(), next: z.string().nullable() };
+const pageLimit = z.number().int().min(1).max(200).optional();
+
+const credits = {
+  /** The months with a figure, newest first; `limit` default 50. */
+  months: adminProcedure('credits.read')
+    .input(z.object({ cursor: z.string().optional(), limit: pageLimit }))
+    .output(z.object({ items: z.array(creditMonthSchema), nextCursor: z.string().nullable() })),
+  /** The tenants of a month (`YYYY-MM`) in tenant id order; `limit` default 50. */
+  month: adminProcedure('credits.read')
+    .input(z.object({ month: z.string(), cursor: z.string().optional(), limit: pageLimit }))
+    .output(
+      z.object({
+        month: z.string(),
+        availabilityPct: z.number(),
+        items: z.array(creditRowSchema),
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+  /** The bands, highest `belowPct` first. */
+  schedule: adminProcedure('credits.read').output(z.object({ bands: z.array(creditBandSchema) })),
+  /** Replaces the bands (1 to 10, distinct, credit ascending as availability falls). */
+  setSchedule: adminProcedure('credits.manage')
+    .input(z.object({ bands: z.array(creditBandSchema) }))
+    .output(z.object({ bands: z.array(creditBandSchema) })),
+  /** Types the availability of a month that is over (0 to 100; note at most 500 characters). */
+  setUptime: adminProcedure('credits.manage')
+    .input(
+      z.object({
+        month: z.string(),
+        availabilityPct: z.number(),
+        note: z.string().nullable().optional(),
+      }),
+    )
+    .output(creditMonthSchema),
+  /** Computes one page of the month's credits, after the tenant id `after`. */
+  compute: adminProcedure('credits.manage')
+    .input(z.object({ month: z.string(), after: z.string().optional() }))
+    .output(creditMonthSchema.extend({ failed: z.array(creditFailure), ...creditPaging })),
+  /** Applies one page of the month's computed credits, after the tenant id `after`. */
+  apply: adminProcedure('credits.manage')
+    .input(z.object({ month: z.string(), after: z.string().optional() }))
+    .output(z.object({ applied: z.number(), failed: z.array(creditFailure), ...creditPaging })),
+  /** Holds a month (no credit is applied) or releases it. */
+  hold: adminProcedure('credits.manage')
+    .input(z.object({ month: z.string(), held: z.boolean() }))
+    .output(creditMonthSchema),
+  /** Waives one tenant's computed credit of a month; the reason is 1 to 500 characters. */
+  waive: adminProcedure('credits.manage')
+    .input(z.object({ tenantId: z.string(), month: z.string(), reason: z.string() }))
+    .output(creditRowSchema),
+};
+
 export const adminContract = {
   staff,
+  staffRoles,
+  staffUsers,
   tenants,
   templates,
   upgrades,
@@ -409,5 +693,7 @@ export const adminContract = {
   support,
   audit,
   usage,
+  jobs,
+  credits,
 };
 export type AdminContract = typeof adminContract;

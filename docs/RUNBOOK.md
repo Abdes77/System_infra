@@ -90,6 +90,49 @@ line such as `online: 1 recorded step(s) without a file, left as they are: 0001_
 step's file is gone on purpose; its row in `meta.online_steps` is left as it is. Nothing is to
 be done.
 
+Two migrations of track T11B build an index with `create index concurrently`, so they run outside
+a transaction: `1100_fleet_tenants_created_idx.sql` (index `tenants_created_idx`) and
+`1101_fleet_tenants_name_idx.sql` (index `tenants_name_idx`), both on `platform.tenants`. If one
+of them fails (the connection drops, or a lock timeout stops it), PostgreSQL leaves an invalid
+index of that name and the migration is not recorded, so `pnpm db:migrate` tries it again and the
+rerun fails on the existing name. Recover: `drop index concurrently platform.tenants_created_idx;`
+(or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
+list still works, only slower.
+
+## Switch the record index off, and fill it
+
+The record index (`tenant.record_index`, `docs/ARCHITECTURE.md` section 6) makes large filtered,
+sorted lists fast. It never changes what a list returns, so it can be switched off at any time.
+
+**Switch it off.** Set `RECORD_INDEX=off` in the environment of the client project and of the
+admin project (both build a record store), then restart or redeploy the projects so the
+variable is read; no release of code and no migration is needed. People notice only that large
+lists are slower (a list of a type with millions of records can take over half a second); the
+results are the same. Writes still keep the index up to date, so nothing is lost. Switch it on
+again by removing the variable (or setting it to anything but `off`) in both projects.
+
+**How a field gets filled.** A field of type number, date, date-time, choice, relation or user
+that a type flags `indexed` gets a state row and is filled in the background; it is used by lists
+only once it is `ready`. At the first release, run `pnpm db:online` after `pnpm db:migrate`: the
+online step `0101_launch_record_index_fill` fills every tenant and can be stopped and run again,
+it continues at the saved cursor. For a field flagged later, the scheduled job `record-index-fill`
+does it: once a day it gives each flagged field a state row, and every minute it fills for at
+most 5 seconds per tenant (and at most a third of the call's time), starting no sooner than 60
+seconds after the state row was made. The fill can be stopped at any moment (a stopped job, a
+stopped `pnpm db:online`) and continues where it stopped.
+
+**See progress.** In the tenant database:
+
+```
+select type_id, field_id, ready, fill_after, created_at, ready_at
+  from tenant.record_index_fields where tenant_id = '<tenant id>';
+```
+
+`ready` is false while the field is being filled; `fill_after` is the id of the last record
+visited and moves up on every page; `ready_at` is set when the field is done. A field that stays
+not ready and whose `fill_after` does not move: check that the scheduled job runs (the section
+"When the scheduled job stops") and that the row is older than 60 seconds.
+
 ## Release a new build and require clients to refresh
 
 1. Run the migrations first (above).
@@ -111,8 +154,9 @@ unlocks at once if the new date is in the future. The change is recorded in the 
 ## When the scheduled job stops
 
 The scheduled job calls `GET /api/internal/cron` on the client project every minute (the route
-also accepts `POST`). Each call works through the outbox (it has no handlers yet: emails are
-sent inside the request) and checks pending custom domains; once a day it also counts seats and
+also accepts `POST`). When no job worker is alive, each call runs the waiting jobs, the
+invitation email among them (the sign-in code email is still sent inside the request; see "When
+no worker is alive (drain mode)"), and checks pending custom domains; once a day it also counts seats and
 records for usage. Signs of a stop: usage numbers stop at an old date, and custom domains stay
 pending after their DNS records are in place.
 
@@ -127,6 +171,110 @@ pending after their DNS records are in place.
 
    The job continues where it stopped, so running it twice does no harm.
 4. If the answer is an error, read the error report (next section) at the time of the call.
+
+## Run the job workers
+
+Some work does not happen while a person waits: today the invitation email, later automations,
+PDF files and imports. It is put in a queue inside the database and done by two programs that
+run all the time on a container host (`docs/HUMAN_TODO.md`, item 2.10):
+
+- `pnpm worker` does the work of the client app. Give it the variables of the client project and
+  `DISPATCH_TENANT_DATABASE_URL`, the direct address of the database role `erp_dispatch`.
+- `pnpm worker:staff` does the work of the staff app. Give it the variables of the admin project
+  and `DISPATCH_TENANT_DATABASE_URL` too.
+
+Run both from this repository with Node 22 and pnpm 10 (`pnpm install`, then the command). On your
+own computer `pnpm dev:stack` starts both beside the apps. Each program says `worker.started` in
+its log, writes a sign of life every 10 seconds and refuses to start, with one line and exit code
+1, when its database role is unsafe or `DISPATCH_TENANT_DATABASE_URL` is missing.
+
+1. To release a new build, start the new workers first and then stop the old ones. Both may run
+   at the same time; no job is lost or done twice.
+2. To stop a worker, send it `SIGTERM` (the host's "stop"). It takes no new job, lets the running
+   ones end for up to 25 seconds and logs `worker.stopped`. A job that is still running then, or
+   a worker that was killed, is done again after about 30 seconds.
+3. Check: in the staff app open Operations. Both workers must show, each seen less than 30 seconds
+   ago. The queues show waiting and running jobs.
+4. A line `worker.error` in the log says a database could not be reached or an unexpected error
+   happened; the worker tries again every 5 seconds and does not stop.
+
+## When no worker is alive (drain mode)
+
+While no container host runs the workers, the every-minute scheduled call stands in for them. The
+client project's call (`/api/internal/cron`) runs waiting jobs of the client queues; the admin
+project's call runs the jobs of the staff queue. Each does this only when
+`DISPATCH_TENANT_DATABASE_URL` is set in that project and no worker has shown a sign of life in the
+last 30 seconds. With a live worker the call leaves the jobs alone. Each call uses at most 12
+seconds, so work starts up to a minute late, for example an invitation email arrives within about
+a minute instead of a second or two.
+
+Signs that this is the case: Operations shows no worker, and the log has the line `drain.run` once
+a minute (it is written only when a call did a pass because no worker was alive). Without a worker that is normal; with workers
+it means none is alive, so look at item 3 of "Run the job workers".
+
+1. If `DISPATCH_TENANT_DATABASE_URL` is missing in a project, nothing runs the jobs of that
+   project at all: invitation emails are not sent and Operations shows waiting jobs growing.
+   Set the variable (the pooled address of `erp_dispatch`) and redeploy.
+2. Run the call by hand once for each project:
+
+   ```
+   curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<your app host>/api/internal/cron
+   curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<your admin host>/api/internal/cron
+   ```
+
+   `CRON_SECRET` is the same long random value in both projects. The answer says how many jobs ran
+   (`drain`: `ran`, `jobs`, `failed`).
+3. If the waiting jobs keep growing, start the workers (section "Run the job workers").
+
+## Rebuild the job queue
+
+Every change that writes an event also writes a small pointer that tells the queue to deliver it.
+`pnpm jobs:rebuild` writes the pointers again for every event that is not done and has not failed
+for good. Run it:
+
+- once after the first deployment that holds the job workers, for the events written before it
+  (they have no pointer);
+- after the queue's tables were lost or emptied, or restored to an earlier time than the data.
+
+It is safe to run again: a job that already did an event does not do it twice.
+
+1. From a computer with this repository, set the variables of the client project
+   (`PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL`, the `erp_client` address) and run `pnpm jobs:rebuild`. It prints one line per tenant and ends with
+   `jobs:rebuild ok (client): <n> tenant(s), <n> pointer(s)`.
+2. Then the same with the variables of the admin project and `pnpm jobs:rebuild --staff`: it
+   writes the pointers of the staff jobs.
+3. For one workspace only, add `--tenant <id>`. The command turns the transaction limit off for
+   itself, because a long backlog is written in one change per workspace.
+4. The pointers are picked up by a worker, or by the scheduled call within a minute. Confirm:
+   Operations shows the waiting pointers go down to 0.
+
+## Failed jobs
+
+A job that fails is tried again after a delay, up to five times (three for PDF files). After the
+last try it is a failed job: the staff app lists it under Operations, "Failed jobs", with the job,
+the workspace, the number of tries, a short code and the time. The text of the error is never
+kept, only its code (for example `timeout` after 20 seconds, `no_host` for an invitation whose
+workspace address is missing, `unknown_job`, `internal`), so that no customer data reaches the
+list.
+
+1. Open Operations and read the list (filter "Open"). Staff with the support role can read it.
+2. To run the job again, as an owner press Retry on its row. The event is delivered again at
+   once; the row moves to "Retried". If the event no longer exists the answer says so and the row
+   stays open.
+3. To give a job up, as an owner press Discard. The event then counts as done for that job and
+   nothing runs again; the row moves to "Discarded". Both actions are written to the staff audit
+   log.
+4. Failed rows older than 90 days are removed by the workers.
+
+Log lines to watch (`docs/HUMAN_TODO.md`, item 9.13 sets an alert on the first three):
+
+| Line | Meaning |
+| --- | --- |
+| `job.failed` | one run of a job failed (it may be tried again); has the job, queue, workspace id, code and try |
+| `tx.timeout` | a transaction ran past its limit (5 seconds in the app, 30 in a worker) and was cancelled |
+| `drain.run` | the scheduled call did a pass of jobs, so no worker was alive |
+| `tx.slow` | a transaction took more than half of its limit |
+| `drain.error`, `worker.error` | a database, schedule or unexpected error in the stand-in or in a worker |
 
 ## Where the error reports are
 
@@ -206,6 +354,51 @@ The steps are in "Export one tenant" and "Delete one tenant" above; both are don
 application under Tenants, need the permission to write tenants, and are recorded in the audit
 log. Export before every delete.
 
+## Check tenant isolation on a running database
+
+The isolation probe reads the catalog of every tenant database and asks, with no tenant set and
+with a random one, whether any row is visible where none may be (`docs/design/part-11.md`, 2.22).
+It reads only: every transaction is `read only`, it writes nothing and it changes no role or
+table. Run it:
+
+- after a migration (also a hosted one: after the first migration of a database, and after each
+  one that adds a tenant table);
+- after any change of a database role or of what a role may do;
+- when the hourly alert of track T11D names a defect.
+
+```
+export ADMIN_PLATFORM_DATABASE_URL="<admin role, platform database>"
+export ADMIN_TENANT_DATABASE_URL="<admin role, tenant database>"
+pnpm isolation:probe --role admin
+```
+
+Set the admin role's URLs of the admin project (the `ADMIN_` forms win over the plain
+`PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL`; `TENANT_DATABASE_URL_<ID>` for each further
+tenant database). Never put the client role's credentials in the admin project; the probe does
+not need them. `pnpm isolation:probe --role client` and `--role migrator` run the same probe as
+those roles where their URLs are set (on a local machine, or in the client project). Add
+`--json` to print only the report.
+
+Exit 0 and a line `isolation:probe ok` means no defect. Exit 1 means a defect or an error (a
+database that cannot be reached prints the error, not a defect). Each defect line names a code,
+the relation or role, and the rule of `docs/contracts/tenancy.md`:
+
+| Code | Means |
+| --- | --- |
+| `not_table` | a view, materialized view or foreign table sits in a tenant schema |
+| `rls_off` | a table has row-level security disabled |
+| `rls_not_forced` | a table does not force row-level security on its owner |
+| `policy_count` | a table has no policy, or more than one |
+| `policy_text` | the policy is not the `tenant_isolation` policy that `tenant_fn.protect` creates |
+| `first_key` | the primary key does not start with `tenant_id` |
+| `role_attribute` | an app role is a superuser, or has `BYPASSRLS`, `CREATEROLE`, `CREATEDB`, `REPLICATION`, may create in the database, or is a member of another role |
+| `role_owns` | an app role owns a table, function or schema |
+| `client_privilege` | the client role holds a privilege tenancy section 1.5 forbids |
+| `rows_visible` | the probing role could read a row with no tenant set or with a random tenant |
+
+A defect is a security incident. Stop: do not release, do not run more migrations, and read the
+whole report. Nothing in the probe repairs anything; the fix is a reviewed migration or a role
+change made by a person, and the probe is run again after it and must exit 0.
 ## Come back at another host from the nightly copy
 
 Use this when the database host, its account or the Frankfurt region is lost and the database
@@ -360,3 +553,115 @@ your own domain. Nothing here is created by the build.
    the status page turns red and your phone rings; start it again and check that the alert
    closes. For a heartbeat, do not call its address for one period and its grace and check the
    alert.
+
+## Run the PDF renderer
+
+The renderer is Gotenberg, a packaged Chromium that turns the HTML of `@erp/print` into PDF. Locally the stand-in of `pnpm print:renderer` does this job; hosted environments need the real one.
+
+1. Build the image: `docker build -t erp-pdf-renderer tools/print` (from `tools/print/Dockerfile`; check its tag and flags against the Gotenberg documentation first).
+2. Run it as a private service in the worker's region: no public address and no outbound network. Its flags are set in the image: `--chromium-disable-javascript=true`, `--chromium-allow-list=^file:///tmp/.*`, `--chromium-proxy-server=http://127.0.0.1:9`, `--api-timeout=30s`, `--api-disable-download-from=true`, `--webhook-disable=true`, `--libreoffice-disable-routes=true`, and basic authentication (`--api-enable-basic-auth=true`, with `GOTENBERG_API_BASIC_AUTH_USERNAME` and `GOTENBERG_API_BASIC_AUTH_PASSWORD` in the container's environment).
+3. In the worker's and the client API's environment set `PDF_RENDERER_URL` (the private address) and `PDF_RENDERER_AUTH` (`user:password` of step 2).
+4. Run `pnpm test:live pdf` with `LIVE_PDF_CANARY_URL` set to an address you watch; it must receive nothing. The command prints what else to check.
+
+What the person printing sees when it fails:
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `renderer_missing` | `PDF_RENDERER_URL` is empty or not an address in a hosted environment | set it (step 3) |
+| `renderer_refused` | the renderer answered 4xx: wrong credentials or a document it will not print | check `PDF_RENDERER_AUTH`; if right, the document is the problem |
+| `renderer_failed` | the renderer answered 5xx, something other than a PDF, or the connection broke | look at the renderer's log; printing again may work |
+| `renderer_timeout` | no answer within the time given (15 seconds by default; the renderer's own limit is 30) | print a shorter document, or check the renderer's load |
+
+## Service credits each month
+
+Use this when a month's availability fell below 99.9 % and customers are owed a credit (track
+T11C; `docs/ARCHITECTURE.md` section 12, "Service credits"). A credit is a share of the month's
+fee (the paid invoices of the month in UTC, without tax): 10 % below 99.9 %, 25 % below 99.0 %,
+50 % below 95.0 % (the table on the page, which staff can change), never more than the fee. It is
+put on the customer's Stripe balance, and Stripe takes it off the next invoice.
+
+**What happens by itself.** Once track T11D's fleet tick calls `runMonthlyCredits` (it does not
+yet: nothing calls it today), each run looks at the last three complete months that are not yet
+applied. From the 2nd of the next month it computes the month; from the 5th it computes and
+applies it, unless the month is held. A tenant whose Stripe call failed is tried again on the
+next run, and a month the run missed is caught up. A month with no availability figure is
+skipped: type it (below).
+
+**What to do today.** Until then, do each month by hand, from the 2nd:
+
+1. Open `https://admin.<domain>/credits` (role `owner`; `support` can only read) or run
+   `pnpm credits:run` against the admin environment (the admin project's database and Stripe
+   variables set, `STRIPE_SECRET_KEY` included). `pnpm credits:run` with no flag is the same as
+   the automatic run for today's date; with `--month YYYY-MM` it computes that month, and with
+   `--month YYYY-MM --apply --staff <your staff id>` it also applies it and writes an audit row
+   with your id.
+2. The figure. With `UPTIME_SOURCE` or Better Stack set (`BETTERSTACK_API_TOKEN`,
+   `BETTERSTACK_MONITOR_IDS`) it is read for you. Otherwise, or when the page says "The
+   availability could not be read. Type the figure.", read the month's availability from the
+   Better Stack status page (the lowest of the customer-facing monitors), then on the page
+   Service credits open "Type the figure of a month", write the month (`YYYY-MM`), the
+   availability in percent and a note (where the number comes from) and press "Save figure".
+   A typed figure is kept and never overwritten by a source.
+3. Press "Compute credits" on the month's page (or run the command). It works page by page and
+   shows "Computing finished." Each tenant with a Stripe customer gets a row: `computed` with a
+   credit, or `none` (no fee, or availability at or above every band). Read the rows: fee,
+   percent and credit.
+4. Compute again after any change: a late invoice, a changed figure, a changed schedule. It
+   changes only rows that are `none` or `computed`; a row that is `applied` or `waived` is never
+   touched. Computing a month that is already applied (for example after a late invoice) can
+   leave a `computed` credit in an applied month. The automatic run never applies it: apply it
+   yourself with "Apply credits" on the page, or `pnpm credits:run --month <m> --apply --staff <id>`.
+5. Hold a month if something is unclear (a disputed figure, an outage the terms do not count):
+   "Hold month" on the month's page. A held month is still computed, but nothing is applied, by
+   hand or by the run. "Release month" lifts it; the run then applies it on its next run.
+6. Waive one tenant: "Waive" on its `computed` row, with a reason (500 characters at most). The
+   row becomes `waived`, is never applied and is kept as the record. Only a `computed` credit can
+   be waived.
+7. Apply early: "Apply credits" (a confirmation asks) or `--apply` with `--staff`, before the 5th
+   or on a held month that you released. Applying twice credits once: the key
+   `credit:<tenant id>:<YYYY-MM>` and a look-up of the customer's balance make it safe to repeat.
+   The page shows "Applying finished: N credited" and lists the tenants it could not do.
+
+**A tenant that failed** is shown by tenant and code; the row stays `computed` and the next apply
+or run tries it again. By code:
+- `resource_missing`, `no_customer`: the Stripe customer is gone or the tenant has none. Fix the
+  customer at Stripe or in `auth.organization.stripe_customer_id`, then compute again and apply.
+- `fee_unknown`: an invoice has no total without tax; look at the invoice at Stripe.
+- `period_over_month`: an invoice line covers more than a month (a yearly price). Only monthly
+  prices are credited; waive the tenant and credit it by hand at Stripe by the terms of service.
+- `amount_mismatch`: Stripe already has a balance transaction for this tenant and month with
+  another amount or currency (for example after a change of the figure). Look at the customer's
+  balance at Stripe; delete nothing there. Waive the row or fix the cause, then compute and apply.
+- `row_changed`: someone changed the row while it was applied. Just press apply again: the call
+  finds the transaction at Stripe and reuses it.
+- `idempotency_error`, `rate_limit`, `api_connection_error`, `stripe_error` or another Stripe
+  code: a Stripe fault or limit. Wait and press apply again.
+- A month the page or command refuses: `no_uptime` (no figure: type it), `uptime_failed` (the
+  source did not answer: check the token and ids, or type the figure), `month_not_over` (wait
+  for the 1st), `month_held` (release it), `not_computed` (compute first; a changed figure or
+  schedule makes a month "not computed" again).
+
+**Check a credit at Stripe.** Dashboard, Customers, the customer, "Balance" (the credit shows as
+a negative balance until an invoice uses it) and its balance transactions: one of minus the
+credit, described "Service credit <month>" with the tenant id and month in its metadata. The
+customer's next invoice shows "Service credit <month>" taken off, and the transaction's id is
+the row's `stripe_txn_id`.
+
+**A tenant that was deleted** keeps its credit rows (`platform.service_credits` has no foreign
+key and the app cannot delete from it); they are the owner's financial record.
+
+## Create the first staff owner, and recover staff access
+
+Use this once on a new hosted database, and again if no active staff user holds `staff.manage` any more (everyone with it was disabled or lost it). Set the hosted environment variables of `docs/HUMAN_TODO.md` item 7.1, then run:
+
+```sh
+pnpm staff:owner -- --email you@yourcompany.com --name "Your name"
+```
+
+The command takes the staff change lock (`lockStaffChanges`) and waits while a staff change is in progress. It refuses with exit 1 when an active owner exists. It prints the staff id, the admin address and the database host and name it wrote to: check that host before you trust the result. Each run leaves one `staff:owner` row in `platform.staff_audit`. The authenticator is set up at the first sign-in to the admin app.
+
+To recover when nobody holds `staff.manage`, run the same command with `--another`. Warning: `--another` on an address that already exists removes that person's enrolled authenticator, so they enrol again at their next sign-in.
+
+The command also ends that person's staff sessions, so they sign in again. Set `PLATFORM_DATABASE_URL` as item 7.1 shows: with only `ADMIN_PLATFORM_DATABASE_URL` set the command refuses, because it would otherwise write to the local dev databases.
+
+After that, manage staff in the admin app under Staff: roles at `/staff/roles`, users at `/staff/users`.

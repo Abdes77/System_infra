@@ -1,11 +1,16 @@
 // K1: leaks found by the isolation suite (packages/server/test/isolation). Runs the suite with
 // With `--gate` the command exits 1 when the target is missed; without it, it exits 0 once measured.
 // `runSuite` (at least 40 cases) and records the failed cases as the value; `detail` names the
-// total, and how many tenant tables (from the catalog of the test database) and tenant
-// procedures (from the contract) have cases. It passes only with no failed case, no test file
-// that failed to load, and every tenant table and every tenant procedure covered.
+// total, and how many tenant tables (from the catalog of the test database), tenant procedures
+// (from the contract) and jobs (from `registerServerJobs()` and `registerStaffJobs()`, through
+// `job-names.ts`) have cases. It passes only with no failed case, no test file that failed to
+// load, and every tenant table, every tenant procedure and every job covered (a job only by a
+// case that ran).
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { tsImport } from 'tsx/esm/api';
 import { currentContracts } from '../contract/current.mjs';
 import { psql } from '../db/lib.mjs';
 import { isMain, record, repoRoot, writeReading } from './lib.mjs';
@@ -53,20 +58,55 @@ export function isolationRun(env = {}, exec = spawnSuite(env)) {
   return { run, seen };
 }
 
-/** Which of the expected tables and procedures have at least one case. */
-export function coverageOf(cases, { tables, procedures }) {
+/**
+ * The title of the failing case a generator writes for a job without an entry in its registry
+ * (`tenant job <name>: has an entry in packages/server/test/isolation-jobs`): it is no case of
+ * the job.
+ */
+const ENTRY_MISSING = /\bhas an entry in\b/;
+
+/**
+ * The statuses of a case that ran. A case of a job that was skipped, is a todo or was left out by
+ * an `only` elsewhere proves nothing of the job: it is no case of it.
+ */
+const RAN = new Set(['passed', 'failed']);
+
+/**
+ * Which of the expected tables, procedures and jobs have at least one case; for a job, one that
+ * ran (a failed one makes the reading red by itself).
+ */
+export function coverageOf(cases, { tables, procedures, jobs = [] }) {
   const has = (prefix, name) => cases.some((c) => c.title.startsWith(`${prefix} ${name}:`));
+  const hasJob = (name) =>
+    cases.some(
+      (c) =>
+        c.title.startsWith(`tenant job ${name}:`) &&
+        !ENTRY_MISSING.test(c.title) &&
+        RAN.has(c.status),
+    );
   return {
     tables: tables.filter((t) => has('tenant table', t)),
     procedures: procedures.filter((p) => has('tenant procedure', p)),
+    jobs: jobs.filter((j) => hasJob(j)),
     missing: [
       ...tables.filter((t) => !has('tenant table', t)).map((t) => `table ${t}`),
       ...procedures.filter((p) => !has('tenant procedure', p)).map((p) => `procedure ${p}`),
+      ...jobs.filter((j) => !hasJob(j)).map((j) => `job ${j}`),
     ],
   };
 }
 
-/** The tables of schema `tenant` in the test database and the procedures of the tenant contract. */
+/** The names of every job of `registerServerJobs()` and `registerStaffJobs()`. */
+export async function jobNames(root = repoRoot) {
+  const url = pathToFileURL(join(root, 'tools/kpi/job-names.ts')).href;
+  const mod = await tsImport(url, import.meta.url);
+  return mod.jobNames();
+}
+
+/**
+ * The tables of schema `tenant` in the test database, the procedures of the tenant contract and
+ * the registered jobs.
+ */
 export async function expectedCoverage(root = repoRoot) {
   const tables = psql(
     `select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -76,18 +116,24 @@ export async function expectedCoverage(root = repoRoot) {
     .split('\n')
     .filter(Boolean);
   const { tenant } = await currentContracts(root);
-  return { tables, procedures: tenant.procedures.map((p) => p.path) };
+  return {
+    tables,
+    procedures: tenant.procedures.map((p) => p.path),
+    jobs: await jobNames(root),
+  };
 }
 
-/** The reading of one run. */
+/** The reading of one run. Any number of jobs, none included, may be expected. */
 export function k1Reading(summary, seen, expected) {
   const coverage = coverageOf(seen.cases, expected);
+  const jobs = expected.jobs ?? [];
   const failed = summary.failed + seen.failedFiles.length;
   const detail = [
     `${summary.total} cases, ${summary.failed} failed`,
     ...(seen.failedFiles.length > 0 ? [`${seen.failedFiles.length} test files failed to run`] : []),
     `tenant tables covered ${coverage.tables.length} of ${expected.tables.length}`,
     `tenant procedures covered ${coverage.procedures.length} of ${expected.procedures.length}`,
+    `tenant jobs covered ${coverage.jobs.length} of ${jobs.length}`,
     ...(coverage.missing.length > 0 ? [`not covered: ${coverage.missing.join(', ')}`] : []),
   ].join('; ');
   return {
