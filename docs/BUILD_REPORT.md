@@ -88,6 +88,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
+| rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
 | kpi:k3 | `pnpm kpi:k3` | missed | 114.3 | K3: exits 0 and records a reading (list p95 542.3 ms, grouped total 851.2 ms); the 300 ms list target is missed, repair is track T01 |
@@ -368,6 +369,28 @@ Readings of T01CS07 (`autobuild/reports/T01CS07.md`):
 - The accessibility scans passed again in track T00 (R27, see "In short"). `pnpm kpi:k3` records
   a reading again and misses the 300 ms list target; the index that repairs it is track T01.
   Checklist item 1.3 (and 1.4, done).
+
+### Track T01C after merging `main` (track T00)
+
+Read again on this branch after `main` with track T00 was merged into it (2026-12-08):
+
+| Command | Exit | Reading |
+| --- | --- | --- |
+| `pnpm contract:record` | 0 | nothing to record: the track changed no frozen contract file |
+| `node tools/checks/frozen.mjs --reviewed` | 0 | 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | 0 | the browser suite is whole; 0 recorded exceptions |
+| `pnpm accept:run --only rehearse:recovery --strict` | 0 | rehearse:recovery pass, 12.7 s (KF: 42 tables, 691 rows equal; restore to sign-in 4.3 s) |
+| `node tools/checks/findings.mjs --report --write` | 0 | the security line already told what `docs/security/findings.json` says; unchanged |
+| `K5_STEP=T01C pnpm kpi:k5 --gate` (twice) | 0 | signup 3.98 s and 3.73 s, provisioning 0.79 s and 0.67 s; target met; the last reading is in `autobuild/kpi.json` |
+| `pnpm verify` | 0 | `verify: ok` |
+| `pnpm test:e2e` | 0 | 96 passed, 0 failed, 0 flaky, 0 skipped (13.1 min), the 13 accessibility scans included |
+
+- Repaired: with T00's suites `frozen:reviewed` and `e2e-gate:reviewed` the time limits of
+  `tools/accept/suites.json` added up to 16,280 s, above the 16,200 s allowed; the limit of
+  `rehearse:recovery` went from 300 s to 150 s (`docs/DECISIONS.md`). Nothing else broke.
+- The four accessibility tests that failed in T01CS07 pass: the search box was repaired by T00.
+- K1 to K4, K6 and K7 were not measured again; the track touches none of them, and
+  `autobuild/kpi.json` keeps the readings of `main` for them.
 
 ## Final build, track T00
 
