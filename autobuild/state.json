@@ -15,8 +15,12 @@
       "review": "applied"
     },
     "TCIS02": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T04:18:18Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TCIS03": {
       "status": "todo",

@@ -546,3 +546,7 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 - P00S10: the `- Security:` line counts `<n> findings, <c> closed by a test, <a> accepted, <o> open (<ids>)`; the first word of a state cell is its leading letters (`open:` reads as `open`).
 - P00S11: the flaky `pnpm verify` of P00S08 was signup.test.ts reading a fake-inbox file that another run's prune of the shared `.tmp/inbox` had removed; the test now uses a private FAKE_INBOX_DIR like the sign-in tests (5 passes in a row).
 - P00S13: `docs/ARCHITECTURE.md` and `docs/HOWTO.md` give `pnpm verify` as "about three minutes", from the 180 s of the entry `verify` in `docs/acceptance/suites.json` (the brief names that entry as the source), not the four minutes of the build rules.
+
+## Final build, track TCI
+
+- TCIS01: GitHub starts the workflow `ci` on pull requests (into any branch) and on pushes to `main` only; a push to a track's branch starts nothing, and check `ci-workflow` refuses a `push` trigger that is not limited to `main` alone. Reason: from 7 December 2026 to the early hours of 8 December 2026, 255 workflow runs were made on this private repository (each gate of each track pushes, and each push ran `verify` and `e2e`), and GitHub then stopped starting jobs ("recent account payments have failed or your spending limit needs to be increased"). A track already proves each step on its own machine, and its pull request proves the whole.

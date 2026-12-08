@@ -347,7 +347,8 @@ Each needs an account from item 2. The commands run from a computer with the rep
 ## 10. CI workflow
 
 10.1 The workflow is already in its final place, `.github/workflows/ci.yml`; nothing has to be
-   moved from `docs/ci/`. It runs `pnpm verify` on each push and pull request.
+   moved from `docs/ci/`. It runs `pnpm verify` and the browser suite
+   on pull requests and on pushes to `main`; a push to any other branch starts nothing.
 10.2 (from S085) Put the direct `erp_migrator` URL (item 3.2) into the GitHub secret
    `MIGRATOR_PLATFORM_DATABASE_URL` (Repository, Settings, Secrets and variables, Actions). The
    `migrate` job then migrates the hosted database after each push to `main`, and is skipped
