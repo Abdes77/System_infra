@@ -145,6 +145,34 @@ export const MAX_TESTS_PER_HOUR = 10;
 const MAX_SETTINGS_BYTES = 8192;
 const KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
 const LINE_BREAK = /[\r\n]/;
+const SETTINGS_SIZE_CHECK = 'integration_connections_settings_size';
+const KEY_INDEX = 'integration_connections_key_idx';
+
+/** The SQLSTATE and the constraint of a database error (the driver names it `constraint_name`). */
+function violationOf(error: unknown): { code?: string; constraint?: string } {
+  const e = error as { code?: unknown; constraint_name?: unknown } | null;
+  return {
+    ...(typeof e?.code === 'string' ? { code: e.code } : {}),
+    ...(typeof e?.constraint_name === 'string' ? { constraint: e.constraint_name } : {}),
+  };
+}
+
+/**
+ * Text PostgreSQL does not store as given: a NUL character, or half of a surrogate pair (`text`
+ * refuses the first, `jsonb` both). Refused here, so it is an issue of the input and never a
+ * failed statement.
+ */
+function unstorable(text: string): boolean {
+  return text.includes('\u0000') || /\p{Cs}/u.test(text);
+}
+
+/** Whether a JSON value holds unstorable text anywhere, in a value or in a member name. */
+function holdsUnstorable(value: unknown): boolean {
+  if (typeof value === 'string') return unstorable(value);
+  if (Array.isArray(value)) return value.some(holdsUnstorable);
+  if (typeof value !== 'object' || value === null) return false;
+  return Object.entries(value).some(([name, v]) => unstorable(name) || holdsUnstorable(v));
+}
 
 function refuse(issues: ConnectionIssue[]): never {
   throw new ConnectionInputError(issues);
@@ -158,18 +186,40 @@ function nameIssues(input: { key?: string; name?: string }): ConnectionIssue[] {
   }
   if (input.name !== undefined) {
     const length = [...input.name.trim()].length;
-    if (length < 1 || [...input.name].length > 100) issues.push({ path: 'name', code: 'invalid' });
+    if (length < 1 || [...input.name].length > 100 || unstorable(input.name)) {
+      issues.push({ path: 'name', code: 'invalid' });
+    }
   }
   return issues;
 }
 
-/** The setting problems: the connector's own checks and the size the table allows. */
+/**
+ * The setting problems: the connector's own checks, text the table cannot hold and the size the
+ * table allows. The size here is of the JSON as this process writes it, which is never longer than
+ * the `jsonb` text the table measures (that one has a space after each `:` and `,` and writes
+ * numbers without an exponent): it refuses early what is certainly too long, and
+ * `refuseTooLarge` answers what only the table's own check finds.
+ */
 function settingsIssues(def: ConnectorDef, settings: JsonObject): ConnectionIssue[] {
   const issues: ConnectionIssue[] = settingIssues(def, settings);
+  for (const [name, value] of Object.entries(settings)) {
+    const path = `settings.${name}`;
+    if (holdsUnstorable(value) && !issues.some((i) => i.path === path)) {
+      issues.push({ path, code: 'invalid_setting' });
+    }
+  }
   if (Buffer.byteLength(JSON.stringify(settings), 'utf8') > MAX_SETTINGS_BYTES) {
     issues.push({ path: 'settings', code: 'invalid_setting' });
   }
   return issues;
+}
+
+/** Refuses the input when a statement failed on the table's size check of `settings`. */
+function refuseTooLarge(error: unknown): void {
+  const { code, constraint } = violationOf(error);
+  if (code === '23514' && constraint === SETTINGS_SIZE_CHECK) {
+    refuse([{ path: 'settings', code: 'invalid_setting' }]);
+  }
 }
 
 /** The problems of given secret values: unknown names, too long, empty or with a line break. */
@@ -302,11 +352,12 @@ export async function createConnection(
           ],
         );
       } catch (error) {
-        const e = error as { code?: string; constraint?: string };
-        if (e.code === '23505' && e.constraint === 'integration_connections_key_idx') {
+        const e = violationOf(error);
+        if (e.code === '23505' && e.constraint === KEY_INDEX) {
           refuse([{ path: 'key', code: 'key_taken' }]);
         }
         if (e.code === '23505') throw new ConnectionConflictError('id_taken');
+        refuseTooLarge(error);
         throw error;
       }
       return { id, version: 1 };
@@ -426,25 +477,30 @@ export async function updateConnection(
       if (current.version !== input.expectedVersion) throw new ConnectionConflictError('version');
     },
     apply: async (tx) => {
-      const [updated] = await tx.query<{ version: number }>(
-        `update tenant.integration_connections
-            set name = $2, settings = $3::jsonb, host = $4, secret_box = $5::jsonb,
-                secret_names = $6::text[], status = $7, version = version + 1,
-                updated_at = now(), updated_by = $8::uuid
-          where id = $1::uuid
-          returning version`,
-        [
-          row.id,
-          input.name ?? row.name,
-          JSON.stringify(settings),
-          host,
-          box === null ? null : JSON.stringify(box),
-          names,
-          input.status ?? row.status,
-          actor.userId,
-        ],
-      );
-      return { version: Number(updated?.version) };
+      try {
+        const [updated] = await tx.query<{ version: number }>(
+          `update tenant.integration_connections
+              set name = $2, settings = $3::jsonb, host = $4, secret_box = $5::jsonb,
+                  secret_names = $6::text[], status = $7, version = version + 1,
+                  updated_at = now(), updated_by = $8::uuid
+            where id = $1::uuid
+            returning version`,
+          [
+            row.id,
+            input.name ?? row.name,
+            JSON.stringify(settings),
+            host,
+            box === null ? null : JSON.stringify(box),
+            names,
+            input.status ?? row.status,
+            actor.userId,
+          ],
+        );
+        return { version: Number(updated?.version) };
+      } catch (error) {
+        refuseTooLarge(error);
+        throw error;
+      }
     },
     audit: () => ({
       changed,
@@ -456,9 +512,13 @@ export async function updateConnection(
   });
 }
 
-/** Deletes a connection; its call records stay. */
-export async function removeConnection(db: TenantDb, actor: Actor, id: string): Promise<void> {
-  if (!UUID.test(id)) throw new ConnectionNotFoundError();
+/**
+ * Deletes a connection; its call records stay. The audit row and the event name the id in the
+ * lower-case form every other row of the connection has, however the caller wrote it.
+ */
+export async function removeConnection(db: TenantDb, actor: Actor, given: string): Promise<void> {
+  if (!UUID.test(given)) throw new ConnectionNotFoundError();
+  const id = given.toLowerCase();
   await commitChange(db, {
     actor,
     action: 'connection.remove',
@@ -583,9 +643,20 @@ function encodeCursor(at: string, id: string): string {
   return Buffer.from(`${at}|${id}`, 'utf8').toString('base64url');
 }
 
+/**
+ * Whether the time of a cursor is a moment that exists: a cursor is text of the client, and the
+ * database refuses month 13, 30 February or the year 0000 with an error of its own.
+ */
+function isInstant(at: string): boolean {
+  if (!CURSOR_AT.test(at) || at.startsWith('0000')) return false;
+  const toMillis = `${at.slice(0, 23)}Z`;
+  const ms = Date.parse(toMillis);
+  return !Number.isNaN(ms) && new Date(ms).toISOString() === toMillis;
+}
+
 function decodeCursor(cursor: string): { at: string; id: string } {
   const [at = '', id = '', ...rest] = Buffer.from(cursor, 'base64url').toString('utf8').split('|');
-  if (rest.length > 0 || !CURSOR_AT.test(at) || !UUID.test(id)) {
+  if (rest.length > 0 || !isInstant(at) || !UUID.test(id)) {
     return refuse([{ path: 'cursor', code: 'invalid_cursor' }]);
   }
   return { at, id };

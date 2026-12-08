@@ -97,6 +97,22 @@ async function listed(id: string): Promise<ConnectionItem | undefined> {
   return res.data.items.find((c) => c.id === id);
 }
 
+/**
+ * Valid `http` settings whose JSON, as the server writes it, is exactly `bytes` long. The table
+ * measures the `jsonb` text, which is 3 bytes longer for these two members (a space after each
+ * `:` and after the `,`). U+0001 is one of the 2,048 characters a URL may have and six bytes of
+ * JSON (`\u0001`).
+ */
+const settingsOf = (bytes: number) => {
+  const room =
+    bytes - Buffer.byteLength(JSON.stringify({ baseUrl: `https://${API}/`, auth: 'none' }));
+  const controls = Math.floor(room / 6);
+  const baseUrl = `https://${API}/${'\u0001'.repeat(controls)}${'a'.repeat(room - controls * 6)}`;
+  const settings = { baseUrl, auth: 'none' };
+  expect(Buffer.byteLength(JSON.stringify(settings))).toBe(bytes);
+  return settings;
+};
+
 const setNames = (c: ConnectionItem | undefined) =>
   (c?.secrets ?? []).filter((s) => s.set).map((s) => s.name);
 
@@ -342,6 +358,33 @@ describe('connections.create', () => {
       () => ({ secrets: { username: 'a:b', password: 'p' } }),
       [{ path: 'secrets.username', code: 'secret_invalid' }],
     ],
+    // Text the database does not store as given is an issue of the input, never a failed insert.
+    [
+      'a NUL character in a setting',
+      () => ({ settings: { baseUrl: `https://${API}/a\u0000b`, auth: 'none' }, secrets: {} }),
+      [{ path: 'settings.baseUrl', code: 'invalid_setting' }],
+    ],
+    [
+      'half of a surrogate pair in a setting',
+      () => ({ settings: { baseUrl: `https://${API}/a\ud83db`, auth: 'none' }, secrets: {} }),
+      [{ path: 'settings.baseUrl', code: 'invalid_setting' }],
+    ],
+    [
+      'a NUL character in the name',
+      () => ({ name: 'Orders\u0000API' }),
+      [{ path: 'name', code: 'invalid' }],
+    ],
+    // 8,190 bytes of JSON pass the size the server measures; the table's `jsonb` text is 8,193.
+    [
+      'settings that only the size check of the table refuses',
+      () => ({ settings: settingsOf(8190), secrets: {} }),
+      [{ path: 'settings', code: 'invalid_setting' }],
+    ],
+    [
+      'settings over the size limit as the server measures them',
+      () => ({ settings: settingsOf(8193), secrets: {} }),
+      [{ path: 'settings', code: 'invalid_setting' }],
+    ],
   ];
   for (const [what, over, issues] of refusals) {
     it(`refuses ${what} and stores nothing`, async () => {
@@ -355,6 +398,44 @@ describe('connections.create', () => {
 
   it('takes a secret of exactly 4,096 characters', async () => {
     await create({ secrets: { token: 'b'.repeat(4096) } });
+  });
+
+  it('takes the largest settings the table holds (8,192 bytes of jsonb text)', async () => {
+    const made = await create({ settings: settingsOf(8189), secrets: {} });
+    expect(await listed(made.id)).toMatchObject({ host: API, version: 1 });
+  });
+
+  it('answers key_taken, not a repeated id, when another create takes the key at the same moment', async () => {
+    const input = httpInput();
+    const res = await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      await c.query(
+        `insert into tenant.integration_connections (tenant_id, id, key, name, connector, host)
+         values ($1::uuid, $2::uuid, $3, 'First', 'http', $4)`,
+        [ws.tenantId, newId(), input.key, API],
+      );
+      const [mine] = await c.query('select pg_current_xact_id()::text as xid');
+      // The first create is not committed: the second one's own look-up does not see its row,
+      // and its insert waits for this transaction on the unique index of the key.
+      const pending = call('connections.create', input);
+      let waiting = 0;
+      for (let i = 0; i < 500 && waiting === 0; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        const [row] = await c.query(
+          `select count(*)::int as n from pg_locks
+            where locktype = 'transactionid' and not granted and transactionid::text = $1`,
+          [mine?.xid],
+        );
+        waiting = Number(row?.n ?? 0);
+      }
+      expect(waiting, 'the second create waits for the first').toBe(1);
+      await c.query('commit');
+      return pending;
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(422);
+    expect(issuesOf(res.data)).toEqual([{ path: 'key', code: 'key_taken' }]);
+    expect(await listed(input.id)).toBeUndefined();
   });
 
   it('refuses a key another connection has with key_taken', async () => {
@@ -463,6 +544,19 @@ describe('connections.update', () => {
       ],
       [{ secrets: { token: 'a\r\nb' } }, [{ path: 'secrets.token', code: 'secret_invalid' }]],
       [{ name: '' }, [{ path: 'name', code: 'invalid' }]],
+      [{ name: 'Re\u0000named' }, [{ path: 'name', code: 'invalid' }]],
+      [
+        {
+          settings: { baseUrl: `https://${API}/v1\u0000`, auth: 'none' },
+          secrets: { token: null },
+        },
+        [{ path: 'settings.baseUrl', code: 'invalid_setting' }],
+      ],
+      // Under the size the server measures, over the size of the table's `jsonb` text.
+      [
+        { settings: settingsOf(8190), secrets: { token: null } },
+        [{ path: 'settings', code: 'invalid_setting' }],
+      ],
     ];
     for (const [over, issues] of cases) {
       const res = await update({ id: made.id, expectedVersion: 1, ...over });
@@ -470,6 +564,16 @@ describe('connections.update', () => {
       expect(issuesOf(res.data), JSON.stringify(over)).toEqual(issues);
     }
     expect((await listed(made.id))?.version).toBe(1);
+    // The largest settings the table holds are taken, and nothing before was half applied.
+    const largest = await update({
+      id: made.id,
+      expectedVersion: 1,
+      settings: settingsOf(8189),
+      secrets: { token: null },
+    });
+    expect(largest).toMatchObject({ status: 200, data: { version: 2 } });
+    const updates = (await trailOf(made.id)).audit.filter((r) => r.action === 'connection.update');
+    expect(updates).toHaveLength(1);
   });
 
   it('refuses secrets_unavailable when the kept secrets cannot be resealed', async () => {
@@ -704,6 +808,27 @@ describe('connections.calls and connections.remove', () => {
 
     const bad = await call('connections.calls', { id: made.id, cursor: 'nonsense' });
     expect(issuesOf(bad.data)).toEqual([{ path: 'cursor', code: 'invalid_cursor' }]);
+    // A cursor is text of the client: a time in the right form that is no moment is refused as
+    // a cursor, never handed to the database (which fails on it).
+    const last = all.data.items[all.data.items.length - 1]?.id ?? '';
+    for (const at of [
+      '2026-13-01T00:00:00.000000Z',
+      '2026-02-30T00:00:00.000000Z',
+      '2026-01-01T25:00:00.000000Z',
+      '0000-01-01T00:00:00.000000Z',
+    ]) {
+      const cursor = Buffer.from(`${at}|${last}`, 'utf8').toString('base64url');
+      const res = await call('connections.calls', { id: made.id, cursor });
+      expect(res.status, at).toBe(422);
+      expect(issuesOf(res.data), at).toEqual([{ path: 'cursor', code: 'invalid_cursor' }]);
+    }
+    // The same form with a real moment is a cursor: everything is older than the year 9999.
+    const far = Buffer.from(`9999-12-31T23:59:59.999999Z|${last}`, 'utf8').toString('base64url');
+    const older = await call<{ items: CallItem[] }>('connections.calls', {
+      id: made.id,
+      cursor: far,
+    });
+    expect(older.data.items.map((c) => c.id)).toEqual(all.data.items.map((c) => c.id));
     expect((await call('connections.calls', { id: made.id, limit: 51 })).status).toBe(400);
   });
 
@@ -720,5 +845,74 @@ describe('connections.calls and connections.remove', () => {
     const trail = await trailOf(made.id);
     expect(trail.audit.map((r) => r.action)).toContain('connection.remove');
     expect(trail.outbox.map((r) => r.topic)).toContain('connection.remove');
+  });
+
+  it('names a removed connection by its stored id in the audit row and the event, however the id was written', async () => {
+    const made = await create();
+    const upper = made.id.toUpperCase();
+    expect(upper).not.toBe(made.id);
+    const res = await call('connections.remove', { id: upper });
+    expect(res).toMatchObject({ status: 200, data: { ok: true } });
+    expect(await listed(made.id)).toBeUndefined();
+    // The trail of the connection, read by the id every other row has, holds the removal.
+    const trail = await trailOf(made.id);
+    expect(trail.audit.map((r) => r.action)).toEqual(['connection.create', 'connection.remove']);
+    expect(trail.outbox).toEqual([
+      { topic: 'connection.create', payload: { connectionId: made.id } },
+      { topic: 'connection.remove', payload: { connectionId: made.id } },
+    ]);
+    expect((await trailOf(upper)).audit).toEqual([]);
+  });
+});
+
+describe('one connection id in two workspaces', () => {
+  it('gives each workspace its own connection: the id is made by the client and says nothing of another tenant', async () => {
+    const other = await crmWorkspace();
+    await grant(other.tenantId, { 'connectors.core': true, 'connectors.http': true });
+    const theirs = <T = unknown>(procedure: string, input?: unknown) =>
+      call<T>(procedure, input, other);
+    const OTHER_TOKEN = 'tok-of-the-other-workspace-4c1d';
+    const mine = await create();
+
+    // No CONFLICT: a create with an id another tenant uses does not say that the id exists.
+    const made = await theirs<{ id: string; version: number }>(
+      'connections.create',
+      httpInput({ id: mine.id, name: 'Theirs', secrets: { token: OTHER_TOKEN } }, MOVED, '/v2'),
+    );
+    expect(made).toMatchObject({ status: 200, data: { id: mine.id, version: 1 } });
+    const renamed = await theirs('connections.update', {
+      id: mine.id,
+      expectedVersion: 1,
+      name: 'Theirs, renamed',
+    });
+    expect(renamed).toMatchObject({ status: 200, data: { version: 2 } });
+    expect(await listed(mine.id)).toMatchObject({ name: 'Orders API', host: API, version: 1 });
+
+    // Each test call goes to its own host with its own secret, and each sees its own call record.
+    server.requests.length = 0;
+    expect((await call('connections.test', { id: mine.id })).data).toMatchObject({ ok: true });
+    expect((await theirs('connections.test', { id: mine.id })).data).toMatchObject({ ok: true });
+    expect(server.requests.map((r) => [r.headers.host, r.headers.authorization])).toEqual([
+      [API, `Bearer ${TOKEN}`],
+      [MOVED, `Bearer ${OTHER_TOKEN}`],
+    ]);
+    const myCalls = await call<{ items: CallItem[] }>('connections.calls', { id: mine.id });
+    const theirCalls = await theirs<{ items: CallItem[] }>('connections.calls', { id: mine.id });
+    expect(myCalls.data.items.map((c) => c.path)).toEqual(['/v1']);
+    expect(theirCalls.data.items.map((c) => c.path)).toEqual(['/v2']);
+    expect(theirCalls.data.items[0]?.id).not.toBe(myCalls.data.items[0]?.id);
+
+    // Removing theirs leaves this workspace's connection, its secret and its trail as they were.
+    expect((await theirs('connections.remove', { id: mine.id })).status).toBe(200);
+    expect((await theirs('connections.test', { id: mine.id })).status).toBe(404);
+    expect(await listed(mine.id)).toMatchObject({ name: 'Orders API', version: 1 });
+    expect(setNames(await listed(mine.id))).toEqual(['token']);
+    const trail = await trailOf(mine.id);
+    expect(trail.audit.map((r) => r.action)).toEqual([
+      'connection.create',
+      'connector.call',
+      'connection.test',
+    ]);
+    expect(JSON.stringify(trail)).not.toContain(OTHER_TOKEN);
   });
 });
