@@ -29,12 +29,26 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
   'domains.deactivated': domainDeactivated,
 };
 
-/** Delivers the due outbox rows of a tenant. */
-export function outboxJob(handlers: Record<string, OutboxHandler> = outboxHandlers): CronJob {
+/** The rows one batch of the outbox job claims. */
+export const OUTBOX_BATCH = 50;
+
+/**
+ * Delivers the due outbox rows of a tenant: batch after batch while a batch comes back full and
+ * the call's budget lasts. One batch per call is not enough once handlers send mail: behind a
+ * backlog larger than a batch, a new event (a staff sign-in's email) would wait for later calls.
+ * A row whose handler failed is moved later by `processOutbox`, so the loop never takes it again.
+ */
+export function outboxJob(
+  handlers: Record<string, OutboxHandler> = outboxHandlers,
+  batchSize: number = OUTBOX_BATCH,
+): CronJob {
   return {
     name: 'outbox',
-    async run(tenantId) {
-      await processOutbox({ handlers, tenantId });
+    async run(tenantId, budget) {
+      for (;;) {
+        const { processed, failed } = await processOutbox({ handlers, tenantId, batchSize });
+        if (processed + failed < batchSize || budget.expired()) return;
+      }
     },
   };
 }
