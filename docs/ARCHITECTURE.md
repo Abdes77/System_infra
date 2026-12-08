@@ -621,8 +621,9 @@ exports by name, never `export *`, seventeen values and ten types: the values ar
 - `vat-number.ts`: `vatNumberShapeOk(country, number)` (one regular expression per member state and
   `XI`, for the number without its prefix; false for anything else), `normalizeVatNumber(text,
   country?)` (white space, dots and hyphens removed, ASCII upper case, prefix split off, shape
-  checked; `GR` is accepted and stored as `EL`; a given country wins over leading letters; answers
-  `{ ok: true, country, number, full }` or `{ ok: false, code }` with `invalid_format` or
+  checked; a `GR` prefix in the text is read as Greece, whose `country` is `GR` and whose `full`
+  starts `EL`; a given country wins over leading letters; answers `{ ok: true, country, number,
+  full }` or `{ ok: false, code }` with `invalid_format` or
   `unknown_country`; a given lower-case, `EL` or `null` country is `unknown_country`) and
   `swedishOrgNumberOk(text)` (ten digits, spaces and one hyphen allowed, Luhn check digit).
   `VatNumberResult` is the answer type. The helper `asciiUpper` stays inside the file.
@@ -646,8 +647,9 @@ exports by name, never `export *`, seventeen values and ten types: the values ar
   `determineTax(input)`, the rules of D11 in order: a chosen non-`S` code is kept (`AE` and `K`
   need a buyer number that `vatValid` says is valid: `buyer_vat_required`, `vat_number_unchecked`,
   `vat_number_invalid`); a missing or same buyer country is domestic; two different member states
-  with a buyer number give `K` (goods) or `AE` (services) from `find` on the seller's country, else
-  `no_code_for_category`; without a number the seller's code, or with an `oss` registration the
+  with a buyer number (refused as `vat_number_invalid` when it carries the seller's own prefix or
+  `vatValid` is `false`, `vat_number_unchecked` unless it is `true`) give `K` (goods) or `AE`
+  (services) from `find` on the seller's country, else `no_code_for_category`; without a number the seller's code, or with an `oss` registration the
   buyer country's code of the same rate class (`no_code_for_country`); a buyer outside the EU gets
   `G` (goods), `O` (services with any VAT number text) or the seller's code. Northern Ireland (`XI`)
   is EU for goods only; only `vatValid === true` counts as valid; a malformed country throws
