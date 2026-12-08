@@ -123,3 +123,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T10PS10 | K6 | navigation p95 99.9 ms; shell 266.11 kB gzip | target met; visited p95 35.9 ms, hovered p95 99.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T10PS10 | K6 | navigation p95 86.8 ms; shell 266.11 kB gzip | target met; visited p95 50.2 ms, hovered p95 86.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T10PS10 | K6 | navigation p95 89.7 ms; shell 266.11 kB gzip | target met; visited p95 34.6 ms, hovered p95 89.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10P | K6 | navigation p95 77.9 ms; shell 266.18 kB gzip | target met; visited p95 40.2 ms, hovered p95 77.9 ms; browser test e2e/perf/navigation.spec.ts |
