@@ -5,6 +5,7 @@
 import { schemas } from '@erp/api-contract';
 import { z } from 'zod';
 import { adminProcedure } from './meta.ts';
+import { STAFF_PERMISSIONS } from './roles.ts';
 
 const tenantId = z.object({ tenantId: z.string() });
 const opaque = z.record(z.string(), z.unknown());
@@ -424,6 +425,170 @@ const usage = {
     .output(z.object({ days: z.array(usageDaySchema) })),
 };
 
+/**
+ * One staff role as the role screens show it: `permissions` as the gate sees them (only names of
+ * `STAFF_PERMISSIONS`, every name for `owner`), `version` for optimistic saves, and how many staff
+ * users (banned ones included) hold it.
+ */
+export const staffRoleSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  description: z.string(),
+  permissions: z.array(z.string()),
+  version: z.number().int(),
+  userCount: z.number().int(),
+});
+export type StaffRole = z.infer<typeof staffRoleSchema>;
+
+/** `staffRoles.save`: without `version` a new role is created, with it the role is updated. */
+export const staffRoleSaveInputSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  description: z.string().optional(),
+  permissions: z.array(z.string()),
+  version: z.number().int().optional(),
+});
+export type StaffRoleSaveInput = z.infer<typeof staffRoleSaveInputSchema>;
+
+/** The staff roles (docs/design/part-12.md 2.3 and 4.2); refusals answer `VALIDATION` with issues. */
+const staffRoles = {
+  /** Every role, and every permission a role can hold (`STAFF_PERMISSIONS`). */
+  list: adminProcedure('staff.manage').output(
+    z.object({ roles: z.array(staffRoleSchema), permissions: z.array(z.enum(STAFF_PERMISSIONS)) }),
+  ),
+  save: adminProcedure('staff.manage').input(staffRoleSaveInputSchema).output(staffRoleSchema),
+  remove: adminProcedure('staff.manage')
+    .input(z.object({ key: z.string() }))
+    .output(z.object({ key: z.string() })),
+};
+
+/**
+ * One staff user as the user screens show it: `disabled` is the sign-in library's `banned`,
+ * `twoFactor` whether an authenticator is enrolled, `createdAt` ISO in UTC. `roleKey` is null for a
+ * user without a role (who cannot use the staff API).
+ */
+export const staffUserSchema = z.object({
+  staffId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  roleKey: z.string().nullable(),
+  disabled: z.boolean(),
+  twoFactor: z.boolean(),
+  createdAt: z.string(),
+});
+export type StaffUser = z.infer<typeof staffUserSchema>;
+
+/** `staffUsers.add`: a new staff user without an authenticator (enrolled at first sign-in). */
+export const staffUserAddInputSchema = z.object({
+  email: z.string(),
+  name: z.string(),
+  roleKey: z.string(),
+});
+export type StaffUserAddInput = z.infer<typeof staffUserAddInputSchema>;
+
+/** `staffUsers.setRole`: gives a staff user another role; ends that person's staff sessions. */
+export const staffUserSetRoleInputSchema = z.object({ staffId: z.string(), roleKey: z.string() });
+export type StaffUserSetRoleInput = z.infer<typeof staffUserSetRoleInputSchema>;
+
+/** `staffUsers.setDisabled`: disables (ends sessions) or enables a staff user. */
+export const staffUserSetDisabledInputSchema = z.object({
+  staffId: z.string(),
+  disabled: z.boolean(),
+});
+export type StaffUserSetDisabledInput = z.infer<typeof staffUserSetDisabledInputSchema>;
+
+/**
+ * The staff users (docs/design/part-12.md 2.3 and 4.2): never on the editor's own account, only
+ * with roles the editor covers, never leaving no active manager; refusals answer `VALIDATION`
+ * with issues.
+ */
+const staffUsers = {
+  /** Every staff user, disabled ones included. */
+  list: adminProcedure('staff.manage').output(z.object({ users: z.array(staffUserSchema) })),
+  add: adminProcedure('staff.manage')
+    .input(staffUserAddInputSchema)
+    .output(z.object({ staffId: z.string() })),
+  setRole: adminProcedure('staff.manage')
+    .input(staffUserSetRoleInputSchema)
+    .output(z.object({ staffId: z.string(), roleKey: z.string() })),
+  setDisabled: adminProcedure('staff.manage')
+    .input(staffUserSetDisabledInputSchema)
+    .output(z.object({ staffId: z.string(), disabled: z.boolean() })),
+};
+
+// ---- background jobs (docs/design/part-02.md section 4, "Staff API") ----
+
+export const jobFailureStateSchema = z.enum(['open', 'retried', 'discarded']);
+export type JobFailureState = z.infer<typeof jobFailureStateSchema>;
+
+/** What `jobs.overview` reports, added up over every tenant database; times are ISO strings. */
+export const jobsOverviewSchema = z.object({
+  /** The workers seen in the last 24 hours, newest heartbeat first. */
+  workers: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.string(),
+      queues: z.array(z.string()),
+      build: z.string().nullable(),
+      seenAt: z.string(),
+    }),
+  ),
+  /** The six queues: waiting and running jobs, and how long the oldest ready job has waited. */
+  queues: z.array(
+    z.object({
+      name: z.string(),
+      queued: z.number().int(),
+      active: z.number().int(),
+      oldestQueuedSeconds: z.number().int(),
+    }),
+  ),
+  /** The pointers waiting in `jobs.due`. */
+  due: z.object({ count: z.number().int(), oldestSeconds: z.number().int() }),
+  openFailures: z.number().int(),
+});
+export type JobsOverview = z.infer<typeof jobsOverviewSchema>;
+
+/** One job that failed for good (a row of `jobs.failures`). */
+export const jobFailureSchema = z.object({
+  id: z.string(),
+  queue: z.string(),
+  job: z.string(),
+  tenantId: z.string().nullable(),
+  /** The event it ran for; null for a scheduled job. */
+  outboxId: z.string().nullable(),
+  attempts: z.number().int(),
+  code: z.string(),
+  message: z.string(),
+  failedAt: z.string(),
+  state: jobFailureStateSchema,
+});
+export type JobFailureEntry = z.infer<typeof jobFailureSchema>;
+
+const jobFailureRef = z.object({ id: z.string() });
+
+const jobs = {
+  overview: adminProcedure('jobs.read').output(jobsOverviewSchema),
+  /** Newest first; pass `nextCursor` as `cursor` for the next page. `limit` 1 to 100, default 50. */
+  failures: adminProcedure('jobs.read')
+    .input(
+      z.object({
+        state: jobFailureStateSchema.optional(),
+        tenantId: z.string().optional(),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      }),
+    )
+    .output(z.object({ rows: z.array(jobFailureSchema), nextCursor: z.string().nullable() })),
+  /** Runs the failed job of an event again; only an `open` failure with an event. */
+  retry: adminProcedure('jobs.manage')
+    .input(jobFailureRef)
+    .output(z.object({ ok: z.literal(true) })),
+  /** Gives the failed job up: its event counts as done for this job. Only an `open` failure. */
+  discard: adminProcedure('jobs.manage')
+    .input(jobFailureRef)
+    .output(z.object({ ok: z.literal(true) })),
+};
+
 export const creditBandSchema = z.object({ belowPct: z.number(), creditPct: z.number() });
 export type CreditBand = z.infer<typeof creditBandSchema>;
 
@@ -518,6 +683,8 @@ const credits = {
 
 export const adminContract = {
   staff,
+  staffRoles,
+  staffUsers,
   tenants,
   templates,
   upgrades,
@@ -526,6 +693,7 @@ export const adminContract = {
   support,
   audit,
   usage,
+  jobs,
   credits,
 };
 export type AdminContract = typeof adminContract;

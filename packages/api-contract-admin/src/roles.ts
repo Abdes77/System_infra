@@ -1,5 +1,6 @@
-// The staff permissions and the two staff roles (docs/ARCHITECTURE.md section 13). `pnpm
-// seed:platform` writes `STAFF_ROLES` into `staff.roles`; the contract names only permissions of
+// The staff permissions and the two staff roles (docs/ARCHITECTURE.md section 13). Roles are rows
+// of `staff.roles`, which staff edit; `pnpm seed:platform` only inserts the roles of `STAFF_ROLES`
+// that are missing and never changes a row. The contract names only permissions of
 // `STAFF_PERMISSIONS`. No imports: the seed script loads this file on its own.
 
 /** Every permission a staff procedure can name. */
@@ -17,10 +18,18 @@ export const STAFF_PERMISSIONS = [
   'usage.read',
   'credits.read',
   'credits.manage',
+  'jobs.read',
+  'jobs.manage',
+  'staff.manage',
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
-/** `owner` holds all of them; `support` holds the read side and the support sign-in. */
+/**
+ * The roles as first inserted. `owner` holds all of them (`staff.manage` only here); `support`
+ * holds the read side and the support sign-in, and sees the background jobs (`jobs.read`) without
+ * retrying or discarding them (`jobs.manage`). A name added here for `support` reaches existing
+ * databases through a migration, since the seed never changes a row.
+ */
 export const STAFF_ROLES = {
   owner: [...STAFF_PERMISSIONS],
   support: [
@@ -31,6 +40,7 @@ export const STAFF_ROLES = {
     'usage.read',
     'billing.override',
     'credits.read',
+    'jobs.read',
   ],
 } as const satisfies Record<string, readonly StaffPermission[]>;
 export type StaffRoleKey = keyof typeof STAFF_ROLES;

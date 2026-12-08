@@ -7,6 +7,8 @@ import type {
   CustomDomain,
   DbRole,
   FunnelEvent,
+  FxRateItem,
+  FxRateRow,
   Handoff,
   HandoffTicket,
   Json,
@@ -22,7 +24,7 @@ import type {
   UsageItem,
 } from './contract.ts';
 import { PlatformApiError } from './contract.ts';
-import { currentDbRole } from './db-role.ts';
+import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 
 const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
@@ -42,6 +44,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'RESERVED_HOSTNAME',
   'HOSTNAME_TAKEN',
   'TOO_MANY_DOMAINS',
+  'UNKNOWN_PROVIDER',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -49,6 +52,7 @@ const pools = new Map<string, Sql>();
 
 /** One small pool per platform URL; the connections close themselves when idle. */
 function poolOf(role: DbRole, env?: Env): Sql {
+  assertNotDispatch(role, 'platform database');
   const { platformUrl } = loadDbEnv(role, commandEnv(undefined, env));
   let sql = pools.get(platformUrl);
   if (!sql) {
@@ -145,6 +149,7 @@ const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text,
  * the process role is read at each call, so an object made before `setDbRole` follows it.
  */
 export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+  if (role !== undefined) assertNotDispatch(role, 'platformApi');
   async function rows(text: string, params: unknown[] = []): Promise<Row[]> {
     try {
       const result = await poolOf(role ?? currentDbRole(), env).unsafe(text, params as never[]);
@@ -313,6 +318,27 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return result.map(domainOf);
     },
+    async fx_rates_put(provider, batch: FxRateItem[]) {
+      const r = await first(
+        'select platform_api.fx_rates_put($1::text, $2::text::jsonb) as added',
+        [provider, jsonText(batch)],
+      );
+      return Number((r as Row).added);
+    },
+    async fx_rates_on(provider, day): Promise<FxRateRow[]> {
+      // The day as text, so it never becomes a JavaScript Date; rates stay strings end to end.
+      const result = await rows(
+        `select f.day::text as day, f.base, f.currency, f.rate
+           from platform_api.fx_rates_on($1::text, $2::date) f`,
+        [provider, day],
+      );
+      return result.map((r) => ({
+        day: r.day as string,
+        base: r.base as string,
+        currency: r.currency as string,
+        rate: r.rate as string,
+      }));
+    },
   };
 }
 
@@ -341,6 +367,7 @@ function sqlRunner(sql: Sql | postgres.TransactionSql): SqlRunner {
  * the client role holds only the verbs of docs/contracts/tenancy.md §1.3 there.
  */
 export function authDb(role?: DbRole, env?: Env): AuthDb {
+  if (role !== undefined) assertNotDispatch(role, 'authDb');
   const pick = (): Sql => poolOf(role ?? currentDbRole(), env);
   return {
     query: (text, params) => sqlRunner(pick()).query(text, params),

@@ -1,13 +1,16 @@
 // Staff users are made by server code only (the seed and tests), never by a sign-in: a user of
 // `staff.user` with a staff role and, when `totpSecret` is given, an enrolled authenticator whose
-// Base32 secret is that one. Safe to run again: the user is brought to the given state.
+// Base32 secret is that one. Safe to run again: the user is brought to the given state. The rows
+// are written in one transaction: its own, or the caller's when one is given (`pnpm staff:owner`,
+// so the user, the end of their sessions and the audit row commit together).
 import { STAFF_ROLES } from '@erp/api-contract-admin';
-import { authDb } from '@erp/db';
+import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { symmetricEncrypt } from 'better-auth/crypto';
 import { staffInstanceOf } from './instance.ts';
 import { isTotpSecret } from './totp.ts';
 import type { StaffAuth } from './types.ts';
+import { writeStaffUserRow } from './user-store.ts';
 
 export interface StaffUserInput {
   email: string;
@@ -37,8 +40,16 @@ export const SEEDED_STAFF: readonly StaffUserInput[] = [
   },
 ];
 
-/** Creates or updates a staff user; returns its id. */
-export async function ensureStaffUser(input: StaffUserInput, auth: StaffAuth): Promise<string> {
+/**
+ * Creates or updates a staff user; returns its id. With `callerTx` (a transaction the caller
+ * opened on the platform database of this process, as `erp_admin`) every row is written there
+ * and nothing is committed here; without it the rows are written in a transaction of their own.
+ */
+export async function ensureStaffUser(
+  input: StaffUserInput,
+  auth: StaffAuth,
+  callerTx?: SqlRunner,
+): Promise<string> {
   const email = input.email.trim().toLowerCase();
   if (input.totpSecret !== null && !isTotpSecret(input.totpSecret)) {
     throw new Error(`staff user ${email}: the authenticator secret is not Base32 of 16+ bytes`);
@@ -50,7 +61,7 @@ export async function ensureStaffUser(input: StaffUserInput, auth: StaffAuth): P
       ? null
       : await symmetricEncrypt({ key, data: `base32:${input.totpSecret}` });
   const backupCodes = await symmetricEncrypt({ key, data: '[]' });
-  return authDb('admin').transaction(async (tx) => {
+  const write = async (tx: SqlRunner): Promise<string> => {
     const seeded = STAFF_ROLES[input.roleKey as keyof typeof STAFF_ROLES];
     if (seeded) {
       await tx.query(
@@ -58,18 +69,19 @@ export async function ensureStaffUser(input: StaffUserInput, auth: StaffAuth): P
         [input.roleKey, [...seeded]],
       );
     }
-    const [row] = await tx.query<{ id: string }>(
-      `insert into staff."user"
-         (id, name, email, email_verified, two_factor_enabled, role_key, created_at, updated_at)
-       values ($1, $2, $3, true, $4, $5, now(), now())
-       on conflict (email) do update set
-         name = excluded.name, email_verified = true, banned = false,
-         two_factor_enabled = excluded.two_factor_enabled, role_key = excluded.role_key,
-         updated_at = now()
-       returning id::text as id`,
-      [newId(), input.name, email, secret !== null, input.roleKey],
+    const id = String(
+      await writeStaffUserRow(
+        tx,
+        {
+          id: newId(),
+          name: input.name,
+          email,
+          roleKey: input.roleKey,
+          twoFactor: secret !== null,
+        },
+        'update',
+      ),
     );
-    const id = String(row?.id);
     await tx.query(`delete from staff.two_factor where user_id = $1`, [id]);
     if (secret !== null) {
       await tx.query(
@@ -80,5 +92,6 @@ export async function ensureStaffUser(input: StaffUserInput, auth: StaffAuth): P
       );
     }
     return id;
-  });
+  };
+  return callerTx ? write(callerTx) : authDb('admin').transaction(write);
 }

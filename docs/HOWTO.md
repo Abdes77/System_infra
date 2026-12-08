@@ -32,6 +32,15 @@ Add `{ key, description }` to `FEATURES` in `packages/config/src/features.ts`, t
 from a block or procedure. A new key starts off: no plan has it until you give it one in the
 admin app (plans, or an override per customer). `pnpm check` runs `feature-keys`.
 
+## Add an org unit kind
+
+Add one entry to `ORG_UNIT_KINDS` in `packages/permissions/src/org.ts` (`@erp/api-contract`
+re-exports it). Add the same entry to the second written copy of the list in
+`apps/client/src/views/settings/organisation.tsx` (kept there for the shell size, K6; `tsc`
+refuses it until both lists match). Add a label under the key `organisation.kinds.<kind>` in
+`packages/i18n/locales/en.json` and run `pnpm i18n:test-language`. There is no migration: kinds
+are checked in code, and the procedures accept the new kind at once. Run `pnpm verify`.
+
 ## Add a migration
 
 Add the next numbered, additive `.sql` file under `packages/db/migrations/platform` or
@@ -166,6 +175,7 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
 | `pnpm test:a11y` | only the accessibility scans |
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
+| `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
 | `pnpm preview:client` | builds the client app for production and serves it |
 | `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured |
@@ -247,3 +257,78 @@ track's branch, then run `pnpm verify`.
    `node tools/checks/findings.mjs --report --write`.
 5. Never keep both sides of these generated lines in a conflict: the commands above write them
    again.
+
+## Add a job
+
+A job is work that runs on the queue, in the job's own tenant, as the system actor (design:
+`docs/design/part-02.md`; what is built: `docs/ARCHITECTURE.md` section 20).
+
+1. Create `packages/server/src/jobs/<name>.ts`, as `invitation-email.ts` does. It calls
+   `defineJob({ name, queue, feature, handler })` from `@erp/jobs` inside an exported
+   `register…Job()` function that first asks `jobByName(name)`, so a second call changes nothing.
+   `name` is lower case (`a-z`, digits, `.`, `_`, `-`; a name starting `staff.` is a staff job
+   and belongs in `packages/server-admin/src/jobs/` on queue `staff`, never here). `queue` is
+   `interactive`, `automation`, `bulk` or `pdf`. `feature` is an existing feature key, written
+   as a string literal (a new key starts off: "Add a feature key").
+2. Write the handler to the rules: it gets only `ctx` (tenant id from the queue data, `ctx.db`,
+   `ctx.event`, `ctx.idempotencyKey`, `ctx.signal`) and reads the event again from the tenant;
+   a database effect goes through `ctx.commit(change)` (the audit row, the outbox row and "done"
+   in one transaction), never a plain write; an effect outside the database (an email) takes
+   `ctx.idempotencyKey`; it ends within 20 seconds and watches `ctx.signal`, and a longer job
+   does a slice and returns `{ again: { afterSeconds } }` with its own cursor in a row; it
+   throws to fail and puts no customer data in the error (the text of an error is not kept).
+3. List it in `registerServerJobs()` in `packages/server/src/jobs/index.ts`. To start it from
+   an event, call `onEvent('<topic>', job)` there or in your register function (see "React to an
+   event"); to start it from code, `enqueueJob(tx, '<name>', payload)` inside `Change.apply`.
+4. Write the test beside `packages/server/test/background/invitation-email.test.ts`: call
+   `registerServerJobs()`, write the event, and run `runJobsUntilIdle({ tenantIds })` of
+   `@erp/jobs/testing`; end with `closeJobsHarness()`.
+5. Add the isolation case. The rule of K1 is a case titled `tenant job <name>: …` for every
+   registered job. A job with its own case is added to `packages/server/test/isolation/jobs.test.ts`;
+   any other job gets an entry in `packages/server/test/isolation-jobs/<group>.ts` (see its
+   `README.md`: events of tenant A, the same events naming tenants B and C, what must not change).
+6. Prove it: `pnpm test packages/server/test/isolation/jobs.test.ts`, then `pnpm kpi:k1 --gate`
+   (its detail must say `tenant jobs covered <n> of <n>`) and `pnpm verify`.
+
+## React to an event
+
+An event is an outbox row that `commitChange` writes with its change. A job takes the events of
+one topic, or of a family `<prefix>.*`; each job of a topic is delivered the event once.
+
+1. Use `onEvent('<topic>', job)` after `defineJob` (from `@erp/jobs`; staff jobs take none). The
+   topic is exact (`records.created`) or ends in `.*`. For a short reaction that needs no job
+   of its own, add an entry to `outboxHandlers` in `packages/server/src/cron.ts` instead: the
+   key is the topic, the function gets `{ id, tenantId, topic, payload, attempts }`, and it runs
+   as the job `on.<key>` on queue `interactive`.
+2. The event is written with the change: put `events: [...]` in the `Change` (or `jobEvent` for
+   a named job, with `runAt` to delay it). Nothing is queued outside a write transaction.
+3. A new `on.<key>` job needs its isolation case: add the file
+   `packages/server/test/isolation-jobs/<group>.ts` named after the group of the key (`records.ts`
+   for `on.records.*`), keyed by the job's name, as the `README.md` there shows.
+4. Test with `runJobsUntilIdle` as in "Add a job". Prove it: `pnpm test
+   packages/server/test/isolation/jobs.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+
+## Add a schedule
+
+A schedule runs a job for every active tenant on a timer (the tenant must have the job's
+feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<scheduled time>`.
+
+1. Define the job as in "Add a job", then in the same register function call
+   `defineSchedule({ name, job, everySeconds })`. `everySeconds` is 60 or more (a smaller number
+   is refused when it registers); the name is lower case like a job name; a staff job cannot be
+   scheduled.
+2. Give the job a slice of work it can do again: a worker may run it for a tenant whose last run
+   is still waiting only once (the queue keeps one waiting or running run per tenant), and a
+   missed time is not made up.
+3. The job is listed in `registerServerJobs()`; the workers and the stand-in write the schedule
+   into `jobs.schedules` and claim it; one process claims a due schedule.
+4. Test the handler as in "Add a job", and the schedule as `packages/jobs/test/schedules.test.ts`
+   does: `syncSchedules` and `runSchedules` on a scratch queue. Prove it: `pnpm test
+   packages/jobs/test/schedules.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+
+## Add a staff permission
+
+1. Add the name to `STAFF_PERMISSIONS` in `packages/api-contract-admin/src/roles.ts` and name it in the procedure's `adminProcedure(...)`. The `owner` role holds every name at once, with no migration.
+2. To give it to `support` or another seeded role, where it belongs, add a migration of your part (see "Add a migration") with `array(select distinct unnest(permissions || '{<name>}'))` on that role's row of `staff.roles`, and change `STAFF_ROLES.support` (or that role's entry) in the same change, because the seed and the tests compare the row with it.
+3. Add its label and description to the catalog, in the `admin` namespace (`permissions`), in every locale.
+4. The staff matrix (`packages/server-admin/test/staff-roles/matrix.test.ts`) covers the new name by itself. Run `pnpm verify`.

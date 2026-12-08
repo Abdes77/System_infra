@@ -151,5 +151,95 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T11CS07b | K5 | signup 3.5 s; provisioning 0.72 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | T11CS07b | K6 | navigation p95 105.3 ms; shell 266.17 kB gzip | target met; visited p95 46.3 ms, hovered p95 105.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | S083 | K4 | 0 failed of 6606; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S066 | K5 | signup 2.93 s; provisioning 0.53 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 67 ms; shell 265.98 kB gzip | target met; visited p95 31.6 ms, hovered p95 67 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S066 | K5 | signup 2.99 s; provisioning 0.55 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 68.3 ms; shell 265.98 kB gzip | target met; visited p95 32.8 ms, hovered p95 68.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S066 | K5 | signup 3.67 s; provisioning 0.69 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 84.8 ms; shell 265.98 kB gzip | target met; visited p95 41.1 ms, hovered p95 84.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T02AS11 | K4 | 0 failed of 6255; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS11 | K3 | list p95 605.4 ms; total 1009.5 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS11 | K3 | list p95 630.5 ms; total 805.7 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS11 | K4 | 0 failed of 6010; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS11 | K3 | list p95 614.7 ms; total 771.2 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS11 | K4 | 0 failed of 6075; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS11 | K3 | list p95 598.3 ms; total 842.8 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS11 | K4 | 0 failed of 7031; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS11 | K3 | list p95 625.7 ms; total 876.3 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 414.9 s) |
+| 2026-12-08 | T02AS18 | KJ2 | p95 1.35 s | target met; pnpm kpi:jobs (whole run 414.9 s) |
+| 2026-12-08 | T02AS18 | KJ3 | p95 1.26 s | target met; pnpm kpi:jobs (whole run 414.9 s) |
+| 2026-12-08 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 413.4 s) |
+| 2026-12-08 | T02AS18 | KJ2 | p95 1.33 s | target met; pnpm kpi:jobs (whole run 413.4 s) |
+| 2026-12-08 | T02AS18 | KJ3 | p95 1.16 s | target met; pnpm kpi:jobs (whole run 413.4 s) |
+| 2026-12-08 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 415.7 s) |
+| 2026-12-08 | T02AS18 | KJ2 | p95 1.38 s | target met; pnpm kpi:jobs (whole run 415.7 s) |
+| 2026-12-08 | T02AS18 | KJ3 | p95 1.02 s | target met; pnpm kpi:jobs (whole run 415.7 s) |
+| 2026-12-08 | T02AS19 | K4 | 0 failed of 5955; old session worked; jobs 1786 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS19 | K4 | 0 failed of 6494; old session worked; jobs 1948 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS19 | K4 | 0 failed of 6365; old session worked; jobs 1909 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS20a | K3 | list p95 591 ms; total 781.9 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS20a | K3 | list p95 558.8 ms; total 758.9 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS20a | K3 | list p95 558.6 ms; total 874.2 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS20a | K3 | list p95 550.4 ms; total 802 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS20a | K3 | list p95 611.5 ms; total 771.5 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS20a | K3 | list p95 622.4 ms; total 967.6 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02A | K3 | list p95 34.8 ms; total 821.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02A | K4 | 0 failed of 5945; old session worked; jobs 1783 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02A | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 469.8 s) |
+| 2026-12-08 | T02A | KJ2 | p95 1.34 s | target met; pnpm kpi:jobs (whole run 469.8 s) |
+| 2026-12-08 | T02A | KJ3 | p95 1.04 s | target met; pnpm kpi:jobs (whole run 469.8 s) |
+| 2026-12-08 | T02A | K4 | 0 failed of 5652; old session worked; jobs 1696 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02A | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 415.2 s) |
+| 2026-12-08 | T02A | KJ2 | p95 1.33 s | target met; pnpm kpi:jobs (whole run 415.2 s) |
+| 2026-12-08 | T02A | KJ3 | p95 1.13 s | target met; pnpm kpi:jobs (whole run 415.2 s) |
+| 2026-12-08 | T02A | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-08 | manual | K3 | list p95 30.9 ms; total 813.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S083 | K4 | 0 failed of 5101; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 1 failed of 5110; old session worked | target missed; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 5108; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 5644; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 5111; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S081 | K6 | navigation p95 73.1 ms; shell 267.06 kB gzip | target met; visited p95 34.7 ms, hovered p95 73.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S083 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S081 | K6 | navigation p95 81.8 ms; shell 269.96 kB gzip | target met; visited p95 34.5 ms, hovered p95 81.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T14RS01 | K4 | 0 failed of 5291; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS01 | K4 | 0 failed of 5111; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS01 | K4 | 0 failed of 5102; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS01 | K4 | 0 failed of 5104; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS05 | K4 | 0 failed of 5473; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS05 | K4 | 0 failed of 5113; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS05 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS05 | K4 | 0 failed of 5102; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS06 | K4 | 0 failed of 5284; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS06 | K3 | list p95 20.7 ms; total 671.9 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T14RS06 | K5 | signup 3.08 s; provisioning 0.57 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T14RS06 | K6 | navigation p95 69.6 ms; shell 266.18 kB gzip | target met; visited p95 36 ms, hovered p95 69.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T14RS06 | K4 | 0 failed of 5114; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS06 | K3 | list p95 22.8 ms; total 760.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T14RS06 | K5 | signup 3.24 s; provisioning 0.53 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T14RS06 | K6 | navigation p95 82 ms; shell 266.18 kB gzip | target met; visited p95 41.5 ms, hovered p95 82 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T14RS06 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS06 | K4 | 0 failed of 5103; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS06 | K3 | list p95 20.4 ms; total 651.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T14RS06 | K5 | signup 2.88 s; provisioning 0.46 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T14RS06 | K6 | navigation p95 68.4 ms; shell 266.18 kB gzip | target met; visited p95 34.6 ms, hovered p95 68.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T14RS01 | K4 | 0 failed of 5100; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge2 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 44 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge2 | K4 | 0 failed of 5595; old session worked; jobs 1678 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge2 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 12 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5232; old session worked; jobs 1570 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 10 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge3 | K4 | 1 failed of 5106; old session worked; jobs 1531 events, 24 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 118 lost, 0 twice | target missed; pnpm rehearse:upgrade; A/B branch run 1 of 3, alternated with origin/main 342257b (main: 166, 162, 14 jobs lost) |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; A/B branch run 2 of 3, alternated with origin/main 342257b (main: 166, 162, 14 jobs lost) |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; A/B branch run 3 of 3, alternated with origin/main 342257b (main: 166, 162, 14 jobs lost) |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 142 lost, 0 twice | target missed; pnpm rehearse:upgrade; final gate after the A/B against origin/main 342257b |
 | 2026-12-08 | T15TS09 | KT1 | 210 fixed cases in happy-dom and in node, 5000 of 5000 generated, 94 of 94 rule cases | target met |
 | 2026-12-08 | S081 | K6 | navigation p95 65.4 ms; shell 269.09 kB gzip | target met; visited p95 30.5 ms, hovered p95 65.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 101.6 ms; shell 269.96 kB gzip | target met; visited p95 59.2 ms, hovered p95 101.6 ms; browser test e2e/perf/navigation.spec.ts |

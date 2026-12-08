@@ -822,6 +822,203 @@ Readings of T11CS07b (`autobuild/reports/T11CS07b.md`; start readings from the p
 - Flaky checks recorded in `autobuild/state.json` for this track: `pnpm verify` (step T11CS07a), and the one `kpi:k1` run of T11CS07b that missed and passed on a
   second run (above).
 
+## Final build, track T02A
+
+Track T02A adds the job system: a queue inside PostgreSQL (pg-boss 12 behind `@erp/db/queue`), a fourth database role `erp_dispatch`, a pointer written with every event, the package `@erp/jobs` (registry, dispatcher, runner, schedules, rebuild), two worker programs (`pnpm worker`, `pnpm worker:staff`), a stand-in in both cron routes while no worker host exists (drain mode), transaction limits (5 seconds in an API process, 30 in a worker), the invitation email as a job, the staff procedures `jobs.*` and the Operations page. What is built is described in `docs/ARCHITECTURE.md` section 20.
+
+| ID | Requirement | Met | Step | Proof |
+| --- | --- | --- | --- | --- |
+| Q2.1 | Queue library pinned, schema `pgboss` as migration `0200`, equal to the library's plan | met | T02AS01 | `pnpm test packages/db/test/queue-schema.test.ts` |
+| Q2.2 | Role `erp_dispatch`, schema `jobs`, grants and policies | met | T02AS02 | `pnpm test packages/db/test/jobs-roles.test.ts` |
+| Q2.3 | A change writes its pointers; `availableAt` | met | T02AS03 | `pnpm test packages/db/test/write-path` |
+| Q2.4 | `tenant.jobs_done`, `markEventDone`, `failEvent` | met | T02AS02, T02AS03 | `pnpm test packages/db/test/write-path/done.test.ts` |
+| Q2.5 | The queue client, the six queues, a whole cycle as `erp_dispatch` | met | T02AS04, T02AS05 | `pnpm test packages/db/test/queue.test.ts` |
+| Q2.6 | `defineJob`, `onEvent`, `defineSchedule`, `enqueueJob`, `jobEvent`, `cancelJob`, `registerOutboxHandlers` and their refusals | met | T02AS06 | `pnpm test packages/jobs/test/registry.test.ts` |
+| Q2.7 | Dispatch: one queue job per subscriber, settle, unknown job | met | T02AS08 | `pnpm test packages/jobs/test/dispatch.test.ts` |
+| Q2.8 | Running a job: skips, 20-second limit, `ctx.commit`, retries, final failure | met | T02AS07 | `pnpm test packages/jobs/test/run.test.ts packages/jobs/test/dead.test.ts` |
+| Q2.9 | Entries of `outboxHandlers` run as jobs `on.<key>`; `outboxJob()` is out of the sweep | met | T02AS08 | `pnpm test packages/jobs/test/delivery.test.ts packages/server/test/jobs` |
+| Q2.10 | Worker processes, heartbeat, stop on `SIGTERM`, the stack, the upgrade rehearsal | met | T02AS09, T02AS10, T02AS19 | `pnpm test packages/jobs/test/worker.test.ts`, `pnpm kpi:k4 --gate` |
+| Q2.11 | Drain mode in the client and the admin cron route | met | T02AS14 | `pnpm test packages/jobs/test/drain.test.ts packages/server/test/background packages/server-admin/test/cron` |
+| Q2.12 | Schedules, one claim per due time | met | T02AS15 | `pnpm test packages/jobs/test/schedules.test.ts` |
+| Q2.13 | `pnpm jobs:rebuild` | met | T02AS15 | `pnpm test packages/jobs/test/rebuild.test.ts tools/jobs/test/rebuild.test.ts` |
+| Q2.14 | Transaction limits, `tx.slow`, `tx.timeout` | met | T02AS11 | `pnpm test packages/db/test/tx-limit.test.ts` |
+| Q2.15 | The invitation email is the job `auth.invitation.email`; the runbook sentence is corrected | met | T02AS12, T02AS21 | `pnpm test packages/server/test/background/invitation-email.test.ts`, `pnpm check` (runbook) |
+| Q2.16 | Staff procedures `jobs.overview`, `jobs.failures`, `jobs.retry`, `jobs.discard` and the permissions | met | T02AS13 | `pnpm test packages/server-admin/test/jobs.test.ts` |
+| Q2.17 | The Operations page | met | T02AS16 | `pnpm test:e2e e2e/admin/operations.spec.ts` |
+| Q2.18 | Isolation cases of the design, and a case for every job in K1 | met | T02AS17 | `pnpm kpi:k1 --gate`, `pnpm kpi:k1:selftest` |
+| Q2.19 | The repository knows the new parts; `.env.example`; the owner's lines; the three recipes | met | T02AS06, T02AS09, T02AS21 | `pnpm check` |
+
+Readings of the track (`autobuild/kpi.json` after the merge of main; the second cell is the value as the file holds it):
+
+| ID | Value | Target | Verdict | Reading |
+| --- | --- | --- | --- | --- |
+| K1 | 0 | 0 leaks over >= 40 cases | pass | 376 cases, 0 failed; tenant tables covered 12 of 12; tenant procedures covered 35 of 35; tenant jobs covered 1 of 1 (`pnpm kpi:k1`) |
+| K2 | 100 | 100% of >= 500 cases | pass | 737 of 737 matrix cases pass (`pnpm kpi:k2`) |
+| K4 | 0 | 0 failed of >= 5000; 0 jobs lost or run twice | pass | 0 failed of 5945 requests; the old browser session kept working; 1783 job events counted, 0 lost, 0 run twice (`pnpm kpi:k4`) |
+| KJ1 | {"lost":0,"twice":0} | 0 lost, 0 effects twice: 2000 events x 2 jobs, worker killed 5 times | pass | 2000 events over 20 tenants, 4000 runs, 5 kills with `SIGKILL`, 0 lost, 0 database effects twice, all in after 306 s (`pnpm kpi:jobs`) |
+| KJ2 | 1.34 | p95 commit to handler start <= 3 s over 500 events | pass | p95 1.34 s, p50 0.94 s, max 1.56 s (`pnpm kpi:jobs`) |
+| KJ3 | 1.04 | p95 wait <= 5 s for another tenant's 100 events beside 2000 queued automation jobs | pass | p95 1.04 s, p50 0.56 s, max 1.93 s (`pnpm kpi:jobs`) |
+
+K3 and K5 to K7 must not be worse than the start of the track (the start values are those of `autobuild/archive/T02A/reports/T02AS20.md`; the last column is `autobuild/kpi.json` after the merge of main, which also brought the record index of track T01B):
+
+| Reading | Start of the track (7 December) | Now | Rule | Verdict |
+| --- | --- | --- | --- | --- |
+| K3 list p95 | 569.8 ms | 34.8 ms | at most 300 ms, and not worse than the start | pass |
+| K3 grouped total | 851.4 ms | 821.2 ms | at most 1000 ms | pass |
+| K5 signup, provisioning | 3.42 s, 0.72 s | 3.25 s, 0.56 s | at most 60 s, at most 5 s | pass |
+| K6 navigation p95, shell | 68.2 ms, 265.98 kB gzip | 77.9 ms, 266.18 kB gzip | at most 150 ms, at most 350 kB | pass |
+| K7 fixtures that open | 100% | 100% (13 of 13) | 100% | pass |
+
+The browser suite passed in full on the merge commit: 109 passed, 0 failed, including the accessibility scans of the client app and of `/operations`.
+
+What changes for people using the app: an invitation email arrives a second or two after the click; while no worker host exists, within about a minute (the drain mode of the cron routes). A request that holds a transaction longer than 5 seconds now fails with an error; no flow in the suites, the rehearsal or K3 came near it. Staff get the page Operations (workers, queues, waiting pointers, failed jobs, Retry and Discard for the owner role). Nothing else.
+
+Not verified: there is no container host, so the two workers ran only on the build machine and in the stack; the hosted measurement (KJ1 to KJ3 and K4 with workers at a real host and the pooled database) was not made; the log alert on `job.failed`, `tx.timeout` and `drain.run` and the Operations check at a host are the owner's (`docs/HUMAN_TODO.md`, items 2.10, 5.6, 6.5 and 9.13); GitHub's `verify` and `e2e` jobs for this branch run on its pull request. K3 on the real database host is track T02B's.
+
+Corrections this track made to its own spec or design:
+
+- Migration `0200_jobs_queue.sql` has no `-- erp:no-transaction` marker (the design asked for one): the plan has many statements and the migrator allows one in such a file, so the file runs in the migrator's transaction (T02AS01).
+- The spec's "staff matrix" and "K2 includes the four `jobs.*` procedures": no staff matrix exists and K2 is the tenant record matrix, which knows no staff procedure; the twelve staff rows are in `packages/server-admin/test/jobs.test.ts` (T02AS13).
+- The spec's "a code and a scrubbed message" of a failed job: the message is withheld entirely and only the code stays, because a scrubber that removes addresses and tokens still kept a field value of the tenant (T02AS17, and a second time for the worker's own log line).
+- The invitation link is built on the hostname stored with the organization when provisioning created it, and only when that hostname still resolves to this tenant, active (the spec said the tenant's primary host) (T02AS12).
+- The background-jobs section of the architecture is section 20, not 19: track T10P took 19 first (the merge of main).
+- The spec's layout limits (2 apps, 14 packages) are now 3 apps and 18 packages; `packages/jobs` and `apps/worker` are allowed by the imports check (T02AS06, merge of main).
+- `TENANT_TX_LIMIT_MS=10000` is set in `.env.test` and `.env.test.split`: the frozen test of the statement timeout needs a limit of 10 s or more (T02AS11). `pnpm jobs:rebuild` and the K3 harness need their own settings: the rebuild turns the limit off for itself, and K3 reads the heap once before its first reading (T02AS15, T02AS20a).
+- The runbook sentence "it has no handlers yet: emails are sent inside the request" is corrected (T02AS21).
+- Acceptance commands: the runner had no `--only` when T02AS20 ran; track T00 came with the merge of main and brought it.
+
+FLAKY lines of T02AS20: none. The two red runs of `pnpm kpi:k3` in T02AS20 were repeated and are a block, not a flake (repaired in T02AS20a); the red grouped total of K3 and the four client accessibility scans of T02AS20b were gone after the merge of main (K3 821.2 ms, the scans pass).
+
+## Final build, track T12A
+
+Track T12A turns the two fixed staff roles into data: the twelfth permission `staff.manage`, roles as rows of `staff.roles` read by the gate (30 s cache), the procedures `staffRoles.list`, `save`, `remove` and `staffUsers.list`, `add`, `setRole`, `setDisabled` with their refusals, the screens `/staff/roles` and `/staff/users`, the command `pnpm staff:owner` for the first owner, and the staff-roles acceptance suite. Everything is read from `autobuild/state.json` and from the report of T12AS10a; nothing was run again for this section.
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T12AS01 | Migration 1200 and a seed that cannot undo an edit | done | applied |
+| T12AS02 | The gate reads staff.roles | done | applied |
+| T12AS03 | Rules of a staff change | done | applied |
+| T12AS04 | Split into T12AS04a | rescued | none |
+| T12AS04a | Role procedures: staffRoles.list, save, remove | done | applied |
+| T12AS05 | Staff user procedures: staffUsers.list, add, setRole, setDisabled | done | applied |
+| T12AS06 | The staff permission matrix | done | applied |
+| T12AS07 | The first-owner command: pnpm staff:owner | done | applied |
+| T12AS08 | Staff roles screen, the Staff entry and the catalog | done | applied |
+| T12AS09 | Integrate the staff flow end to end | done | applied |
+| T12AS10 | Split into T12AS10a | rescued | none |
+| T12AS10a | Acceptance: suites, KPI readings, the staff-roles suite | done | none |
+| T12AS11 | Documents: staff roles as data | this step | none |
+| T12AS12 | Staff users screen and the browser flow of a custom role | done | applied |
+
+T12AS10a needed two attempts; its check list is recorded as flaky in `autobuild/state.json`.
+
+Readings of T12AS10a (`autobuild/reports/T12AS10a.md`):
+
+| Suite or KPI | Result | Note |
+| --- | --- | --- |
+| `pnpm verify` | pass | 4491 passed, 4 skipped, 230 files; `verify: ok` |
+| `test:e2e` | pass | 100 passed, 0 failed, 0 flaky, 0 skipped; floor raised 96 to 100 |
+| `test:a11y` | pass | 15 passed, 0 failed; floor raised 13 to 15 |
+| `test:split` | pass | 4495 passed, 4 skipped |
+| `frozen:reviewed`, `e2e-gate:reviewed` | pass | 52 frozen files match the manifest; 0 recorded exceptions |
+| staff-roles | pass | 8 files, 186 tests: the staff matrix, gate, roles, rules, users, the two integration tests and `tools/staff/test` |
+| K1 | pass | 0 leaks in 357 cases (before: 343 cases, 0 leaks) |
+| K2 | pass | 737 of 737 matrix cases (before: 737 of 737) |
+| K4 | pass | 0 failed of 5101 requests, p95 2537 ms (before: 0 of 5109) |
+| K7 | pass | 13 of 13 fixture cases open, 0 fail |
+
+- Not verified: `pnpm staff:owner` was not run against a hosted database (only the local one), and no hosted staff user was made; `docs/HUMAN_TODO.md` item 7.1 holds the command.
+- Accepted gap: `support.start` takes no staff lock, so a request in flight when a disable commits can still create one support hand-off (60 s) until track T12G (`docs/THREAT_MODEL.md`).
+- Known UI points not repaired (T12AS09, S08): a `NOT_FOUND` on save or remove shows the generic message, and the sidebar catches up with one's own role change within 30 s.
+
+## Final build, track T12B
+
+Track T12B adds the organisation of a workspace: a tree of units (branch, department, team, warehouse, other) with its closure, each user's places in it, plain groups of users, the `org.*` procedures, and the pages Organisation and Groups under settings. It also reads a user's org attributes (`getUserAttributes`, `createAttributeCache`), which no policy uses until track T12C. What people notice (design 7): nothing, until a plan holds the feature key `org.units`. Everything is read from `autobuild/state.json` and from the report of T12BS10a; nothing was run again for this section.
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T12BS01 | Tables: migration 1200, Drizzle definitions, row factories, grants | done | applied |
+| T12BS02 | Unit store and closure | done | applied |
+| T12BS03 | Membership and group store, limits | done | applied |
+| T12BS04 | User attributes and their cache | done | applied |
+| T12BS05 | Procedures org.*, feature key, member removal, isolation cases | done | applied |
+| T12BS06 | Organisation page, routes and menu | done | applied |
+| T12BS07 | Groups page and the member dialog | done | applied |
+| T12BS08 | Accessibility scans of the new pages; the whole browser suite | done | applied |
+| T12BS09 | Integrate: from the page to getUserAttributes | done | applied |
+| T12BS10 | Acceptance (replaced by T12BS10a after a replan) | T12BS10a done | none |
+
+Readings of T12BS10a (`autobuild/reports/T12BS10a.md`):
+
+| Suite or KPI | Result | Note |
+| --- | --- | --- |
+| verify | pass | 4447 passed, 4 skipped, 0 failed |
+| test:e2e | pass | 101 passed, 0 failed; the first run failed once (output not kept) and passed when run alone again |
+| test:a11y | pass | 14 passed, 0 failed |
+| test:org-closure | pass | `packages/permissions/test/org/units.test.ts`: 39 passed; the property test runs 500 operations, closure exact |
+| kpi:k1 | pass | 0 leaks; 398 cases, 0 failed; tenant tables covered 14 of 14; tenant procedures covered 42 of 42 |
+| kpi:k2 | pass | 100 %, 737 of 737 matrix cases |
+| kpi:k4 | pass | 0 failed of 5111 requests; the old browser session kept working after the switch |
+| kpi:k6 | pass | shell 267.06 kB (266.11 kB at the plan commit, 0.95 kB more, within 1 kB), navigation p95 73.1 ms |
+| frozen:reviewed | pass | 52 frozen files match the manifest and are reviewed |
+| e2e-gate:reviewed | pass | ok |
+
+| KPI | Reading |
+| --- | --- |
+| K1 | 0 leaks; tenant tables covered 14 of 14, tenant procedures covered 42 of 42 |
+| K2 | 737 of 737 |
+| K4 | 0 failed of 5111 |
+| K6 | shell 267.06 kB, navigation p95 73.1 ms; target met |
+| KA | `test:e2e` 101 passed, 0 failed (floor raised from 96 to 101) |
+| KB | `test:a11y` 14 passed, 0 failed, 0 serious findings (floor raised from 13 to 14) |
+| KC | closure suite 39 passed, 500 operations, closure exact |
+
+- Flaky checks: none recorded in `autobuild/state.json`. `test:e2e` failed once in the acceptance run and passed when run again alone; treat that run as possibly flaky (its first output was not kept).
+- Frozen files changed: none.
+- Not verified: the checks `verify` and `e2e` of the track's pull request on GitHub (see item 10.3 of `docs/HUMAN_TODO.md` for the billing), and the cause of the one failed `test:e2e` run.
+- By decision (`docs/DECISIONS.md`): `- T12BS01:` the settings pages read `api.org.*` and `api.members.list`, not the hooks of `@erp/blocks` (no settings page is a block or reads records); `- T12BS01:` K6 "not worse" means at most 1 kB more shell than at the plan commit.
+- For the closing merge: the `org.*` procedures carry no `effect` (T01A) and check grants by `meta.grant`, not `ctx.grants` (T04). The read/write split per procedure is in the `- T12BS05:` line of `docs/DECISIONS.md`; apply it when `main` with T01A and T04 is merged.
+
+## Final build, track T14R
+
+Track T14R adds the reference exchange rates: the table `platform.fx_rates` with its two narrow functions `fx_rates_put` and `fx_rates_on`, the rate adapter (`fxAdapter`, `parseEcbXml`, the fixture stand-in), the hourly cron job `money-rates-fetch`, and the loader `pnpm fx:load` with its live check. Nothing changes for people using the app: no screen, procedure or setting reads the rates yet (track T14E does). Its design is `docs/design/part-14.md`; the section "Exchange rates (track T14R)" of `docs/ARCHITECTURE.md` and the runbook section "Exchange rates: the hourly fetch and repairs" describe what the code does.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T14RS01 | Table and functions | done, review applied |
+| T14RS02 | Adapter and stand-in | done, review applied |
+| T14RS03 | Hourly fetch | done, review applied |
+| T14RS04 | Loader and live check | done, review applied |
+| T14RS05 | Harden | done, review applied |
+| T14RS06 | Acceptance | done, review applied |
+| T14RS07 | Documents: architecture, runbook, how-to, launch checklist, build report and decisions | the documents |
+
+Readings at the end of the track, next to the start of the track (`git show 831da48:autobuild/kpi.json`):
+
+| KPI | Start of the track | End of the track | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks (351 cases; 11 of 11 tables, 35 of 35 procedures) | 0 leaks (375 cases; 11 of 11 tables, 35 of 35 procedures) | pass |
+| K2 | 100% (737 of 737) | 100% (737 of 737) | pass |
+| K4 | 0 failed of 5226 requests | 0 failed of 5103 requests; the old session kept working; A drained 124 open requests in 1319 ms (with migration 1400 in the schema) | pass |
+| KR1 | not measured | `pnpm test packages/server/test/money/fx-fetch.test.ts` passed (18 tests): five days of 30 rates on an empty store stored 150 rates (`{ days: 5, inserted: 150 }`), the second run inserted 0 | pass |
+| K3 | list p95 26 ms, grouped total 674.3 ms | list p95 20.4 ms, grouped total 651.3 ms | pass |
+| K5 | signup 3.25 s, provisioning 0.56 s | signup 2.88 s, provisioning 0.46 s | pass |
+| K6 | navigation p95 85.8 ms, shell 266.18 kB gzip | navigation p95 68.4 ms, shell 266.18 kB gzip | pass |
+| K7 | 100% (13 of 13) | 100% (13 of 13) | pass |
+
+The acceptance run (T14RS06) found every suite green; the browser suite has 98 tests (the floor `minPassed` is unchanged: the track adds no browser test). The new tests are `packages/db/test/platform/fx-rates.test.ts`, `packages/server/test/money/fx-adapter.test.ts`, `fx-adapter-dodges.test.ts`, `fx-fetch.test.ts`, `fx-fetch-hardening.test.ts`, `fx-path.test.ts`, `packages/server/test/isolation/part-14.test.ts` and `tools/fx/test/`.
+
+Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): one is recorded, under T14RS06, the command `K4_STEP=T14RS06 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`. The step's report says both of its commands ran once and passed with no repair and that no single test was found flaky; the K4 reading varies from run to run (5102 to 5473 requests) and always passed.
+
+K4 after the third merge of `main` (342257b), for the chain session: the gate misses on jobs lost about half the time, and `main` misses it just as often. Run alternately on this machine (load average under 1.5, nothing else running), `main` lost 166, 162, 14 and 0 jobs (request latency p50 2934, 2814, 2236, 3507 ms) and this branch lost 118, 0, 0 and 142 (p50 402, 946, 1209, 1446 ms); no request failed in those eight runs. The lost jobs are `interactive` jobs of tenant acme still in state `created` when the rehearsal's 90-second wait ends: two of the three load users write to acme (about 12 events a second), and the worker drained that tenant at about 5 jobs a second (a job ran in about 25 ms; the wait before it grew from 1 s to 95 s during the load). The latency is the open-loop load's own queue: every run has all 128 sockets of the load busy on API A when it switches (one Node process answering 60 requests a second while build B is built beside it). Neither comes from this track: its code adds no outbox handler, nothing in the rehearsal calls `/api/internal/cron` (the only caller of the fetch job), the rehearsal sets `APP_ENV=development` so the adapter would be the fixture and never the network, and nothing on the request path reads `platform.fx_rates`. Rows `T14R-merge3` in `docs/KPI_LOG.md`.
+
+Not verified:
+
+- The live ECB download: `FX_SOURCE=ecb pnpm test:live fx` was never run by the build (`docs/HUMAN_TODO.md`, item 9.14). T14RS02 read the ECB's page and files once through the build machine's proxy and wrote the parser from what it saw (three file names, single quotes in the daily file, double quotes in the 90-day file, 29 currencies), but the hosting region may see something else.
+- The loader `pnpm fx:load` against a hosted database (item 9.15): the tests run it against the local `erp_test` only, and the full-history download (several megabytes) was never made.
+- The vendor check of T14RS02 (Q14.12) came out as: the ECB's page answered 200 and links `eurofxref-daily.xml`, `eurofxref-hist-90d.xml` and `eurofxref-hist.xml`; the three names and the format were confirmed, so the "written from memory" line of design section 8 was not added to `docs/HUMAN_TODO.md`.
+- The hourly job on the hosted cron: only its guards, its process memory and the whole path on a local database are tested.
+- The ECB's terms of use for its reference rates (item 12.14).
 ## Final build, track T15T
 
 Track T15T added `packages/tax` (`@erp/tax`): the pure code for EU VAT. It holds the list of member
@@ -877,7 +1074,7 @@ Not verified: the GitHub checks of the track's pull request (run at the track's 
 VAT-number shapes were written from memory and compared only with two npm packages (the VIES page gave
 no formats); the starter rates of every state but Sweden and the 61 exemption identifiers were
 written from memory too (Sweden's rates were read on skatteverket.se on 2026-12-08), so
-`docs/HUMAN_TODO.md` items 9.13 to 9.15 ask for the comparison. The rule choices that change invoices
+`docs/HUMAN_TODO.md` items 9.16 to 9.18 ask for the comparison. The rule choices that change invoices
 need the accountant's reading (design section 8): Northern Ireland (`XI`) is EU for goods only, a
 `vat` registration changes nothing (only `oss` counts), and any VAT number text makes a non-EU buyer
 a business. The track adds no security finding.

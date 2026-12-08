@@ -2,11 +2,15 @@
 //   client API 3100, client app 3000 (/api goes to the API), admin API 3101, admin app 3001,
 //   the Stripe stand-in 12111 (tools/stripe-mock: Checkout and portal pages, signed webhooks to
 //   the client API as app.<domain>), the PDF renderer stand-in 3120 (tools/print/renderer.mjs:
-//   Gotenberg's HTML route printed with the local Chromium; PDF_RENDERER_URL points every API at it).
+//   Gotenberg's HTML route printed with the local Chromium; PDF_RENDERER_URL points every API at it),
+//   and the two workers that run the jobs: `pnpm worker` (apps/worker/src/main.ts, client role)
+//   and `pnpm worker:staff` (apps/admin/server/worker.ts, admin role), started as
+//   `node --import tsx <file>` so a signal reaches the worker itself.
 // Without --no-seed it first migrates and seeds the database of the target (default erp_dev).
 // With `--client preview` the client app is a production build (tools/build/preview-client.mjs).
 // Open http://acme.localhost:3000 (users admin@acme.test, sales@acme.test, ...; the sign-in code
-// arrives in the fake inbox, .tmp/inbox). Stops every process on Ctrl-C.
+// arrives in the fake inbox, .tmp/inbox). Stops every process on Ctrl-C: SIGTERM, then SIGKILL
+// after 30 seconds, so a worker can finish its running jobs.
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { dbEnv, envFile, LOCAL_ADMIN_AUTH_SECRET, PORTS, root, sleep } from './lib.mjs';
@@ -64,14 +68,18 @@ function start(name, command, args, extra = {}) {
   return child;
 }
 
+/** How long a stopping child may take after SIGTERM (a worker lets its jobs end for 25 s). */
+const STOP_GRACE_MS = 30_000;
+
 let stopping = false;
 function stop(code = 0) {
+  if (stopping) return;
   stopping = true;
   for (const c of children) if (c.exitCode === null) c.kill('SIGTERM');
   setTimeout(() => {
     for (const c of children) if (c.exitCode === null) c.kill('SIGKILL');
     process.exit(code);
-  }, 3000).unref();
+  }, STOP_GRACE_MS).unref();
   Promise.all(
     children.map((c) => new Promise((r) => (c.exitCode === null ? c.once('exit', r) : r()))),
   ).then(() => process.exit(code));
@@ -119,6 +127,13 @@ try {
     { PORT: String(PORTS.clientApi) },
   );
   await ready(PORTS.clientApi, '/api/health');
+  // The workers, after the APIs: the process itself, not a `tsx` wrapper, gets the signals.
+  const worker = (name, file) =>
+    start(name, process.execPath, ['--import', 'tsx', file], {
+      TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
+    });
+  worker('worker', 'apps/worker/src/main.ts');
+  worker('staff worker', 'apps/admin/server/worker.ts');
   start('admin app', 'node', [
     'tools/dev/vite-app.mjs',
     'admin',

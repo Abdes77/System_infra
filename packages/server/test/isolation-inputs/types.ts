@@ -50,6 +50,14 @@ export interface TenantIds {
   latestVersion: number;
   /** Read again before every call: the `version` of `recordId`. */
   recordVersion: number;
+  /** An org unit of this tenant alone; `memberId` belongs to it. */
+  orgUnitId: string;
+  /** Read again before every call: the `version` of `orgUnitId`. */
+  orgUnitVersion: number;
+  /** A group of this tenant alone, key `k1_group` in every tenant; `memberId` is in it. */
+  groupId: string;
+  /** Read again before every call: the `version` of `groupId`. */
+  groupVersion: number;
 }
 export type IdKind = keyof TenantIds;
 
@@ -77,7 +85,7 @@ export type ProcedureInputs = Record<string, ProcedureEntry>;
 /** One argument of a `platform_api` function, in SQL order. */
 export interface PlatformArg {
   /** The SQL type the parameter is cast to. */
-  type: 'uuid' | 'text' | 'int' | 'jsonb' | 'timestamptz';
+  type: 'uuid' | 'text' | 'int' | 'jsonb' | 'timestamptz' | 'date';
   /** The value of a valid call as the tenant whose ids are given. */
   value: (ids: TenantIds) => unknown;
   /** The id of tenant A that `value` reads; swapped for each id of tenant B in `swap`. */

@@ -5,6 +5,7 @@
 const folders = [
   'apps/client',
   'apps/admin',
+  'apps/worker',
   'packages/api-contract',
   'packages/api-contract-admin',
   'packages/blocks',
@@ -14,6 +15,7 @@ const folders = [
   'packages/db',
   'packages/formula',
   'packages/i18n',
+  'packages/jobs',
   'packages/money',
   'packages/permissions',
   'packages/print',
@@ -50,6 +52,7 @@ const allowed = {
   'packages/money': [],
   'packages/tax': [],
   'packages/ui': [T('i18n')],
+  'packages/jobs': [T('db')],
   'packages/records': [T('db'), T('formula'), T('money')],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
@@ -102,6 +105,7 @@ const allowed = {
   ],
   'packages/server': [
     T('db'),
+    T('jobs'),
     T('records'),
     T('formula'),
     T('permissions'),
@@ -116,6 +120,7 @@ const allowed = {
   'packages/server-admin': [
     T('server'),
     T('db'),
+    T('jobs'),
     T('records'),
     T('formula'),
     T('permissions'),
@@ -125,6 +130,8 @@ const allowed = {
   ],
   'packages/blocks-staff': [T('blocks')],
   'packages/workflow': [],
+  // The client worker runs the product's jobs: it reaches the queue, the jobs and the server.
+  'apps/worker': [T('db'), T('jobs'), T('server')],
   'apps/client': [], // filled below
   'apps/admin': [], // filled below
 };
@@ -134,11 +141,14 @@ const staff = [
   'packages/server-admin',
   'apps/admin',
 ];
+// No app imports the worker entry.
 for (const f of folders) {
   if (f === 'apps/client') {
-    allowed[f] = folders.filter((x) => x !== f && !staff.includes(x)).map((x) => [x, any]);
+    allowed[f] = folders
+      .filter((x) => x !== f && x !== 'apps/worker' && !staff.includes(x))
+      .map((x) => [x, any]);
   } else if (f === 'apps/admin') {
-    allowed[f] = folders.filter((x) => x !== f).map((x) => [x, any]);
+    allowed[f] = folders.filter((x) => x !== f && x !== 'apps/worker').map((x) => [x, any]);
   }
 }
 

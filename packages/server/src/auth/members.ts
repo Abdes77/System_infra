@@ -176,7 +176,10 @@ export async function findMember(
     },
   }).catch(refusal)) as { members?: LibraryMember[] };
   const first = found.members?.[0];
-  return first ? memberRow(first) : null;
+  // The library compares ids as the database does, which reads another spelling of an id (upper
+  // case) as the same id. A user id is the text the product gave out: any other spelling names
+  // nobody, so a caller never acts on a member under an id the tenant's own tables do not hold.
+  return first && first.userId === userId ? memberRow(first) : null;
 }
 
 /** The open (pending and not expired) invitations of the tenant, newest first. */
@@ -249,7 +252,8 @@ export async function invitationsInLastDay(tenantId: string): Promise<number> {
 
 /**
  * Invites an address to the tenant with the given tenant roles, as the signed-in member. The
- * library mails the invitation. Does not look at seats: the caller checks `countSeats`.
+ * request mails nothing: the job `auth.invitation.email` mails the invitation from the event
+ * `invitation.create`. Does not look at seats: the caller checks `countSeats`.
  */
 export async function inviteMember(
   headers: Headers,
@@ -313,7 +317,8 @@ export async function userTenants(headers: Headers, auth?: ClientAuth): Promise<
   return found.map((o) => ({ tenantId: o.id, name: o.name, host: hostOfMetadata(o.metadata) }));
 }
 
-function hostOfMetadata(metadata: unknown): string | null {
+/** The hostname provisioning stored in an organization's `metadata`, or null. */
+export function hostOfMetadata(metadata: unknown): string | null {
   let value = metadata;
   if (typeof value === 'string') {
     try {
