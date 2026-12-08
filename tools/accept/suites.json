@@ -55,6 +55,12 @@
       "timeout": 600
     },
     {
+      "id": "rehearse:recovery",
+      "command": "pnpm rehearse:recovery",
+      "step": "T01CS04",
+      "timeout": 150
+    },
+    {
       "id": "kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S087",
@@ -100,8 +106,15 @@
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 300,
+      "timeout": 240,
       "kpi": "K7"
+    },
+    {
+      "id": "kpi:fleet",
+      "command": "pnpm kpi:fleet",
+      "step": "T11BS05",
+      "timeout": 70,
+      "kpi": "KF1"
     },
     {
       "id": "kpi:k1:selftest",
@@ -158,6 +171,12 @@
       "step": "S064",
       "timeout": 60,
       "needs": ["STRIPE_SECRET_KEY"]
+    },
+    {
+      "id": "records:index-plan",
+      "command": "pnpm test packages/records/test/index-plan.test.ts",
+      "step": "T01BS05",
+      "timeout": 80
     },
     {
       "id": "S093:test-packages/builder/test/puck",
@@ -334,7 +353,7 @@
       "id": "S099:kpi:k2",
       "command": "pnpm kpi:k2",
       "step": "S099",
-      "timeout": 300,
+      "timeout": 220,
       "extras": true,
       "kpi": "K2"
     },
@@ -358,6 +377,12 @@
       "step": "S099",
       "timeout": 200,
       "extras": true
+    },
+    {
+      "id": "workflow-format",
+      "command": "pnpm test packages/workflow",
+      "step": "T08BS07",
+      "timeout": 60
     }
   ]
 }

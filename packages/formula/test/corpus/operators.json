@@ -1,0 +1,1846 @@
+[
+  {
+    "name": "operators: product before sum",
+    "formula": "1 + 2 * 3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "7"
+      }
+    }
+  },
+  {
+    "name": "operators: parentheses first",
+    "formula": "(1 + 2) * 3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "9"
+      }
+    }
+  },
+  {
+    "name": "operators: minus is left-associative",
+    "formula": "10 - 4 - 3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "3"
+      }
+    }
+  },
+  {
+    "name": "operators: minus is left-associative, small",
+    "formula": "3 - 2 - 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0"
+      }
+    }
+  },
+  {
+    "name": "operators: division is left-associative",
+    "formula": "100 / 10 / 5",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2"
+      }
+    }
+  },
+  {
+    "name": "operators: product and division left to right",
+    "formula": "2 * 3 / 4",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1.5"
+      }
+    }
+  },
+  {
+    "name": "operators: unary minus before product",
+    "formula": "-2 * 3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-6"
+      }
+    }
+  },
+  {
+    "name": "operators: unary minus as right operand",
+    "formula": "2 * -3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-6"
+      }
+    }
+  },
+  {
+    "name": "operators: unary minus over parentheses",
+    "formula": "-(2 + 3)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-5"
+      }
+    }
+  },
+  {
+    "name": "operators: minus a negative",
+    "formula": "1 - -1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2"
+      }
+    }
+  },
+  {
+    "name": "operators: sum before join",
+    "formula": "1 + 2 & 3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "33"
+    }
+  },
+  {
+    "name": "operators: join after sum on the right",
+    "formula": "1 & 1 + 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "12"
+    }
+  },
+  {
+    "name": "operators: join of a sum",
+    "formula": "\"a\" & 1 + 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "a3"
+    }
+  },
+  {
+    "name": "operators: join of two sums",
+    "formula": "1 + 1 & 1 + 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "22"
+    }
+  },
+  {
+    "name": "operators: join before comparison",
+    "formula": "1 & 2 = \"12\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: comparisons are left-associative",
+    "formula": "1 < 2 = TRUE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: equality chain is left-associative",
+    "formula": "1 = 1 = TRUE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: comparison before NOT",
+    "formula": "NOT 1 = 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: NOT before AND",
+    "formula": "NOT TRUE AND FALSE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: AND before OR",
+    "formula": "TRUE OR FALSE AND FALSE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: parentheses around OR",
+    "formula": "(TRUE OR FALSE) AND FALSE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: NOT twice",
+    "formula": "NOT NOT TRUE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: NOT as right operand of AND",
+    "formula": "TRUE AND NOT FALSE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: NOT as right operand of OR",
+    "formula": "FALSE OR NOT FALSE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: AND of two trues",
+    "formula": "TRUE AND TRUE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: AND with a false",
+    "formula": "TRUE AND FALSE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: OR of two falses",
+    "formula": "FALSE OR FALSE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: OR with a true",
+    "formula": "FALSE OR TRUE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: decimal sum is exact",
+    "formula": "0.1 + 0.2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.3"
+      }
+    }
+  },
+  {
+    "name": "operators: decimal sum compares exactly",
+    "formula": "0.1 + 0.2 = 0.3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: decimal product is exact",
+    "formula": "0.1 * 0.2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.02"
+      }
+    }
+  },
+  {
+    "name": "operators: a negative difference",
+    "formula": "1.5 - 2.25",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-0.75"
+      }
+    }
+  },
+  {
+    "name": "operators: division keeps twenty decimal places",
+    "formula": "1 / 3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.33333333333333333333"
+      }
+    }
+  },
+  {
+    "name": "operators: division rounds the twentieth place half away from zero",
+    "formula": "2 / 3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.66666666666666666667"
+      }
+    }
+  },
+  {
+    "name": "operators: division of a negative rounds away from zero",
+    "formula": "-2 / 3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-0.66666666666666666667"
+      }
+    }
+  },
+  {
+    "name": "operators: a third times three",
+    "formula": "1 / 3 * 3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.99999999999999999999"
+      }
+    }
+  },
+  {
+    "name": "operators: a third times three is not one",
+    "formula": "1 / 3 * 3 = 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: an exact quotient",
+    "formula": "10 / 4",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2.5"
+      }
+    }
+  },
+  {
+    "name": "operators: an exact quotient with three places",
+    "formula": "1 / 8",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.125"
+      }
+    }
+  },
+  {
+    "name": "operators: half at the twenty-first place rounds up",
+    "formula": "0.000000000000000000005 / 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.00000000000000000001"
+      }
+    }
+  },
+  {
+    "name": "operators: negative half rounds away from zero",
+    "formula": "-0.000000000000000000005 / 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-0.00000000000000000001"
+      }
+    }
+  },
+  {
+    "name": "operators: half rounding is not to even",
+    "formula": "0.000000000000000000025 / 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.00000000000000000003"
+      }
+    }
+  },
+  {
+    "name": "operators: a product is not rounded",
+    "formula": "0.000000000000000000005 * 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.000000000000000000005"
+      }
+    }
+  },
+  {
+    "name": "operators: a sum is not rounded",
+    "formula": "0.000000000000000000005 + 0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.000000000000000000005"
+      }
+    }
+  },
+  {
+    "name": "operators: numbers compare by value",
+    "formula": "1.0 = 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: equal numbers, false",
+    "formula": "1 = 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: not equal numbers",
+    "formula": "1 <> 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: less than",
+    "formula": "1 < 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: less than or equal",
+    "formula": "2 <= 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: greater than",
+    "formula": "3 > 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: greater than or equal, false",
+    "formula": "2 >= 3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: a negative is less than zero",
+    "formula": "-1 < 0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: text equality is exact",
+    "formula": "\"a\" = \"A\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: equal texts",
+    "formula": "\"a\" = \"a\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: text order",
+    "formula": "\"a\" < \"b\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: text order by code unit",
+    "formula": "\"B\" < \"a\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: a longer text after its start",
+    "formula": "\"abc\" > \"ab\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: text greater than or equal",
+    "formula": "\"b\" >= \"b\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: different texts",
+    "formula": "\"a\" <> \"b\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: equal booleans",
+    "formula": "TRUE = TRUE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: different booleans",
+    "formula": "TRUE <> FALSE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: a number joins in plain form",
+    "formula": "1.50 & \"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "1.5"
+    }
+  },
+  {
+    "name": "operators: a whole number joins without decimals",
+    "formula": "100 & \"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "100"
+    }
+  },
+  {
+    "name": "operators: a small number joins without exponent",
+    "formula": "0.00000001 & \"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "0.00000001"
+    }
+  },
+  {
+    "name": "operators: a large number joins without exponent",
+    "formula": "100000000000000000000000000000 & \"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "100000000000000000000000000000"
+    }
+  },
+  {
+    "name": "operators: minus zero joins as zero",
+    "formula": "-0 & \"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "0"
+    }
+  },
+  {
+    "name": "operators: a quotient joins with its places",
+    "formula": "1 / 3 & \"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "0.33333333333333333333"
+    }
+  },
+  {
+    "name": "operators: booleans join as TRUE and FALSE",
+    "formula": "TRUE & \"/\" & FALSE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "TRUE/FALSE"
+    }
+  },
+  {
+    "name": "operators: join of fields",
+    "formula": "title & \" <\" & email & \">\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "Acme renewal",
+      "0190a5e2-0000-7000-8000-000000000103": "sales@acme.test"
+    },
+    "expected": {
+      "type": "text",
+      "value": "Acme renewal <sales@acme.test>"
+    }
+  },
+  {
+    "name": "operators: money times number",
+    "formula": "unit_price * quantity",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "30.75",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "operators: number times money",
+    "formula": "quantity * unit_price",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "30.75",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "operators: money times a decimal is exact",
+    "formula": "unit_price * 1.5",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "15.375",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "operators: money plus money",
+    "formula": "budget + unit_price",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1060.25",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "operators: money minus money",
+    "formula": "unit_price - budget",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "-1039.75",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "operators: unary minus on money",
+    "formula": "-budget",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "-1050",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "operators: money times zero",
+    "formula": "budget * 0",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "0",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "operators: money divided by a number",
+    "formula": "budget / 4",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "262.5",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "operators: money divided keeps twenty places",
+    "formula": "budget / 9",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "116.66666666666666666667",
+        "currency": "EUR"
+      }
+    }
+  },
+  {
+    "name": "operators: money divided by money is a number",
+    "formula": "budget / unit_price",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "102.43902439024390243902"
+      }
+    }
+  },
+  {
+    "name": "operators: money comparison in one currency",
+    "formula": "budget > unit_price",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: money in two currencies is not equal",
+    "formula": "budget = unit_price",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "1050",
+        "currency": "USD"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: money in two currencies is different",
+    "formula": "budget <> unit_price",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "1050",
+        "currency": "USD"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: money in two currencies is not less",
+    "formula": "budget < unit_price",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "2000",
+        "currency": "USD"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: money in two currencies is not greater or equal",
+    "formula": "budget >= unit_price",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "2000",
+        "currency": "USD"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: money joins with the currency digits",
+    "formula": "budget & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "1050.00 EUR"
+    }
+  },
+  {
+    "name": "operators: yen joins without decimals",
+    "formula": "budget & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1500",
+        "currency": "JPY"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "1500 JPY"
+    }
+  },
+  {
+    "name": "operators: dinar joins with three decimals",
+    "formula": "budget & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1.25",
+        "currency": "KWD"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "1.250 KWD"
+    }
+  },
+  {
+    "name": "operators: another currency joins with two decimals",
+    "formula": "budget & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "-7.5",
+        "currency": "CHF"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "-7.50 CHF"
+    }
+  },
+  {
+    "name": "operators: money with more places joins them all",
+    "formula": "unit_price * 1.5 & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "10.25",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "3"
+      },
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "15.375 EUR"
+    }
+  },
+  {
+    "name": "operators: date minus date is a duration",
+    "formula": "due_date - close_date",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "1296000000"
+      }
+    }
+  },
+  {
+    "name": "operators: date plus a duration of whole days",
+    "formula": "close_date + (due_date - close_date)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-04-15"
+      }
+    }
+  },
+  {
+    "name": "operators: date-time minus date-time",
+    "formula": "ends_at - starts_at",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "129600000"
+      }
+    }
+  },
+  {
+    "name": "operators: date-time plus a duration",
+    "formula": "starts_at + (ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "operators: date-time minus a duration",
+    "formula": "starts_at - (ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-03-13T21:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "operators: date plus a part of a day drops the part",
+    "formula": "close_date + (ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-04-01"
+      }
+    }
+  },
+  {
+    "name": "operators: date minus a part of a day drops the part toward zero",
+    "formula": "close_date - (ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-03-30"
+      }
+    }
+  },
+  {
+    "name": "operators: days across a leap day",
+    "formula": "due_date - close_date",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2028-02-28"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2028-03-01"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "172800000"
+      }
+    }
+  },
+  {
+    "name": "operators: a date plus one day reaches the leap day",
+    "formula": "close_date + (ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2028-02-28"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2028-01-01T00:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2028-01-02T00:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2028-02-29"
+      }
+    }
+  },
+  {
+    "name": "operators: date-time difference across a clock change is exact",
+    "formula": "ends_at - starts_at",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-28T12:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-29T12:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "86400000"
+      }
+    }
+  },
+  {
+    "name": "operators: date order",
+    "formula": "close_date < due_date",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: different dates",
+    "formula": "close_date = due_date",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: date-time order",
+    "formula": "starts_at >= ends_at",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: durations compare",
+    "formula": "ends_at - starts_at > due_date - close_date",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "operators: duration times a number",
+    "formula": "(ends_at - starts_at) * 1.5",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "194400000"
+      }
+    }
+  },
+  {
+    "name": "operators: number times a duration",
+    "formula": "2 * (ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "259200000"
+      }
+    }
+  },
+  {
+    "name": "operators: duration divided by a number",
+    "formula": "(ends_at - starts_at) / 7",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "18514285.71428571428571428571"
+      }
+    }
+  },
+  {
+    "name": "operators: duration plus duration",
+    "formula": "(ends_at - starts_at) + (due_date - close_date)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "1425600000"
+      }
+    }
+  },
+  {
+    "name": "operators: unary minus on a duration",
+    "formula": "-(ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "-129600000"
+      }
+    }
+  },
+  {
+    "name": "operators: a duration joins as hours, minutes and seconds",
+    "formula": "ends_at - starts_at & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "36:00:00"
+    }
+  },
+  {
+    "name": "operators: a negative duration joins with a sign",
+    "formula": "starts_at - ends_at & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "-36:00:00"
+    }
+  },
+  {
+    "name": "operators: a duration with milliseconds",
+    "formula": "ends_at - starts_at & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T10:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-15T10:00:01.500Z"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "0:00:01.5"
+    }
+  },
+  {
+    "name": "operators: a duration joins rounded to the millisecond",
+    "formula": "(ends_at - starts_at) / 3 & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T10:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-15T10:00:01.000Z"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "0:00:00.333"
+    }
+  },
+  {
+    "name": "operators: a date joins in ISO form",
+    "formula": "close_date & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "2026-03-31"
+    }
+  },
+  {
+    "name": "operators: a date-time joins in ISO form",
+    "formula": "starts_at & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      },
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-16T21:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "text",
+      "value": "2026-03-15T09:00:00.000Z"
+    }
+  },
+  {
+    "name": "operators: a list joins with comma and space",
+    "formula": "tags & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000117": ["vip", "new"]
+    },
+    "expected": {
+      "type": "text",
+      "value": "vip, new"
+    }
+  },
+  {
+    "name": "operators: a list of records joins its ids",
+    "formula": "partners & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000120": [
+        "0190a5e4-0000-7000-8000-0000000000c1",
+        "0190a5e4-0000-7000-8000-0000000000c2"
+      ]
+    },
+    "expected": {
+      "type": "text",
+      "value": "0190a5e4-0000-7000-8000-0000000000c1, 0190a5e4-0000-7000-8000-0000000000c2"
+    }
+  },
+  {
+    "name": "operators: a user joins as its id",
+    "formula": "assignee & \"\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": "text",
+      "value": "0190a5e0-0000-7000-8000-00000000bbbb"
+    }
+  },
+  {
+    "name": "operators: equal users",
+    "formula": "assignee = owner",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000aaaa",
+      "ownerId": "0190a5e0-0000-7000-8000-00000000aaaa"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: different users",
+    "formula": "assignee <> owner",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000bbbb",
+      "ownerId": "0190a5e0-0000-7000-8000-00000000aaaa"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: equal records",
+    "formula": "customer = customer",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "operators: a boolean field equals TRUE",
+    "formula": "active = TRUE",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000110": true
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  }
+]

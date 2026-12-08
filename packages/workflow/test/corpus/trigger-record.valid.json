@@ -1,0 +1,26 @@
+{
+  "about": "A record trigger on created and updated with a field filter and a condition.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"],
+      "fields": ["20000000-0000-4000-8000-000000000001", "20000000-0000-4000-8000-000000000002"],
+      "when": { "formula": "total > 1000" }
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "notify",
+        "to": { "roles": ["30000000-0000-4000-8000-000000000001"] },
+        "title": { "en": "Large order {record} changed by {actor}" },
+        "record": "trigger"
+      }
+    ]
+  },
+  "issues": []
+}

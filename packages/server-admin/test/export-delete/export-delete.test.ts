@@ -30,6 +30,9 @@ interface Tenant {
   ids: string[];
 }
 
+/** The derived index tables: the archive leaves them out. */
+const DERIVED = ['record_index', 'record_index_fields'];
+
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 async function tenantTables(): Promise<string[]> {
@@ -230,7 +233,13 @@ describe('tenant export and deletion', () => {
       counts: Record<string, number>;
     };
     expect(manifest.tenantId).toBe(a.tenantId);
-    const counts = await tenantCounts(a.tenantId);
+    const all = await tenantCounts(a.tenantId);
+    for (const t of DERIVED) expect(all[t], t).toBeGreaterThan(0);
+    const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !DERIVED.includes(t)));
+    for (const t of DERIVED) {
+      expect(entries.has(`tenant/${t}.jsonl`), t).toBe(false);
+      expect(manifest.counts[`tenant.${t}`], t).toBeUndefined();
+    }
     for (const [table, n] of Object.entries(counts)) {
       expect(n, table).toBeGreaterThan(0);
       expect(manifest.counts[`tenant.${table}`], table).toBe(n);

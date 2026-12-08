@@ -47,9 +47,9 @@ export interface World {
   shared: { sharedTypeId: string; nameFieldId: string; refFieldId: string; roleId: string };
 }
 
-/** The plan `isolation` with every tenant feature key (keys added later are added here too). */
+/** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core` or `staff`. */
 async function ensurePlan(): Promise<void> {
-  const features = FEATURE_KEYS.filter((key) => key !== 'admin.core');
+  const features = FEATURE_KEYS.filter((key) => key !== 'admin.core' && key !== 'staff');
   await withConn('migrator', 'platform', async (c) => {
     await c.query(
       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',

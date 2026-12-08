@@ -41,24 +41,138 @@ const summaryOf = (row: TenantRow) => ({
   planKey: row.plan_key,
 });
 
-export const tenantsList = impl.tenants.list.handler(async ({ input }) => {
+type ListSort = 'created_desc' | 'name_asc';
+type ListRow = TenantRow & {
+  region: string;
+  database_id: string;
+  created_at: Date;
+  created_text: string;
+  name_key: string;
+  last_active_day: string | null;
+};
+
+/** `created_at::text` as PostgreSQL renders it (ISO date style), microseconds and offset kept. */
+const PG_TIME =
+  /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(\.\d{1,6})?[+-]\d{2}(:\d{2}(:\d{2})?)?$/;
+
+function validPgTime(text: string): boolean {
+  const m = PG_TIME.exec(text);
+  if (!m) return false;
+  const [y, mo, d, h, mi, sec] = m.slice(1, 7).map(Number) as number[];
+  const day = new Date(Date.UTC(y as number, (mo as number) - 1, d as number));
+  return (
+    day.getUTCFullYear() === y &&
+    day.getUTCMonth() === (mo as number) - 1 &&
+    day.getUTCDate() === d &&
+    (h as number) < 24 &&
+    (mi as number) < 60 &&
+    (sec as number) < 60
+  );
+}
+
+/** The list cursor: base64url of `<sort>|<key>|<id>` (the key may itself hold `|`). */
+const encodeListCursor = (sort: ListSort, key: string, id: string): string =>
+  Buffer.from(`${sort}|${key}|${id}`, 'utf8').toString('base64url');
+
+function decodeListCursor(cursor: string): { sort: ListSort; key: string; id: string } | null {
+  if (!/^[A-Za-z0-9_-]+$/.test(cursor)) return null;
+  const buffer = Buffer.from(cursor, 'base64url');
+  // Not base64url when the text does not come back the same (unpadded, no stray bits).
+  if (buffer.toString('base64url') !== cursor) return null;
+  const text = buffer.toString('utf8');
+  const first = text.indexOf('|');
+  const last = text.lastIndexOf('|');
+  if (first < 0 || last === first) return null;
+  const sort = text.slice(0, first);
+  const key = text.slice(first + 1, last);
+  const id = text.slice(last + 1);
+  if (!UUID.test(id)) return null;
+  if (sort === 'created_desc') return validPgTime(key) ? { sort, key, id } : null;
+  // A NUL byte is no PostgreSQL text value: the query would fail as a 500.
+  if (sort === 'name_asc') return key.includes('\0') ? null : { sort, key, id };
+  return null;
+}
+
+export const tenantsList = impl.tenants.list.handler(async ({ input, errors }) => {
+  const sort: ListSort = input.sort ?? 'created_desc';
+  const cursor = input.cursor === undefined ? null : decodeListCursor(input.cursor);
+  if (input.cursor !== undefined && (!cursor || cursor.sort !== sort)) {
+    throw errors.VALIDATION({ data: { issues: [{ path: 'cursor', code: 'invalid_cursor' }] } });
+  }
+
+  const where: string[] = [];
+  const params: unknown[] = [];
+  const param = (value: unknown): string => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  if (input.status) where.push(`t.status = ${param(input.status)}`);
+  if (input.planKey !== undefined) where.push(`t.plan_key = ${param(input.planKey)}`);
+  if (input.region !== undefined) where.push(`t.region = ${param(input.region)}`);
+  if (input.databaseId !== undefined) where.push(`t.database_id = ${param(input.databaseId)}`);
   const search = input.search?.trim() ?? '';
-  const where = search === '' ? '' : `where name ilike $1 or subdomain ilike $1`;
-  const params: unknown[] = search === '' ? [] : [likePattern(search)];
+  if (search !== '') {
+    const p = param(likePattern(search));
+    const byId = UUID.test(search) ? ` or t.id = ${param(search)}::uuid` : '';
+    where.push(
+      `(t.name ilike ${p} or t.subdomain ilike ${p}
+        or exists (select 1 from platform.tenant_domains d
+                    where d.tenant_id = t.id and d.hostname ilike ${p})${byId})`,
+    );
+  }
   const db = authDb('admin');
+  const filtered = where.length > 0 ? `where ${where.join(' and ')}` : '';
   const [count] = await db.query<{ n: number }>(
-    `select count(*)::int as n from platform.tenants ${where}`,
+    `select count(*)::int as n from platform.tenants t ${filtered}`,
     params,
   );
+
+  if (cursor) {
+    where.push(
+      sort === 'created_desc'
+        ? `(t.created_at, t.id) < (${param(cursor.key)}::timestamptz, ${param(cursor.id)}::uuid)`
+        : `(lower(t.name), t.id) > (${param(cursor.key)}, ${param(cursor.id)}::uuid)`,
+    );
+  }
+  // Fixed fragments; each order is served by its index (`tenants_created_idx`, `tenants_name_idx`).
+  const innerOrder =
+    sort === 'created_desc' ? 't.created_at desc, t.id desc' : 'lower(t.name), t.id';
+  const outerOrder = sort === 'created_desc' ? 'p.created_at desc, p.id desc' : 'p.name_key, p.id';
   const limit = input.limit ?? DEFAULT_LIMIT;
-  const rows = await db.query<TenantRow>(
-    `select id::text as id, name, subdomain, status, plan_key
-       from platform.tenants ${where}
-      order by created_at desc, id
-      limit ${limit} offset ${input.offset ?? 0}`,
+  const offset = cursor ? 0 : (input.offset ?? 0);
+  // The page is cut first (on the index of its order); the last active day is then looked up on
+  // the primary key of `usage_daily` for the rows of the page only.
+  const rows = await db.query<ListRow>(
+    `select p.id::text as id, p.name, p.subdomain, p.status, p.plan_key, p.region, p.database_id,
+            p.created_at, p.created_at::text as created_text, p.name_key,
+            (select to_char(max(u.day), 'YYYY-MM-DD') from platform.usage_daily u
+              where u.tenant_id = p.id and u.metric = 'api_calls') as last_active_day
+       from (select t.id, t.name, t.subdomain, t.status, t.plan_key, t.region, t.database_id,
+                    t.created_at, lower(t.name) as name_key
+               from platform.tenants t
+               ${where.length > 0 ? `where ${where.join(' and ')}` : ''}
+              order by ${innerOrder}
+              limit ${limit + 1} offset ${offset}) p
+      order by ${outerOrder}`,
     params,
   );
-  return { tenants: rows.map(summaryOf), total: count?.n ?? 0 };
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  const nextCursor =
+    rows.length > limit && last
+      ? encodeListCursor(sort, sort === 'created_desc' ? last.created_text : last.name_key, last.id)
+      : null;
+  return {
+    tenants: page.map((row) => ({
+      ...summaryOf(row),
+      createdAt: iso(row.created_at) as string,
+      region: row.region,
+      databaseId: row.database_id,
+      ...(row.last_active_day ? { lastActiveDay: row.last_active_day } : {}),
+    })),
+    total: count?.n ?? 0,
+    nextCursor,
+  };
 });
 
 export const tenantsPlans = impl.tenants.plans.handler(async () => {

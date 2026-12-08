@@ -26,7 +26,9 @@ const ENTRY_FUNCTIONS = [
   'authDb',
   'commitChange',
   'getTenantDb',
+  'pingDb',
   'platformApi',
+  'probeIsolation',
   'processOutbox',
   'purgeTenantData',
   'registerPreCommitCheck',
@@ -63,6 +65,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     const opening = files.filter((f) => opensTransactions.test(source(f))).sort();
     expect(opening).toEqual(
       [
+        'isolation-probe.ts',
         'migrate.ts',
         'online.ts',
         'platform-api.ts',

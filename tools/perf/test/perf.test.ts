@@ -7,7 +7,14 @@ import { describe, expect, it } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
 import { schemaIssues } from '../../../packages/records/src/model/index.ts';
 import { logRow } from '../../kpi/k3.mjs';
-import { BATCH_ROWS, BIG_TENANT_RECORDS, type PerfState, schemaOf } from '../model.ts';
+import {
+  BATCH_ROWS,
+  BIG_TENANT_RECORDS,
+  INDEXED_KEYS,
+  MARKER_ID,
+  type PerfState,
+  schemaOf,
+} from '../model.ts';
 
 const state = (): PerfState => ({
   bigTenantId: newId(),
@@ -42,6 +49,18 @@ describe('K3 data set', () => {
     expect(type?.fields.map((f) => f.type).sort()).toEqual(
       ['choice', 'choice', 'date', 'dateTime', 'money', 'number', 'text', 'user'].sort(),
     );
+  });
+
+  it('flags exactly status, amount and day as indexed, and uses the v2 marker', () => {
+    const [type] = schemaOf(state()).types;
+    expect(
+      type?.fields
+        .filter((f) => f.indexed === true)
+        .map((f) => f.key)
+        .sort(),
+    ).toEqual(['amount', 'day', 'status']);
+    expect([...INDEXED_KEYS].sort()).toEqual(['amount', 'day', 'status']);
+    expect(MARKER_ID).toBe('k3-volume-v2');
   });
 
   it('writes the big tenant in batches of at least 10,000 rows', () => {

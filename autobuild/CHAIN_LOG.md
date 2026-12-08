@@ -2,6 +2,14 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 05:20 UTC
+
+The first tracks freed by the owner's "more builds at the same time" have started: T10P (the
+print engine that turns pages into PDFs) and T10C (a calendar block and default values in
+forms), both cut out of part 10 (reports, print and CRM depth), which is now designed as five
+tracks. Seven tracks are building; three designers (parts 8, 11, 12) and a fourth (part 14)
+are writing the next parts.
+
 ## 8 December 2026, 05:10 UTC
 
 The repair track TCI is in main: GitHub now checks only pull requests and main, so the GitHub

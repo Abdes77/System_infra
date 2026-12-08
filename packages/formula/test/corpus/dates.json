@@ -1,0 +1,1662 @@
+[
+  {
+    "name": "dates: DATE from year, month and day",
+    "formula": "DATE(2026, 2, 28)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-02-28"
+      }
+    }
+  },
+  {
+    "name": "dates: DATE of a leap day",
+    "formula": "DATE(2024, 2, 29)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2024-02-29"
+      }
+    }
+  },
+  {
+    "name": "dates: DATE of a day that does not exist",
+    "formula": "DATE(2026, 2, 29)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "dates: DATE of a thirteenth month",
+    "formula": "DATE(2026, 13, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "dates: DATE of the year 10000",
+    "formula": "DATE(10000, 1, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "dates: DATE of the year 0",
+    "formula": "DATE(0, 1, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "dates: DATE of a year with a fraction",
+    "formula": "DATE(2026.5, 1, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "dates: DATE of an empty part",
+    "formula": "DATE(2026, quantity, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: DATE from text",
+    "formula": "DATE(\"2026-03-15\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-03-15"
+      }
+    }
+  },
+  {
+    "name": "dates: DATE from text without leading zeros",
+    "formula": "DATE(\"2026-3-15\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "dates: DATE from text of a day that does not exist",
+    "formula": "DATE(\"2026-02-30\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "dates: DATE from empty text",
+    "formula": "DATE(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: DATE of a date-time in the context zone",
+    "formula": "DATE(starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-14T23:30:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-03-15"
+      }
+    }
+  },
+  {
+    "name": "dates: DATE of a date-time in UTC",
+    "formula": "DATE(starts_at, \"UTC\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-14T23:30:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-03-14"
+      }
+    }
+  },
+  {
+    "name": "dates: DATE of a date-time in New York",
+    "formula": "DATE(starts_at, \"America/New_York\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-14T23:30:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-03-14"
+      }
+    }
+  },
+  {
+    "name": "dates: DATE in an unknown zone",
+    "formula": "DATE(starts_at, \"Mars/Olympus\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-14T23:30:00.000Z"
+      }
+    },
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "dates: DATE converts a date-time for comparison",
+    "formula": "DATE(created_at, \"Europe/Paris\") = close_date",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-15"
+      },
+      "createdAt": {
+        "dateTime": "2026-03-14T23:30:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "dates: DATE without arguments",
+    "formula": "DATE()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 6,
+          "span": "DATE()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DATE with four arguments",
+    "formula": "DATE(2026, 1, 1, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 19,
+          "span": "DATE(2026, 1, 1, 1)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DATETIME from text with Z",
+    "formula": "DATETIME(\"2026-03-15T10:30Z\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-03-15T10:30:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "dates: DATETIME from text with an offset and milliseconds",
+    "formula": "DATETIME(\"2026-03-15T10:30:15.500+01:00\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-03-15T09:30:15.500Z"
+      }
+    }
+  },
+  {
+    "name": "dates: DATETIME from text without zone",
+    "formula": "DATETIME(\"2026-03-15T10:30\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "dates: DATETIME from text with a space",
+    "formula": "DATETIME(\"2026-03-15 10:30Z\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "dates: DATETIME from empty text",
+    "formula": "DATETIME(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "dateTime",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: DATETIME of a local time in the context zone",
+    "formula": "DATETIME(close_date, 9, 30)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-03-31T07:30:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "dates: DATETIME of a local time in UTC",
+    "formula": "DATETIME(close_date, 9, 30, \"UTC\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-03-31T09:30:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "dates: DATETIME in a spring-forward gap",
+    "formula": "DATETIME(DATE(2026, 3, 29), 2, 30)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-03-29T01:30:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "dates: DATETIME of a repeated local time",
+    "formula": "DATETIME(DATE(2026, 10, 25), 2, 30)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-10-25T00:30:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "dates: DATETIME an hour of 24",
+    "formula": "DATETIME(close_date, 24, 0)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "dates: DATETIME an hour with a fraction",
+    "formula": "DATETIME(close_date, 9.5, 0)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "dates: DATETIME in an unknown zone",
+    "formula": "DATETIME(close_date, 9, 0, \"Nowhere/Zone\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "dates: DATETIME of an empty date",
+    "formula": "DATETIME(close_date, 9, 30)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "dateTime",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: DATETIME with two arguments",
+    "formula": "DATETIME(close_date, 9)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 23,
+          "span": "DATETIME(close_date, 9)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: YEAR of a date",
+    "formula": "YEAR(close_date)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2026"
+      }
+    }
+  },
+  {
+    "name": "dates: YEAR of a date-time in the context zone",
+    "formula": "YEAR(starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2025-12-31T23:30:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2026"
+      }
+    }
+  },
+  {
+    "name": "dates: YEAR of a date-time in UTC",
+    "formula": "YEAR(starts_at, \"UTC\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2025-12-31T23:30:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2025"
+      }
+    }
+  },
+  {
+    "name": "dates: YEAR of an empty date",
+    "formula": "YEAR(close_date)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: YEAR of text",
+    "formula": "YEAR(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 5,
+          "to": 10,
+          "span": "title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: MONTH of a date",
+    "formula": "MONTH(close_date)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "3"
+      }
+    }
+  },
+  {
+    "name": "dates: MONTH of a date-time in the context zone",
+    "formula": "MONTH(starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2025-12-31T23:30:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    }
+  },
+  {
+    "name": "dates: MONTH of an empty date",
+    "formula": "MONTH(due_date)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: MONTH of a number",
+    "formula": "MONTH(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 7,
+          "span": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DAY of a date",
+    "formula": "DAY(close_date)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "31"
+      }
+    }
+  },
+  {
+    "name": "dates: DAY of a date-time in UTC",
+    "formula": "DAY(starts_at, \"UTC\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2025-12-31T23:30:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "31"
+      }
+    }
+  },
+  {
+    "name": "dates: DAY of an empty date-time",
+    "formula": "DAY(starts_at)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: WEEKDAY of a Tuesday",
+    "formula": "WEEKDAY(close_date)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2"
+      }
+    }
+  },
+  {
+    "name": "dates: WEEKDAY of a Sunday is 7",
+    "formula": "WEEKDAY(DATE(2026, 3, 15))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "7"
+      }
+    }
+  },
+  {
+    "name": "dates: WEEKDAY of a date-time in a zone",
+    "formula": "WEEKDAY(starts_at, \"UTC\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-14T23:30:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "6"
+      }
+    }
+  },
+  {
+    "name": "dates: WEEKDAY of an empty date",
+    "formula": "WEEKDAY(close_date)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: HOUR in the context zone",
+    "formula": "HOUR(starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:45:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "10"
+      }
+    }
+  },
+  {
+    "name": "dates: HOUR in summer time",
+    "formula": "HOUR(ends_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-07-01T12:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "14"
+      }
+    }
+  },
+  {
+    "name": "dates: HOUR in a half-hour zone",
+    "formula": "HOUR(starts_at, \"Asia/Kolkata\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:45:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "15"
+      }
+    }
+  },
+  {
+    "name": "dates: HOUR of an empty date-time",
+    "formula": "HOUR(starts_at)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: HOUR of a date",
+    "formula": "HOUR(close_date)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 5,
+          "to": 15,
+          "span": "close_date"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: MINUTE in the context zone",
+    "formula": "MINUTE(starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:45:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "45"
+      }
+    }
+  },
+  {
+    "name": "dates: MINUTE in a half-hour zone",
+    "formula": "MINUTE(starts_at, \"Asia/Kolkata\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:45:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "15"
+      }
+    }
+  },
+  {
+    "name": "dates: MINUTE of an empty date-time",
+    "formula": "MINUTE(starts_at)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: DAYS of a number is a duration",
+    "formula": "DAYS(2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "172800000"
+      }
+    }
+  },
+  {
+    "name": "dates: DAYS of a duration is a number",
+    "formula": "DAYS(ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-14T00:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-15T12:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1.5"
+      }
+    }
+  },
+  {
+    "name": "dates: DAYS added to a date",
+    "formula": "close_date + DAYS(10)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-04-10"
+      }
+    }
+  },
+  {
+    "name": "dates: DAYS of an empty number",
+    "formula": "DAYS(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "duration",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: DAYS of text",
+    "formula": "DAYS(\"1\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 5,
+          "to": 8,
+          "span": "\"1\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: HOURS of a number",
+    "formula": "HOURS(1.5)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "5400000"
+      }
+    }
+  },
+  {
+    "name": "dates: HOURS of a duration",
+    "formula": "HOURS(ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-14T00:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-15T12:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "36"
+      }
+    }
+  },
+  {
+    "name": "dates: HOURS of an empty duration",
+    "formula": "HOURS(ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-14T00:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: MINUTES of a number",
+    "formula": "MINUTES(90)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "5400000"
+      }
+    }
+  },
+  {
+    "name": "dates: MINUTES of a duration",
+    "formula": "MINUTES(ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-14T00:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-15T12:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "2160"
+      }
+    }
+  },
+  {
+    "name": "dates: MINUTES of an empty number",
+    "formula": "MINUTES(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "duration",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: MINUTES without arguments",
+    "formula": "MINUTES()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 9,
+          "span": "MINUTES()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DAYS of a duration keeps 20 places",
+    "formula": "DAYS(ends_at - starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-15T10:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.04166666666666666667"
+      }
+    }
+  },
+  {
+    "name": "dates: ADDMONTHS clamps to the end of the month",
+    "formula": "ADDMONTHS(DATE(2026, 1, 31), 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-02-28"
+      }
+    }
+  },
+  {
+    "name": "dates: ADDMONTHS to a leap day",
+    "formula": "ADDMONTHS(DATE(2024, 1, 31), 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2024-02-29"
+      }
+    }
+  },
+  {
+    "name": "dates: ADDMONTHS backwards",
+    "formula": "ADDMONTHS(close_date, -1)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-02-28"
+      }
+    }
+  },
+  {
+    "name": "dates: ADDMONTHS a year",
+    "formula": "ADDMONTHS(close_date, 12)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2027-03-31"
+      }
+    }
+  },
+  {
+    "name": "dates: ADDMONTHS a date-time keeps the local time",
+    "formula": "ADDMONTHS(starts_at, 1)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-15T09:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-04-15T08:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "dates: ADDMONTHS a count with a fraction",
+    "formula": "ADDMONTHS(close_date, 1.5)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "error": "bad_number"
+    }
+  },
+  {
+    "name": "dates: ADDMONTHS past the year 9999",
+    "formula": "ADDMONTHS(DATE(9999, 12, 1), 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "dates: ADDMONTHS of an empty date",
+    "formula": "ADDMONTHS(close_date, 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: ADDMONTHS of an empty count",
+    "formula": "ADDMONTHS(close_date, quantity)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: ADDMONTHS with one argument",
+    "formula": "ADDMONTHS(close_date)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 21,
+          "span": "ADDMONTHS(close_date)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: STARTOFMONTH of a date",
+    "formula": "STARTOFMONTH(close_date)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-03-01"
+      }
+    }
+  },
+  {
+    "name": "dates: STARTOFMONTH of a date-time in UTC",
+    "formula": "STARTOFMONTH(starts_at, \"UTC\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-31T22:30:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-03-01"
+      }
+    }
+  },
+  {
+    "name": "dates: STARTOFMONTH of an empty date",
+    "formula": "STARTOFMONTH(close_date)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: ENDOFMONTH of February in a leap year",
+    "formula": "ENDOFMONTH(DATE(2024, 2, 10))",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2024-02-29"
+      }
+    }
+  },
+  {
+    "name": "dates: ENDOFMONTH of a date-time in the context zone",
+    "formula": "ENDOFMONTH(starts_at)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-31T22:30:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-04-30"
+      }
+    }
+  },
+  {
+    "name": "dates: ENDOFMONTH of an empty date",
+    "formula": "ENDOFMONTH(due_date)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: ENDOFMONTH of a number",
+    "formula": "ENDOFMONTH(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 11,
+          "to": 12,
+          "span": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DATEDIFF in days",
+    "formula": "DATEDIFF(close_date, due_date, \"days\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "15"
+      }
+    }
+  },
+  {
+    "name": "dates: DATEDIFF in days backwards",
+    "formula": "DATEDIFF(due_date, close_date, \"days\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-15"
+      }
+    }
+  },
+  {
+    "name": "dates: DATEDIFF a whole month to a clamped day",
+    "formula": "DATEDIFF(DATE(2026, 1, 31), DATE(2026, 2, 28), \"months\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    }
+  },
+  {
+    "name": "dates: DATEDIFF not yet a whole month",
+    "formula": "DATEDIFF(DATE(2026, 1, 31), DATE(2026, 2, 27), \"months\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0"
+      }
+    }
+  },
+  {
+    "name": "dates: DATEDIFF months backwards",
+    "formula": "DATEDIFF(DATE(2026, 3, 15), DATE(2026, 1, 15), \"months\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-2"
+      }
+    }
+  },
+  {
+    "name": "dates: DATEDIFF years from a leap day",
+    "formula": "DATEDIFF(DATE(2024, 2, 29), DATE(2025, 2, 28), \"years\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    }
+  },
+  {
+    "name": "dates: DATEDIFF of date-times in whole days",
+    "formula": "DATEDIFF(starts_at, ends_at, \"days\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-14T00:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-15T12:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "1"
+      }
+    }
+  },
+  {
+    "name": "dates: DATEDIFF of date-times backwards",
+    "formula": "DATEDIFF(ends_at, starts_at, \"days\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000113": {
+        "dateTime": "2026-03-14T00:00:00.000Z"
+      },
+      "0190a5e2-0000-7000-8000-000000000114": {
+        "dateTime": "2026-03-15T12:00:00.000Z"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-1"
+      }
+    }
+  },
+  {
+    "name": "dates: DATEDIFF an unknown unit",
+    "formula": "DATEDIFF(close_date, due_date, \"weeks\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      },
+      "0190a5e2-0000-7000-8000-000000000112": {
+        "date": "2026-04-15"
+      }
+    },
+    "expected": {
+      "error": "bad_date"
+    }
+  },
+  {
+    "name": "dates: DATEDIFF of a date and a date-time",
+    "formula": "DATEDIFF(close_date, starts_at, \"days\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 21,
+          "to": 30,
+          "span": "starts_at"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DATEDIFF of an empty date",
+    "formula": "DATEDIFF(close_date, due_date, \"days\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "dates: DATEDIFF with two arguments",
+    "formula": "DATEDIFF(close_date, due_date)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 30,
+          "span": "DATEDIFF(close_date, due_date)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: YEAR with three arguments",
+    "formula": "YEAR(close_date, \"UTC\", 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 26,
+          "span": "YEAR(close_date, \"UTC\", 1)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: MONTH without arguments",
+    "formula": "MONTH()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 7,
+          "span": "MONTH()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DAY with three arguments",
+    "formula": "DAY(starts_at, \"UTC\", \"UTC\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 28,
+          "span": "DAY(starts_at, \"UTC\", \"UTC\")"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: WEEKDAY without arguments",
+    "formula": "WEEKDAY()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 9,
+          "span": "WEEKDAY()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: HOUR without arguments",
+    "formula": "HOUR()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 6,
+          "span": "HOUR()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: MINUTE with three arguments",
+    "formula": "MINUTE(starts_at, \"UTC\", 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 27,
+          "span": "MINUTE(starts_at, \"UTC\", 1)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DAYS with two arguments",
+    "formula": "DAYS(1, 2)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 10,
+          "span": "DAYS(1, 2)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: HOURS without arguments",
+    "formula": "HOURS()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 7,
+          "span": "HOURS()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: STARTOFMONTH without arguments",
+    "formula": "STARTOFMONTH()",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 14,
+          "span": "STARTOFMONTH()"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: ENDOFMONTH with three arguments",
+    "formula": "ENDOFMONTH(close_date, \"UTC\", 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "wrong_arguments",
+          "from": 0,
+          "to": 32,
+          "span": "ENDOFMONTH(close_date, \"UTC\", 1)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DATE a month of text",
+    "formula": "DATE(2026, \"3\", 1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 11,
+          "to": 14,
+          "span": "\"3\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DATETIME of a number",
+    "formula": "DATETIME(1)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 9,
+          "to": 10,
+          "span": "1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: DAY of text",
+    "formula": "DAY(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 4,
+          "to": 9,
+          "span": "title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: WEEKDAY of a number",
+    "formula": "WEEKDAY(quantity)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 8,
+          "to": 16,
+          "span": "quantity"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: MINUTE of a date",
+    "formula": "MINUTE(close_date)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 7,
+          "to": 17,
+          "span": "close_date"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: HOURS of text",
+    "formula": "HOURS(\"2\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 6,
+          "to": 9,
+          "span": "\"2\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: MINUTES of text",
+    "formula": "MINUTES(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 8,
+          "to": 13,
+          "span": "title"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: ADDMONTHS a count of text",
+    "formula": "ADDMONTHS(close_date, \"1\")",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 22,
+          "to": 25,
+          "span": "\"1\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "dates: STARTOFMONTH of text",
+    "formula": "STARTOFMONTH(title)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 13,
+          "to": 18,
+          "span": "title"
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,39 @@
+{
+  "about": "A variable from another branch is not known: task exists in the then branch only.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "condition",
+        "when": { "formula": "total > 1000" },
+        "then": "00000000-0000-4000-8000-000000000002",
+        "else": "00000000-0000-4000-8000-000000000003"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "type": "createRecord",
+        "typeId": "10000000-0000-4000-8000-000000000002",
+        "values": {},
+        "saveAs": "task"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "type": "updateRecord",
+        "target": { "kind": "var", "name": "task" },
+        "values": { "20000000-0000-4000-8000-00000000000c": { "formula": "\"Done\"" } }
+      }
+    ]
+  },
+  "issues": [
+    { "path": "steps.00000000-0000-4000-8000-000000000003.target", "code": "unknown_name" }
+  ]
+}

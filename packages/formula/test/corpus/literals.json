@@ -1,0 +1,312 @@
+[
+  {
+    "name": "literals: a whole number",
+    "formula": "12",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "12"
+      }
+    }
+  },
+  {
+    "name": "literals: a decimal number",
+    "formula": "12.5",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "12.5"
+      }
+    }
+  },
+  {
+    "name": "literals: a number below one",
+    "formula": "0.5",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.5"
+      }
+    }
+  },
+  {
+    "name": "literals: leading zeros",
+    "formula": "007",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "7"
+      }
+    }
+  },
+  {
+    "name": "literals: trailing zeros",
+    "formula": "12.50",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "12.5"
+      }
+    }
+  },
+  {
+    "name": "literals: zero",
+    "formula": "0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0"
+      }
+    }
+  },
+  {
+    "name": "literals: thirty digits",
+    "formula": "123456789012345678901234567890",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "123456789012345678901234567890"
+      }
+    }
+  },
+  {
+    "name": "literals: more than twenty decimal places are kept",
+    "formula": "0.1234567890123456789012345678901",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "0.1234567890123456789012345678901"
+      }
+    }
+  },
+  {
+    "name": "literals: the largest thirty-digit number",
+    "formula": "999999999999999999999999999999",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "999999999999999999999999999999"
+      }
+    }
+  },
+  {
+    "name": "literals: a negative number is unary minus",
+    "formula": "-12",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-12"
+      }
+    }
+  },
+  {
+    "name": "literals: a space after unary minus",
+    "formula": "- 12",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "-12"
+      }
+    }
+  },
+  {
+    "name": "literals: two unary minus signs",
+    "formula": "--12",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "12"
+      }
+    }
+  },
+  {
+    "name": "literals: a text",
+    "formula": "\"hello\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "hello"
+    }
+  },
+  {
+    "name": "literals: doubled quotes are one quote",
+    "formula": "\"say \"\"hi\"\"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "say \"hi\""
+    }
+  },
+  {
+    "name": "literals: a text of one quote",
+    "formula": "\"\"\"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "\""
+    }
+  },
+  {
+    "name": "literals: a quote inside a text",
+    "formula": "\"a\"\"b\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "a\"b"
+    }
+  },
+  {
+    "name": "literals: accented letters",
+    "formula": "\"é ü ß\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "é ü ß"
+    }
+  },
+  {
+    "name": "literals: a character outside the basic plane",
+    "formula": "\"😀\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "😀"
+    }
+  },
+  {
+    "name": "literals: spaces inside a text are kept",
+    "formula": "\"  spaced  \"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": "  spaced  "
+    }
+  },
+  {
+    "name": "literals: the empty text is empty",
+    "formula": "\"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "literals: TRUE",
+    "formula": "TRUE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "literals: FALSE",
+    "formula": "FALSE",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "literals: BLANK alone is an empty text",
+    "formula": "BLANK",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "literals: BLANK takes the expected type",
+    "formula": "BLANK",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    },
+    "options": {
+      "expect": "number"
+    }
+  },
+  {
+    "name": "literals: true in lower case is a name",
+    "formula": "true",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 4,
+          "span": "true",
+          "name": "true"
+        }
+      ]
+    }
+  },
+  {
+    "name": "literals: blank in lower case is a name",
+    "formula": "blank",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 5,
+          "span": "blank",
+          "name": "blank"
+        }
+      ]
+    }
+  },
+  {
+    "name": "literals: a literal of ten to the thirtieth overflows",
+    "formula": "1000000000000000000000000000000",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "error": "overflow"
+    }
+  }
+]

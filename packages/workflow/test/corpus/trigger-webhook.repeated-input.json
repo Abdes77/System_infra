@@ -1,0 +1,14 @@
+{
+  "about": "An input name appears once.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "webhook",
+      "inputs": [{ "name": "email", "type": "text" }, { "name": "email", "type": "text" }]
+    },
+    "runAs": { "kind": "trigger" },
+    "steps": []
+  },
+  "issues": [{ "path": "trigger.inputs", "code": "invalid_shape" }]
+}

@@ -1,6 +1,10 @@
 // The drag and drop rules of the board that do not need React: which column a drag is over, and
 // where an arrow key sends a keyboard drag. Pure functions over the geometry `@dnd-kit/core` gives.
-import type { CollisionDetection, KeyboardCoordinateGetter } from '@dnd-kit/core';
+import type {
+  CollisionDetection,
+  KeyboardCoordinateGetter,
+  KeyboardSensorOptions,
+} from '@dnd-kit/core';
 import { nextCentre } from './model.ts';
 
 /**
@@ -45,4 +49,16 @@ export const columnKeyboard: KeyboardCoordinateGetter = (
   const target = nextCentre(centres, x, dir);
   if (target === undefined) return undefined;
   return { x: collisionRect.left + (target - x), y: collisionRect.top };
+};
+
+/**
+ * The keyboard drag: Space lifts and drops, Escape cancels, the arrows move between columns. When
+ * the next column is out of view the board scrolls at once, not smoothly: a smooth scroll still
+ * moving the columns under the card after the board announced the column could end the drag over
+ * another one than the one announced.
+ */
+export const columnKeyboardOptions: KeyboardSensorOptions = {
+  coordinateGetter: columnKeyboard,
+  keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
+  scrollBehavior: 'instant',
 };

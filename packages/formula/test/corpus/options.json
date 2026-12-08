@@ -1,0 +1,374 @@
+[
+  {
+    "name": "options: an option by its label",
+    "formula": "stage = \"Won\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "options: an option by its id",
+    "formula": "stage = \"won\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "options: an option by a label in another language",
+    "formula": "stage = \"Gagné\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "options: a literal on the left",
+    "formula": "\"Won\" = stage",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "options: not equal to another option",
+    "formula": "stage <> \"Lost\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "options: equal to another option",
+    "formula": "stage = \"Lost\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "options: a literal in parentheses is still a literal",
+    "formula": "stage = (\"Won\")",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "options: an option without labels by its id",
+    "formula": "stage = \"hold\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "hold"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "options: two options with OR",
+    "formula": "stage = \"Open\" OR stage = \"Won\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "options: an empty choice is not equal",
+    "formula": "stage = \"Won\"",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "options: an empty choice is different",
+    "formula": "stage <> \"Won\"",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "options: a choice compared with BLANK",
+    "formula": "stage = BLANK",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "options: a choice compared with the same field of another record",
+    "formula": "stage = old.stage",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    },
+    "ctx": {
+      "vars": {
+        "old": {
+          "stage": "won"
+        }
+      }
+    }
+  },
+  {
+    "name": "options: an id that is unique",
+    "formula": "priority = \"high\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000116": "high"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "options: a French label",
+    "formula": "priority = \"Basse\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000116": "low"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    }
+  },
+  {
+    "name": "options: a literal joined to a choice stays text",
+    "formula": "\"Won\" & stage",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won"
+    },
+    "expected": {
+      "type": "text",
+      "value": "Wonwon"
+    }
+  },
+  {
+    "name": "options: an unknown option",
+    "formula": "stage = \"Nope\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_option",
+          "from": 8,
+          "to": 14,
+          "span": "\"Nope\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "options: option matching is exact in case",
+    "formula": "stage = \"WON\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_option",
+          "from": 8,
+          "to": 13,
+          "span": "\"WON\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "options: an unknown option on the left",
+    "formula": "\"Nope\" <> stage",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_option",
+          "from": 0,
+          "to": 6,
+          "span": "\"Nope\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "options: the empty text names no option",
+    "formula": "stage = \"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_option",
+          "from": 8,
+          "to": 10,
+          "span": "\"\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "options: a label of two options is ambiguous",
+    "formula": "priority = \"Haute\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "ambiguous_option",
+          "from": 11,
+          "to": 18,
+          "span": "\"Haute\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "options: the first option issue from the left",
+    "formula": "stage = \"Nope\" AND priority = \"Haute\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_option",
+          "from": 8,
+          "to": 14,
+          "span": "\"Nope\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "options: an option issue comes before a later unknown name",
+    "formula": "stage = \"Nope\" AND nope",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_option",
+          "from": 8,
+          "to": 14,
+          "span": "\"Nope\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "options: a joined text is not a literal",
+    "formula": "stage = \"Won\" & \"\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 8,
+          "to": 18,
+          "span": "\"Won\" & \"\""
+        }
+      ]
+    }
+  },
+  {
+    "name": "options: a list is not compared with an option",
+    "formula": "tags = \"VIP\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "type_mismatch",
+          "from": 0,
+          "to": 4,
+          "span": "tags"
+        }
+      ]
+    }
+  },
+  {
+    "name": "options: an option of a field through a relation",
+    "formula": "customer.segment = \"Gros\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    },
+    "ctx": {
+      "via": {
+        "customer.segment": "wholesale"
+      }
+    }
+  },
+  {
+    "name": "options: an unknown option of a field through a relation",
+    "formula": "customer.segment = \"Won\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_option",
+          "from": 19,
+          "to": 24,
+          "span": "\"Won\""
+        }
+      ]
+    }
+  }
+]
