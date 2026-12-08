@@ -22,6 +22,14 @@ export interface TenantIds {
   invitationId: string;
   /** An `auth.subscription` row of the tenant. */
   subscriptionId: string;
+  /** The owner's email address (`auth.user.email`). */
+  ownerEmail: string;
+  /** The token of a session of the owner on the tenant's host (`auth.session.token`). */
+  sessionToken: string;
+  /** An `auth.verification` row of the tenant's owner, valid for a day. */
+  verificationId: string;
+  /** The identifier of `verificationId`: `k1-code:<tenantId>`. */
+  verificationIdentifier: string;
   /** A signup (`platform.signups`) of the owner, status `started`. */
   signupId: string;
   /** A record type with the same id in every tenant, as two tenants on one template have. */
@@ -77,7 +85,7 @@ export type ProcedureInputs = Record<string, ProcedureEntry>;
 /** One argument of a `platform_api` function, in SQL order. */
 export interface PlatformArg {
   /** The SQL type the parameter is cast to. */
-  type: 'uuid' | 'text' | 'int' | 'jsonb' | 'timestamptz';
+  type: 'uuid' | 'uuid[]' | 'text' | 'int' | 'jsonb' | 'timestamptz';
   /** The value of a valid call as the tenant whose ids are given. */
   value: (ids: TenantIds) => unknown;
   /** The id of tenant A that `value` reads; swapped for each id of tenant B in `swap`. */

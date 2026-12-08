@@ -7,6 +7,10 @@ import type { IdKind, PlatformInputs } from './types.ts';
 /** Ids of tenant B that are not ids of the argument's kind: they must reach nothing. */
 const FOREIGN: IdKind[] = ['memberRowId', 'invitationId', 'subscriptionId'];
 
+const HOUR = 3_600_000;
+const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
+const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
+
 export const functions: PlatformInputs = {
   resolve_host: {
     args: [{ type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] }],
@@ -139,6 +143,156 @@ export const functions: PlatformInputs = {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
       { type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] },
+    ],
+  },
+  // The keyed functions of the sign-in tables (migration 0100, docs/design/part-01.md 2.1). A read
+  // serves the key it is given, by contract ("what remains possible": a user by an email or id
+  // the caller knows, a session by its token, a code row by its id or identifier), so B's own key
+  // is trusted; B's member, invitation and subscription ids in its place answer nothing. A write
+  // only gets ids that must reach nothing: a row inserted under such an id, or an update or
+  // delete keyed by one, changes nothing of B.
+  auth_user_get: {
+    args: [
+      { type: 'uuid[]', value: (t) => [t.ownerId], id: 'ownerId', swap: ['ownerId', ...FOREIGN] },
+    ],
+    trusted: ['ownerId'],
+  },
+  auth_user_by_email: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.ownerEmail,
+        id: 'ownerEmail',
+        swap: ['ownerEmail', ...FOREIGN],
+      },
+    ],
+    trusted: ['ownerEmail'],
+  },
+  auth_user_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({ id: t.ownerId, name: 'K1 user', email: k1Email() }),
+        id: 'ownerId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_user_update: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN },
+      { type: 'jsonb', value: () => ({ name: 'K1 renamed', updated_at: later(0) }) },
+    ],
+  },
+  auth_session_by_token: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.sessionToken,
+        id: 'sessionToken',
+        swap: ['sessionToken', ...FOREIGN],
+      },
+    ],
+    trusted: ['sessionToken'],
+  },
+  auth_session_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: newId(),
+          token: `k1-${newId()}`,
+          user_id: t.ownerId,
+          tenant_id: t.tenantId,
+          expires_at: later(HOUR),
+          updated_at: later(0),
+        }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_session_update: {
+    args: [
+      { type: 'text', value: (t) => t.sessionToken, id: 'sessionToken', swap: FOREIGN },
+      { type: 'jsonb', value: () => ({ expires_at: later(48 * HOUR), updated_at: later(0) }) },
+    ],
+  },
+  auth_session_delete: {
+    args: [{ type: 'text', value: (t) => t.sessionToken, id: 'sessionToken', swap: FOREIGN }],
+  },
+  auth_account_by_user: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] },
+      { type: 'int', value: () => 200 },
+      { type: 'int', value: () => 0 },
+    ],
+    trusted: ['ownerId'],
+  },
+  auth_verification_by_identifier: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.verificationIdentifier,
+        id: 'verificationIdentifier',
+        swap: ['verificationIdentifier', ...FOREIGN],
+      },
+      { type: 'int', value: () => 200 },
+      { type: 'int', value: () => 0 },
+    ],
+    trusted: ['verificationIdentifier'],
+  },
+  auth_verification_get: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.verificationId,
+        id: 'verificationId',
+        swap: ['verificationId', ...FOREIGN],
+      },
+    ],
+    trusted: ['verificationId'],
+  },
+  auth_verification_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: t.verificationId,
+          identifier: 'k1-code:insert',
+          value: 'k1',
+          expires_at: later(HOUR),
+        }),
+        id: 'verificationId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_verification_update: {
+    args: [
+      { type: 'uuid', value: (t) => t.verificationId, id: 'verificationId', swap: FOREIGN },
+      { type: 'jsonb', value: () => ({ value: 'k1', expires_at: later(0) }) },
+    ],
+  },
+  auth_verification_delete: {
+    args: [
+      { type: 'uuid[]', value: (t) => [t.verificationId], id: 'verificationId', swap: FOREIGN },
+    ],
+  },
+  auth_verification_delete_expired: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.verificationIdentifier,
+        id: 'verificationIdentifier',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_counter_hit: {
+    args: [
+      { type: 'text', value: (t) => `k1:${t.tenantId}`, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 60 },
     ],
   },
 };

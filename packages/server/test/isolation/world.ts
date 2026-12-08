@@ -297,6 +297,24 @@ async function buildTenant(
     );
     return String(row?.id);
   });
+  // The keys of the sign-in functions (migration 0100): a session token of the owner on the
+  // tenant's host, and a sign-in code row named by the tenant id, its value the sentinel.
+  const verificationId = newId();
+  const verificationIdentifier = `k1-code:${seeded.tenantId}`;
+  const sessionToken = await withConn('migrator', 'platform', async (c) => {
+    await c.query(
+      `insert into auth.verification (id, identifier, value, expires_at)
+       values ($1::uuid, $2, $3, now() + interval '1 day')`,
+      [verificationId, verificationIdentifier, `${sentinel} code`],
+    );
+    const [row] = await c.query(
+      `select token from auth.session where user_id = $1::uuid and tenant_id = $2::uuid
+        order by created_at limit 1`,
+      [user(ownerEmail), seeded.tenantId],
+    );
+    if (!row) throw new Error('world: the owner has no session on the tenant host');
+    return String(row.token);
+  });
 
   const versions = await listVersions(db);
   const ids: TenantIds = {
@@ -309,6 +327,10 @@ async function buildTenant(
     memberRowId,
     invitationId,
     subscriptionId,
+    ownerEmail,
+    sessionToken,
+    verificationId,
+    verificationIdentifier,
     signupId: signup.id,
     sharedTypeId: shared.sharedTypeId,
     nameFieldId: shared.nameFieldId,
@@ -339,6 +361,8 @@ async function buildTenant(
       ids.memberRowId,
       ids.invitationId,
       ids.subscriptionId,
+      ids.sessionToken,
+      ids.verificationId,
       ids.signupId,
       ids.typeId,
       ids.fieldId,
@@ -428,13 +452,24 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
     }
     await c.query('commit');
   });
-  // [what of a row counts, the rows of B]; `$1` is B's tenant id, `$2` its owner's user id.
-  const platform: Record<string, [string, string]> = {
+  // [what of a row counts, the rows of B]; `$1` is B's tenant id, `$2` its owner's user id; with
+  // a third element `owner`, `$1` is the owner's user id.
+  const platform: Record<string, [string, string, 'owner'?]> = {
     'auth.organization': ['x::text', 'auth.organization x where x.id = $1::uuid'],
     'auth.member': ['x::text', 'auth.member x where x.organization_id = $1::uuid'],
     'auth.invitation': ['x::text', 'auth.invitation x where x.organization_id = $1::uuid'],
     'auth.subscription': ['x::text', 'auth.subscription x where x.reference_id = $1::uuid'],
     'auth.session': ['x.id::text', 'auth.session x where x.tenant_id = $1::uuid'],
+    // The owner's user row, its time of last change aside (a sign-in may move it).
+    'auth.user': [
+      '(x.id, x.name, x.email, x.email_verified, x.image)::text',
+      'auth."user" x where x.id = $1::uuid',
+      'owner',
+    ],
+    'auth.verification': [
+      'x::text',
+      `auth.verification x where x.identifier = 'k1-code:' || $1::text`,
+    ],
     'platform.tenants': ['x::text', 'platform.tenants x where x.id = $1::uuid'],
     'platform.tenant_domains': [
       'x::text',
@@ -455,8 +490,13 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.handoffs': ['x::text', 'platform.handoffs x where x.tenant_id = $1::uuid'],
   };
   await withConn('migrator', 'platform', async (c) => {
-    for (const [name, [expr, from]] of Object.entries(platform)) {
-      const params = from.includes('$2') ? [t.ids.tenantId, t.ids.ownerId] : [t.ids.tenantId];
+    for (const [name, [expr, from, key]] of Object.entries(platform)) {
+      const params =
+        key === 'owner'
+          ? [t.ids.ownerId]
+          : from.includes('$2')
+            ? [t.ids.tenantId, t.ids.ownerId]
+            : [t.ids.tenantId];
       const [row] = await c.query(
         `select coalesce(string_agg(${expr}, '|' order by ${expr}), '') as v from ${from}`,
         params,

@@ -30,8 +30,12 @@ beforeAll(async () => {
   before = await fingerprint(w.b);
 }, 180_000);
 
-const encode = (arg: PlatformArg, value: unknown): unknown =>
-  arg.type === 'jsonb' && value !== null ? JSON.stringify(value) : value;
+/** A jsonb argument as JSON text; a `uuid[]` argument as an array literal (`{a,b}`). */
+const encode = (arg: PlatformArg, value: unknown): unknown => {
+  if (arg.type === 'jsonb' && value !== null) return JSON.stringify(value);
+  if (arg.type === 'uuid[]' && Array.isArray(value)) return `{${value.join(',')}}`;
+  return value;
+};
 
 /** The rows the call answers as erp_client, or the SQLSTATE it is refused with. */
 async function callAsClient(name: string, args: PlatformArg[], values: unknown[]) {
