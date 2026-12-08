@@ -900,7 +900,7 @@
    "groups": "L1",
    "needs": [],
    "steps_estimate": 7,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t14r",
    "session": "session_016VpDmot9pGmYcxncEmzGPW",
    "pr": 18,

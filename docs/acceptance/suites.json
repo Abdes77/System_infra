@@ -4,9 +4,9 @@
     "command": "pnpm verify",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 331.5,
-    "at": "2026-12-08T16:46:37.423Z",
-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  318 passed | 6 skipped (324)\n      Tests  10101 passed | 6 skipped (10107)\n   Start at  16:42:56\n   Duration  220.63s (tests 75%, import 20%, environment 4%, transform 1%)\n\n\nverify: ok"
+    "seconds": 315.2,
+    "at": "2026-12-08T21:13:11.010Z",
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  384 passed | 8 skipped (392)\n      Tests  11154 passed | 15 skipped (11169)\n   Start at  21:09:17\n   Duration  233.21s (tests 77%, import 19%, environment 3%, transform 1%)\n\n\nverify: ok"
   },
   {
     "id": "test:e2e",
@@ -61,9 +61,9 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 8.2,
-    "at": "2026-12-08T07:25:58.320Z",
-    "tail": "selftest: frozen/baseline-wrong-shape fails as expected\nselftest: frozen/changed fails as expected\nselftest: frozen/manifest-not-json fails as expected\nselftest: frozen/merge-parent-unrecorded fails as expected\nselftest: frozen/no-manifest fails as expected\nselftest: frozen/record-incomplete fails as expected\nselftest: frozen/record-wrong-hash fails as expected\nselftest: frozen/removed fails as expected\nselftest: frozen/unrecorded fails as expected\nselftest: e2e-gate/axe-exclusion fails as expected\nselftest: e2e-gate/only-test fails as expected\nselftest: e2e-gate/retries-config fails as expected\nselftest: e2e-gate/skipped-test fails as expected\nselftest: e2e-gate/stale-allow-entry fails as expected\nselftest: findings/open-item-missing fails as expected\nselftest: findings/row-missing fails as expected\nselftest: findings/summary-count-wrong fails as expected\nselftest: findings/summary-says-none-open fails as expected\nselftest: findings/table-says-accepted fails as expected\nselftest ok: 108 fixtures of 23 checks"
+    "seconds": 8.7,
+    "at": "2026-12-08T21:13:19.707Z",
+    "tail": "selftest: frozen/baseline-wrong-shape fails as expected\nselftest: frozen/changed fails as expected\nselftest: frozen/manifest-not-json fails as expected\nselftest: frozen/merge-parent-unrecorded fails as expected\nselftest: frozen/no-manifest fails as expected\nselftest: frozen/record-incomplete fails as expected\nselftest: frozen/record-wrong-hash fails as expected\nselftest: frozen/removed fails as expected\nselftest: frozen/unrecorded fails as expected\nselftest: e2e-gate/axe-exclusion fails as expected\nselftest: e2e-gate/only-test fails as expected\nselftest: e2e-gate/retries-config fails as expected\nselftest: e2e-gate/skipped-test fails as expected\nselftest: e2e-gate/stale-allow-entry fails as expected\nselftest: findings/open-item-missing fails as expected\nselftest: findings/row-missing fails as expected\nselftest: findings/summary-count-wrong fails as expected\nselftest: findings/summary-says-none-open fails as expected\nselftest: findings/table-says-accepted fails as expected\nselftest ok: 118 fixtures of 24 checks"
   },
   {
     "id": "rehearse:restore",
@@ -79,20 +79,20 @@
     "command": "pnpm kpi:k1",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 13.5,
-    "at": "2026-12-08T19:12:40.739Z",
+    "seconds": 19.3,
+    "at": "2026-12-08T21:13:39.008Z",
     "kpi": "K1",
-    "tail": "\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-Dk9lAv/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-Dk9lAv/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (408 cases, 0 failed; tenant tables covered 12 of 12; tenant procedures covered 35 of 35; tenant jobs covered 1 of 1)"
+    "tail": "> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-WGW9J7/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-WGW9J7/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (487 cases, 0 failed; tenant tables covered 17 of 17; tenant procedures covered 42 of 42; tenant jobs covered 1 of 1)"
   },
   {
     "id": "kpi:k2",
     "command": "pnpm kpi:k2",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 5.1,
-    "at": "2026-12-08T19:12:45.869Z",
+    "seconds": 5.5,
+    "at": "2026-12-08T21:13:44.477Z",
     "kpi": "K2",
-    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts --reporter=json --outputFile=/tmp/kpi-suite-Qozl7t/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-Qozl7t/report.json\nK2: 100% (737 of 737 matrix cases pass, 0 fail)"
+    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts --reporter=json --outputFile=/tmp/kpi-suite-QfwFJR/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-QfwFJR/report.json\nK2: 100% (737 of 737 matrix cases pass, 0 fail)"
   },
   {
     "id": "kpi:k3",
@@ -109,10 +109,10 @@
     "command": "pnpm kpi:k4",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 185.8,
-    "at": "2026-12-08T17:27:58.022Z",
+    "seconds": 133.8,
+    "at": "2026-12-08T21:19:53.008Z",
     "kpi": "K4",
-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse: worker B: worker.started {\"id\":\"01a256b0-46d9-7216-afcc-7e09f2cb748f\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\",\"bulk\",\"pdf\"],\"dispatch\":true,\"build\":\"20261208T172519Z-59af17c\",\"databases\":[\"main\"]}\nclient API listening on 3411\nrehearse: worker B (build 20261208T172519Z-59af17c) first heartbeat at 2026-12-08 17:25:22.83355+00, before the switch, at 30.4 s\nrehearse: switched to build B at 30.4 s (128 request(s) open on A)\njob.failed {\"job\":\"rehearsal.probe.b\",\"queue\":\"interactive\",\"tenantId\":\"01a256af-df07-74b1-9e9d-125fb137f962\",\"code\":\"unknown_job\",\"attempt\":1}\nrehearse: API A stopped (exit 0) after 1552 ms\nrehearse: worker A: worker.stopping {\"id\":\"01a256af-ecd2-74b9-a96e-33d13dac8a8f\",\"kind\":\"worker\",\"graceMs\":25000}\nrehearse: worker A: worker.stopped {\"id\":\"01a256af-ecd2-74b9-a96e-33d13dac8a8f\",\"kind\":\"worker\"}\nrehearse: worker A exited (exit 0) 34 ms after SIGTERM\nrehearse: browser: record edited on the old session at 47.6 s\nrehearse: browser: deals board open on the old session at 48.6 s\nrehearse: jobs: 1696 events, 0 lost, 0 run twice (queue empty after 75052 ms); record.created while both workers ran: 16, 16 reached rehearsal.probe.b\nrehearse: worker B: worker.stopping {\"id\":\"01a256b0-46d9-7216-afcc-7e09f2cb748f\",\"kind\":\"worker\",\"graceMs\":25000}\nrehearse: worker B: worker.stopped {\"id\":\"01a256b0-46d9-7216-afcc-7e09f2cb748f\",\"kind\":\"worker\"}\nrehearse: worker B exited (exit 0) 24 ms after SIGTERM\nrehearse: totals: 5652 requests, 0 failed (60/s over 102 s; A 1192, B 4460); old session worked\nK4_RESULT {\"failed\":0,\"total\":5652,\"oldSession\":true,\"rate\":60,\"seconds\":102,\"latencyMs\":{\"p50\":7654,\"p95\":8802,\"max\":9025},\"byBuild\":{\"A\":1192,\"B\":4460},\"byOp\":{\"list\":{\"total\":1698,\"failed\":0},\"get\":{\"total\":1131,\"failed\":0},\"me\":{\"total\":564,\"failed\":0},\"create\":{\"total\":567,\"failed\":0},\"update\":{\"total\":1128,\"failed\":0},\"config\":{\"total\":564,\"failed\":0}},\"beforeSwitch\":1034,\"openOnAAtSwitch\":128,\"drainMs\":1552,\"migrationMs\":544,\"builds\":{\"A\":\"20261208T172452Z-59af17c\",\"B\":\"20261208T172519Z-59af17c\"},\"jobs\":{\"events\":1696,\"lost\":0,\"twice\":0,\"lostBy\":{\"updatedWithoutProbe\":0,\"createdWithoutProbeB\":0,\"unprocessed\":0},\"created\":{\"afterBeatB\":460,\"bothAlive\":16,\"bothAliveReachedB\":16},\"settleMs\":75052,\"left\":{\"pointers\":0,\"jobs\":0}},\"workers\":{\"beatB\":\"2026-12-08 17:25:22.83355+00\",\"stopA\":\"2026-12-08 17:25:24.858243+00\",\"stopAMs\":34},\"scripts\":{\"A\":\"/assets/index-CcM7_Uep.js\",\"B\":\"/assets/index-B_sXb11Q.js\"},\"old\":{\"edited\":true,\"board\":true,\"sameDocument\":true,\"errors\":[],\"script\":\"/assets/index-CcM7_Uep.js\",\"refreshPrompt\":0},\"failures\":[]}\nK4: 0 failed of 5652 requests (60/s over 102 s; A 1192, B 4460; latency p50 7654 ms, p95 8802 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1552 ms; jobs: 1696 events counted, 0 lost, 0 run twice; target met"
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nclient API listening on 3411\nrehearse: worker B: worker.started {\"id\":\"01a25785-37ca-7072-a09e-5aa0b3c9fd93\",\"kind\":\"worker\",\"queues\":[\"interactive\",\"automation\",\"bulk\",\"pdf\"],\"dispatch\":true,\"build\":\"20261208T211755Z-a162642\",\"databases\":[\"main\"]}\nrehearse: worker B (build 20261208T211755Z-a162642) first heartbeat at 2026-12-08 21:17:58.142871+00, before the switch, at 18.5 s\nrehearse: switched to build B at 18.5 s (128 request(s) open on A)\njob.failed {\"job\":\"rehearsal.probe.b\",\"queue\":\"interactive\",\"tenantId\":\"01a25784-fbc1-71cf-81e9-03e17f41e2dd\",\"code\":\"unknown_job\",\"attempt\":1}\nrehearse: API A stopped (exit 0) after 1711 ms\nrehearse: worker A: worker.stopping {\"id\":\"01a25785-0688-76a7-9551-f7b3a72f8ce5\",\"kind\":\"worker\",\"graceMs\":25000}\nrehearse: worker A: worker.stopped {\"id\":\"01a25785-0688-76a7-9551-f7b3a72f8ce5\",\"kind\":\"worker\"}\nrehearse: worker A exited (exit 0) 34 ms after SIGTERM\nrehearse: browser: record edited on the old session at 35.2 s\nrehearse: browser: deals board open on the old session at 36.2 s\nrehearse: jobs: 1570 events, 0 lost, 0 run twice (queue empty after 38418 ms); record.created while both workers ran: 15, 15 reached rehearsal.probe.b\nrehearse: worker B: worker.stopping {\"id\":\"01a25785-37ca-7072-a09e-5aa0b3c9fd93\",\"kind\":\"worker\",\"graceMs\":25000}\nrehearse: worker B: worker.stopped {\"id\":\"01a25785-37ca-7072-a09e-5aa0b3c9fd93\",\"kind\":\"worker\"}\nrehearse: worker B exited (exit 0) 22 ms after SIGTERM\nrehearse: totals: 5232 requests, 0 failed (60/s over 88 s; A 661, B 4571); old session worked\nK4_RESULT {\"failed\":0,\"total\":5232,\"oldSession\":true,\"rate\":60,\"seconds\":88,\"latencyMs\":{\"p50\":3352,\"p95\":4130,\"max\":4465},\"byBuild\":{\"A\":661,\"B\":4571},\"byOp\":{\"list\":{\"total\":1572,\"failed\":0},\"get\":{\"total\":1047,\"failed\":0},\"create\":{\"total\":525,\"failed\":0},\"me\":{\"total\":522,\"failed\":0},\"update\":{\"total\":1044,\"failed\":0},\"config\":{\"total\":522,\"failed\":0}},\"beforeSwitch\":509,\"openOnAAtSwitch\":128,\"drainMs\":1711,\"migrationMs\":588,\"builds\":{\"A\":\"20261208T211739Z-a162642\",\"B\":\"20261208T211755Z-a162642\"},\"jobs\":{\"events\":1570,\"lost\":0,\"twice\":0,\"lostBy\":{\"updatedWithoutProbe\":0,\"createdWithoutProbeB\":0,\"unprocessed\":0},\"created\":{\"afterBeatB\":471,\"bothAlive\":15,\"bothAliveReachedB\":15},\"settleMs\":38418,\"left\":{\"pointers\":0,\"jobs\":0}},\"workers\":{\"beatB\":\"2026-12-08 21:17:58.142871+00\",\"stopA\":\"2026-12-08 21:18:00.061271+00\",\"stopAMs\":34},\"scripts\":{\"A\":\"/assets/index-Dx2zrMDo.js\",\"B\":\"/assets/index-lX99KDRS.js\"},\"old\":{\"edited\":true,\"board\":true,\"sameDocument\":true,\"errors\":[],\"script\":\"/assets/index-Dx2zrMDo.js\",\"refreshPrompt\":0},\"failures\":[]}\nK4: 0 failed of 5232 requests (60/s over 88 s; A 661, B 4571; latency p50 3352 ms, p95 4130 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1711 ms; jobs: 1570 events counted, 0 lost, 0 run twice; target met"
   },
   {
     "id": "kpi:k5",
@@ -439,7 +439,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-08T20:24:55.914Z",
+    "at": "2026-12-08T21:16:47.955Z",
     "tail": "frozen ok: 52 frozen files match the manifest and are reviewed"
   },
   {
@@ -448,7 +448,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-08T20:24:55.950Z",
+    "at": "2026-12-08T21:16:47.983Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {
