@@ -123,6 +123,15 @@ export function TenantShell() {
                 },
               ]
             : []),
+          ...(me.data.features.includes('org.units') && me.data.grants.manageMembers === true
+            ? [
+                {
+                  key: 'organisation',
+                  label: t('shell:organisation.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/organisation' }),
+                },
+              ]
+            : []),
           ...(me.data.features.includes('domains.custom') && me.data.grants.customize === true
             ? [
                 {

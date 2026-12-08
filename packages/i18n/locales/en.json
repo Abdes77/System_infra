@@ -103,6 +103,50 @@
         "failed": "The invitation could not be accepted. It may have expired, been revoked, or been sent to another address."
       }
     },
+    "organisation": {
+      "menu": "Organisation",
+      "title": "Organisation",
+      "help": "Branches, departments and teams of this workspace, as a tree. A unit sits under one parent or at the top level.",
+      "loading": "Loading organisation…",
+      "loadFailed": "The organisation could not be loaded. Try again.",
+      "treeLabel": "Organisation units",
+      "empty": "No units yet. Add the first one.",
+      "add": "Add unit",
+      "edit": "Edit",
+      "editFor": "Edit {{name}}",
+      "addTitle": "Add a unit",
+      "dialogHelp": "Name the unit, choose its kind and where it sits in the tree.",
+      "name": "Name",
+      "kind": "Kind",
+      "code": "Code",
+      "codeHelp": "Optional. Letters, digits, dot, dash and underscore; unique in the workspace.",
+      "parent": "Parent",
+      "noParent": "No parent (top level)",
+      "archived": "Archived",
+      "archivedUnit": "Archived",
+      "save": "Save",
+      "cancel": "Cancel",
+      "reloaded": "Someone changed this unit; it was reloaded.",
+      "kinds": {
+        "branch": "Branch",
+        "department": "Department",
+        "team": "Team",
+        "warehouse": "Warehouse",
+        "other": "Other"
+      },
+      "errors": {
+        "cycle": "A unit cannot sit under itself or under one of its own sub-units.",
+        "too_deep": "The tree would be deeper than allowed.",
+        "code_taken": "Another unit has that code already.",
+        "unknown_org_unit": "The unit or its parent no longer exists.",
+        "archived_org_unit": "A unit cannot be placed under an archived unit.",
+        "out_of_range": "The workspace has reached the limit of units.",
+        "invalid_code": "That code is not valid. Use letters, digits, dot, dash or underscore, up to 40 characters.",
+        "invalid_name": "The name must be 1 to 200 characters.",
+        "forbidden": "You are not allowed to do that.",
+        "generic": "The unit was not saved. Try again."
+      }
+    },
     "domain": {
       "menu": "Domain",
       "title": "Custom domain",
