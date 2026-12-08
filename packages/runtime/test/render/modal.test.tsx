@@ -2,6 +2,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { drawerHref, modalHref, openablePages, parseHref } from '../../src/index.ts';
 import {
+  button,
   click,
   config,
   h1,
@@ -40,14 +41,45 @@ const pages = [
     ),
     { params: [{ name: 'tab', type: 'text' }] },
   ),
-  page('window', 'Window', node('scope', {}, { id: 'modal' }), {
-    params: [
-      { name: 'rid', type: 'text' },
-      { name: 'tab', type: 'text' },
-    ],
-    vars: [{ name: 'step', type: 'number', initial: 1 }],
-  }),
+  page(
+    'window',
+    'Window',
+    node(
+      'stack',
+      { testId: 'window' },
+      {
+        children: [
+          node('scope', {}, { id: 'modal' }),
+          node(
+            'button',
+            { label: 'Next window' },
+            { on: { press: { do: 'openModal', pageId: 'next', params: { n: { value: 2 } } } } },
+          ),
+          node(
+            'button',
+            { label: 'Side drawer' },
+            { on: { press: { do: 'openDrawer', pageId: 'side' } } },
+          ),
+          node(
+            'button',
+            { label: 'Side page' },
+            { on: { press: { do: 'openPage', pageId: 'side' } } },
+          ),
+        ],
+      },
+    ),
+    {
+      params: [
+        { name: 'rid', type: 'text' },
+        { name: 'tab', type: 'text' },
+      ],
+      vars: [{ name: 'step', type: 'number', initial: 1 }],
+    },
+  ),
   page('side', 'Side', node('scope', {}, { id: 'drawer' }), { params: [] }),
+  page('next', 'Next', node('scope', {}, { id: 'next' }), {
+    params: [{ name: 'n', type: 'number' }],
+  }),
 ];
 const cfg = config(
   [...pages, page('orphan', 'Orphan', node('text', { text: 'orphan' }))],
@@ -130,6 +162,51 @@ describe('the modal window', () => {
     );
     expect(app.href()).toBe('/p/list?tab=one&modal=window&modal.x=v');
     expect(modal()).not.toBeNull();
+  });
+
+  it('a page in the window replaces the window, opens a drawer over it or leaves for a page', async () => {
+    app = await mountApp(cfg, '/p/list?tab=one&modal=window&modal.rid=r1');
+    await click(button('Next window'));
+    expect(app.href()).toBe('/p/list?tab=one&modal=next&modal.n=2');
+    expect(dialogs()).toHaveLength(1);
+    expect(modal()?.querySelector('[data-slot="dialog-title"]')?.textContent).toBe('Next');
+    expect(scopeOf('next')).toMatchObject({ pageId: 'next', page: { n: 2 } });
+    expect(document.querySelector('[data-testid="scope-modal"]')).toBeNull();
+
+    await app.go('/p/list?tab=one&modal=window');
+    await click(button('Side drawer'));
+    expect(app.href()).toBe('/p/list?tab=one&modal=window&drawer=side');
+    expect(modal()).not.toBeNull();
+    expect(sheet()).not.toBeNull();
+
+    await app.go('/p/list?tab=one&modal=window');
+    await click(button('Side page'));
+    expect(app.href()).toBe('/p/side');
+    expect(h1()).toBe('Side');
+    expect(dialogs()).toHaveLength(0);
+  });
+
+  it('gives the focus back to a button pressed with the pointer that did not take the focus', async () => {
+    app = await mountApp(cfg, '/p/list?tab=one');
+    const opener = () => button('Open window');
+    const earlier = document.createElement('input');
+    document.body.append(earlier);
+    try {
+      await act(async () => earlier.focus());
+      // As Safari does: the press does not focus the button.
+      await act(async () => {
+        opener()?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      });
+      await click(opener());
+      expect(modal()).not.toBeNull();
+      await pressEscape();
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(document.activeElement).toBe(opener());
+    } finally {
+      earlier.remove();
+    }
   });
 
   it('gives the focus back to the element that opened it, also after the page was redrawn', async () => {

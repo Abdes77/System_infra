@@ -8,6 +8,10 @@ export const MODAL_HOST_ATTR = 'data-modal-host';
 
 const DRAWER = '[data-slot="sheet-content"]';
 
+/** What a pointer press can open a window from: the elements that can take the focus. */
+export const FOCUSABLE =
+  'button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
 export interface Opener {
   element: HTMLElement;
   inDrawer: boolean;
