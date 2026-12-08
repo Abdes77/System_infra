@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 117.4,
+      "navP95Ms": 65.4,
       "shellKb": 269.09
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 117.4 ms (visited 41.4 ms over 60, hovered 117.4 ms over 20, 7 pages); shell 269.09 kB gzip (production build)"
+    "detail": "navigation p95 65.4 ms (visited 30.5 ms over 60, hovered 65.4 ms over 20, 7 pages); shell 269.09 kB gzip (production build)"
   },
   "K7": {
     "value": 100,

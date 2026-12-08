@@ -71,8 +71,12 @@
       "review": "applied"
     },
     "T15TS09": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-08T22:53:44Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "T15TS10": {
       "status": "todo",
