@@ -531,6 +531,17 @@ describe('placement', () => {
     const placed = placeEntries([e], { start: '2027-03-28', end: '2027-03-29' }, BERLIN);
     expect(placed.get('2027-03-28')?.[0]).toMatchObject({ startMinutes: 60, endMinutes: 240 });
   });
+
+  it('never ends before it starts in the hour repeated by the autumn change', () => {
+    // 02:30 CEST to 02:15 CET on 31 October 2027 in Berlin: 45 minutes, wall time going back.
+    const e = entry(
+      'r',
+      { start: '2027-10-31T00:30:00Z', end: '2027-10-31T01:15:00Z' },
+      timeFields,
+    );
+    const placed = placeEntries([e], { start: '2027-10-31', end: '2027-11-01' }, BERLIN);
+    expect(placed.get('2027-10-31')?.[0]).toMatchObject({ startMinutes: 150, endMinutes: 150 });
+  });
 });
 
 describe('moving', () => {

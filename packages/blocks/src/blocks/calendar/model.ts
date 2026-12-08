@@ -455,14 +455,18 @@ export function placeEntries(
     for (const day of daysOf(from, to)) {
       const first = day === startDay;
       const last = day === lastOn;
+      const startMinutes = first ? minutesOfDay(entry.start, timeZone) : 0;
+      const endMinutes = last && endDay === day ? minutesOfDay(entry.end, timeZone) : 1440;
       out.get(day)?.push({
         entry,
         day,
         first,
         last,
         allDay: false,
-        startMinutes: first ? minutesOfDay(entry.start, timeZone) : 0,
-        endMinutes: last && endDay === day ? minutesOfDay(entry.end, timeZone) : 1440,
+        startMinutes,
+        // When the clocks go back, a short entry in the repeated hour can end at an earlier wall
+        // time than it starts (02:30 CEST to 02:15 CET); it never ends before it starts here.
+        endMinutes: Math.max(endMinutes, startMinutes),
       });
     }
   }

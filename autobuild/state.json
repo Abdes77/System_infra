@@ -4,16 +4,7 @@
   "started_at": "2026-12-08T05:51:40Z",
   "runner": "016VpDmmNZHBT3nXKzv2hjs1",
   "lean": true,
-  "current": {
-    "id": "T10CS02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "1a473789d923593e3f5bc3ab3305cb28f672a5ba",
-    "issued": false,
-    "issued_at": "2026-12-08T06:10:21Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T10CS01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "T10CS02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T07:30:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T10CS03": {
       "status": "todo",
