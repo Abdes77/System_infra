@@ -184,6 +184,20 @@ describe('fx_rates_put: the 50 % rule', () => {
     }
     expect(await ownRows()).toEqual(before);
     expect(await put([{ day: d7, currency: 'QAC', rate: '1.5' }])).toBe(1);
+    // Against the latest earlier day (1.5 on d7), not an older one (1.0 on d6): 2.2 passes.
+    expect(await put([{ day: w[8] as string, currency: 'QAC', rate: '2.2' }])).toBe(1);
+  });
+
+  it('still compares with a day exactly 10 days earlier', async () => {
+    // A Monday or Tuesday of the band whose day 10 days later (a Thursday or Friday) is in it too,
+    // after w[2]: fx_rates_on reads the days up to w[2] and expects only its own rows there.
+    const start = w.slice(3).find((d) => isoDow(d) <= 2 && w.includes(shift(d, 10))) as string;
+    expect(start).toBeDefined();
+    expect(await put([{ day: start, currency: 'QAL', rate: '1' }])).toBe(1);
+    const before = await ownRows();
+    const tenLater = [{ day: shift(start, 10), currency: 'QAL', rate: '1.6' }];
+    expect(await failure(put(tenLater))).toBe('INVALID_BATCH');
+    expect(await ownRows()).toEqual(before);
   });
 
   it('sees the earlier items of the same call, in day order whatever the batch order', async () => {
