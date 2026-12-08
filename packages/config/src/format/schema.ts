@@ -40,7 +40,8 @@ export const localizedTextSchema = z
       ),
   );
 
-const roleList = z
+/** A list of role ids (§2.4): 1 to 20 different ones. */
+export const roleList = z
   .array(idSchema)
   .min(1)
   .max(ROLE_LIST_MAX)
@@ -62,7 +63,7 @@ export const operandSchema = z.union([
 const paramKey = z.string().regex(NAME_PATTERN);
 const operands = <K extends z.ZodType<string>>(keys: K) => z.record(keys, operandSchema);
 
-/** One of the five actions; `setVariable` is checked against the page's variables elsewhere. */
+/** One of the six actions; `setVariable` is checked against the page's variables elsewhere. */
 export const actionSchema = z.discriminatedUnion('do', [
   z.strictObject({
     do: z.literal('openPage'),
@@ -86,6 +87,11 @@ export const actionSchema = z.discriminatedUnion('do', [
     values: operands(idSchema),
   }),
   z.strictObject({ do: z.literal('setVariable'), name: z.string(), value: operandSchema }),
+  z.strictObject({
+    do: z.literal('openModal'),
+    pageId: idSchema,
+    params: operands(paramKey).optional(),
+  }),
 ]);
 
 export const eventNameSchema = z.string().regex(EVENT_PATTERN);
@@ -196,6 +202,28 @@ export const roleBodySchema = z.strictObject({
   name: localizedTextSchema,
   grants: z.strictObject(Object.fromEntries(GRANT_KEYS.map((k) => [k, z.boolean().optional()]))),
   rules: z.record(idSchema, typeRule),
+  homePageId: idSchema.optional(),
+  order: z.number().refine(Number.isFinite).optional(),
+});
+
+/** A text of `min` to `max` characters (code points, as §2.1 counts). */
+const textOf = (min: number, max: number) =>
+  z.string().refine((t) => [...t].length >= min && [...t].length <= max);
+const COLOR_PATTERN = /^#[0-9a-f]{6}$/;
+/** §2.9: the theme (format 2). */
+export const themeBodySchema = z.strictObject({
+  appName: textOf(1, 60).optional(),
+  shortName: textOf(1, 12).optional(),
+  colors: z
+    .strictObject({
+      primary: z.string().regex(COLOR_PATTERN).optional(),
+      accent: z.string().regex(COLOR_PATTERN).optional(),
+    })
+    .optional(),
+  logoFileId: idSchema.optional(),
+  icons: z
+    .strictObject({ s192: idSchema, s512: idSchema, maskable512: idSchema.optional() })
+    .optional(),
 });
 
 /** The bodies of the kinds that are checked by one schema alone; a page also walks its tree. */
@@ -204,6 +232,7 @@ export const bodySchemas = {
   field: fieldBodySchema,
   nav_item: navItemBodySchema,
   role: roleBodySchema,
+  theme: themeBodySchema,
 } as const;
 
 // ---------- the entry and the document (§1.1, §1.2) ----------

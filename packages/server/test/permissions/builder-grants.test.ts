@@ -28,9 +28,14 @@ const freshBody: Record<ObjectKind, () => unknown> = {
     root: { id: newId(), type: 'text', v: 1, settings: { text: { en: 'Hello' } } },
   }),
   role: () => ({ name: { en: 'Extra' }, grants: {}, rules: {} }),
+  theme: () => ({ appName: 'Extra', colors: { primary: '#123456' } }),
 };
-/** An object of each kind in the template layer under the tenant's draft. */
-const below: Record<ObjectKind, { id: string; body: unknown }> = {
+/**
+ * An object of each kind in the template layer under the tenant's draft. The seeded CRM template
+ * holds no theme: for such a kind the admin first adds an own object to the draft, and the
+ * operations act on that entry.
+ */
+const below: Partial<Record<ObjectKind, { id: string; body: unknown }>> = {
   record_type: objectOf('record_type', 'company') as { id: string; body: unknown },
   field: objectOf('field', 'name', DEAL) as { id: string; body: unknown },
   nav_item: objectOf('nav_item', 'nav_dashboard') as { id: string; body: unknown },
@@ -44,8 +49,11 @@ const add = (kind: ObjectKind, id = newId()) => ({
   op: 'add' as const,
   object: { id, kind, key: `x_${kind}_${id.slice(-8)}`, body: freshBody[kind]() },
 });
-const opOf = (op: OpName, kind: ObjectKind) => {
-  const { id, body } = below[kind];
+/** The object an operation on `kind` acts on: the one below, or the own one the admin added. */
+const targetOf = (kind: ObjectKind, ownId: string) =>
+  below[kind] ?? { id: ownId, body: freshBody[kind]() };
+const opOf = (op: OpName, kind: ObjectKind, ownId: string) => {
+  const { id, body } = targetOf(kind, ownId);
   if (op === 'add') return add(kind);
   if (op === 'update') return { op, id, body: structuredClone(body) };
   return { op, id };
@@ -87,6 +95,22 @@ describe('grantOfKind', () => {
       expect(grantOfKind(kind), kind).toBeNull();
     }
     for (const kind of OBJECT_KINDS) expect(grantOfKind(kind), kind).not.toBeNull();
+  });
+
+  it('maps every kind of format 2 to its grant, so a new kind without a grant fails here', () => {
+    const expected: Record<ObjectKind, GrantKey> = {
+      record_type: 'config.edit.data',
+      field: 'config.edit.data',
+      nav_item: 'config.edit.pages',
+      page: 'config.edit.pages',
+      role: 'config.edit.roles',
+      theme: 'config.edit.pages',
+    };
+    expect([...OBJECT_KINDS].sort()).toEqual(Object.keys(expected).sort());
+    for (const kind of OBJECT_KINDS) {
+      expect(grantOfKind(kind), `${kind} has no grant`).toBe(expected[kind]);
+      expect(CONFIG_EDIT_GRANT_KEYS as readonly string[], kind).toContain(grantOfKind(kind));
+    }
   });
 });
 
@@ -241,12 +265,23 @@ describe('every operation against every object kind', () => {
       await g.discard();
       for (const kind of OBJECT_KINDS) {
         const grant = grantOfKind(kind) as GrantKey;
+        const ownOnly = below[kind] === undefined;
         for (const op of OPS) {
+          const ownId = newId();
+          if (ownOnly && op !== 'add') await adminApply([add(kind, ownId)]);
           // A restore needs something to restore: the admin removes the object first.
-          if (op === 'restore') await adminApply([{ op: 'remove', id: below[kind].id }]);
-          const res = await moverApply([opOf(op, kind)]);
+          else if (op === 'restore') {
+            await adminApply([{ op: 'remove', id: targetOf(kind, ownId).id }]);
+          }
+          const res = await moverApply([opOf(op, kind, ownId)]);
           const label = `${set}: ${op} ${kind}`;
-          if (holds(set, grant)) {
+          if (holds(set, grant) && ownOnly && op === 'restore') {
+            // Judged by the own entry's kind and let through; the store then finds nothing below
+            // to restore (configuration.md §6.4) and refuses it, so nothing is applied.
+            expect(res.status, `${label} ${JSON.stringify(res.data)}`).not.toBe(403);
+            expect(res.status, label).not.toBe(200);
+            expect((await g.draft()).rev, `${label}: nothing applied`).toBe(res.before.rev);
+          } else if (holds(set, grant)) {
             expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(200);
           } else {
             expect(res.status, label).toBe(403);

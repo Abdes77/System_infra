@@ -42,7 +42,7 @@
     "value": 100,
     "target": "100% of fixtures",
     "pass": true,
-    "detail": "13 of 13 fixture cases open, 0 fail"
+    "detail": "20 of 20 fixture cases open, 0 fail"
   },
   "K8": {
     "value": null,

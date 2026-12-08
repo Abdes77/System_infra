@@ -92,6 +92,7 @@ function actionPage() {
           { mode: 'edit' },
         ),
         press('unknown', { do: 'runScript', code: 'alert(1)' }),
+        press('modal', { do: 'openModal', pageId: 'p2' }),
         press('undeclared', { do: 'setVariable', name: 'nope', value: { value: 1 } }),
       ],
     },
@@ -196,6 +197,18 @@ describe('the five actions', () => {
     expect(app?.navigate).not.toHaveBeenCalled();
     expect(fake.create).not.toHaveBeenCalled();
     expect(fake.update).not.toHaveBeenCalled();
+  });
+
+  it('ignores openModal with the same warning until a modal is drawn (format 2)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fake = await mount();
+    await click(button('modal'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('action ignored'), {
+      do: 'openModal',
+      pageId: 'p2',
+    });
+    expect(app?.navigate).not.toHaveBeenCalled();
+    expect(fake.create).not.toHaveBeenCalled();
   });
 
   it('resolves operands against payload, parameters, variables and the user', async () => {

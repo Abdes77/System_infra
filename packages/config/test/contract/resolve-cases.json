@@ -1226,7 +1226,7 @@
         }
       ]
     },
-    "future": { "schemaVersion": 2, "objects": [] },
+    "future": { "schemaVersion": 3, "objects": [] },
     "unversioned": { "objects": [] }
   },
   "cases": [

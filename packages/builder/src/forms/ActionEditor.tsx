@@ -25,6 +25,8 @@ export function newAction(kind: Action['do']): Action {
   switch (kind) {
     case 'openPage':
     case 'openDrawer':
+    // Format 2; not offered in `ACTION_DOS` until the modal is drawn (T04S20).
+    case 'openModal':
       return { do: kind, pageId: '' };
     case 'createRecord':
       return { do: 'createRecord', typeId: '', values: {} };

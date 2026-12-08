@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseConfigDoc } from '../../packages/config/src/index.ts';
+import { CONFIG_SCHEMA_VERSION, parseConfigDoc } from '../../packages/config/src/index.ts';
 import { commandEnv, loadDbEnv } from '../../packages/db/src/env.ts';
 import {
   createTemplate,
@@ -30,7 +30,7 @@ export function readTemplate(folder) {
     objects.push(...readJson(join(dir, file)).objects);
   }
   objects.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return { ...meta, doc: { schemaVersion: 1, objects } };
+  return { ...meta, doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects } };
 }
 
 export function templateFolders(root = templatesDir) {
@@ -76,7 +76,7 @@ export async function seedTemplate(conn, actor, folder) {
   const draft = await getTemplateDraft(conn, templateId);
   const base =
     draft.baseVersion === null
-      ? { schemaVersion: 1, objects: [] }
+      ? { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] }
       : parseConfigDoc(
           asJson(
             (

@@ -106,6 +106,7 @@ export const actionSchema = z.union([
     values: operandMap,
   }),
   z.object({ do: z.literal('setVariable'), name: z.string(), value: operandSchema }),
+  z.object({ do: z.literal('openModal'), pageId: z.string(), params: operandMap.optional() }),
 ]);
 
 export const blockNodeSchema: z.ZodType<BlockNode, BlockNode> = z.lazy(() =>
@@ -116,6 +117,7 @@ export const blockNodeSchema: z.ZodType<BlockNode, BlockNode> = z.lazy(() =>
     settings: jsonObjectSchema,
     on: z.record(z.string(), actionSchema).optional(),
     visibleWhen: exprSchema.optional(),
+    roles: z.array(z.string()).optional(),
     children: z.array(blockNodeSchema).optional(),
     slots: z.record(z.string(), z.array(blockNodeSchema)).optional(),
   }),
@@ -132,6 +134,18 @@ export const roleBodySchema = z.object({
   name: localizedTextSchema,
   grants: roleGrantsSchema,
   rules: roleRulesSchema,
+  homePageId: z.string().optional(),
+  order: z.number().optional(),
+});
+/** Format 2 (configuration.md §2.9). */
+export const themeBodySchema = z.object({
+  appName: z.string().optional(),
+  shortName: z.string().optional(),
+  colors: z.object({ primary: z.string().optional(), accent: z.string().optional() }).optional(),
+  logoFileId: z.string().optional(),
+  icons: z
+    .object({ s192: z.string(), s512: z.string(), maskable512: z.string().optional() })
+    .optional(),
 });
 export const objectBodySchema = z.union([
   recordTypeBodySchema,
@@ -139,6 +153,7 @@ export const objectBodySchema = z.union([
   navItemBodySchema,
   pageBodySchema,
   roleBodySchema,
+  themeBodySchema,
 ]);
 
 // ---------- documents (configuration.md §1) ----------
@@ -152,6 +167,7 @@ const kinds = {
   nav_item: navItemBodySchema,
   page: pageBodySchema,
   role: roleBodySchema,
+  theme: themeBodySchema,
 } as const;
 const live = <K extends keyof typeof kinds>(kind: K) =>
   z.object({
@@ -171,6 +187,7 @@ export const liveObjectSchema = z.discriminatedUnion('kind', [
   live('nav_item'),
   live('page'),
   live('role'),
+  live('theme'),
 ]);
 export const tombstoneSchema = z.object({
   id: z.string(),
@@ -195,6 +212,7 @@ export const newObjectSchema = z.discriminatedUnion('kind', [
   fresh('nav_item'),
   fresh('page'),
   fresh('role'),
+  fresh('theme'),
 ]);
 export const draftOpSchema = z.union([
   z.object({ op: z.literal('add'), object: newObjectSchema }),

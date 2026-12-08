@@ -82,7 +82,7 @@ describe('applyUpgrade (§10.7)', () => {
       version: 2,
       source: 'upgrade',
       pins: [P2],
-      doc: docOf('tenant-customized-on-v2'),
+      doc: { ...docOf('tenant-customized-on-v2'), schemaVersion: 2 },
     });
     const live = effectiveConfig({
       layers: [layerOf('crm-template-v2')],
@@ -115,12 +115,16 @@ describe('applyUpgrade (§10.7)', () => {
       source: 'rollback',
       pins: [P1],
     });
-    expect(await getPublished(a.db)).toMatchObject({ version: 3, pins: [P1], doc: customized() });
+    expect(await getPublished(a.db)).toMatchObject({
+      version: 3,
+      pins: [P1],
+      doc: { ...customized(), schemaVersion: 2 },
+    });
     expect(await getPublished(b.db)).toMatchObject({
       version: 2,
       source: 'upgrade',
       pins: [P2],
-      doc: docOf('tenant-drawer'),
+      doc: { ...docOf('tenant-drawer'), schemaVersion: 2 },
     });
   });
 

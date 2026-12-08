@@ -8,7 +8,7 @@
 // id, and (written by the app) the `platform.staff_audit` row. Its `grants` are every key `true`:
 // staff are checked by their own permission `config.edit`, so no builder grant or per-operation
 // check of the tenant handlers refuses them.
-import { effectiveConfig, resolveConfig, toSchemaView } from '@erp/config';
+import { CONFIG_SCHEMA_VERSION, effectiveConfig, resolveConfig, toSchemaView } from '@erp/config';
 import { type Actor, authDb, getTenantDb, platformApi } from '@erp/db';
 import { buildAccessPolicy, GRANT_KEYS, type Grants } from '@erp/permissions';
 import { createRecordStore } from '@erp/records';
@@ -59,7 +59,7 @@ async function staffTenantContext(
   const user = { id: context.staff.staffId };
   const input = {
     layers: [],
-    doc: { schemaVersion: 1 as const, objects: [] },
+    doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
     features: runtime.features,
   };
   const schema = toSchemaView(effectiveConfig(input));

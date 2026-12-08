@@ -16,7 +16,7 @@ import {
   type DraftState,
   type PreviewApi,
 } from '@erp/builder';
-import { type ConfigDoc, FEATURE_KEYS, resolveConfig } from '@erp/config';
+import { CONFIG_SCHEMA_VERSION, type ConfigDoc, FEATURE_KEYS, resolveConfig } from '@erp/config';
 import { api } from '../../api';
 
 type Me = Awaited<ReturnType<BuilderApi['me']['get']>>;
@@ -33,7 +33,7 @@ export interface TemplateEditor {
   previewApi: PreviewApi;
 }
 
-const EMPTY: ConfigDoc = { schemaVersion: 1, objects: [] };
+const EMPTY: ConfigDoc = { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] };
 
 export function templateEditor(templateId: string, texts: EditorTexts): TemplateEditor {
   let rev = 0;

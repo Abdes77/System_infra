@@ -12,7 +12,7 @@
 // The tenant row comes before the organization because creating an organization writes its
 // audit row into the tenant's database. The owner is not marked verified here: a user whose
 // address is not proven yet signs in by code on the first sign-in.
-import { ConfigConflictError } from '@erp/config';
+import { CONFIG_SCHEMA_VERSION, ConfigConflictError } from '@erp/config';
 import { commitVersion, getPublished } from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi, type Signup } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -166,7 +166,7 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
         source: 'provision',
         expectedVersion: null,
         pins: [{ templateId: template.templateId, version: template.version }],
-        doc: { schemaVersion: 1, objects: [] },
+        doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
         storage: options.configStorage ?? 2,
       });
     } catch (error) {

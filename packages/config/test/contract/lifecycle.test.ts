@@ -219,10 +219,16 @@ describe.each([1, 2] as const)('the tenant store (§7, §8.1), storage %i', (sto
       createdBy: null,
       ...created,
     });
-    expect(await s.published()).toEqual({ ...v1, doc: customized() });
+    expect(await s.published()).toEqual({ ...v1, doc: { ...customized(), schemaVersion: 2 } });
     expect(await s.versions()).toEqual([v1]);
     expect(await s.draft()).toEqual({
-      ...{ open: false, baseVersion: 1, pins: [P1], doc: customized(), rev: 0 },
+      ...{
+        open: false,
+        baseVersion: 1,
+        pins: [P1],
+        doc: { ...customized(), schemaVersion: 2 },
+        rev: 0,
+      },
       ...{ updatedBy: null, updatedAt: null, issues: [] },
     });
     expect(await s.added(before)).toEqual(
@@ -291,7 +297,13 @@ describe.each([1, 2] as const)('the tenant store (§7, §8.1), storage %i', (sto
     await refuses(() => s.publish(1, 2), invalid([at('304'), 'missing_ref']));
     before = await s.trace();
     expect(await s.discard(2)).toEqual({
-      ...{ open: false, baseVersion: 1, pins: [P1], doc: customized(), rev: 3 },
+      ...{
+        open: false,
+        baseVersion: 1,
+        pins: [P1],
+        doc: { ...customized(), schemaVersion: 2 },
+        rev: 3,
+      },
       ...{ updatedBy: null, updatedAt: null, issues: [] },
     });
     expect(await s.added(before)).toEqual(
@@ -375,7 +387,7 @@ describe.each([1, 2] as const)('the tenant store (§7, §8.1), storage %i', (sto
       createdBy: null,
       ...created,
     });
-    expect(await s.published()).toEqual({ ...v3, doc: customized() });
+    expect(await s.published()).toEqual({ ...v3, doc: { ...customized(), schemaVersion: 2 } });
     const draft = await s.draft();
     expect(draft).toMatchObject({ open: true, baseVersion: 3, pins: [P1], rev: 3, issues: [] });
     expect(draft.doc.objects.map((o) => o.id)).toEqual(['301', '402', 'a01', 'a06'].map(id));

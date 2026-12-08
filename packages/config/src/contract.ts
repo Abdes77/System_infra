@@ -22,8 +22,8 @@ import type { FieldTypeKey, StorageKind } from '@erp/records/model';
 // ---------- documents and objects (configuration.md §1) ----------
 
 /** The format every document is written in; older ones are migrated when read (§11). */
-export const CONFIG_SCHEMA_VERSION = 1;
-export const OBJECT_KINDS = ['record_type', 'field', 'nav_item', 'page', 'role'] as const;
+export const CONFIG_SCHEMA_VERSION = 2;
+export const OBJECT_KINDS = ['record_type', 'field', 'nav_item', 'page', 'role', 'theme'] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 /** Ids of objects, block nodes and references: a lower-case UUID. */
@@ -127,15 +127,18 @@ export const ACTION_KINDS = [
   'createRecord',
   'updateRecord',
   'setVariable',
+  'openModal',
 ] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
-/** What an event of a block does (R40): one of five, never code. */
+/** What an event of a block does (R40): one of six, never code. */
 export type Action =
   | { do: 'openPage'; pageId: string; params?: Record<string, Operand> }
   | { do: 'openDrawer'; pageId: string; params?: Record<string, Operand> }
   | { do: 'createRecord'; typeId: string; values: Record<string, Operand> }
   | { do: 'updateRecord'; typeId: string; id: Operand; values: Record<string, Operand> }
-  | { do: 'setVariable'; name: string; value: Operand };
+  | { do: 'setVariable'; name: string; value: Operand }
+  /** Format 2: a page shown as a modal; the members of `openDrawer`. */
+  | { do: 'openModal'; pageId: string; params?: Record<string, Operand> };
 
 export interface BlockNode {
   /** Unique within the page. */
@@ -150,6 +153,8 @@ export interface BlockNode {
   on?: Record<string, Action>;
   /** Display condition; only its shape is checked (`parseExpr`). */
   visibleWhen?: Expr;
+  /** Format 2: shown only to these roles (1 or more different role ids); absent: everyone. */
+  roles?: string[];
   children?: BlockNode[];
   slots?: Record<string, BlockNode[]>;
 }
@@ -168,6 +173,23 @@ export interface RoleBody {
   name: LocalizedText;
   grants: RoleGrants;
   rules: RoleRules;
+  /** Format 2: the page the role's app opens on. */
+  homePageId?: string;
+  /** Format 2: roles are listed by `order` (absent counts as 0), then by id. */
+  order?: number;
+}
+/** Format 2 (§2.9): the look of the tenant's app; a stack has at most one live theme. */
+export interface ThemeBody {
+  /** 1 to 60 characters. */
+  appName?: string;
+  /** 1 to 12 characters. */
+  shortName?: string;
+  /** Each `^#[0-9a-f]{6}$`. */
+  colors?: { primary?: string; accent?: string };
+  /** A file id: a lower-case UUID. */
+  logoFileId?: string;
+  /** File ids of the app icons, each a lower-case UUID. */
+  icons?: { s192: string; s512: string; maskable512?: string };
 }
 
 export interface ObjectBodies {
@@ -176,6 +198,7 @@ export interface ObjectBodies {
   nav_item: NavItemBody;
   page: PageBody;
   role: RoleBody;
+  theme: ThemeBody;
 }
 export type ObjectBody = ObjectBodies[ObjectKind];
 
@@ -210,6 +233,61 @@ export type ConfigObject = LiveObject | Tombstone;
 export interface ConfigDoc {
   schemaVersion: number;
   objects: ConfigObject[];
+}
+
+// ---------- patches (design part 4, 3.2 and 3.4; types only) ----------
+
+/**
+ * The changes of an override against the body below it. A unit path is a JSON pointer
+ * (`/name/en`, `/grants/<key>`). Not part of the stored format yet: no parser accepts it.
+ */
+export interface ObjectPatch {
+  /** Unit path to its new value. */
+  set?: Record<string, Json>;
+  /** Unit paths removed. */
+  unset?: string[];
+  /** Pages: block node id to removed (null) or its changes. */
+  nodes?: Record<string, null | NodePatch>;
+  /** Fields: option id to removed (null) or its changes. */
+  options?: Record<string, null | OptionPatch>;
+}
+export interface NodePatch {
+  add?: {
+    type: string;
+    v: number;
+    settings: JsonObject;
+    on?: Record<string, Action>;
+    visibleWhen?: Expr;
+    roles?: string[];
+  };
+  /** Only on an added or moved node; `after` is the sibling before it, null for the first. */
+  place?: { parent: string; slot?: string; after: string | null };
+  type?: string;
+  settings?:
+    | { v: number; set?: Record<string, Json>; unset?: string[] }
+    | { v: number; all: JsonObject };
+  on?: { set?: Record<string, Action>; unset?: string[] };
+  visibleWhen?: Expr | null;
+  roles?: string[] | null;
+}
+export interface OptionPatch {
+  add?: true;
+  label?: Record<string, string | null>;
+  place?: { after: string | null };
+}
+/** At an upgrade: who changed a unit of a patch override. */
+export type MergeStatus = 'tenant' | 'both' | 'gone';
+/** Whose value a unit takes. */
+export type MergeTake = 'tenant' | 'template' | 'drop';
+/** One unit of a merged override, with the three versions staff see. */
+export interface MergeUnit {
+  /** The path, or `node:<id>`, `node:<id>/place`, `option:<id>`, … */
+  unit: string;
+  status: MergeStatus;
+  take: MergeTake;
+  base?: Json;
+  template?: Json;
+  tenant?: Json;
 }
 
 // ---------- layers (configuration.md §3) ----------
@@ -262,6 +340,7 @@ export const CONFIG_ISSUE_CODES = [
   'key_changed',
   'type_changed',
   'storage_changed',
+  'duplicate_theme',
   // operations and store inputs (§6, §7, §9, §10)
   'not_found',
   'out_of_range',
@@ -270,6 +349,8 @@ export const CONFIG_ISSUE_CODES = [
   'unknown_template_version',
   'not_pinned',
   'not_newer',
+  // a draft operation on something the tenant's features do not open (`builder.draftApply`)
+  'feature_off',
 ] as const;
 export type ConfigIssueCode = (typeof CONFIG_ISSUE_CODES)[number];
 /** The same shape as `ValidationIssue` of `@erp/db`; the stores pass them on in a `ValidationError`. */

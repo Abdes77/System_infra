@@ -2,17 +2,14 @@
 // part 4, 2.9): the published document with the draft's pages, navigation items and theme laid
 // over it. Roles, record types and fields stay the published ones, so nothing unpublished can
 // widen what the user may read or write. Pure and browser-safe; no argument is changed.
-import type { ConfigDoc, ConfigObject } from './contract.ts';
+import type { ConfigDoc, ConfigObject, ObjectKind } from './contract.ts';
 import { byCodeUnit } from './format/issues.ts';
 
-/**
- * The kinds a preview takes from the draft. Compared as strings: `theme` is no object kind yet
- * (T04S09 adds it), and the rule must already hold for it.
- */
-export const PREVIEW_DRAFT_KINDS: readonly string[] = ['page', 'nav_item', 'theme'];
+/** The kinds a preview takes from the draft; every other kind of `OBJECT_KINDS` is published. */
+export const PREVIEW_DRAFT_KINDS: readonly ObjectKind[] = ['page', 'nav_item', 'theme'];
 
 const fromDraft = (entry: ConfigObject | undefined): boolean =>
-  entry !== undefined && PREVIEW_DRAFT_KINDS.includes(entry.kind as string);
+  entry !== undefined && PREVIEW_DRAFT_KINDS.includes(entry.kind);
 
 const byId = (doc: ConfigDoc): Map<string, ConfigObject> => {
   const out = new Map<string, ConfigObject>();

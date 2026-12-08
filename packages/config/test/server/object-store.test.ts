@@ -8,6 +8,7 @@ import { newId } from '@erp/db/id';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import {
+  CONFIG_SCHEMA_VERSION,
   type ConfigDoc,
   ConfigFormatError,
   type ConfigObject,
@@ -45,7 +46,11 @@ import { KF9_OBJECTS } from './sizes.ts';
 
 const P1 = { templateId: CRM, version: 1 };
 const P2 = { templateId: CRM, version: 2 };
-const customized = () => docOf('tenant-customized');
+/** The fixture as the stores read it back: in the current format (configuration.md §11.1). */
+const customized = (): ConfigDoc => ({
+  ...docOf('tenant-customized'),
+  schemaVersion: CONFIG_SCHEMA_VERSION,
+});
 const en = (text: string) => ({ en: text });
 const fieldBody = (name = 'F') => ({ typeId: id('102'), type: 'text', name: en(name), order: 99 });
 const add = (n: string, name = 'F'): DraftOp =>
@@ -166,7 +171,7 @@ describe('the object store (storage 2)', () => {
     expect(added.bytes).toBeLessThan(200);
     expect(after.drafts).toHaveLength(0);
     expect(revsOf(after.revs, 2)).toEqual([
-      { id: pageId, v: 2, format: 1, entry: { ...page, rev: 2, body } },
+      { id: pageId, v: 2, format: CONFIG_SCHEMA_VERSION, entry: { ...page, rev: 2, body } },
     ]);
     const published = await getPublished(t.db);
     expect(published?.doc).toEqual(view.doc);
@@ -247,7 +252,7 @@ describe('the object store (storage 2)', () => {
     s = await stored(t);
     expect(revsOf(s.revs, 4)).toEqual([
       expect.objectContaining({ id: id('a01'), entry: entryOf(customized(), id('a01')) }),
-      { id: id('a05'), v: 4, format: 1, entry: null },
+      { id: id('a05'), v: 4, format: CONFIG_SCHEMA_VERSION, entry: null },
     ]);
     expect(s.drafts.map((d) => d.id)).toEqual([id('a06')]);
     // A rollback to the version it already has inserts nothing.
@@ -518,8 +523,8 @@ describe('a tenant whose versions were written in both forms', () => {
     expect(s.versions.map((v) => v.doc)).toEqual([ROWS_MARKER, copy(2), ROWS_MARKER]);
     expect(revsOf(s.revs, 2)).toEqual([]);
     expect(revsOf(s.revs, 3)).toEqual([
-      { id: id('402'), v: 3, format: 1, entry: null },
-      { id: id('a05'), v: 3, format: 1, entry: entryOf(copy(3), id('a05')) },
+      { id: id('402'), v: 3, format: CONFIG_SCHEMA_VERSION, entry: null },
+      { id: id('a05'), v: 3, format: CONFIG_SCHEMA_VERSION, entry: entryOf(copy(3), id('a05')) },
     ]);
     expect(await versionDocs(t)).toEqual(written);
     // Storage 2 rolls back to a version stored as rows and to one stored as a whole document.

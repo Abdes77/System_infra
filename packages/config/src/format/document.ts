@@ -24,6 +24,7 @@ import {
   eventNameSchema,
   idSchema,
   pageHeadSchema,
+  roleList,
 } from './schema.ts';
 
 type Add = (code: ConfigIssue['code']) => void;
@@ -90,6 +91,7 @@ const NODE_MEMBERS = new Set([
   'settings',
   'on',
   'visibleWhen',
+  'roles',
   'children',
   'slots',
 ]);
@@ -118,6 +120,7 @@ function checkNode(node: unknown, vars: Set<string>, ids: Set<string>, add: Add)
       }
     }
   }
+  if (node.roles !== undefined && !roleList.safeParse(node.roles).success) add('invalid_shape');
   if (node.visibleWhen !== undefined) {
     if (!isPlain(node.visibleWhen)) add('invalid_shape');
     else if (!conditionOk(node.visibleWhen)) add('invalid_condition');

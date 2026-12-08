@@ -4,7 +4,13 @@
 // and version by the loader. Also the preview rules (configuration.md §8.2, §8.3), the grant check
 // of a procedure's `meta` and `permissionsVersion`.
 import { createHash } from 'node:crypto';
-import { ConfigConflictError, effectiveConfig, resolveConfig, toSchemaView } from '@erp/config';
+import {
+  CONFIG_SCHEMA_VERSION,
+  ConfigConflictError,
+  effectiveConfig,
+  resolveConfig,
+  toSchemaView,
+} from '@erp/config';
 import { type Access, loadAccess, loadConfigInput, type PreviewOptions } from '@erp/config/server';
 import {
   buildAccessPolicy,
@@ -74,7 +80,11 @@ export function previewRoles(
 
 /** The access of a tenant that has no configuration yet: no record type, no right, no grant. */
 function emptyAccess(user: { id: string }, features: readonly string[]): Access {
-  const input = { layers: [], doc: { schemaVersion: 1, objects: [] }, features };
+  const input = {
+    layers: [],
+    doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+    features,
+  };
   return {
     config: resolveConfig(input, [], user),
     schema: toSchemaView(effectiveConfig(input)),

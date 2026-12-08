@@ -1033,7 +1033,8 @@
         "field": "Field",
         "nav_item": "Navigation item",
         "page": "Page",
-        "role": "Role"
+        "role": "Role",
+        "theme": "Theme"
       },
       "reason": {
         "overridden": "the tenant's own version stays",

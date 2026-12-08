@@ -38,6 +38,7 @@ function actionRefs(action: Action, refs: Ref[]): void {
   switch (action.do) {
     case 'openPage':
     case 'openDrawer':
+    case 'openModal':
       refs.push({ id: action.pageId, kind: 'page' });
       return;
     case 'createRecord':
@@ -55,6 +56,7 @@ function actionRefs(action: Action, refs: Ref[]): void {
 function pageRefs(body: PageBody, refs: Ref[]): void {
   for (const id of body.roles ?? []) refs.push({ id, kind: 'role' });
   for (const node of nodesOf(body.root)) {
+    for (const id of node.roles ?? []) refs.push({ id, kind: 'role' });
     for (const action of Object.values(node.on ?? {})) actionRefs(action, refs);
   }
 }
@@ -80,6 +82,7 @@ export function conditionFields(expr: Expr): string[] {
 }
 
 function roleRefs(body: RoleBody, refs: Ref[], conditions: string[]): void {
+  if (body.homePageId !== undefined) refs.push({ id: body.homePageId, kind: 'page' });
   for (const [typeId, rule] of Object.entries(body.rules)) {
     refs.push({ id: typeId, kind: 'record_type' });
     for (const id of Object.keys(rule.fields ?? {})) {
@@ -117,6 +120,7 @@ export function refsOf(object: LiveObject): { refs: Ref[]; conditions: string[] 
       roleRefs(object.body, refs, conditions);
       break;
     case 'record_type':
+    case 'theme':
       break;
   }
   return { refs, conditions };

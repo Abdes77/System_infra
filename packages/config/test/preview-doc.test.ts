@@ -8,6 +8,9 @@ import {
   type ConfigDoc,
   type ConfigObject,
   effectiveConfig,
+  OBJECT_KINDS,
+  type ObjectKind,
+  PREVIEW_DRAFT_KINDS,
   parseConfigDoc,
   previewDoc,
   resolveConfig,
@@ -68,9 +71,14 @@ const nav = (objectId: string, key: string, pageId: string, roles?: string[]): C
   rev: 1,
   body: { label: { en: key }, order: 1, pageId, ...(roles ? { roles } : {}) },
 });
-/** An entry of the kind `theme`, which is no object kind yet: only `previewDoc` sees it. */
-const theme = (objectId: string, key: string): ConfigObject =>
-  ({ id: objectId, kind: 'theme', key, rev: 1, body: { name: key } }) as unknown as ConfigObject;
+/** An entry of the kind `theme` (format 2). */
+const theme = (objectId: string, key: string): ConfigObject => ({
+  id: objectId,
+  kind: 'theme',
+  key,
+  rev: 1,
+  body: { appName: key },
+});
 const tombstone = (objectId: string, kind: string, key: string): ConfigObject =>
   ({
     id: objectId,
@@ -86,6 +94,27 @@ const ids = (d: ConfigDoc): string[] => d.objects.map((o) => o.id);
 const entry = (d: ConfigDoc, objectId: string) => d.objects.find((o) => o.id === objectId);
 
 describe('previewDoc', () => {
+  it('decides the side of every kind of format 2, so a new kind without a rule fails here', () => {
+    // Where a preview takes each kind from; a kind missing here fails the check below.
+    const side: Record<ObjectKind, 'draft' | 'published'> = {
+      record_type: 'published',
+      field: 'published',
+      nav_item: 'draft',
+      page: 'draft',
+      role: 'published',
+      theme: 'draft',
+    };
+    expect([...OBJECT_KINDS].sort()).toEqual(Object.keys(side).sort());
+    expect([...PREVIEW_DRAFT_KINDS].sort()).toEqual(['nav_item', 'page', 'theme']);
+    for (const kind of OBJECT_KINDS) {
+      const entry = (rev: number, key: string) =>
+        ({ id: id(70), kind, key, rev, body: { name: key } }) as unknown as ConfigObject;
+      const out = previewDoc(doc(entry(1, 'x_published')), doc(entry(2, 'x_draft')));
+      const expected = side[kind] === 'draft' ? entry(2, 'x_draft') : entry(1, 'x_published');
+      expect(out.objects, kind).toEqual([expected]);
+    }
+  });
+
   it('takes pages, navigation items and the theme from the draft, the rest from the published document', () => {
     const published = doc(
       recordType(TYPE, 'x_thing'),
@@ -192,7 +221,7 @@ describe('previewDoc', () => {
     const out = previewDoc(published, draft);
     expect(ids(out)).toEqual([id(1), id(3), id(7), id(8)]);
     expect({ published, draft }).toEqual(before);
-    expect(out.schemaVersion).toBe(1);
+    expect(out.schemaVersion).toBe(published.schemaVersion);
     // The result is a copy: changing it changes neither argument.
     (out.objects[0] as { key: string }).key = 'x_changed';
     expect(draft.objects[1]?.key).toBe('x_a');

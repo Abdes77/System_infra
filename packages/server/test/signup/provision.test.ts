@@ -1,5 +1,6 @@
 // provision(signupId): one tenant however often it runs, the first configuration version on
 // the newest CRM template, the owner's role and billing user, funnel events, and the duration.
+import { CONFIG_SCHEMA_VERSION } from '@erp/config';
 import { getPublished } from '@erp/config/server';
 import { getTenantDb, platformApi } from '@erp/db';
 import { getUserRoleIds } from '@erp/permissions/server';
@@ -117,7 +118,7 @@ describe('provision', () => {
       expect(await getPublished(getTenantDb(tenantId))).toMatchObject({
         version: 1,
         pins,
-        doc: { schemaVersion: 1, objects: [] },
+        doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
       });
     }
   });

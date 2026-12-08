@@ -5,6 +5,7 @@
 // A page with an invalid edit (settings its block's schema refuses, a half-typed name) is held
 // back whole until every such edit on it is valid again or gone: the draft never receives it.
 import {
+  CONFIG_SCHEMA_VERSION,
   type ConfigDoc,
   type DraftOp,
   effectiveConfig,
@@ -62,7 +63,7 @@ export interface DraftStore {
   reload(): Promise<void>;
 }
 
-const EMPTY_DOC: ConfigDoc = { schemaVersion: 1, objects: [] };
+const EMPTY_DOC: ConfigDoc = { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] };
 
 export function describeError(error: unknown): string {
   const e = error as { message?: unknown; data?: { issues?: unknown; reason?: unknown } } | null;

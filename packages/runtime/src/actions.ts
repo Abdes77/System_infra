@@ -2,7 +2,8 @@
 // `openDrawer`, `createRecord`, `updateRecord`, `setVariable`. Operands resolve against the event
 // payload (`{ field: name }` reads the payload member `name`), the page parameters, the variables
 // and the user (`{ var: … }`). Nothing else can be bound: any other action is ignored with a
-// console warning.
+// console warning. `openModal` (format 2) is known but not drawn yet: it is ignored with the same
+// warning.
 
 import type { ActionRunner, EventPayload } from '@erp/blocks';
 import { ACTION_KINDS, type Action, type ActionKind } from '@erp/config';
@@ -22,7 +23,10 @@ export interface ActionEnv {
   currentVersion(typeId: string, id: string): Promise<number>;
 }
 
-const KINDS: ReadonlySet<string> = new Set<ActionKind>(ACTION_KINDS);
+/** The kinds this runtime runs: every action kind but `openModal`, which no modal draws yet. */
+const KINDS: ReadonlySet<string> = new Set<ActionKind>(
+  ACTION_KINDS.filter((kind) => kind !== 'openModal'),
+);
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

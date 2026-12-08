@@ -1928,9 +1928,9 @@
     }
   },
   "docs": {
-    "empty": { "schemaVersion": 1, "objects": [] },
+    "empty": { "schemaVersion": 2, "objects": [] },
     "r17": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000402",
@@ -1966,7 +1966,7 @@
       ]
     },
     "hidden": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000303",
@@ -1987,7 +1987,7 @@
       ]
     },
     "overrides": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000401",
@@ -2028,7 +2028,7 @@
       ]
     },
     "extends": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000a06",
@@ -2045,7 +2045,7 @@
       ]
     },
     "extends_after": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000104",
@@ -2102,7 +2102,7 @@
       ]
     },
     "nav": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000a07",
@@ -2118,7 +2118,7 @@
       ]
     },
     "nav_after": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000407",
@@ -2173,7 +2173,7 @@
       ]
     },
     "nav2": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000401",
@@ -2207,7 +2207,7 @@
       ]
     },
     "nav2_after": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000401",
@@ -2259,7 +2259,7 @@
       ]
     },
     "role": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000502",
@@ -2297,7 +2297,7 @@
       ]
     },
     "role_after": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000104",
@@ -2375,7 +2375,7 @@
       ]
     },
     "amount": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000203",
@@ -2393,7 +2393,7 @@
       ]
     },
     "promo": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000409",
@@ -2416,7 +2416,7 @@
       ]
     },
     "page": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000402",
@@ -2439,7 +2439,7 @@
       ]
     },
     "page_plus": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000402",
@@ -2479,7 +2479,7 @@
       ]
     },
     "draft_gone": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-00000000030b",
@@ -2508,7 +2508,7 @@
       ]
     },
     "draft_tag": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000a06",
@@ -2525,7 +2525,7 @@
       ]
     },
     "draft_tag_after": {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "objects": [
         {
           "id": "0190e000-0000-7000-8000-000000000104",

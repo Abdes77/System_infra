@@ -1,0 +1,71 @@
+{
+  "about": "Legacy overrides: whole bodies that replace the template page home and the role agent, on version 1 of the apps template.",
+  "on": ["apps-template-v1.json"],
+  "doc": {
+    "schemaVersion": 2,
+    "objects": [
+      {
+        "id": "0190f100-0000-7000-8000-000000003401",
+        "kind": "page",
+        "key": "home",
+        "rev": 1,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a004",
+          "rev": 1
+        },
+        "body": {
+          "title": {
+            "en": "Start"
+          },
+          "params": [],
+          "vars": [],
+          "root": {
+            "id": "0190f100-0000-7000-8000-000000003601",
+            "type": "container",
+            "v": 1,
+            "settings": {
+              "layout": "stack"
+            },
+            "children": [
+              {
+                "id": "0190f100-0000-7000-8000-000000003641",
+                "type": "text",
+                "v": 1,
+                "settings": {
+                  "text": {
+                    "en": "Good morning"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003502",
+        "kind": "role",
+        "key": "agent",
+        "rev": 1,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a004",
+          "rev": 1
+        },
+        "body": {
+          "name": {
+            "en": "Support agent"
+          },
+          "grants": {},
+          "rules": {
+            "0190f100-0000-7000-8000-000000003101": {
+              "read": {
+                "allow": true
+              }
+            }
+          },
+          "homePageId": "0190f100-0000-7000-8000-000000003401",
+          "order": 20
+        }
+      }
+    ]
+  }
+}

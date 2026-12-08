@@ -106,6 +106,7 @@ async function main() {
   const { instanceOf } = await import('../../packages/server/src/auth/instance.ts');
   const { storeFile } = await import('../../packages/server/src/adapters/files.ts');
   const cfg = await import('../../packages/config/src/server/index.ts');
+  const { CONFIG_SCHEMA_VERSION } = await import('../../packages/config/src/contract.ts');
   const { applyUpgrade } = await import('../../packages/server-admin/src/config/index.ts');
   const { provision } = await import('../../packages/server/src/provision.ts');
   const { setUserRoles } = await import('../../packages/permissions/src/server/index.ts');
@@ -180,7 +181,7 @@ async function main() {
         source: 'provision',
         expectedVersion: null,
         pins: [crmPin],
-        doc: { schemaVersion: 1, objects: [] },
+        doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
         storage,
       });
       return;

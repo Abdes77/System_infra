@@ -28,7 +28,7 @@ import {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const key = () => `t_${newId().replaceAll('-', '').slice(-12)}`;
-const empty = { schemaVersion: 1, objects: [] };
+const empty = { schemaVersion: 2, objects: [] };
 const typeBody = (name = 'Thing', table?: string) => ({
   name: { en: name },
   pluralName: { en: 'Things' },

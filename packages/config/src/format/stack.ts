@@ -226,6 +226,15 @@ function schemaRules(schema: SchemaView, issues: IssueList): void {
   }
 }
 
+/** Format 2: a stack has at most one live theme; each but the one with the smallest id is reported. */
+function themeRules(live: LiveObject[], issues: IssueList): void {
+  const themes = live
+    .filter((o) => o.kind === 'theme')
+    .map((o) => o.id)
+    .sort(byCodeUnit);
+  for (const id of themes.slice(1)) issues.add(`objects.${id}`, 'duplicate_theme');
+}
+
 function referenceRules(live: LiveObject[], issues: IssueList): void {
   const byId = new Map(live.map((o) => [o.id, o]));
   for (const o of live) {
@@ -291,6 +300,7 @@ export function stackIssues(stack: ConfigStack): ConfigIssue[] {
   const live = sortedLive(liveOf(docs));
   const schema = toSchemaView({ objects: live });
   duplicateKeys(live, issues);
+  themeRules(live, issues);
   schemaRules(schema, issues);
   referenceRules(live, issues);
   nestingRules(live, issues);
