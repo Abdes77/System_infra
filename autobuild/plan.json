@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmnE3LgmkieTwqstkY3",
   "requirements": {
@@ -26,37 +25,65 @@
     {
       "id": "KM1",
       "name": "Exact conversion",
-      "target": "100 % of the fixed table (at least 60 cases) in happy-dom and node; 100 % of 2,000 generated cases",
-      "how": "pnpm test packages/money; reading in the T14PS05 report and a KM1 row in docs/KPI_LOG.md",
-      "step": "T14PS05"
+      "target": "100 % of the fixed table (at least 60 conversion rows) in happy-dom and node; 100 % of 2,000 generated cases",
+      "how": "vitest JSON report of convert.test.ts and convert.node.test.ts (equal passed counts, each at least the table rows) and GENERATED_COUNT = 2000 in generated.test.ts; a KM1 row in docs/KPI_LOG.md",
+      "step": "T14PS06"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse than on main (nothing imports the package yet); at target with --gate",
-      "how": "pnpm accept:run --only ...,kpi:k6 --strict in the gate of T14PS05; main's reading copied into the T14PS05 report first; verdict in T14PS06",
-      "step": "T14PS05"
+      "how": "kpi:k6 in the strict acceptance run of T14PS06; main's reading from git show HEAD:autobuild/kpi.json in the T14PS06 report; verdict in T14PS07",
+      "step": "T14PS06"
     },
     {
       "id": "K1",
       "name": "Tenant isolation leaks",
       "target": "0 (unchanged; no tenant table)",
-      "how": "kpi:k1 in the strict acceptance run of T14PS05",
-      "step": "T14PS05"
+      "how": "kpi:k1 in the strict acceptance run of T14PS06",
+      "step": "T14PS06"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 % (unchanged; no procedure)",
-      "how": "kpi:k2 in the strict acceptance run of T14PS05",
-      "step": "T14PS05"
+      "how": "kpi:k2 in the strict acceptance run of T14PS06",
+      "step": "T14PS06"
     },
     {
       "id": "E2E",
       "name": "Browser suite",
       "target": "100 % pass, none skipped, at least the floor of tools/accept/suites.json",
-      "how": "test:e2e in the strict acceptance run of T14PS05 and node tools/accept/run.mjs --floor",
-      "step": "T14PS05"
+      "how": "test:e2e in the strict acceptance run of T14PS06 and node tools/accept/run.mjs --floor",
+      "step": "T14PS06"
+    },
+    {
+      "id": "K3",
+      "name": "List and total speed at volume",
+      "target": "unchanged (not run: no store code changes, nothing imports @erp/money)",
+      "how": "not measured; main's reading stands, stated in the T14P section of docs/BUILD_REPORT.md by T14PS07",
+      "step": "T14PS06"
+    },
+    {
+      "id": "K4",
+      "name": "Failed requests during an upgrade",
+      "target": "unchanged (not run: no migration, no online step)",
+      "how": "not measured; main's reading stands, stated by T14PS07",
+      "step": "T14PS06"
+    },
+    {
+      "id": "K5",
+      "name": "Signup and provisioning time",
+      "target": "unchanged (not run: provisioning untouched)",
+      "how": "not measured; main's reading stands, stated by T14PS07",
+      "step": "T14PS06"
+    },
+    {
+      "id": "K7",
+      "name": "Fixture cases",
+      "target": "unchanged (not run: nothing imports @erp/money)",
+      "how": "not measured; main's reading stands, stated by T14PS07",
+      "step": "T14PS06"
     }
   ],
   "milestones": [
@@ -81,7 +108,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Wiring a package after the @erp/formula example plus a currency table whose every member a test compares with Intl; sonnet at high suffices because layout, import rules, the package.json shape and the digits test are commands, and an opus review at medium reads the code list and the import edges every later track relies on.",
+      "why": "Wiring a package after the @erp/formula example plus a currency table whose source, members and digits the brief fixes and commands check (layout, import rules, package.json shape, spot values, the Intl comparison test); an opus review at medium reads the code list and the import edges every later track relies on.",
       "depends_on": [],
       "covers": [
         "Q14.1",
@@ -93,6 +120,8 @@
         "pnpm check:imports",
         "node -e \"const p=require('./packages/money/package.json');const bad=[];if(p.name!=='@erp/money')bad.push('name');if(p.sideEffects!==false)bad.push('sideEffects');if(JSON.stringify(p.exports)!==JSON.stringify({'.':'./src/index.ts'}))bad.push('exports');if(p.dependencies&&Object.keys(p.dependencies).length)bad.push('dependencies');for(const [n,v] of Object.entries(p.devDependencies||{}))if(n.startsWith('@erp/')||v!=='catalog:')bad.push('devDependency '+n);if(bad.length){console.error('packages/money/package.json: '+bad.join(', '));process.exit(1)}\"",
         "node -e \"const c=require('./.dependency-cruiser.cjs');const n=new Set(c.forbidden.map((r)=>r.name));const ok=['records','config','blocks','runtime','builder','server'];const bad=[];if(!c.folders.includes('packages/money'))bad.push('packages/money not in folders');for(const f of c.folders){const s=f.split('/')[1];if(s==='money')continue;if(!n.has('not-allowed:money->'+s))bad.push('money may import '+s);const want=f.startsWith('packages/')&&!ok.includes(s);if(n.has('not-allowed:'+s+'->money')!==want)bad.push(s+'->money '+(want?'allowed':'refused'));if(n.has('subpath:'+s+'->money'))bad.push(s+'->money limited to subpaths')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+        "node -e \"import('./packages/money/src/index.ts').then((m)=>{const bad=[];const d={JPY:0,CLF:4,UYW:4,UYI:0,IQD:0,SLL:0,KWD:3,BHD:3,USD:2,EUR:2,ZZZ:2,'':2};for(const [k,v] of Object.entries(d))if(m.currencyDigits(k)!==v)bad.push('currencyDigits('+k+') is '+m.currencyDigits(k));for(const k of ['CLF','UYW','UYI','XAU','XDR','VED','VES','XCG','ZWG','SLE','USD','SEK'])if(!m.isCurrency(k))bad.push(k+' missing');for(const k of ['XTS','XXX','HRK','ANG','BGN','CUC','SLL','ZWL','usd','US',''])if(m.isCurrency(k))bad.push(k+' should not be a currency');const c=m.CURRENCY_CODES;if(!(c.length>=170&&c.length<=185))bad.push('CURRENCY_CODES has '+c.length);if(bad.length){console.error(bad.join('; '));process.exit(1)}})\"",
+        "cat packages/money/src/currencies.ts >/dev/null && ! perl -0pe 's{/\\*.*?\\*/}{}gs; s{//[^\\n]*}{}g' packages/money/src/currencies.ts | grep -nE 'Intl'",
         "node -e \"import('./packages/money/src/index.ts').then((m)=>{const miss=['CURRENCY_CODES','isCurrency','currencyDigits'].filter((n)=>!(n in m));if(miss.length){console.error('src/index.ts does not export: '+miss.join(', '));process.exit(1)}})\"",
         "pnpm install --frozen-lockfile",
         "test ! -e packages/money/test/contract"
@@ -109,8 +138,19 @@
         "apps",
         "e2e",
         "templates",
-        "docs",
         "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/README.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
         "packages/api-contract",
         "packages/api-contract-admin",
         "packages/blocks",
@@ -132,7 +172,21 @@
         "turbo.json",
         "biome.json",
         "tsconfig.base.json",
-        "playwright.config.ts"
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks/index.json",
+        "tools/checks/imports.mjs",
+        "tools/checks/lib.mjs",
+        "tools/checks/pins.mjs",
+        "tools/checks/licences.mjs",
+        "tools/checks/selftest.mjs",
+        "tools/checks/run.mjs",
+        "tools/checks/fixtures",
+        "tools/checks/test",
+        "tools/accept",
+        "tools/kpi",
+        "tools/db",
+        "tools/contract-pending.json"
       ],
       "review": {
         "model": "opus",
@@ -141,12 +195,12 @@
     },
     {
       "id": "T14PS02",
-      "title": "Rates and exact conversion",
+      "title": "Conversion tests: the fixed table, the decimal-string reference and the generated cases (tests only)",
       "milestone": "M1",
-      "kind": "build",
+      "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Exact BigInt arithmetic, a hand-derived table of at least 60 cases and an independent decimal-string reference are judgment work where a wrong expected value or a shared mistake between code and reference would pass every command, so opus builds and a separate opus at high reviews the table against the arithmetic.",
+      "why": "Deriving at least 60 exact expected values by hand and an independent decimal-string reference is the judgment of the track, so opus at high writes them as frozen tests before any code exists, and an opus review at high re-derives the table; the cheaper build step then only has to satisfy them.",
       "depends_on": [
         "T14PS01"
       ],
@@ -154,12 +208,98 @@
         "Q14.3",
         "Q14.4"
       ],
+      "skip_verify": true,
       "checks": [
-        "pnpm test packages/money/test/rates.test.ts packages/money/test/convert.test.ts packages/money/test/convert.node.test.ts packages/money/test/generated.test.ts",
-        "head -n 1 packages/money/test/convert.node.test.ts | grep -qx '// @vitest-environment node' && ! grep -q '@vitest-environment' packages/money/test/convert.test.ts",
+        "pnpm test packages/money/test/table.test.ts",
+        "pnpm exec biome check packages/money/test",
         "node -e \"Promise.all([import('./packages/money/test/convert-cases.ts'),import('./packages/money/src/currencies.ts')]).then(([t,c])=>{const a=t.CONVERT_CASES||[];const bad=[];if(a.length<60)bad.push('CONVERT_CASES has '+a.length);const d=new Set(a.flatMap((x)=>[c.currencyDigits(x.from),c.currencyDigits(x.to)]));for(const k of [0,2,3,4])if(!d.has(k))bad.push('no '+k+'-digit currency');if(!a.some((x)=>x.amount<0))bad.push('no negative amount');if(!a.some((x)=>x.rate==='1'))bad.push('no rate 1');if(!a.some((x)=>x.expected==='RangeError'))bad.push('no RangeError case');if(!a.some((x)=>Math.abs(x.amount)===Number.MAX_SAFE_INTEGER))bad.push('no largest safe amount');for(const k of ['ROUND_CASES','INVERT_CASES','CROSS_CASES'])if(!((t[k]||[]).length>=10))bad.push(k+' has fewer than 10 cases');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('convert cases: '+a.length)})\"",
-        "! grep -nE 'BigInt|[0-9]n\\b|/src/|@erp/' packages/money/test/reference.ts",
-        "! grep -nE 'Math\\.(round|floor|ceil|trunc|pow)|parseFloat|toFixed' packages/money/src/rates.ts packages/money/src/convert.ts",
+        "node -e \"Promise.all([import('./packages/money/test/generate.ts'),import('./packages/money/test/reference.ts'),import('./packages/money/src/currencies.ts')]).then(([g,r,c])=>{const a=g.generateCases();const b=g.generateCases();const bad=[];if(g.GENERATED_COUNT!==2000||a.length!==2000)bad.push('count '+g.GENERATED_COUNT+'/'+a.length);if(JSON.stringify(a)!==JSON.stringify(b))bad.push('not deterministic');const num=a.filter((x)=>r.refConvert(x.amount,c.currencyDigits(x.from),c.currencyDigits(x.to),x.rate)!=='RangeError').length;if(num<1500)bad.push('only '+num+' numeric results');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('generated 2000, numeric '+num)})\"",
+        "head -n 1 packages/money/test/convert.node.test.ts | grep -qx '// @vitest-environment node' && ! grep -q '@vitest-environment' packages/money/test/convert.test.ts",
+        "cat packages/money/test/reference.ts packages/money/test/generate.ts packages/money/test/table.test.ts >/dev/null && ! perl -0pe 's{/\\*.*?\\*/}{}gs; s{//[^\\n]*}{}g' packages/money/test/reference.ts packages/money/test/generate.ts packages/money/test/table.test.ts | grep -nE 'BigInt|[0-9]n\\b|/src/|@erp/'",
+        "cat packages/money/test/convert-cases.ts >/dev/null && ! perl -0pe 's{/\\*.*?\\*/}{}gs; s{//[^\\n]*}{}g' packages/money/test/convert-cases.ts | grep -nE '/src/|@erp/'",
+        "test ! -e packages/money/src/rates.ts && test ! -e packages/money/src/convert.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "apps",
+        "e2e",
+        "templates",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/README.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/formula",
+        "packages/i18n",
+        "packages/permissions",
+        "packages/records",
+        "packages/runtime",
+        "packages/server",
+        "packages/server-admin",
+        "packages/ui",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "packages/money/package.json",
+        "packages/money/tsconfig.json",
+        "packages/money/src/currencies.ts",
+        "packages/money/test/currencies.test.ts",
+        "packages/money/test/imports.test.ts",
+        "tools",
+        "pnpm-lock.yaml",
+        ".dependency-cruiser.cjs",
+        "packages/money/src"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T14PS03",
+      "title": "Rates and exact conversion against the T14PS02 tests",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Two small BigInt modules against a precise contract and frozen tests (the hand-derived table in two environments, 2,000 generated cases against an independent reference, the rate cases), so sonnet at high suffices; an opus review at medium reads the rounding code.",
+      "depends_on": [
+        "T14PS02"
+      ],
+      "covers": [
+        "Q14.3",
+        "Q14.4"
+      ],
+      "checks": [
+        "pnpm test packages/money/test/rates.test.ts packages/money/test/convert.test.ts packages/money/test/convert.node.test.ts packages/money/test/generated.test.ts packages/money/test/table.test.ts",
+        "mkdir -p .tmp && rm -f .tmp/t14p-km1.json && pnpm exec vitest run packages/money/test/convert.test.ts packages/money/test/convert.node.test.ts --reporter=json --outputFile=.tmp/t14p-km1.json >/dev/null && node -e \"import('./packages/money/test/convert-cases.ts').then((t)=>{const j=require('./.tmp/t14p-km1.json');const n=t.CONVERT_CASES.length+t.ROUND_CASES.length+t.INVERT_CASES.length+t.CROSS_CASES.length;const per={};for(const f of j.testResults){const k=f.name.endsWith('convert.node.test.ts')?'node':f.name.endsWith('convert.test.ts')?'dom':null;if(!k)continue;const bad=f.assertionResults.filter((x)=>x.status!=='passed');if(bad.length){console.error(k+': '+bad.length+' not passed');process.exit(1)}per[k]=f.assertionResults.length}if(!(per.dom>=n&&per.node===per.dom)){console.error('KM1 tests per environment '+JSON.stringify(per)+', table rows '+n);process.exit(1)}console.log('KM1: '+n+' table rows; '+per.dom+' tests passed in happy-dom and in node')})\"",
+        "cat packages/money/src/rates.ts packages/money/src/convert.ts >/dev/null && ! perl -0pe 's{/\\*.*?\\*/}{}gs; s{//[^\\n]*}{}g' packages/money/src/rates.ts packages/money/src/convert.ts | grep -nE 'Math\\.(round|floor|ceil|trunc|pow)|parseFloat|toFixed'",
         "node -e \"import('./packages/money/src/index.ts').then((m)=>{const miss=['RATE_DIGITS','isRate','normalizeRate','invertRate','crossRate','roundHalfAway','convertAmount'].filter((n)=>!(n in m));if(miss.length){console.error('src/index.ts does not export: '+miss.join(', '));process.exit(1)}})\""
       ],
       "protect": [
@@ -174,8 +314,19 @@
         "apps",
         "e2e",
         "templates",
-        "docs",
         "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/README.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
         "packages/api-contract",
         "packages/api-contract-admin",
         "packages/blocks",
@@ -205,23 +356,32 @@
         "packages/money/test/imports.test.ts",
         "tools",
         "pnpm-lock.yaml",
-        ".dependency-cruiser.cjs"
+        ".dependency-cruiser.cjs",
+        "packages/money/test/convert-cases.ts",
+        "packages/money/test/reference.ts",
+        "packages/money/test/generate.ts",
+        "packages/money/test/table.test.ts",
+        "packages/money/test/convert.test.ts",
+        "packages/money/test/convert.node.test.ts",
+        "packages/money/test/convert-run.ts",
+        "packages/money/test/generated.test.ts",
+        "packages/money/test/rates.test.ts"
       ],
       "review": {
         "model": "opus",
-        "effort": "high"
+        "effort": "medium"
       }
     },
     {
-      "id": "T14PS03",
+      "id": "T14PS04",
       "title": "Picking a rate and converting totals",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Two small pure functions whose rules the brief states case by case on top of the reviewed convertAmount; sonnet at high writes the case tests, and an opus review at medium checks the tie order and the used/missing lists that T14E's API answers depend on.",
+      "why": "Two small pure functions whose rules the brief states case by case on top of the reviewed convertAmount, with hand values checked by a command; sonnet at high writes the case tests, and an opus review at high re-derives every expected amount and checks the tie order and the used/missing lists T14E's API answers depend on.",
       "depends_on": [
-        "T14PS02"
+        "T14PS03"
       ],
       "covers": [
         "Q14.5",
@@ -229,7 +389,8 @@
       ],
       "checks": [
         "pnpm test packages/money/test/pick.test.ts packages/money/test/totals.test.ts",
-        "! grep -nE 'Math\\.(round|floor|ceil|trunc)|parseFloat|toFixed' packages/money/src/pick.ts packages/money/src/totals.ts",
+        "node -e \"import('./packages/money/src/index.ts').then((m)=>{const bad=[];const c=[{rate:'1.1',day:'2026-12-01',source:'ecb',reversed:false},{rate:'1.2',day:'2026-12-01',source:'manual',reversed:true},{rate:'1.3',day:'2026-12-03',source:'manual',reversed:false}];if(m.pickRate(c,'2026-12-02')!==c[1])bad.push('pickRate: manual reversed must beat ecb direct on the same day');if(m.pickRate(c,'2026-12-05')!==c[2])bad.push('pickRate: latest day');if(m.pickRate(c,'2026-11-30')!==null)bad.push('pickRate: no candidate');if(m.isStale('2026-12-01','2026-12-08')!==false||m.isStale('2026-11-30','2026-12-08')!==true)bad.push('isStale 7/8 days');const pairs=(r)=>JSON.stringify([r.entries.map((e)=>[e.currency,e.amount]),r.used,r.missing]);const calls=[];const s=m.convertEntries('sum',[{currency:'SEK',amount:300},{currency:'EUR',amount:500},{currency:'USD',amount:1000}],'USD',(x)=>{calls.push(x);return x==='EUR'?'1.1':null});if(pairs(s)!==JSON.stringify([[['USD',1550],['SEK',300]],['EUR'],['SEK']]))bad.push('convertEntries sum '+pairs(s));if(JSON.stringify(calls.sort())!==JSON.stringify(['EUR','SEK']))bad.push('rateOf asked for '+calls);const a=m.convertEntries('avg',[{currency:'USD',amount:100,count:2,sum:200},{currency:'EUR',amount:50,count:1,sum:50},{currency:'SEK',amount:7,count:1,sum:7}],'USD',(x)=>x==='EUR'?'1.1':null);if(pairs(a)!==JSON.stringify([[['USD',85],['SEK',7]],['EUR'],['SEK']]))bad.push('convertEntries avg '+pairs(a));let te=null;try{m.convertEntries('avg',[{currency:'USD',amount:100}],'USD',()=>null)}catch(e){te=e}if(!(te instanceof TypeError))bad.push('avg target without count must throw TypeError');if(bad.length){console.error(bad.join('; '));process.exit(1)}})\"",
+        "cat packages/money/src/pick.ts packages/money/src/totals.ts >/dev/null && ! perl -0pe 's{/\\*.*?\\*/}{}gs; s{//[^\\n]*}{}g' packages/money/src/pick.ts packages/money/src/totals.ts | grep -nE 'Math\\.(round|floor|ceil|trunc)|parseFloat|toFixed'",
         "node -e \"import('./packages/money/src/index.ts').then((m)=>{const miss=['pickRate','isStale','convertEntries'].filter((n)=>!(n in m));if(miss.length){console.error('src/index.ts does not export: '+miss.join(', '));process.exit(1)}})\""
       ],
       "protect": [
@@ -244,8 +405,19 @@
         "apps",
         "e2e",
         "templates",
-        "docs",
         "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/README.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
         "packages/api-contract",
         "packages/api-contract-admin",
         "packages/blocks",
@@ -276,28 +448,31 @@
         "tools",
         "pnpm-lock.yaml",
         ".dependency-cruiser.cjs",
-        "packages/money/src/rates.ts",
-        "packages/money/src/convert.ts",
         "packages/money/test/convert-cases.ts",
+        "packages/money/test/reference.ts",
+        "packages/money/test/generate.ts",
+        "packages/money/test/table.test.ts",
         "packages/money/test/convert.test.ts",
         "packages/money/test/convert.node.test.ts",
-        "packages/money/test/reference.ts",
+        "packages/money/test/convert-run.ts",
         "packages/money/test/generated.test.ts",
-        "packages/money/test/rates.test.ts"
+        "packages/money/test/rates.test.ts",
+        "packages/money/src/rates.ts",
+        "packages/money/src/convert.ts"
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
-      "id": "T14PS04",
+      "id": "T14PS05",
       "title": "Fiscal years and local days",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Date arithmetic on Intl with the cases named in the brief; sonnet at high, proven by its tests run twice under two process time zones, and an opus review at medium for the daylight-saving and leap-year edges.",
+      "why": "Date arithmetic on Intl with the cases named in the brief and hand values checked by a command; sonnet at high, proven by its tests run under two process time zones, and an opus review at medium for the daylight-saving and leap-year edges.",
       "depends_on": [
         "T14PS01"
       ],
@@ -307,7 +482,8 @@
       "checks": [
         "pnpm test packages/money/test/fiscal.test.ts",
         "TZ=Pacific/Kiritimati pnpm test packages/money/test/fiscal.test.ts",
-        "! grep -nE 'Date\\.now|new Date\\(\\)|getTimezoneOffset|getHours|getDate\\(|getMonth\\(|getFullYear\\(' packages/money/src/fiscal.ts",
+        "node -e \"import('./packages/money/src/index.ts').then((m)=>{const bad=[];const j=JSON.stringify;const f=(s,d)=>{const r=m.fiscalYearOf(s,d);return j([r.label,r.start,r.end])};if(f(7,'2026-08-10')!==j([2027,'2026-07-01','2027-06-30']))bad.push('fiscalYearOf(7,2026-08-10) '+f(7,'2026-08-10'));if(f(3,'2028-03-01')!==j([2029,'2028-03-01','2029-02-28']))bad.push('fiscalYearOf(3,2028-03-01) '+f(3,'2028-03-01'));if(f(3,'2028-02-29')!==j([2028,'2027-03-01','2028-02-29']))bad.push('fiscalYearOf(3,2028-02-29) '+f(3,'2028-02-29'));if(f(1,'2026-12-31')!==j([2026,'2026-01-01','2026-12-31']))bad.push('fiscalYearOf(1,2026-12-31)');const L=[['2026-03-28T22:59:59Z','Europe/Stockholm','2026-03-28'],['2026-03-28T23:00:00Z','Europe/Stockholm','2026-03-29'],['2026-10-25T22:59:59Z','Europe/Stockholm','2026-10-25'],['2026-10-25T23:00:00Z','Europe/Stockholm','2026-10-26'],['2026-03-08T04:59:59Z','America/New_York','2026-03-07'],['2026-03-08T05:00:00Z','America/New_York','2026-03-08'],['2026-11-02T04:59:59Z','America/New_York','2026-11-01'],['2026-11-02T05:00:00Z','America/New_York','2026-11-02']];for(const [t,z,d] of L){const got=m.localDay(new Date(t),z);if(got!==d)bad.push('localDay '+t+' '+z+' gave '+got)}if(m.isTimeZone('+01:00')!==false||m.isTimeZone('UTC')!==true||m.isTimeZone('Asia/Kolkata')!==true||m.isTimeZone('Mars/Olympus')!==false)bad.push('isTimeZone');if(bad.length){console.error(bad.join('; '));process.exit(1)}})\"",
+        "cat packages/money/src/fiscal.ts >/dev/null && ! perl -0pe 's{/\\*.*?\\*/}{}gs; s{//[^\\n]*}{}g' packages/money/src/fiscal.ts | grep -nE 'Date\\.now|new Date\\(\\)|getTimezoneOffset|getHours|getDate\\(|getMonth\\(|getFullYear\\('",
         "node -e \"import('./packages/money/src/index.ts').then((m)=>{const miss=['fiscalYearOf','localDay','isTimeZone'].filter((n)=>!(n in m));if(miss.length){console.error('src/index.ts does not export: '+miss.join(', '));process.exit(1)}})\""
       ],
       "protect": [
@@ -322,8 +498,19 @@
         "apps",
         "e2e",
         "templates",
-        "docs",
         "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/README.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
         "packages/api-contract",
         "packages/api-contract-admin",
         "packages/blocks",
@@ -354,14 +541,17 @@
         "tools",
         "pnpm-lock.yaml",
         ".dependency-cruiser.cjs",
-        "packages/money/src/rates.ts",
-        "packages/money/src/convert.ts",
         "packages/money/test/convert-cases.ts",
+        "packages/money/test/reference.ts",
+        "packages/money/test/generate.ts",
+        "packages/money/test/table.test.ts",
         "packages/money/test/convert.test.ts",
         "packages/money/test/convert.node.test.ts",
-        "packages/money/test/reference.ts",
+        "packages/money/test/convert-run.ts",
         "packages/money/test/generated.test.ts",
         "packages/money/test/rates.test.ts",
+        "packages/money/src/rates.ts",
+        "packages/money/src/convert.ts",
         "packages/money/src/pick.ts",
         "packages/money/src/totals.ts",
         "packages/money/test/pick.test.ts",
@@ -373,18 +563,19 @@
       }
     },
     {
-      "id": "T14PS05",
+      "id": "T14PS06",
       "title": "Acceptance run of track T14P",
       "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Copies main's readings, runs the package's tests and writes the KM1 reading; mechanical, all code and documents are protected so it cannot repair or weaken anything, and the gate itself runs the strict acceptance suites, so sonnet at medium without a review.",
+      "why": "Copies main's readings, runs the package's tests and writes the KM1 reading; mechanical, all code and documents but the KPI log are protected so it cannot repair or weaken anything, and the gate itself runs the strict acceptance suites, so sonnet at medium without a review.",
       "depends_on": [
         "T14PS01",
         "T14PS02",
         "T14PS03",
-        "T14PS04"
+        "T14PS04",
+        "T14PS05"
       ],
       "covers": [
         "Q14.1",
@@ -397,14 +588,16 @@
       ],
       "checks": [
         "pnpm test packages/money",
+        "mkdir -p .tmp && rm -f .tmp/t14p-km1.json && pnpm exec vitest run packages/money/test/convert.test.ts packages/money/test/convert.node.test.ts --reporter=json --outputFile=.tmp/t14p-km1.json >/dev/null && node -e \"import('./packages/money/test/convert-cases.ts').then((t)=>{const j=require('./.tmp/t14p-km1.json');const n=t.CONVERT_CASES.length+t.ROUND_CASES.length+t.INVERT_CASES.length+t.CROSS_CASES.length;const per={};for(const f of j.testResults){const k=f.name.endsWith('convert.node.test.ts')?'node':f.name.endsWith('convert.test.ts')?'dom':null;if(!k)continue;const bad=f.assertionResults.filter((x)=>x.status!=='passed');if(bad.length){console.error(k+': '+bad.length+' not passed');process.exit(1)}per[k]=f.assertionResults.length}if(!(per.dom>=n&&per.node===per.dom)){console.error('KM1 tests per environment '+JSON.stringify(per)+', table rows '+n);process.exit(1)}console.log('KM1: '+n+' table rows; '+per.dom+' tests passed in happy-dom and in node')})\"",
+        "node -e \"import('./packages/money/test/generate.ts').then((g)=>{if(g.GENERATED_COUNT!==2000||g.generateCases().length!==2000){console.error('generated cases are not 2000');process.exit(1)}})\" && grep -q 'GENERATED_COUNT' packages/money/test/generated.test.ts",
         "node -e \"import('./packages/money/src/index.ts').then((m)=>{const miss=['CURRENCY_CODES','isCurrency','currencyDigits','RATE_DIGITS','isRate','normalizeRate','invertRate','crossRate','roundHalfAway','convertAmount','pickRate','isStale','convertEntries','fiscalYearOf','localDay','isTimeZone'].filter((n)=>!(n in m));if(miss.length){console.error('src/index.ts does not export: '+miss.join(', '));process.exit(1)}})\"",
         "node -e \"const p=require('./packages/money/package.json');const bad=[];if(p.name!=='@erp/money')bad.push('name');if(p.sideEffects!==false)bad.push('sideEffects');if(JSON.stringify(p.exports)!==JSON.stringify({'.':'./src/index.ts'}))bad.push('exports');if(p.dependencies&&Object.keys(p.dependencies).length)bad.push('dependencies');for(const [n,v] of Object.entries(p.devDependencies||{}))if(n.startsWith('@erp/')||v!=='catalog:')bad.push('devDependency '+n);if(bad.length){console.error('packages/money/package.json: '+bad.join(', '));process.exit(1)}\"",
-        "node tools/checks/kpi-log.mjs KM1",
-        "for l in 'KM1:' 'Before (main):' 'Exports:' 'Packages importing @erp/money:' 'ISO list:' 'Settled details:'; do grep -qF \"$l\" autobuild/reports/T14PS05.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "node tools/checks/kpi-log.mjs KM1 && test \"$(grep -c '| T14PS06 | KM1 |' docs/KPI_LOG.md)\" = 1",
+        "for l in 'KM1:' 'Before (main):' 'Exports:' 'Packages importing @erp/money:' 'ISO list:' 'Settled details:'; do grep -qF \"$l\" autobuild/reports/T14PS06.md || { echo \"report lacks $l\"; exit 1; }; done",
         "! git grep -n -I '@erp/money' -- apps packages ':!packages/money'",
         {
           "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict",
-          "timeout_s": 6000
+          "timeout_s": 2400
         },
         "node tools/accept/run.mjs --floor"
       ],
@@ -447,26 +640,26 @@
       "review": null
     },
     {
-      "id": "T14PS06",
+      "id": "T14PS07",
       "title": "Documents describe the money library as built (added lines only)",
       "milestone": "M3",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added lines in four documents with every place and fact named in the brief and the readings read from files; checks prove nothing was removed and every name is present, and a sonnet review at medium compares the text with the code as built, as the spec suggests.",
+      "why": "Added lines in four documents with every place and fact named in the brief and the readings read from files; checks prove nothing was removed since the acceptance commit and every name is present, and an opus review at medium compares the text with the code as built and may correct the builder's lines.",
       "depends_on": [
-        "T14PS05"
+        "T14PS06"
       ],
       "covers": [
         "Q14.8"
       ],
       "checks": [
-        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md docs/DECISIONS.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+        "base=$(git log -1 --format=%H --grep='^T14PS06: '); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md docs/DECISIONS.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
         "node tools/checks/report.mjs --extras",
         "awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -q 'packages/money' && awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qE '^money +-> \\(none\\)'",
         "grep -qx '## 6b. Money library (track T14P)' docs/ARCHITECTURE.md && for w in CURRENCY_CODES isCurrency currencyDigits RATE_DIGITS isRate normalizeRate invertRate crossRate roundHalfAway convertAmount pickRate isStale convertEntries fiscalYearOf localDay isTimeZone RateCandidate MoneyEntry sideEffects; do awk '/^## 6b\\. Money library/{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -q \"$w\" || { echo \"Money library lacks $w\"; exit 1; }; done",
-        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T14P' && for w in KM1 K6 T14PS05 'pnpm test:e2e' 'Not verified'; do awk '/^## Final build, track T14P$/{s=1} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"report section lacks $w\"; exit 1; }; done",
-        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T14P' && test \"$(awk '/^## Final build, track T14P$/{s=1;next} s' docs/DECISIONS.md | grep -c '^- T14P')\" -ge 3"
+        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T14P' && for w in KM1 K3 K4 K5 K6 K7 T14PS06 'pnpm test:e2e' 'Not verified'; do awk '/^## Final build, track T14P$/{s=1} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"report section lacks $w\"; exit 1; }; done",
+        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T14P' && test \"$(awk '/^## Final build, track T14P$/{s=1;next} s' docs/DECISIONS.md | grep -c '^- T14P')\" -ge 4 && awk '/^## Final build, track T14P$/{s=1;next} s' docs/DECISIONS.md | grep -q 'XTS'"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -501,7 +694,7 @@
         "playwright.config.ts"
       ],
       "review": {
-        "model": "sonnet",
+        "model": "opus",
         "effort": "medium"
       }
     }
