@@ -39,84 +39,84 @@
       "name": "Tenant isolation leaks",
       "target": "0; one more tenant table and three more tenant procedures than at the plan commit, all covered; the 11 attack cases of design 5.2 (T13A) present and passing",
       "how": "pnpm kpi:k1 --gate and the plan's coverage comparison with autobuild/kpi.json at the plan commit; the case-title check of T13AS09",
-      "step": "T13AS09"
+      "step": "T13AS11"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %",
       "how": "pnpm kpi:k2 --gate (no grant matrix of procedures exists on this branch; recorded in docs/DECISIONS.md)",
-      "step": "T13AS09"
+      "step": "T13AS11"
     },
     {
       "id": "K4",
       "name": "Failed requests during an upgrade",
       "target": "0 of at least 5,000",
       "how": "pnpm kpi:k4 --gate in T13AS01 and in the strict acceptance run",
-      "step": "T13AS11"
+      "step": "T13AS12"
     },
     {
       "id": "KI1",
       "name": "Warm start",
       "target": "warm p95 <= 1,000 ms and warm median <= 60 % of cold median (15 runs each, a list page of 50 rows, production build)",
-      "how": "pnpm kpi:device --gate runs e2e/perf/warm-start.spec.ts and writes KI1 to autobuild/kpi.json and docs/KPI_LOG.md",
-      "step": "T13AS10"
+      "how": "pnpm kpi:device runs e2e/perf/warm-start.spec.ts and writes KI1 to autobuild/kpi.json and docs/KPI_LOG.md (T13AS10); the verdict is suite kpi:device (pnpm kpi:device --gate) in the strict acceptance run of T13AS12",
+      "step": "T13AS12"
     },
     {
       "id": "KI2",
       "name": "device.open timing",
       "target": "p95 <= 250 ms for 1,000 ids over 10 types (50 calls)",
-      "how": "pnpm kpi:device --gate runs packages/server/test/device/open-timing.ts and writes KI2",
-      "step": "T13AS10"
+      "how": "pnpm kpi:device runs packages/server/test/device/open-timing.ts and writes KI2 (T13AS10); the verdict is the strict acceptance run of T13AS12",
+      "step": "T13AS12"
     },
     {
       "id": "KI3",
       "name": "Nothing at rest, wipes",
       "target": "0 marker strings in stored values; 100 % of the wipe cases",
-      "how": "pnpm test:e2e e2e/device (T13AS07, T13AS09) and a KI3 row of docs/KPI_LOG.md written by T13AS11",
-      "step": "T13AS11"
+      "how": "pnpm test:e2e e2e/device (T13AS08, T13AS11) and a KI3 row of docs/KPI_LOG.md written by T13AS12",
+      "step": "T13AS12"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "at target; the shell grows by at most 8 kB gzip over the plan commit",
-      "how": "pnpm kpi:k6 and the plan's comparison of shellKb with autobuild/kpi.json at the plan commit",
-      "step": "T13AS10"
+      "how": "pnpm kpi:k6 and the plan's comparison of shellKb with autobuild/kpi.json at the plan commit (T13AS10, T13AS11, T13AS12)",
+      "step": "T13AS12"
     },
     {
       "id": "KA",
       "name": "Browser suite",
       "target": "100 % pass, none skipped, at least the floor",
       "how": "test:e2e in the strict acceptance run and node tools/accept/run.mjs --floor --raise",
-      "step": "T13AS11"
+      "step": "T13AS12"
     },
     {
       "id": "KB",
       "name": "Accessibility",
       "target": "0 serious or critical findings",
       "how": "test:a11y in the strict acceptance run",
-      "step": "T13AS11"
+      "step": "T13AS12"
     },
     {
       "id": "K3",
       "name": "List and total speed at volume",
       "target": "not worse than autobuild/kpi.json at the plan commit",
       "how": "pnpm kpi:k3 and the plan's comparison",
-      "step": "T13AS11"
+      "step": "T13AS12"
     },
     {
       "id": "K5",
       "name": "Signup and provisioning time",
       "target": "not worse than at the plan commit",
       "how": "pnpm kpi:k5 and the plan's comparison",
-      "step": "T13AS11"
+      "step": "T13AS12"
     },
     {
       "id": "K7",
       "name": "Fixture cases",
       "target": "not worse than at the plan commit",
       "how": "pnpm kpi:k7 and the plan's comparison",
-      "step": "T13AS11"
+      "step": "T13AS12"
     }
   ],
   "milestones": [
@@ -126,15 +126,15 @@
     },
     {
       "id": "M2",
-      "title": "Browser: sealed store, writing the copy, starting from it"
+      "title": "Browser: sealed store, writing the copy, starting from it in the runtime"
     },
     {
       "id": "M3",
-      "title": "Wipes, wider prefetch, settings page, hardening"
+      "title": "Client boot, wipes, wider prefetch, settings page"
     },
     {
       "id": "M4",
-      "title": "Measurements, acceptance and documents"
+      "title": "Measurements, hardening, acceptance and documents"
     }
   ],
   "steps": [
@@ -145,7 +145,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "A migration, Drizzle row, grants, contract, handlers and isolation inputs that follow named exemplars (config_state, domains) across five packages; opus at medium keeps the layers consistent, and an opus review at high reads the grants and the commitChange path because the table is tenant data behind a grant.",
+      "why": "A migration, Drizzle row, grants, contract, handlers and isolation inputs that follow named exemplars (config_state, domains) across five packages; opus at medium keeps the layers consistent, and the independent review runs on fable at high because it is a protected tenant table, client grants, a grant-gated procedure and deviceMode.",
       "depends_on": [],
       "covers": [
         "Q13.1",
@@ -207,7 +207,7 @@
         "autobuild/specs"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       }
     },
@@ -219,14 +219,16 @@
       "model": "opus",
       "effort": "high",
       "why": "Key derivation and authenticated decryption are small but every later guarantee rests on them, so opus at high writes them with exhaustive tests; the independent review runs on fable at high because it is key material bound to the session (REQUIREMENTS section 12).",
-      "depends_on": [],
+      "depends_on": [
+        "T13AS01"
+      ],
       "covers": [
         "Q13.3",
         "Q13.4"
       ],
       "checks": [
         "pnpm test packages/server/test/device",
-        "test -f packages/server/test/device/key.test.ts && test -f packages/server/test/device/digest.test.ts && grep -q 'subtle' packages/server/test/device/key.test.ts && grep -q 'erp-device-index-v1' packages/server/src/device/key.ts && grep -qi 'hkdf' packages/server/src/device/key.ts && grep -q 'authSecret' packages/server/src/device/key.ts && grep -q 'canonicalJson' packages/server/src/device/digest.ts",
+        "test -f packages/server/test/device/key.test.ts && test -f packages/server/test/device/digest.test.ts && grep -q 'subtle' packages/server/test/device/key.test.ts && grep -q 'erp-device-index-v1' packages/server/src/device/key.ts && grep -qi 'hkdf' packages/server/src/device/key.ts && grep -q 'authSecret' packages/server/src/device/key.ts && grep -q 'canonicalJson' packages/server/src/device/digest.ts && grep -q '\"@erp/workflow\": \"workspace:' packages/server/package.json",
         "! grep -nE 'console\\.|logger' packages/server/src/device/key.ts packages/server/src/device/digest.ts",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
       ],
@@ -293,7 +295,7 @@
           "timeout_s": 900
         },
         "node tools/checks/frozen.mjs",
-        "grep -q \"^- \\*\\*5.3\\*\\* Copies on a user's device (F17)\\.\" docs/contracts/permissions.md && grep -E '^- CONTRACT .*docs/contracts/permissions.md' docs/DECISIONS.md | tail -n 1 | grep -q 'T13AS03.review.md' && grep -q \"'cache-control', 'no-store'\" packages/server/src/middleware/rpc.ts && grep -q 'export async function buildMe\\|export function buildMe\\|export const buildMe' packages/server/src/procedures/me.ts",
+        "grep -q \"^- \\*\\*5.3\\*\\* Copies on a user's device (F17)\\.\" docs/contracts/permissions.md && grep -E '^- CONTRACT .*docs/contracts/permissions.md' docs/DECISIONS.md | tail -n 1 | grep -q 'T13AS03.review.md' && grep -q 'no-store' packages/server/src/middleware/rpc.ts && grep -q 'export async function buildMe\\|export function buildMe\\|export const buildMe' packages/server/src/procedures/me.ts",
         "for n in 1 2 3 4 5; do grep -qE \"T13A $n:\" packages/server/test/device/open.test.ts || { echo \"open.test.ts has no test titled T13A $n:\"; exit 1; }; done",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
       ],
@@ -338,7 +340,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The storage layout is the interface part 21 builds on and the at-rest guarantee depends on what stays unsealed, so opus at high; an opus review at high reads the crypto use and the eviction, and the cross test against the server's openIndex is a command.",
+      "why": "The storage layout is the interface part 21 builds on and the at-rest guarantee depends on what stays unsealed and on the index contract, so opus at high; fable at high reviews it independently because it decides what of a user's record data is readable on a device.",
       "depends_on": [
         "T13AS02"
       ],
@@ -348,7 +350,7 @@
       ],
       "checks": [
         "pnpm test packages/runtime/test/device packages/server/test/device/seal-compat.test.ts packages/runtime/test/data",
-        "grep -q '\"fake-indexeddb\"' packages/runtime/package.json && grep -q 'fake-indexeddb' pnpm-workspace.yaml && for n in openDeviceStore wipeAllDeviceCopies listDeviceProfiles seal unseal importDeviceKey DEVICE_FORMAT; do grep -q \"$n\" packages/runtime/src/device/index.ts || { echo \"device/index.ts does not export $n\"; exit 1; }; done && grep -q 'device/index' packages/runtime/src/index.ts",
+        "grep -q '\"fake-indexeddb\"' packages/runtime/package.json && grep -q 'fake-indexeddb' pnpm-workspace.yaml && ! grep -q 'fake-indexeddb' packages/server/package.json && for n in openDeviceStore wipeAllDeviceCopies listDeviceProfiles seal unseal importDeviceKey DEVICE_FORMAT DEVICE_INDEX_TYPES_MAX; do grep -rq \"$n\" packages/runtime/src/device/index.ts packages/runtime/src/device/format.ts || { echo \"device does not export $n\"; exit 1; }; done && grep -q 'device/index' packages/runtime/src/index.ts",
         "! grep -rnE 'localStorage|sessionStorage|console\\.' packages/runtime/src/device",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
       ],
@@ -383,7 +385,7 @@
         "packages/server/src"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       }
     },
@@ -394,7 +396,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Deciding per query key what may reach the disk (first page, no totals, no preview, offDevice values removed, labels only with known versions) is judgment with a data-exposure cost, so opus at high; an opus review at high re-reads the rules against design 2.4 and 2.6.",
+      "why": "Deciding per query key what may reach the disk (settled fetches only, first page up to 100 rows, no totals, no preview, offDevice values removed, labels only with known versions) is judgment with a data-exposure cost, so opus at high; an opus review at high re-reads the rules against design 2.4 and 2.6.",
       "depends_on": [
         "T13AS04"
       ],
@@ -447,12 +449,12 @@
     },
     {
       "id": "T13AS06",
-      "title": "Start from the copy: bootDevice, hydrate, attach and the client's boot",
+      "title": "Start from the copy in the runtime: bootDevice, hydrate, attach, provider, last screen",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Boot order, the two query clients, the 2-second limit and hydrate's rule that only re-checked rows are shown share invariants that must be decided together, so one opus step at high; fable at high reviews it independently because hydrate decides what record data a user sees.",
+      "why": "The deadline, the refusals that keep or wipe, the config rule and hydrate's rule that only re-checked rows are shown share invariants decided together in one runtime module, so opus at high; fable at high reviews it independently because hydrate decides what record data a user sees.",
       "depends_on": [
         "T13AS03",
         "T13AS05"
@@ -460,17 +462,12 @@
       "covers": [
         "Q13.9",
         "Q13.10",
-        "Q13.11",
         "Q13.12"
       ],
       "checks": [
-        "pnpm test packages/runtime/test packages/server/test/device apps/client",
-        {
-          "cmd": "pnpm test:e2e e2e/smoke.spec.ts e2e/live-data.spec.ts",
-          "timeout_s": 1200
-        },
-        "grep -q 'device' packages/runtime/src/AppRuntime.tsx && grep -q 'DeviceBoot' packages/runtime/src/data/RuntimeDataProvider.tsx && grep -q 'startDevice' apps/client/src/main.tsx && test -f apps/client/src/device.ts && grep -q 'bootDevice' packages/runtime/src/device/index.ts",
-        "! grep -rnE 'localStorage|sessionStorage|console\\.' packages/runtime/src/device apps/client/src/device.ts",
+        "pnpm test packages/runtime/test packages/server/test/device",
+        "grep -q 'device' packages/runtime/src/AppRuntime.tsx && grep -q 'DeviceBoot' packages/runtime/src/data/RuntimeDataProvider.tsx && grep -q 'bootDevice' packages/runtime/src/device/index.ts && test -f packages/runtime/test/device/boot.test.tsx",
+        "! grep -rnE 'localStorage|sessionStorage|console\\.' packages/runtime/src/device",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
       ],
       "protect": [
@@ -504,7 +501,8 @@
         "packages/runtime/test/device/crypto.test.ts",
         "packages/server/test/device/seal-compat.test.ts",
         "packages/runtime/test/device/persist.test.ts",
-        "packages/server/src"
+        "packages/server/src",
+        "apps"
       ],
       "review": {
         "model": "fable",
@@ -513,14 +511,79 @@
     },
     {
       "id": "T13AS07",
-      "title": "Wipes while the app runs, and the browser proof of every wipe and of nothing at rest",
+      "title": "The client's boot: startDevice, seeding, the background start without a profile",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The run-time wipe triggers touch sign-out and the refused session, and the browser specs must read raw IndexedDB and drive support sign-in and role changes; opus at high, with fable at high as the independent review because these are sign-in and permission paths.",
+      "why": "Wiring the boot into main.tsx, the router's cache and the shell without delaying a start that fails needs care across two query clients, so opus at high; an opus review at high, since what is shown and wiped is decided in T13AS06 and reviewed there on fable.",
       "depends_on": [
         "T13AS06"
+      ],
+      "covers": [
+        "Q13.9",
+        "Q13.11"
+      ],
+      "checks": [
+        "pnpm test packages/runtime/test apps/client",
+        {
+          "cmd": "pnpm test:e2e e2e/smoke.spec.ts e2e/live-data.spec.ts",
+          "timeout_s": 1200
+        },
+        "grep -q 'startDevice' apps/client/src/main.tsx && test -f apps/client/src/device.ts && test -f apps/client/test/device.test.ts && grep -q 'device' apps/client/src/views/shell.tsx",
+        "! grep -nE 'localStorage|sessionStorage|console\\.' apps/client/src/device.ts",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        ".github",
+        "packages/db/online",
+        "packages/blocks",
+        "packages/runtime/test/data/storage.test.tsx",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/server/test/device/settings.test.ts",
+        "packages/server/test/device/mode.test.ts",
+        "packages/server/test/device/key.test.ts",
+        "packages/server/test/device/digest.test.ts",
+        "packages/server/test/device/open.test.ts",
+        "packages/runtime/test/device/store.test.ts",
+        "packages/runtime/test/device/crypto.test.ts",
+        "packages/server/test/device/seal-compat.test.ts",
+        "packages/runtime/test/device/persist.test.ts",
+        "packages/runtime/test/device/boot.test.tsx",
+        "packages/server/src",
+        "packages/runtime/src"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T13AS08",
+      "title": "Wipes while the app runs, and the browser proof of every wipe, of nothing at rest and of the warm start",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The run-time wipe triggers touch sign-out, the refused session and the tenant's mode, and the browser specs must read raw IndexedDB and drive support sign-in and role changes; opus at high, with fable at high as the independent review because these are sign-in and permission paths.",
+      "depends_on": [
+        "T13AS07"
       ],
       "covers": [
         "Q13.12",
@@ -532,7 +595,7 @@
           "timeout_s": 1500
         },
         "pnpm test packages/runtime/test apps/client",
-        "for n in 8 9 10; do grep -rqE \"T13A $n:\" e2e/device || { echo \"no browser test titled T13A $n:\"; exit 1; }; done && grep -q 'wipeAllDeviceCopies' apps/client/src/api.ts",
+        "for n in 8 9 10; do grep -rqE \"T13A $n:\" e2e/device || { echo \"no browser test titled T13A $n:\"; exit 1; }; done && grep -qE 'T13A start:' e2e/device/warm-start.spec.ts && grep -q 'wipeAllDeviceCopies' apps/client/src/api.ts && grep -q 'visibilitychange' apps/client/src/device.ts",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
       ],
       "protect": [
@@ -566,7 +629,8 @@
         "packages/runtime/test/device/crypto.test.ts",
         "packages/server/test/device/seal-compat.test.ts",
         "packages/runtime/test/device/persist.test.ts",
-        "packages/server/src"
+        "packages/server/src",
+        "tools/accept"
       ],
       "review": {
         "model": "fable",
@@ -574,16 +638,16 @@
       }
     },
     {
-      "id": "T13AS08",
+      "id": "T13AS09",
       "title": "Wider prefetch (warmApp) and the settings page Data on devices",
       "milestone": "M3",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "warmApp is a small scheduler over the existing prefetchPage and the settings page copies the custom-domain page, both fully specified with tests and a browser and accessibility run as checks, so sonnet at high; an opus review at medium is stronger than the builder.",
+      "why": "warmApp is a small scheduler over the existing prefetchPage and the settings page copies the custom-domain page, both fully specified with tests and a browser and accessibility run as checks, so sonnet at high; an opus review at high reads the settings page's wipe and the warm trigger.",
       "depends_on": [
-        "T13AS06",
-        "T13AS07"
+        "T13AS07",
+        "T13AS08"
       ],
       "covers": [
         "Q13.14",
@@ -634,103 +698,42 @@
         "packages/server/test/device/seal-compat.test.ts",
         "packages/runtime/test/device/persist.test.ts",
         "packages/runtime/test/device/boot.test.tsx",
+        "apps/client/test/device.test.ts",
         "e2e/device/wipe.spec.ts",
         "e2e/device/at-rest.spec.ts",
+        "e2e/device/warm-start.spec.ts",
         "packages/server/src",
         "packages/runtime/src/device"
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
-      }
-    },
-    {
-      "id": "T13AS09",
-      "title": "Harden the whole flow: every attack case, open review points, threat model",
-      "milestone": "M3",
-      "kind": "harden",
-      "model": "opus",
-      "effort": "high",
-      "why": "Reading the boot, the server check and the wipes end to end and closing what earlier reviews left open is judgment over the whole track, so opus at high; fable at high reviews it independently as the last look at isolation, sign-in and permissions.",
-      "depends_on": [
-        "T13AS07",
-        "T13AS08"
-      ],
-      "covers": [
-        "Q13.13",
-        "Q13.17"
-      ],
-      "checks": [
-        "pnpm test packages/server/test/device packages/runtime/test apps/client",
-        "for n in 1 2 3 4 5 6 7 8 9 10 11; do grep -rqE \"T13A $n:\" packages/server/test/device packages/runtime/test/device e2e/device || { echo \"no test titled T13A $n:\"; exit 1; }; done",
-        {
-          "cmd": "pnpm kpi:k1 --gate",
-          "timeout_s": 900
-        },
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"})).K1.detail;const b=require(\"./autobuild/kpi.json\").K1.detail;const c=(d,w)=>{const m=String(d).match(new RegExp(w+\" covered (\\\\d+) of (\\\\d+)\"));return m?[+m[1],+m[2]]:null};const bad=[];for(const [w,k] of [[\"tenant tables\",1],[\"tenant procedures\",3]]){const x=c(a,w),y=c(b,w);if(!x||!y||y[0]!==y[1]||y[1]!==x[1]+k)bad.push(w+\": at the plan commit \"+JSON.stringify(x)+\", now \"+JSON.stringify(y)+\", expected \"+k+\" more, all covered\")}if(bad.length){console.error(\"K1 coverage: \"+bad.join(\"; \"));process.exit(1)}console.log(\"K1 coverage: \"+b)' \"${base:-HEAD}\"",
-        {
-          "cmd": "pnpm kpi:k2 --gate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test:e2e e2e/device",
-          "timeout_s": 1500
-        },
-        "node tools/checks/frozen.mjs --reviewed",
-        "grep -qi 'device copy' docs/THREAT_MODEL.md && grep -qi 'stolen' docs/THREAT_MODEL.md && grep -qi 'xss\\|cross-site scripting' docs/THREAT_MODEL.md",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
-      ],
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts",
-        "packages/db/migrations",
-        ".github",
-        "packages/db/online",
-        "packages/blocks",
-        "packages/runtime/test/data/storage.test.tsx",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs"
-      ],
-      "review": {
-        "model": "fable",
         "effort": "high"
       }
     },
     {
       "id": "T13AS10",
-      "title": "Measurements KI1 and KI2: pnpm kpi:device",
+      "title": "Measurements KI1 and KI2: pnpm kpi:device, within the acceptance budget",
       "milestone": "M4",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "A timing harness and a browser timing spec after the fleet.mjs and navigation.spec.ts exemplars; opus at medium because seeding ten types and a production-build warm start need some judgment, and an opus review at medium checks that the numbers measure what the targets say.",
+      "effort": "high",
+      "why": "A server timing harness over ten types, a production-build warm-start spec and the acceptance time budget need judgment about what the numbers mean, so opus at high; an opus review at high checks that each number measures what its target says.",
       "depends_on": [
-        "T13AS06",
-        "T13AS07"
+        "T13AS07",
+        "T13AS08"
       ],
       "covers": [
         "Q13.18"
       ],
       "checks": [
-        "pnpm test tools/kpi/test/device.test.ts",
+        "pnpm test tools/kpi/test/device.test.ts tools/accept/test",
         {
-          "cmd": "pnpm kpi:device --gate",
+          "cmd": "pnpm kpi:device",
           "timeout_s": 2400
         },
-        "node tools/checks/kpi-log.mjs KI1 && node tools/checks/kpi-log.mjs KI2 && node -e 'const k=require(\"./autobuild/kpi.json\");for(const id of [\"KI1\",\"KI2\"])if(!k[id]||k[id].pass!==true){console.error(id+\" does not pass: \"+JSON.stringify(k[id]));process.exit(1)}'",
-        "node -e 'const s=require(\"./tools/accept/suites.json\").suites.find((x)=>x.id===\"kpi:device\");if(!s||s.command!==\"pnpm kpi:device --gate\"||s.step!==\"T13AS10\"){console.error(\"suite kpi:device missing or wrong: \"+JSON.stringify(s));process.exit(1)}' && grep -q '\"kpi:device\"' package.json && test -f e2e/perf/warm-start.spec.ts && test -f packages/server/test/device/open-timing.ts",
+        "node tools/checks/kpi-log.mjs KI1 && node tools/checks/kpi-log.mjs KI2 && node -e 'const k=require(\"./autobuild/kpi.json\");for(const id of [\"KI1\",\"KI2\"])if(!k[id]||typeof k[id].value!==\"number\"){console.error(id+\" has no reading: \"+JSON.stringify(k[id]));process.exit(1)}'",
+        "node -e 'const s=require(\"./tools/accept/suites.json\").suites.find((x)=>x.id===\"kpi:device\");if(!s||s.command!==\"pnpm kpi:device --gate\"||s.step!==\"T13AS10\"||!(s.timeout>0)){console.error(\"suite kpi:device missing or wrong: \"+JSON.stringify(s));process.exit(1)}' && grep -q '\"kpi:device\"' package.json && test -f e2e/perf/warm-start.spec.ts && test -f packages/server/test/device/open-timing.ts",
+        "node --input-type=module -e 'import { check } from \"./tools/accept/run.mjs\"; for (const extras of [false, true]) { const e = check({ extras }).filter((x) => x.startsWith(\"time limits\")); if (e.length) { console.error((extras ? \"with extras: \" : \"\") + e.join(\"; \")); process.exit(1); } } console.log(\"acceptance time limits fit both budgets\")'",
         {
           "cmd": "pnpm kpi:k6",
           "timeout_s": 1800
@@ -774,16 +777,88 @@
         "packages/server/test/device/seal-compat.test.ts",
         "packages/runtime/test/device/persist.test.ts",
         "packages/runtime/test/device/boot.test.tsx",
+        "apps/client/test/device.test.ts",
         "e2e/device/wipe.spec.ts",
-        "e2e/device/at-rest.spec.ts"
+        "e2e/device/at-rest.spec.ts",
+        "e2e/device/warm-start.spec.ts"
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
       "id": "T13AS11",
+      "title": "Harden the whole flow: every attack case, open review points, threat model",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reading the boot, the server check, the wipes and the measured speed end to end and closing what earlier reviews left open is judgment over the whole track, so opus at high; fable at high reviews it independently as the last look at isolation, sign-in and permissions.",
+      "depends_on": [
+        "T13AS08",
+        "T13AS09",
+        "T13AS10"
+      ],
+      "covers": [
+        "Q13.13",
+        "Q13.17"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/device packages/runtime/test apps/client",
+        "for n in 1 2 3 4 5 6 7 8 9 10 11; do grep -rqE \"T13A $n:\" packages/server/test/device packages/runtime/test/device e2e/device || { echo \"no test titled T13A $n:\"; exit 1; }; done && grep -qE 'T13A start:' e2e/device/warm-start.spec.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"})).K1.detail;const b=require(\"./autobuild/kpi.json\").K1.detail;const c=(d,w)=>{const m=String(d).match(new RegExp(w+\" covered (\\\\d+) of (\\\\d+)\"));return m?[+m[1],+m[2]]:null};const bad=[];for(const [w,k] of [[\"tenant tables\",1],[\"tenant procedures\",3]]){const x=c(a,w),y=c(b,w);if(!x||!y||y[0]!==y[1]||y[1]!==x[1]+k)bad.push(w+\": at the plan commit \"+JSON.stringify(x)+\", now \"+JSON.stringify(y)+\", expected \"+k+\" more, all covered\")}if(bad.length){console.error(\"K1 coverage: \"+bad.join(\"; \"));process.exit(1)}console.log(\"K1 coverage: \"+b)' \"${base:-HEAD}\"",
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/device",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k6",
+          "timeout_s": 1800
+        },
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"})).K6.value.shellKb;const k=require(\"./autobuild/kpi.json\").K6;const b=k&&k.value&&k.value.shellKb;console.log(\"shell \"+a+\" kB at the plan commit, \"+b+\" kB now\");if(!(typeof b===\"number\"&&b<=a+8)){console.error(\"the shell grew by more than 8 kB\");process.exit(1)}' \"${base:-HEAD}\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "grep -qi 'device copy' docs/THREAT_MODEL.md && grep -qi 'stolen' docs/THREAT_MODEL.md && grep -qi 'xss\\|cross-site scripting' docs/THREAT_MODEL.md",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        ".github",
+        "packages/db/online",
+        "packages/blocks",
+        "packages/runtime/test/data/storage.test.tsx",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T13AS12",
       "title": "Acceptance run of track T13A",
       "milestone": "M4",
       "kind": "accept",
@@ -791,8 +866,7 @@
       "effort": "medium",
       "why": "Copies main's readings, runs the device suites once for KI3 and writes the report while every product file is protected, and the gate runs the strict acceptance suites and the comparisons, so sonnet at medium without a review.",
       "depends_on": [
-        "T13AS09",
-        "T13AS10"
+        "T13AS11"
       ],
       "covers": [
         "Q13.12",
@@ -806,6 +880,7 @@
           "timeout_s": 7200
         },
         "node tools/accept/run.mjs --floor --raise",
+        "node tools/accept/run.mjs --check --extras",
         {
           "cmd": "pnpm kpi:k3",
           "timeout_s": 1800
@@ -824,8 +899,8 @@
         },
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"}));const b=require(\"./autobuild/kpi.json\");const bad=[];for(const id of [\"K3\",\"K5\",\"K6\",\"K7\"]){if(a[id]&&a[id].pass===true&&!(b[id]&&b[id].pass===true))bad.push(id+\" passed at the plan commit and does not now\")}for(const id of [\"K1\",\"K2\",\"K4\",\"KI1\",\"KI2\"]){if(!(b[id]&&b[id].pass===true))bad.push(id+\" does not pass\")}const s0=a.K6&&a.K6.value&&a.K6.value.shellKb,s1=b.K6&&b.K6.value&&b.K6.value.shellKb;if(!(typeof s1===\"number\"&&s1<=s0+8))bad.push(\"shell \"+s0+\" -> \"+s1+\" kB, more than 8 kB growth\");if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}console.log(\"K1 to K7, KI1, KI2: not worse than at the plan commit\")' \"${base:-HEAD}\"",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); node -e 'const cp=require(\"child_process\");const a=JSON.parse(cp.execSync(\"git show \"+process.argv[1]+\":autobuild/kpi.json\",{encoding:\"utf8\"})).K1.detail;const b=require(\"./autobuild/kpi.json\").K1.detail;const c=(d,w)=>{const m=String(d).match(new RegExp(w+\" covered (\\\\d+) of (\\\\d+)\"));return m?[+m[1],+m[2]]:null};const bad=[];for(const [w,k] of [[\"tenant tables\",1],[\"tenant procedures\",3]]){const x=c(a,w),y=c(b,w);if(!x||!y||y[0]!==y[1]||y[1]!==x[1]+k)bad.push(w+\": at the plan commit \"+JSON.stringify(x)+\", now \"+JSON.stringify(y)+\", expected \"+k+\" more, all covered\")}if(bad.length){console.error(\"K1 coverage: \"+bad.join(\"; \"));process.exit(1)}console.log(\"K1 coverage: \"+b)' \"${base:-HEAD}\"",
-        "node tools/checks/kpi-log.mjs KI3 && test \"$(grep -c '| T13AS11 | KI3 |' docs/KPI_LOG.md)\" = 1",
-        "for l in 'Before (main):' 'KI3:' 'Settled details:' 'Not verified:'; do grep -qF \"$l\" autobuild/reports/T13AS11.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "node tools/checks/kpi-log.mjs KI3 && test \"$(grep -c '| T13AS12 | KI3 |' docs/KPI_LOG.md)\" = 1",
+        "for l in 'Before (main):' 'KI3:' 'KI1 and KI2:' 'Settled details:' 'Not verified:'; do grep -qF \"$l\" autobuild/reports/T13AS12.md || { echo \"report lacks $l\"; exit 1; }; done",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T13A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/acceptance' THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'"
       ],
       "protect": [
@@ -877,22 +952,23 @@
       "review": null
     },
     {
-      "id": "T13AS12",
+      "id": "T13AS13",
       "title": "Documents describe the device copy as built (added lines only)",
       "milestone": "M4",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added lines in six documents with every place and fact named in the brief; checks prove nothing was removed and every name is present, and a sonnet review at medium compares the text with the code as built.",
+      "why": "Added lines in seven documents with every place and fact named in the brief; checks prove nothing was removed and every name is present, and an opus review at medium compares the text with the code as built.",
       "depends_on": [
-        "T13AS11"
+        "T13AS12"
       ],
       "covers": [
         "Q13.19"
       ],
       "checks": [
-        "base=$(git log -1 --format=%H --grep='^T13AS11: '); git diff --numstat ${base:-HEAD} -- docs THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'",
+        "base=$(git log -1 --format=%H --grep='^T13AS12: '); git diff --numstat ${base:-HEAD} -- docs THIRD_PARTY.md | awk '$2 != 0 { print \"lines removed: \" $3; bad = 1 } END { exit bad }'",
         "node tools/checks/report.mjs --extras",
+        "grep -qE '^\\| kpi:device \\|' docs/BUILD_REPORT.md",
         "for w in device.open device.settingsGet device.settingsSet tenant.device_settings device.copy deriveDevice openIndex typeDigest erp-device DEVICE_FORMAT persistQueries bootDevice hydrate warmApp lastScreen offDevice 'no-store' 'kpi:device'; do grep -qF -- \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
         "grep -qi '^## .*device copy' docs/HOWTO.md && grep -qi '^## .*device cop' docs/RUNBOOK.md && awk 'tolower($0) ~ /^## .*device cop/{s=1;next} /^## /{s=0} s' docs/RUNBOOK.md | grep -q 'AUTH_SECRET'",
         "grep -qi 'stolen' docs/THREAT_MODEL.md && grep -qi 'revoked' docs/THREAT_MODEL.md && grep -qiE 'xss|cross-site scripting' docs/THREAT_MODEL.md",
@@ -939,7 +1015,7 @@
         ".dependency-cruiser.cjs"
       ],
       "review": {
-        "model": "sonnet",
+        "model": "opus",
         "effort": "medium"
       }
     }
