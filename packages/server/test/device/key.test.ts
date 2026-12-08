@@ -243,6 +243,31 @@ describe('openIndex', () => {
     for (const sealed of bad) expect(openIndex(key, sealed)).toBeNull();
   });
 
+  it('returns null for base64url that is padded or has unused bits set', async () => {
+    const { key } = deriveDevice(SESSION, USER, TENANT);
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    // Trailing spaces keep the JSON valid and give data of each length modulo 3.
+    const tails = new Set<number>();
+    for (const spaces of ['', ' ', '  ']) {
+      const good = await seal(key, `${indexText()}${spaces}`);
+      expect(openIndex(key, good)).toEqual(ITEMS);
+      const bytes = Buffer.from(good.data, 'base64url');
+      tails.add(bytes.length % 3);
+      if (bytes.length % 3 === 0) continue;
+      // The same bytes with the padding of standard base64.
+      const padded = `${good.data}${'='.repeat(3 - (bytes.length % 3))}`;
+      expect(Buffer.from(padded, 'base64url').equals(bytes)).toBe(true);
+      expect(openIndex(key, { ...good, data: padded })).toBeNull();
+      // The same bytes for a lenient decoder: only an unused low bit of the last character set.
+      const last = alphabet.indexOf(good.data.slice(-1));
+      expect(last & 1).toBe(0);
+      const loose = `${good.data.slice(0, -1)}${alphabet[last | 1]}`;
+      expect(Buffer.from(loose, 'base64url').equals(bytes)).toBe(true);
+      expect(openIndex(key, { ...good, data: loose })).toBeNull();
+    }
+    expect([...tails].sort()).toEqual([0, 1, 2]);
+  });
+
   it('returns null for a wrong key', async () => {
     const { key } = deriveDevice(SESSION, USER, TENANT);
     const other = deriveDevice(`${SESSION}-other`, USER, TENANT).key;
@@ -290,6 +315,9 @@ describe('openIndex', () => {
     ['an item type id is not a string', { v: 1, items: [{ t: 1, i: 'b', v: 1 }] }],
     ['an item id is missing', { v: 1, items: [{ t: 'a', v: 1 }] }],
     ['an item is null', { v: 1, items: [null] }],
+    // Read strictly (docs/DECISIONS.md, T13AS02): an unknown member is a wrong shape.
+    ['an unknown member at the top level', { v: 1, items: ITEMS, more: true }],
+    ['an unknown member in an item', { v: 1, items: [{ t: 'a', i: 'b', v: 1, more: true }] }],
   ])('returns null for a wrong shape: %s', async (_, value) => {
     const { key } = deriveDevice(SESSION, USER, TENANT);
     expect(openIndex(key, await seal(key, JSON.stringify(value)))).toBeNull();
