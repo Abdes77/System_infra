@@ -62,6 +62,13 @@ export function valueFor(field, type, i, ctx) {
       const pool = ctx.created.get(field.targetTypeId) ?? [];
       return pool.length > 0 ? pool[i % pool.length] : null;
     }
+    case 'multiReference': {
+      const pool = ctx.created.get(field.targetTypeId) ?? [];
+      return pool.length > 0 ? [pool[i % pool.length]] : null;
+    }
+    case 'attachment':
+      // A file id must name a stored file; the seed uploads none.
+      return null;
     case 'user':
       return ctx.ownerId;
     case 'email':

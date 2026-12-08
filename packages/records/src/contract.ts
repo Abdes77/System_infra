@@ -20,6 +20,8 @@ export const FIELD_TYPE_KEYS = [
   'email',
   'phone',
   'url',
+  'multiReference',
+  'attachment',
 ] as const;
 export type FieldTypeKey = (typeof FIELD_TYPE_KEYS)[number];
 
@@ -95,6 +97,8 @@ export const FIELD_TYPES: Readonly<Record<FieldTypeKey, FieldTypeInfo>> = {
   email: info('text', 'text', TEXT_OPS, 'sg'),
   phone: info('text', 'text', TEXT_OPS, 'sg'),
   url: info('text', 'text', TEXT_OPS, 'sg'),
+  multiReference: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
+  attachment: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
 };
 
 /** The system values of every record: a field name, its column and the type it behaves as (§2.5). */
@@ -157,8 +161,17 @@ export interface FieldDef {
   column?: string;
   /** `choice` and `multiChoice`: the options in their order. */
   options?: ChoiceOption[];
-  /** `reference`: the record type the value points to. */
+  /** `reference` and `multiReference`: the record type the value points to. */
   targetTypeId?: string;
+  /**
+   * No two live records of the type hold the same value. Only on `text`, `number`, `date`,
+   * `email`, `phone`, `url` and `reference`; never together with `autoNumber`.
+   */
+  unique?: boolean;
+  /** `reference` and `multiReference`: what happens when the target record is deleted. */
+  onDelete?: 'clear' | 'block' | 'cascade';
+  /** `text` only: the store numbers new records, `<prefix><number padded to digits>`. */
+  autoNumber?: { prefix?: string; digits?: number };
 }
 export interface RecordTypeDef {
   id: string;

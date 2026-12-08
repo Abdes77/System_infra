@@ -1,4 +1,4 @@
-// The own layer of the tenant `gallery` (pnpm seed): a record type `item` with all fourteen field
+// The own layer of the tenant `gallery` (pnpm seed): a record type `item` with all sixteen field
 // types, a role `member`, one page per JSON file under e2e/fixtures/gallery/ and the navigation
 // built from those files. `galleryOps` compares what is wanted with the published tenant document
 // and returns the draft operations that bring it there; ids of objects that exist are kept.
@@ -81,6 +81,8 @@ export const ITEM_FIELDS = [
   { key: 'x_email', type: 'email', name: 'Email' },
   { key: 'x_phone', type: 'phone', name: 'Phone' },
   { key: 'x_website', type: 'url', name: 'Website' },
+  { key: 'x_related', type: 'multiReference', name: 'Related items', self: true },
+  { key: 'x_files', type: 'attachment', name: 'Files' },
 ];
 
 /**
