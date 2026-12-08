@@ -1,7 +1,7 @@
 // Hostname to tenant (docs/contracts/tenancy.md §4.2): the one function that does it.
 import type { ResolveTenantOptions, TenantRef } from './contract.ts';
-import { RESERVED_SUBDOMAINS } from './contract.ts';
 import { platformApi } from './platform-api.ts';
+import { isReservedSubdomain } from './reserved-subdomains.ts';
 
 const normalise = (hostname: string): string =>
   hostname.trim().toLowerCase().replace(/:\d*$/, '').replace(/\.$/, '');
@@ -15,10 +15,11 @@ function previewAllowed(): boolean {
   return env !== '' && env !== 'production';
 }
 
+/** The label directly under the domain is a reserved name or a look-alike (tenancy.md §3). */
 function isReserved(host: string, domain: string | undefined): boolean {
   if (!domain || !host.endsWith(`.${domain}`)) return false;
-  const label = host.slice(0, -(domain.length + 1));
-  return (RESERVED_SUBDOMAINS as readonly string[]).includes(label);
+  const labels = host.slice(0, -(domain.length + 1)).split('.');
+  return isReservedSubdomain(labels[labels.length - 1] ?? '');
 }
 
 /** Hostname to tenant through `platform_api.resolve_host`; null when there is none. */

@@ -5,7 +5,7 @@
 // creates the owner user, makes the signup with `signup_create_staff` (`erp_admin` only, status
 // `paid` at once) and runs the same `provision` as a paid signup. `close` ends a tenant.
 import { getPublished } from '@erp/config/server';
-import { authDb, getTenantDb, PlatformApiError, platformApi } from '@erp/db';
+import { authDb, getTenantDb, isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { ProvisionError, provision } from '@erp/server';
 import { findOrCreateUser, listTenantMembers } from '@erp/server/auth';
@@ -14,7 +14,6 @@ import { workspaceOrigin } from './support.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SUBDOMAIN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
-const RESERVED = new Set(['admin', 'app', 'api', 'www', 'staging']);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DEFAULT_LIMIT = 50;
 
@@ -144,7 +143,8 @@ export const tenantsCreate = impl.tenants.create.handler(async ({ input, errors 
   const issues: Issue[] = [];
   if (name === '') issues.push({ path: 'name', code: 'required' });
   if (!SUBDOMAIN.test(subdomain)) issues.push({ path: 'subdomain', code: 'invalid_subdomain' });
-  else if (RESERVED.has(subdomain)) issues.push({ path: 'subdomain', code: 'reserved_subdomain' });
+  else if (isReservedSubdomain(subdomain))
+    issues.push({ path: 'subdomain', code: 'reserved_subdomain' });
   if (!EMAIL.test(email)) issues.push({ path: 'ownerEmail', code: 'invalid_email' });
   if (planKey === '') issues.push({ path: 'planKey', code: 'required' });
   if (issues.length > 0) throw errors.VALIDATION({ data: { issues } });

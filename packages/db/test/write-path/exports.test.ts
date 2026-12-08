@@ -26,6 +26,8 @@ const ENTRY_FUNCTIONS = [
   'authDb',
   'commitChange',
   'getTenantDb',
+  // T01AS06: a pure check of a name against the reserved list; it reaches no database.
+  'isReservedSubdomain',
   'platformApi',
   'processOutbox',
   'purgeTenantData',

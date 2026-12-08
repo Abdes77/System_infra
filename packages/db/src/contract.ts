@@ -44,7 +44,8 @@ export interface ResolveTenantOptions {
   /** A tenant subdomain from query `__tenant` or header `x-tenant`; ignored in production. */
   previewTenant?: string;
 }
-export const RESERVED_SUBDOMAINS = ['admin', 'app', 'api', 'www', 'staging'] as const;
+/** The reserved subdomains (§3); the list and its look-alike rule live in reserved-subdomains.ts. */
+export { RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
 
 // ---------- platform functions (tenancy.md §3) ----------
 

@@ -6,6 +6,7 @@ export * from './contract.ts';
 export { setDbRole } from './db-role.ts';
 export { processOutbox } from './outbox.ts';
 export { type AuthDb, authDb, platformApi } from './platform-api.ts';
+export { isReservedSubdomain } from './reserved-subdomains.ts';
 export { resolveTenant } from './resolve-tenant.ts';
 export { assertSafeDbRole } from './role-safety.ts';
 export { getTenantDb, purgeTenantData } from './tenant-db.ts';

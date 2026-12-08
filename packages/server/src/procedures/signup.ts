@@ -3,7 +3,7 @@
 // returns the Checkout URL; `status` follows the signup until its workspace exists and then
 // offers the hand-off into it. Both are for the signed-in user, who becomes the owner; another
 // user's signup is "not found".
-import { PlatformApiError, platformApi } from '@erp/db';
+import { isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { isMember } from '../auth/index.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
@@ -13,7 +13,6 @@ import { provisionDone, resumeProvision } from '../provision.ts';
 import { impl } from './base.ts';
 
 const SUBDOMAIN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
-const RESERVED = new Set(['admin', 'app', 'api', 'www', 'staging']);
 const NAME_MAX = 100;
 const SEATS_MAX = 100_000;
 
@@ -30,7 +29,8 @@ export function signupIssues(input: {
   if (name === '') issues.push({ path: 'workspaceName', code: 'required' });
   else if (name.length > NAME_MAX) issues.push({ path: 'workspaceName', code: 'too_long' });
   if (!SUBDOMAIN.test(input.subdomain)) issues.push({ path: 'subdomain', code: 'invalid' });
-  else if (RESERVED.has(input.subdomain)) issues.push({ path: 'subdomain', code: 'reserved' });
+  else if (isReservedSubdomain(input.subdomain))
+    issues.push({ path: 'subdomain', code: 'reserved' });
   if (!Number.isInteger(input.seats) || input.seats < 1 || input.seats > SEATS_MAX) {
     issues.push({ path: 'seats', code: 'out_of_range' });
   }

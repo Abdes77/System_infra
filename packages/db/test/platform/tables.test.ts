@@ -1,7 +1,6 @@
 // What the frozen platform-api contract test leaves open: the trigger on published template
 // versions, the check constraint on tenants.subdomain, and createTestTenant.
 import { describe, expect, it } from 'vitest';
-import { RESERVED_SUBDOMAINS } from '../../src/contract.ts';
 import { createTestTenant, newTenantId, withConn } from '../../src/testing.ts';
 
 const code = (p: Promise<unknown>): Promise<string> =>
@@ -9,6 +8,10 @@ const code = (p: Promise<unknown>): Promise<string> =>
     () => 'accepted',
     (e: { code?: unknown }) => String(e.code),
   );
+// The five names of the check constraint `tenants_subdomain_check` (0002), which keeps exactly
+// these (docs/design/part-01.md 3.1). The long list and the look-alike rule are proven by
+// packages/db/test/reserved-subdomains.test.ts.
+const CHECKED_RESERVED = ['admin', 'app', 'api', 'www', 'staging'];
 const sql = (text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
 
@@ -34,7 +37,7 @@ describe('platform tables', () => {
     expect(await code(sql(remove, [template]))).toBe('23001');
   });
 
-  it.each([...RESERVED_SUBDOMAINS, 'Upper1', 'ab', '-lead1'])(
+  it.each([...CHECKED_RESERVED, 'Upper1', 'ab', '-lead1'])(
     'tenants.subdomain refuses %s',
     async (subdomain) => {
       expect(await code(createTestTenant({ subdomain }))).toBe('23514');
