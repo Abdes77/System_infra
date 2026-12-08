@@ -250,7 +250,7 @@ function RoleDialog({
             required
             autoCapitalize="none"
             disabled={editing.mode !== 'create'}
-            aria-describedby="role-key-hint"
+            aria-describedby={editing.mode === 'create' ? 'role-key-hint' : undefined}
             value={key}
             onChange={(e) => setKey(e.target.value)}
           />
