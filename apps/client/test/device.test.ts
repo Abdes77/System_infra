@@ -165,6 +165,13 @@ describe('a start with a stored profile', () => {
     expect(queryClient.getQueryData(['branding'])).toEqual(BRANDING);
     const boot = device.currentDeviceBoot();
     expect(boot?.me).toEqual(ME);
+    // The shell is handed the boot only while the signed-in user is the copy's (review).
+    expect(device.deviceBootFor(ME)).toBe(boot);
+    expect(device.deviceBootFor(meOf(['core', 'device.copy'], { user: { id: 'u2' } }))).toBeNull();
+    expect(
+      device.deviceBootFor(meOf(['core', 'device.copy'], { tenant: { id: 't2' } })),
+    ).toBeNull();
+    expect(device.deviceBootFor(undefined)).toBeNull();
 
     // The router's loaders find `me` and the configuration and ask nothing.
     const { router } = await import('../src/router.tsx');

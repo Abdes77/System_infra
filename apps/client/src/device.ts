@@ -56,9 +56,27 @@ export function currentDeviceBoot(): DeviceBoot | null {
   return current;
 }
 
-/** The boot for a component; it appears when the background start opened a profile. */
-export function useDeviceBoot(): DeviceBoot | null {
-  return useSyncExternalStore(subscribe, currentDeviceBoot, currentDeviceBoot);
+/** Who a `me` names: its tenant and its user. */
+type Owner = { tenant: { id: string }; user: { id: string } };
+
+/**
+ * The boot, only while `me` is its tenant and user: the boot lives as long as the page, and a
+ * shell drawn later for another sign-in must not be handed (and hydrated from) another user's copy.
+ */
+export function deviceBootFor(me: Owner | null | undefined): DeviceBoot | null {
+  const boot = current;
+  if (!boot || !me) return null;
+  if (me.tenant.id !== boot.me.tenant.id || me.user.id !== boot.me.user.id) return null;
+  return boot;
+}
+
+/**
+ * The boot for a component, while `me` is its tenant and user; it appears when the background
+ * start opened a profile.
+ */
+export function useDeviceBoot(me: Owner | null | undefined): DeviceBoot | null {
+  useSyncExternalStore(subscribe, currentDeviceBoot, currentDeviceBoot);
+  return deviceBootFor(me);
 }
 
 const sameKey = (a: QueryKey, b: QueryKey) => JSON.stringify(a) === JSON.stringify(b);

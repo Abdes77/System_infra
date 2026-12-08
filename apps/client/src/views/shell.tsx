@@ -25,11 +25,12 @@ const ME_POLL_MS = 30_000;
 export function TenantShell() {
   const { t } = useTranslation(['shell', 'auth']);
   const router = useRouter();
-  // The start from the device copy (or the profile opened in the background), for the runtime.
-  const device = useDeviceBoot();
   // After the first render, what was seeded from the copy is read again once in the background.
   useEffect(() => refreshAfterStart(), []);
   const me = useQuery({ ...meQuery(), refetchInterval: ME_POLL_MS });
+  // The start from the device copy (or the profile opened in the background), for the runtime;
+  // only while the signed-in user is the copy's.
+  const device = useDeviceBoot(me.data);
   // A locked workspace answers 402 to everything but billing and `me.get`: nothing else is asked.
   const open = me.data?.locked === false;
   const config = useQuery({ ...configQuery(), enabled: open });
