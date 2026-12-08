@@ -2,6 +2,15 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 03:30 UTC
+
+GitHub stopped running the build's checks (since about 03:00 UTC): "recent account payments
+have failed or your spending limit needs to be increased". The owner must fix the payment or
+raise the Actions spending limit; until then no pull request can be green. Track T01C (plan
+extras, tax, nightly copies, recovery) is finished, pull request #5: everything passes on the
+track's own machine, restore to sign-in in 4.3 s; red on GitHub only for the billing reason.
+Not verified: live Stripe and live backup checks (no keys; docs/HUMAN_TODO.md).
+
 ## 8 December 2026, 01:15 UTC
 
 Track T00 is in main (you merged pull request #4). Two tracks that were waiting for it have
