@@ -59,6 +59,7 @@
     "i18n:test-language": "tsx packages/i18n/scripts/test-language.ts",
     "test:live": "node tools/test/live.mjs",
     "seed": "tsx tools/seed/index.mjs",
+    "credits:run": "tsx tools/credits/run.mjs",
     "dev:stack": "node tools/dev/stack.mjs",
     "test:e2e": "playwright test --trace off",
     "test:a11y": "playwright test e2e/a11y --trace off",
