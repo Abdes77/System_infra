@@ -360,3 +360,17 @@ your own domain. Nothing here is created by the build.
    the status page turns red and your phone rings; start it again and check that the alert
    closes. For a heartbeat, do not call its address for one period and its grace and check the
    alert.
+
+## Create the first staff owner, and recover staff access
+
+Use this once on a new hosted database, and again if no active staff user holds `staff.manage` any more (everyone with it was disabled or lost it). Set the hosted environment variables of `docs/HUMAN_TODO.md` item 7.1, then run:
+
+```sh
+pnpm staff:owner -- --email you@yourcompany.com --name "Your name"
+```
+
+The command takes the staff change lock (`lockStaffChanges`) and waits while a staff change is in progress. It refuses with exit 1 when an active owner exists. It prints the staff id, the admin address and the database host and name it wrote to: check that host before you trust the result. Each run leaves one `staff:owner` row in `platform.staff_audit`. The authenticator is set up at the first sign-in to the admin app.
+
+To recover when nobody holds `staff.manage`, run the same command with `--another`. Warning: `--another` on an address that already exists removes that person's enrolled authenticator, so they enrol again at their next sign-in.
+
+After that, manage staff in the admin app under Staff: roles at `/staff/roles`, users at `/staff/users`.

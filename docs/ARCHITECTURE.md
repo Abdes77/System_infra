@@ -1149,3 +1149,22 @@ database), `BACKUP_HEARTBEAT_URL`, `BACKUP_VERIFY_HEARTBEAT_URL` (the two uptime
 `RECOVERY_STEP` (the step name written into the `KPI_LOG.md` row by `pnpm rehearse:recovery
 --log`). Each is marked "none" in `.env.example`. The job's AWS credentials come from its role,
 not from a variable of this repository.
+
+### Staff roles are rows (track T12A)
+
+`STAFF_PERMISSIONS` (`packages/api-contract-admin/src/roles.ts`) is the vocabulary: twelve names, the eleven above and `staff.manage`. Roles are rows of `staff.roles` (`key`, `name`, `description`, `permissions`, `version`, `updated_at`, `updated_by`; migration `1200_staff_roles_data.sql`). This replaces the sentence above that says the gate reads `STAFF_ROLES`: `STAFF_ROLES` now only lists the roles as first inserted (`owner` with every name, `support`), and `pnpm seed:platform` inserts the roles that are missing and never changes a row, so an edited role survives the seed.
+
+The gate reads the rows with `tableRolePermissions()` (`packages/server-admin/src/staff-roles.ts`): only names of `STAFF_PERMISSIONS` count, an unknown role gets nothing, and `owner` gets every name whatever its row holds. The answer is cached for `STAFF_ROLE_CACHE_MS` (30 seconds); `clearStaffRoleCache()` empties the cache. A role change therefore reaches a signed-in staff member within 30 seconds.
+
+| Procedures | Permission |
+| --- | --- |
+| `staffRoles.list`, `save`, `remove` | `staff.manage` |
+| `staffUsers.list`, `add`, `setRole`, `setDisabled` | `staff.manage` |
+
+Refusals (the `staffRoles.save`, `staffRoles.remove`, `staffUsers.add`, `staffUsers.setRole` and `staffUsers.setDisabled` handlers): `exceeds_own_rights` (a staff member may only give, take or touch what they hold themselves, also for the person's current role), `owner_fixed` (`owner` is never edited or removed), `own_account` (nobody changes their own role or disabled state), `last_manager` (the change would leave no active user with `staff.manage`), `in_use` (a role that users hold is not removed), `key_taken`, `invalid_key`, `unknown_permission`, `unknown_role` and `email_taken`.
+
+Every staff change takes one advisory lock first (`lockStaffChanges`, `auth/managers.ts`) and reads the editor's rights fresh from the table (`editorRights`), not from the gate's cache, so two changes made at the same moment are decided one after the other. `pnpm staff:owner` takes the same lock and waits while a staff change is in progress. A disable, a `setRole` to a role without `support.signin` and an edit that takes `support.signin` from a role end the staff sessions and the support access of the people concerned, in the same transaction.
+
+Code: `packages/server-admin/src/staff-roles.ts` (gate reader), `staff-rules.ts` (pure rules), `auth/managers.ts` (lock, editor rights, manager count), `auth/role-store.ts` and `auth/user-store.ts` (all SQL on `staff.` tables), `procedures/staff-roles.ts` and `procedures/staff-users.ts`. Screens of the admin app: `/staff/roles` and `/staff/users`.
+
+The first staff owner on a database is made with `pnpm staff:owner -- --email … --name …` (`tools/staff/owner.mjs`): it counts the active owners and writes the user and one `staff:owner` row of `platform.staff_audit` under `lockStaffChanges`, in one transaction. It refuses when an owner exists unless `--another` is given (`docs/RUNBOOK.md`).

@@ -4,7 +4,16 @@
   "started_at": "2026-12-08T08:47:55Z",
   "runner": "016VpDmof7VeTw7BsSPL2b4u",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12AS11",
+    "phase": "review",
+    "attempt": 2,
+    "base": "3e3adc0690fb3fa88124344d4e6d56bb6b6ed6c8",
+    "issued": false,
+    "issued_at": "2026-12-08T17:00:19Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12AS01": {
       "status": "done",
@@ -90,7 +99,7 @@
     },
     "T12AS11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T12AS04a": {
       "status": "done",
@@ -129,5 +138,13 @@
     "T12AS11"
   ],
   "watchdog": "trig_01V5ZzRNZMJWc5EnDxhaYhuq",
-  "runner_started_at": "2026-12-08T08:48:00Z"
+  "runner_started_at": "2026-12-08T08:48:00Z",
+  "last_failure": {
+    "id": "T12AS11",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"for w in tableRolePermissions clearStaffRoleCache STAFF_ROLE_CACHE_MS staff.manage staffRoles.save staffUsers.setRole 1200_staff_roles_data.sql staff:owner exceeds_own_rights last_manager lockStaffChanges; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nARCHITECTURE misses staffUsers.setRole",
+    "log": "autobuild/logs/T12AS11.build.1.log",
+    "at": "2026-12-08T17:00:19Z"
+  }
 }

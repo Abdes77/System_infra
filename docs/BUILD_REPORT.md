@@ -459,3 +459,45 @@ Left to the chain session: `autobuild/RULES.md` (Environment section, the senten
 the workflow on …") and the two files generated from it, `.claude/agents/autobuild-builder.md`
 and `.claude/agents/autobuild-reviewer.md` (`node autobuild/ab.mjs agents` writes them), still
 say the old trigger. A track may not edit build tooling.
+
+## Final build, track T12A
+
+Track T12A turns the two fixed staff roles into data: the twelfth permission `staff.manage`, roles as rows of `staff.roles` read by the gate (30 s cache), the procedures `staffRoles.list`, `save`, `remove` and `staffUsers.list`, `add`, `setRole`, `setDisabled` with their refusals, the screens `/staff/roles` and `/staff/users`, the command `pnpm staff:owner` for the first owner, and the staff-roles acceptance suite. Everything is read from `autobuild/state.json` and from the report of T12AS10a; nothing was run again for this section.
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T12AS01 | Vocabulary, migration and seed | done | applied |
+| T12AS02 | Roles as rows: the gate | done | applied |
+| T12AS03 | Role procedures | done | applied |
+| T12AS04 | Split into T12AS04a | rescued | none |
+| T12AS04a | Staff rules and stores | done | applied |
+| T12AS05 | Staff user procedures | done | applied |
+| T12AS06 | Staff matrix | done | applied |
+| T12AS07 | The command `pnpm staff:owner` | done | applied |
+| T12AS08 | Roles screen | done | applied |
+| T12AS09 | Integrate the staff flow end to end | done | applied |
+| T12AS10 | Split into T12AS10a | rescued | none |
+| T12AS10a | Acceptance: run and record | done | none |
+| T12AS11 | The documents | this step | none |
+| T12AS12 | Users screen | done | applied |
+
+T12AS10a needed two attempts; its check list is recorded as flaky in `autobuild/state.json`.
+
+Readings of T12AS10a (`autobuild/reports/T12AS10a.md`):
+
+| Suite or KPI | Result | Note |
+| --- | --- | --- |
+| `pnpm verify` | pass | 4491 passed, 4 skipped, 230 files; `verify: ok` |
+| `test:e2e` | pass | 100 passed, 0 failed, 0 flaky, 0 skipped; floor raised 96 to 100 |
+| `test:a11y` | pass | 15 passed, 0 failed; floor raised 13 to 15 |
+| `test:split` | pass | 4495 passed, 4 skipped |
+| `frozen:reviewed`, `e2e-gate:reviewed` | pass | 52 frozen files match the manifest; 0 recorded exceptions |
+| staff-roles | pass | 8 files, 186 tests: the staff matrix, gate, roles, rules, users, the two integration tests and `tools/staff/test` |
+| K1 | pass | 0 leaks in 357 cases (before: 343 cases, 0 leaks) |
+| K2 | pass | 737 of 737 matrix cases (before: 737 of 737) |
+| K4 | pass | 0 failed of 5101 requests, p95 2537 ms (before: 0 of 5109) |
+| K7 | pass | 13 of 13 fixture cases open, 0 fail |
+
+- Not verified: `pnpm staff:owner` was not run against a hosted database (only the local one), and no hosted staff user was made; `docs/HUMAN_TODO.md` item 7.1 holds the command.
+- Accepted gap: `support.start` takes no staff lock, so a request in flight when a disable commits can still create one support hand-off (60 s) until track T12G (`docs/THREAT_MODEL.md`).
+- Known UI points not repaired (T12AS09, S08): a `NOT_FOUND` on save or remove shows the generic message, and the sidebar catches up with one's own role change within 30 s.
