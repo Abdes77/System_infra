@@ -935,9 +935,9 @@
    "groups": "L2",
    "needs": [],
    "steps_estimate": 8,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t15t",
-   "session": null,
+   "session": "session_016VpDmkpJ4eiEHoC14tjBMv",
    "pr": null,
    "priority": 3
   },
