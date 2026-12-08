@@ -151,14 +151,17 @@ test('staff start a support session; the browser lands with the banner, edits an
     await expect
       .poll(() =>
         messagesTo('admin@gallery.test')
-          .slice(0, mailed + 5)
-          .some((m) => /Support from support signed in as/.test(m.subject)),
+          .slice(mailed)
+          .some((m) => /^Support from support signed in as/.test(m.subject)),
       )
       .toBe(true);
-    const told = messagesTo('admin@gallery.test').filter((m) =>
-      m.subject.includes('from support signed in as'),
-    );
-    expect(told.at(-1)?.text).toContain('Support');
+    const told = messagesTo('admin@gallery.test')
+      .slice(mailed)
+      .filter((m) => m.subject.startsWith('Support from support signed in as'));
+    expect(told).toHaveLength(1);
+    expect(told[0]?.text).toContain('Support from our support team signed in as');
+    expect(told[0]?.text).not.toContain('E2E: the item quantity');
+    expect(told[0]?.text).not.toContain(STAFF.email);
 
     // The link works once.
     const link = new URL(url);
