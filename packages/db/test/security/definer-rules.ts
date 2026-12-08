@@ -129,6 +129,8 @@ const SQL_TYPE_WORDS = [
   'smallint',
   'boolean',
   'decimal',
+  'dec',
+  'float',
   'real',
   'timestamp',
   'time',
@@ -136,6 +138,7 @@ const SQL_TYPE_WORDS = [
   'character',
   'varchar',
   'char',
+  'nchar',
   'bit',
 ];
 
@@ -227,6 +230,8 @@ function lex(src: string): Lexed {
       const last = code[code.length - 1];
       const escaped = (last === 'e' || last === 'E') && !isIdentChar(code[code.length - 2]);
       if (escaped) code = code.slice(0, -1);
+      // A Unicode literal (`U&'…'`) is a string literal like any other: its prefix is no code.
+      else if (/(?<![\w$\u0080-\uffff])u&$/i.test(code)) code = code.slice(0, -2);
       let j = i + 1;
       let value = '';
       while (j < src.length) {
@@ -427,9 +432,11 @@ class Rules {
     // 2i: no statement that defines a type-bearing object.
     const defines = [
       /\bcreate\s+(?:or\s+replace\s+)?(?:(?:global|local)\s+)?(?:(?:temp|temporary|unlogged)\s+)?(?:recursive\s+)?(?:table|type|domain|function|procedure|aggregate|cast|operator|view|materialized\s+view|sequence)\b/gi,
-      /\badd\s+column\b/gi,
+      /\bcreate\s+foreign\s+table\b/gi,
+      /\badd\s+(?:column|attribute)\b/gi,
+      /\bprepare\s+(?:"(?:[^"]|"")*"|[\w$]+)\s*\(/gi,
       /\balter\s+table\b[^;]*?\badd\s+(?!column\b|constraint\b|primary\b|unique\b|check\b|foreign\b|exclude\b)[\w$"]/gi,
-      /\balter\s+(?:column\s+)?(?:"(?:[^"]|"")*"|[\w$]+)\s+(?:set\s+data\s+)?type\b/gi,
+      /\balter\s+(?:(?:column|attribute)\s+)?(?:"(?:[^"]|"")*"|[\w$]+)\s+(?:set\s+data\s+)?type\b/gi,
       /\binto\s+(?:(?:temp|temporary|unlogged)\s+)(?:table\b)?|\binto\s+table\b/gi,
     ];
     for (const re of defines) {
@@ -456,12 +463,15 @@ class Rules {
       this.add('2j', `"${show(m[0]).toLowerCase()}"${where}`);
     }
     // The SQL inside each literal (dynamic SQL), read with the same rules; the body of a `do`
-    // statement in it is plpgsql.
+    // statement in it is plpgsql. 2a, 2b and 2i also read it without its comments, so that a
+    // comment (`cast/**/(`) does not hide a breach from the reading of the raw text.
     if (depth >= 4) return;
     for (const lit of lexed.literals) {
       const before = code.slice(0, lit.at);
       const isDo = /(?<![\w$])do(?:\s+language\s+(?:plpgsql|"plpgsql"))?\s*$/i.test(before);
-      this.codeRules(lex(lit.value), isDo, ' inside a string literal', depth + 1);
+      const inner = lex(lit.value);
+      this.textRules(inner.code, ' inside a string literal');
+      this.codeRules(inner, isDo, ' inside a string literal', depth + 1);
     }
   }
 
@@ -526,18 +536,26 @@ class Rules {
       const name = identName(last.token);
       const quoted = last.token.startsWith('"');
       let list = !quoted && name === 'as';
-      if (!list && (quoted || !NOT_ALIAS.has(name))) {
+      if (!list) {
         const prior = last.before.trimEnd();
         const word = lastIdent(prior);
+        // After `as` or `ordinality` any word is an alias, a keyword too (`as first(a int4)`);
+        // after `)` a keyword (`over (`, `filter (`) is not.
         list =
-          prior.endsWith(')') ||
           (word !== null &&
             !word.token.startsWith('"') &&
-            ['as', 'ordinality'].includes(identName(word.token)));
+            ['as', 'ordinality'].includes(identName(word.token))) ||
+          (prior.endsWith(')') && (quoted || !NOT_ALIAS.has(name)));
       }
       if (!list) continue;
       const content = code.slice(p + 1, closeOf(code, p));
       if (/^\s*(?:select|values|with|table|insert|update|delete|merge|\()/i.test(content)) continue;
+      // A window definition (`window w as (partition by x order by y)`) is no column list.
+      const windowSpec = new RegExp(
+        `^\\s*(?:${IDENT}\\s+)?(?:(?:partition|order)\\s+by\\b|(?:rows|range|groups)\\s+(?:between|unbounded|current)\\b|$)`,
+        'i',
+      );
+      if (windowSpec.test(content)) continue;
       for (const item of splitTop(content)) {
         const m = new RegExp(`^\\s*${IDENT}\\s+(\\S[\\s\\S]*)$`).exec(item);
         if (m && !this.qualified(m[1] as string)) {

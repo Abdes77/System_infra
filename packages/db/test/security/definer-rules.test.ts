@@ -406,6 +406,13 @@ describe('rule 2d: no type name before a literal', () => {
       'date $$2026-01-02$$',
       "date'2026-01-02'",
       "jsonb '{}'",
+      // A Unicode literal is a literal too; float, dec and nchar are SQL spellings.
+      "date U&'2026-01-02'",
+      "date u&'2026-01-02'",
+      "float '1.5'",
+      "float(53) '1.5'",
+      "dec '2'",
+      "nchar 'x'",
     ]) {
       expect(rules(sql(`select ${typed}`)), typed).toEqual(['2d']);
     }
@@ -453,6 +460,26 @@ describe('rule 2f: column definition lists name types with a schema', () => {
     const numbered = "select * from f('{}') with ordinality as t(a int4, n int8)";
     expect(rules(sql(numbered))).toEqual(['2f']);
     expect(rules(fn(body("execute 'select * from f() as t(a int4)';")))).toEqual(['2f']);
+  });
+
+  it('an alias that is a keyword after as or ordinality', () => {
+    expect(findings(sql("select * from pg_catalog.json_to_record('{}') as first(a int4)"))).toEqual(
+      [`rule 2f: column definition "a int4" in ${NAME}`],
+    );
+    const numbered = "select * from f('{}') with ordinality as key(a int4, n pg_catalog.int8)";
+    expect(rules(sql(numbered))).toEqual(['2f']);
+    expect(rules(sql("select * from f('{}') with ordinality range(a int4, n int8)"))).toEqual([
+      '2f',
+    ]);
+  });
+
+  it('a window definition is no column definition list', () => {
+    const src = [
+      'select count(*) over w, max(x) over v from g',
+      'window w as (partition by y order by z),',
+      '  v as (order by z rows between unbounded preceding and current row)',
+    ].join('\n');
+    expect(findings(sql(src))).toEqual([]);
   });
 
   it('alias lists, qualified types and look-alikes pass', () => {
@@ -515,6 +542,10 @@ describe('rule 2i: no statement that defines a type-bearing object', () => {
       'alter table platform.t alter column b type pg_catalog.int8',
       'alter table platform.t alter b set data type pg_catalog.int8',
       'select 1 into temp table t',
+      'create foreign table t (a pg_catalog.int4) server s',
+      'alter type pg_temp.t add attribute b pg_catalog.int4',
+      'alter type pg_temp.t alter attribute b type pg_catalog.int8',
+      'prepare p(pg_catalog.int4) as select $1',
     ]) {
       expect(rules(sql(stmt)), stmt).toContain('2i');
       const dynamic = `execute ${Q}${stmt.replaceAll(Q, Q + Q)}${Q};`;
@@ -522,6 +553,12 @@ describe('rule 2i: no statement that defines a type-bearing object', () => {
         expect.stringMatching(/^rule 2i: .* inside a string literal in /),
       );
     }
+  });
+
+  it('a comment inside dynamic SQL hides no cast( and no create table', () => {
+    expect(rules(fn(body("execute 'select cast/**/(1 as pg_catalog.text)';")))).toEqual(['2b']);
+    const created = "execute 'create/* x */table t (a pg_catalog.int4)';";
+    expect(rules(fn(body(created)))).toEqual(['2i']);
   });
 
   it('row level security and the policy of tenant_fn.protect pass', () => {
