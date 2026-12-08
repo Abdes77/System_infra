@@ -92,8 +92,10 @@ do); never `playwright install`; stop every server you started.
   passes; `pnpm test:contract packages/server/test/isolation/definer-temp-types.test.ts` passes
 - The case still goes red when the hole comes back: the gate's check 5
   (`node -e 'console.log(require("./autobuild/plan.json").steps[7].checks[4].cmd)' | sh`) makes
-  a copy of the test database, gives `platform_api.usage_add` its old path there, and requires
-  the case to fail naming that function
+  a copy of the test database, puts the whole old `platform_api.usage_add` of
+  `packages/db/migrations/platform/0003_platform_api.sql` back there (old path and bare types;
+  the old path alone reopens nothing once the types carry their schema), and requires the case
+  to fail naming that function
 - `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and
   `node tools/checks/findings.mjs --schema` exit 0
 - `docs/BUILD_REPORT.md` ends with the section `## Final build, track TSEC1`, which holds

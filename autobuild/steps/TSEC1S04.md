@@ -1,5 +1,32 @@
 # TSEC1S04 · Every function with a fixed search path ends it with pg_temp and names its types with their schema
 
+## Previous attempt
+
+This step was built once. Its builder stopped at gate check 7, and the check was wrong, not the
+work: it gave `usage_add` only its old search path back, which reopens nothing once every type
+carries its schema, so the case rightly passed. Check 7 is corrected (see "Done when"); every
+requirement of this brief is unchanged. Start from that work, not from nothing:
+
+1. Apply it first: `git apply autobuild/failed/TSEC1S04.patch`. The patch is the attempt's
+   complete work except `docs/DECISIONS.md`: the two `0090` files, `docs/contracts/tenancy.md`,
+   the two test files, `tools/contract-frozen.json`, `autobuild/kpi.json`, `docs/KPI_LOG.md`.
+   Then read its report, `autobuild/failed/TSEC1S04.report.md`. If the patch is missing or does
+   not apply, build the step from this brief.
+2. `docs/DECISIONS.md` was not parked. It already holds, at its end, the heading
+   `## Final build, track TSEC1`, the attempt's decision line and the two `- CONTRACT` lines
+   this brief asks for: do not write them a second time. They describe the patched files, so
+   `node tools/checks/frozen.mjs` can fail until the patch is applied. Only if you change a
+   frozen file after that, run `pnpm contract:record` and append its line.
+3. The local databases already have both `0090` files applied. If you change one, use the
+   command under "Done when".
+4. Check the work against this brief, requirement by requirement (trust the brief and the
+   checks, not the report), repair what does not hold, then run every check of the gate and
+   `pnpm verify`.
+5. `docs/DECISIONS.md` must hold this line exactly once, under `## Final build, track TSEC1`
+   and above the two `- CONTRACT` lines (the plan correction wrote it there; add it if it is
+   missing):
+   `- TSEC1 rescue: gate check 7 of TSEC1S04 (and check 5 of TSEC1S08) corrected — resetting only the search path cannot reopen the hole once types are qualified; the check now restores the whole old usage_add.`
+
 ## Outcome
 
 A signed-in user can no longer run code with the database owner's rights. Two additive
@@ -115,7 +142,9 @@ The gate's commands: `node -e 'for (const c of require("./autobuild/plan.json").
   `bool`, `int8` and `int4`, and, in both, `pg_catalog.`, comments and white space are removed
 - `pnpm test:contract packages/db/test/contract packages/db/test/tenant/base-tables.test.ts packages/db/test/security packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-role.test.ts`
   passes; the case passes alone (check 5) and under `pnpm test:split` (check 6)
-- Check 7: on a copy in which `usage_add` got its old path back, the case fails and names it.
+- Check 7: on a copy of `erp_test` in which the whole old `platform_api.usage_add` of
+  `0003_platform_api.sql` was put back (old path and bare types; the old path alone reopens
+  nothing once the types carry their schema), the case fails and names it.
   Check 8: the catalog test names each of thirteen planted breaches and passes without them
 - `docs/DECISIONS.md` ends with two `- CONTRACT` lines, one per frozen file, each with clause,
   reason and `review: autobuild/reports/TSEC1S04.review.md`; `node tools/checks/frozen.mjs`
