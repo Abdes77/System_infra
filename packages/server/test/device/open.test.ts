@@ -245,6 +245,27 @@ describe('device.open', () => {
     }
   });
 
+  it('answers fresh, and asks the store nothing, for a store id of another profile although the index opens', async () => {
+    const admin = a.members.admin.session;
+    const [row] = await deals(a, 1, 'Other store');
+    const { key, storeId } = await opened(admin, a.host);
+    // Sealed under this session's own key: only the store id tells it is another profile.
+    const index = seal(key as string, [itemOf(row as Row)]);
+    const other = randomBytes(16).toString('base64url');
+    expect(other).toHaveLength(22);
+    for (const sent of [other, null]) {
+      calls.getMany.length = 0;
+      const o = await opened(admin, a.host, { storeId: sent, index });
+      expect([o.fresh, o.same, o.changed]).toEqual([true, [], []]);
+      expect([o.key, o.storeId]).toEqual([key, storeId]);
+      expect(calls.getMany).toEqual([]);
+    }
+    // With the session's store id the same index is checked.
+    const o = await opened(admin, a.host, { storeId, index });
+    expect(o.fresh).toBe(false);
+    expect(sameIds(o, DEAL)).toEqual([(row as Row).id]);
+  });
+
   it('lists only the types the caller may read', async () => {
     // The limited role reads deals and nothing else.
     const o = await opened(a.members.limited.session, a.host);
