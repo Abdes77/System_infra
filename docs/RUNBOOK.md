@@ -205,3 +205,21 @@ before, so history is kept. Rehearse with `pnpm rehearse:upgrade`.
 The steps are in "Export one tenant" and "Delete one tenant" above; both are done in the staff
 application under Tenants, need the permission to write tenants, and are recorded in the audit
 log. Export before every delete.
+
+## Run the PDF renderer
+
+The renderer is Gotenberg, a packaged Chromium that turns the HTML of `@erp/print` into PDF. Locally the stand-in of `pnpm print:renderer` does this job; hosted environments need the real one.
+
+1. Build the image: `docker build -t erp-pdf-renderer tools/print` (from `tools/print/Dockerfile`; check its tag and flags against the Gotenberg documentation first).
+2. Run it as a private service in the worker's region: no public address and no outbound network. Its flags are set in the image: `--chromium-disable-javascript=true`, `--chromium-allow-list=^file:///tmp/.*`, `--chromium-proxy-server=http://127.0.0.1:9`, `--api-timeout=30s`, `--api-disable-download-from=true`, `--webhook-disable=true`, `--libreoffice-disable-routes=true`, and basic authentication (`--api-enable-basic-auth=true`, with `GOTENBERG_API_BASIC_AUTH_USERNAME` and `GOTENBERG_API_BASIC_AUTH_PASSWORD` in the container's environment).
+3. In the worker's and the client API's environment set `PDF_RENDERER_URL` (the private address) and `PDF_RENDERER_AUTH` (`user:password` of step 2).
+4. Run `pnpm test:live pdf` with `LIVE_PDF_CANARY_URL` set to an address you watch; it must receive nothing. The command prints what else to check.
+
+What the person printing sees when it fails:
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `renderer_missing` | `PDF_RENDERER_URL` is empty or not an address in a hosted environment | set it (step 3) |
+| `renderer_refused` | the renderer answered 4xx: wrong credentials or a document it will not print | check `PDF_RENDERER_AUTH`; if right, the document is the problem |
+| `renderer_failed` | the renderer answered 5xx, something other than a PDF, or the connection broke | look at the renderer's log; printing again may work |
+| `renderer_timeout` | no answer within the time given (15 seconds by default; the renderer's own limit is 30) | print a shorter document, or check the renderer's load |

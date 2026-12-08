@@ -582,3 +582,7 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 - T10PS09: The header and footer texts of `tools/print/hostile.mjs` are set in `serif`: in a header template Chromium's default sans-serif here is Inter, whose contextual alternates turn the hyphen of `LOCKDOWN-HEADER` into a private-use glyph without a Unicode value, which pdfjs-dist cannot read back.
 - T10PS09: KP2's reading is kept per test in `.tmp/print-kpi/KP2.parts.json`, keyed by the Playwright runner's process id, and `KP2.json` is written after every measured render (even a failed one): a failed test starts a new worker, and a reading kept in one worker's memory would let the next worker write a clean KP2 over a leak.
 - T10PS12: `pdf.live.test.ts` writes its "what you check" text with `writeSync(1, ...)` and to `.tmp/live-pdf/CHECK.txt`, not with `console.log`: the reporter vitest picks in an agent shell hides what a test logs, and the owner must always see which address to watch. It reads the PDFs back with `e2e/print/pdf.ts` (pdfjs-dist, no browser library) and builds the hostile document as a raw `BuiltDocument` (header and footer included) as `e2e/print/lockdown.spec.ts` does.
+
+## Final build, track T10P
+
+- T10PS11: `docs/BUILD_REPORT.md` gives KP1 as 121 ms (the value in `.tmp/print-kpi/KP1.json`), not the 114 ms of the T10PS10 report: a later browser run rewrote the file; both pass.

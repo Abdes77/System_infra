@@ -8,6 +8,15 @@ Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, on
 `packages/blocks/src/standard.ts`, a feature key written as a string literal. Staff-only blocks
 go in `packages/blocks-staff`. Blocks get data only through the hooks of `@erp/blocks`.
 
+## How to add a print block
+
+A print block has two halves.
+
+1. The pure half, in `@erp/print/walk`: `definePrint({ ... })` with a settings schema, `needs` (the data it asks the walk to load) and `print`, which returns a `DocNode`. Register it in a `PrintRegistry` (`createPrintRegistry`).
+2. The screen half: a block definition in `packages/blocks` that wraps the pure half (as "Add a block" above: folder, one line in `packages/blocks/src/standard.ts`, a feature key as a string literal; new keys start off).
+
+Return only nodes of the document model; HTML comes only from `buildDocument`, never from hand-written markup. Write values through `@erp/print/format`. Add a test with toy definitions as in `packages/print/test/walk.test.ts`, then run `pnpm verify`.
+
 ## Add a record type to the CRM template
 
 1. Add `templates/crm/objects/<type>.json` next to `company.json` and `deal.json`: fields, with

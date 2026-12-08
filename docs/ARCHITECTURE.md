@@ -17,6 +17,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/server` | Hono app of the tenant API: sign-in, request path, procedures, adapters, billing, provisioning, scheduled jobs | server |
 | `packages/api-contract-admin`, `packages/server-admin` | staff API contract and handlers, staff sign-in, support sign-in, the template library store and rollouts (`src/config/`), export, deletion | server (admin only) |
 | `packages/ui`, `packages/i18n` | design system with logical (start/end) layout; text catalogs and the test language | browser |
+| `packages/print` | document model (`DocNode`), HTML and e-mail builders, charts and barcodes, value formatting, spreadsheet writer, print walk | both (pure) |
 | `packages/blocks` | block contract, registry, field widgets, the nine standard blocks | browser |
 | `packages/blocks-staff` | empty registry of staff-only blocks, with its marker | browser (admin only) |
 | `packages/runtime` | data hooks and cache, navigation, page renderer, actions | browser |
@@ -905,6 +906,11 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
 | `pnpm contract:record` | rebuilds the frozen-contract manifest `tools/contract-frozen.json` from the files on disk (also from a missing or conflicted one) and prints the record line, or after a real merge the merge line, for each changed frozen file; it never writes `docs/DECISIONS.md` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export (section 14); gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check (`packages/*/test/live/<name>.live.test.ts`) with the variables of the environment |
+| `pnpm print:renderer` | starts the PDF renderer stand-in (`tools/print/renderer.mjs`, port 3120): Gotenberg's HTML route printed with the local Chromium, scripts off, every outgoing request stopped; `/__blocked` lists the attempts |
+| `pnpm print:samples` | writes the sample documents as HTML and PDF to `.tmp/print-samples/` (English and Arabic), starting the stand-in itself if none runs |
+| `pnpm test:live pdf` | the hostile document and a sample against the real renderer at `PDF_RENDERER_URL`; prints what to check; set `LIVE_PDF_CANARY_URL` to an address you watch |
+
+`pnpm dev:stack` also starts the renderer stand-in on port 3120 and gives the APIs `PDF_RENDERER_URL` (`http://127.0.0.1:3120`); it stops with the stack.
 
 The browser suites (`test:e2e`, `test:a11y`, `test:pwa`, `test:perf`) and `pnpm kpi:k5` and
 `pnpm kpi:k6` each drop, migrate and seed database `erp_e2e`, free the stack's ports first
@@ -1004,3 +1010,35 @@ Application: `APP_DOMAIN`, `APP_ENV`, `PORT`, `BUILD_ID` (empty: the build makes
 `SAMPLE_FORCE_INDEXED`, `ERP_TEST_ENV`, `ERP_CONTRACT`, `LOAD_RATE`, `REHEARSAL_PORT`,
 `K3_STEP` … `K6_STEP`, `K4_NOTE`. The browser suites read `.env.e2e`, the split tests
 `.env.test.split`. Secrets exist only in the environment; none is needed by `pnpm verify`.
+
+The PDF renderer settings: `PDF_RENDERER_URL` (an http or https address of the renderer, `fake`, or empty), `PDF_RENDERER_AUTH` (secret; basic authentication as `user:password`), `FAKE_PDF_DIR` (where the fake keeps documents; tests) and `LIVE_PDF_CANARY_URL` (only `pnpm test:live pdf`).
+
+## 19. Print engine and PDF renderer
+
+Track T10P (design: `docs/design/part-10.md`). It adds server-side PDF without changing the browser PDF of the MVP (`records.pdf`).
+
+**`@erp/print`** (`packages/print`, pure, no I/O) has these entries; each may be imported by `blocks`, `runtime`, `builder` and `server`, and it imports only `records` (`/expr`, `/model`) and `config`:
+
+| Entry | Holds |
+| --- | --- |
+| `@erp/print` | `DocNode`, `ImageData`, `SvgNode`, `BuiltDocument`, `PAPER_SIZES`, `PRINT_LIMITS`, `PrintLimitError` (types and constants only) |
+| `@erp/print/html` | `buildDocument`: one self-contained HTML text with doctype, `lang`, `dir`, the Content-Security-Policy `<meta>`, `@page`, header and footer documents |
+| `@erp/print/svg` | `chartSvg`, `barcodeSvg` (Code 128, QR), `svgToString` |
+| `@erp/print/format` | `formatValue` and helpers; the same output as `packages/blocks/src/fields/format.ts` |
+| `@erp/print/email` | `buildEmail`: table-based HTML with inline styles and a plain-text version |
+| `@erp/print/xlsx` | `buildXlsx`: a spreadsheet written with `fflate`; no cell is a formula |
+| `@erp/print/walk` | `definePrint`, `createPrintRegistry`, `collectNeeds`, `buildTree` |
+
+**Renderer path.** A `BuiltDocument` from `buildDocument` goes to `renderPdf` (`packages/server/src/adapters/pdf.ts`). `pdfRendererMode()` reads `PDF_RENDERER_URL` on every call: an http(s) address is `gotenberg` (basic authentication from `PDF_RENDERER_AUTH`, form fields of Gotenberg's `/forms/chromium/convert/html`; locally the address is the stand-in), empty or `fake` is the fake (local environments only; it keeps the HTML in `FAKE_PDF_DIR`, readable by `readFakePdfs`, and answers a small valid PDF), and anything else in a hosted environment is none and gives `renderer_missing`. Errors are `PdfRendererError` with the codes `renderer_missing`, `renderer_refused` (answer 4xx), `renderer_failed` and `renderer_timeout` (`docs/RUNBOOK.md`, "Run the PDF renderer").
+
+**Three walls** keep a hostile document from reaching anything:
+
+| Wall | What it is | Proof |
+| --- | --- | --- |
+| The document | every text escaped; the only address ever written is `data:`; colours only `#rrggbb`; CSP `default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:` | `packages/print/test/escape.test.ts` (200 hostile strings in every text member, parsed with `happy-dom`), `html.test.ts` |
+| The renderer's settings | scripts disabled, a dead proxy (`127.0.0.1:9`) for every request, only Gotenberg's own temporary files allowed, no downloads or webhooks | `e2e/print/lockdown.spec.ts` through the stand-in: a canary server receives no connection and `/__blocked` lists the attempts; `pnpm test:live pdf` against the real renderer |
+| The container | no outbound network; no public address | the owner's setting (`tools/print/Dockerfile`, `docs/RUNBOOK.md`); not provable in the build |
+
+Other tests: `packages/server/test/adapters/pdf.test.ts` (against a local server that imitates Gotenberg), `e2e/print/render.spec.ts` (text, page count and an Arabic line read back with `pdfjs-dist`).
+
+**KPIs of the track** (read in `e2e/print`, written to `.tmp/print-kpi/`, not to `autobuild/kpi.json`): KP1, a two-page sample renders through the stand-in in at most 3000 ms at p95 of 10 runs (`KP1.json`); KP2, requests that left the renderer, target 0, with the count of blocked attempts (`KP2.json`).
