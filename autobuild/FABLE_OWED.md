@@ -6,3 +6,4 @@ opus at high instead and is owed a second look on fable at high after the reset.
 - [ ] T08AS02: independent review of the pinned request (the gate, a new outward path). Commits: d079de6..ea2408f (build), plus the review commit.
 - [ ] T08AS04: independent review of tenant tables 0800/0801 (isolation). Commits: 1c9ea15..4562127 (build), plus the review commit.
 - [ ] T08AS05: independent review of the secret box (tenant boundary for secrets, case 3). Commits: 0080651..e027325 (build), plus the review commit.
+- [ ] T08AS08: independent review of the connections.* procedures (permissions, isolation inputs). Commits: ca1e8a8..b3159b9 (build), plus the review commit.
