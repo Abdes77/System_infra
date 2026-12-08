@@ -11,6 +11,10 @@
 // The move is saved with `updateRecord` and the version the entry was loaded with; a conflict
 // says so and reloads the source, any other refusal shows the store's message. Where moving is
 // not offered, Enter on an entry emits `open`.
+//
+// A drop lands on the cell under the pointer when the button is released (`dropIdAt`): the drag
+// context's `over` is the collision of the last pointer move it rendered, which on a busy page
+// can be a cell the pointer only passed on its way.
 import {
   type Announcements,
   DndContext,
@@ -449,6 +453,27 @@ function Body(props: BodyProps) {
   const rootRef = useRef<Element | null>(null);
   const dndId = useId();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  // The pointer of the drag in progress, kept from the native events as they arrive.
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  const stopTrackingRef = useRef<(() => void) | null>(null);
+  const stopTracking = () => {
+    stopTrackingRef.current?.();
+    stopTrackingRef.current = null;
+  };
+  const trackPointer = (start: Event) => {
+    stopTracking();
+    pointerRef.current = pointOf(start);
+    const follow = (ev: Event) => {
+      pointerRef.current = pointOf(ev) ?? pointerRef.current;
+    };
+    window.addEventListener('pointermove', follow, true);
+    window.addEventListener('pointerup', follow, true);
+    stopTrackingRef.current = () => {
+      window.removeEventListener('pointermove', follow, true);
+      window.removeEventListener('pointerup', follow, true);
+    };
+  };
+  useEffect(() => () => stopTrackingRef.current?.(), []);
 
   const titleOf = (entry: CalendarEntry) => entry.title || t('untitled');
   const setBusyKey = (key: string, on: boolean) => {
@@ -520,13 +545,19 @@ function Body(props: BodyProps) {
     setAnnouncement('');
     setMenu(null);
     setDragging(parseDragId(e.active.id)?.key ?? null);
+    trackPointer(e.activatorEvent);
   };
   const onDragEnd = (e: DragEndEvent) => {
     setDragging(null);
+    const point = pointerRef.current;
+    stopTracking();
+    pointerRef.current = null;
     const drag = parseDragId(e.active.id);
     const entry = drag ? byKey.get(drag.key) : undefined;
     if (!drag || !entry) return;
-    const target = dropMove(entry, drag.origin, e.over?.id ?? null, fmt.timeZone);
+    const under = dropIdAt(point);
+    const over = under === undefined ? (e.over?.id ?? null) : under;
+    const target = dropMove(entry, drag.origin, over, fmt.timeZone);
     if (target) save(entry, target);
   };
   const entryOf = (id: unknown) => {
@@ -593,7 +624,11 @@ function Body(props: BodyProps) {
         }}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
-        onDragCancel={() => setDragging(null)}
+        onDragCancel={() => {
+          stopTracking();
+          pointerRef.current = null;
+          setDragging(null);
+        }}
       >
         {range.view === 'month' ? <MonthGrid {...shared} /> : null}
         {range.view === 'week' ? <WeekGrid {...shared} /> : null}
@@ -735,6 +770,28 @@ type ViewProps = BodyProps & {
   moving: Moving;
 };
 
+/** The client position of a pointer or mouse event, `null` for any other event. */
+function pointOf(ev: Event | null | undefined): { x: number; y: number } | null {
+  const { clientX, clientY } = (ev ?? {}) as { clientX?: unknown; clientY?: unknown };
+  return typeof clientX === 'number' && typeof clientY === 'number'
+    ? { x: clientX, y: clientY }
+    : null;
+}
+
+/**
+ * The droppable id of the cell under a point (`data-drop-id`, set on the cells that take drops),
+ * `null` when the point is over no such cell, `undefined` when it is not known (no point, or a
+ * document without `elementsFromPoint`): the drag context's `over` decides then.
+ */
+function dropIdAt(point: { x: number; y: number } | null): string | null | undefined {
+  if (!point || typeof document.elementsFromPoint !== 'function') return undefined;
+  for (const el of document.elementsFromPoint(point.x, point.y)) {
+    const id = el.closest('[data-drop-id]')?.getAttribute('data-drop-id');
+    if (id) return id;
+  }
+  return null;
+}
+
 /** A day or hour cell that takes a dropped entry where moving is offered. */
 function DropCell({
   dropId,
@@ -748,6 +805,7 @@ function DropCell({
     <td
       ref={setNodeRef}
       {...rest}
+      data-drop-id={droppable ? dropId : undefined}
       data-over={isOver ? '' : undefined}
       className={cn(className, isOver && 'ring-2 ring-ring ring-inset')}
     >
