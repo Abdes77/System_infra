@@ -3,6 +3,7 @@
 // getStaffSession reads the session the admin API accepts; ensureStaffUser makes staff users;
 // `user-store.ts` holds the rows the staff-user procedures read and write.
 
+import type { SqlRunner } from '@erp/db';
 import type { StaffSession } from '../gate.ts';
 import { createStaffAuthInstance } from './instance.ts';
 import { staffRouterOver } from './router.ts';
@@ -82,7 +83,14 @@ export function getStaffSession(request: Request, auth?: StaffAuth): Promise<Sta
   return readStaffSession(request, auth ?? sharedStaffAuth());
 }
 
-/** Creates or updates a staff user (server code only: the seed and tests); returns its id. */
-export function ensureStaffUser(input: StaffUserInput, auth?: StaffAuth): Promise<string> {
-  return ensureUser(input, auth ?? sharedStaffAuth());
+/**
+ * Creates or updates a staff user (server code only: the seed, the owner command and tests);
+ * returns its id. `tx`: write on this transaction of the caller instead of one of its own.
+ */
+export function ensureStaffUser(
+  input: StaffUserInput,
+  auth?: StaffAuth,
+  tx?: SqlRunner,
+): Promise<string> {
+  return ensureUser(input, auth ?? sharedStaffAuth(), tx);
 }

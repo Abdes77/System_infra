@@ -122,9 +122,9 @@ function adminPlatformUrl(env) {
 
 /**
  * Runs the command; returns the exit code. `env` is read and never written. The staff user is
- * written through `ensureStaffUser`, which reads `process.env`: the entry point applies the
- * environment first, and an environment of the command (`env`, or the databases of `--target`)
- * that names another database or secret than `process.env` is refused.
+ * written through `ensureStaffUser`, whose sign-in instance reads `process.env`: the entry point
+ * applies the environment first, and an environment of the command (`env`, or the databases of
+ * `--target`) that names another database or secret than `process.env` is refused.
  */
 export async function runStaffOwner(argv, deps = {}) {
   const env = deps.env ?? process.env;
@@ -184,20 +184,23 @@ export async function runStaffOwner(argv, deps = {}) {
   const { authDb } = await import('../../packages/db/src/index.ts');
   const { newId } = await import('../../packages/db/src/id.ts');
   // The count and the write are decided under the lock every staff change takes first
-  // (`lockStaffChanges`), held until the audit row commits: two runs at once, or a run and a staff
+  // (`lockStaffChanges`), held until the commit: two runs at once, or a run and a staff
   // procedure, are decided one after the other, so a second run sees the owner the first made.
-  // An address that was a staff user already got another role and lost its authenticator: its
+  // An address that was a staff user already gets another role and loses its authenticator: its
   // staff sessions end here, as they do when a staff procedure changes a role (design 2.3), so
   // no session opened before the run goes on as an owner's.
+  // One transaction and one commit: `ensureStaffUser` writes on `tx` too, so the user, the end of
+  // the sessions and the audit row show together or not at all. Were the user committed first, a
+  // session of the earlier role would be an owner's until the rest committed, and would stay one,
+  // with no audit row, when the rest failed.
   const id = await authDb('admin', effective).transaction(async (tx) => {
     await staff.lockStaffChanges(tx);
     if (!args.another && (await ownerCount(effective, tx)) > 0) return null;
-    const created = await staff.ensureStaffUser({
-      email,
-      name,
-      roleKey: 'owner',
-      totpSecret: null,
-    });
+    const created = await staff.ensureStaffUser(
+      { email, name, roleKey: 'owner', totpSecret: null },
+      undefined,
+      tx,
+    );
     await staff.endStaffSessions(tx, created);
     await tx.query(
       `insert into platform.staff_audit (id, staff_id, action, target, detail)
