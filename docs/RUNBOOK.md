@@ -373,4 +373,6 @@ The command takes the staff change lock (`lockStaffChanges`) and waits while a s
 
 To recover when nobody holds `staff.manage`, run the same command with `--another`. Warning: `--another` on an address that already exists removes that person's enrolled authenticator, so they enrol again at their next sign-in.
 
+The command also ends that person's staff sessions, so they sign in again. Set `PLATFORM_DATABASE_URL` as item 7.1 shows: with only `ADMIN_PLATFORM_DATABASE_URL` set the command refuses, because it would otherwise write to the local dev databases.
+
 After that, manage staff in the admin app under Staff: roles at `/staff/roles`, users at `/staff/users`.

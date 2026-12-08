@@ -3,9 +3,11 @@
 // none, and nothing here bans or deletes a user it did not create.
 import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
+import { DbEnvError, localDbEnv } from '../../../packages/db/src/env.ts';
+import { newId } from '../../../packages/db/src/id.ts';
 import { authDb } from '../../../packages/db/src/index.ts';
 import { ensureStaffUser } from '../../../packages/server-admin/src/auth/index.ts';
-import { adminAddress, databaseOf, runStaffOwner, USAGE } from '../owner.mjs';
+import { adminAddress, databaseOf, ownerEnv, runStaffOwner, USAGE } from '../owner.mjs';
 
 const unique = (prefix: string) =>
   `${prefix}-${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}@owner-cmd.test`;
@@ -16,16 +18,31 @@ interface Run {
   err: string[];
 }
 
-async function run(argv: string[], ownerCount?: () => Promise<number>): Promise<Run> {
+async function run(
+  argv: string[],
+  ownerCount?: () => Promise<number>,
+  env?: Record<string, string | undefined>,
+): Promise<Run> {
   const out: string[] = [];
   const err: string[] = [];
   const code = (await runStaffOwner(argv, {
     log: (l: string) => out.push(l),
     error: (l: string) => err.push(l),
     ...(ownerCount ? { ownerCount } : {}),
+    ...(env ? { env } : {}),
   })) as number;
   return { code, out, err };
 }
+
+const sessionCount = async (staffId: string) =>
+  Number(
+    (
+      await authDb('admin').query(
+        `select count(*)::int as n from staff.session where user_id = $1::uuid`,
+        [staffId],
+      )
+    )[0]?.n,
+  );
 
 const userOf = async (email: string) =>
   (
@@ -118,6 +135,133 @@ describe('staff:owner', () => {
     );
     expect(rows[0]?.role_key).toBe('owner');
     expect(rows[0]?.banned).toBeFalsy();
+  });
+
+  it('ends the staff sessions of a staff user it brings to owner', async () => {
+    // A session opened while the person was `support`, with an authenticator the run removes,
+    // must not go on as an owner's session: a role change ends the sessions (design 2.3).
+    const email = unique('sessions');
+    const staffId = await ensureStaffUser({
+      email,
+      name: 'Sessions',
+      roleKey: 'support',
+      totpSecret: null,
+    });
+    const other = await ensureStaffUser({
+      email: unique('bystander'),
+      name: 'Bystander',
+      roleKey: 'support',
+      totpSecret: null,
+    });
+    for (const userId of [staffId, staffId, other]) {
+      await authDb('admin').query(
+        `insert into staff.session (id, expires_at, token, created_at, updated_at, user_id)
+         values ($1, now() + interval '12 hours', $2, now(), now(), $3::uuid)`,
+        [newId(), `owner-cmd-${crypto.randomUUID()}`, userId],
+      );
+    }
+    expect(await sessionCount(staffId)).toBe(2);
+    const r = await run(['--email', email, '--name', 'Sessions', '--another']);
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`staff id: ${staffId}`);
+    expect((await userOf(email))?.role_key).toBe('owner');
+    expect(await sessionCount(staffId)).toBe(0);
+    // Nobody else's session is touched.
+    expect(await sessionCount(other)).toBe(1);
+    await authDb('admin').query('delete from staff.session where user_id = $1::uuid', [other]);
+  });
+
+  it('refuses --target naming another database than process.env, and writes nowhere', async () => {
+    // `ensureStaffUser` writes to the database of process.env: with `--target` alone (the default
+    // environment, as a call in-process) the count and the audit row would go to another one.
+    const here = databaseOf(process.env).name;
+    const target = (['e2e', 'dev'] as const).find((t) => databaseOf(localDbEnv(t)).name !== here);
+    expect(target).toBeDefined();
+    const email = unique('elsewhere');
+    const before = await auditCount();
+    const r = await run([
+      '--target',
+      String(target),
+      '--email',
+      email,
+      '--name',
+      'Else',
+      '--another',
+    ]);
+    expect(r.code).toBe(1);
+    expect(r.err).toEqual([
+      'the given environment differs from process.env; apply it before the command runs',
+    ]);
+    expect(r.out).toEqual([]);
+    expect(await userOf(email)).toBeUndefined();
+    expect(await auditCount()).toBe(before);
+  });
+
+  it('refuses an admin database URL that the fallback to dev would replace', async () => {
+    // PLATFORM_DATABASE_URL forgotten: the hosted URL of the admin role must not turn into the
+    // local dev database without a word.
+    const hosted = 'postgres://erp_admin:hosted-password@db.hosted.test:5432/erp';
+    const env = { ADMIN_PLATFORM_DATABASE_URL: hosted, ADMIN_TENANT_DATABASE_URL: hosted };
+    expect(() => ownerEnv([], env)).toThrow(DbEnvError);
+    const email = unique('forgotten');
+    const r = await run(['--email', email, '--name', 'Forgotten', '--another'], undefined, {
+      ...env,
+      ADMIN_AUTH_SECRET: process.env.ADMIN_AUTH_SECRET,
+      APP_DOMAIN: 'erp.test',
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toHaveLength(1);
+    expect(r.err[0]).toContain('PLATFORM_DATABASE_URL');
+    expect(r.err[0]).not.toContain('hosted-password');
+    expect(r.out).toEqual([]);
+    expect(await userOf(email)).toBeUndefined();
+
+    // Unchanged: no URL at all is the dev target, a named target wins over the environment, and
+    // an environment with PLATFORM_DATABASE_URL is used as it is.
+    const dev = localDbEnv('dev').ADMIN_PLATFORM_DATABASE_URL;
+    expect(ownerEnv([], {}).ADMIN_PLATFORM_DATABASE_URL).toBe(dev);
+    expect(ownerEnv([], { ADMIN_PLATFORM_DATABASE_URL: dev }).ADMIN_PLATFORM_DATABASE_URL).toBe(
+      dev,
+    );
+    expect(ownerEnv(['--', '--target', 'test'], env).ADMIN_PLATFORM_DATABASE_URL).toBe(
+      localDbEnv('test').ADMIN_PLATFORM_DATABASE_URL,
+    );
+    const full = { ...env, PLATFORM_DATABASE_URL: hosted, TENANT_DATABASE_URL: hosted };
+    expect(ownerEnv([], full)).toEqual(full);
+  });
+
+  it('never takes a flag as the value of --email or --name', async () => {
+    const email = unique('flagname');
+    // `--name --another` has no name: it is not an owner called "--another".
+    const r = await run(['--email', email, '--name', '--another'], async () => 0);
+    expect(r.code).toBe(1);
+    expect(r.err).toEqual([USAGE]);
+    expect(r.out).toEqual([]);
+    expect(await userOf(email)).toBeUndefined();
+    const r2 = await run(['--email', '--name', 'No Email', '--another'], async () => 0);
+    expect(r2.code).toBe(1);
+    expect(r2.err).toEqual([USAGE]);
+    // A value given with `=` is taken as it is.
+    const named = unique('inline');
+    const r3 = await run([`--email=${named}`, '--name=--dash', '--another']);
+    expect(r3.code).toBe(0);
+    const rows = await authDb('admin').query<{ name: string }>(
+      `select name from staff."user" where email = $1`,
+      [named],
+    );
+    expect(rows[0]?.name).toBe('--dash');
+  });
+
+  it('refuses an address with a control character, and does not print it raw', async () => {
+    const email = `esc\u001b[31m-${unique('control')}`;
+    const r = await run(['--email', email, '--name', 'Control', '--another']);
+    expect(r.code).toBe(1);
+    expect(r.err).toHaveLength(1);
+    expect(r.err[0]).toContain('is not an email address');
+    expect(r.err[0]).not.toMatch(/\p{Cc}/u);
+    expect(r.out).toEqual([]);
+    expect(await userOf(email)).toBeUndefined();
   });
 
   it('answers a missing --email or --name with the usage line', async () => {

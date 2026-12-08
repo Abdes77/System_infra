@@ -19,8 +19,9 @@ Creates a staff user with the role owner. The authenticator app is set up at the
   --name <n>     the name of the owner (required)
   --another      add an owner although one exists already. With an address that is already a
                  staff user this is also the recovery when no manager is left: that user is
-                 brought to the role owner and is no longer banned, and the authenticator they
-                 enrolled is removed, so the person enrols a new one at the next sign-in.
+                 brought to the role owner and is no longer banned, their staff sessions end
+                 and the authenticator they enrolled is removed, so the person enrols a new one
+                 at the next sign-in.
   --target <t>   write to the local databases of dev, test or e2e. Without it the command uses
                  the environment (PLATFORM_DATABASE_URL and the others of docs/HUMAN_TODO.md
                  item 7.1, with ADMIN_AUTH_SECRET and APP_DOMAIN), and the dev databases when
@@ -35,10 +36,13 @@ export function parseArgs(argv) {
     const eq = arg.indexOf('=');
     const flag = arg.startsWith('--') && eq > 0 ? arg.slice(0, eq) : arg;
     const inline = flag === arg ? undefined : arg.slice(eq + 1);
+    // A flag is never the value of another one: `--name --another` has no name.
     const value = () => {
       if (inline !== undefined) return inline;
+      const next = args[i + 1];
+      if (next === undefined || next.startsWith('--')) return undefined;
       i += 1;
-      return args[i];
+      return next;
     };
     if (flag === '--email') out.email = value();
     else if (flag === '--name') out.name = value();
@@ -56,11 +60,21 @@ export function parseArgs(argv) {
  * databases of `--target`, else `env` when it holds database URLs, else the dev databases. A
  * local environment gets the domain, the app environment and the staff secret of `pnpm seed`
  * where `env` has none.
+ *
+ * `commandEnv` looks at `PLATFORM_DATABASE_URL` (or the migrator's) to see whether `env` holds
+ * URLs. An `env` without it that still names a platform database for the admin role would have
+ * that URL replaced by the dev one without a word: it is refused instead.
  */
 export function ownerEnv(argv, env) {
   const target = targetFromArgs(argv.filter((a) => a !== '--'));
   const base = commandEnv(target, env);
   if (base === env) return { ...env };
+  const named = env.ADMIN_PLATFORM_DATABASE_URL;
+  if (target === undefined && named && named !== base.ADMIN_PLATFORM_DATABASE_URL) {
+    throw new DbEnvError(
+      'ADMIN_PLATFORM_DATABASE_URL is set but PLATFORM_DATABASE_URL is not, so the dev databases would be used: set PLATFORM_DATABASE_URL too (docs/HUMAN_TODO.md item 7.1) or give --target',
+    );
+  }
   const out = { ...env, ...base };
   if (!out.APP_DOMAIN) out.APP_DOMAIN = LOCAL_APP_DOMAIN;
   if (!out.APP_ENV) out.APP_ENV = 'development';
@@ -96,10 +110,21 @@ export async function countActiveOwners(env, db) {
   return Number(rows[0]?.n ?? 0);
 }
 
+/** The platform URL the admin role gets from `env` (as `authDb` reads it), or undefined. */
+function adminPlatformUrl(env) {
+  try {
+    return loadDbEnv('admin', commandEnv(undefined, env)).platformUrl;
+  } catch (e) {
+    if (!(e instanceof DbEnvError)) throw e;
+    return undefined;
+  }
+}
+
 /**
  * Runs the command; returns the exit code. `env` is read and never written. The staff user is
  * written through `ensureStaffUser`, which reads `process.env`: the entry point applies the
- * environment first, and a different `env` that names another database or secret is refused.
+ * environment first, and an environment of the command (`env`, or the databases of `--target`)
+ * that names another database or secret than `process.env` is refused.
  */
 export async function runStaffOwner(argv, deps = {}) {
   const env = deps.env ?? process.env;
@@ -122,8 +147,10 @@ export async function runStaffOwner(argv, deps = {}) {
     error(USAGE);
     return 1;
   }
-  if (!/^[^\s@]+@[^\s@]+$/.test(email)) {
-    error(`"${email}" is not an email address; ${USAGE}`);
+  // No address holds a control character (the staff procedures refuse one too); the line that
+  // says so shows it escaped, never raw on the terminal.
+  if (!/^[^\s@]+@[^\s@]+$/.test(email) || /\p{Cc}/u.test(email)) {
+    error(`${JSON.stringify(email)} is not an email address; ${USAGE}`);
     return 1;
   }
 
@@ -143,14 +170,14 @@ export async function runStaffOwner(argv, deps = {}) {
     error(problem);
     return 1;
   }
-  if (env !== process.env) {
-    const same =
-      loadDbEnv('admin', process.env).platformUrl === loadDbEnv('admin', effective).platformUrl &&
-      process.env.ADMIN_AUTH_SECRET === effective.ADMIN_AUTH_SECRET;
-    if (!same) {
-      error('the given environment differs from process.env; apply it before the command runs');
-      return 1;
-    }
+  // Also for the default `env`: `--target` alone makes the command's environment another one
+  // than `process.env` when the entry point did not apply it (a call in-process).
+  const same =
+    adminPlatformUrl(process.env) === adminPlatformUrl(effective) &&
+    process.env.ADMIN_AUTH_SECRET === effective.ADMIN_AUTH_SECRET;
+  if (!same) {
+    error('the given environment differs from process.env; apply it before the command runs');
+    return 1;
   }
 
   const staff = await import('../../packages/server-admin/src/auth/index.ts');
@@ -159,6 +186,9 @@ export async function runStaffOwner(argv, deps = {}) {
   // The count and the write are decided under the lock every staff change takes first
   // (`lockStaffChanges`), held until the audit row commits: two runs at once, or a run and a staff
   // procedure, are decided one after the other, so a second run sees the owner the first made.
+  // An address that was a staff user already got another role and lost its authenticator: its
+  // staff sessions end here, as they do when a staff procedure changes a role (design 2.3), so
+  // no session opened before the run goes on as an owner's.
   const id = await authDb('admin', effective).transaction(async (tx) => {
     await staff.lockStaffChanges(tx);
     if (!args.another && (await ownerCount(effective, tx)) > 0) return null;
@@ -168,6 +198,7 @@ export async function runStaffOwner(argv, deps = {}) {
       roleKey: 'owner',
       totpSecret: null,
     });
+    await staff.endStaffSessions(tx, created);
     await tx.query(
       `insert into platform.staff_audit (id, staff_id, action, target, detail)
        values ($1, null, 'staff:owner', $2, $3::text::jsonb)`,
