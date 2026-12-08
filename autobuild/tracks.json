@@ -331,33 +331,94 @@
    "pr": null
   },
   {
+   "id": "T09D",
+   "part": 9,
+   "name": "API reference and versioning",
+   "groups": "F6",
+   "needs": [],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t09d",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T09C",
+   "part": 9,
+   "name": "Email from the tenant's domain",
+   "groups": "F15",
+   "needs": [],
+   "steps_estimate": 15,
+   "state": "prepared",
+   "branch": "claude/final-build-t09c",
+   "session": null,
+   "pr": null
+  },
+  {
    "id": "T09A",
    "part": 9,
-   "name": "Public API, webhooks, email from the tenant's domain",
-   "groups": "F6, F15",
+   "name": "API keys and the public API",
+   "groups": "F6",
    "needs": [
     "T02A",
+    "T05",
     "T06C",
-    "T08A"
+    "T08C",
+    "T09D"
    ],
-   "steps_estimate": 10,
-   "state": "waiting",
+   "steps_estimate": 13,
+   "state": "prepared",
    "branch": "claude/final-build-t09a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T09E",
+   "part": 9,
+   "name": "Outgoing webhooks",
+   "groups": "F6",
+   "needs": [
+    "T02A",
+    "T05",
+    "T06C",
+    "T08A",
+    "T08C"
+   ],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-t09e",
    "session": null,
    "pr": null
   },
   {
    "id": "T09B",
    "part": 9,
-   "name": "Query builder and scheduled imports",
-   "groups": "the rest of F8",
+   "name": "Saved views and the query builder",
+   "groups": "F8",
    "needs": [
+    "T04"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t09b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T09F",
+   "part": 9,
+   "name": "Data sources and scheduled imports",
+   "groups": "F8",
+   "needs": [
+    "T02A",
+    "T04",
+    "T06C",
     "T08A",
     "T08B"
    ],
-   "steps_estimate": 5,
-   "state": "waiting",
-   "branch": "claude/final-build-t09b",
+   "steps_estimate": 14,
+   "state": "prepared",
+   "branch": "claude/final-build-t09f",
    "session": null,
    "pr": null
   },
@@ -762,7 +823,7 @@
     "T14N",
     "T08E",
     "T10A",
-    "T09A",
+    "T09C",
     "T07D"
    ],
    "steps_estimate": 30,
@@ -820,8 +881,6 @@
    "name": "Staff scripts and the staff workspace",
    "groups": "F18",
    "needs": [
-    "T09A",
-    "T09B",
     "T08A",
     "T08E",
     "T11C",
@@ -829,7 +888,9 @@
     "T11E",
     "T11F",
     "T12A",
-    "T12H"
+    "T12H",
+    "T09A",
+    "T09F"
    ],
    "steps_estimate": 11,
    "state": "waiting",
@@ -954,7 +1015,11 @@
     "T07C",
     "T07D",
     "T12A",
-    "T12I"
+    "T12I",
+    "T09B",
+    "T09C",
+    "T09D",
+    "T09E"
    ],
    "steps_estimate": 20,
    "state": "prepared",
