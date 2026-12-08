@@ -5,7 +5,7 @@
 // every clock of the tenant's domain rows back by the span, which is what time passing does to
 // `domain_due` (the database's clock) and `domainAction` (the job's clock) alike. The hosting is a
 // fake that records what it is asked and in what order.
-import { platformApi, processOutbox } from '@erp/db';
+import { PlatformApiError, platformApi, processOutbox } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,7 +35,10 @@ let ws: Workspace;
 beforeAll(async () => {
   ws = await crmWorkspace();
 }, 120_000);
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 // ---------- the world: rows, the clock, the hosting ----------
 
@@ -134,6 +137,22 @@ beforeEach(async () => {
 
 const rules = (extra: DomainJobOptions = {}) =>
   applyDomainRules(ws.tenantId, { hosting: hosting.options, ...extra });
+
+/** The tenant may use custom domains (`recheckPendingDomains` activates only then). */
+async function enableCustomDomains(): Promise<void> {
+  await withConn('migrator', 'platform', (c) =>
+    c.query(`insert into platform.features (key) values ('domains.custom') on conflict do nothing`),
+  );
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.tenant_overrides (tenant_id, features)
+       values ($1, '{"domains.custom": true}'::jsonb)
+       on conflict (tenant_id) do update
+         set features = platform.tenant_overrides.features || '{"domains.custom": true}'::jsonb`,
+      [ws.tenantId],
+    ),
+  );
+}
 
 // ---------- the rules, one by one ----------
 
@@ -353,6 +372,40 @@ describe('the limit and a failing run', () => {
     expect(await rules({ platform })).toHaveLength(1);
     expect((await rowOf(good))?.checked_at).toBeInstanceOf(Date);
     expect((await rowOf(bad))?.checked_at).toBeNull();
+  });
+
+  it('a domain the tenant removed while it was checked counts as done, not as a failure', async () => {
+    const name = await active();
+    const real = platformApi();
+    const platform = {
+      domain_due: real.domain_due,
+      domain_deactivate: real.domain_deactivate,
+      domain_check_record: async () => {
+        throw new PlatformApiError('DOMAIN_NOT_FOUND');
+      },
+    };
+    expect(await rules({ platform })).toEqual([]);
+    expect(hosting.checks).toEqual([name]);
+  });
+
+  it('never activates an expired request that waits for its turn, even when it verifies', async () => {
+    await enableCustomDomains();
+    const names: string[] = [];
+    for (let i = 0; i < 6; i++) names.push(await pending(hostOf(`v${i}`)));
+    await advance(7 * DAY + MIN);
+    vi.stubEnv('HOSTING_MOCK_VERIFIED', names.join(','));
+    const job = domainRecheckJob({ hosting: hosting.options });
+    const budget = { remainingMs: () => 1, expired: () => false };
+
+    await job.run(ws.tenantId, budget);
+    expect(hosting.removed).toHaveLength(5);
+    const left = await rowsOf();
+    expect(left).toHaveLength(1);
+    expect(left[0]).toMatchObject({ status: 'pending' });
+    expect(await auditOf(String(left[0]?.hostname))).toEqual([]);
+
+    await job.run(ws.tenantId, budget);
+    expect(await rowsOf()).toEqual([]);
   });
 
   it('keeps the activation of a pending domain that verifies', async () => {

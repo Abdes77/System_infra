@@ -176,10 +176,18 @@ export async function removeCustomDomain(
   return true;
 }
 
-/** Re-checks the pending domains of one tenant; returns the hostnames it activated. */
-export async function recheckPendingDomains(tenantId: string): Promise<string[]> {
+/**
+ * Re-checks the pending domains of one tenant; returns the hostnames it activated. The names in
+ * `skip` (requests that have expired and wait for the job to end them) are never activated.
+ */
+export async function recheckPendingDomains(
+  tenantId: string,
+  skip: ReadonlySet<string> = new Set(),
+): Promise<string[]> {
   const activated: string[] = [];
-  const pending = (await domainsOf(tenantId)).filter((d) => d.status === 'pending');
+  const pending = (await domainsOf(tenantId)).filter(
+    (d) => d.status === 'pending' && !skip.has(d.hostname),
+  );
   if (pending.length === 0) return activated;
   // A workspace that no longer has the feature keeps its pending rows but they do not activate.
   const runtime = await platformApi().tenant_runtime(tenantId);
@@ -298,7 +306,12 @@ async function applyAction(
       deactivatesAt: deactivatesAt(now).toISOString(),
     });
   }
-  await options.platform.domain_check_record(tenantId, hostname, ok);
+  try {
+    await options.platform.domain_check_record(tenantId, hostname, ok);
+  } catch (error) {
+    // The tenant removed it in the meantime: nothing is left to check.
+    if (!(error instanceof PlatformApiError && error.code === 'DOMAIN_NOT_FOUND')) throw error;
+  }
 }
 
 /**
@@ -310,6 +323,17 @@ export async function applyDomainRules(
   tenantId: string,
   options: DomainJobOptions = {},
 ): Promise<unknown[]> {
+  return (await runDomainRules(tenantId, options)).failures;
+}
+
+/**
+ * `applyDomainRules`, also returning every pending name that has expired, those beyond the limit
+ * and those whose expiry failed included: the job must not activate them meanwhile.
+ */
+async function runDomainRules(
+  tenantId: string,
+  options: DomainJobOptions,
+): Promise<{ failures: unknown[]; expired: Set<string> }> {
   const resolved: Required<DomainJobOptions> = {
     now: options.now ?? (() => new Date()),
     platform: options.platform ?? platformApi(),
@@ -317,12 +341,13 @@ export async function applyDomainRules(
   };
   const now = resolved.now();
   // The limit counts after `domainAction`: `domain_due` also returns pending rows that need no action.
-  const work = (await resolved.platform.domain_due(tenantId))
+  const due = (await resolved.platform.domain_due(tenantId))
     .map((row) => ({ row, action: domainAction(row, now) }))
     .filter(
       (w): w is { row: DueDomain; action: Exclude<DomainAction, 'none'> } => w.action !== 'none',
-    )
-    .slice(0, DOMAINS_PER_CALL);
+    );
+  const expired = new Set(due.filter((w) => w.action === 'expire').map((w) => w.row.hostname));
+  const work = due.slice(0, DOMAINS_PER_CALL);
   const failures: unknown[] = [];
   for (const { row, action } of work) {
     try {
@@ -335,7 +360,7 @@ export async function applyDomainRules(
       );
     }
   }
-  return failures;
+  return { failures, expired };
 }
 
 /**
@@ -348,8 +373,8 @@ export function domainRecheckJob(options: DomainJobOptions = {}): CronJob {
   return {
     name: 'domain-recheck',
     async run(tenantId) {
-      const failures = await applyDomainRules(tenantId, options);
-      await recheckPendingDomains(tenantId);
+      const { failures, expired } = await runDomainRules(tenantId, options);
+      await recheckPendingDomains(tenantId, expired);
       if (failures.length > 0) {
         throw new Error(`domains: ${failures.length} domain(s) of tenant ${tenantId} failed`, {
           cause: failures[0],

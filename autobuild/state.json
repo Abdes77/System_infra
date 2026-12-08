@@ -4,16 +4,7 @@
   "started_at": "2026-12-08T01:59:15Z",
   "runner": "016VpDmo1Y3kTKAGCpJynDpz",
   "lean": true,
-  "current": {
-    "id": "T01AS21",
-    "phase": "review",
-    "attempt": 2,
-    "base": "89bc68766ad7904ac22f97631951b8fc81e92581",
-    "issued": false,
-    "issued_at": "2026-12-08T16:40:54Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T01AS01": {
       "status": "done",
@@ -147,11 +138,15 @@
       "review": "applied"
     },
     "T01AS21": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "flaky_checks": [
         "pnpm verify"
-      ]
+      ],
+      "done_at": "2026-12-08T17:06:35Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T01AS13": {
       "status": "todo",
@@ -204,13 +199,5 @@
     "T01AS17"
   ],
   "watchdog": "trig_011fW3BnBNie723gzoPGmVze",
-  "runner_started_at": "2026-12-08T01:59:19Z",
-  "last_failure": {
-    "id": "T01AS21",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/T01AS21.md. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-08T16:40:54Z"
-  }
+  "runner_started_at": "2026-12-08T01:59:19Z"
 }
