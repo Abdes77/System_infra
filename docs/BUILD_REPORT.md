@@ -930,3 +930,51 @@ Readings of T12AS10a (`autobuild/reports/T12AS10a.md`):
 - Not verified: `pnpm staff:owner` was not run against a hosted database (only the local one), and no hosted staff user was made; `docs/HUMAN_TODO.md` item 7.1 holds the command.
 - Accepted gap: `support.start` takes no staff lock, so a request in flight when a disable commits can still create one support hand-off (60 s) until track T12G (`docs/THREAT_MODEL.md`).
 - Known UI points not repaired (T12AS09, S08): a `NOT_FOUND` on save or remove shows the generic message, and the sidebar catches up with one's own role change within 30 s.
+
+## Final build, track T12B
+
+Track T12B adds the organisation of a workspace: a tree of units (branch, department, team, warehouse, other) with its closure, each user's places in it, plain groups of users, the `org.*` procedures, and the pages Organisation and Groups under settings. It also reads a user's org attributes (`getUserAttributes`, `createAttributeCache`), which no policy uses until track T12C. What people notice (design 7): nothing, until a plan holds the feature key `org.units`. Everything is read from `autobuild/state.json` and from the report of T12BS10a; nothing was run again for this section.
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T12BS01 | Tables: migration 1200, Drizzle definitions, row factories, grants | done | applied |
+| T12BS02 | Unit store and closure | done | applied |
+| T12BS03 | Membership and group store, limits | done | applied |
+| T12BS04 | User attributes and their cache | done | applied |
+| T12BS05 | Procedures org.*, feature key, member removal, isolation cases | done | applied |
+| T12BS06 | Organisation page, routes and menu | done | applied |
+| T12BS07 | Groups page and the member dialog | done | applied |
+| T12BS08 | Accessibility scans of the new pages; the whole browser suite | done | applied |
+| T12BS09 | Integrate: from the page to getUserAttributes | done | applied |
+| T12BS10 | Acceptance (replaced by T12BS10a after a replan) | T12BS10a done | none |
+
+Readings of T12BS10a (`autobuild/reports/T12BS10a.md`):
+
+| Suite or KPI | Result | Note |
+| --- | --- | --- |
+| verify | pass | 4447 passed, 4 skipped, 0 failed |
+| test:e2e | pass | 101 passed, 0 failed; the first run failed once (output not kept) and passed when run alone again |
+| test:a11y | pass | 14 passed, 0 failed |
+| test:org-closure | pass | `packages/permissions/test/org/units.test.ts`: 39 passed; the property test runs 500 operations, closure exact |
+| kpi:k1 | pass | 0 leaks; 398 cases, 0 failed; tenant tables covered 14 of 14; tenant procedures covered 42 of 42 |
+| kpi:k2 | pass | 100 %, 737 of 737 matrix cases |
+| kpi:k4 | pass | 0 failed of 5111 requests; the old browser session kept working after the switch |
+| kpi:k6 | pass | shell 267.06 kB (266.11 kB at the plan commit, 0.95 kB more, within 1 kB), navigation p95 73.1 ms |
+| frozen:reviewed | pass | 52 frozen files match the manifest and are reviewed |
+| e2e-gate:reviewed | pass | ok |
+
+| KPI | Reading |
+| --- | --- |
+| K1 | 0 leaks; tenant tables covered 14 of 14, tenant procedures covered 42 of 42 |
+| K2 | 737 of 737 |
+| K4 | 0 failed of 5111 |
+| K6 | shell 267.06 kB, navigation p95 73.1 ms; target met |
+| KA | `test:e2e` 101 passed, 0 failed (floor raised from 96 to 101) |
+| KB | `test:a11y` 14 passed, 0 failed, 0 serious findings (floor raised from 13 to 14) |
+| KC | closure suite 39 passed, 500 operations, closure exact |
+
+- Flaky checks: none recorded in `autobuild/state.json`. `test:e2e` failed once in the acceptance run and passed when run again alone; treat that run as possibly flaky (its first output was not kept).
+- Frozen files changed: none.
+- Not verified: the checks `verify` and `e2e` of the track's pull request on GitHub (see item 10.3 of `docs/HUMAN_TODO.md` for the billing), and the cause of the one failed `test:e2e` run.
+- By decision (`docs/DECISIONS.md`): `- T12BS01:` the settings pages read `api.org.*` and `api.members.list`, not the hooks of `@erp/blocks` (no settings page is a block or reads records); `- T12BS01:` K6 "not worse" means at most 1 kB more shell than at the plan commit.
+- For the closing merge: the `org.*` procedures carry no `effect` (T01A) and check grants by `meta.grant`, not `ctx.grants` (T04). The read/write split per procedure is in the `- T12BS05:` line of `docs/DECISIONS.md`; apply it when `main` with T01A and T04 is merged.

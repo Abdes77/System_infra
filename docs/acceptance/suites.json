@@ -439,7 +439,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-08T10:48:43.637Z",
+    "at": "2026-12-08T20:24:55.914Z",
     "tail": "frozen ok: 52 frozen files match the manifest and are reviewed"
   },
   {
@@ -448,7 +448,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-08T10:48:43.666Z",
+    "at": "2026-12-08T20:24:55.950Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {
@@ -505,5 +505,14 @@
     "seconds": 11.5,
     "at": "2026-12-08T19:12:27.284Z",
     "tail": "\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  9 passed (9)\n      Tests  250 passed (250)\n   Start at  19:12:16\n   Duration  11.04s (tests 72%, import 25%, transform 3%)"
+  },
+  {
+    "id": "test:org-closure",
+    "command": "pnpm test packages/permissions/test/org/units.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 22.6,
+    "at": "2026-12-08T20:24:55.863Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/permissions/test/org/units.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  1 passed (1)\n      Tests  46 passed (46)\n   Start at  20:24:33\n   Duration  22.08s (tests 99%)"
   }
 ]
