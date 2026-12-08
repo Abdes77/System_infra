@@ -3,6 +3,12 @@
 export { DEVICE_ENTRY_AAD, importDeviceKey, seal, unseal } from './crypto.ts';
 export * from './format.ts';
 export {
+  DEVICE_LIST_MAX_ROWS,
+  PERSIST_INTERVAL_MS,
+  type PersistRules,
+  persistQueries,
+} from './persist.ts';
+export {
   type DeviceStore,
   type EntryVersions,
   type LastScreen,
