@@ -500,7 +500,11 @@ export interface UpgradeCurrent extends ConfigStack {
   /** The document of the open draft, when one is open. */
   draft?: unknown;
 }
-export type ChangeKind = 'added' | 'changed' | 'removed' | 'kept';
+/**
+ * `merged`: a patch override whose template object changed; the patch is rebased onto the new
+ * version unit by unit (design part 4, 3.4).
+ */
+export type ChangeKind = 'added' | 'changed' | 'removed' | 'kept' | 'merged';
 export type KeptReason = 'overridden' | 'hidden' | 'extended';
 /** One row of the change list: one object of the current or the target template version. */
 export interface ChangeItem {
@@ -516,7 +520,15 @@ export interface ChangeItem {
   toRev?: number;
   /** With an open draft: it holds its own entry for the object, or dropped the published one. */
   draft?: 'kept' | 'restored';
+  /** With `merged`, and only then: every unit the tenant's patch touches, in code-unit order. */
+  units?: MergeUnit[];
 }
+/**
+ * Staff's choices at an upgrade (design part 4, 3.4): by object id of a `merged` item, by unit,
+ * `template` (give the tenant's change up; units `tenant` and `both`) or `drop` (units `gone`).
+ * A unit without a choice takes its default, which keeps what the tenant changed.
+ */
+export type UpgradeChoices = Record<string, Record<string, 'template' | 'drop'>>;
 export interface UpgradePlan {
   from: Pin;
   to: Pin;

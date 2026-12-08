@@ -1,9 +1,10 @@
 // The change list of one tenant (configuration.md §10.2): what the upgrade changes, adds and
-// removes, and what is kept because the tenant changed, hid or relies on it.
+// removes, what is kept because the tenant changed, hid or relies on it, and what is merged (a
+// tenant's patch and the template's change, unit by unit; design part 4, 3.4).
 import type { ChangeItem, UpgradePlanResult } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 
-export const GROUPS = ['changed', 'added', 'removed', 'kept'] as const;
+export const GROUPS = ['changed', 'added', 'removed', 'kept', 'merged'] as const;
 
 type Planned = Extract<UpgradePlanResult, { ok: true }>;
 
@@ -48,7 +49,7 @@ export function ChangeGroup({
   );
 }
 
-/** The four groups of one tenant's plan, with what refuses the upgrade, if anything. */
+/** The five groups of one tenant's plan, with what refuses the upgrade, if anything. */
 export function ChangeList({ plan }: { plan: Planned }) {
   const { t } = useTranslation('admin');
   return (

@@ -14,7 +14,8 @@
 // edit of a template object is stored as a patch entry. What leaves this store for the API is the
 // materialized document (`wholeDoc`): every override with its whole body. Whenever the pins
 // change, the patch entries the open draft touched are rebased onto the object below at the new
-// pins, in the same locked `commitChange` that writes the version.
+// pins, in the same locked `commitChange` that writes the version (`rebaseDraftPatches` of
+// `../diff.ts`, which `planUpgrade` shares, so a plan's draft is what this store will hold).
 import {
   type Actor,
   type Change,
@@ -24,6 +25,7 @@ import {
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
+import { rebaseDraftPatches } from '../diff.ts';
 import { patchedObject } from '../format/stack.ts';
 import {
   applyOps,
@@ -39,7 +41,6 @@ import {
   type Pin,
   parseConfigDoc,
   rebaseDraft,
-  rebasePatch,
   stackIssues,
   type VersionSource,
 } from '../index.ts';
@@ -382,55 +383,6 @@ async function writeDraftEntries(
 
 const deleteDraftEntries = (tx: TenantWriteTx) =>
   tx.query(`delete from tenant.config_draft_entries where tenant_id = $1::uuid`, [tx.tenantId]);
-
-/**
- * §7.8 with new pins (design part 4, 3.4 "A draft"): each patch entry the draft touched (it
- * differs from the entry of `oldBase`) is rewritten by `rebasePatch`, without choices, from the
- * object below at `from` to the object below at `to`: `base` names the object at `to`, `rev`
- * stays the draft's, a patch that becomes null leaves no entry. When `to` no longer has the
- * object (or has another kind there), the entry becomes the whole body it made at `from`, an
- * orphan (§3.3). A patch entry that did not apply at `from` (`stale_patch`) is kept as it is.
- * Pure.
- */
-export function rebaseDraftPatches(
-  oldBase: ConfigDoc,
-  draft: ConfigDoc,
-  rebased: ConfigDoc,
-  from: readonly ConfigLayer[],
-  to: readonly ConfigLayer[],
-): ConfigDoc {
-  const before = index(oldBase);
-  const out = index(rebased);
-  const [c, t] = [liveBelow(from), liveBelow(to)];
-  for (const stored of draft.objects as (ConfigObject | PatchEntry)[]) {
-    if (!isPatchEntry(stored) || same(stored, before.get(stored.id) ?? null)) continue;
-    const { id, kind, key, rev } = stored;
-    const was = c.get(id);
-    const made = patchedObject(stored, was?.object);
-    // A patch that did not apply at the old pins says nothing to rebase: kept as it is.
-    if (!was || !made) continue;
-    const now = t.get(id);
-    if (!now || now.object.kind !== kind) {
-      out.set(id, made);
-      continue;
-    }
-    if (now.layer === was.layer && same(now.object, was.object)) continue;
-    const { patch } = rebasePatch(kind, was.object.body, now.object.body, stored.patch);
-    if (patch === null) out.delete(id);
-    else {
-      const entry: PatchEntry = {
-        id,
-        kind,
-        key,
-        rev,
-        base: { layer: now.layer, rev: now.object.rev },
-        patch,
-      };
-      out.set(id, entry as unknown as ConfigObject);
-    }
-  }
-  return overlay({ schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] }, out);
-}
 
 /** §7.7: the new version is published and an open draft is rebased onto it; it stays open. */
 async function moveTo(tx: TenantWriteTx, from: RowsLocked, to: VersionInfo, doc: ConfigDoc) {

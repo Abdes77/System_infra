@@ -1026,7 +1026,8 @@
         "changed": "Changed",
         "added": "Added",
         "removed": "Removed",
-        "kept": "Kept, the tenant changed it"
+        "kept": "Kept, the tenant changed it",
+        "merged": "Merged, the tenant's changes are kept"
       },
       "kind": {
         "record_type": "Record type",

@@ -152,18 +152,41 @@ export type TemplateDraft = z.infer<typeof templateDraftSchema>;
 const pin = z.object({ templateId: z.string(), version: z.number().int() });
 const upgradeTarget = pin;
 const upgradeInput = z.object({ tenantIds: z.array(z.string()), target: upgradeTarget });
+/**
+ * Staff's choices (design part 4, 3.4): by tenant id, by object id of a `merged` item, by unit,
+ * `template` (give the tenant's change up) or `drop` (let what the template removed go).
+ */
+export const upgradeChoicesSchema = z.record(
+  z.string(),
+  z.record(z.string(), z.record(z.string(), z.enum(['template', 'drop']))),
+);
+const upgradeApplyInput = upgradeInput.extend({ choices: upgradeChoicesSchema.optional() });
+/** One unit of a merged patch override, with the three versions staff see (design part 4, 3.4). */
+export const mergeUnitSchema = z.object({
+  unit: z.string(),
+  /** Who changed it: only the tenant, both, or the template removed what it sits on. */
+  status: z.enum(['tenant', 'both', 'gone']),
+  /** Whose value it takes: the tenant's (the default), the template's, or none (`drop`). */
+  take: z.enum(['tenant', 'template', 'drop']),
+  /** Its value in the current template version, the target and the tenant's body, where it has one. */
+  base: z.unknown().optional(),
+  template: z.unknown().optional(),
+  tenant: z.unknown().optional(),
+});
 /** One row of the change list (configuration.md §10.2): what the upgrade does to one object. */
 export const changeItemSchema = z.object({
   id: z.string(),
   kind: z.string(),
   key: z.string(),
-  change: z.enum(['added', 'changed', 'removed', 'kept']),
+  change: z.enum(['added', 'changed', 'removed', 'kept', 'merged']),
   /** Only with `kept`: the tenant changed it (`overridden`), hid it (`hidden`) or relies on it (`extended`). */
   reason: z.enum(['overridden', 'hidden', 'extended']).optional(),
   fromRev: z.number().int().optional(),
   toRev: z.number().int().optional(),
   /** With an open draft: it keeps its own entry, or will show the template's. */
   draft: z.enum(['kept', 'restored']).optional(),
+  /** Only with `merged`: every unit the tenant's patch touches. */
+  units: z.array(mergeUnitSchema).optional(),
 });
 const upgradeFailure = z.object({
   tenantId: z.string(),
@@ -206,6 +229,8 @@ export const upgradeCandidateSchema = z.object({
   version: z.number().int(),
 });
 export type ChangeItem = z.infer<typeof changeItemSchema>;
+export type MergeUnit = z.infer<typeof mergeUnitSchema>;
+export type UpgradeChoicesInput = z.infer<typeof upgradeChoicesSchema>;
 export type UpgradePlanResult = z.infer<typeof upgradePlanResultSchema>;
 export type UpgradeApplyResult = z.infer<typeof upgradeApplyResultSchema>;
 export type UpgradeCandidate = z.infer<typeof upgradeCandidateSchema>;
@@ -218,8 +243,9 @@ const upgrades = {
   plan: adminProcedure('upgrades.run')
     .input(upgradeInput)
     .output(z.object({ results: z.array(upgradePlanResultSchema) })),
+  /** `choices`: by tenant id; a key that is not one of `tenantIds` refuses the whole call. */
   apply: adminProcedure('upgrades.run')
-    .input(upgradeInput)
+    .input(upgradeApplyInput)
     .output(z.object({ results: z.array(upgradeApplyResultSchema) })),
   /** Undoes the newest upgrade of one tenant: a new version with the pins and document from before. */
   rollback: adminProcedure('upgrades.run')
