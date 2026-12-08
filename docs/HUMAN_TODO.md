@@ -355,8 +355,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
    while the secret is missing. Claude Code makes the deployment wait for this job, so new code
    never runs before the migration it needs (`docs/plan/BUILD_ORDER.md`, part 1).
    - Confirm: the Actions tab shows the `ci` workflow green on `main`, including the job that
-     migrates the hosted database. The workflow has never run on a hosted runner, so watch the
-     first run.
+     migrates the hosted database. Watch the first run that migrates the hosted database.
+10.3 (from TCIS03) GitHub stopped starting the checks on 8 December 2026 with the message
+   "recent account payments have failed or your spending limit needs to be increased". In the
+   billing settings of the GitHub account that owns the repository, settle the failed payment or
+   raise the spending limit for Actions. The workflow now runs on pull requests and on pushes to
+   `main` only, so far fewer runs are made than before.
+   - Confirm: the checks `verify` and `e2e` of the newest pull request start and turn green.
 
 ## 11. Notes kept from the build
 

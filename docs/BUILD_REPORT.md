@@ -357,3 +357,40 @@ Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): P00S08, `
 cause was `packages/server/test/signup/signup.test.ts` reading a fake-inbox file that another run
 had just removed from the shared `.tmp/inbox`; the test now uses a private folder, as the sign-in
 tests do, and passed five times in a row.
+
+## Final build, track TCI
+
+Track TCI changed when GitHub starts the workflow `ci`: on pull requests (into any branch) and on
+pushes to `main` only; a push to a track branch starts nothing. Before, each push to any branch
+ran `verify` and `e2e`: from 7 to 8 December 2026 this made 255 workflow runs on the private
+repository, after which GitHub stopped starting jobs ("recent account payments have failed or
+your spending limit needs to be increased"). Check `ci-workflow` now refuses a `push` trigger that
+is not limited to `main` and a branch filter on `pull_request`. Nothing in the app changed.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TCIS01 | The workflow starts on pull requests and on pushes to `main` only, and the check holds it there | done |
+| TCIS02 | The documents say when GitHub runs, and the decision is recorded | done |
+| TCIS03 | Acceptance of track TCI, and the documents that describe what is built | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 8 December 2026 |
+| `pnpm test:e2e` | exit 0, 96 passed, none failed, flaky or skipped, 8 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 8 December 2026 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 8 December 2026 |
+| `node tools/checks/ci-workflow.mjs` | exit 0, 8 December 2026 |
+
+Track measure, workflow runs started by a push to a track branch: 0, read from the trigger
+(`push: branches: [main]`, `pull_request` without a filter) and proved by the refused fixtures
+`push-no-branch-filter`, `push-all-branches` and `pull-request-branch-filter` of check
+`ci-workflow`. This line is the only place the reading is kept; K1 to K7 were not measured, and
+`main`'s readings stand.
+
+Not verified: the checks `verify` and `e2e` of the track's pull request. GitHub starts no job
+until the owner has settled the billing (`docs/HUMAN_TODO.md`, item 10.3).
+
+Left to the chain session: `autobuild/RULES.md` (Environment section, the sentence "GitHub runs
+the workflow on …") and the two files generated from it, `.claude/agents/autobuild-builder.md`
+and `.claude/agents/autobuild-reviewer.md` (`node autobuild/ab.mjs agents` writes them), still
+say the old trigger. A track may not edit build tooling.
