@@ -720,12 +720,9 @@
    "part": 13,
    "name": "Instant start",
    "groups": "F17",
-   "needs": [
-    "T03",
-    "T06A"
-   ],
-   "steps_estimate": 5,
-   "state": "waiting",
+   "needs": [],
+   "steps_estimate": 12,
+   "state": "prepared",
    "branch": "claude/final-build-t13a",
    "session": null,
    "pr": null
@@ -733,15 +730,72 @@
   {
    "id": "T13B",
    "part": 13,
-   "name": "AI that acts",
+   "name": "AI actions: proposals the person confirms",
    "groups": "F13",
    "needs": [
-    "T03",
+    "T13D",
     "T08E"
    ],
-   "steps_estimate": 7,
-   "state": "waiting",
+   "steps_estimate": 10,
+   "state": "prepared",
    "branch": "claude/final-build-t13b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T13C",
+   "part": 13,
+   "name": "AI model adapter, routes, model per task, evaluation set",
+   "groups": "F13",
+   "needs": [],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "branch": "claude/final-build-t13c",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T13D",
+   "part": 13,
+   "name": "Stored AI conversations and answer components",
+   "groups": "F13",
+   "needs": [
+    "T13C"
+   ],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-t13d",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T13E",
+   "part": 13,
+   "name": "AI help for builders, tenant and staff templates",
+   "groups": "F13",
+   "needs": [
+    "T13C",
+    "T04",
+    "T08C"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t13e",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T13F",
+   "part": 13,
+   "name": "AI step in workflows",
+   "groups": "F13",
+   "needs": [
+    "T13C",
+    "T08E"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t13f",
    "session": null,
    "pr": null
   },
@@ -919,7 +973,9 @@
    "name": "Offline use",
    "groups": "V1",
    "needs": [
-    "T13A"
+    "T13A",
+    "T03",
+    "T06A"
    ],
    "steps_estimate": 15,
    "state": "waiting",
@@ -1010,7 +1066,7 @@
     "T04",
     "T05",
     "T07A",
-    "T13B",
+    "T13C",
     "T19",
     "T07C",
     "T07D",
