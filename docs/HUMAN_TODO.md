@@ -343,6 +343,10 @@ Each needs an account from item 2. The commands run from a computer with the rep
    against it; if an answer differs, fix `packages/server/src/adapters/hosting.ts`. Skipped in the
    build because no hosting account exists.
    - Confirm: the command passes and the verified name opens the workspace.
+9.8 (from T08AS12) **Live gate check from a hosted machine.** On a machine without a proxy (a deployed function or the worker host, or a computer outside a company proxy), set LIVE_EGRESS=1 and run pnpm test:live egress: it calls https://example.com through the gate and confirms that http://169.254.169.254 is refused.
+   - Confirm: the command passes.
+9.9 (from T08AS12) **Live Slack check.** Create an incoming webhook in a Slack test workspace, set LIVE_SLACK_WEBHOOK_PATH to its path (starting /services/) and run pnpm test:live slack.
+   - Confirm: the command passes and the message arrives in the channel.
 
 ## 10. CI workflow
 

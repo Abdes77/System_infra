@@ -4,7 +4,16 @@
   "started_at": "2026-12-08T05:56:40Z",
   "runner": "016VpDmnGB5xtZ8zUvsap7un",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T08AS12",
+    "phase": "review",
+    "attempt": 1,
+    "base": "7b272139e76f596bf809b48d77334401317a6a30",
+    "issued": false,
+    "issued_at": "2026-12-08T12:55:30Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T08AS01": {
       "status": "done",
@@ -104,7 +113,21 @@
     },
     "T08AS12": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live egress",
+          "missing": [
+            "LIVE_EGRESS"
+          ]
+        },
+        {
+          "cmd": "pnpm test:live slack",
+          "missing": [
+            "LIVE_SLACK_WEBHOOK_PATH"
+          ]
+        }
+      ]
     },
     "T08AS13": {
       "status": "todo",
