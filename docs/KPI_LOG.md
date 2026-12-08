@@ -236,3 +236,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5232; old session worked; jobs 1570 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 10 lost, 0 twice | target missed; pnpm rehearse:upgrade |
 | 2026-12-08 | T14R-merge3 | K4 | 1 failed of 5106; old session worked; jobs 1531 events, 24 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 118 lost, 0 twice | target missed; pnpm rehearse:upgrade; A/B branch run 1 of 3, alternated with origin/main 342257b (main: 166, 162, 14 jobs lost) |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; A/B branch run 2 of 3, alternated with origin/main 342257b (main: 166, 162, 14 jobs lost) |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; A/B branch run 3 of 3, alternated with origin/main 342257b (main: 166, 162, 14 jobs lost) |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 142 lost, 0 twice | target missed; pnpm rehearse:upgrade; final gate after the A/B against origin/main 342257b |
