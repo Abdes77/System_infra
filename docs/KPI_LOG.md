@@ -49,3 +49,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T01BS07 | K3 | list p95 29.5 ms; total 669.6 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | T01BS07 | K3 | list p95 29 ms; total 658.8 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | T01BS07 | K3 | list p95 25.7 ms; total 691.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S083 | K4 | 0 failed of 5111; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S066 | K5 | signup 3.76 s; provisioning 0.64 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 71.2 ms; shell 266.11 kB gzip | target met; visited p95 30.5 ms, hovered p95 71.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S083 | K4 | 0 failed of 5112; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S066 | K5 | signup 3 s; provisioning 0.56 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 70.2 ms; shell 266.11 kB gzip | target met; visited p95 30.6 ms, hovered p95 70.2 ms; browser test e2e/perf/navigation.spec.ts |

@@ -63,8 +63,15 @@
       "review": "applied"
     },
     "T01BS08": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test:contract:indexed"
+      ],
+      "done_at": "2026-12-08T05:35:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "T01BS09": {
       "status": "todo",

@@ -182,7 +182,8 @@ async function main() {
   finishOnFailure();
 
   const beforeAcme = liveCounts(acme);
-  const beforeGlobex = liveCounts(globex);
+  // Globex is compared on every table, the index tables included: deleting acme touches none.
+  const beforeGlobex = liveCounts(globex, { all: true });
   const chunks = [];
   const sink = new PassThrough();
   sink.on('data', (c) => chunks.push(c));
@@ -234,7 +235,7 @@ async function main() {
     .filter(([, n]) => n > 0)
     .map(([k]) => k);
   check('no row of acme is left', left.length === 0, left.join(', '));
-  check('globex is unchanged', same(liveCounts(globex), beforeGlobex));
+  check('globex is unchanged', same(liveCounts(globex, { all: true }), beforeGlobex));
   finishOnFailure();
 
   psql(`drop database if exists ${COPY} with (force)`);
