@@ -2,6 +2,14 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 05:10 UTC
+
+The repair track TCI is in main: GitHub now checks only pull requests and main, so the GitHub
+allowance is not used up by every push again. Nothing changes for people using the app. The
+owner decided the build goes on alone: the owner's conversation merges after the chain
+session's check on a clean copy. Up to ten tracks may now run; four designers (Opus) are
+writing parts 8, 10, 11 and 12. T01C (pull request #5) is being checked on a clean copy.
+
 ## 8 December 2026, 04:45 UTC
 
 Repair track TCI is finished, pull request #6: GitHub will run its checks only on pull
