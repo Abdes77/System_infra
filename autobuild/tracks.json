@@ -5,6 +5,18 @@
  "max_running": 6,
  "tracks": [
   {
+   "id": "TCI",
+   "part": 0,
+   "name": "GitHub checks on pull requests and main only",
+   "groups": "repair: CI cost (owner's conversation, 8 December 2026)",
+   "needs": [],
+   "steps_estimate": 3,
+   "state": "prepared",
+   "branch": "claude/final-build-tci",
+   "session": null,
+   "pr": null
+  },
+  {
    "id": "T00",
    "part": 0,
    "name": "Checks every later part depends on",

@@ -176,7 +176,9 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    d. Open a pull request into `main` titled `Final build, <track id>: <name>`. Body: what the
       track adds, what it changes for people using the app, KPI readings against targets, what
       is not met or not verified, what the owner must do (from `docs/HUMAN_TODO.md`).
-   e. Wait until every check of the pull request has succeeded (read them with
+   e. GitHub runs its checks only on pull requests and on pushes to `main` (track TCI), so a
+      track sees its GitHub result here, on its pull request, not after each push.
+      Wait until every check of the pull request has succeeded (read them with
       `gh api repos/Abdes77/System_infra/commits/<head sha>/check-runs`; the log of a failed
       job: `gh api repos/Abdes77/System_infra/actions/jobs/<job id>/logs`). If one fails,
       repair as in c, push, wait again; after three failed rounds go to step 7.
