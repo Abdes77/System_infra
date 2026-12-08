@@ -2,13 +2,18 @@
 // and is reached only through `platform_api.domain_request` and `domain_activate`; the DNS check
 // goes through the hosting adapter. Every change writes an audit row and an outbox row in the
 // tenant's database (`domain.request`, `domain.activate`, `domain.remove`). The job
-// `domainRecheckJob` re-checks the pending domains of a tenant on the scheduled route and
-// activates those whose record now verifies.
+// `domainRecheckJob` is the scheduled route's part of custom-domain safety (docs/design/part-01.md
+// 2.7 and 4.4, item 1.10): it expires pending requests after 7 days, checks active domains again
+// every hour, warns the tenant's admins at the first failure and disconnects a domain after 48
+// hours of unbroken failure; the rules are `domainAction` of `./domain-rules.ts`. It also
+// activates the pending domains whose record now verifies.
 import {
   type Actor,
   type CustomDomain,
   commitChange,
+  type DueDomain,
   getTenantDb,
+  type PlatformApi,
   PlatformApiError,
   platformApi,
 } from '@erp/db';
@@ -16,6 +21,13 @@ import { addDomain, checkDomain, type DnsRecord, removeDomain } from './adapters
 import { scrubError } from './adapters/scrub.ts';
 import type { CronJob } from './cron.ts';
 import { appDomain, tenantDomain } from './domain.ts';
+import {
+  checkOutcomeOf,
+  checkRecordArgument,
+  type DomainAction,
+  deactivatesAt,
+  domainAction,
+} from './domain-rules.ts';
 
 /** A domain as the API shows it. */
 export interface DomainView {
@@ -187,12 +199,162 @@ export async function recheckPendingDomains(tenantId: string): Promise<string[]>
   return activated;
 }
 
-/** The job of the scheduled route: the route walks the tenants, the job re-checks one of them. */
-export function domainRecheckJob(): CronJob {
+/** At most this many domains of one tenant are worked on in one call of the job. */
+export const DOMAINS_PER_CALL = 5;
+
+/** What the job needs from outside, replaced in tests: the clock, the platform and the hosting. */
+export interface DomainJobOptions {
+  now?: () => Date;
+  platform?: Pick<PlatformApi, 'domain_due' | 'domain_check_record' | 'domain_deactivate'>;
+  hosting?: {
+    check(hostname: string): Promise<{ verified: boolean }>;
+    remove(hostname: string): Promise<void>;
+  };
+}
+
+/**
+ * The audit row and the outbox event of a rule of the job, in one transaction. The event topic
+ * is handled by `./domain-events.ts`.
+ */
+async function noteChange(
+  tenantId: string,
+  action: 'domain.expire' | 'domain.warn' | 'domain.deactivate',
+  topic: 'domains.expired' | 'domains.failing' | 'domains.deactivated',
+  payload: { hostname: string } & Record<string, string | null>,
+): Promise<void> {
+  await commitChange(getTenantDb(tenantId), {
+    actor: JOB_ACTOR,
+    action,
+    object: { kind: 'domain', id: payload.hostname },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async () => payload,
+    audit: (result) => result,
+    events: (result) => [{ topic, payload: result }],
+  });
+}
+
+/**
+ * Expiry and deactivation: the audit row and the event first, then the hosting, then the
+ * platform row. If a later call throws, the next run does it all again, including the audit row
+ * and the email (accepted, docs/DECISIONS.md). A hosting that cannot take the name off does not
+ * keep it connected: the platform row goes anyway, as in `removeCustomDomain`.
+ */
+async function endDomain(
+  tenantId: string,
+  hostname: string,
+  options: Required<DomainJobOptions>,
+  note: () => Promise<void>,
+): Promise<void> {
+  await note();
+  try {
+    await options.hosting.remove(hostname);
+  } catch (error) {
+    console.error('domains: the hosting did not remove a domain', scrubError(error));
+  }
+  try {
+    await options.platform.domain_deactivate(tenantId, hostname);
+  } catch (error) {
+    // The tenant removed it in the meantime: nothing is left to do.
+    if (!(error instanceof PlatformApiError && error.code === 'DOMAIN_NOT_FOUND')) throw error;
+  }
+}
+
+async function applyAction(
+  tenantId: string,
+  row: DueDomain,
+  action: Exclude<DomainAction, 'none'>,
+  now: Date,
+  options: Required<DomainJobOptions>,
+): Promise<void> {
+  const hostname = row.hostname;
+  if (action === 'expire') {
+    return endDomain(tenantId, hostname, options, () =>
+      noteChange(tenantId, 'domain.expire', 'domains.expired', { hostname }),
+    );
+  }
+  if (action === 'deactivate') {
+    return endDomain(tenantId, hostname, options, () =>
+      noteChange(tenantId, 'domain.deactivate', 'domains.deactivated', {
+        hostname,
+        failingSince: row.failingSince ? row.failingSince.toISOString() : null,
+      }),
+    );
+  }
+  const outcome = await checkOutcomeOf(() => options.hosting.check(hostname));
+  const ok = checkRecordArgument(outcome);
+  if (ok === null) {
+    // The hosting could not be asked: that is not a failure, the clocks stay as they are.
+    if ('error' in outcome) {
+      console.error('domains: the hosting could not be asked', scrubError(outcome.error));
+    }
+    return;
+  }
+  // Only the first failure warns (no `failing_since` before); the audit row and the event come
+  // before the record, so a crash in between repeats the warning instead of losing it.
+  if (!ok && row.failingSince === null) {
+    await noteChange(tenantId, 'domain.warn', 'domains.failing', {
+      hostname,
+      deactivatesAt: deactivatesAt(now).toISOString(),
+    });
+  }
+  await options.platform.domain_check_record(tenantId, hostname, ok);
+}
+
+/**
+ * Applies the clock rules to the due domains of one tenant: the rows `domain_due` returns, those
+ * `domainAction` has something to do with, at most `DOMAINS_PER_CALL` of them (oldest first).
+ * Every domain is tried; the errors are returned, not thrown.
+ */
+export async function applyDomainRules(
+  tenantId: string,
+  options: DomainJobOptions = {},
+): Promise<unknown[]> {
+  const resolved: Required<DomainJobOptions> = {
+    now: options.now ?? (() => new Date()),
+    platform: options.platform ?? platformApi(),
+    hosting: options.hosting ?? { check: checkDomain, remove: removeDomain },
+  };
+  const now = resolved.now();
+  // The limit counts after `domainAction`: `domain_due` also returns pending rows that need no action.
+  const work = (await resolved.platform.domain_due(tenantId))
+    .map((row) => ({ row, action: domainAction(row, now) }))
+    .filter(
+      (w): w is { row: DueDomain; action: Exclude<DomainAction, 'none'> } => w.action !== 'none',
+    )
+    .slice(0, DOMAINS_PER_CALL);
+  const failures: unknown[] = [];
+  for (const { row, action } of work) {
+    try {
+      await applyAction(tenantId, row, action, now, resolved);
+    } catch (error) {
+      failures.push(error);
+      console.error(
+        `domains: ${action} of a domain failed for tenant ${tenantId}`,
+        scrubError(error),
+      );
+    }
+  }
+  return failures;
+}
+
+/**
+ * The job of the scheduled route: the route walks the tenants, the job applies the rules to one
+ * of them (expiry, the hourly check, the warning, deactivation) and activates the pending
+ * domains that verify. It throws after the whole tenant is done when a domain failed, so the
+ * route counts the failure and the next call tries again.
+ */
+export function domainRecheckJob(options: DomainJobOptions = {}): CronJob {
   return {
     name: 'domain-recheck',
     async run(tenantId) {
+      const failures = await applyDomainRules(tenantId, options);
       await recheckPendingDomains(tenantId);
+      if (failures.length > 0) {
+        throw new Error(`domains: ${failures.length} domain(s) of tenant ${tenantId} failed`, {
+          cause: failures[0],
+        });
+      }
     },
   };
 }

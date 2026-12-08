@@ -1,8 +1,8 @@
 // `GET /api/health`: answers on every hostname, before any tenant is resolved. It checks the
-// domain settings (`domainSettingsProblem`: 503 `tenant-domain-invalid`) and that the process
+// settings (`settingsRefusal`: 503 `tenant-domain-invalid` or `hosting-cname-missing`) and that the process
 // connects with a safe database role (assertSafeDbRole), cached for 60 s.
 import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
-import { domainSettingsProblem, TENANT_DOMAIN_INVALID } from '../domain.ts';
+import { settingsRefusal } from '../domain.ts';
 import type { RouteModule } from './types.ts';
 
 export const HEALTH_TTL_MS = 60_000;
@@ -24,9 +24,8 @@ export const healthRoute: RouteModule = {
     // Per app, so two apps in one process (tests) never share an answer.
     let cached: { key: string; at: number; outcome: Outcome } | undefined;
     app.get('/api/health', async (c) => {
-      if (domainSettingsProblem() !== null) {
-        return c.json({ ok: false, reason: TENANT_DOMAIN_INVALID }, 503);
-      }
+      const refusal = settingsRefusal();
+      if (refusal !== null) return c.json({ ok: false, reason: refusal.reason }, 503);
       const key = connectionKey();
       if (!cached || cached.key !== key || Date.now() - cached.at >= HEALTH_TTL_MS) {
         try {

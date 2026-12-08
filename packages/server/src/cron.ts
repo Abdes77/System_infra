@@ -3,6 +3,7 @@
 // usage sweep) adds a line to `jobs` and the route stays as it is.
 import { type OutboxHandler, processOutbox } from '@erp/db';
 import { domainRecheckJob } from './custom-domains.ts';
+import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
 import { staffAccessStarted } from './staff-access.ts';
 import { usageSweepJob } from './usage-sweep.ts';
 
@@ -23,6 +24,9 @@ export interface CronJob {
  */
 export const outboxHandlers: Record<string, OutboxHandler> = {
   'staff_access.started': staffAccessStarted,
+  'domains.expired': domainExpired,
+  'domains.failing': domainFailing,
+  'domains.deactivated': domainDeactivated,
 };
 
 /** Delivers the due outbox rows of a tenant. */

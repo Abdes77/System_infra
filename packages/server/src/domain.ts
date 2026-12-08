@@ -6,6 +6,7 @@
 // hostname (`app.<domain>`, secure cookies on `localhost`) uses the domain without it.
 // `packages/db/src/resolve-tenant.ts` reads the same two variables with the same rule (`@erp/db`
 // cannot import this file).
+import { HOSTING_CNAME_MISSING, hostingSettingsProblem } from './adapters/hosting.ts';
 
 /** A domain setting as hostnames are compared with it: trimmed, lower case, no port, no trailing dot. */
 function domainOf(value: string | undefined): string {
@@ -52,9 +53,30 @@ export function domainSettingsProblem(): string | null {
 /** The reason `/api/health` gives while `domainSettingsProblem()` is not null. */
 export const TENANT_DOMAIN_INVALID = 'tenant-domain-invalid';
 
-/** The answer of every route of an API whose domain settings are unfit (503). */
-export function domainSettingsResponse(requestId?: string): Response {
-  return new Response(JSON.stringify({ ok: false, reason: TENANT_DOMAIN_INVALID }), {
+/** Why the client API refuses to serve: the reason `/api/health` gives, and a line for the log. */
+export interface SettingsRefusal {
+  reason: string;
+  problem: string;
+}
+
+/**
+ * The first unfit setting of the client API, or null: the tenant domain (`tenant-domain-invalid`),
+ * then the hosting's CNAME target (`hosting-cname-missing`).
+ */
+export function settingsRefusal(): SettingsRefusal | null {
+  const domain = domainSettingsProblem();
+  if (domain !== null) return { reason: TENANT_DOMAIN_INVALID, problem: domain };
+  const hosting = hostingSettingsProblem();
+  if (hosting !== null) return { reason: HOSTING_CNAME_MISSING, problem: hosting };
+  return null;
+}
+
+/** The answer of every route of an API whose settings are unfit (503), naming the `reason`. */
+export function domainSettingsResponse(
+  requestId?: string,
+  reason: string = TENANT_DOMAIN_INVALID,
+): Response {
+  return new Response(JSON.stringify({ ok: false, reason }), {
     status: 503,
     headers: {
       'content-type': 'application/json',
