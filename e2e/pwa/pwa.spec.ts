@@ -18,6 +18,7 @@ import { api, apiSignIn, signIn } from '../helpers';
 const ACME = 'acme.localhost:3000';
 const HOME = `http://${ACME}`;
 const GLOBEX = 'globex.localhost:3000';
+const APP = 'app.localhost:3000';
 const publicDir = join(import.meta.dirname, '..', '..', 'apps', 'client', 'public');
 const assetsDir = join(import.meta.dirname, '..', '..', 'apps', 'client', 'dist', 'assets');
 const assets = readdirSync(assetsDir).filter((f) => f.endsWith('.js'));
@@ -372,6 +373,46 @@ test("the manifest of a host carries its tenant's name and icons, and the app st
     if (((await versionsOf())[0]?.version ?? 0) > before) {
       await session.call('builder.rollback', { toVersion: before });
     }
+    rmSync(profile, { recursive: true, force: true });
+  }
+});
+
+test('on the app host the manifest and the page keep the defaults, and the app is installable', async () => {
+  const manifest = await manifestOf(APP);
+  expect(manifest.name).toBe('Workspace');
+  expect(manifest.theme_color).toBe('#0f172a');
+  expect(manifest.icons.map((i) => i.src)).toEqual([
+    '/icon-192.png',
+    '/icon-512.png',
+    '/icon-maskable-512.png',
+  ]);
+  const profile = mkdtempSync(join(tmpdir(), 'erp-pwa-'));
+  const context = await chromium.launchPersistentContext(profile, {
+    executablePath: '/opt/pw-browsers/chromium',
+  });
+  try {
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Page.enable');
+    await page.goto(`http://${APP}/login`);
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+      'href',
+      '/api/manifest.webmanifest',
+    );
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
+      'href',
+      '/icon-192.png',
+    );
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#0f172a');
+    await expect(page).toHaveTitle('Workspace');
+    await controlled(page);
+    await expect
+      .poll(async () => (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, {
+        timeout: 20_000,
+      })
+      .toEqual([]);
+  } finally {
+    await context.close();
     rmSync(profile, { recursive: true, force: true });
   }
 });
