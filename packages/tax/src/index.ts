@@ -7,6 +7,8 @@ export type { CalcLine, Calculation } from './calculate.ts';
 export { calculateDocument, lineNet, TaxCalcError, toDecimalString } from './calculate.ts';
 export { categoryNeedsExemption, EXEMPTION_CODES, TAX_CATEGORIES } from './categories.ts';
 export { countryOfVatPrefix, EU_COUNTRIES, isEuCountry, vatPrefixOf } from './countries.ts';
+export type { DetermineInput, DetermineResult, TaxCodeInfo } from './determine.ts';
+export { determineTax } from './determine.ts';
 export type { StarterCode } from './starter.ts';
 export { STARTER_CHECKED_ON, starterCodes } from './starter.ts';
 export type { LanguageMap, RateClass, TaxCategory } from './types.ts';
