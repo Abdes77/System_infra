@@ -424,3 +424,4 @@ Each needs an account from item 2. The commands run from a computer with the rep
    status page at `status.<domain>`, and alerts to your phone. This is the measurement the
    credits of item 12.3 rest on.
    - Confirm: stopping a test deployment turns the status page red and your phone rings.
+- [ ] Autobuild could not build step T02AS20b "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Form: the runner has no `--only` (`grep -c -e "--only" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running). Left out because they depend on it: T02AS21. Brief: autobuild/steps/T02AS20b.md. Its partial work is saved as autobuild/failed/T02AS20b.patch (apply with "git apply").
