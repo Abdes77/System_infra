@@ -94,6 +94,13 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // The staff member of a support hand-off (migration 0106): an id of another kind, A's or B's,
+  // names no hand-off and answers nothing; it changes nothing.
+  handoff_staff: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   usage_add: {
     args: [
       {

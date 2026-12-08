@@ -2,7 +2,8 @@
 // opens a tenant's workspace as one of its users. In one transaction on the admin role it checks
 // the tenant (active, with its active workspace hostname `<subdomain>.<TENANT_DOMAIN>`) and the
 // membership, inserts a `support` row in
-// `platform.handoffs` that is valid for 60 seconds and names the staff member, and writes the
+// `platform.handoffs` that is valid for 60 seconds and names the staff member (id, and the display
+// name the tenant will see in `tenant.staff_access`: never the email or the reason), and writes the
 // `platform.staff_audit` row (with the reason). It returns the redemption URL on the tenant's
 // hostname; the token is shown once, only its SHA-256 is stored.
 import { createHash, randomBytes } from 'node:crypto';
@@ -10,6 +11,7 @@ import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { tenantDomain } from '@erp/server';
 import { isTenantMember } from '../auth/members.ts';
+import { staffDisplayName } from '../auth/names.ts';
 import { impl } from './base.ts';
 
 /** A support hand-off is valid this long, like a `self` one. */
@@ -67,17 +69,21 @@ export const supportStart = impl.support.start.handler(async ({ input, context, 
     );
     if (!tenant) return null;
     if (!(await isTenantMember(tx, input.tenantId, input.userId))) return null;
+    // Only the name reaches the tenant. A staff member without one gets a hand-off the tenant host
+    // refuses (no row in `tenant.staff_access`, no session).
+    const staffName = await staffDisplayName(tx, context.staff.staffId);
     await tx.query(
       `insert into platform.handoffs
-         (id, token_hash, kind, user_id, tenant_id, staff_id, expires_at, used_at)
-       values ($1, $2, 'support', $3::uuid, $4::uuid, $5::uuid,
-               now() + make_interval(secs => $6), null)`,
+         (id, token_hash, kind, user_id, tenant_id, staff_id, staff_name, expires_at, used_at)
+       values ($1, $2, 'support', $3::uuid, $4::uuid, $5::uuid, $6,
+               now() + make_interval(secs => $7), null)`,
       [
         newId(),
         sha256(token),
         input.userId,
         input.tenantId,
         context.staff.staffId,
+        staffName,
         SUPPORT_HANDOFF_SECONDS,
       ],
     );

@@ -3,5 +3,7 @@
   "EXECUTE on platform_api.domain_request",
   "EXECUTE on platform_api.domain_activate",
   "EXECUTE on platform_api.billing_stage",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.search_index"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.search_index",
+  "EXECUTE on platform_api.handoff_staff",
+  "SELECT, INSERT on tenant.staff_access"
 ]

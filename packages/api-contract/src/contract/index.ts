@@ -11,6 +11,7 @@ import { me } from './me.ts';
 import { members } from './members.ts';
 import { records } from './records.ts';
 import { signup } from './signup.ts';
+import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
 
 export const contract = {
@@ -24,6 +25,7 @@ export const contract = {
   builder,
   ai,
   domains,
+  staffAccess,
   billing,
 };
 export type TenantContract = typeof contract;

@@ -1,10 +1,12 @@
 // `support.start` (step S070, docs/ARCHITECTURE.md sections 11 and 13): a staff member holding
 // `support.signin` gets a one-time link into a tenant's workspace as one of its users. The row in
-// `platform.handoffs` is a `support` one, valid 60 s, naming the staff member; the staff audit keeps
-// the reason; a role without the permission, a user outside the tenant and an unknown or closed
+// `platform.handoffs` is a `support` one, valid 60 s, naming the staff member (id and display
+// name: what the tenant's `staff_access` row shows, never the email or the reason); the staff audit
+// keeps the reason; a role without the permission, a user outside the tenant and an unknown or closed
 // tenant get nothing. The link opens the workspace on the tenant's host as that user.
 import { createHash } from 'node:crypto';
 import { STAFF_ROLES } from '@erp/api-contract-admin';
+import type { SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { seedTenant, testApp } from '@erp/server/testing';
@@ -37,6 +39,17 @@ async function handoffsOf(tenantId: string) {
       [tenantId],
     ),
   );
+}
+
+/** Reads the tenant's rows as the migrator with the tenant set. */
+async function tenantRows<T>(tenantId: string, read: (c: SqlRunner) => Promise<T>): Promise<T> {
+  return withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const result = await read(c);
+    await c.query('commit');
+    return result;
+  });
 }
 
 async function auditOf(staffId: string) {
@@ -119,6 +132,83 @@ describe('support.start', () => {
       .as(null, tenant.host)
       .get(`/api/handoff/redeem?token=${token as string}`);
     expect(again.status).toBe(404);
+  });
+
+  it("the tenant gets the staff member's name, never the email address or the reason", async () => {
+    const userId = tenant.users[owner] as string;
+    const reason = `Reason ${unique('r')}`;
+    const res = await start(support, { tenantId: tenant.tenantId, userId, reason });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const [, , token] = ((res.data as { url: string }).url.match(LINK) ?? []) as string[];
+    const [handoff] = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select h.id::text as id, h.staff_name, u.name as name
+           from platform.handoffs h join staff."user" u on u.id = h.staff_id
+          where h.token_hash = $1`,
+        [sha256(token as string)],
+      ),
+    );
+    // The display name of the staff member: their name, not the email address.
+    expect(handoff?.staff_name).toBe(handoff?.name);
+    expect(handoff?.staff_name).not.toContain('@');
+
+    const redeemed = await testApp()
+      .as(null, tenant.host)
+      .get(`/api/handoff/redeem?token=${token as string}`);
+    expect(redeemed.status).toBe(302);
+    const written = await tenantRows(tenant.tenantId, (c) =>
+      Promise.all([
+        c.query('select * from tenant.staff_access where handoff_id = $1::uuid', [handoff?.id]),
+        c.query(
+          `select a.* from tenant.audit_log a join tenant.staff_access s on a.object_id = s.id::text
+            where s.handoff_id = $1::uuid`,
+          [handoff?.id],
+        ),
+        c.query(
+          `select o.* from tenant.outbox o join tenant.staff_access s
+              on o.payload->>'id' = s.id::text where s.handoff_id = $1::uuid`,
+          [handoff?.id],
+        ),
+      ]),
+    );
+    expect(written.map((rows) => rows.length)).toEqual([1, 1, 1]);
+    expect(written[0]?.[0]).toMatchObject({
+      staff_id: support.staffId,
+      staff_name: handoff?.name,
+      user_id: userId,
+    });
+    const text = JSON.stringify(written);
+    expect(text).not.toContain(support.email);
+    expect(text).not.toContain(reason);
+  });
+
+  it('a staff member without a name gets a link the tenant host refuses: no row, no session', async () => {
+    const nameless = await signInStaff('support');
+    await withConn('migrator', 'platform', (c) =>
+      c.query(`update staff."user" set name = '  ' where id = $1::uuid`, [nameless.staffId]),
+    );
+    const userId = tenant.users[member] as string;
+    const res = await start(nameless, { tenantId: tenant.tenantId, userId, reason: 'No name' });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const [, , token] = ((res.data as { url: string }).url.match(LINK) ?? []) as string[];
+    const [handoff] = await withConn('migrator', 'platform', (c) =>
+      c.query('select id::text as id, staff_name from platform.handoffs where token_hash = $1', [
+        sha256(token as string),
+      ]),
+    );
+    expect(handoff?.staff_name).toBeNull();
+    const redeemed = await testApp()
+      .as(null, tenant.host)
+      .get(`/api/handoff/redeem?token=${token as string}`);
+    expect([redeemed.status, redeemed.headers.getSetCookie()]).toEqual([404, []]);
+    const sessions = await withConn('migrator', 'platform', (c) =>
+      c.query('select 1 from auth.session where handoff_id = $1::uuid', [handoff?.id]),
+    );
+    expect(sessions).toEqual([]);
+    const rows = await tenantRows(tenant.tenantId, (c) =>
+      c.query('select 1 from tenant.staff_access where handoff_id = $1::uuid', [handoff?.id]),
+    );
+    expect(rows).toEqual([]);
   });
 
   it('owner may start it too', async () => {

@@ -16,13 +16,19 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 const REDEEM = '/api/handoff/redeem?token=';
 
 /** A `support` hand-off as `support.start` writes it (admin role), valid 60 s; its token. */
-async function supportTicket(userId: string, tenantId: string, staffId: string): Promise<string> {
+async function supportTicket(
+  userId: string,
+  tenantId: string,
+  staffId: string,
+  staffName = 'Test staff',
+): Promise<string> {
   const token = randomBytes(32).toString('hex');
   await withConn('admin', 'platform', (c) =>
     c.query(
-      `insert into platform.handoffs (id, token_hash, kind, user_id, tenant_id, staff_id, expires_at)
-       values ($1, $2, 'support', $3, $4, $5, now() + interval '60 seconds')`,
-      [newId(), sha256(token), userId, tenantId, staffId],
+      `insert into platform.handoffs
+         (id, token_hash, kind, user_id, tenant_id, staff_id, staff_name, expires_at)
+       values ($1, $2, 'support', $3, $4, $5, $6, now() + interval '60 seconds')`,
+      [newId(), sha256(token), userId, tenantId, staffId, staffName],
     ),
   );
   return token;
@@ -102,7 +108,7 @@ describe('the support sign-in on the tenant host', () => {
     expect([again.status, cookieOf(again)]).toEqual([404, '']);
     expect(await supportSessions(userId)).toHaveLength(1);
 
-    // Nobody of the tenant was told.
+    // No mail went out in the request (the admins' mail is sent through the outbox, T01AS20).
     const after = await Promise.all([owner, member].map(async (e) => readFakeInbox(e)));
     expect(after.map((m) => m.length)).toEqual(inboxes.map((m) => m.length));
   });
@@ -229,8 +235,9 @@ describe('the support sign-in on the tenant host', () => {
   it('the client role cannot insert a support hand-off; handoff_create makes only self ones', async () => {
     const insert = withConn('client', 'platform', (c) =>
       c.query(
-        `insert into platform.handoffs (id, token_hash, kind, user_id, tenant_id, staff_id, expires_at)
-         values ($1, $2, 'support', $3, $4, $5, now() + interval '60 seconds')`,
+        `insert into platform.handoffs
+           (id, token_hash, kind, user_id, tenant_id, staff_id, staff_name, expires_at)
+         values ($1, $2, 'support', $3, $4, $5, 'Test staff', now() + interval '60 seconds')`,
         [newId(), sha256(newId()), userOf(owner), a.tenantId, staffId],
       ),
     );

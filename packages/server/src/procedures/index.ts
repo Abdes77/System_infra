@@ -11,6 +11,7 @@ import { members } from './members.ts';
 import { records } from './records.ts';
 import { searchProcedures } from './search.ts';
 import { signup } from './signup.ts';
+import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
 
 export { impl } from './base.ts';
@@ -25,5 +26,6 @@ export const procedures = {
   records: { ...records, ...csvProcedures, ...searchProcedures },
   members,
   signup,
+  staffAccess,
   tenants,
 };

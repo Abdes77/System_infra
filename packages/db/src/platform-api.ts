@@ -9,6 +9,7 @@ import type {
   DbRole,
   FunnelEvent,
   Handoff,
+  HandoffStaff,
   HandoffTicket,
   Json,
   PlatformApi,
@@ -240,6 +241,15 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         staffId: r.staff_id as string | null,
       };
       return handoff;
+    },
+    async handoff_staff(handoffId) {
+      const r = await first('select * from platform_api.handoff_staff($1::uuid)', [handoffId]);
+      if (!r) return null;
+      const staff: HandoffStaff = {
+        staffId: r.staff_id as string,
+        staffName: r.staff_name as string | null,
+      };
+      return staff;
     },
     async branding_set(tenantId, branding) {
       await rows('select platform_api.branding_set($1::uuid, $2::text::jsonb)', [

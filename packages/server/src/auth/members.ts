@@ -157,6 +157,23 @@ export async function listTenantMembers(tenantId: string, auth?: ClientAuth): Pr
   return members.map((m) => memberRow({ ...m, user: byId.get(m.userId) ?? undefined }));
 }
 
+/**
+ * The names of these users as the library's store has them (the name, else the email address),
+ * for the ids that exist. The caller passes only user ids it read from its own tenant's rows.
+ */
+export async function userNames(
+  userIds: readonly string[],
+  auth?: ClientAuth,
+): Promise<Map<string, string>> {
+  const wanted = [...new Set(userIds)];
+  if (wanted.length === 0) return new Map();
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const users = await adapter.findMany<{ id: string; name?: string | null; email?: string | null }>(
+    { model: 'user', where: [{ field: 'id', value: wanted, operator: 'in' }] },
+  );
+  return new Map(users.map((u) => [u.id, u.name?.trim() || u.email || '']));
+}
+
 /** The member of the tenant with this user id, or null (also for a user of another tenant). */
 export async function findMember(
   headers: Headers,

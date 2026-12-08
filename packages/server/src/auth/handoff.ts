@@ -63,9 +63,13 @@ export async function createHandoffSession(
   return sessionFor(userId, { tenantId, handoffId }, auth);
 }
 
+/** The end of a support session that starts now: one hour later. */
+export const supportSessionEnd = (now = Date.now()): Date =>
+  new Date(now + SUPPORT_SESSION_SECONDS * 1000);
+
 /**
  * The support sign-in of `staffId` as `userId` on the tenant: `support_staff_id` set and an expiry
- * one hour from now that is never extended. Nobody is told: it is a session like any other.
+ * one hour from now (or `expiresAt`, the end the caller recorded) that is never extended.
  */
 export async function createSupportSession(
   userId: string,
@@ -73,7 +77,7 @@ export async function createSupportSession(
   handoffId: string,
   staffId: string,
   auth?: ClientAuth,
+  expiresAt: Date = supportSessionEnd(),
 ): Promise<HandoffSession> {
-  const expiresAt = new Date(Date.now() + SUPPORT_SESSION_SECONDS * 1000);
   return sessionFor(userId, { tenantId, handoffId, supportStaffId: staffId, expiresAt }, auth);
 }

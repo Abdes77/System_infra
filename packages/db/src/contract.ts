@@ -111,6 +111,11 @@ export interface Handoff {
   tenantId: string;
   staffId: string | null;
 }
+/** The staff member of a `support` hand-off; `staffName` is null for one made without a name. */
+export interface HandoffStaff {
+  staffId: string;
+  staffName: string | null;
+}
 export interface UsageItem {
   tenantId: string;
   /** `YYYY-MM-DD` (UTC). */
@@ -146,6 +151,8 @@ export interface PlatformApi {
   billing_event_once(eventId: string): Promise<boolean>;
   handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
+  /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
+  handoff_staff(handoffId: string): Promise<HandoffStaff | null>;
   branding_set(tenantId: string, branding: Branding): Promise<void>;
   usage_add(batch: UsageItem[]): Promise<void>;
   funnel_track(

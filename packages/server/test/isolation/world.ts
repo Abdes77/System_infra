@@ -1,11 +1,11 @@
 // The world of the isolation suite: two tenants, A (the attacker's) and B (the target), built
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
-// records, an invitation, a subscription, a signup and a logo of its own. Every name, value and
+// records, an invitation, a subscription, a signup, a logo and a staff access row of its own. Every name, value and
 // address of B carries B's subdomain, so any answer that holds B's data shows it.
 import { FEATURE_KEYS } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
-import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
+import { commitChange, getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
@@ -316,6 +316,29 @@ async function buildTenant(
     return String(row.token);
   });
 
+  // A support sign-in of staff into the tenant (`tenant.staff_access`, item 1.13), written the way
+  // the hand-off route writes it; the staff name carries the sentinel.
+  const staffAccessId = newId();
+  await commitChange(db, {
+    actor: { userId: user(email('member')), staffId: newId(), requestId: actor.requestId },
+    action: 'staff_access.start',
+    object: { kind: 'staff_access', id: staffAccessId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `insert into tenant.staff_access
+           (tenant_id, id, handoff_id, staff_id, staff_name, user_id, started_at, expires_at)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6::uuid, now(),
+                 now() + interval '1 hour')`,
+        [tx.tenantId, staffAccessId, newId(), newId(), `${sentinel} staff`, user(email('member'))],
+      );
+      return { id: staffAccessId };
+    },
+    audit: (result) => result,
+    events: (result) => [{ topic: 'staff_access.started', payload: result }],
+  });
+
   const versions = await listVersions(db);
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
@@ -341,6 +364,7 @@ async function buildTenant(
     recordId,
     spareRecordId,
     fileId,
+    staffAccessId,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -371,6 +395,7 @@ async function buildTenant(
       ids.recordId,
       ids.spareRecordId,
       ids.fileId,
+      ids.staffAccessId,
       draftType.id,
     ],
     draftTypeId: draftType.id,

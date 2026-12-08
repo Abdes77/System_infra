@@ -58,4 +58,16 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   config_state: (tenantId) => ({ row: { tenant_id: tenantId, published_version: 1 } }),
+  staff_access: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      handoff_id: newId(),
+      staff_id: newId(),
+      staff_name: 'Test staff',
+      user_id: newId(),
+      started_at: '2026-01-01T10:00:00Z',
+      expires_at: '2026-01-01T11:00:00Z',
+    },
+  }),
 };
