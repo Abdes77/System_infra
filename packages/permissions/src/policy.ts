@@ -155,3 +155,57 @@ export function readOnlyPolicy(policy: AccessPolicy): AccessPolicy {
   );
   return policy.all === undefined ? { types } : { types, all: readOnly(policy.all) };
 }
+
+/**
+ * One action of both sides (§2.10): allowed when both allow. Two conditions are joined with
+ * `and` (`a`'s first); one condition beside an unconditional rule is that condition. A condition
+ * that `parseExpr` refuses never allows, nor does a joined one it refuses.
+ */
+function bothAllow(a: AccessRule, b: AccessRule): AccessRule {
+  if (a.allow !== true || b.allow !== true) return DENY;
+  const conditions = [a.when, b.when].filter((w): w is Expr => w !== undefined);
+  if (conditions.length === 0) return { allow: true };
+  try {
+    if (conditions.length === 1) return { allow: true, when: parseExpr(conditions[0]) };
+    const root: ExprNode = { op: 'and', args: conditions.map((c) => c.root) };
+    return { allow: true, when: parseExpr({ v: 1, root }) };
+  } catch {
+    return DENY;
+  }
+}
+
+function intersectType(a: TypePolicy, b: TypePolicy): TypePolicy {
+  const hidden = [...new Set([...a.hidden, ...b.hidden])].sort(byCode);
+  const hiddenSet = new Set(hidden);
+  const readonly = [...new Set([...a.readonly, ...b.readonly])]
+    .filter((id) => !hiddenSet.has(id))
+    .sort(byCode);
+  return {
+    read: bothAllow(a.read, b.read),
+    create: bothAllow(a.create, b.create),
+    update: bothAllow(a.update, b.update),
+    delete: bothAllow(a.delete, b.delete),
+    hidden,
+    readonly,
+  };
+}
+
+/**
+ * permissions.md §2.10. What both policies allow: per record type and action, allowed when both
+ * allow, two conditions joined with `and`; `hidden` is the union, `readonly` the union without
+ * the hidden ids. A type that one side has no entry for is absent, unless that side has `all`,
+ * which then stands for its entry; `all` is set when both have it. Pure; the arguments are not
+ * changed. The policy of a preview as roles (configuration.md §8.3).
+ */
+export function intersectPolicies(a: AccessPolicy, b: AccessPolicy): AccessPolicy {
+  const entryOf = (p: AccessPolicy, typeId: string): TypePolicy | undefined =>
+    Object.hasOwn(p.types, typeId) ? p.types[typeId] : p.all;
+  const typeIds = new Set([...Object.keys(a.types), ...Object.keys(b.types)]);
+  const entries: [string, TypePolicy][] = [];
+  for (const typeId of [...typeIds].sort(byCode)) {
+    const [pa, pb] = [entryOf(a, typeId), entryOf(b, typeId)];
+    if (pa && pb) entries.push([typeId, intersectType(pa, pb)]);
+  }
+  const types: Record<string, TypePolicy> = Object.fromEntries(entries);
+  return a.all && b.all ? { types, all: intersectType(a.all, b.all) } : { types };
+}

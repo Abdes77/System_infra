@@ -285,6 +285,27 @@ async function main() {
     }
   }
 
+  // acme and globex look at the app as a role in the builder's preview by override; no plan has
+  // `builder.role_preview`.
+  {
+    const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+    try {
+      for (const t of [acme, globex]) {
+        await sql.unsafe(
+          `insert into platform.tenant_overrides (tenant_id, features)
+           values ($1::uuid, '{"builder.role_preview": true}'::jsonb)
+           on conflict (tenant_id) do update
+             set features = platform.tenant_overrides.features
+               || '{"builder.role_preview": true}'::jsonb`,
+          [t.tenantId],
+        );
+      }
+      console.log('seed: acme and globex have builder.role_preview');
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
   // multi@demo.test: a member of both workspaces.
   const multiId = await user('multi@demo.test');
   for (const t of [acme, globex]) await ensureMember(t.tenantId, multiId, [roleOf('viewer').id]);

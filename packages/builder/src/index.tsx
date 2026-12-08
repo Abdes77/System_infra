@@ -12,6 +12,8 @@ export {
   type PreviewApiFor,
   type PreviewProps,
   type PreviewRequest,
+  type PreviewRole,
+  ROLE_PREVIEW_FEATURE,
 } from './preview/Preview.tsx';
 export * from './roles-editor/index.ts';
 export * from './schema-editor/index.ts';

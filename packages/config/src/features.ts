@@ -51,6 +51,10 @@ export const FEATURES = [
     description:
       'Search across all record types from the app shell; shows only the records and fields a user may see; off unless granted',
   },
+  {
+    key: 'builder.role_preview',
+    description: "Look at the app as a role in the builder's preview; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

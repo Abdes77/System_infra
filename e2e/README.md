@@ -24,5 +24,7 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
 | gallery (CRM + `item`, 30 items) | `gallery.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
 | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
 
+acme and globex have the feature `builder.role_preview` ("View as" in the builder's preview) by override; no plan has it.
+
 Ten records per record type in acme and globex. The gallery has one page per file in
 `e2e/fixtures/gallery/`; see the README there.

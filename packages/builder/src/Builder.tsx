@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { holdsAny, canPublish as mayPublish } from './access.ts';
 import { BuilderProvider } from './context.tsx';
 import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
+import { rolesOf } from './roles-editor/model.ts';
 import { type BuilderSection, defaultSections } from './sections.ts';
 import { type BuilderApi, type DraftSource, tenantSource } from './source.ts';
 import { useDraftStore } from './store.ts';
@@ -68,6 +69,11 @@ export function Builder({
     [sections, state],
   );
   const section = shown.find((s) => s.key === sectionKey) ?? shown[0];
+  // The draft's roles, for "View as" in the preview.
+  const draftRoles = useMemo(
+    () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
+    [store.objects],
+  );
   const publishes = state ? mayPublish(state.grants) : false;
   const blocked = store.invalid.size > 0;
   const canPublish =
@@ -186,6 +192,8 @@ export function Builder({
             registry={registry}
             pageId={pageId}
             rev={state.rev}
+            features={features}
+            roles={draftRoles}
           />
         ) : section ? (
           <section.Component />

@@ -526,7 +526,11 @@ type LocalizedText = Record<string, string>      // language to text; 'en' alway
   ignored. `full` is the whole draft, for a holder of `config.publish`; `pages` is the
   published stack with `previewDoc(published, draft)` as its document, so roles, record types
   and fields stay the published ones. With `readOnly`, `loadAccess` returns
-  `readOnlyPolicy(policy)`; only `live` with `config.publish` is not read-only.
+  `readOnlyPolicy(policy)`; only `live` with `config.publish` is not read-only. A preview as roles
+  (`preview.asRoles`, from the header `x-config-preview-roles` with the feature
+  `builder.role_preview`, T04S04) resolves the configuration as the live roles named and
+  returns `readOnlyPolicy(intersectPolicies(<own policy>, <their policy>))`, both on the
+  preview stack, whatever `live` says.
 - **Builder.** `packages/builder` is browser code that the client app loads lazily for
   `/builder`; the route and the user menu entry "Customize" (`shell:builder`) exist only when
   `me.get` lists the feature `builder` and one of the five `config.*` grants
@@ -552,7 +556,9 @@ type LocalizedText = Record<string, string>      // language to text; 'en' alway
   settings schema. The preview draws the open page through `previewApi`, a client whose
   requests carry `x-config-preview: 1`; it is read-only, and with `previewApiFor` a holder of
   `config.publish` can switch on "Live actions" (`x-config-preview: live`), off again each
-  time the preview opens (T04S03). Publish and rollback go through the source; the
+  time the preview opens (T04S03). With the feature `builder.role_preview`, "View as" ticks
+  the draft's roles and draws through `previewApiFor({ roles })` (`x-config-preview-roles`);
+  "Live actions" is off and disabled meanwhile (T04S04). Publish and rollback go through the source; the
   version history lists versions newest first, and a rollback writes a new version.
 - **Templates.** Staff edit a `draft` row of `platform.template_versions` and publish it; a
   published row never changes. A tenant changes only when its pins change. The template

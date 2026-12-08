@@ -511,6 +511,9 @@
     "previewReadOnly": "Read-only: saving, changing or deleting a record is refused.",
     "previewLive": "Live actions",
     "previewLiveMark": "Live actions: what you save here is stored for real.",
+    "previewViewAs": "View as",
+    "previewViewAsHint": "See the app as these roles see it, never more than you may see yourself. Nothing can be saved.",
+    "previewViewingAs": "Viewing as: {{roles}}",
     "pages": {
       "list": "Pages",
       "none": "This workspace has no pages.",

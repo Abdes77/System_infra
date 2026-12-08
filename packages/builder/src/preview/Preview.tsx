@@ -3,13 +3,16 @@
 // the open draft for this user only; everyone else keeps seeing the published version. The
 // preview is read-only (the server refuses every record write) unless a holder of
 // `config.publish` switches on "Live actions", which sends `x-config-preview: live` instead; the
-// switch is off each time the preview opens (configuration.md §8.3).
+// switch is off each time the preview opens (configuration.md §8.3). With the feature
+// `builder.role_preview`, "View as" shows the app as the roles ticked: the client sends
+// `x-config-preview-roles`, and the server answers with what those roles see within what the
+// user may see, always read-only, so "Live actions" is off and disabled meanwhile.
 import type { BlockRegistry } from '@erp/blocks';
-import type { ResolvedConfig } from '@erp/config';
-import { useTranslation } from '@erp/i18n';
+import type { LocalizedText, ResolvedConfig } from '@erp/config';
+import { text, useTranslation } from '@erp/i18n';
 import { AppRuntime, type RuntimeApi } from '@erp/runtime';
-import { Label, Switch } from '@erp/ui';
-import { useEffect, useId, useState } from 'react';
+import { Checkbox, Label, Switch } from '@erp/ui';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { describeError } from '../store.ts';
 
 /** The API client of the preview: the runtime's calls and the resolved configuration. */
@@ -17,11 +20,19 @@ export type PreviewApi = RuntimeApi & {
   config: { resolved(): Promise<{ version: number; config: ResolvedConfig }> };
 };
 
-/** What a preview client asks for: live actions; `roles` is for "View as" (T04S04). */
+/** What a preview client asks for: live actions, or the roles of "View as". */
 export interface PreviewRequest {
   live?: boolean;
   roles?: readonly string[];
 }
+/** A role "View as" offers: one of the draft's roles. */
+export interface PreviewRole {
+  id: string;
+  key: string;
+  name: LocalizedText;
+}
+/** The feature that offers "View as". */
+export const ROLE_PREVIEW_FEATURE = 'builder.role_preview';
 /** Gives the preview client of a request; the same client for the same request. */
 export type PreviewApiFor = (request: PreviewRequest) => PreviewApi;
 
@@ -37,15 +48,44 @@ export interface PreviewProps {
   pageId: string | null;
   /** The draft's revision; a new one draws the preview again. */
   rev: number;
+  /** The tenant's feature keys; "View as" needs `builder.role_preview`. */
+  features?: readonly string[] | undefined;
+  /** The draft's roles, offered by "View as". */
+  roles?: readonly PreviewRole[] | undefined;
 }
 
-export function Preview({ api, apiFor, canGoLive = false, registry, pageId, rev }: PreviewProps) {
-  const { t } = useTranslation('builder');
+export function Preview({
+  api,
+  apiFor,
+  canGoLive = false,
+  registry,
+  pageId,
+  rev,
+  features = [],
+  roles = [],
+}: PreviewProps) {
+  const { t, i18n } = useTranslation('builder');
   const liveId = useId();
+  const viewAsId = useId();
   // Off at first; the component is drawn anew each time the preview opens.
   const [live, setLive] = useState(false);
+  // The ids of the roles ticked under "View as", in the order of `roles`.
+  const [chosen, setChosen] = useState<readonly string[]>([]);
+  const offersViewAs =
+    apiFor !== undefined && features.includes(ROLE_PREVIEW_FEATURE) && roles.length > 0;
+  const viewing = offersViewAs ? roles.filter((r) => chosen.includes(r.id)) : [];
+  const viewingKey = viewing.map((r) => r.id).join(',');
   const offersLive = canGoLive && apiFor !== undefined;
-  const client = offersLive && live ? apiFor({ live: true }) : api;
+  const isLive = offersLive && live && viewing.length === 0;
+  const client = useMemo(() => {
+    if (apiFor && viewingKey) return apiFor({ roles: viewingKey.split(',') });
+    return apiFor && isLive ? apiFor({ live: true }) : api;
+  }, [api, apiFor, isLive, viewingKey]);
+  const nameOf = (r: PreviewRole) => text(r.name, i18n.language) || r.key;
+  const choose = (id: string, on: boolean) => {
+    setLive(false);
+    setChosen((ids) => (on ? [...ids.filter((x) => x !== id), id] : ids.filter((x) => x !== id)));
+  };
   const [config, setConfig] = useState<ResolvedConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [href, setHref] = useState(pageId ? `/p/${pageId}` : '/');
@@ -73,7 +113,7 @@ export function Preview({ api, apiFor, canGoLive = false, registry, pageId, rev 
         {t('previewBanner')}
       </p>
       <div data-slot="preview-bar" className="flex flex-wrap items-center gap-3 text-sm">
-        {live && offersLive ? (
+        {isLive ? (
           <span data-slot="preview-live" className="font-medium text-destructive">
             {t('previewLiveMark')}
           </span>
@@ -82,21 +122,58 @@ export function Preview({ api, apiFor, canGoLive = false, registry, pageId, rev 
             {t('previewReadOnly')}
           </span>
         )}
+        {viewing.length > 0 ? (
+          <span data-slot="preview-viewing-as" className="font-medium">
+            {t('previewViewingAs', { roles: viewing.map(nameOf).join(', ') })}
+          </span>
+        ) : null}
         {offersLive ? (
           <span className="ms-auto flex items-center gap-2">
-            <Switch id={liveId} checked={live} onCheckedChange={(on) => setLive(on === true)} />
+            <Switch
+              id={liveId}
+              checked={isLive}
+              disabled={viewing.length > 0}
+              onCheckedChange={(on) => setLive(on === true)}
+            />
             <Label htmlFor={liveId}>{t('previewLive')}</Label>
           </span>
         ) : null}
       </div>
+      {offersViewAs ? (
+        <fieldset
+          aria-describedby={`${viewAsId}-hint`}
+          data-slot="preview-view-as"
+          className="m-0 flex min-w-0 flex-wrap items-center gap-3 border-0 p-0 text-sm"
+        >
+          <legend className="float-start me-1 p-0 font-medium">{t('previewViewAs')}</legend>
+          {roles.map((r) => (
+            <span key={r.id} className="flex items-center gap-2" data-role-key={r.key}>
+              <Checkbox
+                id={`${viewAsId}-${r.id}`}
+                checked={chosen.includes(r.id)}
+                onCheckedChange={(on) => choose(r.id, on === true)}
+              />
+              <Label htmlFor={`${viewAsId}-${r.id}`}>{nameOf(r)}</Label>
+            </span>
+          ))}
+          <span id={`${viewAsId}-hint`} className="basis-full text-muted-foreground">
+            {t('previewViewAsHint')}
+          </span>
+        </fieldset>
+      ) : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {t('previewFailed')} {error}
         </p>
       ) : config ? (
-        <div data-slot="preview-page" data-preview-rev={rev} data-preview-live={live && offersLive}>
+        <div
+          data-slot="preview-page"
+          data-preview-rev={rev}
+          data-preview-live={isLive}
+          data-preview-roles={viewingKey}
+        >
           <AppRuntime
-            key={`${rev}:${client === api ? 'read-only' : 'live'}`}
+            key={`${rev}:${viewingKey ? `roles:${viewingKey}` : isLive ? 'live' : 'read-only'}`}
             config={config}
             registry={registry}
             api={client}

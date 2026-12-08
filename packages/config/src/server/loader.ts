@@ -4,7 +4,12 @@
 // configuration is usable at once: the schema is derived from the configuration, never stored.
 // Server only.
 import { getTenantDb, type TenantDb } from '@erp/db';
-import { buildAccessPolicy, type PolicyUser, readOnlyPolicy } from '@erp/permissions';
+import {
+  buildAccessPolicy,
+  intersectPolicies,
+  type PolicyUser,
+  readOnlyPolicy,
+} from '@erp/permissions';
 import { createRoleCache, type RoleCache } from '@erp/permissions/server';
 import type { AccessPolicy, SchemaView } from '@erp/records/model';
 import {
@@ -31,10 +36,13 @@ export { rolesOf, toSchemaView };
  * How a preview is answered (configuration.md §8.3): `full`, the whole open draft (a holder of
  * `config.publish`); `pages`, the published version with the draft's pages, navigation items and
  * theme laid over its document (`previewDoc`). `readOnly`: the access policy refuses every write.
+ * `asRoles`: a preview as these roles (§8.3): the ids of live roles of the preview stack count,
+ * others are ignored; with none of them left it is the preview of the user's own roles.
  */
 export interface PreviewOptions {
   stack: 'full' | 'pages';
   readOnly: boolean;
+  asRoles?: string[];
 }
 
 /** The stack a request is answered from: the published version, or a preview of the draft. */
@@ -167,6 +175,11 @@ const sharedRoles = createRoleCache();
 /**
  * The configuration, the schema and the access policy of one user of one tenant. With a
  * read-only preview the policy is `readOnlyPolicy` of the user's policy on the preview stack.
+ * With a preview as roles (`preview.asRoles`, at least one of them a live role of the preview
+ * stack) the configuration is resolved as those roles and the policy is `readOnlyPolicy` of the
+ * intersection of the user's own policy and the policy of those roles, both on the preview
+ * stack, whatever `readOnly` says: it never allows more than the user's own policy, and nothing
+ * is written. The user keeps their own id, so "own records" are the user's.
  */
 export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const { tenantId, user, features } = input;
@@ -174,11 +187,23 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const loaded = await loadConfigInput(tenantId, { preview: input.preview });
   const roleIds = user.id === null ? [] : await (input.roles ?? sharedRoles).get(db, user.id);
   const configInput: ConfigInput = { layers: loaded.layers, doc: loaded.doc, features };
-  const config = resolveConfig(configInput, roleIds, user);
   const effective = effectiveOf(loaded);
   const policy = buildAccessPolicy(user.id === null ? [] : rolesOf(effective, roleIds), user);
+  const viewed =
+    input.preview?.asRoles && user.id !== null ? rolesOf(effective, input.preview.asRoles) : [];
+  if (viewed.length > 0) {
+    return {
+      config: resolveConfig(
+        configInput,
+        viewed.map((r) => r.id),
+        user,
+      ),
+      schema: toSchemaView(effective),
+      policy: readOnlyPolicy(intersectPolicies(policy, buildAccessPolicy(viewed, user))),
+    };
+  }
   return {
-    config,
+    config: resolveConfig(configInput, roleIds, user),
     schema: toSchemaView(effective),
     policy: input.preview?.readOnly === true ? readOnlyPolicy(policy) : policy,
   };

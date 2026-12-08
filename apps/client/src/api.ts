@@ -53,27 +53,40 @@ export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
 export interface PreviewRequest {
   /** Live actions: `x-config-preview: live`; the server honours it only for `config.publish`. */
   live?: boolean;
-  /** Preview as these roles; sent from T04S04 on, accepted and not sent yet. */
+  /**
+   * Preview as these roles: `x-config-preview-roles`, the ids separated by commas. The server
+   * honours it only with the feature `builder.role_preview`; such a preview is always read-only.
+   */
   roles?: readonly string[];
 }
 
 const previewClients = new Map<string, ContractRouterClient<TenantContract>>();
 
 /**
- * The same API with `x-config-preview: 1` (read-only) or `live`: the server answers from the
- * user's draft (§8). One client per kind, so a component that depends on it draws once.
+ * The same API with `x-config-preview: 1` (read-only) or `live`, and with `roles` the header
+ * `x-config-preview-roles`: the server answers from the user's draft (§8). One client per kind
+ * and set of roles, so a component that depends on it draws once.
  */
-export function previewApiFor({ live }: PreviewRequest): ContractRouterClient<TenantContract> {
+export function previewApiFor({
+  live,
+  roles = [],
+}: PreviewRequest): ContractRouterClient<TenantContract> {
   const value = live === true ? 'live' : '1';
-  let client = previewClients.get(value);
+  const asRoles = [...new Set(roles)].sort().join(',');
+  const cacheKey = `${value}|${asRoles}`;
+  let client = previewClients.get(cacheKey);
   if (!client) {
     const previewLink = new RPCLink({
       url: () => `${window.location.origin}/api/rpc`,
-      headers: () => ({ 'x-build-id': __BUILD_ID__, 'x-config-preview': value }),
+      headers: (): Record<string, string> => ({
+        'x-build-id': __BUILD_ID__,
+        'x-config-preview': value,
+        ...(asRoles ? { 'x-config-preview-roles': asRoles } : {}),
+      }),
       interceptors,
     });
     client = createORPCClient(previewLink) as ContractRouterClient<TenantContract>;
-    previewClients.set(value, client);
+    previewClients.set(cacheKey, client);
   }
   return client;
 }
