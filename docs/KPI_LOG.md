@@ -76,6 +76,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | S083 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T01BS09 | K3 | list p95 26.9 ms; total 722.2 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | S083 | K4 | 0 failed of 5108; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T08BS08 | K6 | navigation p95 91 ms; shell 266.11 kB gzip | target met; visited p95 40 ms, hovered p95 91 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T08BS08 | K6 | navigation p95 87.5 ms; shell 266.11 kB gzip | target met; visited p95 44.8 ms, hovered p95 87.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T08BS08 | K6 | navigation p95 96.4 ms; shell 266.11 kB gzip | target met; visited p95 34 ms, hovered p95 96.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T01C | K5 | signup 3.98 s; provisioning 0.79 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | T01C | K5 | signup 3.73 s; provisioning 0.67 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | T01B | K3 | list p95 33.5 ms; total 698.9 ms | target met; with the read condition; 2000000 records, page 50 |
@@ -93,3 +96,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | S083 | K4 | 0 failed of 5226; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | S066 | K5 | signup 3.25 s; provisioning 0.56 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | S081 | K6 | navigation p95 79.1 ms; shell 266.18 kB gzip | target met; visited p95 38.2 ms, hovered p95 79.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 85.8 ms; shell 266.18 kB gzip | target met; visited p95 42.3 ms, hovered p95 85.8 ms; browser test e2e/perf/navigation.spec.ts |

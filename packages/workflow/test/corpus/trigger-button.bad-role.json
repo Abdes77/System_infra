@@ -1,0 +1,15 @@
+{
+  "about": "A role is an id, not a name.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "button",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "roles": ["manager"]
+    },
+    "runAs": { "kind": "trigger" },
+    "steps": []
+  },
+  "issues": [{ "path": "trigger.roles.0", "code": "invalid_shape" }]
+}

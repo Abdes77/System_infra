@@ -61,6 +61,25 @@ arguments. Add at least one fixture folder under `tools/checks/fixtures/<name>/<
 case folder is the root the check scans; an `expect.txt` there holds text the failure must
 contain) so `pnpm check:selftest` proves it fails when it should. Run `pnpm check`.
 
+## Add a workflow step type
+
+Write the member in the `Step` union in `packages/workflow/src/types.ts` by hand. Add
+`packages/workflow/src/steps/<type>.ts`: its zod schema typed against that member, and
+`defineStepType` with its branches, refs, formulas (each with purpose and expected type),
+templates, declaration and feature key. Add one line in `src/steps/index.ts` (the fixed list; the
+registry is sealed after it). Branch members come only from the outcome names of `nextStep`
+(`next`, `then`, `else`, `approved`, `rejected`); a new member means changing `src/next.ts`,
+`src/tree.ts` and `src/simulate.ts`. Add a sample in `test/schema.test.ts` and in the generator
+`test/gen.ts`, and a valid and a refused file in `packages/workflow/test/corpus/`. Write its part
+of `docs/WORKFLOWS.md`. Add its feature key as in "Add a feature key".
+In `src/steps/index.ts` the type goes, after its import, into both lists there (the definitions
+and `stepSchemas`) at the same position; loading the module throws when the two differ.
+
+The form in the editor is `packages/builder/src/workflow-editor/steps/<type>.tsx` (track T08D,
+not built yet). The runner in the engine is `defineStepRunner(type, run)` in
+`packages/server/src/workflows/steps/<type>.ts`, listed in `steps/index.ts` there (track T08E,
+not built yet). End with `pnpm test packages/workflow` and `pnpm verify`.
+
 ## Close a security finding
 
 An open finding (`"step": "open"` in `docs/security/findings.json`) is closed by the step that
