@@ -53,8 +53,10 @@ function utcMidnight(day: string): number {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const date = Number(match[3]);
-  const time = Date.UTC(year, month - 1, date);
-  const check = new Date(time);
+  // `Date.UTC` reads years 0 to 99 as 1900 to 1999; `setUTCFullYear` takes the year as written.
+  const check = new Date(0);
+  check.setUTCFullYear(year, month - 1, date);
+  const time = check.getTime();
   if (
     check.getUTCFullYear() !== year ||
     check.getUTCMonth() !== month - 1 ||

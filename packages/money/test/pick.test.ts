@@ -120,6 +120,12 @@ describe('isStale', () => {
     expect(isStale('2026-03-12', '2026-03-10')).toBe(false);
   });
 
+  it('counts days of a year below 100 as written', () => {
+    // Year 0050 is not read as 1950: 0050-01-01 to 0050-01-09 is 8 days, 0050-01-02 is 7.
+    expect(isStale('0050-01-01', '0050-01-09')).toBe(true);
+    expect(isStale('0050-01-02', '0050-01-09')).toBe(false);
+  });
+
   it('refuses a text that is not a real day', () => {
     expect(() => isStale('2026-02-30', '2026-03-10')).toThrow(RangeError);
     expect(() => isStale('2026-03-10', 'x')).toThrow(RangeError);
