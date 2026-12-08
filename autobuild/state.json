@@ -4,7 +4,16 @@
   "started_at": "2026-12-08T18:41:16Z",
   "runner": "016VpDmkpJ4eiEHoC14tjBMv",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15TS03",
+    "phase": "review",
+    "attempt": 2,
+    "base": "b4d49501f4e18eac82ff05f444c4595fe48beaa4",
+    "issued": false,
+    "issued_at": "2026-12-08T19:31:34Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T15TS01": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "T15TS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T15TS04": {
       "status": "todo",
@@ -68,5 +77,13 @@
     "T15TS10"
   ],
   "watchdog": "trig_014NsCeo7rGbzcu5ssyAu9CY",
-  "runner_started_at": "2026-12-08T18:41:20Z"
+  "runner_started_at": "2026-12-08T18:41:20Z",
+  "last_failure": {
+    "id": "T15TS03",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -q 'Sources:' autobuild/reports/T15TS03.md && grep -q 'Rates:' autobuild/reports/T15TS03.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T15TS03.build.1.log",
+    "at": "2026-12-08T19:31:34Z"
+  }
 }
