@@ -148,6 +148,9 @@ interface Definer {
   publicExecutes: boolean;
 }
 
+/** The label of the registry's call of a function, the first of its calls. */
+const VALID = 'the valid call';
+
 /** One call: the statement and the text of each parameter. */
 interface Call {
   key: string;
@@ -193,8 +196,13 @@ interface Database {
 let databases: Database[] = [];
 let visits: Visit[] = [];
 let runs: Run[] = [];
-/** What keeps a function out of the calls: no entry, or an entry that does not fit it. */
+/**
+ * What keeps a function out of the calls: no entry, an entry that does not fit it (the second
+ * function of a name, too: an entry is one function's), or a call that does not reach it.
+ */
 const missing: string[] = [];
+/** SQLSTATEs of a call that named no single function: undefined_function, ambiguous_function. */
+const UNRESOLVED = ['42883', '42725'];
 /** Pairs of role and database that hold definer functions and cannot be visited. */
 const unvisited: string[] = [];
 
@@ -255,7 +263,7 @@ function callsOf(d: Definer, args: PlatformArg[], ids: TenantIds): Call[] {
     .map((a, i) => `$${i + 1}::${SQL_TYPE[a.type]}`)
     .join(', ')})`;
   const valid = args.map((a) => encode(a, a.value(ids)));
-  const calls: Call[] = [{ key: d.key, label: 'the valid call', sql, params: valid }];
+  const calls: Call[] = [{ key: d.key, label: VALID, sql, params: valid }];
   args.forEach((a, index) => {
     for (const bad of BAD[a.type]) {
       const params = valid.map((v, i) => (i === index ? bad : v));
@@ -432,10 +440,14 @@ beforeAll(async () => {
   databases = [...byName.values()];
 
   // Each function's calls are computed once: the same values in every database and session.
-  const callsByKey = new Map<string, Call[]>();
+  // A function is its name and argument types: a second function of the same name is looked at
+  // on its own, so it fails by name below instead of passing for the calls of the first.
+  const callsBySignature = new Map<string, Call[] | null>();
   const callsFor = (d: Definer): Call[] | null => {
-    const known = callsByKey.get(d.key);
-    if (known) return known;
+    const signature = `${d.key}(${d.types.join(', ')})`;
+    const known = callsBySignature.get(signature);
+    if (known !== undefined) return known;
+    callsBySignature.set(signature, null);
     const [schema, name] = d.key.split('.') as [string, string];
     const entry =
       (schema === 'platform_api' ? platformInputs[name] : undefined) ?? definerInputs[d.key];
@@ -456,7 +468,7 @@ beforeAll(async () => {
       return null;
     }
     const calls = callsOf(d, entry.args, w.a.ids);
-    callsByKey.set(d.key, calls);
+    callsBySignature.set(signature, calls);
     return calls;
   };
 
@@ -488,6 +500,16 @@ beforeAll(async () => {
       runCalls(c, visit.calls, false),
     );
     runs.push({ visit, form: 'baseline', controls: [], results: baseline });
+    // A call that names no single function (another function of the name makes it ambiguous)
+    // never ran the function: the same error with and without the shadows would prove nothing.
+    for (const res of baseline) {
+      if (res.call.label !== VALID || res.outcome.ok) continue;
+      if (!UNRESOLVED.includes(res.outcome.code)) continue;
+      const line =
+        `${res.call.key} was not reached by ${visit.role} in ${visit.db}: ` +
+        `${describeOutcome(res.outcome)}`;
+      if (!missing.includes(line)) missing.push(line);
+    }
     for (const form of FORMS) {
       const run = await withTempObjects(short, visit.target, async (c) => {
         await plant(c, form);
