@@ -4,16 +4,7 @@
   "started_at": "2026-12-08T05:56:40Z",
   "runner": "016VpDmnGB5xtZ8zUvsap7un",
   "lean": true,
-  "current": {
-    "id": "T08AS12",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7b272139e76f596bf809b48d77334401317a6a30",
-    "issued": false,
-    "issued_at": "2026-12-08T12:55:30Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T08AS01": {
       "status": "done",
@@ -112,7 +103,7 @@
       "review": "applied"
     },
     "T08AS12": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "skipped_checks": [
         {
@@ -127,7 +118,11 @@
             "LIVE_SLACK_WEBHOOK_PATH"
           ]
         }
-      ]
+      ],
+      "done_at": "2026-12-08T13:13:11Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "T08AS13": {
       "status": "todo",

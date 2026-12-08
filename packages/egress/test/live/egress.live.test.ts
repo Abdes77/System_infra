@@ -2,7 +2,7 @@
 // hosted machine (no proxy in between); skipped otherwise.
 import { writeSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { egressFromEnv } from '../../src/index.ts';
+import { egressFromEnv, isPublicAddress } from '../../src/index.ts';
 
 const ready = Boolean(process.env.LIVE_EGRESS);
 if (!ready) {
@@ -19,7 +19,7 @@ describe.skipIf(!ready)('live egress', () => {
   it('reaches example.com from a public address', async () => {
     const res = await egress.request({ method: 'GET', url: 'https://example.com/' }, policy);
     expect(res.status).toBe(200);
-    expect(res.address).not.toMatch(/^(10\.|127\.|169\.254\.|192\.168\.)/);
+    expect(isPublicAddress(res.address)).toBe(true);
   });
 
   it('refuses the metadata address over http and https', async () => {
