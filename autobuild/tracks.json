@@ -507,10 +507,10 @@
    "groups": "M1",
    "needs": [],
    "steps_estimate": 8,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t10c",
    "session": "session_016VpDmmNZHBT3nXKzv2hjs1",
-   "pr": null,
+   "pr": 14,
    "priority": 2
   },
   {
