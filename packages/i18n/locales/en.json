@@ -846,6 +846,7 @@
       "fileSize": "The file is larger than 512 kB.",
       "notSquare": "The image is not square. Use an image whose width and height are the same.",
       "tooSmall": "The image is smaller than 512 by 512 pixels.",
+      "iconTooLarge": "The app icon made from this image is larger than 512 kB. Use a simpler image, for example one with fewer colours or details.",
       "unreadable": "The image could not be read.",
       "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
     }

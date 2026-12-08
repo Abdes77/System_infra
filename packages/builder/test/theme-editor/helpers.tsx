@@ -78,7 +78,10 @@ export function themeSource(
       state = { ...state, open: true, rev: state.rev + 1, doc };
       return structuredClone(state);
     },
-    discard: vi.fn(async () => state),
+    discard: vi.fn(async () => {
+      state = { ...state, open: false, rev: state.rev + 1, doc: { schemaVersion: 1, objects: [] } };
+      return structuredClone(state);
+    }),
     publish: vi.fn(async () => undefined),
   };
   return Object.assign(source, {

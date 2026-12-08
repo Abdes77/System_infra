@@ -16,6 +16,7 @@ import {
   type ColorMember,
   colorCheck,
   colorProblem,
+  FILE_MAX_BYTES,
   ICON_SIDES,
   IMAGE_TYPES,
   iconProblem,
@@ -130,6 +131,9 @@ function useThemeDraft() {
   const incoming = canon(theme?.body ?? {});
   useEffect(() => {
     if (inflight.current > 0) return;
+    // Nothing is on its way, so the draft is the whole truth: a theme this editor added and the
+    // draft no longer has (a discard, a reload) is gone, and the next change adds one again.
+    if (!latest.current) added.current = undefined;
     if (incoming !== sent.current) {
       sent.current = incoming;
       reset(JSON.parse(incoming) as ThemeBody);
@@ -138,6 +142,8 @@ function useThemeDraft() {
   // A send the draft refused: show the draft as it is.
   useEffect(() => {
     if (refused === 0) return;
+    // The draft was read again after the refusal: an added theme it does not have is gone.
+    if (!latest.current) added.current = undefined;
     const now = latest.current?.body ?? {};
     sent.current = canon(now);
     reset(now);
@@ -267,6 +273,11 @@ export function ThemeEditor({ tools = browserImageTools }: { tools?: ImageTools 
         )) as [Uint8Array, Uint8Array];
       } catch {
         return setProblem(t('theme.unreadable'));
+      }
+      // The server takes no file over 512 kB: a PNG drawn that large is refused here, not half
+      // uploaded.
+      if (small.byteLength > FILE_MAX_BYTES || large.byteLength > FILE_MAX_BYTES) {
+        return setProblem(t('theme.iconTooLarge'));
       }
       const png = { type: 'image/png' };
       // The three files first, the theme after: when one upload fails, `icons` is not written.

@@ -103,6 +103,26 @@ describe('changes to the draft', () => {
     expect(themes(source)[0]?.body).toEqual({ appName: 'AB' });
   });
 
+  it('after the draft is discarded, the next change adds the theme again', async () => {
+    const opened = await openTheme();
+    view = opened.view;
+    const { host, source } = opened;
+    await setValue(field(host, 'theme-appName'), 'Acme Co');
+    await settle();
+    expect(themes(source)).toHaveLength(1);
+    await click(
+      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Discard draft'),
+    );
+    await settle();
+    expect(themes(source)).toHaveLength(0);
+    expect(field(host, 'theme-appName').value).toBe('');
+    await setValue(field(host, 'theme-appName'), 'Acme Again');
+    await settle();
+    expect(source.calls.at(-1)?.[0]?.op).toBe('add');
+    expect(themes(source)).toHaveLength(1);
+    expect(themes(source)[0]?.body).toEqual({ appName: 'Acme Again' });
+  });
+
   it('updates the theme a template carries, under its id', async () => {
     const source = themeSource({ theme: { appName: 'Template', colors: { primary: '#111111' } } });
     const opened = await openTheme({ source });
@@ -219,6 +239,21 @@ describe('images', () => {
       'The image is smaller than 512 by 512 pixels.',
     );
     expect(opened.upload).not.toHaveBeenCalled();
+  });
+
+  it('refuses an icon whose drawn PNG is over 512 kB, before any upload', async () => {
+    const tools = fakeTools({ width: 2048, height: 2048 });
+    tools.render.mockImplementation(
+      async (_file: File, side: number) => new Uint8Array(side === 512 ? 512 * 1024 + 1 : 10),
+    );
+    const opened = await openTheme({ tools });
+    view = opened.view;
+    await chooseFile(icon(opened.host), fileOf('photo.jpg', 'image/jpeg'));
+    expect(opened.host.querySelector('[data-slot="theme-problem"]')?.textContent).toContain(
+      'The app icon made from this image is larger than 512 kB.',
+    );
+    expect(opened.upload).not.toHaveBeenCalled();
+    expect(opened.source.calls).toHaveLength(0);
   });
 
   it('draws 192 and 512 pixel PNGs, uploads three files and sets icons in one operation', async () => {
