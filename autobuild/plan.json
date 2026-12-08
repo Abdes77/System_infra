@@ -80,14 +80,14 @@
    "name": "Speed at volume, signup, feel, saved configuration",
    "target": "not worse than autobuild/kpi.json at the start: K3 list p95 at most 700 ms and grouped total at most 1,000 ms; K5, K6, K7 pass",
    "how": "pnpm kpi:k3, pnpm kpi:k5, pnpm kpi:k6, pnpm kpi:k7 at acceptance, compared with the start readings; K3 also after the transaction limits (T02AS11), K5 and K6 also after the workers join the stack (T02AS09)",
-   "step": "T02AS20"
+   "step": "T02AS20b"
   },
   {
    "id": "KE",
    "name": "Browser suite",
    "target": "100 % pass, none skipped",
    "how": "pnpm test:e2e at acceptance (without track T00 merged: every spec but e2e/a11y, whose client scans T00 repairs; the whole suite again when the track closes)",
-   "step": "T02AS20"
+   "step": "T02AS20b"
   }
  ],
  "milestones": [
@@ -911,7 +911,61 @@
    }
   },
   {
-   "id": "T02AS20",
+   "id": "T02AS20a",
+   "title": "K3 under the transaction limit",
+   "milestone": "M7",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The first untimed list of the K3 harness ran past the 5 s tenant limit on a cold cache; finding the transaction, choosing a fix that fits Q2.14 without exempting it, and proving it against an I/O-dependent failure needs judgment, so opus at high, with the limit, targets and refusals protected and a standard opus review that the fix does not hide a slow read.",
+   "depends_on": [
+    "T02AS16",
+    "T02AS17",
+    "T02AS18",
+    "T02AS19"
+   ],
+   "covers": [
+    "Q2.14"
+   ],
+   "checks": [
+    "pnpm test tools/perf tools/kpi",
+    "grep -q 'LIST_P95_MAX_MS = 300;' tools/kpi/k3.mjs && grep -q 'TOTAL_MAX_MS = 1000;' tools/kpi/k3.mjs && ! grep -rnE 'TENANT_TX_LIMIT_MS|setTransactionLimitMs' tools/perf tools/kpi/k3.mjs",
+    {
+     "cmd": "mkdir -p .tmp; (sync; echo 1 > /proc/sys/vm/drop_caches) 2>/dev/null || true; for i in 1 2; do K3_STEP=T02AS20a pnpm kpi:k3 > .tmp/k3-gate.log 2>&1 || { tail -40 .tmp/k3-gate.log; exit 1; }; if grep -q 'tx\\.timeout' .tmp/k3-gate.log; then tail -40 .tmp/k3-gate.log; exit 1; fi; node -e \"const k=require('./autobuild/kpi.json').K3;const g=/grouped total ([0-9.]+) ms/.exec(k.detail||'');if(typeof k.value!=='number'||k.value>700||!g||Number(g[1])>1000){console.error(JSON.stringify(k));process.exit(1)}\" || exit 1; done",
+     "timeout_s": 2400
+    }
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages/db/src/tenant-db.ts",
+    "packages/db/test/tx-limit.test.ts",
+    "packages/permissions",
+    "packages/jobs",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    ".env.e2e",
+    ".env.example",
+    ".env.test",
+    ".env.test.split",
+    "apps",
+    "e2e",
+    "templates",
+    "playwright.config.ts"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS20b",
    "title": "Acceptance: run and record",
    "milestone": "M7",
    "kind": "accept",
@@ -919,15 +973,12 @@
    "effort": "medium",
    "why": "Running a fixed list of commands and recording their readings is mechanical, the gate repeats every command, and the step may repair nothing (code, tests, tools and contracts are protected for it), so haiku without a review.",
    "depends_on": [
-    "T02AS16",
-    "T02AS17",
-    "T02AS18",
-    "T02AS19"
+    "T02AS20a"
    ],
    "covers": [],
    "checks": [
     {
-     "cmd": "if grep -q -e '--only' tools/accept/run.mjs; then KJ_STEP=T02AS20 K4_STEP=T02AS20 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:jobs --strict; else pnpm verify; fi",
+     "cmd": "if grep -q -e '--only' tools/accept/run.mjs; then KJ_STEP=T02AS20b K4_STEP=T02AS20b pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:jobs --strict; else pnpm verify; fi",
      "timeout_s": 6000
     },
     {
@@ -947,11 +998,11 @@
      "timeout_s": 600
     },
     {
-     "cmd": "grep -q -e '--only' tools/accept/run.mjs || K4_STEP=T02AS20 pnpm kpi:k4",
+     "cmd": "grep -q -e '--only' tools/accept/run.mjs || K4_STEP=T02AS20b pnpm kpi:k4",
      "timeout_s": 1200
     },
     {
-     "cmd": "grep -q -e '--only' tools/accept/run.mjs || KJ_STEP=T02AS20 pnpm kpi:jobs --gate",
+     "cmd": "grep -q -e '--only' tools/accept/run.mjs || KJ_STEP=T02AS20b pnpm kpi:jobs --gate",
      "timeout_s": 900
     },
     {
@@ -1010,7 +1061,7 @@
    "effort": "high",
    "why": "The closing step of the track (kind accept, as the last step of track T00): it writes what was built into the shared documents, by added sections and lines only. The places and the facts are listed in the brief; checks compare each heading, each KPI value and each named script with the files and count deleted lines, with all code protected, so sonnet at high without a review.",
    "depends_on": [
-    "T02AS20"
+    "T02AS20b"
    ],
    "covers": [
     "Q2.15",
