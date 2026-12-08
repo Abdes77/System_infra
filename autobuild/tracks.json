@@ -953,17 +953,74 @@
    "pr": null
   },
   {
-   "id": "T20",
+   "id": "T20A",
    "part": 20,
-   "name": "Portals",
+   "name": "Portal sign-in and address",
+   "groups": "V2",
+   "needs": [],
+   "steps_estimate": 16,
+   "state": "prepared",
+   "branch": "claude/final-build-t20a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T20B",
+   "part": 20,
+   "name": "Portal roles and data",
    "groups": "V2",
    "needs": [
-    "T06C",
-    "T12C"
+    "T20A",
+    "T12D"
    ],
-   "steps_estimate": 11,
-   "state": "waiting",
-   "branch": "claude/final-build-t20",
+   "steps_estimate": 14,
+   "state": "prepared",
+   "branch": "claude/final-build-t20b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T20C",
+   "part": 20,
+   "name": "Portal fair use",
+   "groups": "V2",
+   "needs": [
+    "T20A",
+    "T06C"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t20c",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T20D",
+   "part": 20,
+   "name": "Public links",
+   "groups": "V2",
+   "needs": [
+    "T20B",
+    "T20C"
+   ],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "branch": "claude/final-build-t20d",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T20E",
+   "part": 20,
+   "name": "Portal on the tenant's own domain",
+   "groups": "V2",
+   "needs": [
+    "T20A",
+    "T01A"
+   ],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-t20e",
    "session": null,
    "pr": null
   },
@@ -1075,7 +1132,8 @@
     "T09B",
     "T09C",
     "T09D",
-    "T09E"
+    "T09E",
+    "T20A"
    ],
    "steps_estimate": 20,
    "state": "prepared",
