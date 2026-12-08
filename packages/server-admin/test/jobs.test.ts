@@ -7,7 +7,7 @@
 // (`failuresAcross`) is also proved on lists held in memory, so it runs in every mode. The last
 // block runs only under `pnpm test:split` (tenant databases `main` and `b`).
 import type { Actor, TenantWriteTx, TestTenant } from '@erp/db';
-import { commitChange, getTenantDb, writeEvent } from '@erp/db';
+import { commitChange, failEvent, getTenantDb, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   dispatchDatabaseIds,
@@ -564,6 +564,58 @@ describe('jobs.retry and jobs.discard', () => {
     await withConn('dispatch', tenant.target, (c) =>
       c.query('delete from jobs.failures where id = $1::uuid', [retryId]),
     );
+  });
+
+  it('writes nothing in another tenant when a failure pairs tenant A with an event of tenant B', async () => {
+    const a = await newTenant();
+    const b = await newTenant();
+    // An event of B that failed for good there, and a failure row that names it for tenant A:
+    // the tenant of a retry or discard is the row's tenant, so B's event is out of reach.
+    const outboxId = await write(b, `jobstest.${unique()}.foreign`);
+    await failEvent(getTenantDb(b.tenantId), outboxId);
+    const eventOfB = async () =>
+      (
+        await inTenant<{ attempts: number; available_at: Date; processed_at: Date | null }>(
+          b,
+          'select attempts, available_at, processed_at from tenant.outbox where id = $1::uuid',
+          [outboxId],
+        )
+      )[0];
+    const pointersOfEvent = () =>
+      withConn('dispatch', b.target, (c) =>
+        c.query<{ tenant_id: string; topic: string }>(
+          `select tenant_id::text as tenant_id, topic from jobs.due
+            where outbox_id = $1::uuid order by seq`,
+          [outboxId],
+        ),
+      );
+    const retryAudit = (t: TestTenant) =>
+      inTenant(t, `select 1 from tenant.audit_log where action = 'job.retry' and object_id = $1`, [
+        outboxId,
+      ]);
+    const before = await eventOfB();
+    expect(before?.attempts).toBe(10);
+    const pointersBefore = await pointersOfEvent();
+    expect(pointersBefore.every((p) => p.tenant_id === b.tenantId)).toBe(true);
+    const id = await addFailure(a, { outboxId });
+
+    const retry = await staff.call('jobs.retry', { id }, owner.cookie);
+    expect(retry.status, JSON.stringify(retry.data)).toBe(409);
+    expect(retry.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'event_gone' } });
+    expect(await eventOfB()).toEqual(before);
+    expect(await pointersOfEvent()).toEqual(pointersBefore);
+    expect(await retryAudit(a)).toEqual([]);
+    expect(await retryAudit(b)).toEqual([]);
+    expect(await failureState(a, id)).toBe('open');
+    expect(await staffAudit(owner.staffId, 'jobs.retry', `job_failure:${id}`)).toEqual([]);
+
+    // Giving the failure up marks nothing in B either: its event and its done jobs stay as they were.
+    const discard = await staff.call('jobs.discard', { id }, owner.cookie);
+    expect(discard.status, JSON.stringify(discard.data)).toBe(200);
+    expect(await doneJobs(b, outboxId)).toEqual([]);
+    expect(await eventOfB()).toEqual(before);
+    expect(await pointersOfEvent()).toEqual(pointersBefore);
+    expect(await failureState(a, id)).toBe('discarded');
   });
 
   it('without the dispatch URL every procedure answers dispatch_not_configured', async () => {

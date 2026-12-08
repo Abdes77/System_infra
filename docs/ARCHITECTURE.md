@@ -918,6 +918,9 @@ procedure's permission. Every procedure not in `READ_ONLY_PROCEDURES` (`server-a
 leaves one `platform.staff_audit` row, written in the handler's own transaction or by the app
 after a successful answer; a refused or failed call leaves none.
 
+Since track T02A there are thirteen staff permissions: `jobs.read` (held by `owner` and `support`)
+and `jobs.manage` (held by `owner` only) join the eleven above.
+
 - **Tenant list** (`tenants.list`): keyset paging. The input takes `limit` (default 50, at most
   200), `cursor`, the filters `status`, `planKey`, `region` and `databaseId`, `search` and
   `sort` (`created_desc`, the default, or `name_asc`); `offset` is kept and ignored when a cursor
