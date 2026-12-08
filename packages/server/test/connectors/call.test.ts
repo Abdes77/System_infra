@@ -506,6 +506,36 @@ describe('callConnector: calls through the gate', () => {
     ]);
     expectNoPlanted(rows);
   });
+  it('refuses a stored base URL whose host no policy can name, with the code of the URL check', async () => {
+    // `create` and `update` refuse both; a row written another way can hold one. The gate answers
+    // a policy with such a host as a programming error, so the call refuses it before the gate.
+    const stored = [
+      ['[::1]', '[::1]', 'https://[::1]/v1', 'ip_literal'],
+      ['-odd.example.com', '-odd.example.com', 'https://-odd.example.com/v1', 'host_not_allowed'],
+      // The `host` column names another host than the URL: the record names the one refused.
+      [API, '[::1]', 'https://[::1]/v1', 'ip_literal'],
+    ] as const;
+    for (const [column, host, baseUrl, code] of stored) {
+      const id = await httpConnection(column, { settings: { baseUrl, auth: 'bearer' } });
+      const res = await call(id);
+      expect(res, baseUrl).toMatchObject({ ok: false, code, transient: false });
+      expect(server.requests).toHaveLength(0);
+      const rows = await callRows(id);
+      expect(rows, baseUrl).toMatchObject([
+        {
+          method: 'GET',
+          host,
+          path: '/v1/ping',
+          status: null,
+          error_code: code,
+          request_bytes: 0,
+          response_bytes: 0,
+        },
+      ]);
+      expectNoPlanted(rows);
+    }
+  });
+
   it('keeps the placeholders of the built path in a self_host record, with no query', async () => {
     const id = await addConnection({
       connector: 'calltest_hook',

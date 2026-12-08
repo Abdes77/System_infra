@@ -10,7 +10,18 @@
 // would send, every row of the tenant's tables (the connection rows without `secret_box`) and
 // the files of the egress fake. Written apart from the procedures (T08AS16), so it tests the
 // design rather than the code's own idea of it.
+//
+// Second look (T08AS16, owed review): a Slack connection plants a secret that goes into the URL
+// path (its derived tail and each of its segments are searched too); the outside system also
+// answers 500, 401, a redirect that repeats the header and more than the gate reads, and a host
+// refuses the socket, so the gate fails with the secrets in flight; `callConnector` is called as
+// a workflow would and what it returns is a sink. The forms searched now include hex and the
+// base64 of any longer text that holds a value. The sinks now include everything written to
+// stdout and stderr, every table of every other schema of the database, and the sealed boxes
+// themselves (ciphertext shows no form of a value). Each sink is shown to be live by a value
+// that must be found in it.
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { type AddressInfo, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { format } from 'node:util';
@@ -21,6 +32,7 @@ import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeEgress, setEgressForTests } from '../../src/adapters/egress.ts';
 import {
+  callConnector,
   createConnection,
   openSecrets,
   readConnection,
@@ -30,11 +42,18 @@ import {
 import { envelopeOf } from '../../src/middleware/report.ts';
 import { testApp } from '../../src/testing.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
+import { formsOf, foundIn, type Needle, rootsOf } from './needles.ts';
 
 const API = 'api.example.com';
 const PRIVATE = 'private.example.com';
+/** Its socket goes to a server that closes every connection at once. */
+const DOWN = 'down.example.com';
+const SLACK = 'hooks.slack.com';
 const FAKE_DSN = 'https://kw2public@sentry.example.test/4242';
 const run = newId().replaceAll('-', '').slice(-12);
+/** A second unique part, so no planted Slack segment is part of another planted value. */
+const run2 = newId().replaceAll('-', '').slice(-12);
+const slackPath = (tag: string) => `/services/T${tag}${run2}/B${tag}${run2}/kw2hook${tag}${run2}`;
 
 /** The planted values; each holds characters that base64 and URL encoding change. */
 const PLANTED = {
@@ -45,25 +64,35 @@ const PLANTED = {
   password: `kw2-pass-${run}/+=&?`,
   updatePassword: `kw2-upass-${run}/+=`,
   refused: `kw2-refused-${run}/+=&?`,
+  // Sent to an outside system that answers an error, a redirect, too much, or not at all.
+  flightToken: `kw2-flight-${run}/+=&?`,
+  // Never accepted: only ever part of an input the contract or the store refuses.
+  malformed: `kw2-malformed-${run}/+=&?`,
+  // A Slack webhook path: a secret that goes into the URL, not into a header.
+  slackPath: slackPath('KWC'),
+  slackUpdatePath: slackPath('KWU'),
+  slackRefused: slackPath('KWR'),
 };
+/** The planted Slack paths, whose parts are secrets as well. */
+const SLACK_PATHS = ['slackPath', 'slackUpdatePath', 'slackRefused'] as const;
 const basicOf = (user: string, pass: string) =>
   Buffer.from(`${user}:${pass}`, 'utf8').toString('base64');
-
-interface Needle {
-  label: string;
-  value: string;
-}
 
 /** Every form of every planted value that would count as a leak. */
 const NEEDLES: Needle[] = (() => {
   const out: Needle[] = [];
   for (const [name, value] of Object.entries(PLANTED)) {
-    out.push({ label: `${name} (plain)`, value });
+    out.push(...formsOf(name, value));
     // The part before the special characters: a truncated or escaped copy still shows it.
     out.push({ label: `${name} (core)`, value: value.replace(/[/+=&?]+$/, '') });
-    out.push({ label: `${name} (base64)`, value: Buffer.from(value).toString('base64') });
-    out.push({ label: `${name} (base64url)`, value: Buffer.from(value).toString('base64url') });
-    out.push({ label: `${name} (url-encoded)`, value: encodeURIComponent(value) });
+  }
+  for (const name of SLACK_PATHS) {
+    // What the connector derives and the gate injects, and each segment on its own.
+    const tail = PLANTED[name].slice('/services/'.length);
+    out.push(...formsOf(`${name} (derived tail)`, tail));
+    tail.split('/').forEach((segment, i) => {
+      out.push(...formsOf(`${name} (segment ${i + 1})`, segment));
+    });
   }
   for (const [label, value] of [
     ['basic (create)', basicOf(PLANTED.username, PLANTED.password)],
@@ -75,11 +104,8 @@ const NEEDLES: Needle[] = (() => {
   return out;
 })();
 
-/** The labels of the needles found in a text (case-insensitive: hex escapes vary in case). */
-function found(text: string): string[] {
-  const lower = text.toLowerCase();
-  return NEEDLES.filter((n) => lower.includes(n.value.toLowerCase())).map((n) => n.label);
-}
+/** The labels of the needles found in a text. */
+const found = (text: string): string[] => foundIn(text, NEEDLES);
 
 interface Sink {
   where: string;
@@ -89,6 +115,8 @@ interface Sink {
 const sinks: Sink[] = [];
 /** Console lines written while the file ran. */
 const consoleLines: string[] = [];
+/** What was written straight to stdout and stderr while the file ran (a logger of its own). */
+const streamWrites: string[] = [];
 /** Envelopes the error reporter was handed, as it would send them to the fake DSN. */
 const reports: string[] = [];
 /** Errors the broken gates threw inside the handlers, as the reporter would send them. */
@@ -97,13 +125,17 @@ const thrownInside: string[] = [];
 const leaksIn = (list: Sink[]) =>
   list.flatMap((s) => found(s.text).map((label) => `${s.where}: ${label}`));
 
-const app = testApp({
-  reportError: (error, info) => {
-    reports.push(envelopeOf(error, info.requestId, FAKE_DSN));
-  },
-});
+const newApp = () =>
+  testApp({
+    reportError: (error, info) => {
+      reports.push(envelopeOf(error, info.requestId, FAKE_DSN));
+    },
+  });
+/** Replaced once, when Slack is turned on: an app keeps a tenant's feature keys for a while. */
+let app = newApp();
 let ws: Workspace;
 let server: TestServer;
+let resetServer: Server;
 let gate: Egress;
 let fakeDir: string;
 const actor = () => ({ userId: ws.members.admin.userId, staffId: null, requestId: `kw2-${run}` });
@@ -114,7 +146,7 @@ interface Answer {
 }
 
 /** Calls a procedure as the workspace's administrator and keeps the whole answer as a sink. */
-async function rpc(procedure: string, input?: unknown): Promise<Answer> {
+async function rpc(procedure: string, input?: unknown, rawBody?: string): Promise<Answer> {
   const res = await app.fetch(
     new Request(`https://${ws.host}/api/rpc/${procedure.split('.').join('/')}`, {
       method: 'POST',
@@ -123,7 +155,7 @@ async function rpc(procedure: string, input?: unknown): Promise<Answer> {
         'content-type': 'application/json',
         cookie: ws.members.admin.session.cookie,
       },
-      body: JSON.stringify({ json: input }),
+      body: rawBody ?? JSON.stringify({ json: input }),
     }),
   );
   const text = await res.text();
@@ -213,6 +245,58 @@ async function column(table: string, expr: string): Promise<string[]> {
   });
 }
 
+interface ScannedTable {
+  table: string;
+  rows: number;
+  /** The rows (lower case) that hold one of the roots: the only ones a needle can be in. */
+  suspects: string[];
+  control: number;
+}
+
+/**
+ * Every table of every schema but `tenant` (the platform's, sign-in's, the staff's), all rows:
+ * how many rows each holds, the text of the rows that hold one of `roots`, and how many hold
+ * one of `control` (both in lower case).
+ */
+async function otherSchemas(roots: string[], control: string[]): Promise<ScannedTable[]> {
+  const scanned = new Set<string>();
+  const scan = (target: 'platform' | 'tenant') =>
+    withConn('migrator', target, async (c) => {
+      const [db] = await c.query('select current_database()::text as name');
+      // One database holds both, unless the test environment is the split one.
+      if (scanned.has(String(db?.name))) return [];
+      scanned.add(String(db?.name));
+      const tables = await c.query(
+        `select n.nspname::text as schema, c.relname::text as name
+           from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where c.relkind in ('r', 'p') and n.nspname <> 'tenant'
+            and n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
+          order by 1, 2`,
+      );
+      const out: ScannedTable[] = [];
+      for (const t of tables) {
+        const [row] = await c.query(
+          `select count(*)::int as rows,
+                  coalesce(array_agg(y.s) filter (where exists (
+                    select 1 from unnest($1::text[]) as n where strpos(y.s, n) > 0)), '{}') as suspects,
+                  count(*) filter (where exists (
+                    select 1 from unnest($2::text[]) as n where strpos(y.s, n) > 0))::int as control
+             from "${String(t.schema)}"."${String(t.name)}" x
+            cross join lateral (select lower(x::text) as s offset 0) y`,
+          [roots, control],
+        );
+        out.push({
+          table: `${String(db?.name)}: ${String(t.schema)}.${String(t.name)}`,
+          rows: Number(row?.rows),
+          suspects: (row?.suspects ?? []) as string[],
+          control: Number(row?.control),
+        });
+      }
+      return out;
+    });
+  return [...(await scan('platform')), ...(await scan('tenant'))];
+}
+
 const httpInput = (settings: Record<string, unknown>, secrets: Record<string, string>) => ({
   id: newId(),
   key: `kw2_${newId().replaceAll('-', '').slice(-12)}`,
@@ -235,6 +319,11 @@ async function versionOf(id: string): Promise<number> {
 }
 
 const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const;
+/** A line that is written to each log sink at the end: found there, the capture is live. */
+const CANARY = `kw2-canary-${run}`;
+const FEATURES = ['connectors.core', 'connectors.http', 'connectors.slack'];
+/** The gate with the Slack host at a private address. */
+let slackPrivateGate: Egress;
 
 beforeAll(async () => {
   for (const method of CONSOLE_METHODS) {
@@ -242,23 +331,78 @@ beforeAll(async () => {
       consoleLines.push(`${method}: ${format(...args)}`);
     });
   }
-  // The echo server: every request header comes back in the body and in response headers.
-  server = await startTestServer((req) => ({
-    status: 200,
-    headers: {
+  for (const stream of [process.stdout, process.stderr]) {
+    const write = stream.write.bind(stream) as (...args: unknown[]) => boolean;
+    vi.spyOn(stream, 'write').mockImplementation(((chunk: unknown, ...rest: unknown[]) => {
+      const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString();
+      streamWrites.push(text);
+      // The canary is kept out of the run's own output.
+      return text.includes(CANARY) ? true : write(chunk, ...rest);
+    }) as never);
+  }
+  // The echo server: every request header comes back in the body and in response headers. The
+  // last segment of the path chooses an answer that makes the gate or the call fail or stop.
+  server = await startTestServer((req) => {
+    const authorization = req.headers.authorization ?? '';
+    const headers = {
       'content-type': 'application/json',
-      'x-echo-authorization': req.headers.authorization ?? '',
+      'x-echo-authorization': authorization,
       'x-echo-key': req.headers['x-api-key'] ?? '',
-    },
-    body: JSON.stringify({ echoed: req.headers, url: req.url }),
-  }));
+      'x-echo-url': req.url,
+    };
+    const body = JSON.stringify({ echoed: req.headers, url: req.url });
+    switch (req.path.split('/').at(-1)) {
+      case 'fail500':
+        return { status: 500, headers, body };
+      case 'unauthorized':
+        return {
+          status: 401,
+          headers: { ...headers, 'www-authenticate': `Bearer error="${authorization}"` },
+          body,
+        };
+      case 'redirect':
+        return {
+          status: 302,
+          headers: {
+            ...headers,
+            location: `/v1/next/${encodeURIComponent(authorization)}?authorization=${encodeURIComponent(authorization)}`,
+          },
+          body,
+        };
+      case 'big':
+        // More than the gate reads (1 MB), every line of it the echo.
+        return {
+          status: 200,
+          headers,
+          body: `${body}\n`.repeat(Math.ceil(1_200_000 / body.length)),
+        };
+      default:
+        return { status: 200, headers, body };
+    }
+  });
+  // A server that closes every connection as it arrives: the call fails while connecting.
+  resetServer = createServer((socket) => socket.destroy());
+  await new Promise<void>((resolve) => resetServer.listen(0, '127.0.0.1', resolve));
+  const resetPort = (resetServer.address() as AddressInfo).port;
+  const toServer = { address: '127.0.0.1', port: server.port };
   gate = createTestEgress({
-    resolve: { [API]: ['127.0.0.1'], [PRIVATE]: ['10.0.0.7'] },
+    resolve: {
+      [API]: ['127.0.0.1'],
+      [PRIVATE]: ['10.0.0.7'],
+      [DOWN]: ['127.0.0.1'],
+      [SLACK]: ['127.0.0.1'],
+    },
     allowAddresses: ['127.0.0.1'],
     connect: {
-      [API]: { address: '127.0.0.1', port: server.port },
-      [PRIVATE]: { address: '127.0.0.1', port: server.port },
+      [API]: toServer,
+      [PRIVATE]: toServer,
+      [DOWN]: { address: '127.0.0.1', port: resetPort },
+      [SLACK]: toServer,
     },
+  });
+  slackPrivateGate = createTestEgress({
+    resolve: { [SLACK]: ['10.0.0.8'] },
+    connect: { [SLACK]: toServer },
   });
   setEgressForTests(gate);
   fakeDir = await mkdtemp(join(tmpdir(), 'kw2-egress-'));
@@ -272,11 +416,17 @@ afterAll(async () => {
   vi.unstubAllEnvs();
   setEgressForTests(null);
   await server?.close();
+  await new Promise<void>((resolve) =>
+    resetServer ? resetServer.close(() => resolve()) : resolve(),
+  );
   if (fakeDir) await rm(fakeDir, { recursive: true, force: true });
 });
 
 describe('KW2 secret leakage', () => {
   const ids = { bearer: '', basic: '', header: '', refused: '' };
+  /** Connections whose outside system fails, redirects, answers too much or refuses the socket. */
+  const flight = { fail500: '', unauthorized: '', redirect: '', big: '', down: '' };
+  const slack = { id: '' };
 
   it('plants the secrets through create and update, and the gate sends them', async () => {
     ids.bearer = await created(
@@ -514,12 +664,37 @@ describe('KW2 secret leakage', () => {
         'VALIDATION',
         [{ path: 'secrets.token', code: 'secret_invalid' }],
       ],
+      [
+        { secrets: { token: `${PLANTED.createToken}${'x'.repeat(4096)}` } },
+        'VALIDATION',
+        [{ path: 'secrets.token', code: 'secret_too_long' }],
+      ],
+      [
+        { secrets: { apiKey: PLANTED.createToken } },
+        'VALIDATION',
+        [{ path: 'secrets.apiKey', code: 'unknown_secret' }],
+      ],
+      [
+        { settings: { baseUrl: base(), auth: 'bearer', token: PLANTED.createToken } },
+        'VALIDATION',
+        [{ path: 'settings.token', code: 'invalid_setting' }],
+      ],
     ];
     for (const [over, code, issues] of refusals) {
       const input = { ...httpInput({ baseUrl: base(), auth: 'bearer' }, secrets), ...over };
       const res = await rpc('connections.create', input);
-      expect(codeOf(res), JSON.stringify(over)).toBe(code);
+      expect(codeOf(res), JSON.stringify(over).slice(0, 80)).toBe(code);
       if (issues !== undefined) expect(issuesOf(res)).toMatchObject(issues as object[]);
+    }
+    // Without the master keys nothing can be sealed, so nothing is stored.
+    vi.stubEnv('TENANT_SECRETS_KEYS', '');
+    try {
+      const unsealed = httpInput({ baseUrl: base(), auth: 'bearer' }, secrets);
+      const res = await rpc('connections.create', unsealed);
+      expect(issuesOf(res)).toEqual([{ path: 'secrets', code: 'secrets_unavailable' }]);
+      expect(await readConnection(ws.db, unsealed.id)).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 
@@ -611,6 +786,234 @@ describe('KW2 secret leakage', () => {
     expect(reports.length - reportedBefore).toBe(3);
   });
 
+  it('an outside system that fails, redirects, answers too much or refuses the socket gives no secret back', async () => {
+    const mode = (baseUrl: string) =>
+      created(httpInput({ baseUrl, auth: 'bearer' }, { token: PLANTED.flightToken }));
+    flight.fail500 = await mode(`${base()}/fail500`);
+    flight.unauthorized = await mode(`${base()}/unauthorized`);
+    flight.redirect = await mode(`${base()}/redirect`);
+    flight.big = await mode(`${base()}/big`);
+    flight.down = await mode(base(DOWN));
+    server.requests.length = 0;
+    const before = server.connections;
+    const outcome = async (id: string) => (await rpc('connections.test', { id })).data;
+    expect(await outcome(flight.fail500)).toMatchObject({
+      ok: false,
+      status: 500,
+      code: 'http_500',
+    });
+    expect(await outcome(flight.unauthorized)).toMatchObject({ ok: true, status: 401 });
+    // Not followed: the answer of the first hop is the answer.
+    expect(await outcome(flight.redirect)).toMatchObject({ ok: true, status: 302 });
+    expect(await outcome(flight.big)).toMatchObject({ ok: false, code: 'response_too_large' });
+    expect(await outcome(flight.down)).toMatchObject({ ok: false, code: 'connect_failed' });
+    // Positive control: the token was in flight on each call that reached the server.
+    expect(server.requests.map((r) => r.headers.authorization)).toEqual(
+      Array(4).fill(`Bearer ${PLANTED.flightToken}`),
+    );
+    expect(server.connections - before).toBe(4);
+
+    // A disabled connection is not called.
+    const disabled = await rpc('connections.update', {
+      id: flight.down,
+      expectedVersion: await versionOf(flight.down),
+      status: 'disabled',
+    });
+    expect(disabled.status, JSON.stringify(disabled.data)).toBe(200);
+    expect(await outcome(flight.down)).toMatchObject({ ok: false, code: 'connection_disabled' });
+
+    const codes: (string | null)[] = [];
+    for (const id of Object.values(flight)) {
+      const calls = await rpc('connections.calls', { id });
+      const items = (calls.data as { items: { code: string | null }[] }).items;
+      expect(items.length).toBe(1);
+      codes.push(items[0]?.code ?? null);
+    }
+    expect(codes).toEqual(['http_500', 'http_401', null, 'response_too_large', 'connect_failed']);
+    expect((await rpc('connections.list')).status).toBe(200);
+  });
+
+  it('a Slack webhook path, a secret that goes into the URL, shows in no answer and no record', async () => {
+    await grant(ws.tenantId, { 'connectors.slack': true });
+    app = newApp();
+    const input = (webhookPath: string) => ({
+      id: newId(),
+      key: `kw2_${newId().replaceAll('-', '').slice(-12)}`,
+      name: 'Leak probe, Slack',
+      connector: 'slack',
+      settings: {},
+      secrets: { webhookPath },
+    });
+    // Refused: a path the connector does not take, and a name it does not have.
+    const bad = await rpc('connections.create', input(`${PLANTED.slackRefused}?x=1`));
+    expect(issuesOf(bad)).toEqual([{ path: 'secrets.webhookPath', code: 'secret_invalid' }]);
+    const wrongName = await rpc('connections.create', {
+      ...input(PLANTED.slackPath),
+      secrets: { token: PLANTED.slackRefused },
+    });
+    expect(issuesOf(wrongName)).toEqual([{ path: 'secrets.token', code: 'unknown_secret' }]);
+
+    slack.id = await created(input(PLANTED.slackPath));
+    const test = async () => (await rpc('connections.test', { id: slack.id })).data;
+    server.requests.length = 0;
+    expect(await test()).toMatchObject({ ok: true, status: 200 });
+    const updated = await rpc('connections.update', {
+      id: slack.id,
+      expectedVersion: await versionOf(slack.id),
+      secrets: { webhookPath: PLANTED.slackUpdatePath },
+    });
+    expect(updated.status, JSON.stringify(updated.data)).toBe(200);
+    const badUpdate = await rpc('connections.update', {
+      id: slack.id,
+      expectedVersion: await versionOf(slack.id),
+      secrets: { webhookPath: `${PLANTED.slackRefused}/../x` },
+    });
+    expect(issuesOf(badUpdate)).toEqual([{ path: 'secrets.webhookPath', code: 'secret_invalid' }]);
+    expect(await test()).toMatchObject({ ok: true, status: 200 });
+    // Positive control: the gate put each path into the URL it called, and the server echoed it.
+    expect(server.requests.map((r) => r.path)).toEqual([
+      PLANTED.slackPath,
+      PLANTED.slackUpdatePath,
+    ]);
+
+    // Refused by the gate: the record of the refusal is made from the URL with its placeholder.
+    setEgressForTests(slackPrivateGate);
+    try {
+      const before = server.connections;
+      expect(await test()).toMatchObject({ ok: false, code: 'address_not_public' });
+      expect(server.connections).toBe(before);
+    } finally {
+      setEgressForTests(gate);
+    }
+    // Through the file fake.
+    setEgressForTests(null);
+    vi.stubEnv('FAKE_EGRESS_DIR', fakeDir);
+    try {
+      expect(await test()).toMatchObject({ ok: true, status: 200 });
+    } finally {
+      vi.unstubAllEnvs();
+      setEgressForTests(gate);
+    }
+    const written = (await readFakeEgress(fakeDir)).at(-1);
+    expect(written?.request.url).toBe(`https://${SLACK}/services/{{secret:webhookTail}}`);
+    expect(written?.request.secretNames).toEqual(['webhookPath', 'webhookTail']);
+
+    const calls = await rpc('connections.calls', { id: slack.id });
+    const items = (calls.data as { items: { path: string; code: string | null }[] }).items;
+    expect(items.map((c) => c.path)).toEqual(Array(4).fill('/services/{{secret:webhookTail}}'));
+    expect(items.map((c) => c.code)).toEqual([null, 'address_not_public', null, null]);
+    const types = await rpc('connections.types');
+    const slackType = (types.data as { types: { key: string; enabled: boolean }[] }).types.find(
+      (t) => t.key === 'slack',
+    );
+    expect(slackType?.enabled).toBe(true);
+    const list = await rpc('connections.list');
+    const listed = (list.data as { items: { id: string; secrets: unknown }[] }).items;
+    expect(listed.find((c) => c.id === slack.id)?.secrets).toEqual([
+      { name: 'webhookPath', set: true },
+    ]);
+  });
+
+  it('what a workflow call would keep of an answer that echoes the request holds no secret', async () => {
+    // Everything of the echo that a step could declare: single values and the whole answer.
+    const declared = [
+      { name: 'authorization', pointer: '/echoed/authorization', type: 'text' },
+      { name: 'key', pointer: '/echoed/x-api-key', type: 'text' },
+      { name: 'url', pointer: '/url', type: 'text' },
+      { name: 'all', pointer: '', type: 'text' },
+    ];
+    const call = async (
+      connectionId: string,
+      operation = 'request',
+      input: Record<string, string> = { method: 'GET' },
+    ) => {
+      const result = await callConnector(ws.db, actor(), {
+        connectionId,
+        operation,
+        input,
+        declared,
+        source: 'workflow',
+        features: FEATURES,
+      });
+      sinks.push({ where: `result of callConnector (${operation})`, text: JSON.stringify(result) });
+      return result;
+    };
+    server.requests.length = 0;
+    expect(await call(ids.bearer)).toMatchObject({
+      ok: true,
+      status: 200,
+      output: { authorization: 'Bearer [secret]' },
+    });
+    expect(await call(ids.basic)).toMatchObject({
+      ok: true,
+      output: { authorization: 'Basic [secret]' },
+    });
+    expect(await call(ids.header)).toMatchObject({ ok: true, output: { key: '[secret]' } });
+    expect(await call(slack.id, 'post_message', { text: 'KW2' })).toMatchObject({
+      ok: true,
+      status: 200,
+    });
+    expect(await call(flight.redirect)).toMatchObject({
+      ok: true,
+      status: 302,
+      output: { authorization: 'Bearer [secret]' },
+    });
+    expect(await call(flight.fail500)).toMatchObject({ ok: false, code: 'http_500' });
+    expect(await call(flight.unauthorized)).toMatchObject({ ok: false, code: 'http_401' });
+    expect(await call(flight.big)).toMatchObject({ ok: false, code: 'response_too_large' });
+    // Positive control: each value was sent, so each answer above did hold it before the gate
+    // cleaned it.
+    expect(server.requests.map((r) => r.headers.authorization)).toEqual([
+      `Bearer ${PLANTED.updateToken}`,
+      `Basic ${basicOf(PLANTED.username, PLANTED.updatePassword)}`,
+      undefined,
+      undefined,
+      ...Array(4).fill(`Bearer ${PLANTED.flightToken}`),
+    ]);
+    expect(server.requests[2]?.headers['x-api-key']).toBe(PLANTED.headerKey);
+    expect(server.requests[3]?.path).toBe(PLANTED.slackUpdatePath);
+  });
+
+  it('an input the contract refuses, and a base URL with a password, are answered without the value', async () => {
+    const v = await versionOf(ids.bearer);
+    const good = () => httpInput({ baseUrl: base(), auth: 'bearer' }, {});
+    const wrong: [string, unknown][] = [
+      ['connections.create', { ...good(), secrets: { token: [PLANTED.malformed] } }],
+      ['connections.create', { ...good(), secrets: { token: { value: PLANTED.malformed } } }],
+      ['connections.create', { ...good(), secrets: PLANTED.malformed }],
+      [
+        'connections.update',
+        { id: ids.bearer, expectedVersion: v, secrets: { token: [PLANTED.malformed] } },
+      ],
+      ['connections.update', { id: ids.bearer, expectedVersion: v, secrets: [PLANTED.malformed] }],
+    ];
+    for (const [procedure, input] of wrong) {
+      const res = await rpc(procedure, input);
+      expect(res.status, `${procedure}: ${JSON.stringify(res.data)}`).toBe(400);
+    }
+    // A body that is not JSON, cut off inside the value.
+    const cut = JSON.stringify({ json: { ...good(), secrets: { token: PLANTED.malformed } } });
+    const broken = await rpc('connections.create', undefined, cut.slice(0, cut.length - 12));
+    expect(broken.status).toBe(400);
+
+    // A password in the base URL is a credential too: refused, and not repeated.
+    const withPassword = `https://kw2user:${encodeURIComponent(PLANTED.malformed)}@${API}/v1`;
+    const refusal = [{ path: 'settings.baseUrl', code: 'invalid_setting' }];
+    const create = await rpc(
+      'connections.create',
+      httpInput({ baseUrl: withPassword, auth: 'none' }, {}),
+    );
+    expect(issuesOf(create)).toEqual(refusal);
+    const update = await rpc('connections.update', {
+      id: ids.bearer,
+      expectedVersion: v,
+      settings: { baseUrl: withPassword, auth: 'bearer' },
+      secrets: { token: PLANTED.updateToken },
+    });
+    expect(issuesOf(update)).toEqual(refusal);
+    expect(await versionOf(ids.bearer)).toBe(v);
+  });
+
   it('remove answers no secret, and a removed connection is gone', async () => {
     const res = await rpc('connections.remove', { id: ids.header });
     expect(res.status).toBe(200);
@@ -622,12 +1025,23 @@ describe('KW2 secret leakage', () => {
     // Procedure answers (body and headers), VALIDATION data, thrown messages.
     expect(sinks.some((s) => s.where.startsWith('answer of connections.'))).toBe(true);
     expect(sinks.filter((s) => s.where.startsWith('thrown by')).length).toBe(7);
-    expect(leaksIn(sinks), 'answers and thrown messages').toEqual([]);
+    expect(sinks.filter((s) => s.where.startsWith('result of callConnector')).length).toBe(8);
+    expect(leaksIn(sinks), 'answers, thrown messages and results of calls').toEqual([]);
 
-    // Console output.
+    // Console output, and what was written straight to stdout and stderr. The canary first:
+    // found in each, the captures were still in place when the file ended.
+    console.error(CANARY);
+    process.stdout.write(`${CANARY}\n`);
+    process.stderr.write(`${CANARY}\n`);
+    expect(consoleLines.filter((line) => line.includes(CANARY))).toHaveLength(1);
+    expect(streamWrites.filter((text) => text.includes(CANARY))).toHaveLength(2);
     expect(leaksIn(consoleLines.map((text) => ({ where: 'console', text }))), 'console').toEqual(
       [],
     );
+    expect(
+      leaksIn(streamWrites.map((text) => ({ where: 'stdout or stderr', text }))),
+      'stdout and stderr',
+    ).toEqual([]);
 
     // The payload the error reporter sends: the envelopes of what the app handed it (each 500
     // of a procedure, since T08AS13), and of the errors thrown inside the handlers as built at
@@ -645,12 +1059,51 @@ describe('KW2 secret leakage', () => {
     expect(count('connector_calls')).toBeGreaterThan(0);
     expect(count('integration_connections')).toBeGreaterThan(0);
     expect(leaksIn(rows), 'tenant rows').toEqual([]);
+    // The rows read are the rows written: what is known to be in each table is found there.
+    const textOf = (table: string) => rows.find((r) => r.table === table)?.text ?? '';
+    const bearerKey = (await readConnection(ws.db, ids.bearer))?.key ?? 'no such connection';
+    expect(textOf('integration_connections')).toContain(bearerKey);
+    expect(textOf('audit_log')).toContain(bearerKey);
+    expect(textOf('outbox')).toContain(ids.bearer);
+    expect(textOf('connector_calls')).toContain(ids.bearer);
+    expect(textOf('connector_calls')).toContain('/services/{{secret:webhookTail}}');
     const named = [
       ...(await column('audit_log', 'x.detail')).map((text) => ({ where: 'audit_log', text })),
       ...(await column('outbox', 'x.payload')).map((text) => ({ where: 'outbox', text })),
     ];
     expect(named.length).toBeGreaterThan(0);
     expect(leaksIn(named), 'audit_log.detail and outbox.payload').toEqual([]);
+
+    // The sealed boxes themselves: ciphertext shows no form of a value (a box that only encoded
+    // its values, in base64 or hex, would).
+    const boxes = (await column('integration_connections', 'x.secret_box')).filter((box) =>
+      box.includes('"kid"'),
+    );
+    expect(boxes.length).toBe(9);
+    expect(leaksIn(boxes.map((text) => ({ where: 'secret_box', text }))), 'sealed boxes').toEqual(
+      [],
+    );
+
+    // Every other schema of the database (the platform's tables, sign-in, the staff's), all
+    // rows. The database looks for the few roots every needle holds (the two unique parts of
+    // the planted values, plain, in hex and inside base64); the rows it finds are searched with
+    // every needle here. The same search finds the workspace's id in the platform's tenants.
+    const roots = [...rootsOf(run), ...rootsOf(run2)];
+    const uncovered = NEEDLES.filter(
+      (n) => !roots.some((root) => n.value.toLowerCase().includes(root)),
+    );
+    expect(
+      uncovered.map((n) => n.label),
+      'needles that hold no root',
+    ).toEqual([]);
+    const elsewhere = await otherSchemas(roots, [ws.tenantId.toLowerCase()]);
+    expect(elsewhere.length).toBeGreaterThan(10);
+    expect(elsewhere.filter((t) => t.rows > 0).length).toBeGreaterThan(5);
+    const suspects = elsewhere.flatMap((t) => t.suspects.map((text) => ({ where: t.table, text })));
+    expect(leaksIn(suspects), 'tables outside the tenant schema').toEqual([]);
+    expect(
+      elsewhere.filter((t) => t.table.endsWith(' platform.tenants')).map((t) => t.control),
+    ).toContain(1);
 
     // The files of the egress fake: every file of the folder, as written.
     const names = await readdir(fakeDir);
@@ -669,5 +1122,24 @@ describe('KW2 secret leakage', () => {
     );
     expect(found(Buffer.from(PLANTED.password).toString('base64'))).toContain('password (base64)');
     expect(found(basicOf(PLANTED.username, PLANTED.updatePassword))).toContain('basic (update)');
+    expect(found(Buffer.from(PLANTED.headerKey).toString('hex').toUpperCase())).toContain(
+      'headerKey (hex)',
+    );
+    expect(found(`/services/${PLANTED.slackPath.split('/').at(-1)}`)).toContain(
+      'slackPath (segment 3) (plain)',
+    );
+    // A value inside a longer text that was then encoded, at each of the three positions.
+    for (const before of ['', 'a', 'ab', 'abc', '{"token":"']) {
+      for (const encoding of ['base64', 'base64url'] as const) {
+        const text = Buffer.from(`${before}${PLANTED.createToken}"}`).toString(encoding);
+        expect(found(text).join(), `${encoding} after ${before.length} bytes`).toContain(
+          'createToken (inside',
+        );
+      }
+    }
+    expect(found(basicOf(PLANTED.username, 'another password'))).toContain(
+      'username (inside base64, position 0)',
+    );
+    expect(found(basicOf('someone', PLANTED.password)).join()).toContain('password (inside base64');
   });
 });

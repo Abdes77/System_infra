@@ -16,6 +16,7 @@ import {
   type EgressPolicy,
   type EgressRequest,
   type EgressResponse,
+  validatePolicy,
 } from '@erp/egress';
 import { egress } from '../adapters/egress.ts';
 import {
@@ -125,6 +126,21 @@ async function isPlatformHost(hosts: readonly string[]): Promise<boolean> {
     if ((await resolveTenant(host)) !== null) return true;
   }
   return false;
+}
+
+/**
+ * Whether the gate would refuse the policy itself (a `TypeError`, its answer to a programming
+ * error). The hosts of a policy come from the connection's row, so here it is a state of the
+ * data: a base URL whose host no policy can name (an IPv6 literal, a malformed name). `create`
+ * and `update` refuse both, but a row written any other way can hold one.
+ */
+function unusablePolicy(policy: EgressPolicy): boolean {
+  try {
+    validatePolicy(policy);
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 interface CallRow {
@@ -278,6 +294,25 @@ export async function callConnector(
   // The connector's hosts and ports bound every call; an operation may tighten the rest.
   const bounds = policyFor(def, connection.settings);
   const policy: EgressPolicy = { ...extra, hosts: bounds.hosts, ports: bounds.ports };
+  // Only what comes from the row is looked at: an operation's own policy stays the gate's to judge.
+  if (unusablePolicy({ hosts: bounds.hosts, ports: bounds.ports })) {
+    // Refused like any other host the gate does not call, with the code of its URL check
+    // (`ip_literal` for an address), and recorded; never an error of the request. The record
+    // names the host of the URL, as the gate's own record of a refusal does.
+    const checked = egress().check(req.url, policy);
+    const code = checked.ok ? 'host_not_allowed' : checked.code;
+    const ms = Date.now() - started;
+    const built = recordOfBuilt(connection, req);
+    await writeCallRecord(db, actor, connection, c, {
+      call: { ...built, host: urlParts(req.url).host || built.host },
+      status: null,
+      code,
+      ms,
+      requestBytes: 0,
+      responseBytes: 0,
+    });
+    return { ok: false, code, ms, transient: false };
+  }
   const gateStarted = Date.now();
   let res: EgressResponse;
   try {
