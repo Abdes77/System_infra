@@ -14,9 +14,10 @@ import {
   parseConfigDoc,
 } from '../index.ts';
 import { same } from '../ops.ts';
-import { draftOf, readHead } from './object-store.ts';
+import { draftOf, readHead, wholeDoc } from './object-store.ts';
 import {
   configObject,
+  layersOf,
   noAuthorize,
   publishedEvents,
   STATE_COLUMNS,
@@ -366,13 +367,17 @@ export async function toRows(db: TenantDb, actor: Actor = STORAGE_ACTOR): Promis
  * published document, the open draft back in `config_state.draft` (same pins, revision and
  * author; based on the new version when it was based on the published one), `storage = 1`. The
  * older versions keep their marker and rows and stay readable (`readVersionDoc`). A tenant in
- * storage 1, or without a configuration, is left alone.
+ * storage 1, or without a configuration, is left alone. Storage 1 never holds a patch: every
+ * patch entry of the version and of the draft is written as the whole body it makes on its pins
+ * (`wholeDoc`, which is `materialize` for every patch that applies; T04S15).
  */
 export async function toDocuments(
   db: TenantDb,
   actor: Actor = STORAGE_ACTOR,
 ): Promise<StorageMove> {
   let loaded: Awaited<ReturnType<typeof draftOf>> | null = null;
+  /** The published document and the draft with whole bodies, as storage 1 holds them. */
+  let whole: { published: ConfigDoc; draft: ConfigDoc | null } | null = null;
   const change: Change<number> = {
     actor,
     action: 'config.storage',
@@ -389,10 +394,19 @@ export async function toDocuments(
       const head = await readHead(tx, true);
       if (!head) throw new LeftAlone(null);
       loaded = await draftOf(tx, head);
+      const { state: read, published } = loaded;
+      whole = {
+        published: wholeDoc(await layersOf(published.pins), published.doc),
+        draft:
+          read.draft === null
+            ? null
+            : wholeDoc(await layersOf(read.draftPins ?? published.pins), read.draft),
+      };
     },
     async apply(tx) {
-      if (!loaded) throw new Error('apply before validate');
-      const { state, published } = loaded;
+      if (!loaded || !whole) throw new Error('apply before validate');
+      const { state } = loaded;
+      const { published: publishedDoc, draft } = whole;
       const version = state.publishedVersion + 1;
       // The pins are copied from the tenant's own published version row by a statement that
       // names the tenant, so what is written never depends on a read that leaves the tenant to
@@ -406,7 +420,7 @@ export async function toDocuments(
         [
           tx.tenantId,
           version,
-          JSON.stringify(published.doc),
+          JSON.stringify(publishedDoc),
           NOTE_BACK,
           actor.userId,
           state.publishedVersion,
@@ -426,22 +440,22 @@ export async function toDocuments(
         [
           tx.tenantId,
           version,
-          state.draft === null ? null : JSON.stringify(state.draft),
+          draft === null ? null : JSON.stringify(draft),
           state.publishedVersion,
         ],
       );
       // The proof: the new version and the draft read back as they read before.
       const back = await readVersionDoc(tx, version);
-      const differs = back && firstDifference(entriesOfDoc(published.doc), entriesOfDoc(back));
+      const differs = back && firstDifference(entriesOfDoc(publishedDoc), entriesOfDoc(back));
       if (!back || differs !== null) {
         throw new ConfigConversionError(`config version ${version} reads back different`);
       }
       const after = await lockState(tx);
       const draftBack = after?.draft == null ? null : parseConfigDoc(after.draft);
       const draftDiffers =
-        state.draft === null || draftBack === null
-          ? state.draft !== draftBack
-          : firstDifference(entriesOfDoc(state.draft), entriesOfDoc(draftBack)) !== null;
+        draft === null || draftBack === null
+          ? draft !== draftBack
+          : firstDifference(entriesOfDoc(draft), entriesOfDoc(draftBack)) !== null;
       if (draftDiffers || after?.storage !== 1) {
         throw new ConfigConversionError('the open draft reads back different');
       }

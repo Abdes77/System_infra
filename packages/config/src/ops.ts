@@ -1,5 +1,6 @@
 // Draft operations and the rebase of a draft (docs/contracts/configuration.md §6, §7.8, §7.9).
-// Pure and browser-safe.
+// Pure and browser-safe. With `target.patches` (storage 2) an `update` of an object live below is
+// stored as a patch entry: the units in which the body differs from the body below (§6.2).
 import {
   CONFIG_SCHEMA_VERSION,
   type ConfigDoc,
@@ -11,11 +12,15 @@ import {
   type DraftTarget,
   ID_PATTERN,
   type LiveObject,
+  type ObjectBody,
+  type PatchEntry,
   TENANT_KEY_PREFIX,
 } from './contract.ts';
 import { documentIssues, parseConfigDoc } from './format/document.ts';
-import { byCodeUnit, isPlain } from './format/issues.ts';
+import { byCodeUnit, isPatchEntry, isPlain } from './format/issues.ts';
+import { patchedObject } from './format/stack.ts';
 import { CONFIG_LIMIT_KEYS, type ConfigLimits, DEFAULT_CONFIG_LIMITS } from './limits.ts';
+import { diffBody } from './merge.ts';
 
 /** Owner `template`: no size limit (§6.7). */
 const NO_LIMITS: ConfigLimits = {
@@ -40,7 +45,7 @@ const readDoc = (input: unknown): ConfigDoc =>
   input === undefined || input === null ? structuredClone(EMPTY) : parseConfigDoc(input);
 
 /** §3.2: the live objects of the layers alone, each with the template it came from. */
-function liveBelow(
+export function liveBelow(
   layers: DraftTarget['layers'],
 ): Map<string, { object: LiveObject; layer: string }> {
   const live = new Map<string, { object: LiveObject; layer: string }>();
@@ -51,6 +56,39 @@ function liveBelow(
     }
   }
   return live;
+}
+
+/** An entry with its whole body: a patch entry has the body it makes of the object below, or none. */
+function wholeOf(
+  entry: ConfigObject,
+  below: Map<string, { object: LiveObject; layer: string }>,
+): ConfigObject | null {
+  const stored = entry as ConfigObject | PatchEntry;
+  if (!isPatchEntry(stored)) return entry;
+  return patchedObject(stored, below.get(stored.id)?.object);
+}
+
+/**
+ * §6.2 with `patches`: the patch entry that stores `whole` (an override of `live`), or null when
+ * the body is the body below. A patch that would not give the body back exactly (which `diffBody`
+ * promises, law L1) is never stored: the whole body is, so a draft never loses an edit.
+ */
+function patchOf(
+  whole: LiveObject,
+  live: { object: LiveObject; layer: string },
+): PatchEntry | LiveObject | null {
+  const patch = diffBody(live.object.kind, live.object.body, whole.body as never);
+  if (patch === null) return null;
+  const entry: PatchEntry = {
+    id: whole.id,
+    kind: whole.kind,
+    key: whole.key,
+    rev: whole.rev,
+    base: { layer: live.layer, rev: live.object.rev },
+    patch,
+  };
+  const back = patchedObject(entry, live.object);
+  return back && same(back.body, whole.body) ? entry : whole;
 }
 
 const hasOnly = (x: Record<string, unknown>, members: string[]): boolean =>
@@ -213,8 +251,10 @@ export function applyOps(target: DraftTarget, ops: readonly DraftOp[]): ConfigDo
           }
         }
         for (const [id, mine] of entries) {
-          if (mine.kind === 'nav_item' && mine.removed !== true)
-            parents.set(id, mine.body.parentId);
+          if (mine.kind !== 'nav_item' || mine.removed === true) continue;
+          const whole = wholeOf(mine, below);
+          const navItem = whole?.removed !== true && whole?.kind === 'nav_item' ? whole : null;
+          parents.set(id, navItem?.body.parentId);
         }
         parents.set(entry.id, body.parentId as string | undefined);
         if (navLevels(parents, entry.id) > limits.navDepth) tooLarge('navDepth');
@@ -222,7 +262,7 @@ export function applyOps(target: DraftTarget, ops: readonly DraftOp[]): ConfigDo
     };
 
     /** §6.5: the entry must pass §4.1 for its kind and have a key of its owner. */
-    const write = (entry: ConfigObject): void => {
+    const check = (entry: ConfigObject): void => {
       const own = `objects.${entry.id}`;
       const issues = documentIssues({
         schemaVersion: CONFIG_SCHEMA_VERSION,
@@ -237,7 +277,25 @@ export function applyOps(target: DraftTarget, ops: readonly DraftOp[]): ConfigDo
       }
       if (entry.removed !== true) fairUse(entry);
       if (!entries.has(entry.id) && entries.size >= limits.objects) tooLarge('objects');
+    };
+    const write = (entry: ConfigObject): void => {
+      check(entry);
       entries.set(entry.id, entry);
+    };
+    /**
+     * §6.2: an override with its whole body. With `patches` it is checked as a whole (the same
+     * refusals as without) and stored as a patch on the object below; a null difference deletes
+     * the entry, so the object follows the template again.
+     */
+    const override = (whole: LiveObject, live: { object: LiveObject; layer: string }): void => {
+      if (!target.patches || whole.kind !== live.object.kind) {
+        write(whole);
+        return;
+      }
+      check(whole);
+      const stored = patchOf(whole, live);
+      if (stored === null) entries.delete(whole.id);
+      else entries.set(whole.id, stored as ConfigObject);
     };
 
     if (op.op === 'add') {
@@ -251,24 +309,18 @@ export function applyOps(target: DraftTarget, ops: readonly DraftOp[]): ConfigDo
     const live = below.get(id);
     const baseRef = live ? { layer: live.layer, rev: live.object.rev } : undefined;
     if (op.op === 'update') {
+      const body = structuredClone(op.body) as ObjectBody;
       if (existing && existing.removed !== true) {
-        write({
-          ...existing,
-          rev: revOf(id),
-          body: structuredClone(op.body),
-        } as ConfigObject);
+        const { patch: _patch, ...head } = existing as ConfigObject & { patch?: unknown };
+        const whole = { ...head, rev: revOf(id), body } as LiveObject;
+        // An own object or an orphan: the body is replaced, as without `patches`.
+        if (live) override(whole, live);
+        else write(whole);
         return;
       }
       if (existing || !live || !baseRef) refuse('not_found');
       const { kind, key } = live.object;
-      write({
-        id,
-        kind,
-        key,
-        rev: revOf(id),
-        base: baseRef,
-        body: structuredClone(op.body),
-      } as ConfigObject);
+      override({ id, kind, key, rev: revOf(id), base: baseRef, body } as LiveObject, live);
       return;
     }
     if (op.op === 'remove') {

@@ -245,6 +245,8 @@ export const entryHeadSchema = z.strictObject({
   base: baseRefSchema.optional(),
   removed: z.literal(true).optional(),
   body: z.unknown().optional(),
+  /** Format 2, a tenant override stored as a patch; its shape is `isObjectPatch` of its kind. */
+  patch: z.unknown().optional(),
 });
 
 /** The members of a document, before its entries are read one by one. */

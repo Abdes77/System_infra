@@ -1,5 +1,6 @@
 // Layers, the live objects of a stack and the rules on a stack (configuration.md §3.2 to §3.6,
-// §4.2, §4.4). Pure and browser-safe.
+// §4.2, §4.4). Pure and browser-safe. A patch entry (format 2) is applied to the body live below
+// it; when it does not apply cleanly the body below stays live, unpatched (`stale_patch`).
 import { type RoleDef, RULE_ACTIONS } from '@erp/permissions';
 import { ExprError, evaluate, type Scope } from '@erp/records/expr';
 import {
@@ -9,6 +10,7 @@ import {
   schemaIssues,
 } from '@erp/records/model';
 import {
+  CONFIG_SCHEMA_VERSION,
   type ConfigDoc,
   type ConfigIssue,
   type ConfigIssueCode,
@@ -19,12 +21,14 @@ import {
   type LiveObject,
   OBJECT_KINDS,
   type ObjectKind,
+  type PatchEntry,
   type RecordTypeBody,
   type RoleBody,
   TENANT_KEY_PREFIX,
 } from '../contract.ts';
-import { parseConfigDoc } from './document.ts';
-import { byCodeUnit, IssueList } from './issues.ts';
+import { applyPatch } from '../merge.ts';
+import { documentIssues, parseConfigDoc } from './document.ts';
+import { byCodeUnit, IssueList, isPatchEntry } from './issues.ts';
 import { refsOf } from './refs.ts';
 
 const isLive = (o: ConfigObject): o is LiveObject => o.removed !== true;
@@ -49,10 +53,42 @@ function readDocs(stack: ConfigStack): ReadDoc[] {
   return docs;
 }
 
-/** §3.2: lay one document over the live objects below it. */
-function lay(below: Map<string, Placed>, { layer, doc }: ReadDoc): void {
-  for (const entry of doc.objects) {
-    if (isLive(entry)) below.set(entry.id, { object: entry, layer });
+/**
+ * §3.2: the live object a patch entry makes of the object `l` live below it, or null when it
+ * does not apply: no object below or one of another kind, a unit `applyPatch` skips, or a body
+ * that fails the format of its kind (§4.1). Never a half-applied body.
+ */
+export function patchedObject(entry: PatchEntry, l: LiveObject | undefined): LiveObject | null {
+  if (!l || l.kind !== entry.kind) return null;
+  const { body, skipped } = applyPatch(l.kind, l.body, entry.patch);
+  if (skipped.length > 0) return null;
+  const object = {
+    id: entry.id,
+    kind: entry.kind,
+    key: entry.key,
+    rev: entry.rev,
+    base: entry.base,
+    body,
+  } as LiveObject;
+  const issues = documentIssues({ schemaVersion: CONFIG_SCHEMA_VERSION, objects: [object] });
+  return issues.length === 0 ? object : null;
+}
+
+/**
+ * §3.2: lay one document over the live objects below it. A patch entry that does not apply
+ * leaves the object below live as it is and is passed to `stale`.
+ */
+function lay(
+  below: Map<string, Placed>,
+  { layer, doc }: ReadDoc,
+  stale?: (entry: PatchEntry) => void,
+): void {
+  for (const entry of doc.objects as unknown[] as (ConfigObject | PatchEntry)[]) {
+    if (isPatchEntry(entry)) {
+      const object = patchedObject(entry, below.get(entry.id)?.object);
+      if (object) below.set(entry.id, { object, layer });
+      else stale?.(entry);
+    } else if (isLive(entry)) below.set(entry.id, { object: entry, layer });
     else below.delete(entry.id);
   }
 }
@@ -179,19 +215,25 @@ function entryIssues(docs: ReadDoc[], issues: IssueList): void {
   const names: string[] = [];
   for (const doc of docs) {
     const tenant = doc.layer === null;
-    for (const entry of doc.doc.objects) {
+    for (const entry of doc.doc.objects as unknown[] as (ConfigObject | PatchEntry)[]) {
       const path = `objects.${entry.id}`;
       const l = below.get(entry.id);
       const base = entry.base;
       if (l && (!base || base.layer !== l.layer)) issues.add(path, 'invalid_base');
       if (base && !names.includes(base.layer)) issues.add(path, 'invalid_base');
       if (l && base) {
-        for (const code of permanentChanges(l.object, entry)) issues.add(path, code);
+        // A patch entry is judged by the object it makes; one that does not apply by its head.
+        const after = isPatchEntry(entry) ? (patchedObject(entry, l.object) ?? entry) : entry;
+        for (const code of permanentChanges(l.object, after)) issues.add(path, code);
       }
       const reserved = entry.key.startsWith(TENANT_KEY_PREFIX);
       if (!tenant ? reserved : !base && !reserved) issues.add(path, 'reserved_key');
     }
-    lay(below, doc);
+    lay(below, doc, (entry) => {
+      // A patch entry over an object of another kind is `kind_changed` above, not stale.
+      const l = below.get(entry.id);
+      if (!l || l.object.kind === entry.kind) issues.add(`objects.${entry.id}`, 'stale_patch');
+    });
     if (doc.layer !== null) names.push(doc.layer);
   }
 }

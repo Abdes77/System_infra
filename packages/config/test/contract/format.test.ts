@@ -58,6 +58,16 @@ const over = (n: string, kind: string, key: string, b: unknown, layer = CRM) => 
   ...own(n, kind, key, b),
   base: { layer, rev: 1 },
 });
+/** A patch entry (format 2, §1.2): an override stored as the units it changes. */
+const patched = (n: string, kind: string, key: string, patch: unknown, layer = CRM) => ({
+  id: id(n),
+  kind,
+  key,
+  rev: 1,
+  base: { layer, rev: 1 },
+  patch,
+});
+const NAME_PATCH = { set: { '/name/en': 'Memo' } };
 const tomb = (n: string, kind: string, key: string) => {
   const { body: _body, ...rest } = over(n, kind, key, null);
   return { ...rest, removed: true };
@@ -185,6 +195,14 @@ const PARSE: [string, string, Edit[], Issue[]][] = [
   ['a role order that is no number', '§2.8', [['502.body.order', '1']], [at('502', 'invalid_shape')]],
   ['a role order that is not finite', '§2.8', [['502.body.order', Number.POSITIVE_INFINITY]], [at('502', 'invalid_shape')]],
   ['two issues, sorted by path', '§4', [['301.body.icon', 'Home'], ['202.key', 'Title']], [at('202', 'invalid_key'), at('301', 'invalid_shape')]],
+  ['a patch entry', '§1.2 §4.1', [append(patched('a21', 'field', 'notes', NAME_PATCH))], []],
+  ['a patch entry of a page with node changes', '§1.2 §4.1', [append(patched('a22', 'page', 'home', { set: { '/title/en': 'Start' }, nodes: { [id('7a1')]: { add: { type: 'text', v: 1, settings: {} }, place: { parent: id('601'), after: null } } } }))], []],
+  ['a patch without base', '§1.2 §4.1', [append({ ...patched('a21', 'field', 'notes', NAME_PATCH), base: undefined })], [at('a21', 'invalid_shape')]],
+  ['a patch and a body', '§1.2 §4.1', [append({ ...patched('a21', 'field', 'notes', NAME_PATCH), body: body('206') })], [at('a21', 'invalid_shape')]],
+  ['a tombstone with a patch', '§1.2 §4.1', [append({ ...tomb('a21', 'field', 'notes'), patch: NAME_PATCH })], [at('a21', 'invalid_shape')]],
+  ['a patch the shape check refuses: nodes of a field', '§1.2 §4.1', [append(patched('a21', 'field', 'notes', { nodes: {} }))], [at('a21', 'invalid_shape')]],
+  ['a patch the shape check refuses: a unit the kind does not have', '§1.2 §4.1', [append(patched('a21', 'nav_item', 'home', { set: { '/colour': 'red' } }))], [at('a21', 'invalid_shape')]],
+  ['a patch that is no object', '§1.2 §4.1', [append(patched('a21', 'field', 'notes', [NAME_PATCH]))], [at('a21', 'invalid_shape')]],
 ];
 
 describe('parseConfigDoc (§4.1, §11.3)', () => {
@@ -286,6 +304,15 @@ const STACK: [string, string, string, Edit[], Issue[]][] = [
   ['one theme', '§4.2', 'tenant-empty', [add(own('e01', 'theme', 'x_theme', THEME))], []],
   ['three themes', '§4.2', 'tenant-empty', [add(own('e03', 'theme', 'x_c', {})), add(own('e01', 'theme', 'x_a', {})), add(own('e02', 'theme', 'x_b', {}))], [at('e02', 'duplicate_theme'), at('e03', 'duplicate_theme')]],
   ['a rule condition on a field of another type', '§4.2', 'tenant-empty', [add(own('c01', 'role', 'x_r', role({ [id('102')]: { read: { allow: true, when: when('201') } } })))], [at('c01', 'invalid_condition')]],
+  ['a patch entry over a template object', '§1.2 §3.2 §3.3', 'tenant-empty', [add(patched('206', 'field', 'notes', NAME_PATCH))], []],
+  ['a patch entry in a template', '§3.4', 'crm-template-v1', [['206.patch', NAME_PATCH], ['206.body', DEL], ['206.base', { layer: CRM, rev: 1 }]], [at('206', 'invalid_base'), at('206', 'stale_patch')]],
+  ['a patch entry without base over a template object', '§3.3', 'tenant-empty', [add({ ...patched('206', 'field', 'notes', NAME_PATCH), base: { layer: NAV, rev: 1 } })], [at('206', 'invalid_base')]],
+  ['a patch entry of another kind than the object below', '§4.2 §4.4', 'tenant-empty', [add(patched('206', 'nav_item', 'notes', { set: { '/order': 3 } }))], [at('206', 'kind_changed')]],
+  ['a patch entry with another key', '§4.2 §4.4', 'tenant-empty', [add(patched('206', 'field', 'memo', NAME_PATCH))], [at('206', 'key_changed')]],
+  ['a patch that changes a field type', '§4.2 §4.4', 'tenant-empty', [add(patched('206', 'field', 'notes', { set: { '/type': 'text' } }))], [at('206', 'type_changed')]],
+  ['a patch entry over no live object', '§3.2 §4.2', 'tenant-empty', [add(patched('9f3', 'field', 'gone', NAME_PATCH))], [at('9f3', 'stale_patch')]],
+  ['a patch with a unit that does not apply', '§3.2 §4.2', 'tenant-empty', [add(patched('401', 'page', 'home', { nodes: { [id('7ff')]: { type: 'chart' } } }))], [at('401', 'stale_patch')]],
+  ['a patch whose result fails the format of its kind', '§3.2 §4.2', 'tenant-empty', [add(patched('206', 'field', 'notes', { set: { '/name/en': '' } }))], [at('206', 'stale_patch')]],
 ];
 
 describe('stackIssues (§4.2, §4.3)', () => {
@@ -333,6 +360,24 @@ describe('the readers of a stack (§3.5, §3.6, §4.3)', () => {
     expect(referencedIds(own('e01', 'theme', 'x_t', THEME) as never)).toEqual([]);
   });
   const customized = stackOf('tenant-customized', []);
+  it('effectiveConfig: a patch entry patches the body below; one that does not apply leaves it unpatched (§3.2)', () => {
+    const notes = docOf('crm-template-v1').objects.find((o) => o.id === id('206'));
+    const live = (patch: unknown) =>
+      effectiveConfig(
+        stackOf('tenant-empty', [add(patched('206', 'field', 'notes', patch))]),
+      ).objects.find((o) => o.id === id('206'));
+    expect(live(NAME_PATCH)).toEqual({
+      ...notes,
+      base: { layer: CRM, rev: 1 },
+      body: { ...(notes?.body as object), name: { en: 'Memo', de: 'Notizen' } },
+    });
+    expect(live({ set: { '/name/en': '' } })).toEqual(notes);
+    expect(live({ set: { '/order': 7 }, unset: ['/name/de'] })?.body).toEqual({
+      ...(notes?.body as object),
+      name: { en: 'Notes' },
+      order: 7,
+    });
+  });
   it('effectiveConfig: live objects by kind, then id; overrides whole, tombstones hide (§3.2, §3.5, R38)', () => {
     const effective = effectiveConfig(customized);
     const ids = '101 102 201 202 203 204 205 206 a01 302 303 304 401 402 403 404 501 502';

@@ -13,6 +13,7 @@ import {
   PAGE_DEPTH_MAX,
   SLOT_PATTERN,
 } from '../contract.ts';
+import { isObjectPatch } from '../merge.ts';
 import { IssueList, isPlain } from './issues.ts';
 import { migrateConfigDoc } from './migrate.ts';
 import {
@@ -174,7 +175,7 @@ function bodyIssues(kind: ObjectKind, body: unknown, add: Add): void {
   if (kind === 'role') roleConditions(body as Record<string, unknown>, add);
 }
 
-const ENTRY_MEMBERS = new Set(['id', 'kind', 'key', 'rev', 'base', 'removed', 'body']);
+const ENTRY_MEMBERS = new Set(['id', 'kind', 'key', 'rev', 'base', 'removed', 'body', 'patch']);
 
 /** §1.2 to §1.5, §2: one entry whose `id` is a valid one that no earlier entry has. */
 function entryIssues(entry: Record<string, unknown>, add: Add): void {
@@ -183,7 +184,16 @@ function entryIssues(entry: Record<string, unknown>, add: Add): void {
   if (typeof entry.key === 'string' && !KEY_PATTERN.test(entry.key)) add('invalid_key');
   const tombstone = entry.removed === true;
   if (tombstone) {
-    if (entry.base === undefined || 'body' in entry) add('invalid_shape');
+    if (entry.base === undefined || 'body' in entry || 'patch' in entry) add('invalid_shape');
+    return;
+  }
+  if ('patch' in entry) {
+    // A patch entry (format 2): `base`, the patch and no body; the patch has the shape of its kind.
+    if (entry.base === undefined || 'body' in entry || entry.removed !== undefined) {
+      add('invalid_shape');
+    }
+    const kind = entry.kind as ObjectKind;
+    if (!OBJECT_KINDS.includes(kind) || !isObjectPatch(kind, entry.patch)) add('invalid_shape');
     return;
   }
   if (entry.body === undefined) {

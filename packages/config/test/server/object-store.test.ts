@@ -2,6 +2,8 @@
 // that every version reads back as it was written, the dispatcher's decision under the lock when a
 // tenant is moved while a write or a read runs, and a storage-1 tenant that reads and rolls back
 // to a version stored as rows. The frozen lifecycle suite runs the same functions on both forms.
+// T04S15: what the store holds of a patch entry (`getStoredDraft`), and the rebase of the patches
+// an open draft touched when the pins change.
 
 import type { SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -13,6 +15,9 @@ import {
   ConfigFormatError,
   type ConfigObject,
   type DraftOp,
+  effectiveConfig,
+  isPatchEntry,
+  materialize,
   parseConfigDoc,
 } from '../../src/index.ts';
 import {
@@ -21,11 +26,18 @@ import {
   discardDraft,
   getDraft,
   getPublished,
+  getStoredDraft,
   listVersions,
   publish,
   rollback,
 } from '../../src/server/index.ts';
-import { draftOf, ROWS_MARKER, readHead, readVersionDoc } from '../../src/server/object-store.ts';
+import {
+  draftOf,
+  ROWS_MARKER,
+  readHead,
+  readVersionDoc,
+  wholeDoc,
+} from '../../src/server/object-store.ts';
 import { setStoreSeam } from '../../src/server/store.ts';
 import {
   CRM,
@@ -33,6 +45,7 @@ import {
   docOf,
   id,
   invalid,
+  layerOf,
   publishFixtures,
   purgeTenants,
   refuses,
@@ -378,6 +391,190 @@ describe('the object store (storage 2)', () => {
       ConfigFormatError,
     );
     expect(await t.db.read((tx) => readVersionDoc(tx, 1))).toEqual(customized());
+  });
+});
+
+describe('patches in the object store (T04S15)', () => {
+  const notes = (name: string) => ({ ...fieldBody(name), type: 'longText', order: 50 });
+  const templateBody = (n: string, name = 'crm-template-v1') =>
+    structuredClone(entryOf(docOf(name), id(n)) as { body: Record<string, unknown> }).body;
+  /** The page deal_list of `name` with the label of its button changed. */
+  const relabelled = (name = 'crm-template-v1') => {
+    const body = templateBody('402', name) as { root: { children: { settings: object }[] } };
+    (body.root.children[1] as { settings: object }).settings = { label: en('Add deal') };
+    return body;
+  };
+  const LABEL_PATCH = {
+    nodes: { [id('613')]: { settings: { v: 1, set: { label: en('Add deal') } } } },
+  };
+  const storedEntry = async (t: Tenant, n: string) =>
+    entryOf((await getStoredDraft(t.db)) as ConfigDoc, id(n)) ?? null;
+
+  it('wholeDoc is materialize for patches that apply; a stale patch shows what the overlay makes live, never a patch', () => {
+    const layers = [layerOf('crm-template-v1')];
+    const patchOf = (n: string, kind: string, key: string, patch: unknown) => ({
+      ...{ id: id(n), kind, key, rev: 2, base: { layer: CRM, rev: 1 } },
+      patch,
+    });
+    const clean = parseConfigDoc({
+      schemaVersion: 2,
+      objects: [patchOf('206', 'field', 'notes', { set: { '/name/en': 'Memo' } })],
+    });
+    expect(wholeDoc(layers, clean)).toEqual(materialize(layers, clean));
+    const stale = parseConfigDoc({
+      schemaVersion: 2,
+      objects: [
+        patchOf('206', 'field', 'notes', { set: { '/name/en': '' } }),
+        patchOf('401', 'page', 'home', {
+          set: { '/title/en': 'Start' },
+          nodes: { [id('7ff')]: { type: 'chart' } },
+        }),
+        patchOf('9f9', 'field', 'gone', { set: { '/order': 1 } }),
+      ],
+    });
+    const whole = wholeDoc(layers, stale);
+    const head = (n: string, kind: string, key: string) => ({
+      ...{ id: id(n), kind, key, rev: 2, base: { layer: CRM, rev: 1 } },
+    });
+    expect(whole.objects).toEqual([
+      { ...head('206', 'field', 'notes'), body: templateBody('206') },
+      { ...head('401', 'page', 'home'), body: templateBody('401') },
+      { ...head('9f9', 'field', 'gone'), removed: true },
+    ]);
+    expect(JSON.stringify(whole)).not.toContain('"patch"');
+    const live = (doc: unknown) => effectiveConfig({ layers, doc }).objects.map((o) => o.body);
+    expect(live(whole)).toEqual(live(stale));
+  });
+
+  it('getStoredDraft: null without an open draft; the stored patches where getDraft has whole bodies', async () => {
+    const t = await tenantWith(customized(), [P1], 2);
+    expect(await getStoredDraft(t.db)).toBeNull();
+    const view = await applyDraftOps(t.db, userActor, {
+      expectedRev: 0,
+      ops: [update('206', notes('Memo'))],
+    });
+    const draft = (await getStoredDraft(t.db)) as ConfigDoc;
+    const entry = entryOf(draft, id('206'));
+    expect(isPatchEntry(entry)).toBe(true);
+    expect(entry).toMatchObject({
+      base: { layer: CRM, rev: 1 },
+      patch: { set: { '/name/en': 'Memo' } },
+    });
+    expect(materialize([layerOf('crm-template-v1')], draft)).toEqual(view.doc);
+    expect(entryOf(view.doc, id('206'))).toMatchObject({ body: notes('Memo') });
+    // The draft's row holds the patch; the API never sees it.
+    const row = (await stored(t)).drafts.find((d) => d.id === id('206'));
+    expect(row?.entry).toEqual(entry);
+    expect(JSON.stringify(await getDraft(t.db))).not.toContain('"patch"');
+    // Storage 1 holds whole bodies: the stored draft is the draft of the view.
+    const one = await tenantWith(customized(), [P1], 1);
+    const v1 = await applyDraftOps(one.db, userActor, {
+      expectedRev: 0,
+      ops: [update('206', notes('Memo'))],
+    });
+    expect(await getStoredDraft(one.db)).toEqual(v1.doc);
+    expect(v1.doc).toEqual(view.doc);
+  });
+
+  it('an upgrade rebases the patch the draft touched; an entry it did not touch follows the new version', async () => {
+    const t = await tenantWith(docOf('tenant-empty'), [P1], 2);
+    let view = await applyDraftOps(t.db, userActor, {
+      expectedRev: 0,
+      ops: [update('206', notes('Memo'))],
+    });
+    await publish(t.db, userActor, { baseVersion: 1, expectedRev: view.rev });
+    view = await applyDraftOps(t.db, userActor, {
+      expectedRev: view.rev + 1,
+      ops: [update('402', relabelled())],
+    });
+    const published = (await getPublished(t.db)) as { doc: ConfigDoc };
+    const memo2 = {
+      ...entryOf(published.doc, id('206')),
+      rev: 2,
+      patch: { set: { '/name/en': 'Memo 2' } },
+    };
+    const doc = {
+      ...published.doc,
+      objects: published.doc.objects.map((o) => (o.id === id('206') ? memo2 : o)),
+    };
+    const revsBefore = (await stored(t)).revs;
+    await commitVersion(t.db, staffActor, {
+      source: 'upgrade',
+      expectedVersion: 2,
+      pins: [P2],
+      doc,
+    } as never);
+    // Untouched: the entry of the new version. Touched: rebased onto the page of crm v2.
+    expect(await storedEntry(t, '206')).toEqual(memo2);
+    expect(await storedEntry(t, '402')).toEqual({
+      id: id('402'),
+      kind: 'page',
+      key: 'deal_list',
+      rev: 1,
+      base: { layer: CRM, rev: 2 },
+      patch: LABEL_PATCH,
+    });
+    const after = await getDraft(t.db);
+    expect(after).toMatchObject({ open: true, baseVersion: 3, pins: [P2], issues: [] });
+    expect(entryOf(after?.doc as ConfigDoc, id('206'))).toMatchObject({ body: notes('Memo 2') });
+    expect(entryOf(after?.doc as ConfigDoc, id('402'))).toMatchObject({
+      body: relabelled('crm-template-v2'),
+    });
+    // Rows of earlier versions are never rewritten.
+    expect((await stored(t)).revs.slice(0, revsBefore.length)).toEqual(revsBefore);
+  });
+
+  it('a rollback to other pins rebases the touched patches; one whose object the pins lack becomes its whole body', async () => {
+    const t = await tenantWith(docOf('tenant-empty'), [P1], 2);
+    let view = await applyDraftOps(t.db, userActor, {
+      expectedRev: 0,
+      ops: [update('206', notes('Memo'))],
+    });
+    await publish(t.db, userActor, { baseVersion: 1, expectedRev: view.rev });
+    const v2 = (await getPublished(t.db)) as { doc: ConfigDoc };
+    await commitVersion(t.db, staffActor, {
+      source: 'upgrade',
+      expectedVersion: 2,
+      pins: [P2],
+      doc: v2.doc,
+    } as never);
+    // On crm v2: the draft edits the page and the field probability, which crm v1 does not have.
+    const probability = templateBody('207', 'crm-template-v2');
+    view = await applyDraftOps(t.db, userActor, {
+      expectedRev: (await getDraft(t.db))?.rev as number,
+      ops: [
+        update('402', relabelled('crm-template-v2')),
+        update('207', { ...probability, name: en('Chance') }),
+      ],
+    });
+    expect(isPatchEntry(await storedEntry(t, '207'))).toBe(true);
+    await rollback(t.db, staffActor, { toVersion: 2 });
+    expect(await storedEntry(t, '402')).toEqual({
+      id: id('402'),
+      kind: 'page',
+      key: 'deal_list',
+      rev: 1,
+      base: { layer: CRM, rev: 1 },
+      patch: LABEL_PATCH,
+    });
+    expect(await storedEntry(t, '207')).toEqual({
+      id: id('207'),
+      kind: 'field',
+      key: 'probability',
+      rev: 1,
+      base: { layer: CRM, rev: 1 },
+      body: { ...probability, name: en('Chance') },
+    });
+    expect(await storedEntry(t, '206')).toEqual(entryOf(v2.doc, id('206')));
+    const after = await getDraft(t.db);
+    expect(after).toMatchObject({ open: true, baseVersion: 4, pins: [P1], issues: [] });
+    expect(entryOf(after?.doc as ConfigDoc, id('402'))).toMatchObject({ body: relabelled() });
+    // A rollback to a version with the same pins rebases nothing; the untouched entry follows.
+    const touched = async () => [await storedEntry(t, '402'), await storedEntry(t, '207')];
+    const before = await touched();
+    await rollback(t.db, staffActor, { toVersion: 1 });
+    expect(await touched()).toEqual(before);
+    expect(await storedEntry(t, '206')).toBeNull();
   });
 });
 

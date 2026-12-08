@@ -34,6 +34,7 @@ export {
   discardDraft,
   getDraft,
   getPublished,
+  getStoredDraft,
   listVersions,
   publish,
   rollback,

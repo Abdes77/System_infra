@@ -235,6 +235,26 @@ export interface Tombstone {
   body?: never;
 }
 export type ConfigObject = LiveObject | Tombstone;
+/**
+ * Format 2, tenant documents only (§1.2): an override stored as the units the tenant changed
+ * (`patch`) instead of a whole body. The overlay applies it to the body live below (§3.2); it has
+ * that object's `kind` and `key`. A document as stored may hold it among its `objects`; a reader
+ * that can meet one tells it apart with `isPatchEntry` (it has `patch` and no `body`), and
+ * `materialize` turns it into a `LiveObject`. Kept out of the `ConfigObject` union so that every
+ * reader of a template document or of a materialized one keeps its two forms.
+ */
+export interface PatchEntry {
+  id: string;
+  kind: ObjectKind;
+  key: string;
+  rev: number;
+  base: BaseRef;
+  removed?: never;
+  body?: never;
+  patch: ObjectPatch;
+}
+/** An entry of a document as stored: one of `ConfigObject`, or in a tenant document a `PatchEntry`. */
+export type StoredObject = ConfigObject | PatchEntry;
 export interface ConfigDoc {
   schemaVersion: number;
   objects: ConfigObject[];
@@ -244,7 +264,7 @@ export interface ConfigDoc {
 
 /**
  * The changes of an override against the body below it. A unit path is a JSON pointer
- * (`/name/en`, `/grants/<key>`). Not part of the stored format yet: no parser accepts it.
+ * (`/name/en`, `/grants/<key>`). Stored as the `patch` of a `PatchEntry` (format 2, §1.2).
  */
 export interface ObjectPatch {
   /** Unit path to its new value. */
@@ -346,6 +366,8 @@ export const CONFIG_ISSUE_CODES = [
   'type_changed',
   'storage_changed',
   'duplicate_theme',
+  // a patch entry that does not apply to the object live below it (§3.2, §4.2)
+  'stale_patch',
   // operations and store inputs (§6, §7, §9, §10)
   'not_found',
   'out_of_range',
@@ -458,6 +480,12 @@ export interface DraftTarget {
   doc: unknown;
   /** The fair-use limits of the tenant's plan (§6.7); absent: the defaults. Only owner `tenant` is limited. */
   limits?: ConfigLimits;
+  /**
+   * Storage 2 (§6.2): `update` of an object live below writes a patch entry (the units in which
+   * the body differs from the body below), and a null difference deletes the entry. Absent:
+   * whole bodies, as before.
+   */
+  patches?: boolean;
 }
 
 // ---------- versions (configuration.md §7) ----------

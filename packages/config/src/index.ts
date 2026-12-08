@@ -11,6 +11,7 @@ export * from './features.ts';
 export {
   changeIssues,
   effectiveConfig,
+  isPatchEntry,
   migrateConfigDoc,
   parseConfigDoc,
   referencedIds,

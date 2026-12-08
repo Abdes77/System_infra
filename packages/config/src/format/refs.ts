@@ -12,7 +12,7 @@ import type {
   PageBody,
   RoleBody,
 } from '../contract.ts';
-import { byCodeUnit } from './issues.ts';
+import { byCodeUnit, isPatchEntry } from './issues.ts';
 
 /** An id an object names and what it must be: an object of `kind`, a field of `inType`. */
 export interface Ref {
@@ -126,9 +126,12 @@ export function refsOf(object: LiveObject): { refs: Ref[]; conditions: string[] 
   return { refs, conditions };
 }
 
-/** configuration.md §4.3: the ids an entry names, each once, ascending; none for a tombstone. */
+/**
+ * configuration.md §4.3: the ids an entry names, each once, ascending; none for a tombstone, and
+ * none for a patch entry, whose body is known only on the object below it.
+ */
 export function referencedIds(object: ConfigObject): string[] {
-  if (object.removed === true) return [];
+  if (object.removed === true || isPatchEntry(object)) return [];
   const { refs, conditions } = refsOf(object);
   return [...new Set([...refs.map((r) => r.id), ...conditions])].sort(byCodeUnit);
 }

@@ -9,6 +9,12 @@
 // not in storage 2 with `ConfigStorageMoved` before writing anything. Every query runs on the
 // tenant handle it is given and names the tenant; rows of `config_object_revs` are only ever
 // inserted. Server only; callers use the dispatcher (`store.ts`).
+//
+// Patches (T04S15, configuration.md §6.2, §7.8): the draft operations run with `patches`, so an
+// edit of a template object is stored as a patch entry. What leaves this store for the API is the
+// materialized document (`wholeDoc`): every override with its whole body. Whenever the pins
+// change, the patch entries the open draft touched are rebased onto the object below at the new
+// pins, in the same locked `commitChange` that writes the version.
 import {
   type Actor,
   type Change,
@@ -18,6 +24,7 @@ import {
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
+import { patchedObject } from '../format/stack.ts';
 import {
   applyOps,
   CONFIG_SCHEMA_VERSION,
@@ -26,14 +33,17 @@ import {
   type ConfigLayer,
   type ConfigObject,
   changeIssues,
+  isPatchEntry,
+  type PatchEntry,
   PINS_MAX,
   type Pin,
   parseConfigDoc,
   rebaseDraft,
+  rebasePatch,
   stackIssues,
   type VersionSource,
 } from '../index.ts';
-import { same } from '../ops.ts';
+import { liveBelow, same } from '../ops.ts';
 import type {
   ApplyDraftOpsInput,
   CommitVersionInput,
@@ -176,6 +186,39 @@ async function loadedOf(tx: TenantTx, head: Head): Promise<RowsLocked> {
   return { state: { ...state, draft: overlay(base, entries) }, published, entries };
 }
 
+/**
+ * A stored document with whole bodies (design part 4, 2.3): every patch entry as the override
+ * `materialize` makes of it. A patch entry that does not apply (`stale_patch`, §3.2) shows what
+ * the overlay makes live, never a half-applied body and never a patch: over an object of its
+ * kind, the override with that object's body unpatched; otherwise a tombstone, which hides
+ * nothing that the patch entry did not hide either (an update writes it again, a restore drops
+ * it). So nothing of a stored patch reaches the API or storage 1.
+ */
+export function wholeDoc(layers: readonly ConfigLayer[], stored: ConfigDoc): ConfigDoc {
+  const below = liveBelow(layers);
+  const objects = (stored.objects as (ConfigObject | PatchEntry)[]).map((entry): ConfigObject => {
+    if (!isPatchEntry(entry)) return entry;
+    const l = below.get(entry.id)?.object;
+    const made = patchedObject(entry, l);
+    if (made) return made;
+    const { id, kind, key, rev, base } = entry;
+    if (l && l.kind === kind) return { id, kind, key, rev, base, body: l.body } as ConfigObject;
+    return { id, kind, key, rev, base, removed: true };
+  });
+  return { schemaVersion: stored.schemaVersion, objects };
+}
+
+/**
+ * §7.11 in storage 2: the view of the state with the draft (or the published document) with
+ * whole bodies (`wholeDoc`, which is `materialize` for every patch that applies); `issues` are
+ * those of the document as stored, so a patch that does not apply shows as `stale_patch`. The
+ * only form of a storage-2 draft that leaves the store for the API.
+ */
+export async function rowsViewOf(state: State, published: PublishedConfig): Promise<DraftView> {
+  const view = await viewOf(state, published);
+  return { ...view, doc: wholeDoc(await layersOf(view.pins), view.doc) };
+}
+
 /** For the dispatcher: the state and the published version of a storage-2 head (§7.11). */
 export async function draftOf(
   tx: TenantTx,
@@ -215,7 +258,7 @@ export async function getDraft(db: TenantDb): Promise<DraftView | null> {
     const head = await readHead(tx);
     return head ? draftOf(tx, storage2(head)) : null;
   });
-  return loaded ? viewOf(loaded.state, loaded.published) : null;
+  return loaded ? rowsViewOf(loaded.state, loaded.published) : null;
 }
 
 // ---------- writes ----------
@@ -340,6 +383,55 @@ async function writeDraftEntries(
 const deleteDraftEntries = (tx: TenantWriteTx) =>
   tx.query(`delete from tenant.config_draft_entries where tenant_id = $1::uuid`, [tx.tenantId]);
 
+/**
+ * §7.8 with new pins (design part 4, 3.4 "A draft"): each patch entry the draft touched (it
+ * differs from the entry of `oldBase`) is rewritten by `rebasePatch`, without choices, from the
+ * object below at `from` to the object below at `to`: `base` names the object at `to`, `rev`
+ * stays the draft's, a patch that becomes null leaves no entry. When `to` no longer has the
+ * object (or has another kind there), the entry becomes the whole body it made at `from`, an
+ * orphan (§3.3). A patch entry that did not apply at `from` (`stale_patch`) is kept as it is.
+ * Pure.
+ */
+export function rebaseDraftPatches(
+  oldBase: ConfigDoc,
+  draft: ConfigDoc,
+  rebased: ConfigDoc,
+  from: readonly ConfigLayer[],
+  to: readonly ConfigLayer[],
+): ConfigDoc {
+  const before = index(oldBase);
+  const out = index(rebased);
+  const [c, t] = [liveBelow(from), liveBelow(to)];
+  for (const stored of draft.objects as (ConfigObject | PatchEntry)[]) {
+    if (!isPatchEntry(stored) || same(stored, before.get(stored.id) ?? null)) continue;
+    const { id, kind, key, rev } = stored;
+    const was = c.get(id);
+    const made = patchedObject(stored, was?.object);
+    // A patch that did not apply at the old pins says nothing to rebase: kept as it is.
+    if (!was || !made) continue;
+    const now = t.get(id);
+    if (!now || now.object.kind !== kind) {
+      out.set(id, made);
+      continue;
+    }
+    if (now.layer === was.layer && same(now.object, was.object)) continue;
+    const { patch } = rebasePatch(kind, was.object.body, now.object.body, stored.patch);
+    if (patch === null) out.delete(id);
+    else {
+      const entry: PatchEntry = {
+        id,
+        kind,
+        key,
+        rev,
+        base: { layer: now.layer, rev: now.object.rev },
+        patch,
+      };
+      out.set(id, entry as unknown as ConfigObject);
+    }
+  }
+  return overlay({ schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] }, out);
+}
+
 /** §7.7: the new version is published and an open draft is rebased onto it; it stays open. */
 async function moveTo(tx: TenantWriteTx, from: RowsLocked, to: VersionInfo, doc: ConfigDoc) {
   const { state } = from;
@@ -350,7 +442,18 @@ async function moveTo(tx: TenantWriteTx, from: RowsLocked, to: VersionInfo, doc:
     );
     return;
   }
-  const rebased = rebaseDraft(from.published.doc, doc, state.draft);
+  let rebased = rebaseDraft(from.published.doc, doc, state.draft);
+  // The draft is based on the published version, so its pins are the published ones.
+  const oldPins = state.draftPins ?? from.published.pins;
+  if (!same(oldPins, to.pins)) {
+    rebased = rebaseDraftPatches(
+      from.published.doc,
+      state.draft,
+      rebased,
+      await layersOf(oldPins),
+      await layersOf(to.pins),
+    );
+  }
   const ids = new Set([...from.entries.keys(), ...index(doc).keys(), ...index(rebased).keys()]);
   await writeDraftEntries(tx, doc, rebased, ids, from.entries);
   await tx.query(
@@ -381,7 +484,8 @@ export function applyDraftOps(
       if (input.expectedRev !== state.draftRev) throw conflict('draft_rev');
       const shown = shownOf(state, current.published);
       const layers = await layersOf(shown.pins);
-      check?.({ doc: shown.doc, layers }, input.ops);
+      // The check reads whole bodies and the true kind of every entry, never a stored patch.
+      check?.({ doc: wholeDoc(layers, shown.doc), layers }, input.ops);
       try {
         const doc = applyOps(
           {
@@ -389,6 +493,7 @@ export function applyDraftOps(
             layers,
             base: current.published.doc,
             doc: shown.doc,
+            patches: true,
             ...(input.limits !== undefined ? { limits: input.limits } : {}),
           },
           input.ops,
@@ -419,7 +524,7 @@ export function applyDraftOps(
         [tx.tenantId, MARKER, JSON.stringify(next.pins), baseVersion, actor.userId],
       );
       const after = stateOf(rows[0] as Record<string, unknown>);
-      return viewOf({ ...after, draft: next.doc }, published);
+      return rowsViewOf({ ...after, draft: next.doc }, published);
     },
     audit: (view) => ({
       baseVersion: view.baseVersion,
@@ -457,7 +562,7 @@ export function discardDraft(
          where tenant_id = $1::uuid returning ${STATE_COLUMNS}`,
         [tx.tenantId],
       );
-      return viewOf(stateOf(rows[0] as Record<string, unknown>), current.published);
+      return rowsViewOf(stateOf(rows[0] as Record<string, unknown>), current.published);
     },
     audit: (view) => ({ baseVersion: view.baseVersion, rev: view.rev }),
     events: (view) => draftChanged(view.rev),

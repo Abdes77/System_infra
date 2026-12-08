@@ -12,6 +12,7 @@
 // in either form (`readVersionDoc`), so a read never joins one form with a pointer of the other.
 // Server only.
 import type { Actor, TenantDb } from '@erp/db';
+import { type ConfigDoc, parseConfigDoc } from '../index.ts';
 import type {
   ApplyDraftOpsInput,
   CommitVersionInput,
@@ -71,17 +72,40 @@ export function listVersions(db: TenantDb): Promise<VersionInfo[]> {
   });
 }
 
-/** configuration.md §7.11: the draft, or the published version as a draft that is not open. */
-export async function getDraft(db: TenantDb): Promise<DraftView | null> {
-  const loaded = await db.read(async (tx) => {
+/** The state and the published version a draft is read from, in the tenant's form. */
+async function loadedDraft(db: TenantDb) {
+  return db.read(async (tx) => {
     const head = await headOf(tx, true);
     if (!head) return null;
-    if (head.state.storage === 2) return rows.draftOf(tx, head);
+    if (head.state.storage === 2) return { storage: 2, ...(await rows.draftOf(tx, head)) };
     // Storage 1: the whole draft is in the state row the head read.
     const published = await documents.loadVersion(tx, head.state.publishedVersion);
-    return published ? { state: head.state, published } : null;
+    return published ? { storage: 1, state: head.state, published } : null;
   });
-  return loaded ? documents.viewOf(loaded.state, loaded.published) : null;
+}
+
+/**
+ * configuration.md §7.11: the draft, or the published version as a draft that is not open. In
+ * storage 2 the document is materialized: every override with its whole body (T04S15).
+ */
+export async function getDraft(db: TenantDb): Promise<DraftView | null> {
+  const loaded = await loadedDraft(db);
+  if (!loaded) return null;
+  return loaded.storage === 2
+    ? rows.rowsViewOf(loaded.state, loaded.published)
+    : documents.viewOf(loaded.state, loaded.published);
+}
+
+/**
+ * The open draft as it is stored, its patch entries as patches (storage 2), or null when no
+ * draft is open or the tenant has no configuration. For the upgrade and the conversion, which
+ * must see what the store holds; never sent to a browser and called by no procedure (the API
+ * reads `getDraft`).
+ */
+export async function getStoredDraft(db: TenantDb): Promise<ConfigDoc | null> {
+  const loaded = await loadedDraft(db);
+  const draft = loaded?.state.draft;
+  return draft == null ? null : parseConfigDoc(draft);
 }
 
 /** The form of the tenant as a first guess, or `absent` when it has no state row. */

@@ -5,7 +5,7 @@
 // versions written in both forms, and a reader that runs while a tenant moves answers wholly
 // from one form. T04S17 adds the second half (step 0401 and the rehearsal of the overrides).
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { ConfigDoc, DraftOp } from '../../src/index.ts';
+import { type ConfigDoc, type DraftOp, materialize } from '../../src/index.ts';
 import { ConfigConversionError, toDocuments, toRows } from '../../src/server/convert.ts';
 import {
   applyDraftOps,
@@ -17,7 +17,11 @@ import {
 import { ROWS_MARKER } from '../../src/server/object-store.ts';
 import { setStoreSeam } from '../../src/server/store.ts';
 import {
+  CRM,
+  docOf,
   id,
+  layerOf,
+  publishFixtures,
   purgeTenants,
   staffActor,
   type Tenant,
@@ -321,6 +325,43 @@ describe('a tenant that goes back and forth', () => {
       ops: [addField('e02')],
     });
     expect(view.rev).toBe((draft?.rev ?? 0) + 1);
+  });
+});
+
+describe('a tenant with patch entries (T04S15)', () => {
+  it('goes back to storage 1 with every patch entry of the version and of the draft as its whole body', async () => {
+    await publishFixtures('crm-template-v1');
+    const P1 = { templateId: CRM, version: 1 };
+    const t = await tenantWith(docOf('tenant-customized'), [P1], 2);
+    const notes = { typeId: id('102'), type: 'longText', name: en('Memo'), order: 50 };
+    let view = await applyDraftOps(t.db, userActor, {
+      expectedRev: 0,
+      ops: [{ op: 'update', id: id('206'), body: notes } as DraftOp],
+    });
+    await publish(t.db, userActor, { baseVersion: 1, expectedRev: view.rev });
+    const legacy = docOf('tenant-customized').objects.find((o) => o.id === id('402'));
+    const mine = { ...(legacy?.body as object), title: en('Mine') };
+    view = await applyDraftOps(t.db, userActor, {
+      expectedRev: view.rev + 1,
+      ops: [{ op: 'update', id: id('402'), body: mine } as DraftOp],
+    });
+    const published = await getPublished(t.db);
+    expect(JSON.stringify(published?.doc)).toContain('"patch"');
+    const layers = [layerOf('crm-template-v1')];
+    const whole = materialize(layers, published?.doc);
+
+    const back = await toDocuments(migratorDb(t));
+    expect(back).toMatchObject({ storage: 1, moved: true, version: 3 });
+    const stored = await storedOf(t);
+    const v3 = JSON.parse(String(stored.versions.at(-1)?.doc));
+    expect(v3).toEqual(whole);
+    expect(JSON.stringify(v3)).not.toContain('"patch"');
+    expect(stored.state).toMatchObject({ storage: 1 });
+    const draft = (stored.state as { draft: unknown }).draft;
+    expect(JSON.stringify(draft)).not.toContain('"patch"');
+    expect(draft).toEqual(view.doc);
+    expect((await getPublished(t.db))?.doc).toEqual(whole);
+    expect((await getDraft(t.db))?.doc).toEqual(view.doc);
   });
 });
 

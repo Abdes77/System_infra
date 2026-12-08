@@ -2,9 +2,19 @@
 // draft operations as pure functions, then the tenant store: versions, the one draft and its
 // `draft_rev`, publish, rollback, the rebase of an open draft, and one audit row and one event per
 // write. Template versions are fixtures written with raw SQL (helpers.ts), not the template store.
+// Storage 2 stores an edit of a template object as a patch entry (§6.2, §3.2, §7.8; T04S15): the
+// last part reads the stored entries and shows that the draft view and the API see whole bodies.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { countOrCode, DENIED, inTenant } from '../../../db/test/contract/support.ts';
-import { applyOps, type ConfigDoc, type DraftOp, rebaseDraft } from '../../src/index.ts';
+import {
+  applyOps,
+  type ConfigDoc,
+  type DraftOp,
+  diffBody,
+  effectiveConfig,
+  type ObjectBody,
+  rebaseDraft,
+} from '../../src/index.ts';
 import {
   applyDraftOps,
   commitVersion,
@@ -12,6 +22,7 @@ import {
   discardDraft,
   getDraft,
   getPublished,
+  getStoredDraft,
   listVersions,
   publish,
   rollback,
@@ -418,5 +429,126 @@ describe.each([1, 2] as const)('the tenant store (§7, §8.1), storage %i', (sto
     expect([await s.published(), await s.versions()]).toEqual(published);
     expect(JSON.stringify(published)).not.toContain(id('a05'));
     expect(JSON.stringify(await s.draft())).toContain(id('a05'));
+  });
+});
+
+// Storage 2 (§6.2, §3.2, §3.3, §7.8): an update of a template object is stored as a patch entry,
+// only the units the tenant changed; what the store answers with is the whole body. Storage 1
+// stores whole bodies, as the cases above show for both storages.
+describe('patches in storage 2 (§6.2, §3.2, §7.8)', () => {
+  beforeAll(() => publishFixtures('crm-template-v1', 'crm-template-v2'));
+  afterAll(() => purgeTenants());
+  const template = (n: string, name = 'crm-template-v1') =>
+    entry(docOf(name), n) as { rev: number; body: ObjectBody };
+  /** The entry of the open draft as the store holds it. */
+  const stored = async (t: Tenant, n: string) =>
+    entry((await getStoredDraft(t.db)) as ConfigDoc, n) ?? null;
+  /** The page deal_list with the label of its button changed by the tenant. */
+  const relabelled = (name = 'crm-template-v1') => {
+    const body = structuredClone(template('402', name).body) as {
+      root: { children: { settings: Record<string, unknown> }[] };
+    };
+    (body.root.children[1] as { settings: Record<string, unknown> }).settings.label = {
+      en: 'Add deal',
+    };
+    return body;
+  };
+  const LABEL_PATCH = {
+    nodes: { [id('613')]: { settings: { v: 1, set: { label: { en: 'Add deal' } } } } },
+  };
+
+  it('an update of a template object stores a patch; the draft view shows the whole body, as storage 1 does', async () => {
+    const t = await tenantWith(customized(), undefined, 2);
+    const s = storeOf(t, 2);
+    const v = await s.apply(0, op('update', '206', notes('Memo')));
+    expect(await stored(t, '206')).toEqual({
+      ...{ id: id('206'), kind: 'field', key: 'notes', rev: 1, base },
+      patch: { set: { '/name/en': 'Memo' }, unset: ['/name/de'] },
+    });
+    const whole = { id: id('206'), kind: 'field', key: 'notes', rev: 1, base, body: notes('Memo') };
+    expect(entry(v.doc, '206')).toEqual(whole);
+    expect(await s.draft()).toEqual(v);
+    const one = await tenantWith(customized(), undefined, 1);
+    const v1 = await storeOf(one, 1).apply(0, op('update', '206', notes('Memo')));
+    expect(v1.doc).toEqual(v.doc);
+    expect(await getStoredDraft(one.db)).toEqual(v1.doc);
+  });
+
+  it('a legacy body override becomes a patch at its next update (§6.2)', async () => {
+    const t = await tenantWith(customized(), undefined, 2);
+    const s = storeOf(t, 2);
+    const legacy = entry(customized(), '402') as { body: Record<string, unknown> };
+    expect(await getStoredDraft(t.db)).toBeNull();
+    const published = (await s.published())?.doc as ConfigDoc;
+    expect(entry(published, '402')).toEqual(entry(customized(), '402'));
+    const mine = { ...legacy.body, title: { en: 'Mine' } };
+    const v = await s.apply(0, op('update', '402', mine));
+    const patch = diffBody('page', template('402').body, mine as ObjectBody);
+    expect(patch).not.toBeNull();
+    expect(await stored(t, '402')).toEqual({
+      ...{ id: id('402'), kind: 'page', key: 'deal_list', rev: 2, base },
+      patch,
+    });
+    expect(entry(v.doc, '402')).toEqual({ ...entry(customized(), '402'), rev: 2, body: mine });
+  });
+
+  it('an update back to the body below deletes the entry: the object follows the template again (§6.2)', async () => {
+    const t = await tenantWith(customized(), undefined, 2);
+    const s = storeOf(t, 2);
+    await s.apply(0, op('update', '206', notes('Memo')));
+    const v = await s.apply(
+      1,
+      op('update', '206', template('206').body),
+      op('update', '402', template('402').body),
+    );
+    expect([await stored(t, '206'), await stored(t, '402')]).toEqual([null, null]);
+    expect(v.doc.objects.map((o) => o.id)).toEqual(['301', 'a01'].map(id));
+    expect(v.issues).toEqual([]);
+  });
+
+  it('a published patch resolves to the edited body (§3.2, §7.14)', async () => {
+    const t = await tenantWith(customized(), undefined, 2);
+    const s = storeOf(t, 2);
+    await s.apply(0, op('update', '206', notes('Memo')));
+    await s.publish(1, 1);
+    const published = await s.published();
+    const stored206 = entry(published?.doc as ConfigDoc, '206') as Record<string, unknown>;
+    expect(stored206).toMatchObject({ base, patch: { set: { '/name/en': 'Memo' } } });
+    expect('body' in stored206).toBe(false);
+    const stack = { layers: [layerOf('crm-template-v1')], doc: published?.doc };
+    const live = effectiveConfig(stack).objects.find((o) => o.id === id('206'));
+    expect(live?.body).toEqual(notes('Memo'));
+    const closed = await s.draft();
+    expect(closed).toMatchObject({ open: false, baseVersion: 2, issues: [] });
+    expect(entry(closed.doc, '206')).toMatchObject({ body: notes('Memo') });
+  });
+
+  it("a draft's touched patch is rebased when the pins change: on an upgrade and on a rollback (§7.7, §7.8)", async () => {
+    const t = await tenantWith(docOf('tenant-empty'), undefined, 2);
+    const s = storeOf(t, 2);
+    await s.apply(0, op('update', '402', relabelled()));
+    expect(await stored(t, '402')).toEqual({
+      ...{ id: id('402'), kind: 'page', key: 'deal_list', rev: 1, base },
+      patch: LABEL_PATCH,
+    });
+    await s.commit({ doc: docOf('tenant-empty') });
+    expect(await stored(t, '402')).toEqual({
+      ...{ id: id('402'), kind: 'page', key: 'deal_list', rev: 1 },
+      ...{ base: { layer: CRM, rev: 2 }, patch: LABEL_PATCH },
+    });
+    const upgraded = await s.draft();
+    expect(upgraded).toMatchObject({ open: true, baseVersion: 2, pins: [P2], rev: 2, issues: [] });
+    expect(entry(upgraded.doc, '402')).toMatchObject({ body: relabelled('crm-template-v2') });
+    await s.rollback(1);
+    expect(await stored(t, '402')).toEqual({
+      ...{ id: id('402'), kind: 'page', key: 'deal_list', rev: 1, base },
+      patch: LABEL_PATCH,
+    });
+    const back = await s.draft();
+    expect(back).toMatchObject({ open: true, baseVersion: 3, pins: [P1], rev: 3, issues: [] });
+    expect(entry(back.doc, '402')).toMatchObject({ body: relabelled() });
+    await s.publish(3, 3);
+    const published = (await s.published())?.doc as ConfigDoc;
+    expect(entry(published, '402')).toMatchObject({ base, patch: LABEL_PATCH });
   });
 });
