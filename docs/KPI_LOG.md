@@ -211,3 +211,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | S083 | K4 | 1 failed of 5110; old session worked | target missed; pnpm rehearse:upgrade |
 | 2026-12-08 | S083 | K4 | 0 failed of 5108; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | S081 | K6 | navigation p95 77.8 ms; shell 270.88 kB gzip | target met; visited p95 36.6 ms, hovered p95 77.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 77.8 ms; shell 270.88 kB gzip | target met; visited p95 36.8 ms, hovered p95 77.8 ms; browser test e2e/perf/navigation.spec.ts |

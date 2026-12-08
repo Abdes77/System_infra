@@ -21,14 +21,14 @@
       "command": "pnpm test:e2e",
       "step": "S044",
       "timeout": 1500,
-      "minPassed": 124
+      "minPassed": 128
     },
     {
       "id": "test:a11y",
       "command": "pnpm test:a11y",
       "step": "S080",
       "timeout": 600,
-      "minPassed": 17
+      "minPassed": 18
     },
     {
       "id": "test:pwa",

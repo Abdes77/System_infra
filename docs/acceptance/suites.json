@@ -13,32 +13,32 @@
     "command": "pnpm test:e2e",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 791.3,
-    "at": "2026-12-08T19:26:00.797Z",
+    "seconds": 843.3,
+    "at": "2026-12-08T20:54:33.784Z",
     "counts": {
-      "passed": 124,
+      "passed": 128,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "  ✓  111 [chromium] › e2e/signin.spec.ts:109:1 › a session on acme is not a session on globex (853ms)\n[WebServer] stripe-mock: customer.subscription.created evt_mockadab014f40982f9cf1 -> 200\n[WebServer] stripe-mock: invoice.paid evt_mock388d2df528299cbae7 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mocke07751b60bf0b3a45e -> 200\nK5_RESULT {\"signupMs\":3001,\"provisionMs\":411}\n  ✓  112 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.1s)\n  ✓  113 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (1.2s)\n  ✓  114 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (714ms)\n  ✓  115 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (401ms)\n  ✓  116 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (1.8s)\n  ✓  117 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (752ms)\n  ✓  118 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (770ms)\n  ✓  119 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (559ms)\n  ✓  120 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (6ms)\n  ✓  121 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (447ms)\n  ✓  122 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (132ms)\n  ✓  123 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (181ms)\n  ✓  124 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (1.8s)\n\n  124 passed (13.1m)"
+    "tail": "  ✓  115 [chromium] › e2e/signin.spec.ts:109:1 › a session on acme is not a session on globex (1.1s)\n[WebServer] stripe-mock: customer.subscription.created evt_mock3b7e78d8930d92d766 -> 200\n[WebServer] stripe-mock: invoice.paid evt_mock57667c5741b8ffa012 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mock7d41360b5b281512dc -> 200\nK5_RESULT {\"signupMs\":2761,\"provisionMs\":530}\n  ✓  116 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (2.9s)\n  ✓  117 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.0s)\n  ✓  118 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (957ms)\n  ✓  119 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (544ms)\n  ✓  120 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (2.4s)\n  ✓  121 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.2s)\n  ✓  122 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (1.2s)\n  ✓  123 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (832ms)\n  ✓  124 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (7ms)\n  ✓  125 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (628ms)\n  ✓  126 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (215ms)\n  ✓  127 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (320ms)\n  ✓  128 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (2.9s)\n\n  128 passed (14.0m)"
   },
   {
     "id": "test:a11y",
     "command": "pnpm test:a11y",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 94.3,
-    "at": "2026-12-08T19:27:35.096Z",
+    "seconds": 110.7,
+    "at": "2026-12-08T20:56:24.443Z",
     "counts": {
-      "passed": 17,
+      "passed": 18,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "\n  ✓   1 [chromium] › e2e/a11y/admin.spec.ts:13:1 › admin sign-in (2.2s)\n  ✓   2 [chromium] › e2e/a11y/admin.spec.ts:19:1 › tenants list and tenant detail (6.3s)\n  ✓   3 [chromium] › e2e/a11y/admin.spec.ts:33:1 › template versions and the upgrade change list (6.9s)\n  ✓   4 [chromium] › e2e/a11y/admin.spec.ts:105:1 › staff roles with the role form open (2.9s)\n  ✓   5 [chromium] › e2e/a11y/admin.spec.ts:116:1 › staff users with the add form open (4.3s)\n  ✓   6 [chromium] › e2e/a11y/admin.spec.ts:127:1 › operations (2.8s)\n  ✓   7 [chromium] › e2e/a11y/calendar.spec.ts:39:1 › calendar: month, week and agenda views and the Move dialog (11.8s)\n  ✓   8 [chromium] › e2e/a11y/client.spec.ts:21:1 › login (2.0s)\n  ✓   9 [chromium] › e2e/a11y/client.spec.ts:27:1 › tenant picker (2.3s)\n  ✓  10 [chromium] › e2e/a11y/client.spec.ts:33:1 › signup, both steps (5.1s)\n  ✓  11 [chromium] › e2e/a11y/client.spec.ts:49:1 › CRM dashboard, companies list and the deals board (10.0s)\n  ✓  12 [chromium] › e2e/a11y/client.spec.ts:66:1 › a record form in a drawer, and a record detail page (6.5s)\n  ✓  13 [chromium] › e2e/a11y/client.spec.ts:86:1 › billing and members (6.5s)\n  ✓  14 [chromium] › e2e/a11y/client.spec.ts:106:1 › the builder's page editor, roles editor and version history (9.7s)\n  ✓  15 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (378ms)\n  ✓  16 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.1s)\n  ✓  17 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (3.1s)\n\n  17 passed (1.5m)"
+    "tail": "  ✓   1 [chromium] › e2e/a11y/admin.spec.ts:13:1 › admin sign-in (2.4s)\n  ✓   2 [chromium] › e2e/a11y/admin.spec.ts:19:1 › tenants list and tenant detail (7.0s)\n  ✓   3 [chromium] › e2e/a11y/admin.spec.ts:33:1 › template versions and the upgrade change list (7.9s)\n  ✓   4 [chromium] › e2e/a11y/admin.spec.ts:105:1 › staff roles with the role form open (3.1s)\n  ✓   5 [chromium] › e2e/a11y/admin.spec.ts:116:1 › staff users with the add form open (4.5s)\n  ✓   6 [chromium] › e2e/a11y/admin.spec.ts:127:1 › operations (3.1s)\n  ✓   7 [chromium] › e2e/a11y/calendar.spec.ts:39:1 › calendar: month, week and agenda views and the Move dialog (12.1s)\n  ✓   8 [chromium] › e2e/a11y/client.spec.ts:21:1 › login (2.3s)\n  ✓   9 [chromium] › e2e/a11y/client.spec.ts:27:1 › tenant picker (2.6s)\n  ✓  10 [chromium] › e2e/a11y/client.spec.ts:33:1 › signup, both steps (5.4s)\n  ✓  11 [chromium] › e2e/a11y/client.spec.ts:49:1 › CRM dashboard, companies list and the deals board (10.5s)\n  ✓  12 [chromium] › e2e/a11y/client.spec.ts:66:1 › a record form in a drawer, and a record detail page (7.0s)\n  ✓  13 [chromium] › e2e/a11y/client.spec.ts:86:1 › billing and members (7.1s)\n  ✓  14 [chromium] › e2e/a11y/client.spec.ts:106:1 › the builder's page editor, roles editor and version history (9.8s)\n  ✓  15 [chromium] › e2e/a11y/connections.spec.ts:12:1 › connections: list, add, edit and calls (9.7s)\n  ✓  16 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (361ms)\n  ✓  17 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.1s)\n  ✓  18 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (3.4s)\n\n  18 passed (1.8m)"
   },
   {
     "id": "test:pwa",
@@ -505,5 +505,23 @@
     "seconds": 11.5,
     "at": "2026-12-08T19:12:27.284Z",
     "tail": "\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  9 passed (9)\n      Tests  250 passed (250)\n   Start at  19:12:16\n   Duration  11.04s (tests 72%, import 25%, transform 3%)"
+  },
+  {
+    "id": "egress:attacks",
+    "command": "pnpm test packages/egress/test/attacks.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 2.3,
+    "at": "2026-12-08T20:39:09.538Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/egress/test/attacks.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  1 passed (1)\n      Tests  221 passed (221)\n   Start at  20:39:07\n   Duration  1.75s (tests 95%, import 3%, transform 1%)"
+  },
+  {
+    "id": "connectors:leak",
+    "command": "pnpm test packages/server/test/connectors/leak.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 6.8,
+    "at": "2026-12-08T20:39:16.346Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/connectors/leak.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  14 passed (14)\n   Start at  20:39:10\n   Duration  6.28s (tests 83%, import 14%, transform 4%)"
   }
 ]
