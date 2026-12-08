@@ -67,6 +67,22 @@ function additionalData(tenantId: string, ownerId: string): Buffer {
   return Buffer.from(`${tenantId}:${ownerId}`, 'utf8');
 }
 
+/**
+ * An id a box can be bound to: a string that is not empty. An empty tenant id would derive one
+ * key for every caller that passes none, and an empty or missing owner id would bind the box to
+ * no row, so neither seals nor opens.
+ */
+function isBindingId(id: unknown): id is string {
+  return typeof id === 'string' && id !== '';
+}
+
+/** The own entries of a map of secret names to string values, else null. */
+function stringEntries(values: unknown): [string, string][] | null {
+  if (typeof values !== 'object' || values === null || Array.isArray(values)) return null;
+  const entries = Object.entries(values);
+  return entries.every((e): e is [string, string] => typeof e[1] === 'string') ? entries : null;
+}
+
 /** Seals `values` for one tenant and one owner row with the first master key. */
 export function sealSecrets(
   tenantId: string,
@@ -75,12 +91,24 @@ export function sealSecrets(
 ): SecretBox {
   const [first] = masterKeys();
   if (!first) throw new SecretsUnavailableError('TENANT_SECRETS_KEYS is not set');
+  // A caller's mistake, never a state of the tenant: a TypeError, and nothing is sealed. A box
+  // sealed without an id is bound to no tenant or row; one sealed with a value that is not a
+  // string would never open again (or would open without that value).
+  if (!isBindingId(tenantId) || !isBindingId(ownerId)) {
+    throw new TypeError('sealSecrets needs a tenant id and an owner id');
+  }
+  const entries = stringEntries(values);
+  if (entries === null) {
+    throw new TypeError('sealSecrets takes a map of secret names to string values');
+  }
+  // The checked entries are what is sealed: an inherited `toJSON` cannot put something else in.
+  const plain = JSON.stringify(Object.fromEntries(entries));
   const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv('aes-256-gcm', tenantKey(first.key, tenantId), iv, {
     authTagLength: TAG_BYTES,
   });
   cipher.setAAD(additionalData(tenantId, ownerId));
-  const data = Buffer.concat([cipher.update(JSON.stringify(values), 'utf8'), cipher.final()]);
+  const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
   return {
     v: 1,
     kid: first.kid,
@@ -108,6 +136,9 @@ export function openSecrets(
   if (!master || iv?.length !== IV_BYTES || tag?.length !== TAG_BYTES || data === null) {
     throw new SecretsUnavailableError(CANNOT_OPEN);
   }
+  if (!isBindingId(tenantId) || !isBindingId(ownerId)) {
+    throw new SecretsUnavailableError(CANNOT_OPEN);
+  }
   let parsed: unknown;
   try {
     const decipher = createDecipheriv('aes-256-gcm', tenantKey(master.key, tenantId), iv, {
@@ -120,13 +151,8 @@ export function openSecrets(
   } catch {
     throw new SecretsUnavailableError(CANNOT_OPEN);
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new SecretsUnavailableError(CANNOT_OPEN);
-  }
-  const entries = Object.entries(parsed);
-  if (entries.some(([, value]) => typeof value !== 'string')) {
-    throw new SecretsUnavailableError(CANNOT_OPEN);
-  }
+  const entries = stringEntries(parsed);
+  if (entries === null) throw new SecretsUnavailableError(CANNOT_OPEN);
   // fromEntries defines own properties, so a secret named `__proto__` is kept, not dropped.
   return Object.fromEntries(entries) as Record<string, string>;
 }
