@@ -7,8 +7,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { literal, psql } from '../tools/db/lib.mjs';
-import { api, apiSignIn, call, tenantHost, unique } from './helpers';
-import { emailedCode } from './ui';
+import { api, apiSignIn, call, runCron, signIn, tenantHost, unique } from './helpers';
+import { emailedCode, messagesTo } from './ui';
 
 const GALLERY = tenantHost('gallery');
 const ADMIN_API = 'localhost:3101';
@@ -145,6 +145,21 @@ test('staff start a support session; the browser lands with the banner, edits an
       support: { staffId: staff.staffId },
     });
 
+    // The workspace's admins are told by email once the outbox is drained.
+    const mailed = messagesTo('admin@gallery.test').length;
+    await runCron();
+    await expect
+      .poll(() =>
+        messagesTo('admin@gallery.test')
+          .slice(0, mailed + 5)
+          .some((m) => /Support from support signed in as/.test(m.subject)),
+      )
+      .toBe(true);
+    const told = messagesTo('admin@gallery.test').filter((m) =>
+      m.subject.includes('from support signed in as'),
+    );
+    expect(told.at(-1)?.text).toContain('Support');
+
     // The link works once.
     const link = new URL(url);
     const again = await api(GALLERY, link.pathname + link.search);
@@ -171,6 +186,15 @@ test('staff start a support session; the browser lands with the banner, edits an
     await banner(page).getByRole('button', { name: 'End session' }).click();
     await expect(page).toHaveURL(`http://${GALLERY}/login`);
     expect((await call(page, GALLERY, 'me.get')).status).toBe(401);
+
+    // The workspace admin sees the sign-in on the staff access page.
+    await signIn(page, 'admin@gallery.test', GALLERY);
+    await page.goto(`http://${GALLERY}/settings/staff-access`);
+    await expect(page.getByRole('heading', { name: 'Staff sign-ins', level: 1 })).toBeVisible();
+    const row = page.locator('[data-staff-access]').first();
+    await expect(row).toContainText('Support');
+    await expect(row).not.toContainText('E2E: the item quantity');
+    await expect(page.getByText('E2E: the item quantity')).toHaveCount(0);
   } finally {
     const found = await user.call('records.list', {
       typeId: item.id,
@@ -184,4 +208,13 @@ test('staff start a support session; the browser lands with the banner, edits an
       });
     }
   }
+});
+
+test('a user without manageMembers gets the not-found page on the staff access page', async ({
+  page,
+}) => {
+  await signIn(page, 'member@gallery.test', GALLERY);
+  await page.goto(`http://${GALLERY}/settings/staff-access`);
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  expect((await call(page, GALLERY, 'staffAccess.list')).status).toBe(403);
 });

@@ -103,6 +103,20 @@
         "failed": "The invitation could not be accepted. It may have expired, been revoked, or been sent to another address."
       }
     },
+    "staffAccess": {
+      "link": "See when support signed in to this workspace",
+      "title": "Staff sign-ins",
+      "intro": "Every time a member of our support staff signed in as one of your users, newest first.",
+      "loading": "Loading staff sign-ins…",
+      "loadFailed": "The staff sign-ins could not be loaded. Try again.",
+      "none": "No staff member has signed in to this workspace.",
+      "staff": "Staff member",
+      "user": "Signed in as",
+      "started": "Started",
+      "ended": "Ended",
+      "deletedUser": "Deleted user",
+      "loadMore": "Load more"
+    },
     "domain": {
       "menu": "Domain",
       "title": "Custom domain",

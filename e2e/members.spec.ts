@@ -188,4 +188,6 @@ test('a viewer has no members entry and the address is not found', async ({ page
   await page.goto(`http://${ACME}/settings/members`);
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   expect((await call(page, ACME, 'members.list')).status).toBe(403);
+  await page.goto(`http://${ACME}/settings/staff-access`);
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 });

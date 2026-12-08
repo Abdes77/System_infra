@@ -96,6 +96,18 @@ async function codeFor(email: string, before: number): Promise<string> {
   throw new Error(`signIn: no sign-in code arrived for ${email}`);
 }
 
+/**
+ * Runs the every-minute job route once, which drains the outbox (emails of background events go
+ * out only then). The secret is `CRON_SECRET` of `.env.e2e`; the route is on the workspace `host`.
+ */
+export async function runCron(host = tenantHost('gallery')): Promise<void> {
+  const res = await api(host, '/api/internal/cron', {
+    method: 'POST',
+    headers: { 'x-cron-secret': process.env.CRON_SECRET ?? '' },
+  });
+  if (res.status !== 200) throw new Error(`runCron: the cron route answered ${res.status}`);
+}
+
 /** The page to run requests from: the given one, or a new one in the context, on `host`. */
 async function pageOn(pageOrContext: Page | BrowserContext, host: string) {
   const isPage = 'context' in pageOrContext && typeof pageOrContext.context === 'function';

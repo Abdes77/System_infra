@@ -96,6 +96,14 @@ test('billing and members', async ({ page }) => {
   await expect(page.locator('[data-member]').first()).toBeVisible();
   await scanBoth(page, 'members');
 
+  await page.getByRole('link', { name: 'See when support signed in to this workspace' }).click();
+  await expect(page).toHaveURL(`http://${ACME}/settings/staff-access`);
+  await expect(page.getByRole('heading', { name: 'Staff sign-ins', level: 1 })).toBeVisible();
+  await expect(page.getByText('Loading')).toHaveCount(0);
+  await scanBoth(page, 'staff access');
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Members', level: 1 })).toBeVisible();
+
   await page.locator('[data-member]').first().getByRole('button', { name: 'Change roles' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect
