@@ -34,7 +34,7 @@
       "id": "test:pwa",
       "command": "pnpm test:pwa",
       "step": "S077",
-      "timeout": 600
+      "timeout": 540
     },
     {
       "id": "test:split",
@@ -65,6 +65,12 @@
       "command": "pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test",
       "step": "T12AS06",
       "timeout": 30
+    },
+    {
+      "id": "test:org-closure",
+      "command": "pnpm test packages/permissions/test/org/units.test.ts",
+      "step": "T12BS02",
+      "timeout": 60
     },
     {
       "id": "kpi:k1",

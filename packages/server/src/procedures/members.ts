@@ -3,7 +3,7 @@
 // invitations are reached through `../auth/` only; roles through `@erp/permissions/server`.
 import { ForbiddenError, ValidationError } from '@erp/db';
 import { USER_ROLES_MAX } from '@erp/permissions';
-import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
+import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import {
   countSeats,
   findMember,
@@ -136,12 +136,25 @@ export const members = {
       }
       // A user of another workspace is not one of this workspace's members: not found.
       if (!(await removeMember(t.headers, t.tenant.id, input.userId, t.auth))) {
+        // Roles, units and groups in the name of someone who is no member are what a removal
+        // left behind when it failed between the two databases; asking again removes them, or
+        // the person would get them back when invited again (an invitation that names no roles
+        // keeps the roles held). An id that is no user id (another spelling of a member's id
+        // among them) has no rows: the stores read none and refuse it, which changes nothing.
+        if ((await getUserRoleIds(t.db, input.userId)).length > 0) {
+          await setUserRoles(t.db, t.actor, input.userId, []);
+        }
+        await removeOrgMember(t.db, t.actor, input.userId).catch((error: unknown) => {
+          if (!(error instanceof ValidationError)) throw error;
+        });
         throw errors.NOT_FOUND();
       }
       // The roles go with the membership, so a person invited again starts with none.
       if ((await getUserRoleIds(t.db, input.userId)).length > 0) {
         await setUserRoles(t.db, t.actor, input.userId, []);
       }
+      // So do their units and groups, whether or not the tenant has the feature `org.units`.
+      await removeOrgMember(t.db, t.actor, input.userId);
       return { userId: input.userId };
     }),
   ),

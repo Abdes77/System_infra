@@ -17,6 +17,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -188,6 +189,89 @@ export const configState = tenantSchema.table(
       sql`(${t.draft} is null) = (${t.draftPins} is null) and (${t.draft} is null) = (${t.draftBaseVersion} is null)`,
     ),
     check('config_state_rev_min', sql`${t.draftRev} >= 0`),
+  ],
+);
+
+// Org units and user groups (part 12, migration 1200_org_units).
+export const orgUnits = tenantSchema.table(
+  'org_units',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    parentId: uuid('parent_id'),
+    kind: text('kind').notNull(),
+    code: text('code'),
+    name: jsonb('name').notNull(),
+    archivedAt: at('archived_at'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    uniqueIndex('org_units_code_key').on(t.tenantId, t.code).where(sql`${t.code} is not null`),
+    index('org_units_parent_idx').on(t.tenantId, t.parentId),
+  ],
+);
+
+export const orgUnitClosure = tenantSchema.table(
+  'org_unit_closure',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    ancestorId: uuid('ancestor_id').notNull(),
+    descendantId: uuid('descendant_id').notNull(),
+    depth: integer('depth').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.ancestorId, t.descendantId] }),
+    index('org_unit_closure_desc_idx').on(t.tenantId, t.descendantId),
+  ],
+);
+
+export const userOrgUnits = tenantSchema.table(
+  'user_org_units',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    orgUnitId: uuid('org_unit_id').notNull(),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    includeBelow: boolean('include_below').notNull().default(true),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.userId, t.orgUnitId] }),
+    uniqueIndex('user_org_units_primary_key').on(t.tenantId, t.userId).where(sql`${t.isPrimary}`),
+    index('user_org_units_unit_idx').on(t.tenantId, t.orgUnitId),
+  ],
+);
+
+export const userGroups = tenantSchema.table(
+  'user_groups',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    key: text('key').notNull(),
+    name: jsonb('name').notNull(),
+    archivedAt: at('archived_at'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    uniqueIndex('user_groups_key').on(t.tenantId, t.key),
+  ],
+);
+
+export const userGroupMembers = tenantSchema.table(
+  'user_group_members',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    userId: uuid('user_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.groupId, t.userId] }),
+    index('user_group_members_user_idx').on(t.tenantId, t.userId),
   ],
 );
 
