@@ -49,5 +49,11 @@
     "pass": false,
     "detail": "step S065 is not built or did not measure",
     "notBuilt": "S065"
+  },
+  "KF1": {
+    "value": 15.3,
+    "target": "p95 <= 200 ms at 5,000 tenants",
+    "pass": true,
+    "detail": "p95 at 5,000: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms; at 50,000 (no target): first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
   }
 }

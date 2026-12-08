@@ -201,9 +201,51 @@ describe('usage.daily', () => {
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     expect(res.data).toEqual({
       days: [
-        { day: day(1), apiCalls: 120, seats: 3, records: 40 },
-        { day: day(2), apiCalls: 7, seats: 0, records: 0 },
-        { day: day(4), apiCalls: 0, seats: 0, records: 41 },
+        {
+          day: day(1),
+          apiCalls: 120,
+          seats: 3,
+          records: 40,
+          metrics: { api_calls: 120, seats: 3, records: 40 },
+        },
+        { day: day(2), apiCalls: 7, seats: 0, records: 0, metrics: { api_calls: 7 } },
+        { day: day(4), apiCalls: 0, seats: 0, records: 41, metrics: { records: 41 } },
+      ],
+    });
+  });
+
+  it('returns every metric of a day in metrics, and a day holding only other metrics', async () => {
+    await withConn('migrator', 'platform', async (c) => {
+      const rows: [string, string, number][] = [
+        ['2026-05-01', 'api_calls', 10],
+        ['2026-05-01', 'api_errors', 2],
+        ['2026-05-01', 'emails_sent', 5],
+        ['2026-05-03', 'api_errors', 4],
+      ];
+      for (const [d, metric, value] of rows) {
+        await c.query(
+          `insert into platform.usage_daily (tenant_id, day, metric, value)
+           values ($1::uuid, $2::date, $3, $4)`,
+          [tenantId, d, metric, value],
+        );
+      }
+    });
+    const res = await staff.call(
+      'usage.daily',
+      { tenantId, from: '2026-05-01', to: '2026-05-31' },
+      support.cookie,
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toEqual({
+      days: [
+        {
+          day: '2026-05-01',
+          apiCalls: 10,
+          seats: 0,
+          records: 0,
+          metrics: { api_calls: 10, api_errors: 2, emails_sent: 5 },
+        },
+        { day: '2026-05-03', apiCalls: 0, seats: 0, records: 0, metrics: { api_errors: 4 } },
       ],
     });
   });

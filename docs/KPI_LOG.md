@@ -56,11 +56,32 @@ fails unless this table has a row for that KPI.
 | 2026-12-07 | P00S11 | K3 | list p95 579.1 ms; total 746.9 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | P00S11 | K6 | navigation p95 95.3 ms; shell 266.11 kB gzip | target met; visited p95 35.9 ms, hovered p95 95.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | P00S11 | K3 | list p95 542.3 ms; total 851.2 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T11BS01 | K4 | 0 failed of 5882; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS01 | K4 | 0 failed of 6185; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS01 | K4 | 0 failed of 6133; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS05 | KF1 | max p95 27.5 ms at 5,000 tenants | target met; p95 at 5,000: first page 5.4 ms, search 27.5 ms, filtered next page 7.3 ms; at 50,000 (no target): first page 7.7 ms, search 137.3 ms, filtered next page 13.3 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 35 at 5,000; page 50 |
+| 2026-12-08 | T11BS05 | KF1 | max p95 21.4 ms at 5,000 tenants | target met; p95 at 5,000: first page 4.7 ms, search 21.4 ms, filtered next page 5.6 ms; at 50,000 (no target): first page 7.9 ms, search 148.2 ms, filtered next page 9.7 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 35 at 5,000; page 50 |
+| 2026-12-08 | T11BS05 | KF1 | max p95 22.3 ms at 5,000 tenants | target met; p95 at 5,000: first page 4.4 ms, search 22.3 ms, filtered next page 4.4 ms; at 50,000 (no target): first page 9.3 ms, search 143.7 ms, filtered next page 10.7 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 35 at 5,000; page 50 |
+| 2026-12-08 | T11BS06 | K4 | 0 failed of 6247; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS06 | KF1 | max p95 25.2 ms at 5,000 tenants | target met; p95 at 5,000: first page 3.9 ms, search 25.2 ms, filtered next page 4.7 ms; at 50,000 (no target): first page 8.3 ms, search 144.2 ms, filtered next page 9.4 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 35 at 5,000; page 50 |
+| 2026-12-08 | T11BS06 | K3 | list p95 561.5 ms; total 722.2 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T11BS06 | K5 | signup 3.26 s; provisioning 0.72 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11BS06 | K6 | navigation p95 82.3 ms; shell 266.11 kB gzip | target met; visited p95 32.3 ms, hovered p95 82.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T11BS06 | K4 | 0 failed of 6127; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS06 | KF1 | max p95 21.5 ms at 5,000 tenants | target met; p95 at 5,000: first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms; at 50,000 (no target): first page 8 ms, search 116.8 ms, filtered next page 8.1 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |
+| 2026-12-08 | T11BS06 | K3 | list p95 526 ms; total 907 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T11BS06 | K5 | signup 3.57 s; provisioning 0.72 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11BS06 | K6 | navigation p95 76.2 ms; shell 266.11 kB gzip | target met; visited p95 40.7 ms, hovered p95 76.2 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T08BS08 | K6 | navigation p95 91 ms; shell 266.11 kB gzip | target met; visited p95 40 ms, hovered p95 91 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T08BS08 | K6 | navigation p95 87.5 ms; shell 266.11 kB gzip | target met; visited p95 44.8 ms, hovered p95 87.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T08BS08 | K6 | navigation p95 96.4 ms; shell 266.11 kB gzip | target met; visited p95 34 ms, hovered p95 96.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T01C | K5 | signup 3.98 s; provisioning 0.79 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | T01C | K5 | signup 3.73 s; provisioning 0.67 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T11BS06 | K4 | 0 failed of 6316; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS06 | KF1 | max p95 24.1 ms at 5,000 tenants | target met; p95 at 5,000: first page 6.6 ms, search 24.1 ms, filtered next page 4.3 ms; at 50,000 (no target): first page 7 ms, search 135 ms, filtered next page 10.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |
 | 2026-12-08 | S081 | K6 | navigation p95 95 ms; shell 266.18 kB gzip | target met; visited p95 41.6 ms, hovered p95 95 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | S025 | K3 | list p95 562.5 ms; total 789.3 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T11BS06 | K4 | 0 failed of 6302; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T11BS06 | KF1 | max p95 25 ms at 5,000 tenants | target met; p95 at 5,000: first page 6.5 ms, search 25 ms, filtered next page 5.5 ms; at 50,000 (no target): first page 8 ms, search 141 ms, filtered next page 11.1 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |
 | 2026-12-08 | S081 | K6 | navigation p95 85.8 ms; shell 266.18 kB gzip | target met; visited p95 42.3 ms, hovered p95 85.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T11BS06 | KF1 | max p95 15.3 ms at 5,000 tenants | target met; p95 at 5,000: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms; at 50,000 (no target): first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |
