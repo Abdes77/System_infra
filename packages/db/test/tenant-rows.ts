@@ -58,4 +58,10 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   config_state: (tenantId) => ({ row: { tenant_id: tenantId, published_version: 1 } }),
+  config_object_revs: (tenantId) => ({
+    row: { tenant_id: tenantId, object_id: newId(), from_version: 1, format: 2, entry: { n: 1 } },
+  }),
+  config_draft_entries: (tenantId) => ({
+    row: { tenant_id: tenantId, object_id: newId(), format: 2, entry: { n: 1 } },
+  }),
 };
