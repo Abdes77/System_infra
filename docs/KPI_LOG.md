@@ -52,3 +52,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T01C | K5 | signup 3.73 s; provisioning 0.67 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | S083 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | S083 | K4 | 0 failed of 5644; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
