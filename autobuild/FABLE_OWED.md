@@ -1,0 +1,5 @@
+# Fable reviews owed (track T12A)
+
+Fable was at its usage limit (resets 8 December 2026, 15:00 UTC); these reviews ran on opus high instead.
+
+- [ ] T12AS01: independent review (staff.manage, migration 1200, seed). Commits 638bfc536a7ad871ebaa79c7727bca6813088e30..d691191d14a0f220c23cdd23e6de112db0001433
