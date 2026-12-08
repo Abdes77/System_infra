@@ -108,6 +108,9 @@ to three record types by a date or date-time field in a month, week or agenda vi
   `columnheader`s and `gridcell`s carrying `data-day` (week hour cells also `data-hour`), one
   cell focusable; entries are buttons with `data-entry-key` (`<source index>:<record id>`).
   Texts are in the catalog namespace `calendar`.
+- Moving is offered for a source when `allowMove` is true, its type allows update, the start field is not read-only and a named end field is visible, of the start's type and not read-only; otherwise there is no drag, no "Move to…", and Enter on an entry emits `open`.
+- Moving: drag an entry onto a month day or the week's all-day row (a date-time keeps its time of day) or onto a week hour row (sets that hour; a date entry takes the day only); the agenda has no drag. Enter or Space on a movable entry opens a menu with "Open" and "Move to…" (`MoveDialog.tsx`, a date or `datetime-local` input in the browser's zone).
+- The move saves `moveEntry`/`movePatch` (the length stays, the end only when the record has one) with `updateRecord(typeId, id, version)`; the entry is busy meanwhile. `CONFLICT` shows the catalog text in `data-slot="calendar-message"` (`role="alert"`) and refetches the source; another refusal shows the store's message there; a move announces the new date politely.
 
 ## Tests
 

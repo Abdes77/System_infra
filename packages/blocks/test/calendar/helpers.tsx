@@ -1,11 +1,12 @@
 // A page runtime for the calendar block's tests: two record types (`item` with dates, a
 // colour and a label field; `meeting` with a date-time), records served from memory page by page,
-// every query recorded, and the browser's time zone set by the test.
+// every query recorded, `updateRecord` and `refetch` recorded (the test can make a move fail), and
+// the browser's time zone set by the test.
 import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import type { RecordRow, Values } from '@erp/records/model';
 import { useState } from 'react';
 import { vi } from 'vitest';
-import type { BlockRuntime, PageScope, RecordsQuery, RecordsState } from '../../src';
+import type { ActionRunner, BlockRuntime, PageScope, RecordsQuery, RecordsState } from '../../src';
 
 export const ITEM = '0190a2c4-0000-7000-8000-0000000000a1';
 export const MEETING = '0190a2c4-0000-7000-8000-0000000000a2';
@@ -116,6 +117,10 @@ export interface CalendarRuntime {
   /** Types whose query always has a further page (one more row each). */
   endless: Set<string>;
   status: RecordsState['status'];
+  /** Every move saved; resolves with the record unless the test makes it reject. */
+  updateRecord: ReturnType<typeof vi.fn<ActionRunner['updateRecord']>>;
+  /** Called with the type id on every `refetch`. */
+  refetch: ReturnType<typeof vi.fn<(typeId: string) => void>>;
 }
 
 export function calendarRuntime(
@@ -136,6 +141,16 @@ export function calendarRuntime(
     rows: new Map(),
     endless: new Set(),
     status: 'success',
+    updateRecord: vi.fn<ActionRunner['updateRecord']>(
+      async (typeId, id, version) => ({ id, typeId, version: version + 1 }) as RecordRow,
+    ),
+    refetch: vi.fn<(typeId: string) => void>(),
+  };
+  const action: ActionRunner = {
+    run: unused,
+    createRecord: unused,
+    updateRecord: (...args) => out.updateRecord(...args),
+    removeRecord: unused,
   };
   for (const r of options.rows ?? []) {
     out.rows.set(r.typeId, [...(out.rows.get(r.typeId) ?? []), r]);
@@ -171,13 +186,13 @@ export function calendarRuntime(
           out.loadMore(query.typeId);
           setPaging({ key, pages: pages + 1 });
         },
-        refetch: () => {},
+        refetch: () => out.refetch(query.typeId),
       };
     },
     useRecord: unused,
     useTotals: unused,
     useLabels: () => ({ status: 'success', labels: {} }),
-    useAction: unused,
+    useAction: () => action,
     usePageScope: () => scope,
   };
   return out;

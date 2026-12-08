@@ -1,24 +1,54 @@
 // The calendar block in the page: records of up to three sources by a date or date-time field in
 // a month, week or agenda view. Each source is read with `useRecords` over the visible range (all
 // pages up to five); the header and the empty grid show at once and entries appear as their
-// sources load. A click (or Enter) on an entry emits `open`; a click on the empty part of a day
-// (week view: of an hour), or Enter on a focused day, emits `create`. Date-times show in the
-// browser's time zone; dates never shift.
+// sources load. A click on an entry emits `open`; a click on the empty part of a day (week view:
+// of an hour), or Enter on a focused day, emits `create`. Date-times show in the browser's time
+// zone; dates never shift.
+//
+// Moving (docs/design/part-10.md section 4.4): where the user may move a source's entries, an
+// entry is dragged onto a day or an hour (a pointer sensor that starts after a few pixels, so a
+// click still opens), or Enter on it opens a menu with "Open" and "Move to…" (`MoveDialog.tsx`).
+// The move is saved with `updateRecord` and the version the entry was loaded with; a conflict
+// says so and reloads the source, any other refusal shows the store's message. Where moving is
+// not offered, Enter on an entry emits `open`.
+import {
+  type Announcements,
+  DndContext,
+  type DragEndEvent,
+  DragOverlay,
+  type DragStartEvent,
+  PointerSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
 import { text as pickText, useTranslation } from '@erp/i18n';
 import { Button, cn } from '@erp/ui';
 import {
+  type ComponentProps,
   type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   useEffect,
+  useId,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import type { BlockProps, RecordsQuery } from '../../contract.ts';
-import { type RecordsState, usePageScope, useRecords } from '../../hooks.ts';
+import {
+  type BlockDataError,
+  type RecordsState,
+  useAction,
+  usePageScope,
+  useRecords,
+} from '../../hooks.ts';
 import { colorLabel, colorOf, entriesOf } from './entries.ts';
+import MoveDialog from './MoveDialog.tsx';
 import {
   addDays,
   type CalendarEntry,
@@ -27,6 +57,8 @@ import {
   dayOfInstant,
   firstDayOfWeek,
   instantOf,
+  moveEntry,
+  movePatch,
   type Placement,
   placeEntries,
   rangeBounds,
@@ -35,6 +67,19 @@ import {
   type VisibleRange,
   visibleRange,
 } from './model.ts';
+import {
+  canMoveSource,
+  type DropTarget,
+  dayDropId,
+  dragId,
+  dropMove,
+  entrySourceOf,
+  hourDropId,
+  isSamePlace,
+  parseDragId,
+  parseDropId,
+  placeOf,
+} from './move.ts';
 import {
   CALENDAR_MAX_PAGES,
   CALENDAR_PAGE_SIZE,
@@ -83,6 +128,8 @@ interface Loaded {
   /** More records exist than the five pages loaded. */
   truncated: boolean;
   failed: boolean;
+  /** Reads the source again (after a conflict). */
+  refetch(): void;
 }
 
 interface ChainProps {
@@ -108,7 +155,7 @@ function SourceRecords(props: ChainProps) {
   const entries = useMemo(() => entriesOf(records.rows, source), [records.rows, source]);
   const loaded = [
     ...props.loaded,
-    { source, entries, truncated, failed: records.status === 'error' },
+    { source, entries, truncated, failed: records.status === 'error', refetch: records.refetch },
   ];
   return <SourceChain {...props} index={props.index + 1} loaded={loaded} />;
 }
@@ -278,6 +325,7 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
             fmt={fmt}
             open={open}
             create={create}
+            allowMove={settings.allowMove}
           />
         )}
       </SourceChain>
@@ -302,19 +350,187 @@ interface BodyProps {
   fmt: Formats;
   open(entry: CalendarEntry): void;
   create(day: Day, minutes: number): void;
+  allowMove: boolean;
+}
+
+/** An entry shown in one place: the button it is shown as and the day it is on. */
+interface EntryPlace {
+  entry: CalendarEntry;
+  anchor: HTMLElement;
+  day: Day;
+}
+
+/** What the views need to offer moving. */
+interface Moving {
+  /** Some source's entries may be moved: days and hours take drops. */
+  canDrop: boolean;
+  movable(entry: CalendarEntry): boolean;
+  busy(entry: CalendarEntry): boolean;
+  /** The menu of this entry, shown on this day, is open. */
+  menuOpen(entry: CalendarEntry, day: Day): boolean;
+  openMenu(entry: CalendarEntry, anchor: HTMLElement, day: Day): void;
+}
+
+/** Puts the focus back on an entry: its button, else the entry elsewhere, else its day. */
+function focusBack(place: EntryPlace, root: Element | null) {
+  if (place.anchor.isConnected) {
+    place.anchor.focus();
+    return;
+  }
+  const again =
+    root?.querySelector<HTMLElement>(`[data-entry-key="${place.entry.key}"]`) ??
+    root?.querySelector<HTMLElement>(`[role="gridcell"][data-day="${place.day}"]`);
+  again?.focus();
 }
 
 function Body(props: BodyProps) {
   const { t } = useTranslation('calendar');
-  const { loaded, range, fmt } = props;
+  const { loaded, range, fmt, allowMove } = props;
+  const { updateRecord } = useAction();
   const entries = loaded.flatMap((l) => l.entries);
   const placements = placeEntries(entries, range, fmt.timeZone);
   const bySource = new Map(loaded.map((l) => [l.source.index, l.source]));
   const truncated = loaded.some((l) => l.truncated);
   const failed = loaded.some((l) => l.failed);
-  const shared = { ...props, placements, bySource };
+
+  const movableSources = new Set(
+    loaded.filter((l) => canMoveSource(allowMove, l.source)).map((l) => l.source.index),
+  );
+  const byKey = new Map(entries.map((e) => [e.key, e]));
+  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
+  const busyRef = useRef(new Set<string>());
+  const [message, setMessage] = useState('');
+  const [announcement, setAnnouncement] = useState('');
+  const [menu, setMenu] = useState<(EntryPlace & { top: number; start: number }) | null>(null);
+  const [dialog, setDialog] = useState<EntryPlace | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const rootRef = useRef<Element | null>(null);
+  const dndId = useId();
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+
+  const titleOf = (entry: CalendarEntry) => entry.title || t('untitled');
+  const setBusyKey = (key: string, on: boolean) => {
+    if (on) busyRef.current.add(key);
+    else busyRef.current.delete(key);
+    setBusy(new Set(busyRef.current));
+  };
+  const movedText = (entry: CalendarEntry, start: string) => {
+    const at = placeOf(entry.kind, start, fmt.timeZone);
+    const title = titleOf(entry);
+    return at.minutes === null
+      ? t('moved', { title, date: fmt.full(at.day) })
+      : t('movedTime', { title, date: fmt.full(at.day), time: fmt.time(at.minutes) });
+  };
+
+  /** Saves the move of an entry to a place, with the version it was loaded with. */
+  const save = (entry: CalendarEntry, target: DropTarget) => {
+    const source = bySource.get(entry.source);
+    const from = loaded.find((l) => l.source.index === entry.source);
+    if (!source || !from || !movableSources.has(entry.source)) return;
+    if (busyRef.current.has(entry.key)) return;
+    const moved = moveEntry(entry, target, fmt.timeZone);
+    if (isSamePlace(entry, moved)) return;
+    const patch = movePatch(entry, moved, entrySourceOf(source));
+    setMessage('');
+    setAnnouncement('');
+    setBusyKey(entry.key, true);
+    updateRecord(entry.typeId, entry.id, entry.version, patch)
+      .then(
+        () => setAnnouncement(movedText(entry, moved.start)),
+        (error: BlockDataError | undefined) => {
+          if (error?.code === 'CONFLICT') {
+            setMessage(t('conflict', { title: titleOf(entry) }));
+            from.refetch();
+            return;
+          }
+          setMessage(error?.message || t('moveFailed', { title: titleOf(entry) }));
+        },
+      )
+      .finally(() => setBusyKey(entry.key, false));
+  };
+
+  const moving: Moving = {
+    canDrop: movableSources.size > 0,
+    movable: (entry) => movableSources.has(entry.source),
+    busy: (entry) => busy.has(entry.key),
+    menuOpen: (entry, day) => menu?.entry.key === entry.key && menu.day === day,
+    openMenu: (entry, anchor, day) => {
+      rootRef.current = anchor.closest('[data-slot="calendar-block"]');
+      const rect = anchor.getBoundingClientRect();
+      const rtl = getComputedStyle(anchor).direction === 'rtl';
+      setMenu({
+        entry,
+        anchor,
+        day,
+        top: rect.bottom + 4,
+        start: rtl ? window.innerWidth - rect.right : rect.left,
+      });
+    },
+  };
+  const closeMenu = (refocus: boolean) => {
+    if (!menu) return;
+    setMenu(null);
+    if (refocus) focusBack(menu, rootRef.current);
+  };
+
+  const onDragStart = (e: DragStartEvent) => {
+    setMessage('');
+    setAnnouncement('');
+    setMenu(null);
+    setDragging(parseDragId(e.active.id)?.key ?? null);
+  };
+  const onDragEnd = (e: DragEndEvent) => {
+    setDragging(null);
+    const drag = parseDragId(e.active.id);
+    const entry = drag ? byKey.get(drag.key) : undefined;
+    if (!drag || !entry) return;
+    const target = dropMove(entry, drag.origin, e.over?.id ?? null, fmt.timeZone);
+    if (target) save(entry, target);
+  };
+  const entryOf = (id: unknown) => {
+    const drag = parseDragId(id);
+    return drag ? byKey.get(drag.key) : undefined;
+  };
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => {
+      const entry = entryOf(active.id);
+      return entry ? t('drag.start', { title: titleOf(entry) }) : undefined;
+    },
+    onDragOver: ({ active, over }) => {
+      const entry = entryOf(active.id);
+      const target = parseDropId(over?.id);
+      if (!entry || !target) return undefined;
+      const title = titleOf(entry);
+      return target.minutes === undefined
+        ? t('drag.over', { title, date: fmt.full(target.day) })
+        : t('drag.overTime', {
+            title,
+            date: fmt.full(target.day),
+            time: fmt.time(target.minutes),
+          });
+    },
+    // A move announces itself once it is saved.
+    onDragEnd: () => undefined,
+    onDragCancel: ({ active }) => {
+      const entry = entryOf(active.id);
+      return entry ? t('drag.cancel', { title: titleOf(entry) }) : undefined;
+    },
+  };
+  const draggedEntry = dragging ? byKey.get(dragging) : undefined;
+
+  const shared = { ...props, placements, bySource, moving };
   return (
     <>
+      <p
+        role="alert"
+        data-slot="calendar-message"
+        className="text-destructive text-sm empty:hidden"
+      >
+        {message}
+      </p>
+      <p role="status" data-slot="calendar-announcement" className="sr-only">
+        {announcement}
+      </p>
       {truncated ? (
         <p role="status" data-slot="calendar-truncated" className="text-muted-foreground text-sm">
           {t('truncated')}
@@ -325,17 +541,178 @@ function Body(props: BodyProps) {
           {t('loadFailed')}
         </p>
       ) : null}
-      {range.view === 'month' ? <MonthGrid {...shared} /> : null}
-      {range.view === 'week' ? <WeekGrid {...shared} /> : null}
-      {range.view === 'agenda' ? <Agenda {...shared} /> : null}
+      <DndContext
+        id={dndId}
+        sensors={moving.canDrop ? sensors : []}
+        collisionDetection={pointerWithin}
+        accessibility={{
+          announcements,
+          screenReaderInstructions: { draggable: t('instructions') },
+        }}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => setDragging(null)}
+      >
+        {range.view === 'month' ? <MonthGrid {...shared} /> : null}
+        {range.view === 'week' ? <WeekGrid {...shared} /> : null}
+        {range.view === 'agenda' ? <Agenda {...shared} /> : null}
+        <DragOverlay dropAnimation={null}>
+          {draggedEntry ? (
+            <div
+              data-slot="calendar-drag-overlay"
+              className="cursor-grabbing rounded-sm border-s-4 bg-background px-1 text-xs shadow-md"
+              style={{ borderInlineStartColor: colorOf(draggedEntry) }}
+            >
+              {titleOf(draggedEntry)}
+            </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+      {menu ? (
+        <EntryMenu
+          title={titleOf(menu.entry)}
+          busy={busy.has(menu.entry.key)}
+          top={menu.top}
+          start={menu.start}
+          onOpen={() => {
+            closeMenu(true);
+            props.open(menu.entry);
+          }}
+          onMove={() => {
+            setMenu(null);
+            setDialog(menu);
+          }}
+          onClose={closeMenu}
+        />
+      ) : null}
+      {dialog ? (
+        <MoveDialog
+          key={dialog.entry.key}
+          entry={dialog.entry}
+          title={titleOf(dialog.entry)}
+          timeZone={fmt.timeZone}
+          onMove={(target) => save(dialog.entry, target)}
+          onClose={() => setDialog(null)}
+          onClosed={() => focusBack(dialog, rootRef.current)}
+        />
+      ) : null}
     </>
+  );
+}
+
+/** The small menu of a movable entry: "Open" and "Move to…", arrow keys between them. */
+function EntryMenu(props: {
+  title: string;
+  busy: boolean;
+  top: number;
+  start: number;
+  onOpen(): void;
+  onMove(): void;
+  onClose(refocus: boolean): void;
+}) {
+  const { t } = useTranslation('calendar');
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, []);
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape' || e.key === 'Tab') {
+      e.preventDefault();
+      e.stopPropagation();
+      props.onClose(true);
+      return;
+    }
+    const items = [
+      ...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []),
+    ];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const last = items.length - 1;
+    const next =
+      e.key === 'ArrowDown'
+        ? at >= last
+          ? 0
+          : at + 1
+        : e.key === 'ArrowUp'
+          ? at <= 0
+            ? last
+            : at - 1
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? last
+              : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    items[next]?.focus();
+  };
+  const onBlur = (e: FocusEvent<HTMLDivElement>) => {
+    if (!ref.current?.contains(e.relatedTarget as Node | null)) props.onClose(false);
+  };
+  const item =
+    'flex w-full rounded-sm px-2 py-1.5 text-start text-sm hover:bg-accent focus:bg-accent focus:outline-hidden disabled:opacity-50';
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      aria-label={t('menu.label', { title: props.title })}
+      data-slot="calendar-entry-menu"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      onBlur={onBlur}
+      className="fixed z-50 flex min-w-32 flex-col rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+      style={{ top: props.top, insetInlineStart: props.start }}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        tabIndex={-1}
+        data-slot="calendar-menu-open"
+        className={item}
+        onClick={props.onOpen}
+      >
+        {t('menu.open')}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        tabIndex={-1}
+        data-slot="calendar-menu-move"
+        disabled={props.busy}
+        className={item}
+        onClick={props.onMove}
+      >
+        {t('menu.moveTo')}
+      </button>
+    </div>
   );
 }
 
 type ViewProps = BodyProps & {
   placements: Map<Day, Placement[]>;
   bySource: ReadonlyMap<number, VisibleSource>;
+  moving: Moving;
 };
+
+/** A day or hour cell that takes a dropped entry where moving is offered. */
+function DropCell({
+  dropId,
+  droppable,
+  className,
+  children,
+  ...rest
+}: ComponentProps<'td'> & { dropId: string; droppable: boolean }) {
+  const { setNodeRef, isOver } = useDroppable({ id: dropId, disabled: !droppable });
+  return (
+    <td
+      ref={setNodeRef}
+      {...rest}
+      data-over={isOver ? '' : undefined}
+      className={cn(className, isOver && 'ring-2 ring-ring ring-inset')}
+    >
+      {children}
+    </td>
+  );
+}
 
 // ---------- entries ----------
 
@@ -344,6 +721,9 @@ function EntryButton({
   time,
   bySource,
   open,
+  moving,
+  origin,
+  draggable = true,
   className,
   style,
 }: {
@@ -351,29 +731,50 @@ function EntryButton({
   time: string;
   bySource: ReadonlyMap<number, VisibleSource>;
   open(entry: CalendarEntry): void;
+  moving: Moving;
+  /** The droppable id of the place the entry is shown in. */
+  origin: string;
+  /** False where the view has no drag (the agenda). */
+  draggable?: boolean;
   className?: string;
   style?: CSSProperties;
 }) {
   const { t, i18n } = useTranslation('calendar');
   const { entry } = placement;
   const colour = colorLabel(entry, bySource.get(entry.source), i18n.language);
+  const movable = moving.movable(entry);
+  const busy = moving.busy(entry);
+  const canDrag = draggable && movable && !busy;
+  const drag = useDraggable({ id: dragId(entry.key, origin), disabled: !canDrag });
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key !== 'Enter') return;
+    if (e.key !== 'Enter' && !(movable && e.key === ' ')) return;
     e.preventDefault();
     e.stopPropagation();
-    open(entry);
+    if (movable) moving.openMenu(entry, e.currentTarget, placement.day);
+    else open(entry);
   };
   return (
     <button
+      ref={drag.setNodeRef}
       type="button"
       data-slot="calendar-entry"
       data-entry-key={entry.key}
       data-start-minutes={placement.allDay ? undefined : placement.startMinutes}
       data-end-minutes={placement.allDay ? undefined : placement.endMinutes}
+      data-draggable={canDrag ? '' : undefined}
+      data-busy={busy ? '' : undefined}
+      aria-busy={busy || undefined}
+      aria-haspopup={movable ? 'menu' : undefined}
+      aria-expanded={movable ? moving.menuOpen(entry, placement.day) : undefined}
+      aria-describedby={canDrag ? drag.attributes['aria-describedby'] : undefined}
+      {...(canDrag ? drag.listeners : {})}
       onClick={() => open(entry)}
       onKeyDown={onKeyDown}
       className={cn(
         'flex w-full min-w-0 items-center gap-1 rounded-sm border-s-4 bg-muted/60 px-1 text-start text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring',
+        canDrag && 'cursor-grab',
+        busy && 'opacity-60',
+        drag.isDragging && 'opacity-40',
         className,
       )}
       style={{ borderInlineStartColor: colorOf(entry), ...style }}
@@ -460,8 +861,10 @@ function MonthGrid(props: ViewProps) {
               const hidden = list.length - shown.length;
               const outside = day.slice(0, 7) !== month;
               return (
-                <td
+                <DropCell
                   key={day}
+                  dropId={dayDropId(day)}
+                  droppable={props.moving.canDrop}
                   {...dayCell(props, day, 0, true)}
                   aria-label={fmt.full(day)}
                   data-outside={outside ? '' : undefined}
@@ -483,6 +886,8 @@ function MonthGrid(props: ViewProps) {
                         time={startTime(p, fmt)}
                         bySource={props.bySource}
                         open={props.open}
+                        moving={props.moving}
+                        origin={dayDropId(day)}
                       />
                     ))}
                     {hidden > 0 || open ? (
@@ -497,7 +902,7 @@ function MonthGrid(props: ViewProps) {
                       </button>
                     ) : null}
                   </div>
-                </td>
+                </DropCell>
               );
             })}
           </tr>
@@ -554,8 +959,10 @@ function WeekGrid(props: ViewProps) {
               {t('allDay')}
             </th>
             {days.map((day) => (
-              <td
+              <DropCell
                 key={day}
+                dropId={dayDropId(day)}
+                droppable={props.moving.canDrop}
                 {...dayCell(props, day, 0, true)}
                 aria-label={fmt.full(day)}
                 className={cn(CELL, 'h-8')}
@@ -570,10 +977,12 @@ function WeekGrid(props: ViewProps) {
                         time=""
                         bySource={props.bySource}
                         open={props.open}
+                        moving={props.moving}
+                        origin={dayDropId(day)}
                       />
                     ))}
                 </div>
-              </td>
+              </DropCell>
             ))}
           </tr>
           {HOURS.map((h) => (
@@ -584,8 +993,10 @@ function WeekGrid(props: ViewProps) {
               {days.map((day) => {
                 const starting = byHour.get(day)?.get(h) ?? [];
                 return (
-                  <td
+                  <DropCell
                     key={day}
+                    dropId={hourDropId(day, h)}
+                    droppable={props.moving.canDrop}
                     {...dayCell(props, day, h * 60, false)}
                     data-hour={h}
                     className={cn(CELL, 'relative h-12 p-0')}
@@ -597,6 +1008,8 @@ function WeekGrid(props: ViewProps) {
                         time={startTime(p, fmt)}
                         bySource={props.bySource}
                         open={props.open}
+                        moving={props.moving}
+                        origin={hourDropId(day, h)}
                         className="absolute z-[1] items-start overflow-hidden"
                         style={{
                           top: `${((p.startMinutes % 60) / 60) * 100}%`,
@@ -606,7 +1019,7 @@ function WeekGrid(props: ViewProps) {
                         }}
                       />
                     ))}
-                  </td>
+                  </DropCell>
                 );
               })}
             </tr>
@@ -645,6 +1058,9 @@ function Agenda(props: ViewProps) {
                   time={timeOf(p)}
                   bySource={props.bySource}
                   open={props.open}
+                  moving={props.moving}
+                  origin={`agenda:${day}`}
+                  draggable={false}
                   className="py-1 text-sm"
                 />
               </li>

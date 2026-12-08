@@ -428,9 +428,25 @@ describe('calendar block: events and navigation', () => {
     const entry = q('[data-slot="calendar-entry"]');
     await click(entry);
     expect(emit).toHaveBeenLastCalledWith('open', { id: data[0]?.id, typeId: MEETING });
+    // A movable entry: Enter opens its menu, whose "Open" emits open (move.test.tsx covers Move).
     await key(entry, 'Enter');
+    expect(emit).toHaveBeenCalledTimes(1);
+    await click(q('[data-slot="calendar-menu-open"]'));
     expect(emit).toHaveBeenCalledTimes(2);
     expect(emit.mock.calls.every(([event]) => event === 'open')).toBe(true);
+    expect(emit).toHaveBeenLastCalledWith('open', { id: data[0]?.id, typeId: MEETING });
+  });
+
+  it('emits open by Enter on an entry where moving is not offered', async () => {
+    const data = [record(MEETING, { [AT]: '2030-02-12T08:30:00.000Z', [SUBJECT]: 'Call' })];
+    await show(
+      { ...settings, allowMove: false },
+      calendarRuntime({ rows: data, page: { s: 'open' } }),
+    );
+    await key(q('[data-slot="calendar-entry"]'), 'Enter');
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenLastCalledWith('open', { id: data[0]?.id, typeId: MEETING });
+    expect(q('[data-slot="calendar-entry-menu"]')).toBeNull();
   });
 
   it('emits create with the day and its local midnight, by a click on the day or Enter on it', async () => {
