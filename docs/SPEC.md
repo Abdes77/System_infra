@@ -136,7 +136,7 @@ Known caveats to design around:
 - Puck is below version 1.0 and its older `zones` format is being replaced by `slots`. It is used only inside the builder, behind the converter. Its cloud and AI add-ons are not used.
 - TanStack DB is a release candidate and is not used.
 
-**Licence rule.** Allowed to install or copy: MIT, Apache-2.0, BSD, ISC, Unlicense, the PostgreSQL licence; MPL-2.0 for development-only tools. Not allowed anywhere: AGPL, GPL, LGPL, SSPL, "business source", "fair code", "sustainable use" and other custom licences, anything without a licence, and files from mixed repositories unless those exact files are under an allowed licence. No code, schema or text is copied from Twenty, NocoBase, ERPNext, Odoo, Budibase, ToolJet, Plane, Midday, IDURAR, Directus, HyperFormula, Teable, Baserow, Dub or Medusa. `expr-eval` and the Puck AI plugin are not used.
+**Licence rule.** Allowed to install or copy: MIT, MIT-0 (added by the owner on 8 December 2026), Apache-2.0, BSD, ISC, Unlicense, the PostgreSQL licence; MPL-2.0 for development-only tools. Not allowed anywhere: AGPL, GPL, LGPL, SSPL, "business source", "fair code", "sustainable use" and other custom licences, anything without a licence, and files from mixed repositories unless those exact files are under an allowed licence. No code, schema or text is copied from Twenty, NocoBase, ERPNext, Odoo, Budibase, ToolJet, Plane, Midday, IDURAR, Directus, HyperFormula, Teable, Baserow, Dub or Medusa. `expr-eval` and the Puck AI plugin are not used.
 
 ## 5. Structure (fixed)
 
