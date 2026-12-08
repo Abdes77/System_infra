@@ -57,6 +57,7 @@ export interface TestApp {
 }
 
 /** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
+// `email.domains` is left out like `domains.custom`: a test switches it on through an override.
 // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not.
 const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
@@ -67,6 +68,7 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'ai.chat' &&
     key !== 'domains.custom' &&
     key !== 'records.search' &&
+    key !== 'email.domains' &&
     key !== 'staff',
 );
 

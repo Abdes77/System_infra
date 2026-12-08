@@ -56,6 +56,11 @@ export const FEATURES = [
     description:
       "Tenant entitlement for the platform owner's own workspace; no plan has it, it is switched on by an override only",
   },
+  {
+    key: 'email.domains',
+    description:
+      "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
