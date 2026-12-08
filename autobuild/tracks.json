@@ -262,9 +262,9 @@
    "groups": "F5, F8 connector registry",
    "needs": [],
    "steps_estimate": 15,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t08a",
-   "session": null,
+   "session": "session_016VpDmnGB5xtZ8zUvsap7un",
    "pr": null
   },
   {
@@ -274,9 +274,9 @@
    "groups": "F5, F8 connector registry",
    "needs": [],
    "steps_estimate": 8,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t08b",
-   "session": null,
+   "session": "session_016VpDmpSevVqP8RKqhiP91h",
    "pr": null
   },
   {
