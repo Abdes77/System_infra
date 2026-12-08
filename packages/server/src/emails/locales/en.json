@@ -14,5 +14,13 @@
     "button": "Accept the invitation",
     "linkHint": "Or open this link: {{link}}",
     "ignore": "If you do not know {{inviter}}, you can ignore this email."
+  },
+  "staffAccess": {
+    "subject": "{{staff}} from support signed in as {{user}}",
+    "preview": "{{staff}} signed in as {{user}}",
+    "heading": "Support signed in to your workspace",
+    "intro": "{{staff}} from our support team signed in as {{user}}.",
+    "window": "Started: {{start}}. The sign-in ends at the latest at {{end}}.",
+    "note": "You get this email because you manage the members of this workspace. The list of these sign-ins is in the workspace settings."
   }
 }
