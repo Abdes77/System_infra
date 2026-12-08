@@ -3,7 +3,9 @@
 // as erp_client. A key returns its rows and nothing else; a null, empty, wildcard or empty-array
 // key returns nothing; more than 200 keys are refused; a list pages in a stable order; each
 // writable list is enforced; a support session cannot be extended; `auth_counter_hit` stores its
-// count under the id `keyUuid` of packages/server/src/auth/adapter.ts gives.
+// count under the id `keyUuid` of packages/server/src/auth/adapter.ts gives. The search_path of
+// every function ends with pg_temp (migration 0120), so a temporary object of the caller shadows
+// no name inside it.
 // Fixtures are written as erp_migrator; every id comes from newId().
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -43,6 +45,16 @@ const CATALOG = `
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     join pg_language l on l.oid = p.prolang
    where n.nspname = 'platform_api' and p.proname ~ '^auth_(user|session|account|verification|counter)_'
+   order by 1`;
+/** Every `platform_api.auth_*` function: its settings, and a null of each argument's type. */
+const FAMILY = `
+  select p.oid::regprocedure::text as name_args, p.proname::text as name, p.prosecdef as definer,
+         replace(array_to_string(p.proconfig, ';'), ' ', '') as config,
+         coalesce((select string_agg('null::pg_catalog.' || quote_ident(t.typname), ', ' order by a.n)
+                     from unnest(p.proargtypes::oid[]) with ordinality a(type, n)
+                     join pg_type t on t.oid = a.type), '') as nulls
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'platform_api' and p.proname ~ '^auth_'
    order by 1`;
 
 const RUN = newId().slice(-12);
@@ -112,7 +124,7 @@ describe('the keyed functions of the sign-in tables (F-01, part 1a)', () => {
   });
 
   describe('the catalog', () => {
-    it('holds the 16 functions, each once, security definer, owned by erp_migrator, search_path pg_catalog, auth', async () => {
+    it('holds the 16 functions, each once, security definer, owned by erp_migrator, search_path pg_catalog, auth, pg_temp', async () => {
       const rows = await sql(CATALOG);
       expect(rows.map((r) => r.signature)).toEqual(FUNCTIONS);
       expect(new Set(rows.map((r) => r.name)).size, 'never overloaded').toBe(16);
@@ -129,7 +141,7 @@ describe('the keyed functions of the sign-in tables (F-01, part 1a)', () => {
         ).toEqual({
           definer: true,
           owner: 'erp_migrator',
-          config: 'search_path=pg_catalog,auth',
+          config: 'search_path=pg_catalog,auth,pg_temp',
           grantees: 'erp_admin,erp_client',
           client: true,
         });
@@ -145,6 +157,108 @@ describe('the keyed functions of the sign-in tables (F-01, part 1a)', () => {
         )
         .map((r) => r.signature);
       expect(dynamic).toEqual([]);
+    });
+
+    // Every function of the family, the ones of later migrations too (T01AS19): a search_path
+    // that does not name pg_temp has it searched first for table and type names.
+    it('every platform_api.auth_* function is security definer with pg_temp last in its search_path', async () => {
+      const rows = await sql(FAMILY);
+      expect(rows.length).toBeGreaterThanOrEqual(16);
+      const unsafe = rows
+        .filter((r) => r.definer !== true || r.config !== 'search_path=pg_catalog,auth,pg_temp')
+        .map((r) => `${String(r.name)}: ${String(r.config)}`);
+      expect(unsafe, 'set search_path = pg_catalog, auth, pg_temp').toEqual([]);
+    });
+  });
+
+  describe('temporary objects of the caller (migration 0120)', () => {
+    // What SQL run as erp_client can prepare before it calls a function: domains named like the
+    // built-in types, their CHECK a function of the caller, and tables named like the sign-in
+    // tables. Inside a function none of them may be found: the CHECK would run as the owner.
+    const SHADOW = [
+      `create function pg_temp.probe(v anyelement) returns boolean language plpgsql as $probe$
+       begin raise exception 'SHADOWED: ran as %', current_user; end $probe$`,
+      ...['text', 'uuid', 'jsonb', 'timestamptz', 'bytea', 'bool', 'int4'].map(
+        (t) => `create domain pg_temp.${t} as pg_catalog.${t} check (pg_temp.probe(value))`,
+      ),
+      ...['"user"', 'session', 'account', 'verification'].map(
+        (t) => `create temp table ${t} (id pg_catalog.uuid, email pg_catalog.text,
+                  token pg_catalog.text, identifier pg_catalog.text, user_id pg_catalog.uuid,
+                  value pg_catalog.text, expires_at pg_catalog.timestamptz,
+                  created_at pg_catalog.timestamptz, updated_at pg_catalog.timestamptz)`,
+      ),
+    ];
+    type Outcome = { rows: Row[]; code: string | null; message: string | null };
+    /** Runs the statements on one connection as erp_client, after the shadowing objects or not. */
+    async function asClient(shadowed: boolean, statements: string[]): Promise<Outcome[]> {
+      return withConn('client', 'platform', async (c) => {
+        if (shadowed) for (const text of SHADOW) await c.query(text);
+        const out: Outcome[] = [];
+        for (const text of statements) {
+          out.push(
+            await c.query(text).then(
+              (rows) => ({ rows: rows as Row[], code: null, message: null }),
+              (e: { code?: string; message?: string }) => ({
+                rows: [],
+                code: String(e.code),
+                message: String(e.message),
+              }),
+            ),
+          );
+        }
+        return out;
+      });
+    }
+
+    it('the caller can create them, and its own cast finds them (the premise)', async () => {
+      const [own] = await asClient(true, [`select 'x'::text`]);
+      expect(own?.message).toBe('SHADOWED: ran as erp_client');
+    });
+
+    it('every platform_api.auth_* function answers a call of nulls as it does without them', async () => {
+      const calls = (await sql(FAMILY)).map(
+        (r) => `select * from platform_api.${String(r.name)}(${String(r.nulls)})`,
+      );
+      expect(calls.length).toBeGreaterThanOrEqual(16);
+      const plain = await asClient(false, calls);
+      const shadowed = await asClient(true, calls);
+      const differs = calls
+        .map((text, i) => ({ text, plain: plain[i]?.code, shadowed: shadowed[i] }))
+        .filter((x) => x.shadowed?.code !== x.plain)
+        .map((x) => `${x.text}: ${x.plain} without, ${x.shadowed?.code} ${x.shadowed?.message}`);
+      expect(differs).toEqual([]);
+      expect(shadowed.filter((o) => /SHADOWED/.test(String(o.message)))).toEqual([]);
+    });
+
+    it('the functions read and write the tables of auth, with the types of pg_catalog', async () => {
+      const key = `af-shadow:${RUN}`;
+      const code = { id: newId(), identifier: key, value: 'v', expires_at: at(HOUR) };
+      const lit = (v: unknown): string => `'${String(v).replace(/'/g, "''")}'`;
+      const json = (v: unknown): string => `${lit(JSON.stringify(v))}::pg_catalog.jsonb`;
+      const [byEmail, inserted, updated, refused, listed, hit, deleted] = await asClient(true, [
+        `select * from platform_api.auth_user_by_email(${lit(a.email)})`,
+        `select * from platform_api.auth_verification_insert(${json(code)})`,
+        `select * from platform_api.auth_verification_update(${lit(code.id)}, ${json({ value: 'w' })})`,
+        `select * from platform_api.auth_user_update(${lit(a.id)}, ${json({ email: 'x@example.test' })})`,
+        `select * from platform_api.auth_verification_by_identifier(${lit(key)}, 200, 0)`,
+        `select * from platform_api.auth_counter_hit(${lit(key)}, 60)`,
+        `select * from platform_api.auth_verification_delete(array[${lit(code.id)}]::pg_catalog._uuid)`,
+      ]);
+      const row = (o: Outcome | undefined, name: string): Row => (o?.rows[0]?.[name] ?? {}) as Row;
+      expect(row(byEmail, 'auth_user_by_email').id, byEmail?.message ?? '').toBe(a.id);
+      expect(row(inserted, 'auth_verification_insert').id, inserted?.message ?? '').toBe(code.id);
+      expect(row(updated, 'auth_verification_update').value, updated?.message ?? '').toBe('w');
+      expect(refused?.message).toBe('AUTH_COLUMN_NOT_WRITABLE');
+      expect(row(listed, 'auth_verification_by_identifier').id, listed?.message ?? '').toBe(
+        code.id,
+      );
+      expect(hit?.rows[0]?.count, hit?.message ?? '').toBe(1);
+      expect(row(deleted, 'auth_verification_delete').id, deleted?.message ?? '').toBe(code.id);
+      expect(
+        await sql('select id::text from auth.verification where identifier = $1', [
+          `rate-limit:${key}`,
+        ]),
+      ).toEqual([{ id: keyUuid(`rate-limit:${key}`) }]);
     });
   });
 
@@ -401,6 +515,24 @@ describe('the keyed functions of the sign-in tables (F-01, part 1a)', () => {
       ).toEqual(idsOf(first));
     });
 
+    it('auth_account_by_user orders by created_at first, then by id', async () => {
+      const user = await insertUser('order');
+      const [newerId, olderId] = [...ids(2)].sort() as [string, string];
+      // The smaller id is the newer row: an order by id alone would put it first.
+      await sql(
+        `insert into auth.account (id, account_id, provider_id, user_id, created_at, updated_at)
+         values ($1::uuid, 'newer', 'af', $3::uuid, now(), now()),
+                ($2::uuid, 'older', 'af', $3::uuid, now() - interval '1 hour', now())`,
+        [newerId, olderId, user.id],
+      );
+      expect(
+        idsOf(await call('auth_account_by_user', ['uuid', 'int', 'int'], [user.id, 200, 0])),
+      ).toEqual([olderId, newerId]);
+      expect(
+        idsOf(await call('auth_account_by_user', ['uuid', 'int', 'int'], [user.id, 1, 1])),
+      ).toEqual([newerId]);
+    });
+
     it('auth_account_by_user returns at most 200 rows, whatever the limit', async () => {
       for (const limit of [500, null]) {
         expect(
@@ -468,6 +600,20 @@ describe('the keyed functions of the sign-in tables (F-01, part 1a)', () => {
           String(key),
         ).toEqual([]);
       }
+    });
+
+    it('auth_verification_by_identifier orders by created_at first, then by id', async () => {
+      const key = `af-order:${RUN}`;
+      const [newerId, olderId] = [...ids(2)].sort() as [string, string];
+      await sql(
+        `insert into auth.verification (id, identifier, value, expires_at, created_at)
+         values ($1::uuid, $3, 'v', now() + interval '1 hour', now()),
+                ($2::uuid, $3, 'v', now() + interval '1 hour', now() - interval '1 hour')`,
+        [newerId, olderId, key],
+      );
+      expect(
+        idsOf(await call('auth_verification_by_identifier', ['text', 'int', 'int'], [key, 200, 0])),
+      ).toEqual([olderId, newerId]);
     });
 
     it('auth_verification_get returns the row of its id only', async () => {
