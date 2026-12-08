@@ -124,6 +124,13 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T10PS10 | K6 | navigation p95 86.8 ms; shell 266.11 kB gzip | target met; visited p95 50.2 ms, hovered p95 86.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T10PS10 | K6 | navigation p95 89.7 ms; shell 266.11 kB gzip | target met; visited p95 34.6 ms, hovered p95 89.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T10P | K6 | navigation p95 77.9 ms; shell 266.18 kB gzip | target met; visited p95 40.2 ms, hovered p95 77.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 102.7 ms; shell 269.03 kB gzip | target met; visited p95 43.1 ms, hovered p95 102.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 100.4 ms; shell 269.03 kB gzip | target met; visited p95 43.6 ms, hovered p95 100.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 101.7 ms; shell 269.02 kB gzip | target met; visited p95 49.8 ms, hovered p95 101.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 115.9 ms; shell 269.02 kB gzip | target met; visited p95 39.4 ms, hovered p95 115.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 91.6 ms; shell 269.03 kB gzip | target met; visited p95 47.1 ms, hovered p95 91.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 108.9 ms; shell 269.03 kB gzip | target met; visited p95 46.6 ms, hovered p95 108.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10C | K6 | navigation p95 117.4 ms; shell 269.09 kB gzip | target met; visited p95 41.4 ms, hovered p95 117.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T14PS06 | KM1 | 195 table rows, 203 tests passed in happy-dom and 203 in node; 2000 of 2000 generated | target met |
 | 2026-12-08 | S081 | K6 | navigation p95 93.9 ms; shell 266.18 kB gzip | target met; visited p95 49.5 ms, hovered p95 93.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | S081 | K6 | navigation p95 65.5 ms; shell 266.18 kB gzip | target met; visited p95 32.9 ms, hovered p95 65.5 ms; browser test e2e/perf/navigation.spec.ts |

@@ -1,0 +1,37 @@
+{
+  "title": {
+    "en": "New dated item"
+  },
+  "params": [
+    {
+      "name": "date",
+      "type": "date"
+    }
+  ],
+  "vars": [],
+  "root": {
+    "id": "01a254f9-7225-763a-82a6-acf8d03f1596",
+    "type": "form",
+    "v": 1,
+    "settings": {
+      "typeId": "$id:x_item",
+      "mode": "create",
+      "sections": [
+        {
+          "title": {
+            "en": "Main"
+          },
+          "fields": ["$id:x_title", "$id:x_quantity", "$id:x_status", "$id:x_due"]
+        }
+      ],
+      "defaults": [
+        {
+          "field": "$id:x_due",
+          "from": {
+            "var": "page.date"
+          }
+        }
+      ]
+    }
+  }
+}

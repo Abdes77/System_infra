@@ -500,3 +500,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - (from T01C) Create the monitors of `tools/uptime/monitors.json` (`docs/RUNBOOK.md`, "Uptime from
      outside") and put the two heartbeat addresses (`BACKUP_HEARTBEAT_URL` and
      `BACKUP_VERIFY_HEARTBEAT_URL`) into the nightly job.
+12.13 **Give customers the calendar.** The calendar block is built but off for everyone. To
+   give it to customers, add the key `calendar.view` to the standard plan, or grant it to one
+   customer in the admin app. Printing a calendar needs `records.pdf` as well.
+   - Confirm: a customer with the key sees the `calendar` block on a page; one without it sees nothing.

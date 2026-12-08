@@ -3,7 +3,7 @@
 // message offers "reload", and the fields whose saved value differs are marked.
 import type { ResolvedRecordType } from '@erp/config';
 import { text as pickText, useTranslation } from '@erp/i18n';
-import type { RecordRow, FieldValue as StoredValue } from '@erp/records/model';
+import type { RecordRow, FieldValue as StoredValue, Values } from '@erp/records/model';
 import { Button } from '@erp/ui';
 import { type FormEvent, useId, useMemo, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
@@ -15,6 +15,7 @@ import {
   differing,
   missingRequired,
   payloadOf,
+  resolveDefaults,
   resolveRecordId,
   resolveSections,
   type SectionView,
@@ -93,6 +94,7 @@ function FormBody({
 }) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
+  const { scope } = usePageScope();
   const actions = useAction();
   const prefix = useId();
   const editing = settings.mode === 'edit';
@@ -103,6 +105,12 @@ function FormBody({
     [type, settings.sections],
   );
   const fields = useMemo(() => sections.flatMap((s) => s.fields), [sections]);
+
+  // The page's starting values of a create form (never in edit mode). No event payload opened
+  // the page, so a `{ field }` default has no value. They are not kept in the draft: a field the
+  // person has not edited follows the newly resolved default, an edited one keeps the edit.
+  const startKey = editing ? '' : JSON.stringify(resolveDefaults(settings.defaults, type, scope));
+  const starting: Values = useMemo(() => (startKey ? JSON.parse(startKey) : {}), [startKey]);
 
   const [draft, setDraft] = useState<Draft>({});
   // The record the user started from: kept while there are edits, so a newer version arriving
@@ -115,7 +123,8 @@ function FormBody({
 
   const dirty = Object.keys(draft).length > 0;
   const base = dirty ? (frozen ?? live) : live;
-  const valueFor = (field: string) => (field in draft ? draft[field] : base?.values[field]);
+  const valueFor = (field: string) =>
+    field in draft ? draft[field] : (starting[field] ?? base?.values[field]);
   const patch = editing && base ? changedPatch(base.values, draft) : {};
   const changed = Object.keys(patch).length > 0;
   const missing = submitted ? new Set(missingRequired(fields, valueFor)) : new Set<string>();
@@ -167,7 +176,7 @@ function FormBody({
       const row =
         editing && base
           ? await actions.updateRecord(type.id, base.id, base.version, patch)
-          : await actions.createRecord(type.id, createValues(draft));
+          : await actions.createRecord(type.id, createValues({ ...starting, ...draft }));
       clear();
       setStatus({ kind: 'saved' });
       emit('saved', payloadOf(row));
