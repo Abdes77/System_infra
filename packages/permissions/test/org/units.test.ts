@@ -345,7 +345,22 @@ describe('org units and their closure', () => {
           [t.tenantId, newId()],
         );
         pending = errorOf(() => create(db, { code: 'RACE', name: { en: 'Racer' } }));
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        // Commit only once the store's insert waits on this transaction, so the refusal comes
+        // from the unique index (23505), not from the store's own check.
+        const waiting = async () =>
+          (
+            await c.query(
+              `select exists (select 1 from pg_locks w join pg_locks h
+                 on h.locktype = 'transactionid' and h.transactionid = w.transactionid
+                 and h.granted and h.pid = pg_backend_pid()
+                where w.locktype = 'transactionid' and not w.granted) as waiting`,
+            )
+          )[0]?.waiting === true;
+        const until = Date.now() + 10_000;
+        while (!(await waiting())) {
+          if (Date.now() > until) throw new Error('the store never waited on the unique index');
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
         return null;
       },
       true,
