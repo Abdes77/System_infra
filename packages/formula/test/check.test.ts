@@ -201,6 +201,8 @@ const F = {
   contactTitle: id(701),
 };
 
+const STATUS_OPEN: Node = { k: 'option', fieldId: id(502), id: 'open' };
+
 describe('checkFormula on the corpus', () => {
   const corpus = loadCorpus();
   const runnable = corpus.filter((ex) => {
@@ -562,6 +564,10 @@ describe('rollups', () => {
         typeId: TASK,
         fieldId: F.taskDeal,
         measure: F.taskHours,
+        where: {
+          v: 1,
+          root: { op: 'eq', left: { field: F.taskStatus }, right: { value: 'open' } },
+        },
       },
     ]);
     expect(p).toMatchObject({ deps: [], cross: true, volatile: false });
@@ -580,12 +586,96 @@ describe('rollups', () => {
       code: 'unknown_option',
       span: '"Won"',
     });
-    expect(plan('COUNT(task WHERE BLANK)').type).toBe('number');
+    // BLANK passes the boolean rule of WHERE but is no condition of the subset.
+    expect(issue('COUNT(task WHERE BLANK)')).toEqual({
+      code: 'where_not_filterable',
+      from: 17,
+      to: 22,
+      span: 'BLANK',
+    });
+  });
+
+  it('gives Need.where, the WHERE translated to a version 1 condition', () => {
+    const p = plan('COUNT(task WHERE status = "Open")');
+    expect(p.needs).toEqual([
+      {
+        k: 'rollup',
+        key: rollupKey({
+          fn: 'COUNT',
+          typeId: TASK,
+          fieldId: F.taskDeal,
+          where: { k: 'bin', op: '=', l: { k: 'field', id: F.taskStatus }, r: STATUS_OPEN },
+        }),
+        fn: 'COUNT',
+        typeId: TASK,
+        fieldId: F.taskDeal,
+        where: {
+          v: 1,
+          root: { op: 'eq', left: { field: F.taskStatus }, right: { value: 'open' } },
+        },
+      },
+    ]);
+    // The fields of WHERE are the related type's: no deps, no filterOps of the own record.
+    expect(p).toMatchObject({ deps: [], cross: true, volatile: false });
+    expect(p.filterOps).toBeUndefined();
+    const flat = plan('COUNT(task WHERE status = "Open" AND hours > 2 AND NOT done)');
+    expect(flat.needs[0]).toMatchObject({
+      where: {
+        v: 1,
+        root: {
+          op: 'and',
+          args: [
+            { op: 'eq', left: { field: F.taskStatus }, right: { value: 'open' } },
+            { op: 'gt', left: { field: F.taskHours }, right: { value: 2 } },
+            { op: 'not', arg: { op: 'eq', left: { field: id(506) }, right: { value: true } } },
+          ],
+        },
+      },
+    });
+  });
+
+  it('refuses a WHERE outside the subset with where_not_filterable covering it', () => {
+    expect(issue('COUNT(task WHERE hours * 2 > 8)')).toEqual({
+      code: 'where_not_filterable',
+      from: 17,
+      to: 30,
+      span: 'hours * 2 > 8',
+    });
+    expect(issue('COUNT(task WHERE hours > hours)')).toEqual({
+      code: 'where_not_filterable',
+      from: 17,
+      to: 30,
+      span: 'hours > hours',
+    });
+    expect(issue('COUNT(task WHERE deal.title = "x")')).toEqual({
+      code: 'where_not_filterable',
+      from: 17,
+      to: 33,
+      span: 'deal.title = "x"',
+    });
+    expect(issue('COUNT(deal WHERE notes = "urgent")', 'customer')).toEqual({
+      code: 'where_not_filterable',
+      from: 17,
+      to: 33,
+      span: 'notes = "urgent"',
+    });
+    expect(issue('SUM(task.hours WHERE T_NUM(hours) > 1)')).toEqual({
+      code: 'where_not_filterable',
+      from: 21,
+      to: 37,
+      span: 'T_NUM(hours) > 1',
+    });
+    // An outer formula keeps its own issues first: the WHERE is read before the rollup's type.
+    expect(issue('SUM(task.title WHERE hours * 2 > 8)')).toMatchObject({ code: 'type_mismatch' });
   });
 
   it('makes the plan volatile for a volatile call inside WHERE', () => {
     const p = plan('COUNT(task WHERE due < T_NOW())');
     expect(p).toMatchObject({ volatile: true, cross: true, type: 'number' });
+    // A registered volatile function without arguments is the condition variable of its type.
+    expect(p.needs[0]).toMatchObject({
+      where: { v: 1, root: { op: 'lt', left: { field: F.taskDue }, right: { var: 'today' } } },
+    });
     expect(p.ast).toMatchObject({
       k: 'rollup',
       where: { r: { k: 'call', fn: 'T_NOW', args: [], argTypes: [], type: 'date', at: [23, 30] } },

@@ -1,6 +1,7 @@
 // What a plan reads and needs (docs/FORMULAS.md, "The plan"): the own fields (`deps`,
 // `filterOps`), one `via` need per distinct path, one rollup need per distinct rollup in order of
 // first appearance, and whether the plan is volatile or reads other records (`cross`).
+import { whereToExpr } from '../expr.ts';
 import { rollupKey } from '../keys.ts';
 import { countNodes } from '../tree.ts';
 import type { FieldInfo, FType, Need, Node, Plan } from '../types.ts';
@@ -12,15 +13,16 @@ export type WhereOps = Record<string, readonly string[]>;
 
 /**
  * The translation of a rollup's `WHERE` into a version 1 condition for `Need.where`: the one
- * call site of that translation. T07BS07 answers it through `src/expr.ts` (`whereToExpr`, with
- * `where_not_filterable` covering the condition); until then a rollup need carries no `where`
- * and every condition is accepted.
+ * call site of that translation (`whereToExpr` of `src/expr.ts`). A condition outside the subset
+ * of docs/FORMULAS.md "toExpr", or over the limits a `Need.where` keeps, fails covering the
+ * whole condition (`where_not_filterable`).
  */
 export function rollupWhere(
-  _where: Node,
-  _ops: WhereOps,
+  where: Node,
+  ops: WhereOps,
 ): { ok: true; where?: unknown } | { ok: false; from: number; to: number } {
-  return { ok: true };
+  const r = whereToExpr(where, ops);
+  return r.ok ? { ok: true, where: r.expr } : { ok: false, from: r.from, to: r.to };
 }
 
 /** Collects what the walk reads; `build` gives the plan. */
