@@ -1,0 +1,20 @@
+{
+  "about": "A member the format does not have, and a step type it does not have.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [{ "id": "00000000-0000-4000-8000-000000000001", "type": "loop", "times": 3 }],
+    "colour": "red"
+  },
+  "issues": [
+    { "path": "colour", "code": "invalid_shape" },
+    { "path": "steps.00000000-0000-4000-8000-000000000001.type", "code": "invalid_shape" }
+  ]
+}

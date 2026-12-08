@@ -1,0 +1,30 @@
+{
+  "about": "Author text names only {record}, {actor} and {count}.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "notify",
+        "to": { "roles": ["30000000-0000-4000-8000-000000000001"] },
+        "title": { "en": "Hello {name}" }
+      }
+    ]
+  },
+  "issues": [
+    {
+      "path": "steps.00000000-0000-4000-8000-000000000001.title.en",
+      "code": "invalid_template",
+      "from": 6,
+      "to": 12
+    }
+  ]
+}

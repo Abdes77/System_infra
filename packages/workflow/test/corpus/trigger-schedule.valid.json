@@ -1,0 +1,27 @@
+{
+  "about": "A weekly schedule: every Monday at 08:30 in the time zone Europe/Stockholm.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "schedule",
+      "every": "week",
+      "weekday": 1,
+      "hour": 8,
+      "minute": 30,
+      "timeZone": "Europe/Stockholm"
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "email",
+        "to": [{ "formula": "\"office@example.com\"" }],
+        "subject": { "en": "Weekly report" },
+        "body": { "en": "The week starts." }
+      }
+    ]
+  },
+  "issues": []
+}
