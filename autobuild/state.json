@@ -4,7 +4,16 @@
   "started_at": "2026-12-08T08:47:55Z",
   "runner": "016VpDmof7VeTw7BsSPL2b4u",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12AS12",
+    "phase": "review",
+    "attempt": 2,
+    "base": "cc1f84e37fd354aa03fc569569ae89d30649b960",
+    "issued": false,
+    "issued_at": "2026-12-08T11:35:17Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12AS01": {
       "status": "done",
@@ -69,7 +78,7 @@
     },
     "T12AS12": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T12AS09": {
       "status": "todo",
@@ -110,11 +119,11 @@
   "watchdog": "trig_01V5ZzRNZMJWc5EnDxhaYhuq",
   "runner_started_at": "2026-12-08T08:48:00Z",
   "last_failure": {
-    "id": "T12AS04",
+    "id": "T12AS12",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T12AS04.md) says:\nT12AS04 · Role procedures: staffRoles.list, save, remove\n\nThe step is built and its own tests pass. One frozen test file conflicts with the step:\n`packages/server-admin/test/gate/gate.test.ts` (under \"Do not change\": `packages/server-admin/test/gate/**`).\n\n## What is wrong with the frozen file\n\n`packages/server-admin/test/gate/gate.test.ts`, test \"answers 501 for every procedure without a\nhandler, owner included\" (lines 118-160), asserts that `handled(implemented)` from\n`src/procedures/index.ts` equals a fixed list of 37 paths that has no `staffRoles.*` entry. The\nbrief requires the three handlers to be registered in `procedures/index.ts`. The unchanged\n`packages/server-admin/test/coverage.test.ts` (\"has a handler for every procedure and a procedure\nfor every handler\") requires `handled(implemented)` to equal every path of the contract, and that\nnow includes `staffRoles.list`, `staffRoles.save` and `staffRoles.remove`. Both tests read the same\n`implemented` object through the same `handled` function, so no code can pass both. The fix is to\nadd these three lines to the expected list at gate.test.ts line 127 (after `'staff.me',`):\n\n```\n      'staffRoles.list',\n      'staffRoles.remov",
+    "summary": "The agent changed files it must not touch: autobuild/RULES.md; .claude/agents/autobuild-builder.md; .claude/agents/autobuild-reviewer.md. They were restored. Do the work without editing them.",
     "log": null,
-    "at": "2026-12-08T09:49:29Z"
+    "at": "2026-12-08T11:35:17Z"
   }
 }

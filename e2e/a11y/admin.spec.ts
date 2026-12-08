@@ -110,3 +110,14 @@ test('staff roles with the role form open', async ({ page }) => {
   await expect(page.locator('[data-slot="tenants-read-hint"]')).toBeVisible();
   await scanBoth(page, 'staff roles, role form');
 });
+
+test('staff users with the add form open', async ({ page }) => {
+  await signInStaff(page, 'owner');
+  await page.goto(`http://${ADMIN}/staff/users`);
+  await expect(page.locator('[data-user="owner@staff.test"]')).toBeVisible();
+  await expect(page.locator('[data-user="support@staff.test"]')).toBeVisible();
+  await scanBoth(page, 'staff users');
+  await page.getByRole('button', { name: 'Add user' }).click();
+  await expect(page.locator('[data-slot="user-form"]')).toBeVisible();
+  await scanBoth(page, 'staff users, add form');
+});

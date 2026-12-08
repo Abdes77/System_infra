@@ -1243,6 +1243,42 @@
         "label": "Manage staff",
         "description": "Create and change staff roles and staff users."
       }
+    },
+    "usersPage": {
+      "title": "Users",
+      "failed": "The staff users could not be loaded. Try again.",
+      "none": "There are no staff users yet.",
+      "add": "Add user",
+      "addTitle": "Add a staff user",
+      "addDescription": "The person signs in with this email address and sets up an authenticator at the first sign-in. You can only give roles whose permissions you hold yourself.",
+      "name": "Name",
+      "email": "Email",
+      "role": "Role",
+      "status": "Status",
+      "authenticator": "Authenticator",
+      "roleOf": "Role of {{name}}",
+      "noRole": "No role",
+      "you": "(you)",
+      "active": "Active",
+      "disabled": "Disabled",
+      "enrolled": "Enrolled",
+      "notEnrolled": "Not yet",
+      "disable": "Disable",
+      "enable": "Enable",
+      "save": "Add user",
+      "cancel": "Cancel",
+      "addFailed": "The user could not be added. Try again.",
+      "changeFailed": "The change could not be made. Try again.",
+      "issue": {
+        "invalid": "This value is not valid.",
+        "required": "This is required.",
+        "invalid_email": "Enter a valid email address.",
+        "email_taken": "A staff member with this email address already exists.",
+        "unknown_role": "This role does not exist.",
+        "exceeds_own_rights": "You cannot give a role, or change a person, with permissions that you do not hold yourself.",
+        "last_manager": "This change would leave nobody able to manage staff.",
+        "own_account": "You cannot change your own account."
+      }
     }
   },
   "emails": {
