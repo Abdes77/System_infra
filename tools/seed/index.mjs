@@ -1,4 +1,6 @@
-// pnpm seed [--target dev|e2e]: platform data, templates and the demo tenants. Safe to run again.
+// pnpm seed [--target dev|e2e] [--storage 1|2]: platform data, templates and the demo tenants.
+// Safe to run again. `--storage` is the form new tenants' configurations are stored in (1 whole
+// documents, 2 rows per object; default 2), so a rehearsal can seed tenants in the old form.
 //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
 //                 of that name, ten records per record type; acme also has sales2@acme.test
 //                 (for tests that change roles) and branding (logo and two colours)
@@ -32,6 +34,16 @@ const LOGO_PNG = Buffer.from(
 const ACME_COLORS = { primary: '#0f766e', accent: '#f59e0b' };
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
+
+/** `--storage 1|2` (or `--storage=1|2`) of the arguments; default 2. Anything else is refused. */
+export function storageFromArgs(argv) {
+  const at = argv.indexOf('--storage');
+  const inline = argv.find((a) => a.startsWith('--storage='));
+  if (at === -1 && inline === undefined) return 2;
+  const value = at === -1 ? inline.slice('--storage='.length) : argv[at + 1];
+  if (value !== '1' && value !== '2') throw new Error(`seed: --storage takes 1 or 2, not ${value}`);
+  return Number(value);
+}
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /** A value for a field of a seeded record; null where none is made. */
@@ -77,6 +89,7 @@ export function valueFor(field, type, i, ctx) {
 
 async function main() {
   const target = targetFromArgs(process.argv.slice(2)) ?? 'dev';
+  const storage = storageFromArgs(process.argv.slice(2));
   commandEnv(target); // refuses an unknown target
   Object.assign(process.env, localDbEnv(target));
   process.env.APP_DOMAIN = `${DOMAIN}:${PORT}`;
@@ -156,7 +169,7 @@ async function main() {
       planKey: PLAN,
       seats: SEATS,
     });
-    return (await provision(signup.id, { domain: DOMAIN })).tenantId;
+    return (await provision(signup.id, { domain: DOMAIN, configStorage: storage })).tenantId;
   }
 
   async function ensureConfig(tenantId, ownerId) {
@@ -168,6 +181,7 @@ async function main() {
         expectedVersion: null,
         pins: [crmPin],
         doc: { schemaVersion: 1, objects: [] },
+        storage,
       });
       return;
     }

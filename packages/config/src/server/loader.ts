@@ -28,7 +28,8 @@ import {
   rolesOf,
   toSchemaView,
 } from '../index.ts';
-import { getDraft, getPublished, layersOf } from './tenant-store.ts';
+import { getDraft, getPublished } from './store.ts';
+import { layersOf } from './tenant-store.ts';
 
 export { rolesOf, toSchemaView };
 

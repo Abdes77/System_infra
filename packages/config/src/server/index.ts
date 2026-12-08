@@ -1,5 +1,6 @@
 // @erp/config/server: the tenant configuration store (docs/contracts/configuration.md §7).
-// Server only. The loader (S034) gives `loadAccess` to the request context.
+// Server only. The loader (S034) gives `loadAccess` to the request context. The eight store
+// functions come from the dispatcher (`store.ts`), which calls the store of the tenant's form.
 export type {
   ApplyDraftOpsInput,
   CommitVersionInput,
@@ -29,4 +30,4 @@ export {
   listVersions,
   publish,
   rollback,
-} from './tenant-store.ts';
+} from './store.ts';

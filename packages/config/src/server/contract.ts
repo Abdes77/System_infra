@@ -76,4 +76,9 @@ export interface CommitVersionInput {
   pins: readonly Pin[];
   doc: unknown;
   note?: string;
+  /**
+   * Read only with `source: 'provision'`: the form the new tenant starts in, 1 whole documents or
+   * 2 rows per object (docs/design/part-04.md 2.5); absent means 1.
+   */
+  storage?: 1 | 2;
 }

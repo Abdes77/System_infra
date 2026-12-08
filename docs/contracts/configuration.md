@@ -137,6 +137,25 @@ A draft is changed only by `DraftOp`s, for a tenant document and a template docu
   grant select, insert on tenant.config_versions to erp_client, erp_admin;
   ```
 
+  Storage 2 (rows per object, `tenant.config_state.storage` = 2, §7.2): `tenant.config_versions` stays the list of versions (pins, source, note, author, time), and the `doc` of a version written in storage 2 is the marker `{"schemaVersion": 2, "stored": "rows"}` (`ROWS_MARKER`, the same literal whatever the current format is). Its entries are rows: a row of `tenant.config_object_revs` says that from version `from_version` on the tenant document holds `entry` under `object_id` (null: no entry from then on); `format` is the `schemaVersion` the entry was written in, and an entry of an older format is brought forward with `migrateConfigDoc` when read. The document of version V is, per object, the newest row with `from_version <= V`, without the null entries, in the current format. The form is decided per version: a version whose `doc` is the marker is read from the rows, any other version is its `doc`, in either storage (`readVersionDoc`). A build that does not know the marker refuses it as `CONFIG_FORMAT` (it has no `objects`). Rows of `config_object_revs` are never updated or deleted by an app role.
+
+  ```sql
+  create table tenant.config_object_revs (
+    tenant_id uuid not null,
+    object_id uuid not null,
+    from_version int not null,
+    format smallint not null,
+    entry jsonb,
+    primary key (tenant_id, object_id, from_version),
+    constraint config_object_revs_version_min check (from_version >= 1),
+    constraint config_object_revs_format_min check (format >= 1),
+    constraint config_object_revs_entry_object check (entry is null or jsonb_typeof(entry) = 'object')
+  );
+  select tenant_fn.protect('tenant.config_object_revs');
+  revoke all on tenant.config_object_revs from erp_client, erp_admin;
+  grant select, insert on tenant.config_object_revs to erp_client, erp_admin;
+  ```
+
 - **7.2** One state row per tenant, written together with its first version; the default grants of a tenant data table.
 
   ```sql
@@ -155,10 +174,27 @@ A draft is changed only by `DraftOp`s, for a tenant document and a template docu
     constraint config_state_rev_min check (draft_rev >= 0)
   );
   select tenant_fn.protect('tenant.config_state');
+  alter table tenant.config_state add column storage smallint not null default 1;
+  alter table tenant.config_state add constraint config_state_storage_check check (storage in (1, 2));
+  ```
+
+  `storage` says how the tenant's versions and draft are stored: 1 whole documents (`doc` and `draft` hold the documents), 2 rows per object (§7.1). `commitVersion` with `source: 'provision'` takes `storage` (absent: 1); nothing else of §7 changes it. In storage 2 an open draft has the marker of §7.1 in `draft` (so `config_state_draft_whole` holds), and `tenant.config_draft_entries` holds only the entries in which the draft differs from its base version (null: the draft has no entry where the base has one); the draft document is the base document with these laid over it. The default grants of a tenant data table apply to it.
+
+  ```sql
+  create table tenant.config_draft_entries (
+    tenant_id uuid not null,
+    object_id uuid not null,
+    format smallint not null,
+    entry jsonb,
+    primary key (tenant_id, object_id),
+    constraint config_draft_entries_format_min check (format >= 1),
+    constraint config_draft_entries_entry_object check (entry is null or jsonb_typeof(entry) = 'object')
+  );
+  select tenant_fn.protect('tenant.config_draft_entries');
   ```
 
   `pins` and `draft_pins` are `Pin[]` as JSON. `created_by` and `draft_updated_by` are `actor.userId` of the write, null for a staff or system write (the audit row has both identities). No app role can update or delete a version (tenancy.md §1.4, §1.5).
-- **7.3** Every write below is one `commitChange` (R33) with `object: { kind: 'config', id: <tenant id> }`; it locks the state row first, so writers follow one another, and a refused write leaves no row, no audit entry and no event. `authorize` is empty: the caller checks the feature `builder` and the user's grants in the **published** configuration, or the staff permission. The grants: reading the draft and the versions, any of the five `config.*` grants; `applyDraftOps`, any of `config.edit.pages`, `config.edit.data`, `config.edit.workflows`, `config.edit.roles`, and then each operation the grant of the kind it touches (`page`, `nav_item`, `theme`: `config.edit.pages`; `record_type`, `field`: `config.edit.data`; `role`: `config.edit.roles`; any other kind refused), the kind being that of the new object for `add` and otherwise that of the draft's entry or, without one, of the live object below (an entry over a live object of another kind needs the grants of both kinds), never one the request states, judged on the draft the write applies to; one operation without its grant refuses the whole call and nothing is applied; `discardDraft`, `publish` and `rollback`, `config.publish`.
+- **7.3** Every write below is one `commitChange` (R33) with `object: { kind: 'config', id: <tenant id> }`; it locks the state row first, so writers follow one another, and a refused write leaves no row, no audit entry and no event. The functions behave the same in both storages: the same inputs, results, refusals, audit details and events. A writer decides the form from `storage` as read under that lock, in the write's transaction, so a write never lands half in each form; in storage 2 a draft write writes only the entries it touched, a publish inserts the draft's entries as rows of the new version, and a rollback or an upgrade inserts only the entries that differ from the published version. A read takes the form and the state it answers from in one statement on the state row. `authorize` is empty: the caller checks the feature `builder` and the user's grants in the **published** configuration, or the staff permission. The grants: reading the draft and the versions, any of the five `config.*` grants; `applyDraftOps`, any of `config.edit.pages`, `config.edit.data`, `config.edit.workflows`, `config.edit.roles`, and then each operation the grant of the kind it touches (`page`, `nav_item`, `theme`: `config.edit.pages`; `record_type`, `field`: `config.edit.data`; `role`: `config.edit.roles`; any other kind refused), the kind being that of the new object for `add` and otherwise that of the draft's entry or, without one, of the live object below (an entry over a live object of another kind needs the grants of both kinds), never one the request states, judged on the draft the write applies to; one operation without its grant refuses the whole call and nothing is applied; `discardDraft`, `publish` and `rollback`, `config.publish`.
 
   | Function | `action` | Audit `detail` | The one event |
   | --- | --- | --- | --- |

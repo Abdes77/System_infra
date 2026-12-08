@@ -41,6 +41,11 @@ export interface ProvisionOptions {
   domain?: string;
   /** The sign-in instance; default: the shared one. */
   auth?: ClientAuth;
+  /**
+   * The form the new tenant's configuration is stored in: 1 whole documents, 2 rows per object
+   * (docs/design/part-04.md 2.5); default 2. 1 is for rehearsing the move of existing tenants.
+   */
+  configStorage?: 1 | 2;
 }
 
 export interface Provisioned {
@@ -162,6 +167,7 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
         expectedVersion: null,
         pins: [{ templateId: template.templateId, version: template.version }],
         doc: { schemaVersion: 1, objects: [] },
+        storage: options.configStorage ?? 2,
       });
     } catch (error) {
       // A run at the same moment may have made the first version.

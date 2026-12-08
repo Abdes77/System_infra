@@ -229,6 +229,7 @@ async function buildTenant(
     expectedVersion: null,
     pins: [],
     doc: provisionDoc(shared, own, sentinel),
+    storage: 2,
   });
   for (let i = 0; i < plan.extraVersions; i += 1) {
     const draft = await getDraft(db);

@@ -139,8 +139,11 @@ describe('applyOps (§6)', () => {
   });
 });
 
-/** The store functions on one tenant: the user writes the draft, staff write versions. */
-function storeOf(t: Tenant) {
+/**
+ * The store functions on one tenant: the user writes the draft, staff write versions. A tenant
+ * provisioned here starts in `storage`.
+ */
+function storeOf(t: Tenant, storage: 1 | 2) {
   const withNote = (note?: string) => (note === undefined ? {} : { note });
   return {
     apply: (expectedRev: number, ...ops: DraftOp[]) =>
@@ -153,7 +156,7 @@ function storeOf(t: Tenant) {
     /** An upgrade from version 1 to crm v2 unless `patch` says otherwise. */
     commit: (patch: Record<string, unknown> = {}) =>
       commitVersion(t.db, staffActor, {
-        ...{ source: 'upgrade', expectedVersion: 1, pins: [P2], doc: customized() },
+        ...{ source: 'upgrade', expectedVersion: 1, pins: [P2], doc: customized(), storage },
         ...patch,
       } as never),
     draft: async () => (await getDraft(t.db)) as DraftView,
@@ -178,13 +181,15 @@ const wrote = (action: string, by: 'user' | 'staff', detail: unknown, payload: u
 const at = (n: string) => `objects.${id(n)}`;
 const created = { createdAt: expect.stringMatching(ISO_UTC) };
 
-describe('the tenant store (§7, §8.1)', () => {
+// The store part runs once per storage (1 whole documents, 2 rows per object), with the same
+// cases and the same expected results.
+describe.each([1, 2] as const)('the tenant store (§7, §8.1), storage %i', (storage) => {
   beforeAll(() => publishFixtures('crm-template-v1', 'crm-template-v2'));
   afterAll(() => purgeTenants());
 
   it('before the first version there is nothing to read or change (§7.10 to §7.14, §7.16)', async () => {
-    const t = await tenantWith(null);
-    const s = storeOf(t);
+    const t = await tenantWith(null, undefined, storage);
+    const s = storeOf(t, storage);
     expect([await s.published(), await getDraft(t.db), await s.versions()]).toEqual([
       null,
       null,
@@ -197,8 +202,8 @@ describe('the tenant store (§7, §8.1)', () => {
   });
 
   it('provision writes version 1 and the state, one audit row and the event (§7.16, §7.3, R15, R33)', async () => {
-    const t = await tenantWith(null);
-    const s = storeOf(t);
+    const t = await tenantWith(null, undefined, storage);
+    const s = storeOf(t, storage);
     const before = await s.trace();
     const v1 = await s.commit({
       source: 'provision',
@@ -231,8 +236,8 @@ describe('the tenant store (§7, §8.1)', () => {
   });
 
   it('commitVersion refuses, in order, and leaves no trace (§7.16, §4.5)', async () => {
-    const t = await tenantWith(customized());
-    const s = storeOf(t);
+    const t = await tenantWith(customized(), undefined, storage);
+    const s = storeOf(t, storage);
     const before = await s.trace();
     const own = { id: id('a09'), kind: 'field', key: 'budget', rev: 1, body: fieldBody() };
     // biome-ignore format: a case table, one case per line
@@ -252,8 +257,8 @@ describe('the tenant store (§7, §8.1)', () => {
   });
 
   it('draft operations, draft_rev conflicts and discard; an unsound draft is kept (§7.4, §7.11 to §7.13, §4.5)', async () => {
-    const t = await tenantWith(customized());
-    const s = storeOf(t);
+    const t = await tenantWith(customized(), undefined, storage);
+    const s = storeOf(t, storage);
     let before = await s.trace();
     const v = await s.apply(0, add('a05'), op('update', '206', notes('Memo')));
     expect(v).toMatchObject({
@@ -297,8 +302,8 @@ describe('the tenant store (§7, §8.1)', () => {
   });
 
   it('publish writes an immutable version, keeps the pins and closes the draft (§7.14, §7.5, §7.1, R15, R16)', async () => {
-    const t = await tenantWith(customized());
-    const s = storeOf(t);
+    const t = await tenantWith(customized(), undefined, storage);
+    const s = storeOf(t, storage);
     const [v1] = await s.versions();
     const draft = await s.apply(0, add('a05'));
     const before = await s.trace();
@@ -339,8 +344,8 @@ describe('the tenant store (§7, §8.1)', () => {
   });
 
   it('an upgrade and a rollback rebase the open draft; publish from the old base is refused (§7.7, §7.15, §7.6, §7.5, R15, R17)', async () => {
-    const t = await tenantWith(customized());
-    const s = storeOf(t);
+    const t = await tenantWith(customized(), undefined, storage);
+    const s = storeOf(t, storage);
     await s.apply(0, add('a06'));
     let before = await s.trace();
     expect(await s.commit()).toMatchObject({
@@ -394,8 +399,8 @@ describe('the tenant store (§7, §8.1)', () => {
   });
 
   it('nothing but getDraft shows a draft (§8.1, §7.10, R15)', async () => {
-    const t = await tenantWith(customized());
-    const s = storeOf(t);
+    const t = await tenantWith(customized(), undefined, storage);
+    const s = storeOf(t, storage);
     const published = [await s.published(), await s.versions()];
     await s.apply(0, add('a05'), op('remove', '402'));
     expect([await s.published(), await s.versions()]).toEqual(published);
