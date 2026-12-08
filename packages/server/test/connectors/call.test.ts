@@ -56,6 +56,30 @@ defineConnector({
   ],
 });
 
+// A connector of this test only: its path holds a secret placeholder and a query.
+defineConnector({
+  key: 'calltest_hook',
+  feature: 'connectors.http',
+  nameKey: 'connectors:calltest.name',
+  hosts: { fromSetting: 'baseUrl' },
+  settings: [{ name: 'baseUrl', type: 'url', labelKey: 'connectors:calltest.baseUrl' }],
+  secrets: [{ name: 'tail', labelKey: 'connectors:calltest.tail' }],
+  operations: [
+    {
+      key: 'post',
+      labelKey: 'connectors:calltest.post',
+      input: [],
+      output: [],
+      build: (conn) => ({
+        method: 'POST',
+        url: `https://${conn.host}/hook/{{secret:tail}}?q=${QUERY_VALUE}`,
+        body: BODY_VALUE,
+      }),
+      read: () => ({}),
+    },
+  ],
+});
+
 const tag = () => crypto.randomUUID().replaceAll('-', '').slice(0, 12);
 
 let server: TestServer;
@@ -478,6 +502,29 @@ describe('callConnector: calls through the gate', () => {
         path: '/v1/items',
         status: null,
         error_code: 'self_host',
+      },
+    ]);
+    expectNoPlanted(rows);
+  });
+  it('keeps the placeholders of the built path in a self_host record, with no query', async () => {
+    const id = await addConnection({
+      connector: 'calltest_hook',
+      host: tenant.host,
+      settings: { baseUrl: `https://${tenant.host}` },
+      secrets: { tail: TOKEN },
+    });
+    const res = await call(id, { operation: 'post', input: {} });
+    expect(res).toMatchObject({ ok: false, code: 'self_host', transient: false });
+    expect(server.requests).toHaveLength(0);
+    const rows = await callRows(id);
+    expect(rows).toMatchObject([
+      {
+        method: 'POST',
+        host: tenant.host,
+        path: '/hook/{{secret:tail}}',
+        status: null,
+        error_code: 'self_host',
+        request_bytes: 0,
       },
     ]);
     expectNoPlanted(rows);

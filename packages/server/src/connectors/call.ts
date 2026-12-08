@@ -5,6 +5,7 @@
 // and writes one call record through `commitChange`. The record holds method, host, the path
 // with its placeholders, status, error code, duration and sizes: never a body, a query, a header
 // or a secret.
+import { randomUUID } from 'node:crypto';
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, resolveTenant, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -94,9 +95,28 @@ function urlParts(url: string): { host: string; path: string } {
   }
 }
 
+const PLACEHOLDER = /\{\{secret:([^{}]*)\}\}/g;
+
+/**
+ * The path of a built URL with its `{{secret:<name>}}` placeholders as written (the URL parser
+ * would percent-encode the braces), no query; '' when it does not parse.
+ */
+function pathWithPlaceholders(url: string): string {
+  const token = `zq${randomUUID().replace(/-/g, '')}`;
+  const names: string[] = [];
+  const marked = url.replace(PLACEHOLDER, (_m, name: string) => {
+    names.push(name);
+    return `${token}${names.length - 1}x`;
+  });
+  return urlParts(marked).path.replace(
+    new RegExp(`${token}(\\d+)x`, 'g'),
+    (_m, i: string) => `{{secret:${names[Number(i)] ?? ''}}}`,
+  );
+}
+
 /** What a call is remembered as when the gate made no record: the built request, no query. */
 function recordOfBuilt(connection: ConnectionRow, req: EgressRequest): EgressCallRecord {
-  return { method: req.method, host: connection.host, path: urlParts(req.url).path };
+  return { method: req.method, host: connection.host, path: pathWithPlaceholders(req.url) };
 }
 
 /** Whether a host is the platform's own: a tenant's workspace host or custom domain. */
