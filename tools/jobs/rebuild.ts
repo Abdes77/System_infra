@@ -1,0 +1,72 @@
+// pnpm jobs:rebuild [--target dev|test|split|e2e|perf] [--tenant <id>] [--staff]
+// Writes the pointers of every unprocessed outbox row with `attempts < 10` again, tenant by tenant
+// (docs/design/part-02.md section 2.12), as `erp_client`; `--staff` writes the pointers of the
+// staff jobs (`job.staff.*`) as `erp_admin` instead. Prints one line per tenant that got pointers
+// and the totals; exits 1 on an invalid tenant id or any other error.
+import { fileURLToPath } from 'node:url';
+import { commandEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import { rebuildPointers } from '../../packages/jobs/src/rebuild.ts';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface RebuildArgs {
+  target: string | undefined;
+  tenantId: string | undefined;
+  staff: boolean;
+}
+
+/** Reads the command line; throws on an unknown or incomplete option. */
+export function parseRebuildArgs(argv: string[]): RebuildArgs {
+  const target = targetFromArgs(argv);
+  let tenantId: string | undefined;
+  let staff = false;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] as string;
+    if (arg === '--target') {
+      i++;
+    } else if (arg.startsWith('--target=')) {
+      // read by targetFromArgs
+    } else if (arg === '--tenant') {
+      const value = argv[++i];
+      if (!value) throw new Error('--tenant needs a value');
+      tenantId = value;
+    } else if (arg.startsWith('--tenant=')) {
+      tenantId = arg.slice('--tenant='.length);
+    } else if (arg === '--staff') {
+      staff = true;
+    } else {
+      throw new Error(`unknown option "${arg}"`);
+    }
+  }
+  if (tenantId !== undefined && !UUID.test(tenantId)) {
+    throw new Error(`"${tenantId}" is not a tenant id`);
+  }
+  return { target, tenantId, staff };
+}
+
+async function main(argv: string[]): Promise<void> {
+  const args = parseRebuildArgs(argv);
+  // The connections of `@erp/db` read the process environment when they open: set it first.
+  if (args.target !== undefined) Object.assign(process.env, commandEnv(args.target));
+  const role = args.staff ? 'admin' : 'client';
+  const result = await rebuildPointers({
+    role,
+    ...(args.tenantId ? { tenantId: args.tenantId } : {}),
+    onTenant(tenantId, pointers) {
+      console.log(`jobs:rebuild tenant ${tenantId}: ${pointers} pointer(s)`);
+    },
+  });
+  console.log(
+    `jobs:rebuild ok (${role}): ${result.tenants} tenant(s), ${result.pointers} pointer(s)`,
+  );
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    await main(process.argv.slice(2));
+    process.exit(0);
+  } catch (e) {
+    console.error(`jobs:rebuild: ${(e as Error).message}`);
+    process.exit(1);
+  }
+}

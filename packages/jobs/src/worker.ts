@@ -2,7 +2,8 @@
 // never stops. Per configured tenant database it opens one queue with pg-boss's supervise pass on,
 // writes its heartbeat into `jobs.workers` before it takes a job and every 10 seconds after, runs
 // the jobs of its queues through `runJob`, and, when asked, dispatches the due pointers once a
-// second and takes the final failures of queue `dead`. On `stop()` it takes no new job, stops
+// second, syncs its schedules at start and claims the due ones every 10 seconds (client only),
+// and takes the final failures of queue `dead`. On `stop()` it takes no new job, stops
 // dispatching, lets the running jobs end for up to 25 seconds and closes its queues. A job cut off
 // returns to the queue when it expires. A lost database connection is logged and tried again; it
 // never ends the process.
@@ -23,6 +24,7 @@ import {
 import { consumeDead } from './dead.ts';
 import { dispatchOnce } from './dispatch.ts';
 import { runJob } from './run.ts';
+import { runSchedules, SCHEDULE_EVERY_MS, syncSchedules } from './schedules.ts';
 
 /** How long a stopping worker lets its running jobs end (design section 4). */
 export const STOP_GRACE_MS = 25_000;
@@ -56,8 +58,13 @@ export interface StartWorkerOptions {
   schema?: string;
   /** Test seam: pg-boss's supervise interval in seconds (default 10). */
   superviseIntervalSeconds?: number;
-  /** Test seam: dispatch only the pointers of these tenants (tests share one database). */
+  /**
+   * Test seam: dispatch only the pointers of these tenants, and queue scheduled jobs only for
+   * them (tests share one database). With `tenantIds` and no `scheduleNames` no schedule runs.
+   */
   tenantIds?: readonly string[];
+  /** Sync and claim only these of the registered schedules (with `dispatch`, client only). */
+  scheduleNames?: readonly string[];
   /**
    * Test seam: the tenant databases to open (default: every one with a dispatch URL). A scratch
    * `schema` exists in one database only, so a test that passes `schema` names that database.
@@ -221,6 +228,24 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
           DISPATCH_EVERY_MS,
           async () => (await dispatchOnce(q, dispatchOptions)).claimed >= MAX_CLAIM,
         ),
+      );
+    }
+    // A schedule is for a tenant job: the staff worker claims none.
+    if (dispatch && role === 'client') {
+      const scheduleOptions = {
+        ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
+        ...(options.scheduleNames ? { scheduleNames: options.scheduleNames } : {}),
+      };
+      let synced = false;
+      loops.push(
+        loop('schedules', q, SCHEDULE_EVERY_MS, async () => {
+          if (!synced) {
+            await syncSchedules(q, scheduleOptions);
+            synced = true;
+          }
+          await runSchedules(q, scheduleOptions);
+          return false;
+        }),
       );
     }
     if (kind === 'worker') {

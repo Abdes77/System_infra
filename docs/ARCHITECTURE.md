@@ -1158,3 +1158,25 @@ build is `BUILD_ID`, or null.
 closes each queue with `STOP_GRACE_MS` (25 seconds) for the running jobs, and logs
 `worker.stopped`. A job still running then is failed by pg-boss and retried; a job of a killed
 worker returns after its expiry.
+
+### 19.8 Schedules and rebuild
+
+`syncSchedules(queue, { scheduleNames?, tenantIds? })` writes the registered schedules (the job
+by name, `QueueSchedule`) into the queue's `jobs.schedules`. `runSchedules(queue, { tenantIds?,
+scheduleNames? })` claims, with `queue.claimSchedules`, only names registered in this process
+(or the subset `scheduleNames`) and sends one job `{ v: 1, job, tenantId, ref: null, n: 0 }` per
+active tenant (`sweep_tenants` in pages) whose `tenant_runtime(…).databaseId` is the queue's
+database; the exclusive key keeps a second job away while an earlier run for that tenant still
+waits or runs. It resolves to `{ claimed, sent, waiting }`. With `tenantIds` and no
+`scheduleNames` it syncs and claims nothing. A client `startWorker` with `dispatch` syncs at
+start and runs `runSchedules` every `SCHEDULE_EVERY_MS` (10 seconds) per database; a client
+`drainOnce` with `dispatch` syncs and runs them before its dispatch pass. Staff workers and the
+admin drain claim none. Both take `scheduleNames` and pass `tenantIds` on.
+
+`rebuildPointers({ tenantId?, tenantIds?, role? })` (`pnpm jobs:rebuild [--target <name>]
+[--tenant <id>] [--staff]`): per tenant (default every active one), when an outbox row with
+`processed_at is null and attempts < 10` exists that the role may point at (client: not
+`job.staff.*`; admin: only those), one `commitChange` (action `jobs.rebuild`, object `jobs` /
+tenant id, request id `jobs:rebuild`, event `jobs.rebuilt`) writes a pointer per such row with
+`run_at` the later of `available_at` and now. It resolves to `{ tenants, pointers }`; the
+command prints a line per tenant and the totals and exits 1 on an invalid tenant id.

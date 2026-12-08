@@ -3,7 +3,8 @@
 // worker has shown a heartbeat for 30 seconds. Per tenant database the pass opens a queue, beats
 // as kind `drain`, runs one supervise pass (pg-boss returns expired jobs only there), dispatches
 // once (when asked), then fetches and runs one job at a time with `runJob` while at least 3
-// seconds of the budget are left, takes the final failures of `dead` (client only) and closes the
+// seconds of the budget are left (a client pass with dispatch syncs and claims its schedules
+// first), takes the final failures of `dead` (client only) and closes the
 // queue. It never uses pg-boss's `work` loop: `fetch` and the queue's exclusive keys decide which
 // pass runs a job, so two overlapping passes never run one job twice.
 import type { DbRole } from '@erp/db';
@@ -20,6 +21,7 @@ import { consumeDead } from './dead.ts';
 import { dispatchOnce } from './dispatch.ts';
 import { scrubMessage } from './registry.ts';
 import { RUN_LIMIT_MS, runJob } from './run.ts';
+import { runSchedules, syncSchedules } from './schedules.ts';
 
 /** A heartbeat of a `worker` (or `staff`) younger than this keeps the drain away (seconds). */
 export const DRAIN_LIVE_SECONDS = 30;
@@ -52,8 +54,13 @@ export interface DrainOptions {
    * `schema` exists in one database only, so a test that passes `schema` names that database.
    */
   databaseIds?: readonly string[];
-  /** Test seam: dispatch only the pointers of these tenants (tests share one database). */
+  /**
+   * Test seam: dispatch only the pointers of these tenants, and queue scheduled jobs only for
+   * them (tests share one database). With `tenantIds` and no `scheduleNames` no schedule runs.
+   */
   tenantIds?: readonly string[];
+  /** Sync and claim only these of the registered schedules (with `dispatch`, client only). */
+  scheduleNames?: readonly string[];
   /** Test seam: pg-boss's supervise interval in seconds (default 10). */
   superviseIntervalSeconds?: number;
 }
@@ -132,6 +139,16 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
     await queue.beat({ id, kind: 'drain', queues, build, startedAt: drainStartedAt });
     // Expired jobs (a pass or a worker that died) return to the queue only here.
     await queue.supervise();
+    // A schedule is for a tenant job: the admin drain claims none. Its jobs are sent before the
+    // dispatch pass, so this pass runs them too.
+    if (dispatch && role === 'client') {
+      const scheduleOptions = {
+        ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
+        ...(options.scheduleNames ? { scheduleNames: options.scheduleNames } : {}),
+      };
+      await syncSchedules(queue, scheduleOptions);
+      await runSchedules(queue, scheduleOptions);
+    }
     if (dispatch) {
       const counts = await dispatchOnce(queue, {
         ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),

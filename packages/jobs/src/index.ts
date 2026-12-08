@@ -17,6 +17,7 @@ export {
   drainOnce,
 } from './drain.ts';
 export { cancelJob, enqueueJob, jobEvent } from './enqueue.ts';
+export { type RebuildOptions, type RebuildResult, rebuildPointers } from './rebuild.ts';
 export {
   configureJobs,
   defineJob,
@@ -35,6 +36,13 @@ export {
   subscribersOf,
 } from './registry.ts';
 export { RUN_LIMIT_MS, type RunJobOptions, type RunOutcome, runJob } from './run.ts';
+export {
+  runSchedules,
+  SCHEDULE_EVERY_MS,
+  type ScheduleCounts,
+  type ScheduleOptions,
+  syncSchedules,
+} from './schedules.ts';
 export {
   BEAT_MS,
   DISPATCH_EVERY_MS,

@@ -18,7 +18,14 @@ import {
   withConn,
 } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { type DrainOptions, defineJob, drainOnce, type JobDef, jobEvent } from '../src/index.ts';
+import {
+  type DrainOptions,
+  defineJob,
+  defineSchedule,
+  drainOnce,
+  type JobDef,
+  jobEvent,
+} from '../src/index.ts';
 
 const EXPIRE_SECONDS = 6;
 const HOUR_AHEAD = new Date(Date.now() + 60 * 60 * 1000);
@@ -280,6 +287,45 @@ describe('drainOnce', () => {
     expect(await drain()).toMatchObject({ ran: true, jobs: 1, failed: 0 });
     expect(count(ref)).toBe(1);
   }, 40_000);
+
+  it('with scheduleNames a client pass syncs, claims and runs its schedule; the admin drain claims none', async () => {
+    const tenants: string[] = [];
+    const scheduled = defineJob({
+      name: `draintest.scheduled${suffix}`,
+      queue: 'interactive',
+      feature: 'core',
+      async handler(ctx) {
+        tenants.push(ctx.tenantId);
+      },
+    });
+    const name = `draintest.every${suffix}`;
+    defineSchedule({ name, job: scheduled, everySeconds: 60 });
+    const row = async () =>
+      (
+        await withConn('dispatch', 'tenant', (c) =>
+          c.query<{ last_run_at: Date | null }>(
+            'select last_run_at from jobs.schedules where name = $1',
+            [name],
+          ),
+        )
+      )[0];
+    try {
+      // The staff drain and a client pass without scheduleNames leave it alone.
+      await drain({ role: 'admin', kind: 'staff', queues: ['staff'], scheduleNames: [name] });
+      await drain();
+      expect(await row()).toBeUndefined();
+      expect(await drain({ scheduleNames: [name] })).toMatchObject({ ran: true, jobs: 1 });
+      expect(tenants).toEqual([t.tenantId]);
+      expect((await row())?.last_run_at).not.toBeNull();
+      // Claimed: the next pass within the interval runs nothing.
+      expect(await drain({ scheduleNames: [name] })).toMatchObject({ ran: true, jobs: 0 });
+      expect(tenants).toEqual([t.tenantId]);
+    } finally {
+      await withConn('dispatch', 'tenant', (c) =>
+        c.query('delete from jobs.schedules where name = $1', [name]),
+      );
+    }
+  }, 30_000);
 
   it('a database without a dispatch URL throws TypeError', async () => {
     await expect(drain({ databaseIds: ['nowhere'] })).rejects.toBeInstanceOf(TypeError);
