@@ -3,6 +3,7 @@
 // `staff.manage`. Staff roles are rows that staff edit (track T12A), so a role can hold any mix of
 // these, also none: an entry whose page would only answer "not allowed" is not offered.
 import { readFileSync } from 'node:fs';
+import { adminContract, contractToJson } from '@erp/api-contract-admin';
 import { I18nextProvider, initI18n } from '@erp/i18n';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
@@ -82,6 +83,14 @@ afterEach(() => {
 
 const ALWAYS = ['/tenants', '/templates', '/upgrades', '/connectors'];
 
+/** The permission a procedure of the staff contract names. */
+const permissionOf = (path: string): string | undefined =>
+  (
+    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta as
+      | { permission?: string }
+      | undefined
+  )?.permission;
+
 describe('the sidebar of the admin app', () => {
   it('offers neither Operations, Service credits nor Staff to a role that holds none of the three', async () => {
     expect(await entries(['tenants.read', 'usage.read'])).toEqual(ALWAYS);
@@ -106,6 +115,16 @@ describe('the sidebar of the admin app', () => {
       '/credits',
       '/staff',
     ]);
+  });
+
+  // Connectors has no condition of its own in the shell. That is right only while its page reads
+  // through the permission `staff.me` names: the router loads `staff.me` before the shell, so a
+  // role without that permission never gets a sidebar, and no role is offered an entry whose page
+  // would only answer "not allowed". A permission of its own for `connectorTypes.list` needs a
+  // condition in the shell, as Operations has.
+  it('offers Connectors without a condition because its page needs the permission of staff.me', () => {
+    expect(permissionOf('connectorTypes.list')).toBe('tenants.read');
+    expect(permissionOf('staff.me')).toBe(permissionOf('connectorTypes.list'));
   });
 
   it('labels the three entries from the catalog', async () => {
