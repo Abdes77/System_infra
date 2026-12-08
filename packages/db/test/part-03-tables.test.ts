@@ -18,8 +18,8 @@ interface Spec {
   primaryKey: string[];
   /** Index name to the part of its definition after `USING btree`. */
   indexes: Record<string, string>;
-  /** Check constraint name to a row override that must violate it. */
-  checks: Record<string, JsonObject>;
+  /** Check constraint name to its definition and a row override that must violate it. */
+  checks: Record<string, readonly [definition: string, violation: JsonObject]>;
 }
 
 const UUID = 'uuid';
@@ -44,9 +44,15 @@ const SPECS: Record<string, Spec> = {
     primaryKey: ['tenant_id', 'type_id', 'record_id', 'version'],
     indexes: {},
     checks: {
-      record_versions_version_min: { version: 0 },
-      record_versions_action_check: { action: 'purge' },
-      record_versions_changes_object: { changes: [] },
+      record_versions_version_min: ['CHECK ((version >= 1))', { version: 0 }],
+      record_versions_action_check: [
+        `CHECK ((action = ANY (ARRAY['create'::text, 'update'::text, 'delete'::text])))`,
+        { action: 'purge' },
+      ],
+      record_versions_changes_object: [
+        `CHECK ((jsonb_typeof(changes) = 'object'::text))`,
+        { changes: [] },
+      ],
     },
   },
   record_links: {
@@ -76,7 +82,12 @@ const SPECS: Record<string, Spec> = {
     ],
     primaryKey: ['tenant_id', 'field_id'],
     indexes: {},
-    checks: { record_unique_fields_state_check: { state: 'done' } },
+    checks: {
+      record_unique_fields_state_check: [
+        `CHECK ((state = ANY (ARRAY['building'::text, 'active'::text, 'failed'::text])))`,
+        { state: 'done' },
+      ],
+    },
   },
   record_unique_keys: {
     columns: [
@@ -99,7 +110,7 @@ const SPECS: Record<string, Spec> = {
     ],
     primaryKey: ['tenant_id', 'field_id'],
     indexes: {},
-    checks: { record_counters_next_min: { next_value: 0 } },
+    checks: { record_counters_next_min: ['CHECK ((next_value >= 1))', { next_value: 0 }] },
   },
   command_log: {
     columns: [
@@ -144,8 +155,11 @@ const SPECS: Record<string, Spec> = {
       file_objects_sweep_idx: '(tenant_id, status, created_at)',
     },
     checks: {
-      file_objects_size_min: { size: -1 },
-      file_objects_status_check: { status: 'lost' },
+      file_objects_size_min: ['CHECK ((size >= 0))', { size: -1 }],
+      file_objects_status_check: [
+        `CHECK ((status = ANY (ARRAY['uploading'::text, 'scanning'::text, 'clean'::text, 'infected'::text, 'failed'::text])))`,
+        { status: 'lost' },
+      ],
     },
   },
 };
@@ -231,12 +245,17 @@ describe.each(DBS.map((d) => [d.id, d] as const))(
             ]);
           expect(idx.map((r) => [r.name, r.def])).toEqual(expectedIdx);
 
+          // The whole definition, so a check that allows more than design 3.1 says fails here.
           const checks = await conn.query(
-            `select conname::text as name from pg_constraint
+            `select conname::text as name, pg_get_constraintdef(oid) as def from pg_constraint
           where conrelid = $1::regclass and contype = 'c' order by 1`,
             [`tenant.${table}`],
           );
-          expect(checks.map((r) => r.name)).toEqual(Object.keys(spec.checks).sort());
+          expect(checks.map((r) => [r.name, r.def])).toEqual(
+            Object.entries(spec.checks)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([name, [definition]]) => [name, definition]),
+          );
         });
       },
     );
@@ -250,7 +269,7 @@ describe.each(DBS.map((d) => [d.id, d] as const))(
         expect(
           await attempt('migrator', db.target, tenantId, (c) => insertRow(c, table, good)),
         ).toBe('ok');
-        for (const [name, override] of Object.entries(spec.checks)) {
+        for (const [name, [, override]] of Object.entries(spec.checks)) {
           const state = await attempt('migrator', db.target, tenantId, (c) =>
             insertRow(c, table, { ...good, ...override }),
           );
