@@ -92,6 +92,7 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
     [id],
   );
   const runtime = await platformApi('admin').tenant_runtime(id);
+  const { stage } = await platformApi('admin').billing_stage(id);
   const members = await listTenantMembers(id);
   const published = await getPublished(getTenantDb(id, 'admin'));
   const templates = published?.pins.length
@@ -111,7 +112,7 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
       pastDueSince: iso(runtime?.pastDueSince),
       graceDays: row.grace_days,
       graceUntil: iso(runtime?.graceUntil),
-      locked: runtime?.locked ?? false,
+      locked: stage === 'shut',
       billingUserId: runtime?.billingUserId ?? null,
     },
     features: runtime?.features ?? [],

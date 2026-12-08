@@ -1097,8 +1097,26 @@
       "states": {
         "ok": "Paid",
         "grace": "Overdue, in the grace period",
+        "restricted": "Read-only",
+        "shut": "Shut",
         "locked": "Locked"
       },
+      "stage": "Stage",
+      "stages": {
+        "ok": "Paid",
+        "past_due": "Overdue, in the grace period",
+        "restricted": "Read-only",
+        "shut": "Shut"
+      },
+      "restrictedAt": "Read-only from",
+      "shutAt": "Shut date",
+      "shutDays": "Shut after (days)",
+      "shutUntil": "Fixed shut date",
+      "shutDaysInput": "Shut after (days)",
+      "saveShutDays": "Save the shut period",
+      "shutUntilInput": "Fixed shut date",
+      "saveShutUntil": "Set the shut date",
+      "clearShutUntil": "Remove the fixed shut date",
       "pastDueSince": "Overdue since",
       "lockAt": "Lock date",
       "daysLeft": "Days left",
