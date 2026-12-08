@@ -73,6 +73,7 @@
     "dependency-cruiser": "catalog:",
     "happy-dom": "catalog:",
     "license-checker-rseidelsohn": "catalog:",
+    "pdfjs-dist": "catalog:",
     "postgres": "catalog:",
     "squawk-cli": "catalog:",
     "stripe": "catalog:",

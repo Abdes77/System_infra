@@ -77,6 +77,8 @@ const allowedMajor = {
   'qrcode-generator': '2',
   // The zip of the spreadsheet writer of @erp/print (T10PS05; MIT, no dependencies).
   fflate: '0.8',
+  // Reads the text and pages of rendered PDFs in the browser suite e2e/print (T10PS09; Apache-2.0, development only).
+  'pdfjs-dist': '6',
 };
 
 const errors = [];
