@@ -574,11 +574,19 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
     tenant = await createTestTenant();
     db = getTenantDb(tenant.tenantId);
     await seedRecords(db, type, makeSpecs());
-    // Ready entries for five fields; `user` has entries for about half of its records only and
-    // is not ready, so a plan that used it would lose rows.
+    // Ready entries for five fields; `user` has entries for half of its records only (those of
+    // an even seed position: `created_at` is one second per position) and is not ready, so a plan
+    // that used it would lose rows. (Ids are UUIDv7 and all start with the same time digits, so
+    // a condition on their text would not pick half.)
     await rawWrite(db, [
       ...indexStatements(tenant.tenantId, type, READY, true),
-      ...indexStatements(tenant.tenantId, type, [NOT_READY], false, `r.id::text < '8'`),
+      ...indexStatements(
+        tenant.tenantId,
+        type,
+        [NOT_READY],
+        false,
+        `extract(epoch from r.created_at)::bigint % 2 = 0`,
+      ),
     ]);
     // Fresh statistics after a bulk load, so PostgreSQL plans both ways from the data seeded and
     // not from what autovacuum happened to see earlier (the run time stays the same every run).
@@ -603,6 +611,19 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
     expect(counts?.live).toBeLessThan(counts?.total as number);
     expect(counts?.entries).toBeGreaterThan(4 * 2500);
     expect(counts?.ready).toBe(READY.length);
+    // The field that is not ready lacks the entries of about half of its records.
+    const user = fieldOf(type, NOT_READY);
+    const [partial] = await read<{ withValue: number; entries: number }>(
+      tenant.tenantId,
+      `select (select count(*)::int from ${tableOf(type)} r
+                where r.type_id = $1 and r.deleted_at is null
+                  and ${indexValueSql(type, user)} is not null) as "withValue",
+              (select count(*)::int from tenant.record_index
+                where type_id = $1 and field_id = $2) as entries`,
+      [type.id, user.id],
+    );
+    expect(partial?.entries).toBeGreaterThan(0.3 * (partial?.withValue as number));
+    expect(partial?.entries).toBeLessThan(0.7 * (partial?.withValue as number));
   });
 
   it.each([
