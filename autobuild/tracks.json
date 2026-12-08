@@ -458,10 +458,10 @@
    "groups": "F7",
    "needs": [],
    "steps_estimate": 11,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t10p",
    "session": "session_016VpDmjh8vd6wnTLqAEjYZf",
-   "pr": null,
+   "pr": 12,
    "priority": 2
   },
   {
