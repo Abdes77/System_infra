@@ -141,17 +141,23 @@ export async function listMembers(
  */
 export async function listTenantMembers(tenantId: string, auth?: ClientAuth): Promise<MemberRow[]> {
   const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  // The library's `findMany` returns at most 100 rows unless given a limit, and a tenant may have
+  // more members than that (the member limit is the seat limit): ask for all of them in one read.
+  const total = await adapter.count({
+    model: 'member',
+    where: [{ field: 'organizationId', value: tenantId }],
+  });
+  if (total === 0) return [];
   const members = await adapter.findMany<{ id: string; userId: string; createdAt: Date | string }>({
     model: 'member',
     where: [{ field: 'organizationId', value: tenantId }],
     sortBy: { field: 'createdAt', direction: 'asc' },
+    limit: total + PAGE,
   });
   if (members.length === 0) return [];
+  const ids = [...new Set(members.map((m) => m.userId))];
   const users = await adapter.findMany<{ id: string; name?: string | null; email?: string | null }>(
-    {
-      model: 'user',
-      where: [{ field: 'id', value: members.map((m) => m.userId), operator: 'in' }],
-    },
+    { model: 'user', where: [{ field: 'id', value: ids, operator: 'in' }], limit: ids.length },
   );
   const byId = new Map(users.map((u) => [u.id, u]));
   return members.map((m) => memberRow({ ...m, user: byId.get(m.userId) ?? undefined }));
