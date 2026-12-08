@@ -36,7 +36,7 @@ export const INDEX_FIELD_TYPES: readonly FieldTypeKey[] = [
 ];
 
 /** The SQL type of each value column, for the typed nulls of the other columns. */
-const COLUMN_CAST: Record<IndexColumn, string> = {
+export const COLUMN_CAST: Record<IndexColumn, string> = {
   v_num: 'numeric',
   v_date: 'date',
   v_time: 'timestamptz',

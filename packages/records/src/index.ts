@@ -13,6 +13,16 @@ export {
 } from './index-fill.ts';
 export { createRecordStore } from './store/index.ts';
 export {
+  type IndexPlanChoice,
+  type IndexPlanCounts,
+  type IndexPlanQuery,
+  indexPlanCounts,
+  type ListPlan,
+  planList,
+  recordIndexOff,
+  resetIndexPlanCounts,
+} from './store/index-plan.ts';
+export {
   matchesQuery,
   QUERY_WORDS_MAX,
   queryWords,
