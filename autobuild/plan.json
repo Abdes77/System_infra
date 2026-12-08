@@ -530,7 +530,8 @@
     "Q2.14"
    ],
    "checks": [
-    "pnpm test packages/db/test/tx-limit.test.ts packages/jobs/test/worker-limit.test.ts packages/db/test/contract packages/db/test/security",
+    "pnpm test packages/db/test/tx-limit.test.ts packages/jobs/test/worker-limit.test.ts packages/jobs/test/worker.test.ts packages/db/test/contract packages/db/test/security",
+    "for f in apps/worker/src/main.ts apps/admin/server/worker.ts packages/jobs/test/fixtures/worker-child.ts; do grep -q \"setTransactionLimitMs(30000)\" \"$f\" || { echo \"no setTransactionLimitMs(30000) in $f\"; exit 1; }; done",
     {
      "cmd": "if grep -q -e '--only' tools/accept/run.mjs; then pnpm test:e2e; else pnpm test:e2e e2e/*.spec.ts e2e/admin e2e/extras; fi",
      "timeout_s": 1500
@@ -621,6 +622,7 @@
    ],
    "checks": [
     "pnpm test packages/server-admin packages/api-contract-admin packages/server/test/isolation/staff.test.ts",
+    "pnpm test:split packages/server-admin/test/jobs.test.ts",
     {
      "cmd": "pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K2",
      "timeout_s": 600
