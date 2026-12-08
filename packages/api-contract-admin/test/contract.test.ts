@@ -13,10 +13,11 @@ import {
 } from '../src/index.ts';
 
 describe('staff contract', () => {
-  it('has the groups staff, tenants, templates, upgrades, tenantConfig, overrides, support, audit and usage', () => {
+  it('has the groups staff, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage and credits', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'audit',
+        'credits',
         'overrides',
         'staff',
         'support',
@@ -71,6 +72,7 @@ describe('staff roles', () => {
       [
         'audit.read',
         'billing.override',
+        'credits.read',
         'support.signin',
         'templates.read',
         'tenants.read',
@@ -78,5 +80,29 @@ describe('staff roles', () => {
       ].sort(),
     );
     expect(ROLE_VOCABULARY.size).toBe(STAFF_PERMISSIONS.length);
+  });
+});
+
+describe('service credits', () => {
+  it('owner and support read, only the owner manages', () => {
+    const meta = Object.fromEntries(
+      contractToJson(adminContract)
+        .procedures.filter((p) => p.path.startsWith('credits.'))
+        .map((p) => [p.path, (p.meta as { permission: string }).permission]),
+    );
+    expect(meta).toEqual({
+      'credits.months': 'credits.read',
+      'credits.month': 'credits.read',
+      'credits.schedule': 'credits.read',
+      'credits.setSchedule': 'credits.manage',
+      'credits.setUptime': 'credits.manage',
+      'credits.compute': 'credits.manage',
+      'credits.apply': 'credits.manage',
+      'credits.hold': 'credits.manage',
+      'credits.waive': 'credits.manage',
+    });
+    expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['credits.read', 'credits.manage']));
+    expect(STAFF_ROLES.support).toContain('credits.read');
+    expect(STAFF_ROLES.support).not.toContain('credits.manage');
   });
 });

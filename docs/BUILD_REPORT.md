@@ -768,3 +768,56 @@ After merging `main` (T07B, T08B, T01B, T11B, T10P), 8 December 2026: `pnpm veri
 K6 navigation p95 117.4 ms, shell 269.09 kB gzip (limit 269.11 kB); KC1 73.7 ms
 (`KC1_STRICT=1`, 21 tests passed); `node tools/checks/frozen.mjs --reviewed` and
 `node tools/checks/e2e-gate.mjs --reviewed` exit 0.
+
+## Final build, track T11C
+
+Track T11C built the service credits the owner promised in the contracts (`docs/REQUIREMENTS.md`
+section 8, B3 and B7): a month whose measured availability falls below a band of the credit
+schedule earns each paying tenant a credit, worked out from its paid invoices and put on its Stripe
+balance, with a staff page to type the figure, compute, hold, waive and apply, and a command for
+the month's run (no cron calls it yet: track T11D will).
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T11CS01 | Tables and uptime source | done | applied |
+| T11CS02 | Stripe stand-in, server exports, credit text, CLI shell | done | applied |
+| T11CS03 | Compute, apply, monthly run | done | applied |
+| T11CS04 | Staff procedures and permissions | done | applied |
+| T11CS05 | Staff page and browser test | done | applied |
+| T11CS06 | Integration: a whole month against the stand-in | done | applied |
+| T11CS07b | Acceptance, rerun with the corrected document check | done | none |
+| T11CS08b | Documents (after the corrected acceptance) | this step, written after the reading of T11CS07b | none |
+
+T11CS07 (acceptance) was rescued and replaced; T11CS07a, which measured K3 like for like, was
+blocked only by the document check, which counted `docs/acceptance/suites.json` among the document
+lines; T11CS07b ran the acceptance again with that file left out. T11CS08 was replaced by
+T11CS08b. Every build step finished on attempt 1.
+
+Readings of T11CS07b (`autobuild/reports/T11CS07b.md`; start readings from the plan commit
+`5316634`):
+
+| Suite or KPI | Result | Seconds | Note |
+| --- | --- | --- | --- |
+| suite verify (track T11C) | pass | 246.8 | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`, exit 0 |
+| browser suite (track T11C) | pass | 799.2 | `pnpm test:e2e`: 97 passed; the floor `minPassed` of `test:e2e` went from 96 to 97 (`node tools/accept/run.mjs --floor --raise`), the new test is `e2e/admin/credits.spec.ts` |
+| suite check:selftest (track T11C) | pass | 9.1 | the self-test of every check against its fixtures |
+| K1 (track T11C) | pass | 16.9 | 0 leaks over 361 cases (start 0, 343 cases); one earlier run had a test file that failed to run, and `pnpm kpi:k1` alone and the whole command again gave 0 leaks |
+| K2 (track T11C) | pass | 7.2 | 100 % (737 of 737 matrix cases; start 100 %) |
+| K2 staff rows (track T11C) | pass | 5.8 | 108 passing tests in 5 files: `permissions.test.ts`, `coverage.test.ts`, `gate`, `isolation/staff.test.ts` for the nine `credits.*` procedures (owner, support, no session) |
+| K3 (track T11C) | pass | n/a | the bound of 1.25 times the start, measured like for like: base `5316634` median 673.1 ms, head 672.8 ms, limit 841.4 ms (`autobuild/reports/T11CS07a-k3.json`); the K3 list target itself is still missed (603.2 ms in `autobuild/kpi.json`; start 542.3 ms), as before the track |
+| K4 (track T11C) | pass | 149.6 | 0 failed of 6672 requests (start 0 of 5109), migration `1105` in the tree |
+| K5 (track T11C) | pass | 20.3 | signup 3.71 s, provisioning 0.73 s (start 3.73 s) |
+| K6 (track T11C) | pass | 39.5 | navigation p95 97.3 ms, shell 266.17 kB gzip (start 95.3 ms, 266.11 kB) |
+| K7 (track T11C) | pass | 2.4 | 13 of 13 fixture cases (start 100 %) |
+
+- The browser count of `test:e2e` is 97 passed, none failed; its new floor is 97.
+- Not verified against a vendor: Better Stack's API (the code is written from its documentation,
+  the path version `/api/v2` or `/api/v4`, the field names and the time zone of the dates were not
+  confirmed against a live account; `docs/HUMAN_TODO.md` item 5.2); Stripe balance transactions
+  live (the build ran against the stand-in only; item 9.2).
+- Live checks skipped (no account or key): `pnpm test:live stripe` (it now also makes a balance
+  transaction; no `STRIPE_SECRET_KEY`); no live check exists for the Better Stack source.
+- Terms of service (item 12.3) are not yet drafted: the bands of `platform.credit_schedule` are a
+  default until they are.
+- Flaky checks recorded in `autobuild/state.json` for this track: `pnpm verify` (step T11CS07a), and the one `kpi:k1` run of T11CS07b that missed and passed on a
+  second run (above).

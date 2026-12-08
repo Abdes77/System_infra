@@ -9,7 +9,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { changesSomething, READ_ONLY_PROCEDURES, summarizeInput } from '../../src/audit.ts';
 import { type AdminContext, impl } from '../../src/procedures/base.ts';
 import { staffMe } from '../../src/procedures/staff-me.ts';
-import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import {
+  ADMIN_TEST_HOST,
+  type StaffTestSession,
+  signInStaff,
+  staffApp,
+} from '../../src/testing.ts';
 
 const paths = contractToJson(adminContract).procedures.map((p) => p.path);
 
@@ -120,6 +125,30 @@ describe('the staff audit', () => {
       action: 'overrides.setGrace',
       target: `tenant:${id}`,
       kind: 'object',
+      detail: { input: { tenantId: id, graceDays: 7 } },
+    });
+  });
+
+  it('a change sent as multipart leaves the same row: its target and input', async () => {
+    // oRPC reads a `multipart/form-data` body as it reads JSON; the audit must read it too.
+    const id = tenantId();
+    const form = new FormData();
+    form.set('data', JSON.stringify({ json: { tenantId: id, graceDays: 7 }, meta: [], maps: [] }));
+    const res = await app.fetch(
+      new Request(`https://${ADMIN_TEST_HOST}/api/rpc/overrides/setGrace`, {
+        method: 'POST',
+        headers: { origin: `https://${ADMIN_TEST_HOST}`, cookie: owner.cookie },
+        body: form,
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ json: { tenantId: id } });
+    const found = await rows(owner.staffId, `tenant:${id}`);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      staff_id: owner.staffId,
+      action: 'overrides.setGrace',
+      target: `tenant:${id}`,
       detail: { input: { tenantId: id, graceDays: 7 } },
     });
   });

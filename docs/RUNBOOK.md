@@ -466,3 +466,81 @@ What the person printing sees when it fails:
 | `renderer_refused` | the renderer answered 4xx: wrong credentials or a document it will not print | check `PDF_RENDERER_AUTH`; if right, the document is the problem |
 | `renderer_failed` | the renderer answered 5xx, something other than a PDF, or the connection broke | look at the renderer's log; printing again may work |
 | `renderer_timeout` | no answer within the time given (15 seconds by default; the renderer's own limit is 30) | print a shorter document, or check the renderer's load |
+
+## Service credits each month
+
+Use this when a month's availability fell below 99.9 % and customers are owed a credit (track
+T11C; `docs/ARCHITECTURE.md` section 12, "Service credits"). A credit is a share of the month's
+fee (the paid invoices of the month in UTC, without tax): 10 % below 99.9 %, 25 % below 99.0 %,
+50 % below 95.0 % (the table on the page, which staff can change), never more than the fee. It is
+put on the customer's Stripe balance, and Stripe takes it off the next invoice.
+
+**What happens by itself.** Once track T11D's fleet tick calls `runMonthlyCredits` (it does not
+yet: nothing calls it today), each run looks at the last three complete months that are not yet
+applied. From the 2nd of the next month it computes the month; from the 5th it computes and
+applies it, unless the month is held. A tenant whose Stripe call failed is tried again on the
+next run, and a month the run missed is caught up. A month with no availability figure is
+skipped: type it (below).
+
+**What to do today.** Until then, do each month by hand, from the 2nd:
+
+1. Open `https://admin.<domain>/credits` (role `owner`; `support` can only read) or run
+   `pnpm credits:run` against the admin environment (the admin project's database and Stripe
+   variables set, `STRIPE_SECRET_KEY` included). `pnpm credits:run` with no flag is the same as
+   the automatic run for today's date; with `--month YYYY-MM` it computes that month, and with
+   `--month YYYY-MM --apply --staff <your staff id>` it also applies it and writes an audit row
+   with your id.
+2. The figure. With `UPTIME_SOURCE` or Better Stack set (`BETTERSTACK_API_TOKEN`,
+   `BETTERSTACK_MONITOR_IDS`) it is read for you. Otherwise, or when the page says "The
+   availability could not be read. Type the figure.", read the month's availability from the
+   Better Stack status page (the lowest of the customer-facing monitors), then on the page
+   Service credits open "Type the figure of a month", write the month (`YYYY-MM`), the
+   availability in percent and a note (where the number comes from) and press "Save figure".
+   A typed figure is kept and never overwritten by a source.
+3. Press "Compute credits" on the month's page (or run the command). It works page by page and
+   shows "Computing finished." Each tenant with a Stripe customer gets a row: `computed` with a
+   credit, or `none` (no fee, or availability at or above every band). Read the rows: fee,
+   percent and credit.
+4. Compute again after any change: a late invoice, a changed figure, a changed schedule. It
+   changes only rows that are `none` or `computed`; a row that is `applied` or `waived` is never
+   touched. Computing a month that is already applied (for example after a late invoice) can
+   leave a `computed` credit in an applied month. The automatic run never applies it: apply it
+   yourself with "Apply credits" on the page, or `pnpm credits:run --month <m> --apply --staff <id>`.
+5. Hold a month if something is unclear (a disputed figure, an outage the terms do not count):
+   "Hold month" on the month's page. A held month is still computed, but nothing is applied, by
+   hand or by the run. "Release month" lifts it; the run then applies it on its next run.
+6. Waive one tenant: "Waive" on its `computed` row, with a reason (500 characters at most). The
+   row becomes `waived`, is never applied and is kept as the record. Only a `computed` credit can
+   be waived.
+7. Apply early: "Apply credits" (a confirmation asks) or `--apply` with `--staff`, before the 5th
+   or on a held month that you released. Applying twice credits once: the key
+   `credit:<tenant id>:<YYYY-MM>` and a look-up of the customer's balance make it safe to repeat.
+   The page shows "Applying finished: N credited" and lists the tenants it could not do.
+
+**A tenant that failed** is shown by tenant and code; the row stays `computed` and the next apply
+or run tries it again. By code:
+- `resource_missing`, `no_customer`: the Stripe customer is gone or the tenant has none. Fix the
+  customer at Stripe or in `auth.organization.stripe_customer_id`, then compute again and apply.
+- `fee_unknown`: an invoice has no total without tax; look at the invoice at Stripe.
+- `period_over_month`: an invoice line covers more than a month (a yearly price). Only monthly
+  prices are credited; waive the tenant and credit it by hand at Stripe by the terms of service.
+- `amount_mismatch`: Stripe already has a balance transaction for this tenant and month with
+  another amount or currency (for example after a change of the figure). Look at the customer's
+  balance at Stripe; delete nothing there. Waive the row or fix the cause, then compute and apply.
+- `row_changed`: someone changed the row while it was applied. Just press apply again: the call
+  finds the transaction at Stripe and reuses it.
+- `idempotency_error`, `rate_limit`, `api_connection_error`, `stripe_error` or another Stripe
+  code: a Stripe fault or limit. Wait and press apply again.
+- A month the page or command refuses: `no_uptime` (no figure: type it), `uptime_failed` (the
+  source did not answer: check the token and ids, or type the figure), `month_not_over` (wait
+  for the 1st), `month_held` (release it), `not_computed` (compute first; a changed figure or
+  schedule makes a month "not computed" again).
+
+**Check a credit at Stripe.** Dashboard, Customers, the customer, "Balance" (the credit shows as
+a negative balance until an invoice uses it) and its balance transactions: one of minus the
+credit, described "Service credit <month>" with the tenant id and month in its metadata. The
+customer's next invoice shows "Service credit <month>" taken off, and the transaction's id is
+the row's `stripe_txn_id`.
+
+**A tenant that was deleted** keeps its credit rows (`platform.service_credits` has no foreign
+key and the app cannot delete from it); they are the owner's financial record.
