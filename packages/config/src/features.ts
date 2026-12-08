@@ -61,6 +61,11 @@ export const FEATURES = [
     description:
       "Tenant entitlement for the platform owner's own workspace; no plan has it, it is switched on by an override only",
   },
+  {
+    key: 'org.units',
+    description:
+      'Org units (branches, departments, teams) and groups of members, with their settings pages; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

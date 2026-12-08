@@ -62,6 +62,9 @@ order. Several items change frozen contract files: the owner gave standing conse
    - (from T01C) Built in step T01CS01: `STANDARD_PLAN` in `tools/seed/platform.mjs` holds `core`,
      `builder` and the six extras, and `pnpm seed:platform` adds any that are missing. Confirm with
      `pnpm test tools/seed` and `pnpm test:e2e e2e/extras`; what is left for you is item 8.1.
+   - (from T12B) Decide which plans hold the feature key `org.units` (the Organisation and Groups
+     pages; nobody's access changes until track T12C), and how to give it to one customer
+     meanwhile (an override in the admin app). Confirm with `pnpm check`.
 1.7 **Nothing to do for F-06 and F-13** (the one-time support link): accepted as they are.
 1.8 **A read-only stage before the full lock when a customer has not paid**
    (`docs/REQUIREMENTS.md` section 9). Today a workspace locks completely 14 days after a failed
