@@ -2,6 +2,14 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 04:45 UTC
+
+Repair track TCI is finished, pull request #6: GitHub will run its checks only on pull
+requests and on pushes to main, no longer on every push of every track, which is what used
+up the GitHub allowance. Everything passes on the track's own machine. Like #5 (T01C), it
+can only show green on GitHub once the owner has fixed the GitHub billing. Then: merge #6
+first, then #5.
+
 ## 8 December 2026, 03:30 UTC
 
 GitHub stopped running the build's checks (since about 03:00 UTC): "recent account payments

@@ -101,7 +101,7 @@ cannot: wrong behaviour that happens to pass, and work that will hurt later step
   machine. `pnpm test:e2e` and `pnpm test:a11y` start and stop their own servers: run one at a
   time, in the background if over ten minutes. Stop every server you start before you finish.
 - Network: the npm registry is reachable, and GitHub through `gh api` (REST only; `gh pr`,
-  `gh issue`, GraphQL are refused); no other host. GitHub runs the workflow on every push.
+  `gh issue`, GraphQL are refused); no other host. GitHub runs the workflow on pull requests and on pushes to `main` only.
 - No hosting, database, payment, email or AI account exists; create none and deploy nothing.
 - Other tracks build other parts at the same time on other branches. Migrations and online
   steps use the number block of the track's part; new feature keys, block types, procedures
