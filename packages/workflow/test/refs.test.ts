@@ -173,5 +173,12 @@ describe('workflowFeatureUnits', () => {
     for (const value of [null, [], 'x', 0, { trigger: null, steps: {} }]) {
       expect(workflowFeatureUnits(value)).toEqual(['workflows.core']);
     }
+    const odd = {
+      trigger: { kind: 'webhook' },
+      get steps(): never {
+        throw new Error('getter');
+      },
+    };
+    expect(workflowFeatureUnits(odd)).toEqual(['workflows.core', 'workflows.incoming']);
   });
 });

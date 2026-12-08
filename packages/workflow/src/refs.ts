@@ -49,16 +49,20 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
  */
 export function workflowFeatureUnits(body: unknown): string[] {
   const units = new Set(['workflows.core']);
-  if (isRecord(body)) {
-    const kind = isRecord(body.trigger) ? body.trigger.kind : undefined;
-    if (kind === 'schedule') units.add('workflows.schedule');
-    if (kind === 'webhook') units.add('workflows.incoming');
-    if (Array.isArray(body.steps)) {
-      for (const step of body.steps) {
-        const def = isRecord(step) ? defOf(step.type) : undefined;
-        if (def) units.add(def.feature);
+  try {
+    if (isRecord(body)) {
+      const kind = isRecord(body.trigger) ? body.trigger.kind : undefined;
+      if (kind === 'schedule') units.add('workflows.schedule');
+      if (kind === 'webhook') units.add('workflows.incoming');
+      if (Array.isArray(body.steps)) {
+        for (const step of body.steps) {
+          const def = isRecord(step) ? defOf(step.type) : undefined;
+          if (def) units.add(def.feature);
+        }
       }
     }
+  } catch {
+    // Only a value that is not JSON (a throwing getter, a proxy) gets here: keep what was read.
   }
   return [...units].sort();
 }

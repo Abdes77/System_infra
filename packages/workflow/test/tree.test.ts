@@ -223,6 +223,15 @@ describe('the shape', () => {
     expect(treeIssues('x')).toEqual([issue('', 'invalid_shape')]);
   });
 
+  it('takes a value that is not JSON (a throwing getter) without throwing', () => {
+    const odd = {
+      get name(): never {
+        throw new Error('getter');
+      },
+    };
+    expect(treeIssues(odd)).toEqual([issue('', 'invalid_shape')]);
+  });
+
   it('hides the tree issues while the shape fails', () => {
     const tree = withSteps([wait(S.a, { next: UNKNOWN }), wait(S.a), wait(S.b)], {
       start: undefined,
@@ -349,6 +358,19 @@ describe("'invalid_name'", () => {
       issue(`steps.${S.d}.operation`, 'invalid_name'),
       issue(`steps.${S.d}.outputs.0.name`, 'invalid_name'),
       issue('trigger.inputs.0.name', 'invalid_name'),
+    ]);
+  });
+
+  it("leaves a missing name or one that is not a text 'invalid_shape'", () => {
+    const inputs = [{ type: 'text' }, { name: 5, type: 'text' }];
+    expect(treeIssues(body({ trigger: { kind: 'webhook', inputs } }))).toEqual([
+      issue('trigger.inputs.0.name', 'invalid_shape'),
+      issue('trigger.inputs.1.name', 'invalid_shape'),
+    ]);
+    const output = { id: S.a, type: 'callConnector', connectionId: CONN, operation: 'run' };
+    const outputs = [{ pointer: '/a', type: 'text' }];
+    expect(treeIssues(withSteps([{ ...output, input: {}, outputs }]))).toEqual([
+      issue(`steps.${S.a}.outputs.0.name`, 'invalid_shape'),
     ]);
   });
 

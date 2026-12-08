@@ -20,7 +20,9 @@ type Path = readonly PropertyKey[];
 
 /** Whether `path` is one of the names of the name list (they share one pattern). */
 function isNamePath(p: Path, code: string): boolean {
-  if (p[0] === 'trigger') return p.length === 4 && p[1] === 'inputs' && p[3] === 'name';
+  if (p[0] === 'trigger') {
+    return code === 'invalid_format' && p.length === 4 && p[1] === 'inputs' && p[3] === 'name';
+  }
   if (p[0] !== 'steps') return false;
   if (p.length === 4 && p[2] === 'input') return code === 'invalid_key';
   if (code !== 'invalid_format') return false;
