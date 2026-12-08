@@ -496,6 +496,23 @@ describe('emailSuppressions', () => {
     expect((await auditRows(w, hash)).audit).toHaveLength(1);
   });
 
+  it('lifts a suppression once when two removes arrive together (review)', async () => {
+    const w = await crmWorkspace();
+    await grant(w.tenantId);
+    const address = who('twice');
+    const hash = addressHash(w.tenantId, address);
+    await suppress(w.tenantId, address);
+    const answers = await Promise.all([
+      call<{ ok: boolean }>(w, 'emailSuppressions.remove', { address }),
+      call<{ ok: boolean }>(w, 'emailSuppressions.remove', { address }),
+    ]);
+    expect(answers.map((a) => a.data.ok).sort()).toEqual([false, true]);
+    const { audit, events } = await auditRows(w, hash);
+    expect(audit).toHaveLength(1);
+    expect(audit[0]?.detail).toContain('"removed": 1');
+    expect(events).toHaveLength(1);
+  });
+
   it('keeps suppressions apart per workspace', async () => {
     const w = await crmWorkspace();
     await grant(w.tenantId);

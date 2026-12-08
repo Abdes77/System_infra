@@ -205,23 +205,37 @@ export async function removeEmailSuppression(
   address: string,
 ): Promise<boolean> {
   const hash = fingerprint(tenantId, address);
-  if (!(await checkEmailSuppression(tenantId, address)).suppressed) return false;
-  const lifted = await commitChange(getTenantDb(tenantId), {
-    actor,
-    action: 'email_suppression.remove',
-    object: { kind: 'email_suppression', id: hash },
-    authorize: async () => {},
-    validate: async () => {},
-    apply: async (tx) => {
-      const rows = await tx.query<{ reason: string }>(
-        `delete from tenant.email_suppressions where tenant_id = $1::uuid and address_hash = $2
-         returning reason`,
-        [tx.tenantId, hash],
-      );
-      return { removed: rows.length, reason: rows[0]?.reason ?? null };
-    },
-    audit: (result) => result,
-    events: (result) => [{ topic: 'email_suppression.remove', payload: result }],
-  });
-  return lifted.removed > 0;
+  // The row is locked and checked inside the change, so two lifts at once write one audit row:
+  // the second finds nothing, its transaction is rolled back and it answers false.
+  const nothing = new Error('email: nothing to lift');
+  try {
+    await commitChange(getTenantDb(tenantId), {
+      actor,
+      action: 'email_suppression.remove',
+      object: { kind: 'email_suppression', id: hash },
+      authorize: async () => {},
+      validate: async (tx) => {
+        const found = await tx.query(
+          `select 1 from tenant.email_suppressions
+            where tenant_id = $1::uuid and address_hash = $2 for update`,
+          [tx.tenantId, hash],
+        );
+        if (found.length === 0) throw nothing;
+      },
+      apply: async (tx) => {
+        const rows = await tx.query<{ reason: string }>(
+          `delete from tenant.email_suppressions where tenant_id = $1::uuid and address_hash = $2
+           returning reason`,
+          [tx.tenantId, hash],
+        );
+        return { removed: rows.length, reason: rows[0]?.reason ?? null };
+      },
+      audit: (result) => result,
+      events: (result) => [{ topic: 'email_suppression.remove', payload: result }],
+    });
+  } catch (error) {
+    if (error === nothing) return false;
+    throw error;
+  }
+  return true;
 }
