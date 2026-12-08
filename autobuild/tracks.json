@@ -1450,16 +1450,43 @@
    "pr": null
   },
   {
-   "id": "TS10",
+   "id": "TS10A",
    "part": 33,
-   "name": "Very large record types move to their own table",
+   "name": "Generated tables for large record types",
+   "groups": "S10",
+   "needs": [],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-ts10a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS10S",
+   "part": 33,
+   "name": "Staff page for record type moves",
    "groups": "S10",
    "needs": [
-    "T02B"
+    "TS10A"
    ],
    "steps_estimate": 6,
-   "state": "waiting",
-   "branch": "claude/final-build-ts10",
+   "state": "prepared",
+   "branch": "claude/final-build-ts10s",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS10B",
+   "part": 33,
+   "name": "Moving a large record type to its own table",
+   "groups": "S10",
+   "needs": [
+    "T02B",
+    "TS10S"
+   ],
+   "steps_estimate": 19,
+   "state": "prepared",
+   "branch": "claude/final-build-ts10b",
    "session": null,
    "pr": null
   },
