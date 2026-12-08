@@ -176,8 +176,8 @@ export function unaryType(op: UnOp, a: FType | null): FType | undefined {
   return a === 'number' || a === 'money' || a === 'duration' ? a : undefined;
 }
 
-/** Types a `BLANK` argument may take when a function's rule is tried, after the types of the
- * call's other arguments ("Alone, with nothing to go by: text"). */
+/** Types a `BLANK` argument may take when a function's rule is tried, after the expected type
+ * and before the types of the call's other arguments ("Alone, with nothing to go by: text"). */
 export const BLANK_CANDIDATES: readonly FType[] = [
   'text',
   'number',

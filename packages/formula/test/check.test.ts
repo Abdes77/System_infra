@@ -1,7 +1,7 @@
 // @vitest-environment node
 // `checkFormula` against the corpus and the rules of docs/FORMULAS.md ("Names", "Types",
 // "Operators", "Rollups", "Checking"). Functions this step needs are test-only and named outside
-// `FUNCTION_NAMES` (`T_NUM`, `T_KEEP`, `T_ROUND`, `T_IN`, `T_LABEL`, `T_NOW`, `T_ANY`).
+// `FUNCTION_NAMES` (`T_NUM`, `T_KEEP`, `T_IF`, `T_ROUND`, `T_IN`, `T_LABEL`, `T_NOW`, `T_ANY`).
 import { describe, expect, it } from 'vitest';
 import { checkFormula } from '../src/check/index.ts';
 import { defineFunction, functionList } from '../src/functions/index.ts';
@@ -57,6 +57,25 @@ defineFunction({
     if (a[0] !== 'boolean') return { code: 'type_mismatch', arg: 0 };
     const [, x, y] = a as [FType, FType, FType];
     return JSON.stringify(x) === JSON.stringify(y) ? x : { code: 'type_mismatch', arg: 2 };
+  },
+  run: noRun,
+});
+/** Like `IF` with an optional else: the condition first, then branches of one type. */
+defineFunction({
+  name: 'T_IF',
+  params: ['condition', 'then', 'else'],
+  returns: 'any',
+  money: 'keeps',
+  minArgs: 2,
+  maxArgs: 3,
+  typeOf: (a) => {
+    if (a[0] !== 'boolean') return { code: 'type_mismatch', arg: 0 };
+    const x = a[1] as FType;
+    const y = a[2];
+    if (y !== undefined && JSON.stringify(x) !== JSON.stringify(y)) {
+      return { code: 'type_mismatch', arg: 2 };
+    }
+    return x;
   },
   run: noRun,
 });
@@ -474,6 +493,22 @@ describe('calls', () => {
     });
     expect(plan('T_KEEP(active, BLANK, BLANK)', 'deal', { expect: 'money' }).type).toBe('money');
     expect(plan('T_IN(title, BLANK)').ast).toMatchObject({ argTypes: ['text', 'text'] });
+  });
+
+  it('types a lone BLANK branch as text, not as the type of a condition beside it', () => {
+    // docs/FORMULAS.md, "BLANK": a branch takes the type of the other branches; alone, text.
+    expect(plan('T_IF(active, BLANK)')).toMatchObject({
+      type: 'text',
+      ast: { argTypes: ['boolean', 'text'] },
+    });
+    expect(plan('T_IF(active, BLANK)', 'deal', { expect: 'number' }).type).toBe('number');
+    expect(plan('T_IF(active, BLANK, BLANK)').type).toBe('text');
+    expect(plan('T_IF(quantity > 1, BLANK, quantity)').type).toBe('number');
+    expect(plan('T_IF(active, stage, BLANK)').type).toEqual({ choice: F.stage });
+    expect(plan('T_IF(active, tags, BLANK)').type).toEqual({ list: { choice: F.tags } });
+    expect(plan('T_IF(BLANK, 1, 2)').ast).toMatchObject({
+      argTypes: ['boolean', 'number', 'number'],
+    });
   });
 });
 

@@ -198,14 +198,17 @@ function call(node: CallNode, scope: Scope, ctx: CheckCtx, want: FType | undefin
     result = def.typeOf(argTypes);
   } else {
     // A BLANK argument takes the type its place demands: the first candidate the function's rule
-    // accepts, preferring one whose result is the expected type.
+    // accepts, preferring one whose result is the expected type. The expected type is tried
+    // first, then text ("alone: text"), the other plain types, and last the other arguments'
+    // types (records, choices, lists): a branch that must match its sibling branches still gets
+    // their type, while a lone branch beside a boolean condition stays text (`IF(c, BLANK)`).
     const candidates: FType[] = [];
     const add = (t: FType) => {
       if (!candidates.some((c) => typeEq(c, t))) candidates.push(t);
     };
-    for (const t of given) if (t !== null) add(t);
     if (want !== undefined) add(want);
     for (const t of BLANK_CANDIDATES) add(t);
+    for (const t of given) if (t !== null) add(t);
     let firstFail: { types: FType[]; res: ReturnType<typeof def.typeOf> } | undefined;
     let fallback: { types: FType[]; res: FType } | undefined;
     let chosen: { types: FType[]; res: FType } | undefined;
