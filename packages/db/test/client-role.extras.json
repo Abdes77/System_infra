@@ -13,5 +13,9 @@
   "EXECUTE on platform_api.email_tenant_pause",
   "SELECT, INSERT, UPDATE, DELETE on tenant.search_index",
   "SELECT, INSERT, UPDATE, DELETE on tenant.record_index",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.record_index_fields"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_index_fields",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.email_settings",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.email_senders",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.email_messages",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.email_suppressions"
 ]
