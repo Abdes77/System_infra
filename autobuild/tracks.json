@@ -1542,33 +1542,91 @@
   {
    "id": "TS7A",
    "part": 31,
-   "name": "Standby copy in a second region",
+   "name": "Standby engine, switch-over, rehearsal",
+   "groups": "S7, standby part",
+   "needs": [],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS7D",
+   "part": 31,
+   "name": "Signed messages between control plane and regions",
+   "groups": "S7, North American part",
+   "needs": [],
+   "steps_estimate": 4,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7d",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS7C",
+   "part": 31,
+   "name": "Standby for every registry database; worker and files join the switch-over",
    "groups": "S7, standby part",
    "needs": [
-    "T02A",
-    "T01C",
+    "TS7A",
     "TS6A",
-    "TS6B"
+    "TS6B",
+    "T02A",
+    "T03"
    ],
-   "steps_estimate": 3,
-   "state": "waiting",
-   "branch": "claude/final-build-ts7a",
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7c",
    "session": null,
    "pr": null
   },
   {
    "id": "TS7B",
    "part": 31,
-   "name": "Second region: North America",
+   "name": "North America: regions, signup choice, region guard",
    "groups": "S7, North American part",
    "needs": [
     "TS6A",
     "TS6B",
-    "TS6D"
+    "T01A",
+    "TS7A"
    ],
-   "steps_estimate": 8,
-   "state": "waiting",
+   "steps_estimate": 11,
+   "state": "prepared",
    "branch": "claude/final-build-ts7b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS7E",
+   "part": 31,
+   "name": "Control plane split from the regions",
+   "groups": "S7, North American part",
+   "needs": [
+    "TS7B",
+    "TS7D"
+   ],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7e",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS7F",
+   "part": 31,
+   "name": "Moving a tenant between regions; export and deletion per region",
+   "groups": "S7, North American part",
+   "needs": [
+    "TS7E",
+    "TS6D",
+    "T03",
+    "T11F"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7f",
    "session": null,
    "pr": null
   },
