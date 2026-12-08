@@ -157,3 +157,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T02AS20a | K3 | list p95 550.4 ms; total 802 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | T02AS20a | K3 | list p95 611.5 ms; total 771.5 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | T02AS20a | K3 | list p95 622.4 ms; total 967.6 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02A | K3 | list p95 34.8 ms; total 821.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02A | K4 | 0 failed of 5945; old session worked; jobs 1783 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02A | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 469.8 s) |
+| 2026-12-08 | T02A | KJ2 | p95 1.34 s | target met; pnpm kpi:jobs (whole run 469.8 s) |
+| 2026-12-08 | T02A | KJ3 | p95 1.04 s | target met; pnpm kpi:jobs (whole run 469.8 s) |
