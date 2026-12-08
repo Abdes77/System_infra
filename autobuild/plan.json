@@ -85,7 +85,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "The types are written out in design 4.1 and the brief, and the wiring is three named files, so sonnet at high (two config files and a type test to get exactly right); an opus review at medium, as the spec says, because every later step builds on this contract and the import rules.",
+      "why": "The types are written out in design 4.1 and the brief, and the wiring is four named files, so sonnet at high (config files, a check extension and a type test to get exactly right); the review is opus at high (the spec says medium; raised in plan review round 1) because every later step builds on this contract, the import rules and the logical-CSS rule.",
       "depends_on": [],
       "covers": [
         "Q10.1",
@@ -96,7 +96,8 @@
         "pnpm check:imports && test \"$(node tools/checks/layout.mjs)\" = 'layout ok: 2 apps, 15 packages'",
         "node -e \"const c=require('./.dependency-cruiser.cjs');const n=new Set(c.forbidden.map(r=>r.name));const must=['not-allowed:print->blocks','not-allowed:print->db','not-allowed:print->i18n','not-allowed:print->ui','not-allowed:print->runtime','not-allowed:print->server','subpath:print->records','browser-server-subpath:print'];const mustNot=['not-allowed:print->config','not-allowed:blocks->print','not-allowed:runtime->print','not-allowed:builder->print','not-allowed:server->print'];const bad=[...must.filter(x=>!n.has(x)).map(x=>'missing '+x),...mustNot.filter(x=>n.has(x)).map(x=>'unexpected '+x)];if(!c.folders.includes('packages/print'))bad.push('packages/print is not in folders');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
         "awk '/^## 2\\./{s=1} /^## 3\\./{s=0} s' docs/ARCHITECTURE.md | grep -Eq '^print +-> records \\(/expr, /model\\), config *$' && test \"$(awk '/^## 2\\./{s=1} /^## 3\\./{s=0} s' docs/ARCHITECTURE.md | grep -Ec '^(blocks|runtime|builder|server) +->.*, print *$')\" = 4",
-        "node -e \"const p=require('./packages/print/package.json');const t=require('./packages/print/tsconfig.json');if(p.name!=='@erp/print'||p.exports['.']!=='./src/index.ts'||!t.include.includes('test')||p.scripts.typecheck!=='tsc --noEmit'){console.error('package.json or tsconfig.json of packages/print');process.exit(1)}\""
+        "node -e \"const p=require('./packages/print/package.json');const t=require('./packages/print/tsconfig.json');if(p.name!=='@erp/print'||p.exports['.']!=='./src/index.ts'||!t.include.includes('test')||p.scripts.typecheck!=='tsc --noEmit'){console.error('package.json or tsconfig.json of packages/print');process.exit(1)}\"",
+        "pnpm check:logical-css && pnpm check:selftest | grep -q 'logical-css/print-css fails as expected'"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -144,7 +145,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
@@ -153,8 +154,8 @@
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
-      "effort": "high",
-      "why": "The rules are the existing formatter's, and a test compares every field type in two languages with it while the blocks package is protected, so sonnet at high suffices; the opus review at medium looks for cases the comparison misses (time zones, currencies).",
+      "effort": "medium",
+      "why": "The rules are the existing formatter's, and a test compares every field type in two languages with it while the blocks package is protected, so sonnet at medium suffices (high in the spec; lowered in plan review round 1, the checks name every field type); the opus review at medium looks for cases the comparison misses (time zones, currencies).",
       "depends_on": [
         "T10PS01"
       ],
@@ -163,7 +164,8 @@
       ],
       "checks": [
         "pnpm test packages/print/test/format.test.ts",
-        "grep -q 'blocks/src/fields/printValue' packages/print/test/format.test.ts && grep -q 'blocks/src/fields/format' packages/print/test/format.test.ts",
+        "grep -q 'blocks/src/fields/printValue' packages/print/test/format.test.ts && grep -q 'blocks/src/fields/format' packages/print/test/format.test.ts && grep -q 'ar-XB' packages/print/test/format.test.ts",
+        "for k in text longText number money date dateTime boolean choice multiChoice reference user email phone url; do grep -q \"$k\" packages/print/test/fixtures/fields.ts || { echo \"fields.ts does not name $k\"; exit 1; }; done",
         "node -e \"const e=require('./packages/print/package.json').exports;if(e['./format']!=='./src/format.ts')process.exit(1)\""
       ],
       "protect": [
@@ -290,7 +292,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The renderer's first wall: escaping, the CSP and untrusted input need judgment, so opus at high; reviewed independently by fable at high (never above) because a subtle escaping hole is the most expensive mistake of the track, as the spec marks it.",
+      "why": "The renderer's first wall: escaping, the CSP and untrusted input need judgment, so opus at high. It is an isolation change (design section 5 lists it there): one renderer serves every tenant, and an escape from the document could reach another tenant's data or the platform's credentials through the renderer, so it is reviewed independently by fable at high (never above), as the spec marks it.",
       "depends_on": [
         "T10PS02",
         "T10PS04"
@@ -303,7 +305,7 @@
         "pnpm test packages/print/test/html.test.ts packages/print/test/escape.test.ts",
         "test \"$(grep -c '^exports\\[' packages/print/test/__snapshots__/html.test.ts.snap)\" -ge 8",
         "node -e \"const a=require('./packages/print/test/fixtures/hostile.json');if(!Array.isArray(a)||a.length<200){console.error('fewer than 200 strings');process.exit(1)}for(const s of ['</style>','<!--',']]>','<script','javascript:','url(','@import','\\u202e','\\u200b'])if(!a.some(x=>typeof x==='string'&&x.includes(s))){console.error('the corpus lacks '+JSON.stringify(s));process.exit(1)}if(!a.some(x=>typeof x==='string'&&x.length>=10000)){console.error('no string of 10000 characters');process.exit(1)}\"",
-        "pnpm check:logical-css && pnpm check:selftest | grep -q 'logical-css/print-css fails as expected'",
+        "pnpm check:logical-css && ! grep -Eq \"from ['\\\"][^'\\\"]*blocks/\" packages/print/test/fixtures/samples.ts",
         "node -e \"const e=require('./packages/print/package.json').exports;if(!e['./html'])process.exit(1)\""
       ],
       "protect": [
@@ -343,9 +345,7 @@
         "packages/print/src/format.ts",
         "packages/print/test/fixtures/fields.ts",
         "packages/print/test/fixtures/qr-vectors.json",
-        "tools/checks/index.json",
-        "tools/checks/lib.mjs",
-        "tools/checks/selftest.mjs",
+        "tools/checks",
         "autobuild/kpi.json",
         "docs/acceptance",
         "docs/KPI_LOG.md",
@@ -366,7 +366,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Two well-specified pure writers with structural tests (unzip and parse, the hostile corpus over the e-mail), so sonnet at high; an opus review at medium checks the formula ban and the escaping reuse. It also depends on T10PS03 (not only T10PS01, as the spec's outline has it) so that the e-mail reuses the reviewed escapeHtml and the corpus instead of a second escaper.",
+      "why": "Two well-specified pure writers with structural tests (unzip and parse, the hostile corpus over the e-mail), so sonnet at high; the e-mail is a second escaping surface, so the opus review is at high (raised in plan review round 1) and checks the escaping, the formula ban and the XML of every part. It also depends on T10PS03 (not only T10PS01, as the spec's outline has it) so that the e-mail reuses the reviewed escapeHtml and the corpus instead of a second escaper.",
       "depends_on": [
         "T10PS01",
         "T10PS03"
@@ -433,7 +433,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
@@ -443,7 +443,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "The walk follows the MVP's tree.ts with the rules listed one by one in the brief and a test per rule, so sonnet at high; an opus review at medium checks the feature-off and migration rules against the design.",
+      "why": "The walk follows the MVP's tree.ts with the rules listed one by one in the brief and a test per rule, so sonnet at high; an opus review at high (raised in plan review round 1) checks the feature-off and migration rules against the design and the feature-keys extension.",
       "depends_on": [
         "T10PS01"
       ],
@@ -452,6 +452,7 @@
       ],
       "checks": [
         "pnpm test packages/print/test/walk.test.ts",
+        "pnpm check:selftest | grep -q 'feature-keys/print-unknown-feature fails as expected'",
         "node -e \"const p=require('./packages/print/package.json');if(!p.exports['./walk']||p.dependencies['@erp/config']!=='workspace:*'||p.dependencies['@erp/records']!=='workspace:*')process.exit(1)\""
       ],
       "protect": [
@@ -491,7 +492,9 @@
         "packages/print/src/html",
         "packages/print/src/svg",
         ".dependency-cruiser.cjs",
-        "tools/checks",
+        "tools/checks/index.json",
+        "tools/checks/lib.mjs",
+        "tools/checks/selftest.mjs",
         "autobuild/kpi.json",
         "docs/acceptance",
         "docs/KPI_LOG.md",
@@ -502,7 +505,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
@@ -512,9 +515,10 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The first integration with Gotenberg's API from memory, error mapping, a timeout and a secret, so opus at high as the spec says; a test against an imitation server pins every field and code, and an opus review at medium checks the secret never leaks.",
+      "why": "The first integration with Gotenberg's API from memory, error mapping, a timeout and a secret, so opus at high as the spec says; a test against an imitation server pins every field and code, and an opus review at high (raised in plan review round 1) checks that the secret never leaks and the mode rules.",
       "depends_on": [
-        "T10PS03"
+        "T10PS03",
+        "T10PS06"
       ],
       "covers": [
         "Q10.10",
@@ -576,7 +580,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
@@ -585,8 +589,8 @@
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "A small HTTP server over Playwright and two edits to the stack, written down in the design and the brief, so opus at medium as the spec says; the gate starts the stand-in alone and inside the stack, and its request blocking is reviewed again by fable in T10PS09.",
+      "effort": "high",
+      "why": "A small HTTP server over Playwright and two edits to the stack, written down in the design and the brief, but its blocking needs the dead proxy and the 204 rule the plan review found, so opus at high (medium in the spec); the gate starts the stand-in alone and inside the stack, and its request blocking is reviewed again by fable in T10PS09.",
       "depends_on": [
         "T10PS07"
       ],
@@ -599,10 +603,11 @@
           "timeout_s": 300
         },
         {
-          "cmd": "mkdir -p .tmp && node tools/e2e/reset.mjs > .tmp/t10ps08-reset.log 2>&1 && { node tools/dev/stack.mjs --target e2e --no-seed > .tmp/t10ps08-stack.log 2>&1 & p=$!; ok=1; i=0; while [ $i -lt 150 ]; do if curl -sf http://127.0.0.1:3120/health > /dev/null && curl -sf http://127.0.0.1:3000/api/health > /dev/null; then ok=0; break; fi; i=$((i+1)); sleep 2; done; kill -TERM $p; wait $p; sleep 3; if [ -n \"$(lsof -t -iTCP:3120 -sTCP:LISTEN)\" ]; then echo 'something still listens on port 3120 after the stack stopped'; ok=1; fi; [ $ok = 0 ] || tail -n 40 .tmp/t10ps08-stack.log; exit $ok; }",
+          "cmd": "mkdir -p .tmp && node tools/e2e/reset.mjs > .tmp/t10ps08-reset.log 2>&1 && { node tools/dev/stack.mjs --target e2e --no-seed > .tmp/t10ps08-stack.log 2>&1 & p=$!; ok=1; i=0; while [ $i -lt 150 ]; do if curl -sf http://127.0.0.1:3120/health > /dev/null && curl -sf http://127.0.0.1:3000/api/health > /dev/null; then ok=0; break; fi; i=$((i+1)); sleep 2; done; if [ $ok = 0 ]; then q=$(lsof -t -iTCP:3100 -sTCP:LISTEN | head -n 1); if ! tr '\\000' '\\n' < /proc/$q/environ | grep -qx 'PDF_RENDERER_URL=http://127.0.0.1:3120'; then echo 'the client API on port 3100 has no PDF_RENDERER_URL=http://127.0.0.1:3120'; ok=1; fi; fi; kill -TERM $p; wait $p; sleep 3; if [ -n \"$(lsof -t -iTCP:3120 -sTCP:LISTEN)\" ]; then echo 'something still listens on port 3120 after the stack stopped'; ok=1; fi; [ $ok = 0 ] || tail -n 40 .tmp/t10ps08-stack.log; exit $ok; }",
           "timeout_s": 900
         },
-        "grep -Eq '^FROM gotenberg/gotenberg:8\\.[0-9]+\\.[0-9]+$' tools/print/Dockerfile && grep -qi noto tools/print/Dockerfile && grep -qF -- '--chromium-disable-javascript=true' tools/print/Dockerfile && grep -qF -- '--chromium-allow-list=^file:///tmp/.*' tools/print/Dockerfile && grep -qF -- '--api-timeout=30s' tools/print/Dockerfile && grep -qiF -- 'basic-auth' tools/print/Dockerfile",
+        "grep -Eq '^FROM gotenberg/gotenberg:(8|9)\\.[0-9]+\\.[0-9]+$' tools/print/Dockerfile && grep -qi noto tools/print/Dockerfile && for f in '--chromium-disable-javascript=true' '--chromium-allow-list=^file:///tmp/.*' '--chromium-proxy-server=http://127.0.0.1:9' '--api-timeout=30s' '--api-disable-download-from=true' '--webhook-disable=true' '--libreoffice-disable-routes=true' 'basic-auth'; do grep -qF -- \"$f\" tools/print/Dockerfile || { echo \"Dockerfile lacks $f\"; exit 1; }; done",
+        "grep -q '127.0.0.1:9' tools/print/renderer.mjs && grep -q 'isNavigationRequest' tools/print/renderer.mjs && grep -q 'total' tools/print/renderer.mjs",
         "node -e \"const s=require('./package.json').scripts;if(s['print:renderer']!=='node tools/print/renderer.mjs')process.exit(1)\" && node --input-type=module -e \"import { PORTS } from './tools/dev/lib.mjs'; if (PORTS.pdfRenderer !== 3120) process.exit(1);\" && grep -q PDF_RENDERER_URL tools/dev/stack.mjs",
         {
           "cmd": "pnpm test:e2e e2e/smoke.spec.ts",
@@ -665,12 +670,12 @@
     },
     {
       "id": "T10PS09",
-      "title": "Lock-down and render suites, pnpm print:samples, pnpm test:live pdf, and the raised floor",
+      "title": "Lock-down and render suites: no request leaves the renderer",
       "milestone": "M2",
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Writing an attack that really tries every way out of the renderer, and a timing harness, is judgment, so opus at high; the independent review is fable at high (never above), as the spec marks it, because a lock-down test that passes empty is the expensive failure.",
+      "why": "Writing an attack that really tries every way out of the renderer, and a timing harness, is judgment, so opus at high. It is an isolation change (design section 5 lists it there): one renderer serves every tenant, and a request leaving it could carry one tenant's document out or reach the platform's credentials (169.254.169.254, the API), so the independent review is fable at high (never above), as the spec marks it; a lock-down test that passes empty is the expensive failure.",
       "depends_on": [
         "T10PS08"
       ],
@@ -679,20 +684,98 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm accept:run --only test:e2e --strict && node tools/accept/run.mjs --floor --raise",
-          "timeout_s": 2700
+          "cmd": "pnpm test:e2e e2e/print/",
+          "timeout_s": 1200
         },
-        "node -e \"const s=require('./tools/accept/suites.json').suites.find(x=>x.id==='test:e2e');if(!(s&&s.minPassed>=101)){console.error('minPassed of test:e2e is '+(s&&s.minPassed));process.exit(1)}\"",
         "node -e \"const r=f=>JSON.parse(require('fs').readFileSync('.tmp/print-kpi/'+f+'.json','utf8'));const a=r('KP1'),b=r('KP2');if(!(typeof a.value==='number'&&Array.isArray(a.runs)&&a.runs.length===10&&b.value===0&&b.pass===true&&b.blocked>0)){console.error(JSON.stringify([a,b]));process.exit(1)}\"",
+        "test \"$(cat e2e/print/lockdown.spec.ts e2e/print/render.spec.ts | grep -Ec '^ *test\\(')\" -ge 6",
+        "for w in prerender prefetch modulepreload preconnect dns-prefetch manifest ping srcset poster '<base' 'action=' '169.254.169.254'; do grep -qF -- \"$w\" tools/print/hostile.mjs || { echo \"hostile.mjs lacks $w\"; exit 1; }; done && grep -q \"on('connection'\" e2e/print/lockdown.spec.ts",
+        "node tools/checks/pins.mjs && grep -q '\"pdfjs-dist\": \"catalog:\"' package.json"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/i18n",
+        "packages/records",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/ui",
+        "packages/builder",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "packages/blocks-staff",
+        "apps",
+        "templates",
+        "packages/print",
+        "packages/server",
+        "playwright.config.ts",
+        "tools/e2e",
+        "tools/e2e-gate-allow.json",
+        "tools/checks/e2e-gate.mjs",
+        "tools/checks/index.json",
+        "tools/checks/lib.mjs",
+        "tools/accept",
+        "tools/test",
+        "tools/dev",
+        "autobuild/kpi.json",
+        "docs/acceptance",
+        "docs/KPI_LOG.md",
+        "docs/BUILD_REPORT.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T10PS12",
+      "title": "Sample PDFs for the owner (pnpm print:samples) and the live check (pnpm test:live pdf)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Two small scripts against interfaces that exist (renderPdf, the stand-in, the hostile document), split from T10PS09 in plan review round 1 so the reviewed browser suite stays small; sonnet at high, proved by running the samples and a dry run of the live check against the stand-in, with an opus review at medium because the live check is the owner's only proof against the real renderer.",
+      "depends_on": [
+        "T10PS09"
+      ],
+      "covers": [
+        "Q10.12"
+      ],
+      "checks": [
         {
-          "cmd": "pnpm print:samples && test \"$(ls .tmp/print-samples/*.pdf | wc -l)\" -ge 2",
+          "cmd": "! lsof -t -iTCP:3120 -sTCP:LISTEN > /dev/null && pnpm print:samples && test \"$(ls .tmp/print-samples/*.pdf | wc -l)\" -ge 2 && ! lsof -t -iTCP:3120 -sTCP:LISTEN > /dev/null",
           "timeout_s": 600
         },
         {
           "cmd": "mkdir -p .tmp && { node tools/print/renderer.mjs --port 3129 > .tmp/t10ps09-renderer.log 2>&1 & p=$!; i=0; while [ $i -lt 60 ]; do curl -sf http://127.0.0.1:3129/health > /dev/null && break; i=$((i+1)); sleep 1; done; PDF_RENDERER_URL=http://127.0.0.1:3129 pnpm test:live pdf > .tmp/t10ps09-live.log 2>&1; r=$?; kill -TERM $p; wait $p; [ $r = 0 ] && grep -Eq 'Tests +[0-9]+ passed' .tmp/t10ps09-live.log && ! grep -Eq '[0-9]+ skipped' .tmp/t10ps09-live.log && grep -q LIVE_PDF_CANARY_URL .tmp/t10ps09-live.log || { tail -n 40 .tmp/t10ps09-live.log; exit 1; }; }",
           "timeout_s": 600
         },
-        "node tools/checks/pins.mjs && grep -q '\"pdfjs-dist\": \"catalog:\"' package.json && grep -q '\"print:samples\": \"tsx tools/print/samples.mjs\"' package.json"
+        {
+          "cmd": "mkdir -p .tmp && PDF_RENDERER_URL=http://127.0.0.1:3129 pnpm test packages/server/test/live/pdf.live.test.ts > .tmp/t10ps12-skip.log 2>&1 && grep -Eq '[0-9]+ skipped' .tmp/t10ps12-skip.log || { tail -n 30 .tmp/t10ps12-skip.log; exit 1; }",
+          "timeout_s": 600
+        },
+        "grep -q '\"print:samples\": \"tsx tools/print/samples.mjs\"' package.json && grep -q '^ERP_LIVE=' .env.example"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -728,16 +811,16 @@
         "templates",
         "packages/print",
         "packages/server/src",
-        "playwright.config.ts",
-        "tools/e2e",
-        "tools/e2e-gate-allow.json",
-        "tools/checks/e2e-gate.mjs",
-        "tools/checks/index.json",
-        "tools/checks/lib.mjs",
-        "tools/accept/run.mjs",
+        "e2e",
+        "tools/print/renderer.mjs",
+        "tools/print/hostile.mjs",
         "tools/test",
+        "tools/checks",
+        "tools/e2e",
+        "tools/accept",
         "tools/dev",
         "autobuild/kpi.json",
+        "docs/acceptance",
         "docs/KPI_LOG.md",
         "docs/BUILD_REPORT.md",
         "docs/RUNBOOK.md",
@@ -745,13 +828,13 @@
         "docs/HUMAN_TODO.md"
       ],
       "review": {
-        "model": "fable",
-        "effort": "high"
+        "model": "opus",
+        "effort": "medium"
       }
     },
     {
       "id": "T10PS10",
-      "title": "Acceptance of track T10P: the suites, K1, K2, K6, KP1, KP2 and the GitHub job",
+      "title": "Acceptance of track T10P: the suites, the raised floor, K1, K2, K6, KP1, KP2 and the GitHub job",
       "milestone": "M3",
       "kind": "accept",
       "model": "opus",
@@ -766,7 +849,8 @@
         "T10PS06",
         "T10PS07",
         "T10PS08",
-        "T10PS09"
+        "T10PS09",
+        "T10PS12"
       ],
       "covers": [
         "Q10.1",
@@ -785,14 +869,15 @@
       "checks": [
         {
           "cmd": "K6_STEP=T10PS10 pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k6 --strict",
-          "timeout_s": 4200
+          "timeout_s": 2700
         },
         {
           "cmd": "pnpm accept:run --only kpi:k1,kpi:k2 && node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K6",
-          "timeout_s": 1500
+          "timeout_s": 600
         },
-        "node tools/accept/run.mjs --floor && node tools/accept/run.mjs --check --extras",
-        "node -e \"const fs=require('fs');const r=fs.readFileSync('autobuild/reports/T10PS10.md','utf8');const one=re=>(r.match(re)||[]).length===1;const k1=JSON.parse(fs.readFileSync('.tmp/print-kpi/KP1.json','utf8'));const k2=JSON.parse(fs.readFileSync('.tmp/print-kpi/KP2.json','utf8'));const bad=[];if(!one(/^KP1: [0-9.]+ ms \\((pass|missed)\\)$/mg))bad.push('KP1 line');if(!one(/^KP2: 0 \\(pass\\)$/mg))bad.push('KP2 line');if(!one(/^GITHUB_E2E: (green [0-9]+|red [0-9]+, repaired: .+|not seen \\(.+\\))$/mg)||(r.match(/^GITHUB_E2E:/mg)||[]).length!==1)bad.push('GITHUB_E2E line');if(!(k2.value===0&&k2.pass===true))bad.push('KP2 reading');if(!(typeof k1.value==='number'&&k1.runs.length===10))bad.push('KP1 reading');if(bad.length){console.error(bad.join('; '));process.exit(1)}\""
+        "node tools/accept/run.mjs --floor --raise && node tools/accept/run.mjs --floor && node tools/accept/run.mjs --check --extras",
+        "node -e \"const s=require('./tools/accept/suites.json').suites.find(x=>x.id==='test:e2e');if(!(s&&s.minPassed>=102)){console.error('minPassed of test:e2e is '+(s&&s.minPassed));process.exit(1)}\"",
+        "node -e \"const fs=require('fs');const r=fs.readFileSync('autobuild/reports/T10PS10.md','utf8');const one=re=>(r.match(re)||[]).length===1;const k1=JSON.parse(fs.readFileSync('.tmp/print-kpi/KP1.json','utf8'));const k2=JSON.parse(fs.readFileSync('.tmp/print-kpi/KP2.json','utf8'));const bad=[];const m=r.match(/^KP1: ([0-9.]+) ms \\((pass|missed)\\)$/m);if(!one(/^KP1: [0-9.]+ ms \\((pass|missed)\\)$/mg)||!m)bad.push('KP1 line');else if((m[2]==='pass')!==(k1.pass===true))bad.push('KP1 verdict differs from .tmp/print-kpi/KP1.json');if(!one(/^KP2: 0 \\(pass\\)$/mg))bad.push('KP2 line');if(!one(/^GITHUB_E2E: (green [0-9]+|red [0-9]+, repaired: .+|not seen \\(.+\\))$/mg)||(r.match(/^GITHUB_E2E:/mg)||[]).length!==1)bad.push('GITHUB_E2E line');if(!(k2.value===0&&k2.pass===true))bad.push('KP2 reading');if(!(typeof k1.value==='number'&&k1.runs.length===10))bad.push('KP1 reading');if(bad.length){console.error(bad.join('; '));process.exit(1)}\""
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -874,10 +959,10 @@
       ],
       "checks": [
         "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs",
-        "test \"$(git diff HEAD -U0 -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HOWTO.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | grep -c '^-[^-]')\" = 0",
-        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T10P' && for w in T10PS01 T10PS11 KP1 KP2 'Not verified'; do awk '/^## Final build, track T10P$/{s=1} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"missing $w\"; exit 1; }; done",
+        "test \"$(git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HOWTO.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | awk '{d+=$2} END{print d+0}')\" = 0",
+        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T10P' && for w in T10PS01 T10PS11 T10PS12 KP1 KP2 'Not verified'; do awk '/^## Final build, track T10P$/{s=1} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"missing $w\"; exit 1; }; done",
         "awk '/^## How to add a print block/{s=1;next} /^## /{s=0} s' docs/HOWTO.md | grep -q definePrint && awk '/^## Run the PDF renderer/{s=1;next} /^## /{s=0} s' docs/RUNBOOK.md | grep -q 'pnpm test:live pdf' && grep -q 'packages/print' docs/ARCHITECTURE.md && grep -q PDF_RENDERER_URL docs/ARCHITECTURE.md && grep -q 'pnpm print:samples' docs/ARCHITECTURE.md",
-        "awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -q 'tools/print/Dockerfile' && test \"$(awk '/^## 9\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -c '(from T10PS11)')\" -ge 3 && awk '/^## 9\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -q LIVE_PDF_CANARY_URL && awk '/^## 9\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -qF '.tmp/print-samples/'"
+        "awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -q 'tools/print/Dockerfile' && test \"$(awk '/^## 9\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -c '(from T10PS11)')\" -ge 4 && awk '/^## 9\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -q LIVE_PDF_CANARY_URL && awk '/^## 9\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -qF '.tmp/print-samples/'"
       ],
       "protect": [
         "packages/blocks/test/contract",
