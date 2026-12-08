@@ -4,7 +4,7 @@
   "branch": "claude/final-build-t11c",
   "verify": "pnpm verify",
   "verify_timeout_s": 900,
-  "max_attempts": 4,
+  "max_attempts": 2,
   "models": [
     "haiku",
     "sonnet",
@@ -13,57 +13,64 @@
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmngGR5RW5Vuf2tC3Kv",
   "requirements": {
-    "Q11.30": "Migration 1105_service_credits.sql creates platform.uptime_months, platform.credit_schedule (with the three default bands) and platform.service_credits exactly as design 3.3, additive, no foreign key on service_credits",
+    "Q11.30": "Migration 1105_service_credits.sql creates platform.uptime_months, platform.credit_schedule (with the three default bands) and platform.service_credits exactly as design 3.3, additive, no foreign key and no delete for erp_admin on service_credits",
     "Q11.31": "uptimeSource() reads a month's availability from UPTIME_SOURCE=file:<path> or from Better Stack (BETTERSTACK_API_TOKEN, BETTERSTACK_MONITOR_IDS, the lowest monitor); with neither, staff type the figure (credits.setUptime)",
-    "Q11.32": "computeCredits(month): for every tenant with a Stripe customer, fee = paid invoices of the month (UTC) without tax, credit = floor(fee x pct / 100) of the largest band below which the availability falls, never above the fee; rows computed or none; a recompute never changes applied or waived rows",
-    "Q11.33": "applyCredits(month, actor) creates one negative customer balance transaction per computed row with a credit (key credit:<tenant id>:<YYYY-MM>, description and metadata of ids and month only), stores id, time and actor; a failure leaves the row computed and is reported; twice credits once; the stand-in answers invoices and balance transactions and honours the key",
-    "Q11.34": "runMonthlyCredits(now) computes last month from day 2 if not computed and applies it from day 5 unless held, idempotently; pnpm credits:run [--month YYYY-MM] [--apply] runs the same",
+    "Q11.32": "computeCredits(month): for every tenant with a Stripe customer, fee = paid invoices of the month (UTC) without tax, credit = floor(fee x pct / 100) of the largest band below which the availability falls, never above the fee; rows computed or none; a recompute never changes applied or waived rows; pages within a budget",
+    "Q11.33": "applyCredits(month) creates one negative customer balance transaction per computed row with a credit (key credit:<tenant id>:<YYYY-MM>, catalog description, ids and month only), stores id, time and actor; a failure leaves the row computed and is reported; twice or concurrently credits once; the stand-in answers invoices and balance transactions and honours the key",
+    "Q11.34": "runMonthlyCredits(now) recomputes the oldest pending month (up to three back) from day 2 and applies it from day 5 unless held, idempotently, with audit rows; pnpm credits:run [--month YYYY-MM] [--apply --staff <id>] runs the same",
     "Q11.35": "The nine credits.* staff procedures of design 4.3 with their inputs, outputs and permissions; credits.read (owner, support) and credits.manage (owner) in roles.ts; every write leaves a staff audit row",
     "Q11.36": "The staff page apps/admin/src/routes/credits: the months, one month's tenants, the schedule and the buttons of credits.manage; catalog text; logical directions; a browser test against the stand-in",
-    "Q11.37": "Staff matrix rows for the nine procedures (owner, support, no session) and K2 at 100 %",
-    "Q11.38": "docs/ARCHITECTURE.md (sections 12, 13), docs/RUNBOOK.md (the monthly credits, a held month, a waived tenant), docs/HUMAN_TODO.md (design section 8, T11C) and docs/BUILD_REPORT.md describe the track; added lines only"
+    "Q11.37": "Staff rows for the nine procedures (owner, support, no session) proved by permissions.test.ts, coverage.test.ts, gate tests and the K1 staff boundary; K2 (the tenant matrix) unchanged at 100 %",
+    "Q11.38": "docs/ARCHITECTURE.md (sections 3, 12, 13, 16, 18), docs/THREAT_MODEL.md, docs/RUNBOOK.md (the monthly credits, a held month, a waived tenant), docs/HUMAN_TODO.md (design section 8, T11C) and docs/BUILD_REPORT.md describe the track; added lines only"
   },
   "kpis": [
     {
+      "id": "K2S",
+      "name": "Staff rows of the nine credits.* procedures",
+      "target": "every row passes (owner, support, no session)",
+      "how": "pnpm test packages/server-admin/test/credits/permissions.test.ts packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server/test/isolation/staff.test.ts in T11CS07, reported as \"K2 (staff rows, T11C)\"",
+      "step": "T11CS07"
+    },
+    {
       "id": "K2",
-      "name": "Permission matrix",
-      "target": "100 %, the nine credits.* procedures included (their staff rows run in pnpm verify)",
-      "how": "pnpm accept:run --only ...,kpi:k2 --strict in T11CS05; the staff rows in packages/server-admin/test/credits/permissions.test.ts, gate/gate.test.ts and coverage.test.ts",
-      "step": "T11CS05"
+      "name": "Permission matrix (tenant)",
+      "target": "100 %, unchanged (no tenant procedure is added)",
+      "how": "pnpm accept:run --only ...,kpi:k2 --strict in T11CS07",
+      "step": "T11CS07"
     },
     {
       "id": "K1",
       "name": "Isolation leaks",
       "target": "0",
-      "how": "pnpm accept:run --only ...,kpi:k1 --strict in T11CS05",
-      "step": "T11CS05"
+      "how": "pnpm accept:run --only ...,kpi:k1 --strict in T11CS07",
+      "step": "T11CS07"
     },
     {
       "id": "K4",
       "name": "Upgrade under load",
-      "target": "0 failed of at least 5,000 requests while migration 1105 is applied",
-      "how": "K4_STEP=T11CS05 pnpm accept:run --only ...,kpi:k4 --strict in T11CS05",
-      "step": "T11CS05"
+      "target": "K4 still passes with 1105 in the tree",
+      "how": "K4_STEP=T11CS07 pnpm accept:run --only ...,kpi:k4 --strict in T11CS07",
+      "step": "T11CS07"
     },
     {
       "id": "KR",
       "name": "K3, K5, K6, K7 not worse than at the start",
       "target": "K5, K6, K7 still pass; K3 at most 1.25 times its start reading (it already misses its target)",
-      "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7 in T11CS05, compared with autobuild/kpi.json of the plan commit",
-      "step": "T11CS05"
+      "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7 in T11CS07, compared with autobuild/kpi.json of the plan commit",
+      "step": "T11CS07"
     },
     {
       "id": "KB",
       "name": "Browser suite",
       "target": "100 % pass, e2e/admin/credits.spec.ts included; minPassed raised",
-      "how": "pnpm accept:run --only ...,test:e2e --strict and node tools/accept/run.mjs --floor in T11CS05",
-      "step": "T11CS05"
+      "how": "pnpm accept:run --only ...,test:e2e --strict and node tools/accept/run.mjs --floor in T11CS07",
+      "step": "T11CS07"
     }
   ],
   "milestones": [
     {
       "id": "M1",
-      "title": "Service credits: tables, computing, applying, staff page"
+      "title": "Service credits: tables, stand-in, computing and applying, staff procedures and page"
     },
     {
       "id": "M2",
@@ -78,7 +85,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "The migration is fixed column by column by design 3.3 and the uptime source is a small adapter with a written shape, so opus at medium as the spec says; no review because the migration check, pnpm db:migrate and the schema and source tests prove the result, and T11CS02 builds directly on it.",
+      "why": "The migration is fixed column by column by design 3.3 and the uptime source is a small adapter with a written shape, so opus at medium as the spec says; an opus review at high compares 1105 with design 3.3 column by column and checks that no token or response body reaches an error, which the tests alone would not catch.",
       "depends_on": [],
       "covers": [
         "Q11.30",
@@ -94,7 +101,9 @@
           "cmd": "pnpm test packages/server-admin/test/credits",
           "timeout_s": 900
         },
+        "grep -q \"revoke delete on platform.service_credits from erp_admin\" packages/db/migrations/platform/1105_service_credits.sql",
         "for v in UPTIME_SOURCE BETTERSTACK_API_TOKEN BETTERSTACK_MONITOR_IDS; do grep -q \"^$v=\" .env.example || exit 1; done",
+        "grep -q \"^- T11CS01:\" docs/DECISIONS.md",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); test -z \"$( { git diff --name-only ${base:-HEAD} -- packages/db/migrations packages/db/online; git ls-files -o --exclude-standard -- packages/db/migrations packages/db/online; } | grep -v '^packages/db/migrations/platform/1105_service_credits.sql$')\"",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
@@ -118,20 +127,83 @@
         "docs/design",
         "autobuild/archive",
         "autobuild/specs",
-        "packages/db/online"
+        "packages/db/online",
+        "docs/HUMAN_TODO.md"
       ],
-      "review": null
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
     },
     {
       "id": "T11CS02",
+      "title": "Stripe stand-in, server exports, credit text, CLI shell",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Routes of a local stand-in whose Stripe behaviour is written out route by route, four exports, one catalog key and an argument parser tested with fakes: sonnet at high because the stand-in is the yardstick the money logic is judged against; an opus review at high checks it against Stripe and that the old billing flows are unchanged.",
+      "depends_on": [],
+      "covers": [
+        "Q11.33",
+        "Q11.34"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/stripe-mock tools/credits packages/server/test/auth/service-credit.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/billing packages/server/test/signup",
+          "timeout_s": 900
+        },
+        "grep -q '\"credits:run\": \"tsx tools/credits/run.mjs\"' package.json && grep -q \"serviceCredit\" packages/server/src/emails/locales/en.json",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/server-admin",
+        "apps",
+        "docs/HUMAN_TODO.md",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/uptime.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11CS03",
       "title": "Compute, apply, monthly run",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Money and idempotency across Stripe and the database (a recompute after apply, a retry after the key expired, two applies at once) need judgment, so opus at high as the spec says; reviewed by opus at high because a double credit passes most tests; not Fable, since this changes no isolation, sign-in or permission.",
+      "why": "Money and idempotency across Stripe and the database (locks spanning the Stripe call, pages within a budget, a recompute after apply, a retry after the key expired, catch-up) need judgment, so opus at high; the review is opus at high because a double credit passes most tests, and not Fable because CHAIN.md reserves Fable reviews for isolation, sign-in and permissions, which this step does not change.",
       "depends_on": [
-        "T11CS01"
+        "T11CS01",
+        "T11CS02"
       ],
       "covers": [
         "Q11.32",
@@ -140,14 +212,11 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server-admin/test/credits",
+          "cmd": "pnpm test packages/server-admin/test/credits tools/credits",
           "timeout_s": 900
         },
-        {
-          "cmd": "pnpm test packages/server/test/billing packages/server/test/signup",
-          "timeout_s": 900
-        },
-        "grep -q '\"credits:run\": \"tsx tools/credits/run.mjs\"' package.json && test -f tools/credits/run.mjs",
+        "for f in compute apply races run; do test -f packages/server-admin/test/credits/$f.test.ts || { echo \"missing $f.test.ts\"; exit 1; }; done",
+        "grep -q \"runMonthlyCredits\" packages/server-admin/src/index.ts && grep -q \"pendingCreditMonths\" packages/server-admin/src/index.ts",
         {
           "cmd": "pnpm test:live stripe",
           "needs_env": [
@@ -180,8 +249,13 @@
         "packages/db/migrations",
         "packages/db/online",
         "apps",
+        "tools/stripe-mock",
+        "docs/HUMAN_TODO.md",
         "packages/server-admin/test/credits/schema.test.ts",
-        "packages/server-admin/test/credits/uptime.test.ts"
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "tools/stripe-mock/test",
+        "tools/credits/test",
+        "packages/server/test/auth/service-credit.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -189,36 +263,30 @@
       }
     },
     {
-      "id": "T11CS03",
-      "title": "Staff procedures, permissions and page",
+      "id": "T11CS04",
+      "title": "Staff procedures and permissions",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Nine procedures, two permissions, the lists of existing tests, a page with six actions and a browser test in one step: opus, raised from the outline's medium to high because the step is large and a retry is costly, while every decision is fixed in the brief; it changes permissions, so the review is Fable at high by an agent that did not see the work (REQUIREMENTS section 12), and K2, the staff tests and the browser suite run as checks.",
+      "why": "Two new staff permissions, nine procedures over T11CS03 functions and the exact lists of existing tests: opus at high because every list must be extended without being loosened; it changes permissions, so the review is Fable at high by an agent that did not see the work (REQUIREMENTS section 12; if Fable is at its usage limit the session runs that review on opus at high and owes the Fable look in autobuild/FABLE_OWED.md).",
       "depends_on": [
-        "T11CS02"
+        "T11CS03"
       ],
       "covers": [
         "Q11.35",
-        "Q11.36",
         "Q11.37"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server-admin/test packages/api-contract-admin/test packages/i18n/test",
+          "cmd": "pnpm test packages/server-admin/test/credits/permissions.test.ts packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server/test/isolation/staff.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm kpi:k2 --gate",
+          "cmd": "pnpm test packages/server-admin/test packages/api-contract-admin/test",
           "timeout_s": 900
         },
-        {
-          "cmd": "pnpm test:e2e e2e/admin",
-          "timeout_s": 1800
-        },
-        "! grep -rnE '\\.skip|\\.fixme|test\\.fail\\(|\\.only\\(|retries' e2e",
-        "grep -q \"credits.read\" packages/api-contract-admin/src/roles.ts && grep -q \"credits.manage\" packages/api-contract-admin/src/roles.ts && test -f apps/admin/src/routes/credits/page.tsx -o -d apps/admin/src/routes/credits",
+        "grep -q \"credits.read\" packages/api-contract-admin/src/roles.ts && grep -q \"credits.manage\" packages/api-contract-admin/src/roles.ts",
         "node tools/checks/frozen.mjs",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
@@ -234,12 +302,20 @@
         "autobuild/specs",
         "packages/db/migrations",
         "packages/db/online",
+        "packages/server-admin/src/credits",
+        "apps",
+        "e2e",
+        "docs/HUMAN_TODO.md",
         "packages/server-admin/test/credits/schema.test.ts",
         "packages/server-admin/test/credits/uptime.test.ts",
+        "tools/stripe-mock/test",
+        "tools/credits/test",
+        "packages/server/test/auth/service-credit.test.ts",
+        "packages/server-admin/test/credits/support.ts",
         "packages/server-admin/test/credits/compute.test.ts",
         "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
         "packages/server-admin/test/credits/run.test.ts",
-        "packages/server-admin/test/credits/stripe-mock.test.ts",
         "packages/server-admin/test/live/stripe.live.test.ts"
       ],
       "review": {
@@ -248,38 +324,31 @@
       }
     },
     {
-      "id": "T11CS04",
-      "title": "Integration: a whole month against the stand-in",
+      "id": "T11CS05",
+      "title": "Staff page and browser test",
       "milestone": "M1",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "medium",
-      "why": "One end-to-end test over contracts that are already fixed and tested, plus repairs at the seams: opus at medium as the spec says; the tests of the earlier steps are protected, so a wrong one goes to a rescue instead of being edited, and every suite it must keep green runs again as its check, so no review.",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Screens from the existing component set and the upgrades page as the pattern, against a reviewed contract, with a browser test and the text and layout checks; sonnet at high because the paging loop and money formatting need care; an opus review at high checks the hidden buttons, the units and that the browser test waits for states.",
       "depends_on": [
-        "T11CS03"
+        "T11CS04"
       ],
       "covers": [
-        "Q11.32",
-        "Q11.33",
-        "Q11.34"
+        "Q11.36"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server-admin/test/credits/month.test.ts",
-          "timeout_s": 600
+          "cmd": "pnpm test packages/i18n/test",
+          "timeout_s": 300
         },
         {
-          "cmd": "pnpm test packages/server-admin/test packages/server/test/billing packages/server/test/signup",
-          "timeout_s": 900
+          "cmd": "pnpm test:e2e e2e/admin",
+          "timeout_s": 1800
         },
-        {
-          "cmd": "pnpm test:e2e e2e/admin/credits.spec.ts",
-          "timeout_s": 900
-        },
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); test -z \"$(git diff --name-only ${base:-HEAD} -- apps/admin/server apps/admin/vercel.json apps/client/vercel.json)\"",
-        "test -z \"$(grep -rln runMonthlyCredits apps packages --include=*.ts --include=*.tsx | grep -v '^packages/server-admin/src/credits/' | grep -v '^packages/server-admin/test/')\"",
         "! grep -rnE '\\.skip|\\.fixme|test\\.fail\\(|\\.only\\(|retries' e2e",
-        "grep -q \"^Plan changes needed:\" autobuild/reports/T11CS04.md",
+        "test -d apps/admin/src/routes/credits && grep -q \"credits\" apps/admin/src/router.tsx && grep -q \"setStripeCustomer\" e2e/db.ts && test -f e2e/admin/credits.spec.ts",
+        "grep -q \"^- T11CS05:\" docs/DECISIONS.md",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
       "protect": [
@@ -304,37 +373,124 @@
         "autobuild/specs",
         "packages/db/migrations",
         "packages/db/online",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "packages/server",
+        "tools",
+        "docs/HUMAN_TODO.md",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/coverage.test.ts",
+        "packages/server-admin/test/gate",
+        "packages/server-admin/test/overrides/no-record-data.test.ts",
+        "packages/api-contract-admin/test/contract.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T11CS06",
+      "title": "Integration: a whole month against the stand-in",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One end-to-end month over parts built by five steps, and repairs at their seams that touch money: integrate steps run on opus at high; the tests of the earlier steps and the permission files are protected, and an opus review at high checks that the test proves what it names and that each repair sits in the right step.",
+      "depends_on": [
+        "T11CS05"
+      ],
+      "covers": [
+        "Q11.32",
+        "Q11.33",
+        "Q11.34"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/credits/month.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server-admin/test tools/credits tools/stripe-mock packages/server/test/billing packages/server/test/signup",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/admin/credits.spec.ts",
+          "timeout_s": 900
+        },
+        "c=$(git log -1 --format=%H --grep=\"^T11CS04: \"); test -n \"$c\" && git diff --quiet \"$c\" -- packages/api-contract-admin/src/roles.ts packages/api-contract-admin/src/contract.ts packages/server-admin/src/audit.ts packages/server-admin/src/procedures/index.ts packages/server-admin/src/procedures/credits.ts",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); test -z \"$(git diff --name-only ${base:-HEAD} -- apps/admin/server apps/admin/vercel.json apps/client/vercel.json)\"",
+        "test -z \"$(grep -rln runMonthlyCredits apps packages --include=*.ts --include=*.tsx | grep -v '^packages/server-admin/src/credits/' | grep -v '^packages/server-admin/src/index.ts$' | grep -v '^packages/server-admin/test/')\"",
+        "! grep -rnE '\\.skip|\\.fixme|test\\.fail\\(|\\.only\\(|retries' e2e",
+        "grep -q \"^Plan changes needed:\" autobuild/reports/T11CS06.md",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/api-contract-admin/src/roles.ts",
+        "packages/api-contract-admin/src/contract.ts",
+        "packages/server-admin/src/audit.ts",
+        "packages/server-admin/src/procedures/index.ts",
+        "packages/server-admin/src/procedures/credits.ts",
         "packages/server-admin/test/credits/schema.test.ts",
         "packages/server-admin/test/credits/uptime.test.ts",
+        "tools/stripe-mock/test",
+        "tools/credits/test",
+        "packages/server/test/auth/service-credit.test.ts",
+        "packages/server-admin/test/credits/support.ts",
         "packages/server-admin/test/credits/compute.test.ts",
         "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
         "packages/server-admin/test/credits/run.test.ts",
-        "packages/server-admin/test/credits/stripe-mock.test.ts",
         "packages/server-admin/test/live/stripe.live.test.ts",
         "packages/server-admin/test/credits/permissions.test.ts",
         "packages/server-admin/test/credits/procedures.test.ts",
-        "e2e/admin/credits.spec.ts",
         "packages/server-admin/test/coverage.test.ts",
-        "packages/server-admin/test/gate/gate.test.ts",
+        "packages/server-admin/test/gate",
         "packages/server-admin/test/overrides/no-record-data.test.ts",
         "packages/api-contract-admin/test/contract.test.ts",
-        "packages/server-admin/test/credits/support.ts",
+        "e2e/admin/credits.spec.ts",
         "apps/admin/server",
         "apps/admin/vercel.json",
-        "apps/client"
+        "apps/client",
+        "docs/HUMAN_TODO.md"
       ],
-      "review": null
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
     },
     {
-      "id": "T11CS05",
+      "id": "T11CS07",
       "title": "Acceptance: run and record",
       "milestone": "M2",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Running three commands and writing the readings down is mechanical; code, tests and tools are protected so it cannot repair or weaken anything, and the gate runs every command again, so sonnet at medium without a review.",
+      "why": "Running four commands and writing the readings down is mechanical; code, tests and tools are protected so it cannot repair or weaken anything, and the gate runs every command again, so sonnet at medium without a review.",
       "depends_on": [
-        "T11CS04"
+        "T11CS06"
       ],
       "covers": [
         "Q11.30",
@@ -348,18 +504,22 @@
       ],
       "checks": [
         {
-          "cmd": "K4_STEP=T11CS05 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "cmd": "K4_STEP=T11CS07 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
           "timeout_s": 5400
         },
         "node tools/accept/run.mjs --floor",
         "node -e \"const s=require('./tools/accept/suites.json').suites.find((x)=>x.id==='test:e2e');if(!(s&&s.minPassed>=97)){console.error('minPassed of test:e2e not raised: '+(s&&s.minPassed));process.exit(1)}\"",
         {
-          "cmd": "K3_STEP=T11CS05 K5_STEP=T11CS05 K6_STEP=T11CS05 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+          "cmd": "K3_STEP=T11CS07 K5_STEP=T11CS07 K6_STEP=T11CS07 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
           "timeout_s": 3600
         },
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t11c-kpi-base.json && node -e \"const a=require('./.tmp/t11c-kpi-base.json'),b=require('./autobuild/kpi.json');let bad=0;for(const k of ['K1','K2','K4','K5','K6','K7']){if(a[k]&&a[k].pass===true&&!(b[k]&&b[k].pass===true)){console.error(k+' passed at the start and does not now');bad=1}}if(typeof (a.K3||{}).value==='number'&&!(typeof (b.K3||{}).value==='number'&&b.K3.value<=a.K3.value*1.25)){console.error('K3 worse than 1.25 times the start: '+JSON.stringify([a.K3,b.K3]));bad=1}process.exit(bad)\"",
-        "for l in \"K1:\" \"K2:\" \"K4:\" \"K3:\" \"K5:\" \"K6:\" \"K7:\" \"E2E:\" \"Live checks skipped:\" \"Steps:\"; do grep -q \"^$l\" autobuild/reports/T11CS05.md || { echo \"missing $l\"; exit 1; }; done",
-        "grep -q \"^- T11CS05:\" docs/DECISIONS.md",
+        {
+          "cmd": "pnpm test packages/server-admin/test/credits/permissions.test.ts packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server/test/isolation/staff.test.ts",
+          "timeout_s": 900
+        },
+        "for l in \"K1:\" \"K2:\" \"K2 (staff rows, T11C):\" \"K4:\" \"K3:\" \"K5:\" \"K6:\" \"K7:\" \"E2E:\" \"Skipped:\" \"Steps:\"; do grep -qF \"$l\" autobuild/reports/T11CS07.md || { echo \"missing $l\"; exit 1; }; done",
+        "grep -q \"^- T11CS07:\" docs/DECISIONS.md",
         {
           "cmd": "pnpm test:live stripe",
           "needs_env": [
@@ -403,20 +563,21 @@
         "docs/ARCHITECTURE.md",
         "docs/BUILD_REPORT.md",
         "docs/HUMAN_TODO.md",
-        "docs/RUNBOOK.md"
+        "docs/RUNBOOK.md",
+        "docs/THREAT_MODEL.md"
       ],
       "review": null
     },
     {
-      "id": "T11CS06",
+      "id": "T11CS08",
       "title": "Documents",
       "milestone": "M2",
       "kind": "docs",
       "model": "sonnet",
       "effort": "high",
-      "why": "Added lines in five documents, each place and fact named in the brief and the code protected; checks prove that nothing was deleted, that the report and runbook checks pass and that every name is there, so sonnet without a review, at high effort because the text must match the code as built, not the brief.",
+      "why": "Added lines in six documents, each place and fact named in the brief and the code protected; checks prove that nothing was deleted, that the report, runbook and threat-model checks pass and that every name is there, so sonnet without a review, at high effort because the text must match the code as built, not the brief.",
       "depends_on": [
-        "T11CS05"
+        "T11CS07"
       ],
       "covers": [
         "Q11.38"
@@ -425,10 +586,12 @@
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T11C\" | head -1); git diff --numstat ${base:-HEAD} -- docs THIRD_PARTY.md | awk '$2 != 0 { bad = 1 } END { exit bad }'",
         "node tools/checks/report.mjs --extras",
         "node tools/checks/runbook.mjs",
+        "node tools/checks/findings.mjs --schema",
         "grep -q \"^## Final build, track T11C\" docs/BUILD_REPORT.md && grep -q \"^## Service credits each month\" docs/RUNBOOK.md && grep -q \"credits:run\" docs/RUNBOOK.md",
+        "grep -q \"Service credits\" docs/THREAT_MODEL.md && grep -q \"credits.manage\" docs/THREAT_MODEL.md && grep -q \"packages/server-admin/test/credits/\" docs/THREAT_MODEL.md",
         "for w in 1105_service_credits credits.read credits.manage computeCredits applyCredits runMonthlyCredits credits:run UPTIME_SOURCE BETTERSTACK_MONITOR_IDS \"credit:<tenant id>:<YYYY-MM>\"; do grep -qF -e \"$w\" docs/ARCHITECTURE.md || { echo \"missing $w\"; exit 1; }; done",
         "test \"$(grep -c \"(from T11C) \" docs/HUMAN_TODO.md)\" -ge 4 && grep -q \"BETTERSTACK_MONITOR_IDS\" docs/HUMAN_TODO.md",
-        "test \"$(grep -c \"^- T11CS06:\" docs/DECISIONS.md)\" -ge 1"
+        "test \"$(grep -c \"^- T11CS08:\" docs/DECISIONS.md)\" -ge 1"
       ],
       "protect": [
         "packages/blocks/test/contract",
