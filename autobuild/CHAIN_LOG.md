@@ -2,6 +2,14 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 11:20 UTC
+
+The owner asked to stop the chain's clean-copy runs to save usage and to merge on each track's
+own checks. The runs are stopped. The lower merge rule could not be written: the chain
+session's safety check refused it, and a refused action is not retried. Until the owner fixes
+GitHub's billing, allows the clean-copy runs again, or puts the rule in place, no merge request
+is sent; finished tracks (T11B, T01B) wait, the running tracks keep building.
+
 ## 8 December 2026, 11:15 UTC
 
 If the build were paused now, main would give: the MVP (CRM with the builder, sign-up and
