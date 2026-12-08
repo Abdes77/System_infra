@@ -516,6 +516,37 @@ describe('persistQueries: when nothing is written', () => {
     expect(count('writeIndex')).toBe(2);
   });
 
+  it('a stop during a flush writes nothing more', async () => {
+    const realPut = raw.put.bind(raw);
+    vi.spyOn(raw, 'put').mockImplementation(async (...args) => {
+      const wrote = await realPut(...args);
+      stop();
+      return wrote;
+    });
+    start();
+    await fetchRecord(DEAL, row(DEAL, 'deal-1'));
+    await fetchRecord(DEAL, row(DEAL, 'deal-2'));
+    await fetchRecord(DEAL, row(DEAL, 'deal-3'));
+    await flush();
+    expect(count('put')).toBe(1);
+    expect(await stored()).toHaveLength(1);
+  });
+
+  it('versions that change during a flush stop its further writes', async () => {
+    const realPut = raw.put.bind(raw);
+    vi.spyOn(raw, 'put').mockImplementation(async (...args) => {
+      const wrote = await realPut(...args);
+      rules.versionsNow = { permissionsVersion: 4, configVersion: 7 };
+      return wrote;
+    });
+    start();
+    await fetchRecord(DEAL, row(DEAL, 'deal-1'));
+    await fetchRecord(DEAL, row(DEAL, 'deal-2'));
+    await flush();
+    expect(count('put')).toBe(1);
+    expect((await stored()).map((e) => e.permissionsVersion)).toEqual([3]);
+  });
+
   it('after stop nothing more is written', async () => {
     start();
     await fetchRecord(DEAL, row(DEAL, 'deal-1'));

@@ -100,6 +100,9 @@ function stripRow(row: Row, off: readonly string[]): Row {
   return { ...row, values: kept };
 }
 
+/** The `source` of a written key whose query left the cache (no data object is held for it). */
+const RELEASED = Symbol('released');
+
 const sameVersions = (a: Versions, b: Versions) =>
   a.permissionsVersion === b.permissionsVersion && a.configVersion === b.configVersion;
 
@@ -253,8 +256,16 @@ export function persistQueries(
     }
     if (puts.length === 0 && touches.length === 0 && drops.length === 0) return;
 
+    // Stopped, switched off or under new versions while this flush runs: nothing more is written
+    // (the caller may be dropping the copy right now; a later write would outlive that).
+    const goneAway = () => {
+      if (stopped || !rules.enabled()) return true;
+      const now = rules.versions();
+      return !now || !sameVersions(now, versions);
+    };
     let changed = false;
     for (const { hash, mark, entry, digest, stamp } of puts) {
+      if (goneAway()) break;
       const items = JSON.stringify(entry.items);
       try {
         const wrote = await store.put(mark.queryKey, entry.kind, mark.shape.typeId, entry.value, {
@@ -274,7 +285,7 @@ export function persistQueries(
         written.delete(hash);
       }
     }
-    if (drops.length > 0) {
+    if (drops.length > 0 && !goneAway()) {
       try {
         await store.drop(drops.map((d) => d.key));
         changed = true;
@@ -283,7 +294,7 @@ export function persistQueries(
       }
       for (const { hash } of drops) written.delete(hash);
     }
-    if (touches.length > 0) {
+    if (touches.length > 0 && !goneAway()) {
       try {
         await store.touch(touches);
       } catch {
@@ -315,6 +326,9 @@ export function persistQueries(
     if (event.type === 'removed') {
       marks.delete(hash);
       fetched.delete(hash);
+      // Its data can never come back as the same object: let it go, keep only the items.
+      const last = written.get(hash);
+      if (last) written.set(hash, { ...last, source: RELEASED });
       return;
     }
     if (event.type !== 'updated') return;
