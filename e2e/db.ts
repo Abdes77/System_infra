@@ -1,22 +1,32 @@
 // Database helpers of the browser tests. The server has no route that changes the clock, so a
 // test that needs "fifteen days later" moves the stored start of the overdue payment back
-// itself, connected as `erp_migrator` (the platform URL of `.env.e2e`).
+// itself, connected as `erp_migrator` (the platform URL of `.env.e2e`). The job system is read
+// the same way: the outbox and the heartbeats as `erp_migrator` on the tenant URL (the tenant is
+// set for the transaction that reads `tenant.outbox`), the pointers of `jobs.due` as
+// `erp_dispatch` through the dispatch URL, the only role that may read them.
 import postgres from 'postgres';
 
-function platformSql() {
-  const url = process.env.MIGRATOR_PLATFORM_DATABASE_URL;
-  if (!url) throw new Error('e2e/db.ts: MIGRATOR_PLATFORM_DATABASE_URL is not set');
+type Sql = ReturnType<typeof postgres>;
+
+function sqlOf(variable: string): Sql {
+  const url = process.env[variable];
+  if (!url) throw new Error(`e2e/db.ts: ${variable} is not set`);
   return postgres(url, { max: 1, onnotice: () => {} });
 }
 
-/** Runs `fn` on a connection as `erp_migrator` and closes it. */
-async function asMigrator<T>(fn: (sql: ReturnType<typeof platformSql>) => Promise<T>): Promise<T> {
-  const sql = platformSql();
+/** Runs `fn` on a connection to the URL in `variable` and closes it. */
+async function withSql<T>(variable: string, fn: (sql: Sql) => Promise<T>): Promise<T> {
+  const sql = sqlOf(variable);
   try {
     return await fn(sql);
   } finally {
     await sql.end({ timeout: 5 });
   }
+}
+
+/** Runs `fn` on a connection as `erp_migrator` to the platform database and closes it. */
+function asMigrator<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
+  return withSql('MIGRATOR_PLATFORM_DATABASE_URL', fn);
 }
 
 /** The Stripe subscription id of the workspace `<subdomain>.localhost`. */
@@ -46,5 +56,62 @@ export async function movePastDueBack(subdomain: string, days: number): Promise<
          and b.past_due_since is not null
       returning b.tenant_id`;
     if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no overdue payment`);
+  });
+}
+
+/** The tenant id of the workspace `<subdomain>.localhost`. */
+export async function tenantIdOf(subdomain: string): Promise<string> {
+  return asMigrator(async (sql) => {
+    const rows = await sql<{ id: string }[]>`
+      select tenant_id::text as id from platform.tenant_domains
+       where hostname like ${`${subdomain}.%`} limit 1`;
+    const id = rows[0]?.id;
+    if (!id) throw new Error(`e2e/db.ts: no tenant for ${subdomain}`);
+    return id;
+  });
+}
+
+/** An outbox row as the job system sees it. */
+export interface OutboxEvent {
+  id: string;
+  createdAt: Date;
+  processedAt: Date | null;
+}
+
+/** The outbox row of `topic` whose payload names record `recordId`, read inside the tenant. */
+export async function recordEventOf(
+  tenantId: string,
+  topic: string,
+  recordId: string,
+): Promise<OutboxEvent | null> {
+  return withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      const rows = await tx<{ id: string; created_at: Date; processed_at: Date | null }[]>`
+        select id::text as id, created_at, processed_at from tenant.outbox
+         where tenant_id = ${tenantId}::uuid and topic = ${topic} and payload->>'id' = ${recordId}
+         order by created_at`;
+      const row = rows[0];
+      return row ? { id: row.id, createdAt: row.created_at, processedAt: row.processed_at } : null;
+    }),
+  );
+}
+
+/** The number of pointers in `jobs.due` for one outbox row, read as `erp_dispatch`. */
+export async function pointerCount(outboxId: string): Promise<number> {
+  return withSql('DISPATCH_TENANT_DATABASE_URL', async (sql) => {
+    const rows = await sql<{ n: number }[]>`
+      select count(*)::int as n from jobs.due where outbox_id = ${outboxId}::uuid`;
+    return rows[0]?.n ?? 0;
+  });
+}
+
+/** The heartbeats of `jobs.workers`: kind and seconds since the last beat, newest first. */
+export async function workerHeartbeats(): Promise<{ kind: string; ageSeconds: number }[]> {
+  return withSql('MIGRATOR_TENANT_DATABASE_URL', async (sql) => {
+    const rows = await sql<{ kind: string; age: number }[]>`
+      select kind, extract(epoch from now() - seen_at)::float8 as age from jobs.workers
+       order by seen_at desc`;
+    return rows.map((r) => ({ kind: r.kind, ageSeconds: Number(r.age) }));
   });
 }

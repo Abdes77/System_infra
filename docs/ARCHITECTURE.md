@@ -950,3 +950,209 @@ Application: `APP_DOMAIN`, `APP_ENV`, `PORT`, `BUILD_ID` (empty: the build makes
 `SAMPLE_FORCE_INDEXED`, `ERP_TEST_ENV`, `ERP_CONTRACT`, `LOAD_RATE`, `REHEARSAL_PORT`,
 `K3_STEP` … `K6_STEP`, `K4_NOTE`. The browser suites read `.env.e2e`, the split tests
 `.env.test.split`. Secrets exist only in the environment; none is needed by `pnpm verify`.
+
+## 19. Background jobs (track T02A)
+
+Work that does not belong in a request runs as a job on a queue inside PostgreSQL (decision
+016: pg-boss 12, behind a small interface). The queue carries identifiers only; the data stays
+in the tenant and is read by the job's own role inside that tenant. Design:
+`docs/design/part-02.md` sections 2 to 4 and 10. This section describes what is built; later
+sub-sections add what comes after it.
+
+### 19.1 The parts and what each owns
+
+| Part | Owns |
+| --- | --- |
+| Migrations `0200_jobs_queue.sql` to `0202_jobs_done.sql` (`packages/db/migrations/tenant/`) | schema `pgboss` (pg-boss's own tables, created by migration, never at run time); schema `jobs` with `jobs.due` (pointers), `jobs.schedules`, `jobs.workers` (heartbeats), `jobs.failures` (final failures); `tenant.jobs_done` (which job has finished which event), protected like every tenant table |
+| `@erp/db` write path (`packages/db/src/write-path.ts`) | `commitChange` writes one pointer per outbox row (`writePointer`, `run_at` = the row's `available_at`); `writeEvent` for one more event in a change; `recordEventDone`, `markEventDone`, `settleEvents`, `failEvent` |
+| `@erp/db/queue` (`packages/db/src/queue.ts`) | the only code that constructs pg-boss and the only code that connects as `erp_dispatch`; the interface `Queue` (19.5). Not exported from the main entry of `@erp/db` |
+| `@erp/jobs` (`packages/jobs`, imports `@erp/db` only) | the registry (`registry.ts`), queueing (`enqueue.ts`), the dispatcher (`dispatch.ts`), the runner (`run.ts`), the consumer of `dead` (`dead.ts`), the worker loop (`worker.ts`); `@erp/jobs/testing` |
+| `packages/server/src/jobs/index.ts` | `registerServerJobs()`: the product's jobs, every entry of `outboxHandlers` (`packages/server/src/cron.ts`) as the job `on.<key>`, and the scrubber `scrubSecrets` for failure messages |
+| `packages/server-admin/src/jobs/index.ts` | `registerStaffJobs()`: the staff jobs and the same scrubber |
+| `apps/worker/src/main.ts` (`pnpm worker`) | the client worker: queues `interactive`, `automation`, `bulk`, `pdf` as `erp_client`, dispatching |
+| `apps/admin/server/worker.ts` (`pnpm worker:staff`) | the staff worker: queue `staff` as `erp_admin`, not dispatching |
+| `tools/dev/stack.mjs` | starts both workers after the APIs (`node --import tsx <file>`), and stops them with `SIGTERM`, then `SIGKILL` after 30 seconds |
+
+Every process that imports `@erp/jobs` loads pg-boss (the API processes too, through
+`enqueueJob` of `@erp/server/adapters`); only `openQueue` connects.
+
+### 19.2 The path of an event
+
+1. **Change.** `commitChange` writes the audit row, the outbox rows and, in the same
+   transaction, one row of `jobs.due` per outbox row: tenant id, outbox id, topic, `run_at`.
+   An explicit job is an outbox row with topic `job.<name>`: `enqueueJob(tx, job, payload,
+   { runAt? })` inside `Change.apply`, or `jobEvent(job, payload, { runAt? })` in
+   `Change.events`. `cancelJob(tx, outboxId)` marks a waiting one processed. Nothing is queued
+   outside a tenant write transaction. App roles may only insert pointers, for the tenant set
+   for their transaction; `erp_client` never one of topic `job.staff.*`.
+2. **Dispatch.** `dispatchOnce(queue, { tenantIds?, workerIds? })` claims up to `MAX_CLAIM`
+   (500) due pointers with `queue.claimDue` (their `run_at` moves 60 seconds ahead, `tries`
+   + 1) and reads no tenant table. Per pointer: `job.staff.<…>` goes to queue `staff` whether
+   this process knows the job or not; otherwise `subscribersOf(topic)` names the jobs
+   (`job.<name>`: that job first; then the exact topic; then `<prefix>.*`, longest first) and
+   each gets one queue job. A `job.<name>` nobody here knows stays for another build, and after
+   `DISPATCH_MAX_TRIES` (10) claims becomes a row of `jobs.failures` with code `unknown_job`.
+   Pointers of topics nobody takes become one `@settle` job per tenant (`interactive`, up to
+   500 outbox ids in `refs`), unless `queue.liveBuilds(LIVE_BUILD_SECONDS)` (90 seconds) names
+   more than one build: another build may take the topic, so the pointers come back after 60
+   seconds. Pointers are deleted with `queue.deleteDue` only after their jobs were sent. It
+   resolves to `DispatchCounts` (`claimed`, `sent`, `duplicates`, `settled`, `failed`, `left`,
+   `deleted`). A pointer is a hint; the outbox row decides.
+3. **Queue job.** `queue.send` takes exactly `QueueJobData` `{ v: 1, job, tenantId, ref, n }`
+   (`refs` only on `@settle`): `ref` is the outbox id (null for a scheduled job), `n` counts
+   continuations. Key `<job>:<ref or tenantId>#<n>` with policy `exclusive`: one waiting or
+   running job per key, so a pointer delivered twice queues once. Group = tenant.
+4. **Run.** `runJob(fetched, { queue, role?, subscribersOf?, timeLimitMs? })` checks the data
+   (`parseQueueData`), takes the tenant only from it and opens `getTenantDb(tenantId, role)`.
+   It ends quietly (`skipped`) for a closed or gone tenant, for an outbox row that is missing,
+   processed or already in `jobs_done` for this job; a job whose feature the tenant lacks is
+   recorded done without running (staff jobs are not checked). The handler gets a
+   `JobContext`: `job`, `tenantId`, `attempt`, `lastAttempt`, `signal`, `db`, the system
+   `actor` with request id `job:<queue job id>`, `event` (none when scheduled),
+   `idempotencyKey` (`<job>:<event id>`, or `<job>:<tenant id>:<scheduled time>`) and
+   `commit(change)`: `commitChange` with the insert into `jobs_done` in the same transaction,
+   so a database effect happens once. `RUN_LIMIT_MS` (20 seconds) aborts `signal`; a commit
+   after the limit rolls back. `@settle` calls `settleEvents` in its tenant.
+5. **Done.** After the handler, `markEventDone` records the job in `tenant.jobs_done` and sets
+   `outbox.processed_at` once every job subscribed to the topic is recorded. The runner then
+   completes the queue job. It resolves to a `RunOutcome`: `done`, `skipped`, `again` or
+   `failed`.
+
+### 19.3 Role `erp_dispatch`
+
+The fourth login role (`pnpm db:setup` creates it; URL `DISPATCH_TENANT_DATABASE_URL`, with
+`_<ID>` per further tenant database; it has no platform URL). It holds usage on schema `jobs`
+and `select`, `insert`, `update`, `delete` on `jobs.due`, `jobs.schedules`, `jobs.workers` and
+`jobs.failures` (the forced policy `due_dispatch` lets it see every pointer), and the same four
+verbs, sequences and functions on schema `pgboss`. It holds nothing on any tenant, platform,
+staff or sign-in table, and owns nothing. `getTenantDb(id, 'dispatch')` and
+`platformApi('dispatch')` throw `TypeError`. There is one queue per tenant database:
+`dispatchDatabaseIds()` lists the ids with a dispatch URL, and a worker opens one queue per id;
+the pointers of a database become jobs of that database's queue only.
+
+### 19.4 Queues, retries, expiry and final failures
+
+Six queues (`QUEUE_SETTINGS`, `ensureQueues` creates them and brings their options up to date),
+all with policy `exclusive` (`QUEUE_POLICY`):
+
+| Queue | Running at once per worker | Per tenant at once | Attempts | First retry, doubling, at most | Polling |
+| --- | --- | --- | --- | --- | --- |
+| `interactive` | 8 | 2 | 5 | 5 s, 300 s | 0.5 s |
+| `automation` | 4 | 1 | 5 | 30 s, 3600 s | 0.5 s |
+| `bulk` | 2 | 1 | 5 | 60 s, 3600 s | 2 s |
+| `pdf` | 2 | 1 | 3 | 30 s, 600 s | 2 s |
+| `staff` | 2 | 1 | 5 | 60 s, 3600 s | 2 s |
+| `dead` | 1 | - | 1 | - | 2 s |
+
+"Per tenant" is pg-boss's `groupConcurrency`, a fairness control, not an exact limit.
+
+- **Retries.** A run that throws is failed with `{ code, message }` only (`cleanFailure`: the
+  code checked, the message through the scrubber set by `configureJobs` (`scrubMessage`) and
+  cut at 500 characters); one log line `job.failed {"job","queue","tenantId","code","attempt"}`.
+  pg-boss retries it after the queue's delay.
+- **Expiry.** Every queue expires an active job after `JOB_EXPIRE_SECONDS` (30), the backstop of
+  the 20-second limit. Only a supervise pass returns an expired job: the worker opens its queue
+  with `supervise: true` (pg-boss's timer, every `superviseIntervalSeconds`, default 10), and
+  any process may call `queue.supervise()`. A job cut off by a crash or `SIGKILL` runs again
+  after its expiry; one that had committed through `ctx.commit` then ends `skipped`.
+- **Final failures.** On the last attempt the runner also calls `failEvent` (the outbox row's
+  `attempts` becomes 10, so a rebuild leaves it). The failed job goes to `dead`; the worker's
+  `consumeDead(queue, { role?, max? })` writes one row of `jobs.failures` per failed job (id =
+  the failed job's id, its queue, job, tenant, outbox id, attempts, code, message; `expired`
+  after an expiry, when it also calls `failEvent`). `queue.failures.deleteOlderThan(90)` runs at
+  start and hourly in every worker.
+
+### 19.5 The names of `@erp/db/queue`
+
+Configuration: `dispatchConfigured()`, `assertDispatchConfigured()` (throws `DbEnvError` naming
+the variable), `dispatchDatabaseIds()`. Opening: `openQueue({ databaseId?, env?, supervise?,
+superviseIntervalSeconds?, schema?, onError? })`: pg-boss on one tenant database as
+`erp_dispatch`, its own pool of at most 4 connections, no DDL at run time. The interface
+`Queue` (`databaseId`, `schema`):
+
+| Method | What it does |
+| --- | --- |
+| `supervise()` | one supervise pass: fails expired active jobs |
+| `ensureQueues(overrides?)` | the six queues with their options; safe to repeat |
+| `claimDue(limit?, { tenantIds? })` | claims due pointers |
+| `deleteDue(seqs)` | deletes claimed pointers |
+| `send(queue, data, { startAfter? })` | one job; the job id, or null when its key waits or runs |
+| `fetch(queue, { batchSize? })` | claims jobs within the per-tenant limit; a job of `dead` carries `failed` |
+| `complete(queue, id)`, `fail(queue, id, { code, message })` | settle a job |
+| `work(queue, handler)` | pg-boss's worker loop with the limits above; a thrown `JobFailure` keeps its code and message, anything else becomes `internal` |
+| `beat(worker, { at? })` | the process's row of `jobs.workers` |
+| `liveWorker(kind, seconds, { now?, ids? })`, `liveBuilds(seconds, { now?, ids? })` | heartbeats younger than `seconds`; the distinct builds of `worker` and `drain` rows |
+| `syncSchedules(defs)`, `claimSchedules(names, { now? })` | the rows of `jobs.schedules` (`QueueSchedule`: the job by name) |
+| `failures.add`, `failures.get`, `failures.list`, `failures.resolve`, `failures.deleteOlderThan` | `jobs.failures` |
+| `stats()` | the numbers of the staff overview (`QueueOverview`) |
+| `close({ timeoutMs? })` | stops pg-boss (running `work` handlers may end within `timeoutMs`, default 25000) |
+
+Besides: `WORK_QUEUES`, `QUEUE_NAMES`, `DEAD_QUEUE`, `QUEUE_SETTINGS`, `JOB_EXPIRE_SECONDS`,
+`QUEUE_POLICY`, `CLAIM_SECONDS`, `MAX_CLAIM`, `SETTLE_JOB`, `queueOptionsFor`, `workOptionsFor`,
+`jobKey`, `parseQueueData` (throws `QueueDataError`), `isQueueJobName`, `cleanFailure`,
+`JobFailure`. The comment at the top of `queue.ts` is the contract and names all of them
+(`packages/db/test/queue-contract.test.ts` keeps it so).
+
+### 19.6 The names of `@erp/jobs`
+
+| Name | What it is |
+| --- | --- |
+| `defineJob`, `JobDef`, `QueueName`, `JobContext`, `JobResult` | a job: name, queue (a work queue; `staff.<…>` names and queue `staff` go together), feature key, handler |
+| `onEvent` | the job takes an exact topic or `<prefix>.*` (not for staff jobs) |
+| `defineSchedule`, `ScheduleDef`, `registeredSchedules` | a schedule of a job (not a staff job), every 60 seconds or more, kept in the registry |
+| `registerOutboxHandlers` | each key of an `outboxHandlers` map becomes the job `on.<key>` (queue `interactive`, feature `core`), called with `{ id, tenantId, topic, payload, attempts }` |
+| `registeredJobs`, `jobByName`, `subscribersOf` | what this process knows |
+| `configureJobs`, `scrubMessage` | the scrubber of failure messages; without one, a fixed text |
+| `enqueueJob`, `jobEvent`, `cancelJob` | queueing (19.2) |
+| `dispatchOnce`, `DispatchOptions`, `DispatchCounts`, `DISPATCH_MAX_TRIES`, `LIVE_BUILD_SECONDS` | one dispatch pass |
+| `runJob`, `RunJobOptions`, `RunOutcome`, `RUN_LIMIT_MS` | one run |
+| `consumeDead`, `ConsumeDeadOptions` | final failures |
+| `startWorker`, `StartWorkerOptions`, `WorkerHandle`, `stopOnSignal`, `STOP_GRACE_MS`, `BEAT_MS`, `DISPATCH_EVERY_MS` | the worker loop (19.7) |
+
+**Continuations.** A handler that is not finished returns `{ again: { afterSeconds? } }`. The
+runner sends the same data with `n + 1` (after `afterSeconds`, when given) and completes the
+run; a continuation is not an attempt and records nothing until the last run. The handler
+keeps its own cursor in a durable row, so every run fits in 20 seconds.
+
+**Test seams.** `scratchQueue({ databaseId?, expireInSeconds?, retryDelay?, retryLimit? })` of
+`@erp/db/testing`: a private pg-boss schema `pgboss_t_<seconds>_<random>` in one tenant
+database, with short limits; `drop()` removes it (`tools/db/global-setup.mjs` drops old ones).
+`runJobsUntilIdle({ tenantIds, timeLimitMs?, maxPasses? })` of `@erp/jobs/testing` runs the
+real dispatcher, runner and dead consumer on scratch queues (one per tenant database, zero
+retry delay) for the given tenants only, until nothing is due or ready, and resolves to what
+ran (`RanJob`); delayed jobs are not waited for. `resetJobs()` empties the registry,
+`closeJobsHarness()` drops the scratch queues. `dispatchOnce` takes `tenantIds` (only their
+pointers) and `workerIds` (count only these heartbeats; `[]` counts none). `liveWorker` and
+`liveBuilds` take `now` and `ids`, `beat` takes `at`, `claimSchedules` takes `now`:
+`jobs.workers` and `jobs.schedules` are shared by parallel test files. `startWorker` takes
+`schema` (a scratch queue; `ensureQueues` is then skipped), `databaseIds` (the databases to
+open; a scratch schema exists in one), `tenantIds` (dispatch only these, counting only its own
+heartbeat), `superviseIntervalSeconds` and `stopGraceMs`.
+
+### 19.7 Workers: start and stop
+
+`startWorker({ role, kind, queues, dispatch, build?, ...seams })` asserts the dispatch URL,
+then per tenant database: `openQueue` with supervise on, `ensureQueues`, a first heartbeat
+(`beat`, kind `worker` or `staff`, its queues and build) before any job, then `queue.work` for
+each of its queues with a handler that calls `runJob` (the runner's own settle of that job is
+handed to pg-boss: a failure becomes a thrown `JobFailure`, so each run is settled once). A
+database that cannot be reached is logged (`worker.error`) and tried again every 5 seconds; it
+never ends the process. With `dispatch`, `dispatchOnce` runs every `DISPATCH_EVERY_MS` (1
+second; at once again after a full batch). Kind `worker` also runs `consumeDead` every 2
+seconds. Heartbeats every `BEAT_MS` (10 seconds). It logs `worker.started` and resolves to a
+`WorkerHandle` (`id`, `stop()`).
+
+The entries refuse to start, with one line on stderr and exit code 1, under an unsafe database
+role (`assertSafeDbRole`) or without `DISPATCH_TENANT_DATABASE_URL`. `pnpm worker`:
+`registerServerJobs()`, then `startWorker({ role: 'client', kind: 'worker', queues:
+['interactive', 'automation', 'bulk', 'pdf'], dispatch: true, build: BUILD_ID })`.
+`pnpm worker:staff`: `setDbRole('admin')`, `registerStaffJobs()`, then `startWorker({ role:
+'admin', kind: 'staff', queues: ['staff'], dispatch: false })`. Both are started as
+`node --import tsx <file>`, so a signal reaches the worker and not a wrapper. The heartbeat
+build is `BUILD_ID`, or null.
+
+`stopOnSignal(handle)`: on `SIGTERM` or `SIGINT`, `stop()` then exit 0. `stop()` logs
+`worker.stopping`, takes no new job, lets the dispatch and dead passes under way end, then
+closes each queue with `STOP_GRACE_MS` (25 seconds) for the running jobs, and logs
+`worker.stopped`. A job still running then is failed by pg-boss and retried; a job of a killed
+worker returns after its expiry.

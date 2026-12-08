@@ -19,7 +19,7 @@ import {
   type TestTenant,
   withConn,
 } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   BEAT_MS,
   enqueueJob,
@@ -150,6 +150,7 @@ describe('startWorker', () => {
       queues: ['interactive'],
       dispatch: false,
       schema: scratch.schema,
+      databaseIds: ['main'],
       tenantIds: [t.tenantId],
       superviseIntervalSeconds: 1,
       stopGraceMs: 3_000,
@@ -404,4 +405,25 @@ describe('startWorker', () => {
     expect(kept).not.toContain(email);
     expect(kept).not.toContain(value);
   }, 40_000);
+  it('opens only the tenant databases it is given, and refuses one without a dispatch URL', async () => {
+    const lines: string[] = [];
+    const keep = (...args: unknown[]) => {
+      lines.push(args.map(String).join(' '));
+    };
+    const log = vi.spyOn(console, 'log').mockImplementation(keep);
+    const error = vi.spyOn(console, 'error').mockImplementation(keep);
+    try {
+      // Under `pnpm test:split` the dispatch URLs name `main` and `b`; the scratch schema is in
+      // `main` only, so a lane for `b` would fail and be tried again every 5 seconds.
+      const w = await start({ queues: ['bulk'] });
+      await w.stop();
+    } finally {
+      log.mockRestore();
+      error.mockRestore();
+    }
+    expect(lines.filter((l) => l.startsWith('worker.error'))).toEqual([]);
+    const started = lines.find((l) => l.startsWith('worker.started '));
+    expect(JSON.parse(String(started).slice('worker.started '.length)).databases).toEqual(['main']);
+    await expect(start({ databaseIds: ['nope'] })).rejects.toThrow(TypeError);
+  });
 });

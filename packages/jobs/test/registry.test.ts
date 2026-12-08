@@ -1,17 +1,20 @@
 import type { OutboxDelivery } from '@erp/db';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { WORK_QUEUES, type WorkQueueName } from '@erp/db/queue';
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   configureJobs,
   defineJob,
   defineSchedule,
   jobByName,
   onEvent,
+  type QueueName,
   registeredJobs,
   registeredSchedules,
   registerOutboxHandlers,
   scrubMessage,
   subscribersOf,
 } from '../src/index.ts';
+import { JOB_QUEUES } from '../src/registry.ts';
 import { resetJobs } from '../src/testing.ts';
 
 const noop = async () => {};
@@ -232,5 +235,15 @@ describe('scrubMessage', () => {
     expect(scrubMessage('secret')).toBe('error message withheld');
     configureJobs({ scrub: (t) => t.replace('secret', '***') });
     expect(scrubMessage('a secret')).toBe('a ***');
+  });
+});
+
+describe('QueueName', () => {
+  it('is the work queues of @erp/db/queue: the same names, and never dead', () => {
+    expectTypeOf<QueueName>().toEqualTypeOf<WorkQueueName>();
+    expect(JOB_QUEUES).toEqual(WORK_QUEUES);
+    expect(() =>
+      defineJob({ name: 'x.dead', queue: 'dead' as QueueName, feature: 'core', handler: noop }),
+    ).toThrow('unknown queue "dead"');
   });
 });

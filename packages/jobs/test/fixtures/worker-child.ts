@@ -98,6 +98,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     dispatch: true,
     build: null,
     schema: config.schema,
+    databaseIds: ['main'],
     tenantIds: [config.tenantId],
     superviseIntervalSeconds: 1,
     stopGraceMs: config.stopGraceMs,

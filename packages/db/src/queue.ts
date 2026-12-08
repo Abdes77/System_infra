@@ -1,7 +1,8 @@
 // @erp/db/queue: the job queue (decision 016, docs/design/part-02.md sections 2.1 to 2.7). This
 // file is the only place that constructs pg-boss and the only code that connects as `erp_dispatch`.
-// It is not exported from the main entry of `@erp/db`, so a process that never opens a queue never
-// loads pg-boss.
+// It is not exported from the main entry of `@erp/db`, so `@erp/db` alone never loads pg-boss.
+// `@erp/jobs` imports it (its index exports the worker and the dispatcher), so every process that
+// imports `@erp/jobs` loads pg-boss, the API processes included; only `openQueue` connects.
 //
 // ---------------------------------------------------------------------------------------------
 // The contract. Later steps (T02AS05 to T02AS19) read this part of the file instead of the brief.
@@ -50,7 +51,8 @@
 //   liveBuilds(seconds, { now?, ids? })
 //                                   the distinct non-null builds of `worker` and `drain` rows seen
 //                                   within the window, sorted.
-//   syncSchedules(defs)             `{ name, job, everySeconds }[]`: new names are due now; a changed
+//   syncSchedules(defs)             `QueueSchedule[]`, `{ name, job, everySeconds }` with the job by
+//                                   name: new names are due now; a changed
 //                                   job or interval is updated and `next_run_at` kept; other names
 //                                   are left alone.
 //   claimSchedules(names, { now? }) one `update ... returning`: claims the due schedules among
@@ -73,8 +75,22 @@
 //                                   are not delayed), the pointers of `jobs.due`, the open failures.
 //   close(opts?)                    stops pg-boss (graceful, up to `timeoutMs`) and ends the pool.
 //
-// Testing (`@erp/db/testing`): scratchQueue(options?) opens a private schema `pgboss_t_<unix
-// seconds>_<random>`; see `ScratchQueue` there.
+// Names besides the queue
+//   WORK_QUEUES, QUEUE_NAMES        the five work queues; the same and `dead` (types
+//                                   `WorkQueueName`, `QueueName`). DEAD_QUEUE is `dead`.
+//   QUEUE_SETTINGS                  per queue: perWorker, perTenant, attempts, retry delays, polling.
+//   JOB_EXPIRE_SECONDS (30), QUEUE_POLICY (`exclusive`), CLAIM_SECONDS (60), MAX_CLAIM (500),
+//   SETTLE_JOB (`@settle`)
+//   queueOptionsFor(name, overrides?), workOptionsFor(name)
+//                                   what `ensureQueues` and `work` pass to pg-boss for a queue.
+//   jobKey(data)                    `<job>:<ref or tenantId>#<n>`.
+//   parseQueueData(data)            exactly `QueueJobData` or `QueueDataError`.
+//   isQueueJobName(name)            true for a job name the queue takes (data, keys, failures).
+//   cleanFailure(failure)           the stored `{ code, message }` (code checked, message cut at 500).
+//   JobFailure                      thrown by a `work` handler to fail with its own code and message.
+//
+// Testing (`@erp/db/testing`): scratchQueue({ databaseId?, ...overrides }) opens a private schema
+// `pgboss_t_<unix seconds>_<random>` in one tenant database (default `main`); see `ScratchQueue`.
 // ---------------------------------------------------------------------------------------------
 
 import type { JobWithMetadata, WorkOptions } from 'pg-boss';
@@ -378,8 +394,11 @@ export interface LiveOptions {
   ids?: readonly string[];
 }
 
-/** A schedule as `syncSchedules` takes it (design 2.9). */
-export interface ScheduleDef {
+/**
+ * A schedule as `syncSchedules` takes it (design 2.9): the job by name. Not `ScheduleDef` of
+ * `@erp/jobs`, which holds the job's definition.
+ */
+export interface QueueSchedule {
   name: string;
   /** The job the schedule starts (a job name). */
   job: string;
@@ -503,7 +522,7 @@ export interface Queue {
   beat(worker: WorkerBeat, options?: BeatOptions): Promise<void>;
   liveWorker(kind: WorkerKind, withinSeconds: number, options?: LiveOptions): Promise<boolean>;
   liveBuilds(withinSeconds: number, options?: LiveOptions): Promise<string[]>;
-  syncSchedules(defs: readonly ScheduleDef[]): Promise<void>;
+  syncSchedules(defs: readonly QueueSchedule[]): Promise<void>;
   claimSchedules(
     names: readonly string[],
     options?: ClaimSchedulesOptions,
@@ -533,6 +552,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Job names: `auth.invitation.email`, `on.<topic or prefix.*>`, `staff.<...>`, `@settle`. No `:`
 // or `#`, which separate the parts of the key.
 const JOB_NAME = /^@?[A-Za-z0-9_][A-Za-z0-9_.*-]{0,199}$/;
+
+/** True when `name` is a job name the queue takes: in queue data, in keys, in `jobs.failures`. */
+export function isQueueJobName(name: unknown): name is string {
+  return typeof name === 'string' && JOB_NAME.test(name);
+}
 const FAILURE_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
 const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
@@ -627,7 +651,7 @@ export function parseQueueData(data: unknown): QueueJobData {
     if (!(k in o)) throw new QueueDataError(`queue data lacks "${k}"`);
   }
   if (o.v !== 1) throw new QueueDataError('queue data "v" must be 1');
-  if (typeof o.job !== 'string' || !JOB_NAME.test(o.job)) {
+  if (!isQueueJobName(o.job)) {
     throw new QueueDataError('queue data "job" is not a job name');
   }
   if (!isUuid(o.tenantId)) throw new QueueDataError('queue data "tenantId" is not a UUID');
@@ -1067,7 +1091,7 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
         }
         if (seen.has(d.name)) throw new TypeError(`syncSchedules: "${d.name}" is listed twice`);
         seen.add(d.name);
-        if (typeof d.job !== 'string' || !JOB_NAME.test(d.job)) {
+        if (!isQueueJobName(d.job)) {
           throw new TypeError(`syncSchedules: "${d.name}" has no valid job name`);
         }
         if (!Number.isInteger(d.everySeconds) || d.everySeconds < MIN_SCHEDULE_SECONDS) {
@@ -1116,7 +1140,7 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
       async add(row) {
         if (!isUuid(row?.id)) throw new TypeError('failures.add: the id is a UUID');
         assertQueueName(row.queue);
-        if (typeof row.job !== 'string' || !JOB_NAME.test(row.job)) {
+        if (!isQueueJobName(row.job)) {
           throw new TypeError('failures.add: job is not a job name');
         }
         for (const [k, v] of [

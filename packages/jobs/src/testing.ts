@@ -1,8 +1,16 @@
 // @erp/jobs/testing: helpers for tests. There is no in-memory queue: `runJobsUntilIdle` runs the
-// real dispatcher and runner on a real scratch queue with zero retry delays, so a test takes the
+// real dispatcher and runner on real scratch queues with zero retry delays, so a test takes the
 // same code path as the worker, failures included. It claims and deletes the real pointers of
-// the tenants it is given and writes final failures into the real `jobs.failures`.
-import { parseQueueData, type Queue, WORK_QUEUES } from '@erp/db/queue';
+// the tenants it is given and writes final failures into the real `jobs.failures`. Like a worker
+// it has one queue per tenant database (under `pnpm test:split`, `main` and `b`): the pointers of
+// a database become jobs of that database's queue only.
+import {
+  assertDispatchConfigured,
+  dispatchDatabaseIds,
+  parseQueueData,
+  type Queue,
+  WORK_QUEUES,
+} from '@erp/db/queue';
 import { type ScratchQueue, scratchQueue } from '@erp/db/testing';
 import { consumeDead } from './dead.ts';
 import { dispatchOnce } from './dispatch.ts';
@@ -35,18 +43,27 @@ export interface RunJobsUntilIdleOptions {
 const BATCH = 50;
 const DEFAULT_MAX_PASSES = 200;
 
-let harness: Promise<ScratchQueue> | null = null;
+// tenant database id -> its scratch queue, opened on first use
+const harness = new Map<string, Promise<ScratchQueue>>();
 
-/** The scratch queue of this process, opened on first use. */
-function harnessQueue(): Promise<ScratchQueue> {
-  if (!harness) {
-    harness = scratchQueue({ retryDelay: 0 });
-    // A failed open is tried again by the next call.
-    harness.catch(() => {
-      harness = null;
-    });
-  }
-  return harness;
+/** The scratch queues of this process, one per tenant database with a dispatch URL. */
+function harnessQueues(): Promise<Queue[]> {
+  // Without a dispatch URL there is no queue at all: say so rather than find nothing to do.
+  assertDispatchConfigured();
+  return Promise.all(
+    dispatchDatabaseIds().map(async (databaseId) => {
+      let open = harness.get(databaseId);
+      if (!open) {
+        open = scratchQueue({ databaseId, retryDelay: 0 });
+        harness.set(databaseId, open);
+        // A failed open is tried again by the next call.
+        open.catch(() => {
+          if (harness.get(databaseId) === open) harness.delete(databaseId);
+        });
+      }
+      return (await open).queue;
+    }),
+  );
 }
 
 function ranOf(data: unknown, outcome: RunOutcome): RanJob {
@@ -83,8 +100,8 @@ async function runReady(queue: Queue, timeLimitMs: number | undefined, ran: RanJ
 
 /**
  * Dispatches the due pointers of `tenantIds`, runs the queue jobs until none is ready and takes
- * the final failures, again and again until no pointer of those tenants is due and nothing in
- * the scratch queue is ready; resolves to what ran, in order. A job queued with a delay (`runAt`,
+ * the final failures, in every tenant database, again and again until no pointer of those
+ * tenants is due and nothing in the scratch queues is ready; resolves to what ran, in order. A job queued with a delay (`runAt`,
  * `again` with `afterSeconds`) is not waited for. Pass only tenants the test created.
  */
 export async function runJobsUntilIdle(options: RunJobsUntilIdleOptions): Promise<RanJob[]> {
@@ -93,27 +110,33 @@ export async function runJobsUntilIdle(options: RunJobsUntilIdleOptions): Promis
     throw new TypeError('runJobsUntilIdle: pass the tenants the test created ({ tenantIds })');
   }
   const maxPasses = options.maxPasses ?? DEFAULT_MAX_PASSES;
-  const { queue } = await harnessQueue();
+  const queues = await harnessQueues();
   const ran: RanJob[] = [];
-  // The dispatcher runs only once nothing in the scratch queue is ready. A fetch takes a few jobs
-  // per tenant, so an `@settle` job can wait behind the tenant's other jobs; a dispatch pass in
-  // between would find it waiting and leave the events those jobs wrote for 60 seconds.
+  // The dispatcher runs only once nothing in the scratch queues is ready. A fetch takes a few
+  // jobs per tenant, so an `@settle` job can wait behind the tenant's other jobs; a dispatch pass
+  // in between would find it waiting and leave the events those jobs wrote for 60 seconds.
   let drained = true;
   for (let pass = 0; pass < maxPasses; pass++) {
-    const claimed = drained ? (await dispatchOnce(queue, { tenantIds, workerIds: [] })).claimed : 0;
-    const fetched = await runReady(queue, options.timeLimitMs, ran);
-    const dead = await consumeDead(queue);
+    let claimed = 0;
+    let fetched = 0;
+    let dead = 0;
+    for (const queue of queues) {
+      if (drained) claimed += (await dispatchOnce(queue, { tenantIds, workerIds: [] })).claimed;
+    }
+    for (const queue of queues) fetched += await runReady(queue, options.timeLimitMs, ran);
+    for (const queue of queues) dead += await consumeDead(queue);
     if (drained && claimed === 0 && fetched === 0 && dead === 0) return ran;
     drained = fetched === 0 && dead === 0;
   }
   throw new Error(`runJobsUntilIdle: still busy after ${maxPasses} passes`);
 }
 
-/** Closes the harness's scratch queue and drops its schema; the next run opens a new one. */
+/** Closes the harness's scratch queues and drops their schemas; the next run opens new ones. */
 export async function closeJobsHarness(): Promise<void> {
-  const open = harness;
-  harness = null;
-  if (!open) return;
-  const scratch = await open.catch(() => null);
-  await scratch?.drop();
+  const open = [...harness.values()];
+  harness.clear();
+  for (const pending of open) {
+    const scratch = await pending.catch(() => null);
+    await scratch?.drop();
+  }
 }

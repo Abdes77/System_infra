@@ -1,8 +1,10 @@
 // The job registry (docs/design/part-02.md section 10): what is defined, which event a job
 // takes and which schedules exist. Pure bookkeeping: nothing here touches the database.
 import type { Actor, Change, Json, OutboxHandler, TenantDb } from '@erp/db';
+import type { WorkQueueName } from '@erp/db/queue';
 
-export type QueueName = 'interactive' | 'automation' | 'bulk' | 'pdf' | 'staff';
+/** The queues a job may name: the work queues of `@erp/db/queue` (never `dead`). */
+export type QueueName = WorkQueueName;
 
 export interface JobContext {
   job: string;
@@ -39,7 +41,8 @@ export interface ScheduleDef {
   everySeconds: number;
 }
 
-export const QUEUE_NAMES: readonly QueueName[] = [
+/** The queues a job may name, in the order of `WORK_QUEUES` of `@erp/db/queue`. */
+export const JOB_QUEUES: readonly QueueName[] = [
   'interactive',
   'automation',
   'bulk',
@@ -90,7 +93,7 @@ function add(def: JobDef, internal: boolean): JobDef {
     }
     if (!JOB_NAME.test(name)) throw new Error(`job "${name}": the name must match ${JOB_NAME}`);
   }
-  if (!QUEUE_NAMES.includes(def.queue)) {
+  if (!JOB_QUEUES.includes(def.queue)) {
     throw new Error(`job "${name}": unknown queue "${String(def.queue)}"`);
   }
   if (typeof def.feature !== 'string' || def.feature === '') {

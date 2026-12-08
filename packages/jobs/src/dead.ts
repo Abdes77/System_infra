@@ -7,6 +7,7 @@ import { currentDbRole, type DbRole, failEvent, getTenantDb } from '@erp/db';
 import {
   DEAD_QUEUE,
   type FailureInput,
+  isQueueJobName,
   parseQueueData,
   type Queue,
   type QueueJob,
@@ -19,9 +20,6 @@ const DEFAULT_MAX = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EXPIRED_MESSAGE = 'The job ran past its time limit without an answer, on every attempt.';
 const UNKNOWN_MESSAGE = 'The job failed for good.';
-// What `failures.add` takes as a job name (the queue client's pattern); data that was refused
-// may hold anything, and a name outside the pattern would make `failures.add` throw.
-const JOB_NAME = /^@?[A-Za-z0-9_][A-Za-z0-9_.*-]{0,199}$/;
 /** The job of a dead job whose data names none. No job is called so: `@` names are reserved. */
 const UNKNOWN_JOB = '@unknown';
 
@@ -46,7 +44,8 @@ function idsOf(data: unknown): {
     const o = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>;
     const uuid = (v: unknown) => (typeof v === 'string' && UUID.test(v) ? v.toLowerCase() : null);
     return {
-      job: typeof o.job === 'string' && JOB_NAME.test(o.job) ? o.job : UNKNOWN_JOB,
+      // Refused data may hold anything; a name `failures.add` refuses would make it throw.
+      job: isQueueJobName(o.job) ? o.job : UNKNOWN_JOB,
       tenantId: uuid(o.tenantId),
       ref: uuid(o.ref),
       ok: false,

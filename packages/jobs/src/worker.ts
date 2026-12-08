@@ -58,6 +58,11 @@ export interface StartWorkerOptions {
   superviseIntervalSeconds?: number;
   /** Test seam: dispatch only the pointers of these tenants (tests share one database). */
   tenantIds?: readonly string[];
+  /**
+   * Test seam: the tenant databases to open (default: every one with a dispatch URL). A scratch
+   * `schema` exists in one database only, so a test that passes `schema` names that database.
+   */
+  databaseIds?: readonly string[];
 }
 
 /** A running worker. `stop()` resolves once its queues are closed; it is safe to call again. */
@@ -120,7 +125,13 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   const graceMs = options.stopGraceMs ?? STOP_GRACE_MS;
   // The error names the variable.
   assertDispatchConfigured();
-  const databaseIds = dispatchDatabaseIds();
+  const configured = dispatchDatabaseIds();
+  const databaseIds = options.databaseIds ? [...options.databaseIds] : configured;
+  for (const databaseId of databaseIds) {
+    if (!configured.includes(databaseId)) {
+      throw new TypeError(`startWorker: no dispatch URL for tenant database "${databaseId}"`);
+    }
+  }
   const id = newId();
   const startedAt = new Date();
   const open = new Map<string, Queue>();
