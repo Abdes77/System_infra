@@ -31,11 +31,13 @@ interface Node {
 }
 interface Resolved {
   pages: { id: string; root: Node }[];
+  homePageId?: string;
 }
 
 const X = ROLE_IDS.sales;
 const OTHER = ROLE_IDS.admin;
 const VIEWER_ROLE = objectOf('role', 'viewer') as { id: string; body: Record<string, unknown> };
+const ADMIN_ROLE = objectOf('role', 'admin') as { id: string; body: Record<string, unknown> };
 
 /** The ids of the nodes of the page examined. */
 const N = {
@@ -108,6 +110,8 @@ const deskBody = () =>
   });
 /** The template's viewer role with a home page and an order of the tenant. */
 const viewerBody = (more: Record<string, unknown>) => ({ ...VIEWER_ROLE.body, ...more });
+/** The template's admin role with the desk as its home page: a page that role never keeps. */
+const adminBody = () => ({ ...ADMIN_ROLE.body, homePageId: DESK, order: -1 });
 
 let g: GrantWorkspace;
 /** Calls through an app made after the features were last set (tenant state is cached per app). */
@@ -190,6 +194,7 @@ beforeAll(async () => {
     { op: 'add', object: { id: DESK, kind: 'page', key: 'x_desk', body: deskBody() } },
     { op: 'add', object: { id: BOARD, kind: 'page', key: 'x_board', body: boardBody() } },
     { op: 'update', id: VIEWER_ROLE.id, body: viewerBody({ homePageId: BOARD, order: 5 }) },
+    { op: 'update', id: ADMIN_ROLE.id, body: adminBody() },
   ]);
   if (res.status !== 200) throw new Error(`the admin's draftApply answered ${res.status}`);
   const d = await g.draft();
@@ -235,6 +240,41 @@ describe('config.resolved: blocks per role (K2 case 6)', () => {
     const config = await resolvedFor(g.ws.members.admin);
     expect(config.pages.some((p) => p.id === DESK)).toBe(false);
     expect(JSON.stringify(config)).not.toContain(N.inSlot);
+  });
+});
+
+describe('config.resolved: homePageId (K2 case 6)', () => {
+  it('names the home page of the role the member holds, a page the member keeps', async () => {
+    for (const m of [g.ws.members.viewer, g.ws.members.limited]) {
+      const config = await resolvedFor(m);
+      if (m.role === 'viewer') expect(config.homePageId, m.role).toBe(BOARD);
+      else expect(config.homePageId, m.role).toBeUndefined();
+    }
+    const viewer = await resolvedFor(g.ws.members.viewer);
+    expect(viewer.pages.map((p) => p.id)).toContain(BOARD);
+  });
+
+  it('leaves the member out when the role names none, or names a page the member does not keep', async () => {
+    // The sales role names no home page; the admin role names the desk, whose root is limited to
+    // sales, so the admin keeps no desk and has no home page although its order comes first.
+    for (const m of [g.ws.members.sales, g.ws.members.admin]) {
+      const res = await call(m, 'config.resolved');
+      expect(res.status).toBe(200);
+      const { config } = res.data as { config: Resolved };
+      expect('homePageId' in config, m.role).toBe(false);
+    }
+  });
+
+  it('never names a page that is not in the pages of the member', async () => {
+    for (const m of Object.values(g.ws.members)) {
+      const config = await resolvedFor(m);
+      if (config.homePageId !== undefined) {
+        expect(
+          config.pages.map((p) => p.id),
+          m.role,
+        ).toContain(config.homePageId);
+      }
+    }
   });
 });
 

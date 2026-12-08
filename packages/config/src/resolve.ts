@@ -37,6 +37,10 @@ const byOrderThenId = (
   b: { id: string; body: { order: number } },
 ): number => a.body.order - b.body.order || byCodeUnit(a.id, b.id);
 
+/** §5.9: the order in which held roles count for the home page: `order` (absent 0), key, id. */
+const byRoleOrder = (a: Of<'role'>, b: Of<'role'>): number =>
+  (a.body.order ?? 0) - (b.body.order ?? 0) || byKeyThenId(a, b);
+
 /** §5.8: the policy's rule for one action as the browser sees it. */
 function accessOf(rule: AccessRule, hidden: ReadonlySet<string>): ResolvedAccess {
   if (!rule.allow) return { allow: false };
@@ -191,12 +195,16 @@ export function resolveConfig(
     if (root !== null) pages.push({ page: p, root });
   }
 
+  // §5.9: the home page, chosen from the pages that are left
+  const keptPageIds = new Set(pages.map(({ page }) => page.id));
+  const homePageId = ofKind(objects, 'role')
+    .filter((r) => held.has(r.id))
+    .sort(byRoleOrder)
+    .map((r) => r.body.homePageId)
+    .find((id): id is string => id !== undefined && keptPageIds.has(id));
+
   // §5.7
-  const navigation = resolveNavigation(
-    ofKind(objects, 'nav_item'),
-    new Set(pages.map(({ page }) => page.id)),
-    held,
-  );
+  const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held);
 
   // §5.8
   const fields = ofKind(objects, 'field');
@@ -228,5 +236,6 @@ export function resolveConfig(
     roles: resolvedRoles,
     heldRoleIds,
     grants,
+    ...(homePageId === undefined ? {} : { homePageId }),
   };
 }

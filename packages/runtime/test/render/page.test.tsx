@@ -213,6 +213,33 @@ describe('pages', () => {
     }
   });
 
+  it('opens the home page of the configuration although no navigation item links to it', async () => {
+    const pages = [
+      page('dash', 'Dashboard', node('text', { text: 'dash' })),
+      page(
+        'home',
+        'Home',
+        node('button', { label: 'Go' }, { on: { press: { do: 'openPage', pageId: 'deep' } } }),
+      ),
+      page('deep', 'Deep', node('text', { text: 'deep' })),
+      page('hidden', 'Hidden', node('text', { text: 'secret' })),
+    ];
+    const without = config(pages, [nav('i', 'Dashboard', 'dash')]);
+    expect([...openablePages(without)].sort()).toEqual(['dash']);
+    const cfg = { ...without, homePageId: 'home' };
+    // The home page opens, and so does what its actions name; nothing else changes.
+    expect([...openablePages(cfg)].sort()).toEqual(['dash', 'deep', 'home']);
+    // A home page the configuration does not hold opens nothing.
+    expect([...openablePages({ ...without, homePageId: 'nope' })].sort()).toEqual(['dash']);
+
+    app = await mountApp(cfg, '/p/home');
+    expect(h1()).toBe('Home');
+    await app.go('/p/hidden');
+    expect(h1()).toBe('Page not found');
+    await app.go('/p/home');
+    expect(h1()).toBe('Home');
+  });
+
   it('builds and reads addresses', () => {
     expect(pageHref('p', { a: 'x y', n: 3, b: false, none: null })).toBe('/p/p?a=x+y&n=3&b=false');
     const { pathname, query } = parseHref('/p/p?a=x+y&n=3');

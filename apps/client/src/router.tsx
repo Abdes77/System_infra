@@ -14,6 +14,7 @@ import { isAppHost } from './host';
 import { BillingPage } from './views/billing/billing';
 import { BuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
+import { Home } from './views/home';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
@@ -21,7 +22,7 @@ import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
 import { DomainPage } from './views/settings/domain';
 import { MembersPage } from './views/settings/members';
-import { TenantShell, Welcome } from './views/shell';
+import { TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
 
@@ -71,7 +72,7 @@ const authRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/',
-  component: () => (isAppHost() ? <TenantPicker /> : <Welcome />),
+  component: () => (isAppHost() ? <TenantPicker /> : <Home />),
 });
 
 const pageRoute = createRoute({

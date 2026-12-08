@@ -3,7 +3,7 @@
     "Frozen. The cases of docs/contracts/configuration.md §3 and §5 (R38), run by resolve.test.ts through resolveConfig.",
     "A case is { name, clause, layers, doc, features, roles, user, expected }: `layers` names entries of `layers` below, lowest first; `doc` names the tenant document in `docs`; `roles` are the role ids assigned to the user and `user` is the user id, or null for nobody; `clause` cites the clauses and requirements the case pins.",
     "Each member of `expected` is compared, the others are not looked at. `types`: one string per record type of the result, in order, `<key>: <field keys in order>`, a read-only field followed by `!`. `nav`: the navigation tree, sibling keys in order, the children of an item in brackets. `pages` and `roles`: the keys in order. `held`: heldRoleIds. `grants`: the grants. `pick`: path to value, a path segment naming a member or the element of an array with that `key`; null stands for a member that is absent. `full`: the whole result. `error`: the one issue of the ConfigFormatError the call throws.",
-    "The template `crm1` has the roles admin (everything), sales (own deals), viewer (the deal amount hidden) and auditor (the amount hidden and an update rule that names it). The documents `acme`, `ordered`, `nested` and `orphans` are sound tenant documents on it; `broken` has issues of §4.2 and must still resolve. `blockroles` (format 2) limits blocks of the home page and of its own pages to the roles sales and viewer, the root of the page x_sales_desk among them."
+    "The template `crm1` has the roles admin (everything), sales (own deals), viewer (the deal amount hidden) and auditor (the amount hidden and an update rule that names it). The documents `acme`, `ordered`, `nested` and `orphans` are sound tenant documents on it; `broken` has issues of §4.2 and must still resolve. `blockroles` (format 2) limits blocks of the home page and of its own pages to the roles sales and viewer, the root of the page x_sales_desk among them. `homepages` (format 2) adds the roles x_zulu, x_alpha, x_mid_b, x_mid_a, x_staff and x_plain with the home pages and orders that the cases on `homePageId` compare."
   ],
   "layers": {
     "crm1": {
@@ -1395,6 +1395,82 @@
           }
         }
       ]
+    },
+    "homepages": {
+      "schemaVersion": 2,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000c01",
+          "kind": "role",
+          "key": "x_zulu",
+          "rev": 1,
+          "body": {
+            "name": { "en": "x_zulu" },
+            "grants": {},
+            "rules": {},
+            "homePageId": "0190e000-0000-7000-8000-000000000401",
+            "order": 1
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000c02",
+          "kind": "role",
+          "key": "x_alpha",
+          "rev": 1,
+          "body": {
+            "name": { "en": "x_alpha" },
+            "grants": {},
+            "rules": {},
+            "homePageId": "0190e000-0000-7000-8000-000000000402",
+            "order": 2
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000c03",
+          "kind": "role",
+          "key": "x_mid_b",
+          "rev": 1,
+          "body": {
+            "name": { "en": "x_mid_b" },
+            "grants": {},
+            "rules": {},
+            "homePageId": "0190e000-0000-7000-8000-000000000401",
+            "order": 5
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000c04",
+          "kind": "role",
+          "key": "x_mid_a",
+          "rev": 1,
+          "body": {
+            "name": { "en": "x_mid_a" },
+            "grants": {},
+            "rules": {},
+            "homePageId": "0190e000-0000-7000-8000-000000000402",
+            "order": 5
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000c05",
+          "kind": "role",
+          "key": "x_staff",
+          "rev": 1,
+          "body": {
+            "name": { "en": "x_staff" },
+            "grants": {},
+            "rules": {},
+            "homePageId": "0190e000-0000-7000-8000-000000000404"
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000c06",
+          "kind": "role",
+          "key": "x_plain",
+          "rev": 1,
+          "body": { "name": { "en": "x_plain" }, "grants": {}, "rules": {} }
+        }
+      ]
     }
   },
   "cases": [
@@ -2422,6 +2498,56 @@
           "pages.x_sales_desk": null
         }
       }
+    },
+    {
+      "name": "the home page of the held role that comes first by order is the home page of the result",
+      "clause": "§5.5 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "homepages",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000c02", "0190e000-0000-7000-8000-000000000c01"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": { "pick": { "homePageId": "0190e000-0000-7000-8000-000000000401" } }
+    },
+    {
+      "name": "held roles of equal order are decided by key, not by id",
+      "clause": "§5.5 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "homepages",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000c03", "0190e000-0000-7000-8000-000000000c04"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": { "pick": { "homePageId": "0190e000-0000-7000-8000-000000000402" } }
+    },
+    {
+      "name": "a home page that is not kept for the user is passed over: the next role's home page counts (absent order counts as 0)",
+      "clause": "§5.5 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "homepages",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000c01", "0190e000-0000-7000-8000-000000000c05"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": { "pick": { "homePageId": "0190e000-0000-7000-8000-000000000401" } }
+    },
+    {
+      "name": "no held role names a home page: the member is absent",
+      "clause": "§5.5 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "homepages",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000c06"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": { "pick": { "homePageId": null } }
+    },
+    {
+      "name": "a home page the user does not keep (a page of another role) is never the home page",
+      "clause": "§5.5 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "homepages",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000c05"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": { "pick": { "homePageId": null } }
     }
   ]
 }

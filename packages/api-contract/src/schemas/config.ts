@@ -286,6 +286,7 @@ export const resolvedConfigSchema = z.object({
   roles: z.array(resolvedRoleSchema),
   heldRoleIds: z.array(z.string()),
   grants: grantsSchema,
+  homePageId: z.string().optional(),
 });
 
 // ---------- versions and the draft (configuration.md §7) ----------

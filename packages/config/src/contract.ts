@@ -433,6 +433,8 @@ export interface ResolvedConfig {
   /** The ids of the roles the user holds, ascending. */
   heldRoleIds: string[];
   grants: Grants;
+  /** The home page of the first held role (by `order`, key, id) that names a page in `pages`. */
+  homePageId?: string;
 }
 
 // ---------- draft operations (configuration.md §6) ----------

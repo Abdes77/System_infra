@@ -211,6 +211,132 @@ describe('resolveConfig: blocks per role', () => {
   });
 });
 
+describe('resolveConfig: the home page per role (§5.9)', () => {
+  const FEATURED = id(12);
+  const ONLY_A = id(13);
+  type Home = { homePageId?: string; order?: number };
+  /** The input of `input()` with pages the home page can name, and the given roles' home pages. */
+  const withHomes = (homes: Record<string, Home>): ConfigInput => {
+    const from = input();
+    const objects = layerObjects(from);
+    for (const o of objects) {
+      if (o.kind === 'role' && homes[o.id] !== undefined) o.body = { ...o.body, ...homes[o.id] };
+    }
+    const featured = page(FEATURED, 'featured', text(30));
+    (featured.body as { feature?: string }).feature = 'crm.gated';
+    const onlyA = page(ONLY_A, 'only_a', text(31));
+    (onlyA.body as { roles?: string[] }).roles = [ROLE_A];
+    objects.push(featured, onlyA);
+    return from;
+  };
+  const homeOf = (roles: string[], homes: Record<string, Home>, user: string | null = USER) =>
+    resolve(roles, user, withHomes(homes)).homePageId;
+
+  it('is the home page of the held role that comes first by order, whatever the key or id', () => {
+    // A (key a, lower id) has order 2, B order 1; both pages are kept for a user who holds both.
+    const homes = {
+      [ROLE_A]: { homePageId: HOME, order: 2 },
+      [ROLE_B]: { homePageId: DESK, order: 1 },
+    };
+    expect(homeOf([ROLE_A, ROLE_B], homes)).toBe(DESK);
+    expect(homeOf([ROLE_B, ROLE_A], homes)).toBe(DESK);
+    // B alone does not keep the desk (its root is limited to A): B alone has no home page.
+    expect(homeOf([ROLE_B], homes)).toBeUndefined();
+    expect(homeOf([ROLE_A], homes)).toBe(HOME);
+  });
+
+  it('counts an absent order as 0, so a negative order comes before it', () => {
+    const homes = (orderA?: number) => ({
+      [ROLE_A]: { homePageId: DESK, ...(orderA === undefined ? {} : { order: orderA }) },
+      [ROLE_B]: { homePageId: HOME, order: 0 },
+    });
+    // Equal order 0: A has the shorter key `a`, so its page is first.
+    expect(homeOf([ROLE_A, ROLE_B], homes())).toBe(DESK);
+    expect(homeOf([ROLE_A, ROLE_B], homes(0))).toBe(DESK);
+    expect(homeOf([ROLE_A, ROLE_B], homes(1))).toBe(HOME);
+    expect(homeOf([ROLE_A, ROLE_B], homes(-1))).toBe(DESK);
+  });
+
+  it('decides equal order by key, then by id', () => {
+    const homes = {
+      [ROLE_A]: { homePageId: DESK, order: 3 }, // key a
+      [ROLE_B]: { homePageId: HOME, order: 3 }, // key b
+    };
+    expect(homeOf([ROLE_A, ROLE_B], homes)).toBe(DESK);
+    // Same key on two roles: the lower id first (roles of one key can only meet in a tenant
+    // document that holds an orphaned and a live role; the order is still total).
+    const same = withHomes({
+      [ROLE_A]: { homePageId: DESK, order: 3 },
+      [ROLE_B]: { homePageId: HOME, order: 3 },
+    });
+    for (const o of layerObjects(same)) if (o.kind === 'role') o.key = 'same';
+    expect(resolve([ROLE_A, ROLE_B], USER, same).homePageId).toBe(DESK);
+  });
+
+  it("passes over a home page that is not kept and takes the next role's", () => {
+    const homes = {
+      [ROLE_A]: { homePageId: FEATURED, order: 1 }, // its feature is off
+      [ROLE_B]: { homePageId: HOME, order: 2 },
+      [ROLE_C]: { homePageId: ONLY_A, order: 0 }, // limited to A by the page's roles
+    };
+    expect(homeOf([ROLE_A, ROLE_B], homes)).toBe(HOME);
+    expect(homeOf([ROLE_B, ROLE_C], homes)).toBe(HOME);
+    // The page returns when its feature is on.
+    const on = withHomes(homes);
+    on.features = ['core', 'crm.gated'];
+    expect(resolve([ROLE_A, ROLE_B], USER, on).homePageId).toBe(FEATURED);
+  });
+
+  it('never names a page that is not in `pages`: page roles, feature, a removed root, no page', () => {
+    for (const home of [FEATURED, ONLY_A, DESK, id(77)]) {
+      const r = resolve([ROLE_B], USER, withHomes({ [ROLE_B]: { homePageId: home } }));
+      expect(r.homePageId, home).toBeUndefined();
+      expect('homePageId' in r, home).toBe(false);
+    }
+    // A user whose only home page is hidden by roles of the root sees none; one who keeps it, does.
+    const homes = { [ROLE_A]: { homePageId: DESK } };
+    expect(homeOf([ROLE_B], homes)).toBeUndefined();
+    expect(homeOf([ROLE_A], homes)).toBe(DESK);
+    for (const held of [[ROLE_A], [ROLE_B], [ROLE_C], [ROLE_A, ROLE_B], []]) {
+      const r = resolve(
+        held,
+        USER,
+        withHomes({
+          [ROLE_A]: { homePageId: DESK },
+          [ROLE_B]: { homePageId: ONLY_A },
+          [ROLE_C]: { homePageId: FEATURED },
+        }),
+      );
+      if (r.homePageId !== undefined) expect(r.pages.map((p) => p.id)).toContain(r.homePageId);
+    }
+  });
+
+  it('does not count a role that is not held, an unknown role, or nobody', () => {
+    const homes = { [ROLE_A]: { homePageId: HOME, order: 1 } };
+    expect(homeOf([ROLE_B], homes)).toBeUndefined();
+    expect(homeOf([id(55)], homes)).toBeUndefined();
+    expect(homeOf([], homes)).toBeUndefined();
+    expect(homeOf([ROLE_A], homes, null)).toBeUndefined();
+    expect(homeOf([ROLE_A], homes)).toBe(HOME);
+  });
+
+  it('is absent without any home page, and leaves the other members as they were', () => {
+    const plain = resolve([ROLE_A]);
+    expect('homePageId' in plain).toBe(false);
+    const withHome = resolveConfig(withHomes({ [ROLE_A]: { homePageId: HOME } }), [ROLE_A], {
+      id: USER,
+    });
+    const { homePageId, ...rest } = withHome;
+    expect(homePageId).toBe(HOME);
+    // Only the three pages added by the helper differ.
+    expect(rest.navigation).toEqual(plain.navigation);
+    expect(rest.recordTypes).toEqual(plain.recordTypes);
+    expect(rest.grants).toEqual(plain.grants);
+    // A home page needs no navigation item.
+    expect(withHome.navigation.some((i) => i.pageId === HOME)).toBe(true);
+  });
+});
+
 describe('roleAppUnits', () => {
   it('gives the roles of each node of a page by node id, sorted, and nothing for a node without', () => {
     const units = roleAppUnits('page', homeBody(input()));
