@@ -1,0 +1,5 @@
+# Fable work owed, track T01A
+
+Fable limit hit 8 December 2026 ~07:50 UTC (resets 16:00 UTC). Each review below ran on opus high instead; a second look on fable high is owed.
+
+- [ ] T01AS06: independent review of reserved subdomains (isolation); commits 4f04ef4f..38d4833e
