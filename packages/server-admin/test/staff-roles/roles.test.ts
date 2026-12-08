@@ -12,7 +12,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { lastManagerLeft, lockStaffChanges, STAFF_CHANGE_LOCK_KEY } from '../../src/auth/index.ts';
 import { removeStaffRole, saveStaffRole } from '../../src/procedures/staff-roles.ts';
 import { clearStaffRoleCache } from '../../src/staff-roles.ts';
-import { adminTestApp, createStaffUser } from '../../src/testing.ts';
+import { ADMIN_TEST_HOST, adminTestApp, createStaffUser } from '../../src/testing.ts';
 import {
   createScratchPlatform,
   SCRATCH_TIMEOUT_MS,
@@ -375,6 +375,8 @@ describe('staffRoles through the staff API', () => {
       await held.promise;
       const save = app.call('staffRoles.save', { key, name: 'Locked', permissions: [] });
       await waitUntilWaiting((text, params) => sql(text, params));
+      // The waiter seen could be another test's: this request itself has not answered either.
+      expect(await answeredWithin(save, 300)).toBe(false);
       expect(await roleRow(key)).toBeUndefined();
       release.resolve();
       await holder;
@@ -385,6 +387,104 @@ describe('staffRoles through the staff API', () => {
       await holder.catch(() => {});
     }
   }, 30_000);
+
+  it('refuses malformed input without waiting for the lock of staff changes', async () => {
+    const release = deferred<void>();
+    const held = deferred<void>();
+    const holder = authDb('admin').transaction(async (tx) => {
+      await lockStaffChanges(tx);
+      held.resolve();
+      await release.promise;
+    });
+    try {
+      await held.promise;
+      // The placeholder input of the coverage and isolation tests, and each code of step 1.
+      const calls = [
+        app.call('staffRoles.save', { key: 'x', name: 'x', permissions: ['x'] }),
+        app.call('staffRoles.save', { key: roleKey('unlocked'), name: ' ', permissions: [] }),
+        app.call('staffRoles.remove', { key: 'x' }),
+      ];
+      for (const call of calls) {
+        expect(await answeredWithin(call, 5_000)).toBe(true);
+        expect((await call).status).toBe(422);
+      }
+      expect(issuesOf((await calls[0])?.data)).toEqual([
+        { path: 'key', code: 'invalid_key' },
+        { path: 'permissions', code: 'unknown_permission' },
+      ]);
+      expect(issuesOf((await calls[1])?.data)).toEqual([{ path: 'name', code: 'required' }]);
+      expect(issuesOf((await calls[2])?.data)).toEqual([{ path: 'key', code: 'invalid_key' }]);
+    } finally {
+      release.resolve();
+      await holder.catch(() => {});
+    }
+  }, 30_000);
+
+  it('names the role in the audit row of a change sent as a form', async () => {
+    const key = roleKey('form');
+    const before = (await auditRows(editor.staffId)).length;
+    const form = new FormData();
+    form.set('data', JSON.stringify({ json: { key, name: 'Form', permissions: ['usage.read'] } }));
+    const res = await app.fetch(
+      new Request(`https://${ADMIN_TEST_HOST}/api/rpc/staffRoles/save`, {
+        method: 'POST',
+        body: form,
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(await roleRow(key)).toMatchObject({ name: 'Form', permissions: ['usage.read'] });
+    const rows = (await auditRows(editor.staffId)).slice(before);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      action: 'staffRoles.save',
+      target: `key:${key}`,
+      detail: {
+        input: { key, name: 'Form', permissions: ['usage.read'] },
+        before: null,
+        after: { permissions: ['usage.read'] },
+      },
+    });
+  });
+
+  it('saves and audits a name and description the database cannot store as sent', async () => {
+    const key = roleKey('odd');
+    const before = (await auditRows(editor.staffId)).length;
+    // A NUL character (a text column and jsonb refuse it), half a surrogate pair (jsonb refuses
+    // it), and a description whose audit summary is cut in the middle of a pair.
+    const description = `${'x'.repeat(199)}\u{1F600} tail\u0000`;
+    const created = await app.call('staffRoles.save', {
+      key,
+      name: ' Od\u0000d \ud83d!',
+      description,
+      permissions: ['usage.read'],
+    });
+    expect(created.status, JSON.stringify(created.data)).toBe(200);
+    const stored = { name: 'Odd \uFFFD!', description: `${'x'.repeat(199)}\u{1F600} tail` };
+    expect(created.data).toMatchObject(stored);
+    const [row] = await sql<{ name: string; description: string }>(
+      'select name, description from staff.roles where key = $1',
+      [key],
+    );
+    expect(row).toEqual(stored);
+
+    // A name of nothing but such characters is no name.
+    const empty = await app.call('staffRoles.save', {
+      key,
+      name: ' \u0000 ',
+      permissions: [],
+      version: 1,
+    });
+    expect(empty.status).toBe(422);
+    expect(issuesOf(empty.data)).toEqual([{ path: 'name', code: 'required' }]);
+
+    const rows = (await auditRows(editor.staffId)).slice(before);
+    expect(rows.map((r) => [r.action, r.target])).toEqual([['staffRoles.save', `key:${key}`]]);
+    expect(rows[0]?.detail).toMatchObject({
+      before: null,
+      after: { permissions: ['usage.read'] },
+      input: { name: ' Od\uFFFDd \uFFFD!', description: `${'x'.repeat(199)}\uFFFD…` },
+    });
+  });
 });
 
 /** A promise with its resolve function. */
@@ -394,6 +494,19 @@ function deferred<T>() {
     resolve = r;
   });
   return { promise, resolve };
+}
+
+/** True when `promise` settled within `ms`. */
+function answeredWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), ms);
+  });
+  const done = promise.then(
+    () => true,
+    () => true,
+  );
+  return Promise.race([done, late]).finally(() => clearTimeout(timer));
 }
 
 type Query = <R extends Record<string, unknown>>(text: string, params: unknown[]) => Promise<R[]>;
@@ -568,6 +681,42 @@ describe('in a platform database of their own', () => {
     expect(gone).toMatchObject({ ok: true, value: { key: 'temp' } });
     expect(late).toBe('unknown_role');
     expect(await rowOf('temp')).toBeUndefined();
+  }, 30_000);
+
+  it("two managers taking staff.manage from each other's role: the second is no manager any more", async () => {
+    await role('lead-a', ['staff.manage', 'tenants.read']);
+    await role('lead-b', ['staff.manage', 'tenants.read']);
+    const a = await staffUser('lead-a');
+    const b = await staffUser('lead-b');
+    const strip = (key: string) => ({ key, name: key, permissions: ['tenants.read'], version: 1 });
+
+    // Both passed the gate as managers. The first commits; the second waited for the lock and is
+    // judged by the rights it has then, so one manager is left.
+    const [first, second] = await race(
+      (tx) => saveStaffRole(tx, a, strip('lead-b')),
+      (tx) => saveStaffRole(tx, b, strip('lead-a')),
+    );
+    expect(first).toMatchObject({ ok: true, value: { key: 'lead-b', version: 2 } });
+    expect(second).toEqual({ ok: false, error: 'FORBIDDEN' });
+    expect(await rowOf('lead-b')).toEqual({ permissions: ['tenants.read'], version: 2 });
+    expect(await rowOf('lead-a')).toEqual({
+      permissions: ['staff.manage', 'tenants.read'],
+      version: 1,
+    });
+
+    // The same for a removal by the one who lost the right while waiting.
+    await role('spare', ['tenants.read']);
+    await query(
+      `update staff.roles set permissions = '{staff.manage,tenants.read}' where key = 'lead-b'`,
+      [],
+    );
+    const [stripped, removed] = await race(
+      (tx) => saveStaffRole(tx, a, { ...strip('lead-b'), version: 2 }),
+      (tx) => removeStaffRole(tx, b, { key: 'spare' }),
+    );
+    expect(stripped).toMatchObject({ ok: true });
+    expect(removed).toEqual({ ok: false, error: 'FORBIDDEN' });
+    expect(await rowOf('spare')).toBeDefined();
   }, 30_000);
 
   it('stripping staff.manage while the other manager is disabled: one clean refusal either way', async () => {

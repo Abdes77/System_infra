@@ -2,7 +2,8 @@
 // `staff.manage` list, create, change and remove staff roles, and never hand out a permission they
 // do not hold. `save` and `remove` work in this order:
 //   1. malformed input is refused before any database work (`invalid_key`, `required`,
-//      `unknown_permission`); duplicate names of `permissions` are removed;
+//      `unknown_permission`); duplicate names of `permissions` are removed, and so are NUL
+//      characters of the name and the description, which the database cannot store;
 //   2. one transaction of `authDb('admin')`: `lockStaffChanges` first, then the editor's rights read
 //      fresh (`editorRights`, never the gate's 30-second cache): none, or without `staff.manage`,
 //      is `FORBIDDEN`;
@@ -22,6 +23,7 @@ import {
   type StaffRoleSaveInput,
 } from '@erp/api-contract-admin';
 import { authDb, type SqlRunner } from '@erp/db';
+import { storableText } from '../audit.ts';
 import {
   deleteStaffRoleRow,
   endSupportAccess,
@@ -109,11 +111,20 @@ function roleOf(row: StaffRoleRow): StaffRole {
   };
 }
 
+/**
+ * A name or description as it is stored and answered: without NUL characters, which a `text`
+ * column refuses (the save would fail inside the transaction), with half a surrogate pair as
+ * U+FFFD, which is what the driver would store for it, and without white space around it.
+ */
+function cleanText(text: string): string {
+  return storableText(text.replaceAll('\u0000', '')).trim();
+}
+
 /** Step 1 of `save`: every malformed field is an issue; no database work. */
 export function parseRoleSave(input: StaffRoleSaveInput): Parsed<ParsedRoleSave> {
   const issues: RoleIssue[] = [];
   if (!isStaffRoleKey(input.key)) issues.push({ path: 'key', code: 'invalid_key' });
-  const name = input.name.trim();
+  const name = cleanText(input.name);
   if (name === '') issues.push({ path: 'name', code: 'required' });
   if (unknownPermissions(input.permissions).length > 0) {
     issues.push({ path: 'permissions', code: 'unknown_permission' });
@@ -125,7 +136,7 @@ export function parseRoleSave(input: StaffRoleSaveInput): Parsed<ParsedRoleSave>
     value: {
       key: input.key,
       name,
-      description: input.description?.trim(),
+      description: input.description === undefined ? undefined : cleanText(input.description),
       permissions: STAFF_PERMISSIONS.filter((p) => asked.has(p)),
       version: input.version,
     },

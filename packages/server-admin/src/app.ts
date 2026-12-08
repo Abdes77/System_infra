@@ -55,11 +55,21 @@ export interface AdminDeps {
 
 export const HEALTH_TTL_MS = 60_000;
 
-/** The input of an oRPC request (`{ json: input }`), read from a copy of its body. */
+/**
+ * The input of an oRPC request (`{ json: input }`), read from a copy of its body, for the audit
+ * row. The router also takes that object as the field `data` of a `multipart/form-data` body, so
+ * it is read from there too: a change sent that way must not leave a row without target and input.
+ */
 async function inputOf(request: Request): Promise<unknown> {
   if (request.method === 'GET' || request.method === 'HEAD') return undefined;
   try {
-    const body = (await request.clone().json()) as { json?: unknown } | null;
+    const copy = request.clone();
+    if (copy.headers.get('content-type')?.startsWith('multipart/form-data')) {
+      const data = (await copy.formData()).get('data');
+      if (typeof data !== 'string') return undefined;
+      return (JSON.parse(data) as { json?: unknown } | null)?.json;
+    }
+    const body = (await copy.json()) as { json?: unknown } | null;
     return body?.json;
   } catch {
     return undefined;
