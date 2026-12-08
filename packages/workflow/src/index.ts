@@ -1,6 +1,7 @@
 // @erp/workflow: the workflow format (docs/design/part-08.md 4.2a). Browser-safe; imports no
 // workspace package. Explicit named exports only.
 export { WORKFLOW_LIMITS } from './limits.ts';
+export { defineStepType, stepTypes } from './registry.ts';
 export { workflowBodySchema } from './schema.ts';
 export type {
   AuthorText,

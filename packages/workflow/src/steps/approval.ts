@@ -2,6 +2,7 @@
 // never join again (docs/design/part-08.md 2.18).
 import { z } from 'zod';
 import { WORKFLOW_LIMITS } from '../limits.ts';
+import { defineStepType } from '../registry.ts';
 import {
   authorTextSchema,
   idSchema,
@@ -9,6 +10,7 @@ import {
   type StepSchema,
   stepBase,
 } from '../shapes.ts';
+import { present, recipientFormulas, recipientRefs } from './members.ts';
 
 export const approvalSchema: StepSchema<'approval'> = z.strictObject({
   ...stepBase,
@@ -20,4 +22,20 @@ export const approvalSchema: StepSchema<'approval'> = z.strictObject({
   escalateTo: recipientsSchema.optional(),
   approved: idSchema.optional(),
   rejected: idSchema.optional(),
+});
+
+export const approvalStep = defineStepType({
+  type: 'approval',
+  schema: approvalSchema,
+  branches: (step) => present([step.approved, step.rejected]),
+  refs: (step) => [
+    ...recipientRefs(step.approvers, `steps.${step.id}.approvers`),
+    ...recipientRefs(step.escalateTo, `steps.${step.id}.escalateTo`),
+  ],
+  formulas: (step) => [
+    ...recipientFormulas(step.approvers, `steps.${step.id}.approvers`),
+    ...recipientFormulas(step.escalateTo, `steps.${step.id}.escalateTo`),
+  ],
+  templates: (step) => [{ path: `steps.${step.id}.title`, text: step.title, kind: 'author' }],
+  feature: 'workflows.approvals',
 });
