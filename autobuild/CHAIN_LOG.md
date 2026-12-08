@@ -2,6 +2,14 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 22:15 UTC
+
+The five-hour usage limit stopped the tracks again from about 21:00 to 21:50 UTC (third stop
+today); they resume through their hourly check-ins. As the rule says, at most eight tracks now
+run at once (was nine). Merged since 16:10: T11C (service credits), T02A (job worker), T12A
+(staff roles as data), T12B (branches, departments and groups). A security repair (TSEC1) is
+running; main should not be deployed before it is merged.
+
 ## 8 December 2026, 16:10 UTC
 
 The account's weekly usage limit stopped every session from about 13:50 to 16:00 UTC; the
