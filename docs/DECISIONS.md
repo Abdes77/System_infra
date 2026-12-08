@@ -785,3 +785,4 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 ## Final build, track T10P
 
 - T10PS11: `docs/BUILD_REPORT.md` gives KP1 as 121 ms (the value in `.tmp/print-kpi/KP1.json`), not the 114 ms of the T10PS10 report: a later browser run rewrote the file; both pass.
+- OWNER (8 December 2026): MIT-0 is added to the allowed licences (it is MIT without the notice requirement): `docs/SPEC.md` section 4, `CLAUDE.md` and `tools/checks/licences.mjs`. Needed by the email code to be ported from the owner's Customer-Support repository (nodemailer, postal-mime).
