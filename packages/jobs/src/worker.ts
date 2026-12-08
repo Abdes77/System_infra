@@ -1,0 +1,313 @@
+// The worker loop (docs/design/part-02.md sections 2.5 to 2.7 and 4, "Processes"): a process that
+// never stops. Per configured tenant database it opens one queue with pg-boss's supervise pass on,
+// writes its heartbeat into `jobs.workers` before it takes a job and every 10 seconds after, runs
+// the jobs of its queues through `runJob`, and, when asked, dispatches the due pointers once a
+// second and takes the final failures of queue `dead`. On `stop()` it takes no new job, stops
+// dispatching, lets the running jobs end for up to 25 seconds and closes its queues. A job cut off
+// returns to the queue when it expires. A lost database connection is logged and tried again; it
+// never ends the process.
+import type { DbRole } from '@erp/db';
+import { newId } from '@erp/db/id';
+import {
+  assertDispatchConfigured,
+  dispatchDatabaseIds,
+  JobFailure,
+  type JobFailureInfo,
+  MAX_CLAIM,
+  openQueue,
+  type Queue,
+  type WorkerKind,
+  type WorkHandler,
+  type WorkQueueName,
+} from '@erp/db/queue';
+import { consumeDead } from './dead.ts';
+import { dispatchOnce } from './dispatch.ts';
+import { runJob } from './run.ts';
+
+/** How long a stopping worker lets its running jobs end (design section 4). */
+export const STOP_GRACE_MS = 25_000;
+/** The heartbeat interval in milliseconds. */
+export const BEAT_MS = 10_000;
+/** The pause between two dispatch passes that found fewer than 500 pointers. */
+export const DISPATCH_EVERY_MS = 1_000;
+/** The pause between two passes over queue `dead` (its polling interval). */
+const DEAD_EVERY_MS = 2_000;
+/** How often old rows of `jobs.failures` are deleted, and from what age (days). */
+const CLEANUP_EVERY_MS = 60 * 60 * 1000;
+const FAILURE_DAYS = 90;
+/** The pause before a queue that could not be opened is tried again. */
+const REOPEN_MS = 5_000;
+const MAX_LOG_MESSAGE = 300;
+
+export interface StartWorkerOptions {
+  /** The database role the jobs run in. */
+  role: Extract<DbRole, 'client' | 'admin'>;
+  /** The kind of the heartbeat row; a `worker` also takes the final failures of `dead`. */
+  kind: Extract<WorkerKind, 'worker' | 'staff'>;
+  /** The queues whose jobs this process runs. */
+  queues: readonly WorkQueueName[];
+  /** Runs one dispatch pass a second (the client worker only). */
+  dispatch: boolean;
+  /** The build this process runs, written into the heartbeat. */
+  build?: string | null;
+  /** Test seam: how long running jobs may end on stop (default 25000). */
+  stopGraceMs?: number;
+  /** Test seam: a scratch pg-boss schema; its queues were created by the test. */
+  schema?: string;
+  /** Test seam: pg-boss's supervise interval in seconds (default 10). */
+  superviseIntervalSeconds?: number;
+  /** Test seam: dispatch only the pointers of these tenants (tests share one database). */
+  tenantIds?: readonly string[];
+}
+
+/** A running worker. `stop()` resolves once its queues are closed; it is safe to call again. */
+export interface WorkerHandle {
+  /** The id of its `jobs.workers` rows. */
+  id: string;
+  stop(): Promise<void>;
+}
+
+/** One JSON line on stderr; only a code and a shortened message of an error. */
+function logError(event: string, fields: Record<string, unknown>, error: unknown): void {
+  const e = error as { code?: unknown; message?: unknown } | null | undefined;
+  console.error(
+    `${event} ${JSON.stringify({
+      ...fields,
+      code: typeof e?.code === 'string' ? e.code : undefined,
+      message: String(e?.message ?? error).slice(0, MAX_LOG_MESSAGE),
+    })}`,
+  );
+}
+
+/**
+ * The handler of `queue.work`: one `runJob`. The runner settles a job itself (complete, fail);
+ * under `work` pg-boss settles it after the handler, so the runner's settle of this job is
+ * answered here and handed to pg-boss: a fail becomes a thrown `JobFailure` with the runner's
+ * cleaned `{ code, message }`, a complete becomes a normal return. One job, one settle.
+ */
+function workHandler(queue: Queue, role: DbRole): WorkHandler {
+  return async (job) => {
+    let failure: JobFailureInfo | null = null;
+    const view: Queue = {
+      ...queue,
+      async complete(name, id) {
+        if (name === job.queue && id === job.id) return true;
+        return queue.complete(name, id);
+      },
+      async fail(name, id, info) {
+        if (name === job.queue && id === job.id) {
+          failure = info;
+          return true;
+        }
+        return queue.fail(name, id, info);
+      },
+    };
+    await runJob(job, { queue: view, role });
+    const failed = failure as JobFailureInfo | null;
+    if (failed) throw new JobFailure(failed.code, failed.message);
+  };
+}
+
+/**
+ * Starts the worker loop in this process. Resolves once every configured tenant database was
+ * tried once; a database that could not be reached is tried again every 5 seconds. Throws
+ * `DbEnvError` (from `assertDispatchConfigured`) when the queue's connection URL is not set.
+ */
+export async function startWorker(options: StartWorkerOptions): Promise<WorkerHandle> {
+  const { role, kind, dispatch } = options;
+  const queues = [...options.queues];
+  const build = options.build ?? null;
+  const graceMs = options.stopGraceMs ?? STOP_GRACE_MS;
+  // The error names the variable.
+  assertDispatchConfigured();
+  const databaseIds = dispatchDatabaseIds();
+  const id = newId();
+  const startedAt = new Date();
+  const open = new Map<string, Queue>();
+  const loops: Promise<void>[] = [];
+  const wakers = new Set<() => void>();
+  let stopping = false;
+  let stopped: Promise<void> | null = null;
+
+  /** Waits `ms`, or less when the worker stops. */
+  const pause = (ms: number) =>
+    new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        wakers.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      wakers.add(done);
+    });
+
+  const beat = async (queue: Queue) => {
+    await queue.beat({ id, kind, queues, build, startedAt });
+  };
+
+  const cleanup = (queue: Queue) =>
+    queue.failures
+      .deleteOlderThan(FAILURE_DAYS)
+      .catch((error) =>
+        logError('worker.error', { step: 'cleanup', databaseId: queue.databaseId }, error),
+      );
+
+  /** Repeats `pass` until the worker stops; an error is logged and the pass runs again later. */
+  const loop = (
+    step: string,
+    queue: Queue,
+    everyMs: number,
+    pass: () => Promise<boolean>,
+  ): Promise<void> =>
+    (async () => {
+      while (!stopping) {
+        let again = false;
+        try {
+          again = await pass();
+        } catch (error) {
+          logError('worker.error', { step, databaseId: queue.databaseId }, error);
+        }
+        if (!again && !stopping) await pause(everyMs);
+      }
+    })();
+
+  /** Opens the queue of one database, beats, and starts its work and loops. */
+  const openLane = async (databaseId: string): Promise<void> => {
+    let queue: Queue | null = null;
+    try {
+      queue = await openQueue({
+        databaseId,
+        supervise: true,
+        ...(options.superviseIntervalSeconds === undefined
+          ? {}
+          : { superviseIntervalSeconds: options.superviseIntervalSeconds }),
+        ...(options.schema === undefined ? {} : { schema: options.schema }),
+      });
+      // A scratch schema of a test has its queues already, with the test's short limits.
+      if (options.schema === undefined) await queue.ensureQueues();
+      // The first heartbeat comes before the first job.
+      await beat(queue);
+      const handler = workHandler(queue, role);
+      for (const name of queues) await queue.work(name, handler);
+      // A stop meanwhile has not seen this queue: it is closed here instead.
+      if (stopping) throw new Error('the worker stopped while it started');
+    } catch (error) {
+      await queue?.close({ timeoutMs: 1000 }).catch(() => {});
+      throw error;
+    }
+    const q = queue;
+    open.set(databaseId, q);
+    void cleanup(q);
+    if (dispatch) {
+      const dispatchOptions = options.tenantIds
+        ? { tenantIds: options.tenantIds, workerIds: [id] }
+        : {};
+      // A pass that found a full batch runs the next one at once.
+      loops.push(
+        loop(
+          'dispatch',
+          q,
+          DISPATCH_EVERY_MS,
+          async () => (await dispatchOnce(q, dispatchOptions)).claimed >= MAX_CLAIM,
+        ),
+      );
+    }
+    if (kind === 'worker') {
+      loops.push(
+        loop('dead', q, DEAD_EVERY_MS, async () => {
+          await consumeDead(q, { role });
+          return false;
+        }),
+      );
+    }
+  };
+
+  /** Tries one database until it is open or the worker stops. */
+  const reopen = async (databaseId: string): Promise<void> => {
+    while (!stopping) {
+      await pause(REOPEN_MS);
+      if (stopping) return;
+      try {
+        await openLane(databaseId);
+        return;
+      } catch (error) {
+        logError('worker.error', { step: 'open', databaseId }, error);
+      }
+    }
+  };
+
+  for (const databaseId of databaseIds) {
+    try {
+      await openLane(databaseId);
+    } catch (error) {
+      logError('worker.error', { step: 'open', databaseId }, error);
+      loops.push(reopen(databaseId));
+    }
+  }
+
+  const beats = setInterval(() => {
+    for (const q of open.values()) {
+      beat(q).catch((error) =>
+        logError('worker.error', { step: 'beat', databaseId: q.databaseId }, error),
+      );
+    }
+  }, BEAT_MS);
+  const cleanups = setInterval(() => {
+    for (const q of open.values()) void cleanup(q);
+  }, CLEANUP_EVERY_MS);
+
+  console.log(
+    `worker.started ${JSON.stringify({ id, kind, queues, dispatch, build, databases: [...open.keys()] })}`,
+  );
+
+  const stop = async (): Promise<void> => {
+    stopping = true;
+    clearInterval(beats);
+    clearInterval(cleanups);
+    for (const wake of [...wakers]) wake();
+    console.log(`worker.stopping ${JSON.stringify({ id, kind, graceMs })}`);
+    // The dispatch and dead passes under way end first: they use the queue's connections.
+    await Promise.allSettled(loops);
+    // No new job from here; running jobs end within the grace, then the connections close.
+    await Promise.allSettled(
+      [...open.values()].map((q) =>
+        q
+          .close({ timeoutMs: graceMs })
+          .catch((error) =>
+            logError('worker.error', { step: 'close', databaseId: q.databaseId }, error),
+          ),
+      ),
+    );
+    open.clear();
+    console.log(`worker.stopped ${JSON.stringify({ id, kind })}`);
+  };
+
+  return {
+    id,
+    stop() {
+      stopped ??= stop();
+      return stopped;
+    },
+  };
+}
+
+/**
+ * Process wiring of a worker entry: `SIGTERM` or `SIGINT` stops the worker and exits 0 (1 when
+ * the stop failed). An unhandled rejection is logged instead of ending the process.
+ */
+export function stopOnSignal(worker: WorkerHandle): void {
+  process.on('unhandledRejection', (error) =>
+    logError('worker.error', { step: 'unhandled' }, error),
+  );
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(signal, () => {
+      worker.stop().then(
+        () => process.exit(0),
+        (error) => {
+          logError('worker.error', { step: 'stop' }, error);
+          process.exit(1);
+        },
+      );
+    });
+  }
+}

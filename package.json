@@ -52,6 +52,8 @@
     "test:live": "node tools/test/live.mjs",
     "seed": "tsx tools/seed/index.mjs",
     "dev:stack": "node tools/dev/stack.mjs",
+    "worker": "node --import tsx apps/worker/src/main.ts",
+    "worker:staff": "node --import tsx apps/admin/server/worker.ts",
     "test:e2e": "playwright test --trace off",
     "test:a11y": "playwright test e2e/a11y --trace off",
     "test:pwa": "playwright test --config playwright.pwa.config.ts --trace off",

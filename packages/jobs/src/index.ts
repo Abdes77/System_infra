@@ -28,3 +28,12 @@ export {
   subscribersOf,
 } from './registry.ts';
 export { RUN_LIMIT_MS, type RunJobOptions, type RunOutcome, runJob } from './run.ts';
+export {
+  BEAT_MS,
+  DISPATCH_EVERY_MS,
+  STOP_GRACE_MS,
+  type StartWorkerOptions,
+  startWorker,
+  stopOnSignal,
+  type WorkerHandle,
+} from './worker.ts';

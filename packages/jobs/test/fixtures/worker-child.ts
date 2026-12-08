@@ -1,0 +1,107 @@
+// T02AS09: a worker process for packages/jobs/test/worker.test.ts, started as the product starts
+// one: `node --import tsx` (so the process id the job writes is the worker's own, not a wrapper's).
+// Argument: JSON `{ suffix, schema, tenantId, stopGraceMs }`. It defines the test jobs, starts
+// the client worker on the test's scratch queue and stops on SIGTERM like `pnpm worker`.
+// Imported by the test for `defineWorkerTestJobs`, so both processes know the same jobs.
+import { pathToFileURL } from 'node:url';
+import type { Change } from '@erp/db';
+import { newId } from '@erp/db/id';
+import {
+  defineJob,
+  type JobContext,
+  type JobDef,
+  startWorker,
+  stopOnSignal,
+} from '../../src/index.ts';
+
+/** How long the slow job works before it commits. */
+export const SLOW_MS = 3_000;
+/** The topic of the effect each job commits. */
+export const EFFECT_TOPIC = 'workertest.effect';
+
+export interface WorkerTestJobs {
+  /** Commits the process id, then waits until its run is cut off (interactive). */
+  pid: JobDef;
+  /** Says `started <ref>`, works 3 seconds, then commits the process id (automation). */
+  slow: JobDef;
+  /** Throws an error naming the email address and the value of its payload (interactive). */
+  fails: JobDef;
+}
+
+const effect = (ctx: JobContext, kind: string): Change<null> => ({
+  actor: ctx.actor,
+  action: 'workertest.effect',
+  object: { kind: 'test', id: newId() },
+  authorize: async () => {},
+  validate: async () => {},
+  apply: async () => null,
+  audit: () => ({}),
+  events: () => [
+    { topic: EFFECT_TOPIC, payload: { kind, pid: process.pid, ref: ctx.event?.id ?? null } },
+  ],
+});
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Defines the three test jobs; `suffix` keeps their names apart from other runs. */
+export function defineWorkerTestJobs(suffix: string): WorkerTestJobs {
+  const pid = defineJob({
+    name: `workertest.pid${suffix}`,
+    queue: 'interactive',
+    feature: 'core',
+    async handler(ctx) {
+      await ctx.commit(effect(ctx, 'pid'));
+      console.log(`committed ${ctx.event?.id} ${process.pid}`);
+      await new Promise<void>((resolve) => ctx.signal.addEventListener('abort', () => resolve()));
+    },
+  });
+  const slow = defineJob({
+    name: `workertest.slow${suffix}`,
+    queue: 'automation',
+    feature: 'core',
+    async handler(ctx) {
+      console.log(`started ${ctx.event?.id}`);
+      await sleep(SLOW_MS);
+      await ctx.commit(effect(ctx, 'slow'));
+      console.log(`finished ${ctx.event?.id}`);
+    },
+  });
+  const fails = defineJob({
+    name: `workertest.fails${suffix}`,
+    queue: 'interactive',
+    feature: 'core',
+    async handler(ctx) {
+      const p = (ctx.event?.payload ?? {}) as { email?: string; value?: string };
+      throw Object.assign(new Error(`could not save ${p.email}: amount ${p.value}`), {
+        code: 'workertest_failed',
+        detail: `${p.email} ${p.value}`,
+      });
+    },
+  });
+  return { pid, slow, fails };
+}
+
+interface ChildConfig {
+  suffix: string;
+  schema: string;
+  tenantId: string;
+  stopGraceMs: number;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const config = JSON.parse(process.argv[2] ?? '{}') as ChildConfig;
+  defineWorkerTestJobs(config.suffix);
+  const worker = await startWorker({
+    role: 'client',
+    kind: 'worker',
+    queues: ['interactive', 'automation'],
+    dispatch: true,
+    build: null,
+    schema: config.schema,
+    tenantIds: [config.tenantId],
+    superviseIntervalSeconds: 1,
+    stopGraceMs: config.stopGraceMs,
+  });
+  stopOnSignal(worker);
+  console.log(`ready ${process.pid}`);
+}

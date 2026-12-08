@@ -273,6 +273,9 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@erp/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
       '@erp/server-admin':
         specifier: workspace:*
         version: link:../../packages/server-admin
@@ -410,6 +413,28 @@ importers:
       vite-plugin-pwa:
         specifier: 'catalog:'
         version: 2.0.0(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))(workbox-window@7.4.1)
+
+  apps/worker:
+    dependencies:
+      '@erp/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@erp/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
+      '@erp/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.7
+      tsx:
+        specifier: 'catalog:'
+        version: 4.23.15
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
 
   packages/api-contract:
     dependencies:
@@ -7171,7 +7196,7 @@ snapshots:
 
   '@types/ws@8.18.2':
     dependencies:
-      '@types/node': 22.20.7
+      '@types/node': 26.6.11
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     optional: true
@@ -7415,7 +7440,7 @@ snapshots:
 
   buffer-image-size@0.6.4:
     dependencies:
-      '@types/node': 22.20.7
+      '@types/node': 26.6.11
 
   cacache@20.0.4:
     dependencies:
@@ -7765,7 +7790,7 @@ snapshots:
 
   happy-dom@21.0.4:
     dependencies:
-      '@types/node': 22.20.7
+      '@types/node': 26.6.11
       '@types/whatwg-mimetype': 3.0.2
       '@types/ws': 8.18.2
       buffer-image-size: 0.6.4
