@@ -881,3 +881,7 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 - T11CS08b: the Better Stack call keeps `https://uptime.betterstack.com/api/v2/monitors/<id>/sla?from=&to=` with UTC dates and reads `data.attributes.availability` and `total_downtime`; the documentation reached during the build named `/api/v4` on `incidents.betterstack.com`, so the path version and field names are listed as unverified in `docs/HUMAN_TODO.md` item 5.2, and until a live check staff can type the figure or use `UPTIME_SOURCE=file:<path>`.
 - T11CS08: step T11CS08b carries the decisions of T11CS08 (documents of track T11C); the line prefix `- T11CS08:` is kept here because the step check counts `^- T11CS08:` and the lines above start `- T11CS08b:`.
 - T11CS04: (second review) the staff audit reads the input of a `multipart/form-data` call as well as a JSON one (`inputOf`, `packages/server-admin/src/app.ts`): oRPC runs both alike, and the row of a multipart write had no input and no target. The `credits.*` handlers refuse a month of the year 0000 as `invalid_month`: `parseMonth` (T11CS03) takes it, PostgreSQL has no such date, and the call answered 500.
+
+## Final build, track T15T
+
+- T15TS01: the shared types (`TaxCategory`, `RateClass`, `LanguageMap`) live in `packages/tax/src/types.ts` (design 4.1 names no file for them) so the steps of the track build independently.

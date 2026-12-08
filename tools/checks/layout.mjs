@@ -25,6 +25,7 @@ const expected = {
     'server-admin',
     'formula',
     'money',
+    'tax',
   ],
 };
 
