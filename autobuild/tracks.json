@@ -654,10 +654,10 @@
    "groups": "F10",
    "needs": [],
    "steps_estimate": 10,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t12b",
    "session": "session_016VpDmoZTAz4iecFRDUjMh1",
-   "pr": null,
+   "pr": 20,
    "priority": 2
   },
   {
