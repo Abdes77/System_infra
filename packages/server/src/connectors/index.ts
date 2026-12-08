@@ -3,8 +3,15 @@
 // secret box.
 import './types/index.ts';
 
+export {
+  type ConnectorCallInput,
+  type ConnectorCallResult,
+  type ConnectorCallSource,
+  callConnector,
+} from './call.ts';
 export * from './registry.ts';
 export * from './secret-box.ts';
+export { type ConnectionRow, readConnection } from './store.ts';
 export { connectorText } from './text.ts';
 export {
   buildUrl,

@@ -1,0 +1,301 @@
+// The one call function (docs/design/part-08.md 2.17 and 4.2): every call to an outside system
+// made from tenant configuration goes through `callConnector`. It reads the connection in one
+// read transaction and closes it, refuses what is missing, off or disabled, opens the secrets,
+// builds the request, refuses the platform's own hosts, calls the gate with no transaction open
+// and writes one call record through `commitChange`. The record holds method, host, the path
+// with its placeholders, status, error code, duration and sizes: never a body, a query, a header
+// or a secret.
+import type { Json, JsonObject } from '@erp/config';
+import { type Actor, commitChange, resolveTenant, type TenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
+import {
+  type EgressCallRecord,
+  EgressError,
+  type EgressMethod,
+  type EgressPolicy,
+  type EgressRequest,
+  type EgressResponse,
+} from '@erp/egress';
+import { egress } from '../adapters/egress.ts';
+import {
+  type ConnectorDef,
+  ConnectorInputError,
+  type ConnectorOperation,
+  type DeclaredOutput,
+  getConnector,
+  policyFor,
+} from './registry.ts';
+import { openSecrets, SecretsUnavailableError } from './secret-box.ts';
+import { type ConnectionRow, readConnection } from './store.ts';
+
+/** Who caused a call; later tracks widen it with an additive migration (design 10.1). */
+export type ConnectorCallSource = 'test' | 'workflow';
+
+export interface ConnectorCallInput {
+  connectionId: string;
+  operation: string;
+  input: JsonObject;
+  declared?: DeclaredOutput[];
+  source: ConnectorCallSource;
+  runId?: string;
+  stepRunId?: string;
+  /** Sent as the `idempotency-key` header; a tenant's own header of that name never wins. */
+  idempotencyKey?: string;
+  /** The tenant's feature keys that are on. */
+  features: readonly string[];
+}
+
+export type ConnectorCallResult =
+  | { ok: true; status: number; output: Record<string, Json>; ms: number }
+  | { ok: false; code: string; status?: number; ms: number; transient: boolean };
+
+const IDEMPOTENCY_HEADER = 'idempotency-key';
+const MAX_PATH = 500;
+const TRANSIENT_CODES: ReadonlySet<string> = new Set(['timeout', 'connect_failed', 'dns_failed']);
+
+/** Gate failures that happen after the request was sent: its body counts as sent. */
+const SENT_CODES: ReadonlySet<string> = new Set([
+  'timeout',
+  'response_too_large',
+  'too_many_redirects',
+]);
+
+const isTransientStatus = (status: number): boolean => status === 429 || status >= 500;
+
+function refused(code: string, started: number): ConnectorCallResult {
+  return { ok: false, code, ms: Date.now() - started, transient: false };
+}
+
+function bodyBytes(body: EgressRequest['body']): number {
+  if (body === undefined) return 0;
+  return typeof body === 'string' ? Buffer.byteLength(body, 'utf8') : body.byteLength;
+}
+
+/** The request's headers without any `idempotency-key`, then the caller's key when given. */
+function withIdempotencyKey(
+  headers: EgressRequest['headers'],
+  key: string | undefined,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers ?? {})) {
+    if (name.toLowerCase() !== IDEMPOTENCY_HEADER) out[name] = value;
+  }
+  if (key !== undefined) out[IDEMPOTENCY_HEADER] = key;
+  return out;
+}
+
+/** The lower-case host and the path (no query, no fragment) of a built URL; '' when it does not parse. */
+function urlParts(url: string): { host: string; path: string } {
+  try {
+    const parsed = new URL(url);
+    return { host: parsed.hostname.toLowerCase().replace(/\.$/, ''), path: parsed.pathname };
+  } catch {
+    return { host: '', path: '' };
+  }
+}
+
+/** What a call is remembered as when the gate made no record: the built request, no query. */
+function recordOfBuilt(connection: ConnectionRow, req: EgressRequest): EgressCallRecord {
+  return { method: req.method, host: connection.host, path: urlParts(req.url).path };
+}
+
+/** Whether a host is the platform's own: a tenant's workspace host or custom domain. */
+async function isPlatformHost(hosts: readonly string[]): Promise<boolean> {
+  for (const host of new Set(hosts.filter((h) => h !== ''))) {
+    if ((await resolveTenant(host)) !== null) return true;
+  }
+  return false;
+}
+
+interface CallRow {
+  call: EgressCallRecord;
+  status: number | null;
+  code: string | null;
+  ms: number;
+  requestBytes: number;
+  responseBytes: number;
+}
+
+/** Writes the one call record of a call, with its audit row and its event. */
+function writeCallRecord(
+  db: TenantDb,
+  actor: Actor,
+  connection: ConnectionRow,
+  c: ConnectorCallInput,
+  row: CallRow,
+): Promise<string> {
+  const id = newId();
+  const method: EgressMethod = row.call.method;
+  return commitChange(db, {
+    actor,
+    action: 'connector.call',
+    object: { kind: 'connection', id: connection.id },
+    // The caller (a procedure or the workflow engine) has authorized the call itself.
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `insert into tenant.connector_calls (tenant_id, id, connection_id, source, run_id,
+           step_run_id, method, host, path, status, error_code, duration_ms, request_bytes,
+           response_bytes)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6::uuid, $7, $8, $9, $10::int, $11,
+           $12::int, $13::int, $14::int)`,
+        [
+          tx.tenantId,
+          id,
+          connection.id,
+          c.source,
+          c.runId ?? null,
+          c.stepRunId ?? null,
+          method,
+          row.call.host,
+          row.call.path.slice(0, MAX_PATH),
+          row.status,
+          row.code,
+          Math.max(0, Math.round(row.ms)),
+          row.requestBytes,
+          row.responseBytes,
+        ],
+      );
+      return id;
+    },
+    audit: () => ({ source: c.source, status: row.status, code: row.code }),
+    events: (callId) => [
+      { topic: 'connector.called', payload: { connectionId: connection.id, callId } },
+    ],
+  });
+}
+
+interface Prepared {
+  connection: ConnectionRow;
+  def: ConnectorDef;
+  op: ConnectorOperation;
+}
+
+/** Step 1: the connection, its connector and the operation, or the refusal (no call record). */
+async function prepare(
+  db: TenantDb,
+  c: ConnectorCallInput,
+): Promise<Prepared | { refusal: string }> {
+  const connection = await readConnection(db, c.connectionId);
+  if (connection === null) return { refusal: 'connection_missing' };
+  if (connection.status === 'disabled') return { refusal: 'connection_disabled' };
+  const def = getConnector(connection.connector);
+  if (def === undefined || !c.features.includes(def.feature)) return { refusal: 'connector_off' };
+  const op = def.operations.find((o) => o.key === c.operation);
+  if (op === undefined) return { refusal: 'invalid_input' };
+  return { connection, def, op };
+}
+
+/** Step 2: the opened and derived secrets, or the refusal (no call record). */
+function secretsOf(
+  connection: ConnectionRow,
+  def: ConnectorDef,
+): Record<string, string> | { refusal: string } {
+  let values: Record<string, string> = {};
+  try {
+    if (connection.secretBox !== null) {
+      values = openSecrets(connection.tenantId, connection.id, connection.secretBox);
+    }
+  } catch (error) {
+    if (error instanceof SecretsUnavailableError) return { refusal: 'secrets_unavailable' };
+    throw error;
+  }
+  try {
+    // Derived names are added; an opened value of the same name is never replaced.
+    return { ...(def.deriveSecrets?.(values) ?? {}), ...values };
+  } catch (error) {
+    if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
+    throw error;
+  }
+}
+
+/** Calls an operation of a tenant's connection through the gate and records the call. */
+export async function callConnector(
+  db: TenantDb,
+  actor: Actor,
+  c: ConnectorCallInput,
+): Promise<ConnectorCallResult> {
+  const started = Date.now();
+  // 1. One read; the transaction is closed when it resolves.
+  const prepared = await prepare(db, c);
+  if ('refusal' in prepared) return refused(prepared.refusal, started);
+  const { connection, def, op } = prepared;
+
+  // 2. The secrets, only for the gate.
+  const secrets = secretsOf(connection, def);
+  if ('refusal' in secrets) return refused(secrets.refusal, started);
+
+  // 3. The request, with the caller's idempotency key and no tenant's own.
+  const view = { host: connection.host, settings: connection.settings };
+  let built: ReturnType<ConnectorOperation['build']>;
+  try {
+    built = op.build(view, c.input);
+  } catch (error) {
+    if (error instanceof ConnectorInputError) return refused('invalid_input', started);
+    throw error;
+  }
+  const { policy: extra, ...rest } = built;
+  const req: EgressRequest = {
+    ...rest,
+    headers: withIdempotencyKey(rest.headers, c.idempotencyKey),
+  };
+  const requestBytes = bodyBytes(req.body);
+
+  // 4. Never the platform's own hosts; then the gate, with no transaction open.
+  if (await isPlatformHost([connection.host, urlParts(req.url).host])) {
+    const ms = Date.now() - started;
+    await writeCallRecord(db, actor, connection, c, {
+      call: recordOfBuilt(connection, req),
+      status: null,
+      code: 'self_host',
+      ms,
+      requestBytes: 0,
+      responseBytes: 0,
+    });
+    return { ok: false, code: 'self_host', ms, transient: false };
+  }
+  // The connector's hosts and ports bound every call; an operation may tighten the rest.
+  const bounds = policyFor(def, connection.settings);
+  const policy: EgressPolicy = { ...extra, hosts: bounds.hosts, ports: bounds.ports };
+  const gateStarted = Date.now();
+  let res: EgressResponse;
+  try {
+    res = await egress().request({ ...req, secrets }, policy);
+  } catch (error) {
+    if (!(error instanceof EgressError)) throw error;
+    const ms = Date.now() - gateStarted;
+    // 6. A refused or failed call is recorded too, with the gate's record when it made one.
+    await writeCallRecord(db, actor, connection, c, {
+      call: error.call ?? recordOfBuilt(connection, req),
+      status: null,
+      code: error.code,
+      ms,
+      requestBytes: SENT_CODES.has(error.code) ? requestBytes : 0,
+      responseBytes: 0,
+    });
+    return { ok: false, code: error.code, ms, transient: TRANSIENT_CODES.has(error.code) };
+  }
+
+  // 5. The answer, recorded before it is read.
+  const failed = res.status >= 400;
+  const code = failed ? `http_${res.status}` : null;
+  await writeCallRecord(db, actor, connection, c, {
+    call: res.call,
+    status: res.status,
+    code,
+    ms: res.ms,
+    requestBytes,
+    responseBytes: res.body.byteLength,
+  });
+  if (code !== null) {
+    return {
+      ok: false,
+      code,
+      status: res.status,
+      ms: res.ms,
+      transient: isTransientStatus(res.status),
+    };
+  }
+  return { ok: true, status: res.status, output: op.read(res, c.declared), ms: res.ms };
+}
