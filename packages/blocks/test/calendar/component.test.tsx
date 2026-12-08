@@ -200,6 +200,55 @@ describe('calendar block: queries', () => {
     );
   });
 
+  it('shows the notice only once the fifth page has come, not while it loads', async () => {
+    const rows = Array.from({ length: 8 }, (_, i) =>
+      record(MEETING, { [AT]: `2030-02-1${i}T09:00:00.000Z`, [SUBJECT]: `M${i}` }),
+    );
+    const runtime = calendarRuntime({ rows, page: { s: 'open' } });
+    runtime.endless.add(MEETING);
+    // Each page arrives only when the test lets it.
+    const pending: (() => void)[] = [];
+    const base = runtime.runtime.useRecords;
+    runtime.runtime = {
+      ...runtime.runtime,
+      useRecords(query) {
+        const state = base(query);
+        return { ...state, loadMore: () => pending.push(state.loadMore) };
+      },
+    };
+    await show(settings, runtime);
+    for (let page = 1; page < 5; page++) {
+      for (let i = 0; i < 20 && pending.length === 0; i++) await wait(5);
+      expect(pending).toHaveLength(1);
+      expect(q('[data-slot="calendar-truncated"]')).toBeNull();
+      await act(async () => pending.shift()?.());
+    }
+    await wait(20);
+    expect(pending).toHaveLength(0);
+    expect(runtime.loadMore.mock.calls).toEqual([[MEETING], [MEETING], [MEETING], [MEETING]]);
+    expect(q('[data-slot="calendar-truncated"]')).not.toBeNull();
+  });
+
+  it('loads no page past five when the range comes back with its pages cached', async () => {
+    const cached = Array.from({ length: 1000 }, (_, i) =>
+      record(MEETING, { [AT]: '2030-02-11T09:00:00.000Z', [SUBJECT]: `M${i}` }),
+    );
+    const runtime = calendarRuntime({ page: { s: 'open' } });
+    const base = runtime.runtime.useRecords;
+    runtime.runtime = {
+      ...runtime.runtime,
+      useRecords(query) {
+        const state = base(query);
+        if (query.typeId !== MEETING) return state;
+        return { ...state, rows: cached, hasMore: true, loadMore: () => runtime.loadMore(MEETING) };
+      },
+    };
+    await show(settings, runtime);
+    await wait(20);
+    expect(runtime.loadMore).not.toHaveBeenCalled();
+    expect(q('[data-slot="calendar-truncated"]')).not.toBeNull();
+  });
+
   it('stops when a source has no more pages, without the notice', async () => {
     const rows = Array.from({ length: 450 }, (_, i) =>
       record(ITEM, { [DUE]: `2030-02-${String((i % 28) + 1).padStart(2, '0')}` }),

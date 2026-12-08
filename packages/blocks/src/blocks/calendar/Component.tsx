@@ -35,7 +35,13 @@ import {
   type VisibleRange,
   visibleRange,
 } from './model.ts';
-import { CALENDAR_MAX_PAGES, sourceQuery, type VisibleSource, visibleSources } from './query.ts';
+import {
+  CALENDAR_MAX_PAGES,
+  CALENDAR_PAGE_SIZE,
+  sourceQuery,
+  type VisibleSource,
+  visibleSources,
+} from './query.ts';
 import type { CalendarSettings } from './settings.ts';
 
 /** Entries a month cell shows before "+n more". */
@@ -115,14 +121,19 @@ function useAllPages(records: RecordsState, key: string): boolean {
   const [paging, setPaging] = useState({ key, calls: 0, at: -1 });
   const current = paging.key === key ? paging : { key, calls: 0, at: -1 };
   const { status, hasMore, rows, loadMore } = records;
-  const done = current.calls >= CALENDAR_MAX_PAGES - 1;
+  // The pages held: those asked for here, or more when the rows came from the cache (a range
+  // shown before keeps every page it loaded).
+  const pages = Math.max(current.calls + 1, Math.ceil(rows.length / CALENDAR_PAGE_SIZE));
+  const done = pages >= CALENDAR_MAX_PAGES;
+  // The last page asked for has not come yet: `hasMore` still tells of the page before it.
+  const waiting = current.at === rows.length;
   useEffect(() => {
     // A page is asked for once: the next call waits until the rows have grown.
-    if (status !== 'success' || !hasMore || done || current.at === rows.length) return;
+    if (status !== 'success' || !hasMore || done || waiting) return;
     setPaging({ key, calls: current.calls + 1, at: rows.length });
     loadMore();
-  }, [key, status, hasMore, done, rows.length, loadMore, current.calls, current.at]);
-  return hasMore && done;
+  }, [key, status, hasMore, done, waiting, rows.length, loadMore, current.calls]);
+  return status === 'success' && hasMore && done && !waiting;
 }
 
 // ---------- the calendar ----------
