@@ -130,6 +130,11 @@ export function TenantShell() {
                   label: t('shell:organisation.menu'),
                   onSelect: () => router.navigate({ to: '/settings/organisation' }),
                 },
+                {
+                  key: 'groups',
+                  label: t('shell:userGroups.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/groups' }),
+                },
               ]
             : []),
           ...(me.data.features.includes('domains.custom') && me.data.grants.customize === true
