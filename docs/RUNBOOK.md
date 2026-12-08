@@ -85,6 +85,23 @@ db:online` runs the online steps (work done tenant by tenant, such as filling a 
 can be stopped and run again, it continues where it stopped. Do the migration before you release
 the build that needs it. Never run `pnpm seed` against the hosted database.
 
+### The configuration storage steps (0400 and 0401)
+
+`pnpm db:online` moves every tenant's configuration to rows (step `0400_config_object_rows`)
+and then stores its own changes to template objects as changes (step `0401_config_overrides`).
+Nothing a user sees changes. Each tenant is one transaction; a tenant that fails is left as it
+was and named in the last lines of the output (`config rows: FAILED ...`, `config patches:
+FAILED ...` or `SKIPPED ...`). Once its cause is repaired, run it for that tenant alone:
+
+```
+pnpm exec tsx tools/config/storage.ts --to-rows --tenant <id>
+pnpm exec tsx tools/config/storage.ts --to-patches --tenant <id>
+```
+
+To confirm every tenant is done (both change nothing and exit 1 naming the tenants that are not):
+`pnpm exec tsx tools/config/storage.ts --check rows` and `--check patches`. The way back for one
+tenant is `rollback` to the version before the conversion, or `--to-documents [--tenant <id>]`.
+
 ## Release a new build and require clients to refresh
 
 1. Run the migrations first (above).

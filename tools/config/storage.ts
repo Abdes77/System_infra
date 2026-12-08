@@ -8,14 +8,24 @@
 //   tsx tools/config/storage.ts --check rows [--tenant <id>] [--target <t>]
 //       changes nothing; exits 1, naming them, when an active tenant with a configuration (or
 //       the one named) is not in storage 2
+//   tsx tools/config/storage.ts --to-patches [--tenant <id>] [--target <t>]
+//       the conversion of online step 0401 (whole-body overrides to patch entries), for a tenant
+//       the step reported once its cause is repaired, after a way back and forth, or every
+//       active tenant
+//   tsx tools/config/storage.ts --check patches [--tenant <id>] [--target <t>]
+//       changes nothing; exits 1, naming them, when the published document or the open draft of
+//       a tenant in storage 2 still holds a whole-body override of an object live below
 //
 // One line per tenant; exits 1 when a tenant failed. Each tenant is one transaction as the
 // migrator through `commitChange` (packages/config/src/server/convert.ts).
 import { fileURLToPath } from 'node:url';
 import {
+  legacyOverridesOf,
+  type PatchConversion,
   type StorageMove,
   storageOf,
   toDocuments,
+  toPatches,
   toRows,
 } from '../../packages/config/src/server/convert.ts';
 import { commandEnv, type Env, targetFromArgs } from '../../packages/db/src/env.ts';
@@ -24,11 +34,16 @@ import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
 import { reasonOf } from './online.ts';
 
 const USAGE =
-  'usage: tsx tools/config/storage.ts --to-documents | --to-rows | --check rows [--tenant <id>] [--target <t>]';
+  'usage: tsx tools/config/storage.ts --to-documents | --to-rows | --to-patches | --check rows|patches [--tenant <id>] [--target <t>]';
 
 export type StorageCommand =
-  | { mode: 'to-documents' | 'to-rows'; tenantId: string | null; target: string | undefined }
-  | { mode: 'check'; tenantId: string | null; target: string | undefined };
+  | {
+      mode: 'to-documents' | 'to-rows' | 'to-patches';
+      tenantId: string | null;
+      target: string | undefined;
+    }
+  | { mode: 'check'; tenantId: string | null; target: string | undefined }
+  | { mode: 'check-patches'; tenantId: string | null; target: string | undefined };
 
 /** Reads the command line; throws with the usage on anything else. */
 export function parseArgs(argv: string[]): StorageCommand {
@@ -40,14 +55,29 @@ export function parseArgs(argv: string[]): StorageCommand {
     if (!value || value.startsWith('--')) throw new Error(`${flag} needs a value\n${USAGE}`);
     return value;
   };
-  const modes = ['--to-documents', '--to-rows', '--check'].filter((m) => argv.includes(m));
+  const modes = ['--to-documents', '--to-rows', '--to-patches', '--check'].filter((m) =>
+    argv.includes(m),
+  );
   if (modes.length !== 1) throw new Error(USAGE);
   if (modes[0] === '--check') {
-    if (argOf('--check') !== 'rows') throw new Error(`--check takes "rows"\n${USAGE}`);
-    return { mode: 'check', tenantId: argOf('--tenant'), target };
+    const what = argOf('--check');
+    if (what !== 'rows' && what !== 'patches') {
+      throw new Error(`--check takes "rows" or "patches"\n${USAGE}`);
+    }
+    return {
+      mode: what === 'rows' ? 'check' : 'check-patches',
+      tenantId: argOf('--tenant'),
+      target,
+    };
   }
   const tenantId = argOf('--tenant');
-  return { mode: modes[0] === '--to-rows' ? 'to-rows' : 'to-documents', tenantId, target };
+  const mode =
+    modes[0] === '--to-rows'
+      ? 'to-rows'
+      : modes[0] === '--to-patches'
+        ? 'to-patches'
+        : 'to-documents';
+  return { mode, tenantId, target };
 }
 
 /** The tenants a command is about: the one named, or every active tenant in id order. */
@@ -75,6 +105,50 @@ const lineOf = (tenantId: string, move: StorageMove): string => {
     : `${tenantId}: moved to storage 1 (version ${move.version} holds the full document)`;
 };
 
+const patchLineOf = (tenantId: string, c: PatchConversion): string => {
+  if (!c.converted) {
+    if (c.storage === null) return `${tenantId}: left alone, no configuration`;
+    if (c.storage === 1) return `${tenantId}: skipped, in storage 1 (move it with --to-rows first)`;
+    return `${tenantId}: left alone, no whole-body override to convert`;
+  }
+  const version =
+    c.version === null
+      ? 'the published version had nothing to convert'
+      : `version ${c.version}: ${c.overrides} override(s) stored as patches, ${c.removed} removed`;
+  const draft = c.draft
+    ? `; the open draft (rev ${c.draft.rev}): ${c.draft.overrides} converted, ${c.draft.removed} removed`
+    : '';
+  return `${tenantId}: converted, ${version}${draft}`;
+};
+
+/** `--check patches`: the tenants in storage 2 that still hold a whole-body override. */
+async function checkPatches(
+  env: Env,
+  tenants: string[],
+  log: (line: string) => void,
+): Promise<number> {
+  const behind: string[] = [];
+  for (const tenantId of tenants) {
+    const found = await legacyOverridesOf(tenantDbFor(tenantId, 'migrator', env));
+    if (found?.storage !== 2) continue;
+    const where = [
+      ...(found.published.length > 0 ? [`published ${found.published.join(' ')}`] : []),
+      ...(found.draft.length > 0 ? [`draft ${found.draft.join(' ')}`] : []),
+    ];
+    if (where.length > 0) behind.push(`${tenantId} (${where.join('; ')})`);
+  }
+  if (behind.length > 0) {
+    log(
+      `config patches: ${behind.length} tenant(s) still hold whole-body overrides: ${behind.join(', ')}`,
+    );
+    return 1;
+  }
+  log(
+    `config patches: no tenant in storage 2 holds a whole-body override of an object live below (${tenants.length} checked)`,
+  );
+  return 0;
+}
+
 /** Runs one command; resolves to the exit code. */
 export async function runStorage(
   command: StorageCommand,
@@ -97,11 +171,13 @@ export async function runStorage(
     );
     return 0;
   }
-  const move = command.mode === 'to-rows' ? toRows : toDocuments;
+  if (command.mode === 'check-patches') return checkPatches(env, tenants, log);
   let failed = 0;
   for (const tenantId of tenants) {
+    const db = tenantDbFor(tenantId, 'migrator', env);
     try {
-      log(lineOf(tenantId, await move(tenantDbFor(tenantId, 'migrator', env))));
+      if (command.mode === 'to-patches') log(patchLineOf(tenantId, await toPatches(db)));
+      else log(lineOf(tenantId, await (command.mode === 'to-rows' ? toRows : toDocuments)(db)));
     } catch (error) {
       failed += 1;
       log(`${tenantId}: FAILED, rolled back: ${reasonOf(error)}`);

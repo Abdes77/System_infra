@@ -1,6 +1,8 @@
 // The move of one tenant's configuration between the two storages (docs/design/part-04.md 3.1,
 // 3.5): `toRows` from storage 1 (whole documents) to storage 2 (rows per object), the work of
-// online step 0400; `toDocuments` the way back. Each is one `commitChange` on the tenant handle
+// online step 0400; `toDocuments` the way back; `toPatches`, the work of online step 0401, which
+// turns the whole-body overrides of a tenant in storage 2 into patch entries after proving that
+// nothing anyone sees changes. Each is one `commitChange` on the tenant handle
 // it is given, which locks the state row first, so a tenant is always wholly in one form: a
 // failure, or a stop at any point, rolls the whole tenant back. No statement here updates or
 // deletes a row of `tenant.config_versions` or `tenant.config_object_revs`; rows are only
@@ -10,13 +12,22 @@ import { type Actor, type Change, commitChange, type TenantDb, type TenantWriteT
 import {
   CONFIG_SCHEMA_VERSION,
   type ConfigDoc,
+  ConfigFormatError,
+  type ConfigLayer,
   type ConfigObject,
+  diffBody,
+  effectiveConfig,
+  isPatchEntry,
+  type LiveObject,
+  type PatchEntry,
   parseConfigDoc,
+  stackIssues,
 } from '../index.ts';
-import { same } from '../ops.ts';
+import { liveBelow, same } from '../ops.ts';
 import { draftOf, readHead, wholeDoc } from './object-store.ts';
 import {
   configObject,
+  draftChanged,
   layersOf,
   noAuthorize,
   publishedEvents,
@@ -473,4 +484,447 @@ export async function toDocuments(
     }
     throw error;
   }
+}
+
+// ---------- toPatches (online step 0401) ----------
+
+/** The note of the version `toPatches` writes. */
+export const NOTE_PATCHES = 'format 2: tenant changes stored as changes';
+
+/** What `toPatches` did to one tenant. */
+export interface PatchConversion {
+  /** The form of the tenant; 1 means it was skipped (only a storage-2 tenant is converted). */
+  storage: 1 | 2 | null;
+  /** Whether this call wrote anything; false when it was left alone or skipped. */
+  converted: boolean;
+  /** The new published version; null when the published document had nothing to convert. */
+  version: number | null;
+  /** Overrides of the published document stored as patch entries now. */
+  overrides: number;
+  /** Overrides of the published document removed: their body was the body below. */
+  removed: number;
+  /** The open draft, when its entries were converted or moved onto the new version. */
+  draft: { overrides: number; removed: number; rev: number } | null;
+}
+
+type Below = ReturnType<typeof liveBelow>;
+type Stored = ConfigObject | PatchEntry;
+
+/**
+ * Whether an entry is a whole-body override of an object live below it: an entry with `base` and
+ * `body` (not a tombstone, not a patch entry) whose id the layers make live. An orphan (nothing
+ * live below) and a tombstone are not; they stay as they are.
+ */
+function isLegacyOverride(entry: Stored, below: Below): entry is ConfigObject & LiveObject {
+  return (
+    !isPatchEntry(entry) &&
+    entry.removed !== true &&
+    entry.base !== undefined &&
+    (entry as { body?: unknown }).body !== undefined &&
+    below.has(entry.id)
+  );
+}
+
+/** The ids of the whole-body overrides of objects live below, in a document on its layers. */
+export function legacyOverrides(layers: readonly ConfigLayer[], doc: ConfigDoc): string[] {
+  const below = liveBelow(layers);
+  return (doc.objects as Stored[]).filter((e) => isLegacyOverride(e, below)).map((e) => e.id);
+}
+
+interface ConvertedDoc {
+  doc: ConfigDoc;
+  /** Ids now stored as patch entries. */
+  overrides: string[];
+  /** Ids whose entry was removed (its body was the body below). */
+  removed: string[];
+}
+
+/**
+ * The document with its whole-body overrides (of the ids in `only`, or all) as patch entries
+ * taken against the object live below **now**: `{ id, kind, key, rev + 1, base: { layer,
+ * rev: l.rev }, patch }`; an entry whose body is the body below is removed. Pure; what it makes
+ * is only written after `proveSame`.
+ */
+function convertDoc(
+  layers: readonly ConfigLayer[],
+  doc: ConfigDoc,
+  only?: ReadonlySet<string>,
+): ConvertedDoc {
+  const below = liveBelow(layers);
+  const overrides: string[] = [];
+  const removed: string[] = [];
+  const objects: ConfigObject[] = [];
+  for (const entry of doc.objects as Stored[]) {
+    if ((only && !only.has(entry.id)) || !isLegacyOverride(entry, below)) {
+      objects.push(entry as ConfigObject);
+      continue;
+    }
+    const l = (below.get(entry.id) as { object: LiveObject }).object;
+    const patch = diffBody(entry.kind, l.body as never, entry.body as never);
+    if (patch === null) {
+      removed.push(entry.id);
+      continue;
+    }
+    const converted: PatchEntry = {
+      id: entry.id,
+      kind: entry.kind,
+      key: entry.key,
+      rev: entry.rev + 1,
+      // The layer the entry names stays: an entry that named the wrong one keeps its issue.
+      base: { layer: (entry.base as { layer: string }).layer, rev: l.rev },
+      patch,
+    };
+    overrides.push(entry.id);
+    objects.push(converted as unknown as ConfigObject);
+  }
+  return { doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects }, overrides, removed };
+}
+
+const changedAny = (c: ConvertedDoc): boolean => c.overrides.length + c.removed.length > 0;
+
+/**
+ * The live objects of a stack whose id, `kind`, `key` or `body` differ between two documents on
+ * the same layers (deep-equal; `rev` and `base` say where an entry came from and may differ).
+ */
+export function liveDifferences(
+  layers: readonly ConfigLayer[],
+  before: ConfigDoc,
+  after: ConfigDoc,
+): string[] {
+  const live = (doc: ConfigDoc) =>
+    new Map(effectiveConfig({ layers, doc }).objects.map((o) => [o.id, o]));
+  const [a, b] = [live(before), live(after)];
+  const differs: string[] = [];
+  for (const id of new Set([...a.keys(), ...b.keys()])) {
+    const x = a.get(id);
+    const y = b.get(id);
+    if (!x || !y || x.kind !== y.kind || x.key !== y.key || !same(x.body, y.body)) {
+      differs.push(id);
+    }
+  }
+  return differs.sort();
+}
+
+/**
+ * The proof of step 0401, before anything is written: on the real stack, the live objects
+ * before and after have the same ids and deep-equal `kind`, `key` and `body`, and `stackIssues`
+ * gives the same list. Throws `ConfigConversionError` naming the first difference otherwise.
+ */
+function proveSame(
+  what: string,
+  layers: readonly ConfigLayer[],
+  before: ConfigDoc,
+  after: ConfigDoc,
+): void {
+  let differs: string[];
+  try {
+    differs = liveDifferences(layers, before, after);
+  } catch (error) {
+    // The patch entries made are no valid document on these layers.
+    throw new ConfigConversionError(
+      `${what} cannot be stored as patches (${reasonOfFormat(error)}); nothing was written`,
+    );
+  }
+  if (differs.length > 0) {
+    throw new ConfigConversionError(
+      `${what} would show ${differs.length} object(s) differently as patches (object ${differs[0]}); nothing was written`,
+    );
+  }
+  if (!same(stackIssues({ layers, doc: before }), stackIssues({ layers, doc: after }))) {
+    throw new ConfigConversionError(
+      `${what} would report other issues as patches; nothing was written`,
+    );
+  }
+}
+
+/** The first issue of a format error, or the message of another error. */
+function reasonOfFormat(error: unknown): string {
+  if (error instanceof ConfigFormatError) {
+    const [first] = error.issues;
+    return first ? `${first.code} at ${first.path}` : error.message;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** `base` with `entries` laid over it (null: no entry), objects in id order. */
+function overlayOf(base: ConfigDoc, entries: ReadonlyMap<string, ConfigObject | null>): ConfigDoc {
+  const objects = entriesOfDoc(base);
+  for (const [id, entry] of entries) {
+    if (entry === null) objects.delete(id);
+    else objects.set(id, entry);
+  }
+  return {
+    schemaVersion: CONFIG_SCHEMA_VERSION,
+    objects: [...objects.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+  };
+}
+
+/** The ids in which two documents' entries differ, with the entry `to` holds (null: none). */
+function entriesBetween(from: ConfigDoc, to: ConfigDoc): RevRow[] {
+  const [a, b] = [entriesOfDoc(from), entriesOfDoc(to)];
+  const rows: RevRow[] = [];
+  for (const id of new Set([...a.keys(), ...b.keys()])) {
+    if (!same(a.get(id) ?? null, b.get(id) ?? null)) {
+      rows.push({ id, v: 0, f: CONFIG_SCHEMA_VERSION, entry: b.get(id) ?? null });
+    }
+  }
+  return rows;
+}
+
+interface PatchPlan {
+  state: State;
+  published: { version: number; doc: ConfigDoc };
+  convertedPublished: ConvertedDoc;
+  draft: {
+    baseVersion: number;
+    base: ConfigDoc;
+    doc: ConfigDoc;
+    overrides: number;
+    removed: number;
+  } | null;
+}
+
+/**
+ * Reads under the lock and plans the conversion: the published document and the open draft's
+ * touched entries, each proved equal on its own stack. Throws `LeftAlone` when there is nothing
+ * to convert (or the tenant is not in storage 2), `ConfigConversionError` when a proof fails.
+ */
+async function planPatches(tx: TenantWriteTx): Promise<PatchPlan> {
+  const locked = await lockState(tx);
+  if (!locked) throw new LeftAlone(null);
+  if (locked.storage === 1) throw new LeftAlone(1);
+  if (locked.storage !== 2) {
+    throw new ConfigConversionError(`the tenant is in an unknown storage ${locked.storage}`);
+  }
+  // Read under the lock just taken: the state, the draft's entries and the published version.
+  const head = await readHead(tx, true);
+  if (!head) throw new LeftAlone(null);
+  const { state, published } = await draftOf(tx, head);
+  const layers = await layersOf(published.pins);
+  const convertedPublished = convertDoc(layers, published.doc);
+  if (changedAny(convertedPublished)) {
+    proveSame(`config version ${published.version}`, layers, published.doc, convertedPublished.doc);
+  }
+
+  let draft: PatchPlan['draft'] = null;
+  if (state.draft !== null && state.draftBaseVersion !== null) {
+    // The draft's own entries (the ones it touched) are converted on the draft's pins; what it
+    // did not touch follows its base, which moves to the new version when that is its base.
+    const touched = entriesOf(head.entries ?? []);
+    const draftLayers = await layersOf(state.draftPins ?? published.pins);
+    const mine = convertDoc(draftLayers, state.draft, new Set(touched.keys()));
+    const moves = changedAny(convertedPublished) && state.draftBaseVersion === published.version;
+    if (moves || changedAny(mine)) {
+      let base: ConfigDoc;
+      if (moves) base = convertedPublished.doc;
+      else if (state.draftBaseVersion === published.version) base = published.doc;
+      else {
+        const found = await readVersionDoc(tx, state.draftBaseVersion);
+        if (!found) {
+          throw new ConfigConversionError(`config version ${state.draftBaseVersion} is missing`);
+        }
+        base = found;
+      }
+      const index = entriesOfDoc(mine.doc);
+      const entries = new Map([...touched.keys()].map((id) => [id, index.get(id) ?? null]));
+      const doc = overlayOf(base, entries);
+      proveSame('the open draft', draftLayers, state.draft, doc);
+      draft = {
+        baseVersion: moves ? published.version + 1 : state.draftBaseVersion,
+        base,
+        doc,
+        overrides: mine.overrides.length,
+        removed: mine.removed.length,
+      };
+    }
+  }
+  if (!changedAny(convertedPublished) && draft === null) throw new LeftAlone(2);
+  return { state, published, convertedPublished, draft };
+}
+
+interface PatchWrite {
+  version: number | null;
+  draftRev: number | null;
+}
+
+/** Writes what `planPatches` proved: the new version as rows, then the draft's rows. */
+async function writePatches(tx: TenantWriteTx, plan: PatchPlan, actor: Actor): Promise<PatchWrite> {
+  const { published, convertedPublished } = plan;
+  let version: number | null = null;
+  if (changedAny(convertedPublished)) {
+    version = published.version + 1;
+    // The pins are copied from the tenant's own published version row (as `toDocuments`).
+    const written = await tx.query(
+      `insert into tenant.config_versions (tenant_id, version, doc, pins, source, note, created_by)
+       select $1::uuid, $2::int, $3::jsonb, v.pins, 'upgrade', $4, $5::uuid
+         from tenant.config_versions v
+        where v.tenant_id = $1::uuid and v.version = $6::int
+       returning version`,
+      [tx.tenantId, version, MARKER, NOTE_PATCHES, actor.userId, published.version],
+    );
+    if (written.length !== 1) {
+      throw new ConfigConversionError(`config version ${published.version} is missing`);
+    }
+    // Rows only for the entries that differ from what the rows give as of the published version.
+    const rows = entriesBetween(await rowsDoc(tx, published.version), convertedPublished.doc);
+    await insertRevs(
+      tx,
+      rows.map((r) => ({ ...r, v: version as number })),
+    );
+    await tx.query(
+      `update tenant.config_state set published_version = $2 where tenant_id = $1::uuid`,
+      [tx.tenantId, version],
+    );
+    const back = await readVersionDoc(tx, version);
+    const differs =
+      back && firstDifference(entriesOfDoc(convertedPublished.doc), entriesOfDoc(back));
+    if (!back || differs !== null) {
+      throw new ConfigConversionError(`config version ${version} reads back different`);
+    }
+  }
+  let draftRev: number | null = null;
+  if (plan.draft) {
+    const { base, doc, baseVersion } = plan.draft;
+    const rows = entriesBetween(base, doc);
+    await tx.query(`delete from tenant.config_draft_entries where tenant_id = $1::uuid`, [
+      tx.tenantId,
+    ]);
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      await tx.query(
+        `insert into tenant.config_draft_entries (tenant_id, object_id, format, entry)
+         select $1::uuid, (x->>'id')::uuid, $2, nullif(x->'entry', 'null'::jsonb)
+           from jsonb_array_elements($3::jsonb) x`,
+        [tx.tenantId, CONFIG_SCHEMA_VERSION, JSON.stringify(rows.slice(i, i + CHUNK))],
+      );
+    }
+    const updated = await tx.query(
+      `update tenant.config_state set draft_base_version = $2, draft_rev = draft_rev + 1
+        where tenant_id = $1::uuid returning draft_rev`,
+      [tx.tenantId, baseVersion],
+    );
+    draftRev = Number(updated[0]?.draft_rev);
+    // The draft reads back as planned.
+    const head = await readHead(tx, true);
+    const read = head ? (await draftOf(tx, head)).state.draft : null;
+    const differs = read && firstDifference(entriesOfDoc(doc), entriesOfDoc(read));
+    if (!read || differs !== null) {
+      throw new ConfigConversionError('the open draft reads back different');
+    }
+  }
+  return { version, draftRev };
+}
+
+/**
+ * Online step 0401 for one tenant: every whole-body override of the published document (and of
+ * the open draft's touched entries) whose object is live below becomes a patch entry taken
+ * against that object as it is now; an override equal to the object below is removed; orphans
+ * and tombstones stay. Under the state row's lock and before anything is written, the live
+ * objects and the issues of the stack are proved unchanged; a difference writes nothing and is
+ * thrown. Then one new version (source `upgrade`, the same pins, note `NOTE_PATCHES`), the
+ * draft moved onto it (`draft_rev` rises); audit `{ version, converted, removed }` (with `draft`
+ * when the draft changed), event `config.published`. A tenant in storage 1 is skipped
+ * (`storage: 1`), one with nothing to convert or without a configuration is left alone; neither
+ * gets a version or an audit row. The rows of earlier versions are never touched, so `rollback`
+ * to the version before brings the old entries back exactly.
+ */
+export async function toPatches(
+  db: TenantDb,
+  actor: Actor = STORAGE_ACTOR,
+): Promise<PatchConversion> {
+  let plan: PatchPlan | null = null;
+  const change: Change<PatchWrite> = {
+    actor,
+    action: 'config.convert',
+    object: configObject(db),
+    authorize: noAuthorize,
+    async validate(tx) {
+      plan = await planPatches(tx);
+    },
+    apply(tx) {
+      if (!plan) throw new Error('apply before validate');
+      return writePatches(tx, plan, actor);
+    },
+    audit: (written) => {
+      const p = plan as unknown as PatchPlan;
+      return {
+        version: written.version,
+        converted: written.version === null ? 0 : p.convertedPublished.overrides.length,
+        removed: written.version === null ? 0 : p.convertedPublished.removed.length,
+        ...(p.draft
+          ? {
+              draft: {
+                rev: written.draftRev,
+                converted: p.draft.overrides,
+                removed: p.draft.removed,
+              },
+            }
+          : {}),
+      };
+    },
+    events: (written) =>
+      written.version !== null
+        ? publishedEvents(written.version, 'upgrade')
+        : draftChanged(written.draftRev ?? 0),
+  };
+  try {
+    const written = await commitChange(db, change);
+    const p = plan as unknown as PatchPlan;
+    const pub = written.version === null ? null : p.convertedPublished;
+    return {
+      storage: 2,
+      converted: true,
+      version: written.version,
+      overrides: pub?.overrides.length ?? 0,
+      removed: pub?.removed.length ?? 0,
+      draft: p.draft
+        ? { overrides: p.draft.overrides, removed: p.draft.removed, rev: written.draftRev ?? 0 }
+        : null,
+    };
+  } catch (error) {
+    if (error instanceof LeftAlone) {
+      return {
+        storage: error.storage,
+        converted: false,
+        version: null,
+        overrides: 0,
+        removed: 0,
+        draft: null,
+      };
+    }
+    throw error;
+  }
+}
+
+/** What `--check patches` reads of a tenant: the whole-body overrides it still holds. */
+export interface LegacyOverrides {
+  storage: number;
+  /** Ids in the published document. */
+  published: string[];
+  /** Ids in the open draft (none without one). */
+  draft: string[];
+}
+
+/**
+ * The whole-body overrides of objects live below that the tenant's published document and open
+ * draft still hold, or null without a configuration. Changes nothing. For a storage-1 tenant the
+ * lists are empty: its overrides are whole bodies by its form, which `--check rows` reports.
+ */
+export async function legacyOverridesOf(db: TenantDb): Promise<LegacyOverrides | null> {
+  const read = await db.read(async (tx) => {
+    const head = await readHead(tx, true);
+    if (!head) return null;
+    if (head.state.storage !== 2) return { storage: head.state.storage, loaded: null };
+    return { storage: 2, loaded: await draftOf(tx, head) };
+  });
+  if (!read) return null;
+  if (!read.loaded) return { storage: read.storage, published: [], draft: [] };
+  const { state, published } = read.loaded;
+  return {
+    storage: 2,
+    published: legacyOverrides(await layersOf(published.pins), published.doc),
+    draft:
+      state.draft === null
+        ? []
+        : legacyOverrides(await layersOf(state.draftPins ?? published.pins), state.draft),
+  };
 }

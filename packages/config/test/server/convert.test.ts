@@ -3,19 +3,45 @@
 // `config_versions` untouched; a second move changes nothing; `toDocuments` brings it back with
 // one more version. A broken tenant is rolled back whole. A tenant goes back and forth with
 // versions written in both forms, and a reader that runs while a tenant moves answers wholly
-// from one form. T04S17 adds the second half (step 0401 and the rehearsal of the overrides).
+// from one form.
+//
+// The second half (T04S17, KF9b): online step 0401's `toPatches` on every fixture after `toRows`:
+// the versions from before read back equal and their rows are untouched; the live objects and
+// `resolveConfig` for three role sets are equal before and after; a second run changes nothing;
+// `rollback` to the version before brings the legacy entries back exactly; `toDocuments` gives
+// storage 1 back with whole bodies. A round trip through both forms with patches, and a tenant
+// whose proof fails, which writes nothing. The suite prints the line `KF9b: ...`.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { type ConfigDoc, type DraftOp, materialize } from '../../src/index.ts';
-import { ConfigConversionError, toDocuments, toRows } from '../../src/server/convert.ts';
+import {
+  type ConfigDoc,
+  type ConfigLayer,
+  type DraftOp,
+  effectiveConfig,
+  FEATURE_KEYS,
+  isPatchEntry,
+  materialize,
+  type Pin,
+  resolveConfig,
+} from '../../src/index.ts';
+import {
+  ConfigConversionError,
+  legacyOverridesOf,
+  NOTE_PATCHES,
+  toDocuments,
+  toPatches,
+  toRows,
+} from '../../src/server/convert.ts';
 import {
   applyDraftOps,
   getDraft,
   getPublished,
+  getStoredDraft,
   publish,
   rollback,
 } from '../../src/server/index.ts';
 import { ROWS_MARKER } from '../../src/server/object-store.ts';
 import { setStoreSeam } from '../../src/server/store.ts';
+import { layersOf } from '../../src/server/tenant-store.ts';
 import {
   CRM,
   docOf,
@@ -27,11 +53,13 @@ import {
   type Tenant,
   tenantWith,
   traceOf,
+  USER,
   userActor,
 } from '../contract/helpers.ts';
 import {
   asTenantAdmin,
   buildStorage1,
+  type ConvertFixture,
   convertFixture,
   convertFixtureNames,
   migratorDb,
@@ -409,4 +437,433 @@ describe('a reader while the tenant moves', () => {
       expect(after?.doc).toEqual(before?.doc);
     });
   }
+});
+
+// ---------- the second half: whole-body overrides to patches (T04S17, KF9b) ----------
+
+/** What a person sees of a stack: per live object its kind, key and body. */
+type Live = Map<string, { kind: string; key: string; body: unknown }>;
+interface Seen {
+  published: Live;
+  draft: Live | null;
+  /** `resolveConfig` of the published stack for no role, one role and every role. */
+  resolved: unknown[];
+}
+
+const kf9b = { fixtures: 0, overrides: 0, differing: 0 };
+
+const liveOf = (layers: readonly ConfigLayer[], doc: ConfigDoc): Live =>
+  new Map(
+    effectiveConfig({ layers, doc }).objects.map((o) => [
+      o.id,
+      { kind: o.kind, key: o.key, body: o.body },
+    ]),
+  );
+
+/** What the tenant shows now: the published stack, the open draft and three resolutions. */
+async function seenOf(t: Tenant): Promise<Seen> {
+  const published = await getPublished(t.db);
+  if (!published) throw new Error('the tenant has no published version');
+  const layers = await layersOf(published.pins);
+  const stored = await getStoredDraft(t.db);
+  const view = await getDraft(t.db);
+  const live = liveOf(layers, published.doc);
+  const roles = [...live].filter(([, o]) => o.kind === 'role').map(([roleId]) => roleId);
+  const input = { layers, doc: published.doc, features: FEATURE_KEYS };
+  return {
+    published: live,
+    draft: stored && view ? liveOf(await layersOf(view.pins), stored) : null,
+    resolved: [[], roles.slice(0, 1), roles].map((set) => resolveConfig(input, set, { id: USER })),
+  };
+}
+
+/** The live objects in which two stacks differ (ids); the test counts them for KF9b. */
+function differing(before: Live | null, after: Live | null): string[] {
+  if (before === null || after === null) return before === after ? [] : ['the draft'];
+  const ids: string[] = [];
+  for (const id of new Set([...before.keys(), ...after.keys()])) {
+    const [x, y] = [before.get(id), after.get(id)];
+    if (
+      !x ||
+      !y ||
+      x.kind !== y.kind ||
+      x.key !== y.key ||
+      JSON.stringify(canon(x.body)) !== JSON.stringify(canon(y.body))
+    ) {
+      ids.push(id);
+    }
+  }
+  return ids;
+}
+const canon = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canon);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value)
+        .filter((k) => (value as Record<string, unknown>)[k] !== undefined)
+        .sort()
+        .map((k) => [k, canon((value as Record<string, unknown>)[k])]),
+    );
+  }
+  return value;
+};
+
+/** Compares what the tenant shows with `before`; counts and asserts every differing object. */
+async function expectSeen(t: Tenant, before: Seen, when: string): Promise<void> {
+  const now = await seenOf(t);
+  const ids = [
+    ...differing(before.published, now.published),
+    ...differing(before.draft, now.draft),
+  ];
+  kf9b.differing += ids.length;
+  expect(ids, `${when}: differing live objects`).toEqual([]);
+  expect(now.resolved, `${when}: resolveConfig for three role sets`).toEqual(before.resolved);
+}
+
+/** Every whole-body override of an object live below (entries with `base` and `body`). */
+function legacyIn(layers: readonly ConfigLayer[], doc: ConfigDoc | null): string[] {
+  if (!doc) return [];
+  const below = new Set(
+    effectiveConfig({ layers, doc: { schemaVersion: 2, objects: [] } }).objects.map((o) => o.id),
+  );
+  return doc.objects
+    .filter((o) => o.base && !isPatchEntry(o) && o.removed !== true && o.body !== undefined)
+    .filter((o) => below.has(o.id))
+    .map((o) => o.id);
+}
+
+/** The legacy overrides of the published version and of the stored draft. */
+async function legacyOf(t: Tenant): Promise<{ published: string[]; draft: string[] }> {
+  const published = await getPublished(t.db);
+  const stored = await getStoredDraft(t.db);
+  const view = await getDraft(t.db);
+  return {
+    published: legacyIn(await layersOf(published?.pins ?? []), published?.doc ?? null),
+    draft: stored && view ? legacyIn(await layersOf(view.pins as Pin[]), stored) : [],
+  };
+}
+
+/** The entries of a document by id (a document in storage 1 keeps the order it was given). */
+const byId = (doc: ConfigDoc | null | undefined) => new Map(doc?.objects.map((o) => [o.id, o]));
+const hasPatch = (value: unknown) => JSON.stringify(value).includes('"patch"');
+
+describe.each(convertFixtureNames())('the fixture %s to patches (KF9b)', (name) => {
+  it('converts its overrides without changing what anyone sees; again changes nothing; rollback and the way back keep it', async () => {
+    const fx = convertFixture(name);
+    const n = fx.versions.length;
+    const t = await buildStorage1(fx);
+    const seen = await seenOf(t);
+    await toRows(migratorDb(t));
+    await expectSeen(t, seen, 'after toRows');
+    const history = await versionDocs(t.db);
+    const stored = await storedOf(t);
+    const legacy = await legacyOf(t);
+    const draftBefore = await getDraft(t.db);
+    const expected = legacy.published.length + legacy.draft.length;
+
+    const result = await toPatches(migratorDb(t));
+    kf9b.fixtures += 1;
+    kf9b.overrides +=
+      result.overrides +
+      result.removed +
+      (result.draft?.overrides ?? 0) +
+      (result.draft?.removed ?? 0);
+    const after = await storedOf(t);
+    if (legacy.published.length === 0 && legacy.draft.length === 0) {
+      // Nothing to convert: no version, no audit row, no row at all.
+      expect(result).toMatchObject({ storage: 2, converted: false, version: null });
+      expect(after).toEqual(stored);
+      return;
+    }
+    expect(result.overrides + result.removed).toBe(legacy.published.length);
+    expect(result).toMatchObject({
+      storage: 2,
+      converted: true,
+      version: legacy.published.length > 0 ? n + 1 : null,
+    });
+    expect(expected).toBeGreaterThan(0);
+    await expectSeen(t, seen, 'after toPatches');
+    // Nothing whole is left of an object live below, in the version or the draft.
+    expect(await legacyOf(t)).toEqual({ published: [], draft: [] });
+    expect(await legacyOverridesOf(t.db)).toEqual({ storage: 2, published: [], draft: [] });
+
+    // Every version from before reads back equal; none of their rows was touched.
+    const docs = await versionDocs(t.db);
+    expect(new Map([...docs].filter(([v]) => v <= n))).toEqual(history);
+    expect(after.versions.slice(0, n)).toEqual(stored.versions);
+    for (const row of stored.revs) expect(after.revs).toContainEqual(row);
+    expect(after.revs.filter((r) => Number((r as { v: number }).v) <= n)).toEqual(stored.revs);
+    const version = n + 1;
+    expect(after.versions.at(-1)).toMatchObject({
+      version,
+      source: 'upgrade',
+      note: NOTE_PATCHES,
+      pins: stored.versions.at(-1)?.pins,
+    });
+    expect(JSON.parse(String(after.versions.at(-1)?.doc))).toEqual(ROWS_MARKER);
+    expect(after.state).toMatchObject({ storage: 2, published_version: version });
+    const converted = docs.get(version);
+    expect(hasPatch(converted)).toBe(true);
+    for (const id of legacy.published) {
+      const entry = converted?.objects.find((o) => o.id === id);
+      if (entry) {
+        expect(isPatchEntry(entry), `${id} is a patch entry`).toBe(true);
+        const was = history.get(n)?.objects.find((o) => o.id === id);
+        expect(entry.rev).toBe((was?.rev ?? 0) + 1);
+      }
+    }
+    // Orphans and tombstones stay as they were.
+    for (const was of history.get(n)?.objects ?? []) {
+      if (!legacy.published.includes(was.id)) {
+        expect(converted?.objects.find((o) => o.id === was.id)).toEqual(was);
+      }
+    }
+    if (draftBefore?.open) {
+      const draftNow = await getDraft(t.db);
+      expect(draftNow).toMatchObject({
+        open: true,
+        baseVersion: version,
+        rev: draftBefore.rev + 1,
+      });
+      expect(draftNow?.updatedBy).toBe(draftBefore.updatedBy);
+    }
+    const trace = await traceOf(t);
+    expect(trace.audit.at(-1)).toMatchObject({
+      action: 'config.convert',
+      detail: {
+        version,
+        converted: result.overrides,
+        removed: result.removed,
+      },
+    });
+    expect(trace.events.at(-1)).toEqual({
+      topic: 'config.published',
+      payload: { version, source: 'upgrade' },
+    });
+
+    // A second conversion leaves the tenant alone.
+    expect(await toPatches(migratorDb(t))).toMatchObject({ storage: 2, converted: false });
+    expect(await storedOf(t)).toEqual(after);
+    expect(await traceOf(t)).toEqual(trace);
+
+    // Rollback to the version before the conversion: the legacy entries exactly.
+    await rollback(t.db, staffActor, { toVersion: n });
+    expect(byId((await getPublished(t.db))?.doc)).toEqual(byId(history.get(n)));
+    await expectSeen(t, seen, 'after the rollback');
+    // Converted again, then the way back: storage 1 with whole-body overrides.
+    expect(await toPatches(migratorDb(t))).toMatchObject({ converted: true, version: n + 3 });
+    await expectSeen(t, seen, 'after the second toPatches');
+    const back = await toDocuments(migratorDb(t));
+    expect(back).toMatchObject({ storage: 1, moved: true, version: n + 4 });
+    const s1 = await storedOf(t);
+    expect(s1.state).toMatchObject({ storage: 1, published_version: n + 4 });
+    expect(hasPatch(s1.versions.at(-1)?.doc)).toBe(false);
+    expect(hasPatch((s1.state as { draft: unknown }).draft)).toBe(false);
+    expect(await legacyOf(t)).toEqual(legacy);
+    await expectSeen(t, seen, 'after toDocuments');
+  });
+});
+
+describe('a tenant with patches that goes back and forth (KF9b)', () => {
+  it('reads every version of its history as before; the moves never change what it shows', async () => {
+    const t = await buildStorage1(convertFixture('open-draft'));
+    const seen = await seenOf(t);
+    const moved = async (move: () => Promise<unknown>, when: string) => {
+      const before = await seenOf(t);
+      await move();
+      await expectSeen(t, before, when);
+    };
+    const history = await versionDocs(t.db);
+    const expectHistory = async () => {
+      const docs = await versionDocs(t.db);
+      expect(new Map([...docs].filter(([v]) => history.has(v)))).toEqual(history);
+      for (const [v, doc] of docs) if (!history.has(v)) history.set(v, doc);
+    };
+
+    await moved(() => toRows(migratorDb(t)), 'toRows');
+    await expectHistory();
+    await moved(() => toPatches(migratorDb(t)), 'toPatches');
+    await expectSeen(t, seen, 'toPatches against the start');
+    await expectHistory();
+    const converted = (await getPublished(t.db))?.version ?? 0;
+    expect(hasPatch(history.get(converted))).toBe(true);
+    await moved(() => toDocuments(migratorDb(t)), 'toDocuments');
+    await expectSeen(t, seen, 'toDocuments against the start');
+    await expectHistory();
+
+    // In storage 1: the open draft is published, then a rollback to the version of storage 2.
+    const draft = await getDraft(t.db);
+    const published = await publish(t.db, userActor, {
+      baseVersion: draft?.baseVersion ?? 0,
+      expectedRev: draft?.rev ?? 0,
+    });
+    await expectHistory();
+    await rollback(t.db, staffActor, { toVersion: converted });
+    await expectSeen(t, { ...seen, draft: null }, 'the rollback to the converted version');
+    await expectHistory();
+    expect((await storedOf(t)).state).toMatchObject({ storage: 1 });
+    expect(published.version).toBeLessThan((await getPublished(t.db))?.version ?? 0);
+
+    await moved(() => toRows(migratorDb(t)), 'toRows again');
+    await expectHistory();
+    await moved(() => toPatches(migratorDb(t)), 'toPatches again');
+    await expectHistory();
+    expect(await legacyOverridesOf(t.db)).toEqual({ storage: 2, published: [], draft: [] });
+    expect((await storedOf(t)).state).toMatchObject({ storage: 2 });
+  });
+});
+
+describe('a tenant whose proof fails (KF9b)', () => {
+  /**
+   * An override that cannot be stored as a patch: under the id of a template nav item the tenant left alone,
+   * a role (a stored override of another kind). No patch on a nav item gives a role back, so the
+   * live objects after would differ.
+   */
+  function withForeignOverride(): ConvertFixture {
+    const fx = convertFixture('v1-tenant-customized');
+    const last = fx.versions.at(-1) as ConvertFixture['versions'][number];
+    const below = effectiveConfig({
+      layers: [layerOf('crm-template-v1')],
+      doc: { schemaVersion: 2, objects: [] },
+    }).objects;
+    const taken = new Set(last.doc.objects.map((o) => o.id));
+    const nav = below.find((o) => o.kind === 'nav_item' && !taken.has(o.id));
+    const role = below.find((o) => o.kind === 'role');
+    if (!nav || !role) throw new Error('the template has no nav item or role');
+    last.doc.objects.push({
+      id: nav.id,
+      kind: 'role',
+      key: nav.key,
+      rev: 1,
+      base: { layer: CRM, rev: nav.rev },
+      body: role.body,
+    } as ConfigDoc['objects'][number]);
+    return fx;
+  }
+
+  it('writes nothing, names the object and leaves the tenant as it was', async () => {
+    const t = await buildStorage1(withForeignOverride());
+    await toRows(migratorDb(t));
+    const seen = await seenOf(t);
+    const before = await storedOf(t);
+    const legacy = await legacyOf(t);
+    expect(legacy.published.length).toBeGreaterThan(1);
+    const refused = toPatches(migratorDb(t));
+    await expect(refused).rejects.toBeInstanceOf(ConfigConversionError);
+    await expect(refused).rejects.toThrow(
+      /^config version 3 cannot be stored as patches \(.+\); nothing was written$/,
+    );
+    expect(await storedOf(t)).toEqual(before);
+    await expectSeen(t, seen, 'after the refused conversion');
+    expect(await legacyOverridesOf(t.db)).toMatchObject({ published: legacy.published });
+  });
+
+  it('an override equal to its object below but under another key: nothing is written', async () => {
+    const fx = convertFixture('v1-tenant-added-field');
+    const last = fx.versions.at(-1) as ConvertFixture['versions'][number];
+    const taken = new Set(last.doc.objects.map((o) => o.id));
+    const role = layerOf('crm-template-v1').doc.objects.find(
+      (o) => o.kind === 'role' && !taken.has(o.id),
+    );
+    if (!role || role.removed) throw new Error('the template has no role');
+    // Removing the entry (its body is the body below) would bring the template's key back.
+    last.doc.objects.push({
+      ...role,
+      key: `${role.key}_ours`,
+      base: { layer: CRM, rev: role.rev },
+    } as ConfigDoc['objects'][number]);
+    const t = await buildStorage1(fx);
+    await toRows(migratorDb(t));
+    const seen = await seenOf(t);
+    const before = await storedOf(t);
+    await expect(toPatches(migratorDb(t))).rejects.toThrow(
+      new RegExp(
+        `^config version 2 would show 1 object\\(s\\) differently as patches \\(object ${role.id}\\); nothing was written$`,
+      ),
+    );
+    expect(await storedOf(t)).toEqual(before);
+    await expectSeen(t, seen, 'after the refused conversion');
+  });
+
+  it('a tenant in storage 1 is skipped; one without a configuration is left alone', async () => {
+    const t = await buildStorage1(convertFixture('v1-tenant-customized'));
+    const before = await storedOf(t);
+    expect(await toPatches(migratorDb(t))).toMatchObject({ storage: 1, converted: false });
+    expect(await storedOf(t)).toEqual(before);
+    const bare = await tenantWith(null);
+    expect(await toPatches(migratorDb(bare))).toMatchObject({ storage: null, converted: false });
+    expect((await storedOf(bare)).trace).toEqual({ audit: 0, events: 0 });
+  });
+});
+
+describe('an open draft that alone holds a whole-body override', () => {
+  it('is converted on its own: no version, draft_rev rises, the draft shows the same', async () => {
+    const fx = convertFixture('v1-tenant-added-field');
+    const last = fx.versions.at(-1) as ConvertFixture['versions'][number];
+    const page = layerOf('crm-template-v1').doc.objects.find((o) => o.kind === 'page');
+    if (!page || page.removed) throw new Error('the template has no page');
+    const body = page.body as { title: Record<string, string> };
+    const override = {
+      ...page,
+      base: { layer: CRM, rev: page.rev },
+      body: { ...body, title: en('Ours') },
+    } as ConfigDoc['objects'][number];
+    fx.draft = {
+      baseVersion: fx.versions.length,
+      pins: last.pins,
+      rev: 4,
+      doc: { ...last.doc, objects: [...last.doc.objects, override] },
+    };
+    const t = await buildStorage1(fx);
+    await toRows(migratorDb(t));
+    const seen = await seenOf(t);
+    const before = await storedOf(t);
+    expect((await legacyOf(t)).draft).toEqual([page.id]);
+
+    const result = await toPatches(migratorDb(t));
+    expect(result).toEqual({
+      storage: 2,
+      converted: true,
+      version: null,
+      overrides: 0,
+      removed: 0,
+      draft: { overrides: 1, removed: 0, rev: 5 },
+    });
+    await expectSeen(t, seen, 'after the draft was converted');
+    const after = await storedOf(t);
+    expect(after.versions).toEqual(before.versions);
+    expect(after.revs).toEqual(before.revs);
+    expect(after.state).toMatchObject({ draft_rev: 5, draft_base_version: fx.versions.length });
+    const stored = await getStoredDraft(t.db);
+    const entry = stored?.objects.find((o) => o.id === page.id);
+    expect(entry && isPatchEntry(entry)).toBe(true);
+    expect(entry).toMatchObject({ rev: page.rev + 1, base: { layer: CRM, rev: page.rev } });
+    expect((await getDraft(t.db))?.doc.objects.find((o) => o.id === page.id)?.body).toEqual(
+      override.body,
+    );
+    const trace = await traceOf(t);
+    expect(trace.audit.at(-1)).toMatchObject({
+      action: 'config.convert',
+      detail: {
+        version: null,
+        converted: 0,
+        removed: 0,
+        draft: { rev: 5, converted: 1, removed: 0 },
+      },
+    });
+    expect(trace.events.at(-1)).toEqual({ topic: 'config.draft.changed', payload: { rev: 5 } });
+    // The draft is still the one an editor holds, at its new revision.
+    const view = await applyDraftOps(t.db, userActor, { expectedRev: 5, ops: [addField('e03')] });
+    expect(view.rev).toBe(6);
+  });
+});
+
+describe('KF9b', () => {
+  it('every fixture converted with 0 differing objects', () => {
+    const line = `KF9b: ${kf9b.fixtures} fixtures, ${kf9b.overrides} overrides converted, ${kf9b.differing} differing objects`;
+    process.stdout.write(`${line}\n`);
+    expect(kf9b.fixtures).toBe(convertFixtureNames().length);
+    expect(kf9b.overrides).toBeGreaterThan(0);
+    expect(kf9b.differing).toBe(0);
+  });
 });

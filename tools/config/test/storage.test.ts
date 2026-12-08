@@ -32,9 +32,20 @@ describe('tools/config/storage.ts', () => {
       tenantId: null,
       target: undefined,
     });
+    expect(parseArgs(['--to-patches', '--tenant', 'abc'])).toEqual({
+      mode: 'to-patches',
+      tenantId: 'abc',
+      target: undefined,
+    });
+    expect(parseArgs(['--check', 'patches', '--target', 'rehearsal'])).toEqual({
+      mode: 'check-patches',
+      tenantId: null,
+      target: 'rehearsal',
+    });
     for (const argv of [
       [],
       ['--to-rows', '--to-documents'],
+      ['--to-patches', '--check', 'patches'],
       ['--check'],
       ['--check', 'documents'],
       ['--to-rows', '--tenant'],
