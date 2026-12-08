@@ -514,6 +514,7 @@
     "previewViewAs": "View as",
     "previewViewAsHint": "See the app as these roles see it, never more than you may see yourself. Nothing can be saved.",
     "previewViewingAs": "Viewing as: {{roles}}",
+    "previewViewAsIgnored": "Not viewed as: {{roles}}. A role that is not published yet can be viewed only by someone who may publish.",
     "pages": {
       "list": "Pages",
       "none": "This workspace has no pages.",

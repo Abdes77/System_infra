@@ -2,7 +2,8 @@
 // header `x-config-preview-roles`. The configuration is resolved as the named roles; record access
 // is the intersection of the previewer's own policy and theirs, always read-only. Naming a role
 // with wider access than the previewer gives no record, field or action beyond the previewer's
-// own, whatever the draft says about that role; naming a narrower role gives what that role sees;
+// own, whatever the draft says about that role, and tells nothing about a field hidden from the
+// previewer through that role's condition; naming a narrower role gives what that role sees;
 // every write is refused, also with `live`. Without the feature `builder.role_preview`, without a
 // builder grant or without the preview header the roles header is ignored, and so is an id that
 // names no live role of the preview stack, a malformed value and more than 50 ids.
@@ -70,6 +71,7 @@ let adminDeal: Row;
 let moverDeal: Row;
 let company: Row;
 const WIDE_ROLE = newId();
+const PROBE_ROLE = newId();
 
 function callerOf(app: ReturnType<typeof testApp>): Caller {
   return async (m, procedure, input, headers = {}) => {
@@ -356,6 +358,95 @@ describe('a preview as a wider role', () => {
     const config = await resolvedAs(mover(), { ...READ_ONLY, ...as(WIDE_ROLE) });
     expect(config.heldRoleIds.sort()).toEqual([g.roleOf['config.edit.pages'], LIMITED_ROLE].sort());
     await g.discard();
+  }, 120_000);
+
+  it('tells nothing about a field hidden from the previewer through a role condition', async () => {
+    // R10: a publisher whose own role hides the amount views the app as a role that reads only
+    // the deals with an amount. Which deals that role admits would tell them which deals have
+    // one, so deals are not readable in that preview; without the header they read as before.
+    await hold(g.roleOf['config.publish'], LIMITED_ROLE);
+    const bare = await ok<Row>(
+      call(admin(), 'records.create', {
+        typeId: DEAL,
+        values: { [NAME]: 'no amount', [STAGE]: 'lead' },
+      }),
+    );
+    const d = await g.draft();
+    await ok<View>(
+      call(admin(), 'builder.draftApply', {
+        expectedRev: d.rev,
+        ops: [
+          {
+            op: 'add',
+            object: {
+              id: PROBE_ROLE,
+              kind: 'role',
+              key: 'x_probe',
+              body: {
+                name: { en: 'Probe' },
+                grants: {},
+                rules: {
+                  [DEAL]: {
+                    read: {
+                      allow: true,
+                      when: {
+                        v: 1,
+                        root: { op: 'not', arg: { op: 'empty', arg: { field: AMOUNT } } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      }),
+    );
+    try {
+      // Control: the role is live in the draft and its condition works, for the admin, who may
+      // see the amount: the deal without one is left out.
+      const asAdmin = await ok<{ rows: Row[] }>(
+        call(admin(), 'records.list', { typeId: DEAL }, { ...READ_ONLY, ...as(PROBE_ROLE) }),
+      );
+      const seen = asAdmin.rows.map((r) => r.id);
+      expect(seen).toContain(adminDeal.id);
+      expect(seen).not.toContain(bare.id);
+
+      const own = await reads(mover(), READ_ONLY);
+      expect(own[DEAL]).toEqual(expect.arrayContaining([expect.stringContaining(bare.id)]));
+      expect(own.get).not.toContain(AMOUNT);
+      for (const preview of [READ_ONLY, LIVE]) {
+        const headers = { ...preview, ...as(PROBE_ROLE) };
+        expect((await resolvedAs(mover(), headers)).heldRoleIds).toEqual([PROBE_ROLE]);
+        const probed = await reads(mover(), headers);
+        expect(probed[DEAL], JSON.stringify(preview)).toBe(403);
+        expect(probed.get).toBe(0);
+        for (const id of [adminDeal.id, bare.id]) {
+          expect((await call(mover(), 'records.get', { typeId: DEAL, id }, headers)).status).toBe(
+            403,
+          );
+        }
+        expect(
+          (
+            await call(
+              mover(),
+              'records.totals',
+              { typeId: DEAL, measures: [{ fn: 'count' }] },
+              headers,
+            )
+          ).status,
+        ).toBe(403);
+      }
+    } finally {
+      await g.discard();
+      await ok(
+        call(admin(), 'records.remove', {
+          typeId: DEAL,
+          id: bare.id,
+          expectedVersion: bare.version,
+        }),
+      );
+    }
   }, 120_000);
 });
 

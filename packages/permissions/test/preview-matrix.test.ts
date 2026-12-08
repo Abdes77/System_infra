@@ -167,7 +167,8 @@ describe('the preview matrix', () => {
 
   it('rests on a matrix whose conditions read no field that a role locks', () => {
     // "Both allow" of two outcomes is exact when no condition reads a hidden or read-only
-    // field: then a value one side drops on save is one the other side's conditions ignore.
+    // field: then a value one side drops on save is one the other side's conditions ignore, and
+    // no action is refused for reading a field the other side hides (permissions.md §2.10).
     for (const storage of STORAGES) {
       const type = sampleType(storage);
       const read = [fieldId(type, 'choice')];

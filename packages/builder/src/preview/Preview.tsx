@@ -89,6 +89,12 @@ export function Preview({
   const [config, setConfig] = useState<ResolvedConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [href, setHref] = useState(pageId ? `/p/${pageId}` : '/');
+  // The roles the server answered as (configuration.md §8.3): a ticked role that is no live role
+  // of the preview stack, such as one that exists only in the draft for a user who may not
+  // publish, is ignored there. The mark names only the roles of the configuration that came
+  // back; the others are named as not viewed, so the user's own view is never shown as a role's.
+  const answered = config ? viewing.filter((r) => config.heldRoleIds.includes(r.id)) : [];
+  const ignored = config ? viewing.filter((r) => !config.heldRoleIds.includes(r.id)) : [];
 
   useEffect(() => {
     let current = true;
@@ -122,9 +128,14 @@ export function Preview({
             {t('previewReadOnly')}
           </span>
         )}
-        {viewing.length > 0 ? (
+        {answered.length > 0 ? (
           <span data-slot="preview-viewing-as" className="font-medium">
-            {t('previewViewingAs', { roles: viewing.map(nameOf).join(', ') })}
+            {t('previewViewingAs', { roles: answered.map(nameOf).join(', ') })}
+          </span>
+        ) : null}
+        {ignored.length > 0 ? (
+          <span data-slot="preview-view-as-ignored" role="status" className="text-destructive">
+            {t('previewViewAsIgnored', { roles: ignored.map(nameOf).join(', ') })}
           </span>
         ) : null}
         {offersLive ? (
