@@ -124,10 +124,10 @@
     "command": "pnpm kpi:k6",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 36.6,
-    "at": "2026-12-08T07:27:19.975Z",
+    "seconds": 34.5,
+    "at": "2026-12-08T10:27:32.098Z",
     "kpi": "K6",
-    "tail": "       0.45 kB  assets/chunk-KE7W4DVI-lBvJl1_c.js\n       0.43 kB  assets/chunk-LSWL2VF2-DCsBozgu.js\n       0.43 kB  assets/loaded-GLSVWQPW-n1X6TH-i.js\n       0.42 kB  assets/loaded-Y7QGLXJS-qyUoIYSK.js\n       0.34 kB  assets/chunk-GINYEIHX-CeWn9XAq.js\n       0.33 kB  assets/Component-LjJIhjPK.js\n       0.19 kB  assets/chunk-H635BA2V-nc1Goiuh.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 95 ms (visited 41.6 ms over 60, hovered 95 ms over 20, 7 pages); shell 266.18 kB gzip (production build); target met"
+    "tail": "       0.45 kB  assets/chunk-KE7W4DVI-lBvJl1_c.js\n       0.43 kB  assets/chunk-LSWL2VF2-DCsBozgu.js\n       0.43 kB  assets/loaded-GLSVWQPW-n1X6TH-i.js\n       0.42 kB  assets/loaded-Y7QGLXJS-qyUoIYSK.js\n       0.34 kB  assets/chunk-GINYEIHX-CeWn9XAq.js\n       0.33 kB  assets/Component-LjJIhjPK.js\n       0.19 kB  assets/chunk-H635BA2V-nc1Goiuh.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 85.8 ms (visited 42.3 ms over 60, hovered 85.8 ms over 20, 7 pages); shell 266.18 kB gzip (production build); target met"
   },
   {
     "id": "kpi:k7",
@@ -462,8 +462,8 @@
     "command": "pnpm test packages/workflow",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 6.6,
-    "at": "2026-12-08T10:09:16.298Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/workflow\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  12 passed (12)\n      Tests  407 passed (407)\n   Start at  10:09:10\n   Duration  5.80s (tests 66%, environment 21%, transform 7%, import 6%)"
+    "seconds": 7.2,
+    "at": "2026-12-08T10:27:39.291Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/workflow\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  12 passed (12)\n      Tests  407 passed (407)\n   Start at  10:27:32\n   Duration  6.50s (tests 68%, environment 21%, import 6%, transform 5%)"
   }
 ]
