@@ -131,3 +131,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T10CS07 | K6 | navigation p95 91.6 ms; shell 269.03 kB gzip | target met; visited p95 47.1 ms, hovered p95 91.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T10CS07 | K6 | navigation p95 108.9 ms; shell 269.03 kB gzip | target met; visited p95 46.6 ms, hovered p95 108.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T10C | K6 | navigation p95 117.4 ms; shell 269.09 kB gzip | target met; visited p95 41.4 ms, hovered p95 117.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T14PS06 | KM1 | 195 table rows, 203 tests passed in happy-dom and 203 in node; 2000 of 2000 generated | target met |
+| 2026-12-08 | S081 | K6 | navigation p95 93.9 ms; shell 266.18 kB gzip | target met; visited p95 49.5 ms, hovered p95 93.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 65.5 ms; shell 266.18 kB gzip | target met; visited p95 32.9 ms, hovered p95 65.5 ms; browser test e2e/perf/navigation.spec.ts |
