@@ -5,7 +5,10 @@
 // procedures here; until then this file exports neither `procedures` nor `functions`.
 //
 // erp_test is shared and lasts across runs, and platform.fx_rates has no tenant column: case 1
-// owns the codes QB? and the weekdays 75 to 100 days back (UTC).
+// owns the codes QB? and the weekdays 75 to 100 days back (UTC). Case 2 runs the cron job
+// `money-rates-fetch` with the fixture adapter: it writes only the fixture's own rates on the
+// fixture's days (five weekdays before today), which the cron route of other tests also stores,
+// and deletes nothing.
 
 /** The band of case 1, in days back from today. */
 export const FX_BAND = { from: 100, to: 75 } as const;
@@ -109,3 +112,6 @@ export const fxTableStatements: string[] = [
   `update platform.fx_rates set rate = 2 where currency = 'QBA'`,
   `delete from platform.fx_rates where currency = 'QBA'`,
 ];
+
+/** Case 2: the budget the cron route gives the job (above the job's 12 s threshold). */
+export const FX_FETCH_BUDGET_MS = 20_000;

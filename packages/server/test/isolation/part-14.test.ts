@@ -1,15 +1,21 @@
-// K1, part 14 (docs/design/part-14.md section 5). Case 1: the reference rates, as the client
+// K1, part 14 (docs/design/part-14.md section 5). Case 2 (at the end): the cron job
+// `money-rates-fetch`, run with tenant A's id, writes nothing of A or B and nothing that names a
+// tenant. Case 1: the reference rates, as the client
 // role. A second put of a stored day changes nothing; each batch of the inputs is refused whole
 // with INVALID_BATCH and stores nothing; the table itself refuses every verb (42501). The inputs
 // are in packages/server/test/isolation-inputs/money.ts. Case 1 owns the codes QB? and the
 // weekdays 75 to 100 days back: before and after, the migrator deletes its codes on any day and
 // every row on a day of its band.
 import './faults.ts';
-import { type FxRateItem, PlatformApiError, platformApi } from '@erp/db';
+import { type FxRateItem, type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { fxAdapter } from '../../src/adapters/fx.ts';
+import { fxFetchJob, fxFetchMemory } from '../../src/money/fx-fetch.ts';
+import { testApp } from '../../src/testing.ts';
 import {
   FX_BAND,
+  FX_FETCH_BUDGET_MS,
   FX_STORED,
   type FxDays,
   fxDays,
@@ -18,6 +24,7 @@ import {
   fxValidItem,
   shiftDay,
 } from '../isolation-inputs/money.ts';
+import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
 
 const migrator = (text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
@@ -87,4 +94,85 @@ describe('part 14: reference rates as the client role', () => {
       expect(await migrator(OWN_ROWS)).toEqual(before);
     },
   );
+});
+
+describe('part 14: the hourly fetch run with a tenant id', () => {
+  let w: World;
+  beforeAll(async () => {
+    w = await createWorld(testApp());
+  }, 180_000);
+
+  it('part 14 case 2: money-rates-fetch run with A writes nothing of A or B and names no tenant', async () => {
+    const beforeA = await fingerprint(w.a);
+    const beforeB = await fingerprint(w.b);
+
+    // The real platform functions, except the cursor: other files run the cron job in the same
+    // hour and share the real one, so this run keeps its own in memory.
+    const real = platformApi();
+    const cursors = new Map<string, string>();
+    const recorded: { method: string; args: unknown[] }[] = [];
+    const platform: PlatformApi = {
+      ...real,
+      fx_rates_on: (provider, day) => real.fx_rates_on(provider, day),
+      fx_rates_put: (provider, batch) => {
+        recorded.push({ method: 'fx_rates_put', args: structuredClone([provider, batch]) });
+        return real.fx_rates_put(provider, batch);
+      },
+      job_cursor_get: async (name) => cursors.get(name) ?? null,
+      job_cursor_set: async (name, cursor) => {
+        recorded.push({ method: 'job_cursor_set', args: [name, cursor] });
+        cursors.set(name, cursor);
+      },
+    };
+    const adapter = fxAdapter({ FX_SOURCE: 'fixture' });
+    if (!adapter) throw new Error('the fixture adapter is null');
+    const fixtureDays = await adapter.recent();
+
+    const info = vi.spyOn(console, 'info');
+    const error = vi.spyOn(console, 'error');
+    try {
+      const job = fxFetchJob({ adapter, platform, memory: fxFetchMemory() });
+      await job.run(w.a.ids.tenantId, {
+        remainingMs: () => FX_FETCH_BUDGET_MS,
+        expired: () => false,
+      });
+    } finally {
+      info.mockRestore();
+      error.mockRestore();
+    }
+    const logged = [...info.mock.calls, ...error.mock.calls];
+
+    expect(changed(beforeA, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
+    expect(changed(beforeB, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+
+    const rows = await migrator(
+      `select x::text as row from platform.fx_rates x
+        where x.provider = 'ecb' and x.day = any($1::date[]) order by x.day, x.currency`,
+      [fixtureDays.map((d) => d.day)],
+    );
+    for (const tenant of [w.a, w.b]) {
+      expect(leaksOf(recorded, tenant), 'the recorded calls').toEqual([]);
+      expect(leaksOf(rows, tenant), 'the rows of the fixture days').toEqual([]);
+      expect(leaksOf(logged, tenant), 'the log lines').toEqual([]);
+    }
+    expect(JSON.stringify([recorded, logged])).not.toContain(w.a.ids.tenantId);
+
+    // The control: the job did store the fixture's items (or said it stored days).
+    const fixtureItems = new Set(
+      fixtureDays.flatMap((d) => d.rates.map((r) => `${d.day} ${r.currency} ${r.rate}`)),
+    );
+    const putFixture = recorded.some(
+      (c) =>
+        c.method === 'fx_rates_put' &&
+        (c.args[1] as FxRateItem[]).length > 0 &&
+        (c.args[1] as FxRateItem[]).every((i) =>
+          fixtureItems.has(`${i.day} ${i.currency} ${i.rate}`),
+        ),
+    );
+    const fetched = logged.some(
+      ([event, data]) => event === 'fx.fetch' && Number((data as { days?: number })?.days) >= 1,
+    );
+    expect(putFixture || fetched, 'the job stored the fixture rates').toBe(true);
+    expect(rows.length).toBeGreaterThanOrEqual(30);
+  });
 });
