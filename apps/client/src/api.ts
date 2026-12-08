@@ -111,6 +111,8 @@ export const myTenantsQuery = () =>
 export type Branding = {
   name: string;
   logoUrl: string | null;
+  /** `/api/files/<id>` of the 192 pixel app icon, when the theme has icons. */
+  iconUrl?: string;
   colors: { primary?: string; accent?: string };
 };
 

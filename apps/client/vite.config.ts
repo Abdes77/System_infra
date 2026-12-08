@@ -104,35 +104,17 @@ export default defineConfig(({ command }) => ({
     tailwind(),
     react(),
     locales(),
-    // The manifest, and the build of the service worker (src/pwa/sw.ts), which precaches every
-    // file of this build, lazy chunks and locale files included, and never touches `/api`.
+    // The build of the service worker (src/pwa/sw.ts), which precaches every file of this build,
+    // lazy chunks and locale files included, and never touches `/api`. There is no manifest here:
+    // the server answers `/api/manifest.webmanifest` per hostname (the tenant's name and icons),
+    // and `index.html` links it.
     VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src/pwa',
       filename: 'sw.ts',
       registerType: 'prompt',
       injectRegister: false,
-      manifest: {
-        id: '/',
-        name: 'Workspace',
-        short_name: 'Workspace',
-        description: 'Your workspace',
-        start_url: '/',
-        scope: '/',
-        display: 'standalone',
-        background_color: '#ffffff',
-        theme_color: '#0f172a',
-        icons: [
-          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
-          {
-            src: '/icon-maskable-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable',
-          },
-        ],
-      },
+      manifest: false,
       // No Workbox: the list of files is written by `precache` above.
       injectManifest: { injectionPoint: undefined },
     }),

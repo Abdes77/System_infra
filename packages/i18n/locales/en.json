@@ -38,6 +38,7 @@
     "chooseWorkspace": "Choose a workspace",
     "noWorkspaces": "You do not belong to a workspace yet.",
     "workspaceOpenFailed": "The workspace could not be opened. Try again.",
+    "appTitle": "Workspace",
     "welcome": "Welcome to {{name}}",
     "error": "Something went wrong",
     "blockUnknown": "This block cannot be shown: the block type \"{{type}}\" is unknown.",
