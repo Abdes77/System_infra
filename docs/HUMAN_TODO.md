@@ -347,15 +347,21 @@ Each needs an account from item 2. The commands run from a computer with the rep
 ## 10. CI workflow
 
 10.1 The workflow is already in its final place, `.github/workflows/ci.yml`; nothing has to be
-   moved from `docs/ci/`. It runs `pnpm verify` on each push and pull request.
+   moved from `docs/ci/`. It runs `pnpm verify` and the browser suite
+   on pull requests and on pushes to `main`; a push to any other branch starts nothing.
 10.2 (from S085) Put the direct `erp_migrator` URL (item 3.2) into the GitHub secret
    `MIGRATOR_PLATFORM_DATABASE_URL` (Repository, Settings, Secrets and variables, Actions). The
    `migrate` job then migrates the hosted database after each push to `main`, and is skipped
    while the secret is missing. Claude Code makes the deployment wait for this job, so new code
    never runs before the migration it needs (`docs/plan/BUILD_ORDER.md`, part 1).
    - Confirm: the Actions tab shows the `ci` workflow green on `main`, including the job that
-     migrates the hosted database. The workflow has never run on a hosted runner, so watch the
-     first run.
+     migrates the hosted database. Watch the first run that migrates the hosted database.
+10.3 (from TCIS03) GitHub stopped starting the checks on 8 December 2026 with the message
+   "recent account payments have failed or your spending limit needs to be increased". In the
+   billing settings of the GitHub account that owns the repository, settle the failed payment or
+   raise the spending limit for Actions. The workflow now runs on pull requests and on pushes to
+   `main` only, so far fewer runs are made than before.
+   - Confirm: the checks `verify` and `e2e` of the newest pull request start and turn green.
 
 ## 11. Notes kept from the build
 

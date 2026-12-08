@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-08T03:54:57Z",
+  "runner": "016VpDmoLHQcFNdrHPA3aRHz",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TCIS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T04:15:29Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TCIS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T04:18:18Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TCIS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T04:38:27Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TCIS01",
+    "TCIS02",
+    "TCIS03"
+  ],
+  "watchdog": "trig_01WNxocUb6B1T6JU2MK5j5Jb",
+  "runner_started_at": "2026-12-08T03:55:01Z",
+  "finished_at": "2026-12-08T04:38:30Z"
+}

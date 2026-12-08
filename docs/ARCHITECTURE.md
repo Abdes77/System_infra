@@ -941,7 +941,11 @@ installed. The workflow `.github/workflows/ci.yml` has three jobs: `verify` (who
 `pnpm db:setup`, `pnpm db:migrate`, `pnpm verify`, and on pull requests into `main`
 `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`),
 `migrate` (pushes to `main` only, when the migrator secret is set) and `e2e` (PostgreSQL 16,
-`E2E_BROWSER=bundled`, `pnpm test:e2e`; no secret, no retry, one run per branch at a time).
+`E2E_BROWSER=bundled`, `pnpm test:e2e`; no secret, no retry, one run per pull request, and one on `main`, at a time).
+The workflow starts on pull requests and on pushes to `main` only: a push to any other branch
+starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` refuses
+a `push` trigger that is not limited to `main` alone (`docs/DECISIONS.md`, "Final build, track
+TCI").
 `pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no
 skipped, `fixme`, `fail` or `only` test under `e2e/`, `retries: 0`, no `grep` or changed
 `testIgnore`, no retry or filter flag in a script, no axe scan that leaves something out. An
