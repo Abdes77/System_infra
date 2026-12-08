@@ -743,6 +743,9 @@ importers:
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions
+      '@erp/print':
+        specifier: workspace:*
+        version: link:../print
       '@erp/records':
         specifier: workspace:*
         version: link:../records
