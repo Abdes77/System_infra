@@ -48,6 +48,9 @@ describe('tenant.integration_connections', () => {
     ['settings that are an array', { settings: [1, 2] }],
     ['settings that are a string', { settings: 'x' }],
     ['settings over 8192 bytes', { settings: { v: 'x'.repeat(8200) } }],
+    // jsonb prints `{"v": "…"}`: nine bytes around the value.
+    ['settings of 8193 bytes', { settings: { v: 'x'.repeat(8193 - 9) } }],
+    ['settings over 8192 bytes in fewer characters', { settings: { v: 'é'.repeat(4096) } }],
     ['an unknown status', { status: 'paused' }],
     ['version 0', { version: 0 }],
   ];
@@ -68,6 +71,44 @@ describe('tenant.integration_connections', () => {
       expect(out, id).toEqual({
         code: 'accepted',
         r: { status: 'active', version: 1, secret_names: [], secret_box: null },
+      });
+    }
+  });
+
+  // The limits are the interface later tracks build on (design 10.1): a limit one tighter than
+  // design 3.1 must fail here, as a limit one looser fails the refusals below.
+  it('takes the largest values design 3.1 allows, counted as the design counts them', async () => {
+    const tenant = newTenantId();
+    for (const { id, target } of tenantDatabases()) {
+      const row = connection(tenant, {
+        // Characters, not bytes: 100 letters of two bytes each.
+        name: 'é'.repeat(100),
+        connector: 'c'.repeat(60),
+        host: 'h'.repeat(253),
+        // Bytes of the jsonb text: nine around the value.
+        settings: { v: 'x'.repeat(8192 - 9) },
+        status: 'disabled',
+      });
+      const plain = connection(tenant, { key: 'plain' });
+      const out = await inTenant('client', target, tenant, async (c) => {
+        const codes = [
+          await tryInsert(c, 'integration_connections', row),
+          await tryInsert(c, 'integration_connections', plain),
+        ];
+        const rows = await c.query(
+          `select char_length(name) as name, octet_length(settings::text) as settings, status
+             from tenant.integration_connections where id = any ($1::uuid[]) order by key desc`,
+          [[row.id, plain.id]],
+        );
+        return { codes, rows };
+      });
+      expect(out, id).toEqual({
+        codes: ['accepted', 'accepted'],
+        rows: [
+          { name: 100, settings: 8192, status: 'disabled' },
+          // A row that names no settings gets the empty object.
+          { name: 'Test connection'.length, settings: 2, status: 'active' },
+        ],
       });
     }
   });
