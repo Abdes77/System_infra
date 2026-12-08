@@ -5,6 +5,7 @@
 import { schemas } from '@erp/api-contract';
 import { z } from 'zod';
 import { adminProcedure } from './meta.ts';
+import { STAFF_PERMISSIONS } from './roles.ts';
 
 const tenantId = z.object({ tenantId: z.string() });
 const opaque = z.record(z.string(), z.unknown());
@@ -399,8 +400,46 @@ const usage = {
     .output(z.object({ days: z.array(usageDaySchema) })),
 };
 
+/**
+ * One staff role as the role screens show it: `permissions` as the gate sees them (only names of
+ * `STAFF_PERMISSIONS`, every name for `owner`), `version` for optimistic saves, and how many staff
+ * users (banned ones included) hold it.
+ */
+export const staffRoleSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  description: z.string(),
+  permissions: z.array(z.string()),
+  version: z.number().int(),
+  userCount: z.number().int(),
+});
+export type StaffRole = z.infer<typeof staffRoleSchema>;
+
+/** `staffRoles.save`: without `version` a new role is created, with it the role is updated. */
+export const staffRoleSaveInputSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  description: z.string().optional(),
+  permissions: z.array(z.string()),
+  version: z.number().int().optional(),
+});
+export type StaffRoleSaveInput = z.infer<typeof staffRoleSaveInputSchema>;
+
+/** The staff roles (docs/design/part-12.md 2.3 and 4.2); refusals answer `VALIDATION` with issues. */
+const staffRoles = {
+  /** Every role, and every permission a role can hold (`STAFF_PERMISSIONS`). */
+  list: adminProcedure('staff.manage').output(
+    z.object({ roles: z.array(staffRoleSchema), permissions: z.array(z.enum(STAFF_PERMISSIONS)) }),
+  ),
+  save: adminProcedure('staff.manage').input(staffRoleSaveInputSchema).output(staffRoleSchema),
+  remove: adminProcedure('staff.manage')
+    .input(z.object({ key: z.string() }))
+    .output(z.object({ key: z.string() })),
+};
+
 export const adminContract = {
   staff,
+  staffRoles,
   tenants,
   templates,
   upgrades,

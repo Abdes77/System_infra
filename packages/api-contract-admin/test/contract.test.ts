@@ -13,12 +13,13 @@ import {
 } from '../src/index.ts';
 
 describe('staff contract', () => {
-  it('has the groups staff, tenants, templates, upgrades, tenantConfig, overrides, support, audit and usage', () => {
+  it('has the groups staff, staffRoles, tenants, templates, upgrades, tenantConfig, overrides, support, audit and usage', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'audit',
         'overrides',
         'staff',
+        'staffRoles',
         'support',
         'templates',
         'tenantConfig',
@@ -28,6 +29,9 @@ describe('staff contract', () => {
       ].sort(),
     );
     expect(procedurePaths(adminContract)).toContain('staff.me');
+    expect(procedurePaths(adminContract)).toEqual(
+      expect.arrayContaining(['staffRoles.list', 'staffRoles.save', 'staffRoles.remove']),
+    );
   });
 
   it('contractToJson describes every procedure with its meta, and is stable', () => {
