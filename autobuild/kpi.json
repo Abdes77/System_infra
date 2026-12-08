@@ -12,31 +12,31 @@
     "detail": "737 of 737 matrix cases pass, 0 fail"
   },
   "K3": {
-    "value": 542.3,
+    "value": 526,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": false,
-    "detail": "list p95 542.3 ms, grouped total 851.2 ms (2000000 records, page 50; with the read condition; page 1 p95 465.4 ms; page 21 p95 542.3 ms; count and money sum by status 851.2 ms; count by month 676.7 ms)"
+    "detail": "list p95 526 ms, grouped total 907 ms (2000000 records, page 50; with the read condition; page 1 p95 526 ms; page 21 p95 523.3 ms; count and money sum by status 907 ms; count by month 710.2 ms)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000",
     "pass": true,
-    "detail": "0 failed of 6133 requests (60/s over 120 s; A 1162, B 4971; latency p50 12262 ms, p95 18498 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1533 ms"
+    "detail": "0 failed of 6127 requests (60/s over 120 s; A 1094, B 5033; latency p50 13429 ms, p95 18779 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1536 ms"
   },
   "K5": {
-    "value": 3.42,
+    "value": 3.57,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 3.42 s end to end, provisioning 0.72 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 3.57 s end to end, provisioning 0.72 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 95.3,
+      "navP95Ms": 76.2,
       "shellKb": 266.11
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 95.3 ms (visited 35.9 ms over 60, hovered 95.3 ms over 20, 7 pages); shell 266.11 kB gzip (production build)"
+    "detail": "navigation p95 76.2 ms (visited 40.7 ms over 60, hovered 76.2 ms over 20, 7 pages); shell 266.11 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -51,9 +51,9 @@
     "notBuilt": "S065"
   },
   "KF1": {
-    "value": 22.3,
+    "value": 21.5,
     "target": "p95 <= 200 ms at 5,000 tenants",
     "pass": true,
-    "detail": "p95 at 5,000: first page 4.4 ms, search 22.3 ms, filtered next page 4.4 ms; at 50,000 (no target): first page 9.3 ms, search 143.7 ms, filtered next page 10.7 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 35 at 5,000; page 50"
+    "detail": "p95 at 5,000: first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms; at 50,000 (no target): first page 8 ms, search 116.8 ms, filtered next page 8.1 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
   }
 }

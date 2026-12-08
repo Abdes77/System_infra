@@ -47,8 +47,12 @@
       "review": "none"
     },
     "T11BS06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T09:31:31Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
     },
     "T11BS07": {
       "status": "todo",
