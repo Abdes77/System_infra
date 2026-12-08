@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
+import { ReadOnlyBanner } from './billing/read-only-banner';
 import { showSwitch } from './login';
 import { SearchBox } from './search';
 import { SupportBanner } from './support-banner';
@@ -39,6 +40,17 @@ export function TenantShell() {
     }
     seenVersion.current = permissionsVersion;
   }, [permissionsVersion]);
+  // The same for the non-payment stage: in `restricted` the server sends the configuration as
+  // read-only, so the save buttons go (and come back when paid) within a poll.
+  const stage = me.data?.stage;
+  const seenStage = useRef(stage);
+  useEffect(() => {
+    if (stage === undefined) return;
+    if (seenStage.current !== undefined && seenStage.current !== stage) {
+      void queryClient.invalidateQueries({ queryKey: configQuery().queryKey });
+    }
+    seenStage.current = stage;
+  }, [stage]);
   const branding = useQuery({ ...brandingQuery(), enabled: open });
   const href = useRouterState({ select: (s) => s.location.href });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -72,6 +84,7 @@ export function TenantShell() {
     return (
       <LockedLayout
         name={me.data.tenant.name}
+        headerStart={<LanguageSwitch appEnv={showSwitch} />}
         signOutLabel={t('auth:signOut')}
         onSignedOut={() => void router.navigate({ to: '/login' })}
       >
@@ -149,7 +162,10 @@ export function TenantShell() {
         }
       >
         {supportBanner}
-        {me.data.billingAlert && pathname !== '/billing' ? (
+        {me.data.stage === 'restricted' ? (
+          <ReadOnlyBanner shutAt={me.data.shutAt ?? null} onBillingPage={pathname === '/billing'} />
+        ) : null}
+        {me.data.billingAlert && me.data.stage !== 'restricted' && pathname !== '/billing' ? (
           <BillingAlert alert={me.data.billingAlert} />
         ) : null}
         <Outlet />

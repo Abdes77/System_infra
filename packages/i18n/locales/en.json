@@ -369,7 +369,8 @@
         "dailyLimit": "The daily limit of questions for this workspace is used up. Try again tomorrow.",
         "stepLimit": "The question needed too many steps. Ask something narrower.",
         "forbidden": "You may not ask questions here.",
-        "locked": "This workspace is locked."
+        "locked": "This workspace is locked.",
+        "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now."
       },
       "settings": {
         "title": "Title",
@@ -774,6 +775,13 @@
       "settingUp": "Your workspace is being set up. This takes a few seconds…",
       "statusFailed": "We could not check your signup. Go back and try again.",
       "backToSignup": "Back to signup"
+    },
+    "readOnly": {
+      "title": "This workspace is read-only",
+      "text": "The last payment failed, so changes cannot be saved. You can still read everything. On {{date}} the workspace closes until the payment is made.",
+      "payerYou": "You are the person responsible for the payment.",
+      "action": "Go to billing",
+      "refused": "Nothing was saved: this workspace is read-only until the payment is made."
     },
     "alert": {
       "title": "Your last payment failed",

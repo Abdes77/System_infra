@@ -1,8 +1,9 @@
 // Non-payment end to end: a workspace signs up, a renewal fails in the Stripe stand-in, the
 // billing contact is warned, fifteen days later (the stored start moved back by a helper that
-// connects as erp_migrator) the workspace is locked down to the payment page, and a paid invoice
-// opens it again without a reload.
-import { expect, test } from '@playwright/test';
+// connects as erp_migrator) the workspace is read-only (everyone sees the banner, a refused change
+// shows a toast), past day 30 it is locked down to the payment page, and a paid invoice opens it
+// again without a reload.
+import { expect, type Page, test } from '@playwright/test';
 import { movePastDueBack, subscriptionIdOf } from './db';
 import { call, unique } from './helpers';
 import { emailedCode } from './ui';
@@ -17,6 +18,56 @@ async function invoice(subscriptionId: string, outcome: 'failed' | 'paid'): Prom
     body: JSON.stringify({ outcome }),
   });
   expect(res.status).toBe(200);
+}
+
+/** A new workspace, paid in the stand-in, whose owner (the billing contact) is signed in. */
+async function newWorkspace(page: Page) {
+  const email = `${unique('billing')}@nonpayment.test`;
+  const company = unique('Company');
+  const subdomain = unique('np');
+  await page.goto(`http://${APP}/signup`);
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('Code').fill(await emailedCode(email, 0));
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByLabel('Workspace name').fill(company);
+  await page.getByLabel('Subdomain').fill(subdomain);
+  await page.getByRole('button', { name: 'Continue to payment' }).click();
+  await page.getByRole('button', { name: 'Pay' }).click();
+  await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible({
+    timeout: 45_000,
+  });
+  return { email, company, subdomain, host: `${subdomain}.localhost:3000` };
+}
+
+/** Waits until the server (its tenant state is cached for 30 s) reports `stage`. */
+async function waitForStage(page: Page, host: string, stage: string): Promise<void> {
+  await expect
+    .poll(async () => (await call(page, host, 'me.get')).data.stage, {
+      timeout: 40_000,
+      intervals: [1_000, 2_000],
+    })
+    .toBe(stage);
+}
+
+type Config = {
+  pages: { id: string; key: string }[];
+  recordTypes: { id: string; key: string; fields: { id: string; key: string }[] }[];
+};
+
+/** A company made through the API while the workspace is still writable. */
+async function makeCompany(page: Page, host: string, name: string) {
+  const config = (await call(page, host, 'config.resolved')).data.config as Config;
+  const company = config.recordTypes.find((t) => t.key === 'company');
+  const nameField = company?.fields.find((f) => f.key === 'name');
+  const made = await call(page, host, 'records.create', {
+    typeId: company?.id,
+    values: { [nameField?.id ?? '']: name },
+  });
+  expect(made.status).toBe(200);
+  const pageUrl = (key: string, query = '') =>
+    `http://${host}/p/${config.pages.find((p) => p.key === key)?.id}${query}`;
+  return { config, typeId: company?.id, recordId: made.data.id as string, pageUrl };
 }
 
 test('a failed payment warns the contact, locks after the grace period and pays back', async ({
@@ -63,8 +114,21 @@ test('a failed payment warns the contact, locks after the grace period and pays 
   await expect(page.locator('[data-slot="billing-state"]')).toContainText('overdue since');
   await expect(page.getByRole('button', { name: 'Open the payment page' })).toBeVisible();
 
-  // Fifteen days later: the server notices within its cache time (30 s).
+  // Fifteen days later: the server notices within its cache time (30 s). The workspace is
+  // read-only: reads answer, a change is refused, and everyone sees the banner.
   await movePastDueBack(subdomain, 15);
+  await waitForStage(page, host, 'restricted');
+  expect((await call(page, host, 'me.get')).data.locked).toBe(false);
+  expect((await call(page, host, 'config.resolved')).status).toBe(200);
+  const refused = await call(page, host, 'members.invite', { email: 'x@nonpayment.test' });
+  expect(refused.status).toBe(402);
+  expect(refused.data.code).toBe('TENANT_READ_ONLY');
+  await page.goto(`http://${host}/`);
+  await expect(page.locator('[data-slot="read-only-banner"]')).toContainText('read-only');
+  await expect(page.locator('[data-slot="billing-alert"]')).toHaveCount(0);
+
+  // Past day 30 the workspace is locked down to the payment page.
+  await movePastDueBack(subdomain, 16);
   await expect
     .poll(async () => (await call(page, host, 'me.get')).data.locked, {
       timeout: 40_000,
@@ -99,4 +163,77 @@ test('a failed payment warns the contact, locks after the grace period and pays 
   const me = await call(page, host, 'me.get');
   expect(me.data.locked).toBe(false);
   expect(me.data.billingAlert).toBeNull();
+});
+
+test('past day 14 reads but cannot save', async ({ page }) => {
+  test.setTimeout(180_000);
+  const { company, subdomain, host } = await newWorkspace(page);
+  const name = unique('Readable');
+  const made = await makeCompany(page, host, name);
+  await invoice(await subscriptionIdOf(subdomain), 'failed');
+  await movePastDueBack(subdomain, 15);
+  await waitForStage(page, host, 'restricted');
+  expect((await call(page, host, 'me.get')).data.locked).toBe(false);
+
+  // The banner is there, names the person responsible and, for the billing contact, links to
+  // the payment page.
+  await page.goto(`http://${host}/`);
+  await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible();
+  const banner = page.locator('[data-slot="read-only-banner"]');
+  await expect(banner).toContainText('This workspace is read-only');
+  await expect(banner).toContainText('You are the person responsible for the payment.');
+  await expect(banner.getByRole('link', { name: 'Go to billing' })).toHaveAttribute(
+    'href',
+    '/billing',
+  );
+
+  // A list opens and shows the record, without the button that makes a new one.
+  await page.goto(made.pageUrl('company_list'));
+  await expect(page.locator('[data-slot="list-block"] tbody tr').first()).toContainText(name);
+  await expect(page.getByRole('button', { name: 'New record' })).toHaveCount(0);
+
+  // A record opens, with nothing to save.
+  await page.goto(made.pageUrl('company_detail', `?item=${made.recordId}`));
+  await expect(page.locator('[data-slot="detail-block"]').first()).toContainText(name);
+  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  await expect(banner).toBeVisible();
+
+  // A save forced from the app's own client (the buttons are gone) is refused by the server and
+  // shows exactly one toast.
+  const code = await page.evaluate(
+    async ({ typeId, id }) => {
+      const { api } = await import('/src/api.ts');
+      const attempt = () =>
+        api.records.update({ typeId, id, expectedVersion: 1, values: {} }).then(
+          () => 'saved',
+          (e: { code?: string }) => e.code,
+        );
+      return Promise.all([attempt(), attempt()]);
+    },
+    { typeId: made.typeId ?? '', id: made.recordId },
+  );
+  expect(code).toEqual(['TENANT_READ_ONLY', 'TENANT_READ_ONLY']);
+  const toast = page.locator('[data-sonner-toast]');
+  await expect(toast).toHaveCount(1);
+  await expect(toast).toContainText('Nothing was saved: this workspace is read-only');
+});
+
+test('past day 30 sees only the payment page', async ({ page }) => {
+  test.setTimeout(180_000);
+  const { subdomain, host } = await newWorkspace(page);
+  await invoice(await subscriptionIdOf(subdomain), 'failed');
+  await movePastDueBack(subdomain, 31);
+  await waitForStage(page, host, 'shut');
+
+  await page.goto(`http://${host}/`);
+  await expect(page).toHaveURL(`http://${host}/billing`);
+  await expect(page.locator('[data-slot="billing-state"]')).toContainText(
+    'This workspace is locked',
+  );
+  await expect(page.getByRole('link', { name: 'Dashboard' })).toHaveCount(0);
+  await expect(page.locator('[data-slot="read-only-banner"]')).toHaveCount(0);
+  await page.goto(`http://${host}/settings/members`);
+  await expect(page).toHaveURL(`http://${host}/billing`);
+  expect((await call(page, host, 'config.resolved')).status).toBe(402);
+  expect((await call(page, host, 'billing.status')).status).toBe(200);
 });

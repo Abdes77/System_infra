@@ -1,6 +1,6 @@
 // The outermost layout: the tenant's colours, the refresh prompt and the way back to sign-in.
 import { useTranslation } from '@erp/i18n';
-import { ThemeProvider } from '@erp/ui';
+import { ThemeProvider, Toaster, toast } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
@@ -14,7 +14,7 @@ export function forgetSession(): void {
 }
 
 export function Root() {
-  const { i18n } = useTranslation('shell');
+  const { t, i18n } = useTranslation(['shell', 'billing']);
   const router = useRouter();
   const appHost = isAppHost();
   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
@@ -34,10 +34,21 @@ export function Root() {
     [router],
   );
 
+  // A change the API refused with TENANT_READ_ONLY: one toast, however many are refused at once
+  // (the fixed id makes the next one replace it).
+  useEffect(
+    () =>
+      onAppEvent('read-only-refused', () =>
+        toast.error(t('billing:readOnly.refused'), { id: 'tenant-read-only' }),
+      ),
+    [t],
+  );
+
   if (!appHost && branding.isPending && !brandingSettled) return null;
   return (
     <ThemeProvider colors={branding.data?.colors} lang={i18n.language}>
       <RefreshPrompt />
+      <Toaster />
       <Outlet />
     </ThemeProvider>
   );

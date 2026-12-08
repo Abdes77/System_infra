@@ -1,6 +1,7 @@
 // Accessibility scans of the client app (step S080, R27): every main screen, in the default
 // language and in the test language. See e2e/a11y/scan.ts.
 import { expect, test } from '@playwright/test';
+import { movePastDueBack, subscriptionIdOf } from '../db';
 import { call, signIn, unique } from '../helpers';
 import { emailedCode, signInOnPage } from '../ui';
 import { scanBoth } from './scan';
@@ -125,4 +126,61 @@ test("the builder's page editor, roles editor and version history", async ({ pag
     page.locator('[data-slot="version-row"], [data-slot="versions-none"]').first(),
   ).toBeVisible();
   await scanBoth(page, 'version history');
+});
+
+test('a read-only workspace with its banner, and the payment page of a shut one', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  // A new workspace, paid in the stand-in, whose payment then fails.
+  const email = `${unique('a11y')}@nonpayment.test`;
+  const company = unique('Company');
+  const subdomain = unique('np');
+  const host = `${subdomain}.localhost:3000`;
+  await page.goto(`http://${APP}/signup`);
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('Code').fill(await emailedCode(email, 0));
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByLabel('Workspace name').fill(company);
+  await page.getByLabel('Subdomain').fill(subdomain);
+  await page.getByRole('button', { name: 'Continue to payment' }).click();
+  await page.getByRole('button', { name: 'Pay' }).click();
+  await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible({
+    timeout: 45_000,
+  });
+  const failed = await fetch(
+    `http://127.0.0.1:12111/mock/subscriptions/${await subscriptionIdOf(subdomain)}/invoice`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ outcome: 'failed' }),
+    },
+  );
+  expect(failed.status).toBe(200);
+  const stageIs = (stage: string) =>
+    expect
+      .poll(async () => (await call(page, host, 'me.get')).data.stage, {
+        timeout: 40_000,
+        intervals: [1_000, 2_000],
+      })
+      .toBe(stage);
+
+  // Past day 14: the banner on a list screen.
+  await movePastDueBack(subdomain, 15);
+  await stageIs('restricted');
+  const config = (await call(page, host, 'config.resolved')).data.config as Config;
+  const list = config.pages.find((p) => p.key === 'company_list')?.id;
+  await page.goto(`http://${host}/p/${list}`);
+  await expect(page.locator('[data-slot="read-only-banner"]')).toBeVisible();
+  await expect(page.locator('[data-slot="list-block"]')).toBeVisible();
+  await scanBoth(page, 'read-only workspace, list with the banner');
+
+  // Past day 30: only the payment page.
+  await movePastDueBack(subdomain, 16);
+  await stageIs('shut');
+  await page.goto(`http://${host}/`);
+  await expect(page).toHaveURL(`http://${host}/billing`);
+  await expect(page.locator('[data-slot="billing-state"]')).toContainText('locked');
+  await scanBoth(page, 'payment page of a shut workspace');
 });

@@ -7,7 +7,7 @@ import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { QueryClient, queryOptions } from '@tanstack/react-query';
 
-export type AppEventName = 'refresh-required' | 'unauthenticated';
+export type AppEventName = 'refresh-required' | 'unauthenticated' | 'read-only-refused';
 
 const events = new EventTarget();
 
@@ -36,6 +36,8 @@ const interceptors = [
       const code = errorCode(error);
       if (code === 'REFRESH_REQUIRED') emitAppEvent('refresh-required');
       if (code === 'UNAUTHENTICATED') emitAppEvent('unauthenticated');
+      // A change refused because the workspace is read-only (non-payment): one toast, see Root.
+      if (code === 'TENANT_READ_ONLY') emitAppEvent('read-only-refused');
       throw error;
     }
   },
