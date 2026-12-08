@@ -82,10 +82,10 @@ async function runReady(queue: Queue, timeLimitMs: number | undefined, ran: RanJ
 }
 
 /**
- * Dispatches the due pointers of `tenantIds`, runs the queue jobs and takes the final failures,
- * again and again until no pointer of those tenants is due and nothing in the scratch queue is
- * ready; resolves to what ran, in order. A job queued with a delay (`runAt`, `again` with
- * `afterSeconds`) is not waited for. Pass only tenants the test created.
+ * Dispatches the due pointers of `tenantIds`, runs the queue jobs until none is ready and takes
+ * the final failures, again and again until no pointer of those tenants is due and nothing in
+ * the scratch queue is ready; resolves to what ran, in order. A job queued with a delay (`runAt`,
+ * `again` with `afterSeconds`) is not waited for. Pass only tenants the test created.
  */
 export async function runJobsUntilIdle(options: RunJobsUntilIdleOptions): Promise<RanJob[]> {
   const tenantIds = options?.tenantIds;
@@ -95,11 +95,16 @@ export async function runJobsUntilIdle(options: RunJobsUntilIdleOptions): Promis
   const maxPasses = options.maxPasses ?? DEFAULT_MAX_PASSES;
   const { queue } = await harnessQueue();
   const ran: RanJob[] = [];
+  // The dispatcher runs only once nothing in the scratch queue is ready. A fetch takes a few jobs
+  // per tenant, so an `@settle` job can wait behind the tenant's other jobs; a dispatch pass in
+  // between would find it waiting and leave the events those jobs wrote for 60 seconds.
+  let drained = true;
   for (let pass = 0; pass < maxPasses; pass++) {
-    const { claimed } = await dispatchOnce(queue, { tenantIds, workerIds: [] });
+    const claimed = drained ? (await dispatchOnce(queue, { tenantIds, workerIds: [] })).claimed : 0;
     const fetched = await runReady(queue, options.timeLimitMs, ran);
     const dead = await consumeDead(queue);
-    if (claimed === 0 && fetched === 0 && dead === 0) return ran;
+    if (drained && claimed === 0 && fetched === 0 && dead === 0) return ran;
+    drained = fetched === 0 && dead === 0;
   }
   throw new Error(`runJobsUntilIdle: still busy after ${maxPasses} passes`);
 }

@@ -309,6 +309,53 @@ describe('delivery through the job queue', () => {
     for (const id of inB) expect((await outboxRow(b, id))?.processed_at).not.toBeNull();
   });
 
+  it('settles the events that handlers wrote themselves, also when several jobs of one tenant ran', async () => {
+    const topic = `deliverytest.${unique()}.created`;
+    const effect = `deliverytest.${unique()}.effect`;
+    let runs = 0;
+    const job = defineJob({
+      name: `deliverytest.${unique()}`,
+      queue: 'interactive',
+      feature: 'core',
+      async handler(ctx) {
+        runs++;
+        // Nobody takes `effect`: it is settled by a later dispatch pass of the same run.
+        await ctx.commit({
+          actor: ctx.actor,
+          action: 'deliverytest.effect',
+          object: { kind: 'test', id: newId() },
+          authorize: async () => {},
+          validate: async () => {},
+          apply: async () => null,
+          audit: () => ({}),
+          events: () => [{ topic: effect, payload: {} }],
+        });
+      },
+    });
+    onEvent(topic, job);
+    // More jobs than one fetch takes for a tenant (two on `interactive`), so the tenant's first
+    // `@settle` job waits behind them.
+    for (let i = 0; i < 6; i++) await write(a, topic);
+
+    const ran = await runJobsUntilIdle({ tenantIds: [a.tenantId] });
+    expect(runs).toBe(6);
+    expect(ofJob(ran, job.name).map((r) => r.outcome)).toEqual(Array(6).fill('done'));
+    const [events] = await inTenant<{ n: number; open: number }>(
+      a,
+      `select count(*)::int as n, count(*) filter (where processed_at is null)::int as open
+         from tenant.outbox where topic = $1`,
+      [effect],
+    );
+    expect(events).toEqual({ n: 6, open: 0 });
+    const pointers = await withConn('dispatch', 'tenant', (c) =>
+      c.query('select 1 from jobs.due where tenant_id = $1::uuid and topic = $2', [
+        a.tenantId,
+        effect,
+      ]),
+    );
+    expect(pointers).toEqual([]);
+  });
+
   it('records a job that throws on every attempt as one failure, with attempts 10 on its event', async () => {
     let runs = 0;
     const job = defineJob({

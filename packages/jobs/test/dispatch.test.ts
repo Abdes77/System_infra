@@ -21,6 +21,7 @@ import {
   defineJob,
   dispatchOnce,
   onEvent,
+  registerOutboxHandlers,
 } from '../src/index.ts';
 import { resetJobs } from '../src/testing.ts';
 
@@ -339,6 +340,141 @@ describe('dispatchOnce', () => {
     expect(await pointersOf(ref)).toEqual([]);
     const [settle] = await take('interactive');
     expect((settle?.data as { refs?: string[] } | undefined)?.refs).toContain(ref);
+  });
+
+  it('deletes only the pointers whose jobs were all sent when a send fails, and passes the error on', async () => {
+    const sentTopic = `dispatchtest.${unique()}.sent`;
+    const halfTopic = `dispatchtest.${unique()}.half`;
+    const first = defineJob({
+      name: `dispatchtest.a${unique()}`,
+      queue: 'interactive',
+      feature: 'core',
+      handler: noop,
+    });
+    const second = defineJob({
+      name: `dispatchtest.b${unique()}`,
+      queue: 'automation',
+      feature: 'core',
+      handler: noop,
+    });
+    onEvent(sentTopic, first);
+    onEvent(halfTopic, first);
+    onEvent(halfTopic, second);
+    // In pointer order: `sent`, its noise, `half`, its noise.
+    const sent = await write(a, sentTopic);
+    const half = await write(a, halfTopic);
+
+    // The queue fails while it sends the second job of `half`.
+    const broken: Queue = Object.create(queue);
+    broken.send = async (name, data, options) => {
+      if (data.job === second.name) throw new Error('the queue is away');
+      return queue.send(name, data, options);
+    };
+    await expect(dispatchOnce(broken, { tenantIds: [a.tenantId], workerIds: [] })).rejects.toThrow(
+      'the queue is away',
+    );
+    // `sent` had its one job sent: its pointer is gone. `half` had one of two: its pointer stays,
+    // and so does every pointer the pass had not reached (the noise events are not settled).
+    expect(await pointersOf(sent)).toEqual([]);
+    expect(await pointersOf(half)).toMatchObject([{ tries: 1 }]);
+    const left = await withConn('dispatch', 'tenant', (c) =>
+      c.query<{ n: number }>('select count(*)::int as n from jobs.due where tenant_id = $1::uuid', [
+        a.tenantId,
+      ]),
+    );
+    expect(left[0]?.n).toBe(3);
+
+    // The next pass (the pointers are due again after 60 seconds) sends what is missing; the job
+    // that was sent before and still waits is not queued twice.
+    await withConn('dispatch', 'tenant', (c) =>
+      c.query('update jobs.due set run_at = now() where tenant_id = $1::uuid', [a.tenantId]),
+    );
+    const again = await dispatchOnce(queue, { tenantIds: [a.tenantId], workerIds: [] });
+    expect(again).toMatchObject({ claimed: 3, duplicates: 1, settled: 2, left: 0, deleted: 3 });
+    expect(await pointersOf(half)).toEqual([]);
+    const ofFirst = (await take('interactive'))
+      .map((j) => j.data as { job: string; ref: string | null })
+      .filter((d) => d.job === first.name);
+    expect(ofFirst.map((d) => d.ref).sort()).toEqual([sent, half].sort());
+    expect((await take('automation')).map((j) => j.data)).toEqual([
+      { v: 1, job: second.name, tenantId: a.tenantId, ref: half, n: 0 },
+    ]);
+  });
+
+  it('leaves events nobody takes while an @settle job of the tenant still waits, and settles them later', async () => {
+    const topic = `dispatchtest.${unique()}.nobody`;
+    const early = await write(a, topic);
+    const first = await dispatchOnce(queue, { tenantIds: [a.tenantId], workerIds: [] });
+    expect(first).toMatchObject({ claimed: 2, settled: 2, sent: 1, deleted: 2 });
+
+    // The first @settle job is not taken yet: the ids of a later event are not in it.
+    const late = await write(a, topic);
+    const second = await dispatchOnce(queue, { tenantIds: [a.tenantId], workerIds: [] });
+    expect(second).toMatchObject({ claimed: 2, settled: 0, sent: 0, left: 2, deleted: 0 });
+    expect(await pointersOf(late)).toMatchObject([{ tries: 1 }]);
+
+    const [waiting, ...others] = await take('interactive');
+    expect(others).toEqual([]);
+    const refs = (waiting?.data as { refs?: string[] } | undefined)?.refs;
+    expect(refs).toContain(early);
+    expect(refs).not.toContain(late);
+
+    await withConn('dispatch', 'tenant', (c) =>
+      c.query('update jobs.due set run_at = now() where tenant_id = $1::uuid', [a.tenantId]),
+    );
+    const third = await dispatchOnce(queue, { tenantIds: [a.tenantId], workerIds: [] });
+    expect(third).toMatchObject({ claimed: 2, settled: 2, sent: 1, left: 0, deleted: 2 });
+    expect(await pointersOf(late)).toEqual([]);
+    const [settle] = await take('interactive');
+    expect((settle?.data as { refs?: string[] } | undefined)?.refs).toContain(late);
+  });
+
+  it('goes on past a subscribed job whose name the queue refuses, and records bad_data after 10 claims', async () => {
+    // An `on.<key>` job of more than 200 characters: the registry takes it, the queue does not.
+    const longTopic = `dispatchtest.${unique()}.${'x'.repeat(200)}`;
+    registerOutboxHandlers({ [longTopic]: noop });
+    const goodTopic = `dispatchtest.${unique()}.good`;
+    const good = defineJob({
+      name: `dispatchtest.${unique()}`,
+      queue: 'interactive',
+      feature: 'core',
+      handler: noop,
+    });
+    onEvent(goodTopic, good);
+    const refused = await write(a, longTopic);
+    const taken = await write(a, goodTopic);
+
+    // The pointer behind the refused one is sent all the same: the pass does not stop.
+    const first = await dispatchOnce(queue, { tenantIds: [a.tenantId], workerIds: [] });
+    expect(first).toMatchObject({ claimed: 4, failed: 0, left: 1, settled: 2, deleted: 3 });
+    expect(await pointersOf(refused)).toMatchObject([{ tries: 1 }]);
+    expect(await pointersOf(taken)).toEqual([]);
+    const sent = (await take('interactive')).map((j) => j.data as { job: string; ref: unknown });
+    expect(sent.filter((d) => d.job === good.name)).toEqual([
+      { v: 1, job: good.name, tenantId: a.tenantId, ref: taken, n: 0 },
+    ]);
+    expect(sent.filter((d) => d.ref === refused)).toEqual([]);
+
+    await makeDue(refused, DISPATCH_MAX_TRIES - 1);
+    const last = await dispatchOnce(queue, { tenantIds: [a.tenantId], workerIds: [] });
+    expect(last).toMatchObject({ claimed: 1, failed: 1, deleted: 1, sent: 0 });
+    expect(await pointersOf(refused)).toEqual([]);
+    const product = await openQueue();
+    try {
+      const { rows } = await product.failures.list({ tenantId: a.tenantId });
+      expect(rows.filter((r) => r.outboxId === refused)).toEqual([
+        expect.objectContaining({
+          job: '@unknown',
+          queue: 'interactive',
+          tenantId: a.tenantId,
+          attempts: DISPATCH_MAX_TRIES,
+          code: 'bad_data',
+          state: 'open',
+        }),
+      ]);
+    } finally {
+      await product.close({ timeoutMs: 1000 });
+    }
   });
 
   it('keeps a pointer of a job topic out of the settle job while a job of this process takes it', async () => {

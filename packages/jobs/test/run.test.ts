@@ -184,7 +184,9 @@ describe('runJob', () => {
   beforeAll(async () => {
     scratch = await scratchQueue({ retryDelay: 0, retryLimit: 1, expireInSeconds: 2 });
     queue = scratch.queue;
-    plan = `jobtestplan${newId().replaceAll('-', '').slice(0, 12)}`;
+    // The random end of the id: its first 12 characters are the millisecond, which two test
+    // files that start together share (the plan key then collided).
+    plan = `jobtestplan${newId().replaceAll('-', '').slice(-12)}`;
     await withConn('migrator', 'platform', async (c) => {
       await c.query('insert into platform.plans (key, name) values ($1, $1)', [plan]);
       await c.query(`insert into platform.features (key) values ('core') on conflict do nothing`);

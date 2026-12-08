@@ -40,6 +40,8 @@ describe('registerServerJobs', () => {
       registerServerJobs();
       const job = registeredJobs().find((j) => j.name === `on.${key}`);
       expect(job).toMatchObject({ queue: 'interactive', feature: 'core' });
+      // Not an empty claim while `outboxHandlers` holds no entry: this job names a feature key.
+      expect(FEATURE_KEYS as readonly string[]).toContain(job?.feature);
       expect(subscribersOf('servertest.registry.created').map((j) => j.name)).toEqual([
         `on.${key}`,
       ]);
