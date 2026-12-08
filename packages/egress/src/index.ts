@@ -1,6 +1,14 @@
 // @erp/egress: the one gate for outgoing calls a tenant's configuration can make
 // (docs/design/part-08.md section 4.1). Server-only; Node built-ins only.
-export { checkUrl, DEFAULT_PORTS, MAX_REDIRECTS, MAX_TIMEOUT_MS, validatePolicy } from './check.ts';
+export {
+  checkUrl,
+  DEFAULT_PORTS,
+  isPrivateName,
+  MAX_REDIRECTS,
+  MAX_TIMEOUT_MS,
+  PRIVATE_NAME_SUFFIXES,
+  validatePolicy,
+} from './check.ts';
 export { hostMatches, isHostName, normalizeHost, normalizePattern } from './hosts.ts';
 export { type AddressClass, addressClass, isPublicAddress } from './ranges.ts';
 export { egressFromEnv, redactSecrets } from './request.ts';

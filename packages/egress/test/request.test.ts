@@ -351,7 +351,8 @@ describe('egressFromEnv', () => {
       EGRESS_ALLOW_ADDRESSES: '127.0.0.1',
       EGRESS_RESOLVE: 'localhost=127.0.0.1',
     });
-    // localhost resolves to a loopback address through the real lookup: refused.
+    // localhost would resolve to a loopback address through the real lookup; it is refused
+    // before any lookup as a name that exists only on private networks (T08AS13).
     expect(
       await codeOf(
         egress.request(
@@ -362,7 +363,7 @@ describe('egressFromEnv', () => {
           },
         ),
       ),
-    ).toBe('address_not_public');
+    ).toBe('host_blocked');
     expect(server.requests).toHaveLength(0);
   });
 });

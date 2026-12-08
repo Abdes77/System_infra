@@ -48,6 +48,35 @@ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
   }
 }
 
+const HOUR_MS = 3_600_000;
+
+/**
+ * The tests this process started in the last hour, by tenant and connection. The hourly limit
+ * counts the larger of these and the recorded test calls, and a test takes its place here in the
+ * same synchronous turn as its check, so tests of one connection sent at the same moment cannot
+ * all pass a count that none of them has added to yet. (Recorded calls still decide across
+ * processes; the record is written after the call.)
+ */
+const startedTests = new Map<string, number[]>();
+
+/** Takes a test slot of the connection, or answers false when the hour's limit is reached. */
+function takeTestSlot(slot: string, recorded: number, now = Date.now()): boolean {
+  const recent = (startedTests.get(slot) ?? []).filter((at) => now - at < HOUR_MS);
+  if (Math.max(recorded, recent.length) >= MAX_TESTS_PER_HOUR) {
+    if (recent.length === 0) startedTests.delete(slot);
+    else startedTests.set(slot, recent);
+    return false;
+  }
+  recent.push(now);
+  startedTests.set(slot, recent);
+  if (startedTests.size > 10_000) {
+    for (const [key, times] of startedTests) {
+      if (times.every((at) => now - at >= HOUR_MS)) startedTests.delete(key);
+    }
+  }
+  return true;
+}
+
 export const connections = {
   types: impl.connections.types.handler(async ({ context }) => {
     const t = tenantContext(context);
@@ -99,7 +128,9 @@ export const connections = {
     return guarded(errors, async () => {
       const connection = await readConnection(t.db, input.id);
       if (connection === null) throw new ConnectionNotFoundError();
-      if ((await recentTestCount(t.db, connection.id)) >= MAX_TESTS_PER_HOUR) {
+      const recorded = await recentTestCount(t.db, connection.id);
+      // No await between the count and taking the slot.
+      if (!takeTestSlot(`${t.db.tenantId}:${connection.id}`, recorded)) {
         throw new ConnectionInputError([{ path: 'id', code: 'rate_limited' }]);
       }
       const def = getConnector(connection.connector);

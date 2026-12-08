@@ -596,6 +596,73 @@ describe('connections.test', () => {
     expect(issuesOf(eleventh.data)).toEqual([{ path: 'id', code: 'rate_limited' }]);
     expect(server.requests).toHaveLength(10);
   });
+
+  it('refuses a custom domain of a workspace with self_host, at create and at call (T08AS13)', async () => {
+    const custom = `custom-${tag()}.example.com`;
+    const target = { address: '127.0.0.1', port: server.port };
+    setEgressForTests(
+      createTestEgress({
+        resolve: { [API]: ['127.0.0.1'], [MOVED]: ['127.0.0.1'], [custom]: ['127.0.0.1'] },
+        allowAddresses: ['127.0.0.1'],
+        connect: { [API]: target, [MOVED]: target, [custom]: target },
+      }),
+    );
+    try {
+      // Before the domain belongs to a workspace: an ordinary host, and the call reaches it.
+      const made = await create({}, custom, '/v1');
+      const before = await call('connections.test', { id: made.id });
+      expect(before.data).toMatchObject({ ok: true, status: 200 });
+      expect(server.requests).toHaveLength(1);
+      server.requests.length = 0;
+
+      // Another workspace verifies it as its custom domain.
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.tenant_domains (hostname, tenant_id, kind, status, verified_at)
+           values ($1, $2::uuid, 'custom', 'active', now())`,
+          [custom, plain.tenantId],
+        ),
+      );
+      const refused = await call('connections.create', httpInput({}, custom.toUpperCase(), '/v1'));
+      expect(refused.status).toBe(422);
+      expect(issuesOf(refused.data)).toEqual([
+        { path: 'settings.baseUrl', code: 'host', message: 'self_host' },
+      ]);
+      const after = await call('connections.test', { id: made.id });
+      expect(after.data).toMatchObject({ ok: false, code: 'self_host' });
+      expect(server.requests).toHaveLength(0);
+    } finally {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.tenant_domains where hostname = $1', [custom]),
+      );
+      setEgressForTests(
+        createTestEgress({
+          resolve: { [API]: ['127.0.0.1'], [MOVED]: ['127.0.0.1'] },
+          allowAddresses: ['127.0.0.1'],
+          connect: { [API]: target, [MOVED]: target },
+        }),
+      );
+    }
+  });
+
+  it('tests of one connection sent at the same moment pass the hourly limit no more than 10 times (T08AS13)', async () => {
+    const made = await create();
+    const answers = await Promise.all(
+      Array.from({ length: 15 }, () => call('connections.test', { id: made.id })),
+    );
+    const passed = answers.filter((a) => a.status === 200);
+    const limited = answers.filter((a) => a.status === 422);
+    expect(passed).toHaveLength(10);
+    expect(limited).toHaveLength(5);
+    for (const a of limited)
+      expect(issuesOf(a.data)).toEqual([{ path: 'id', code: 'rate_limited' }]);
+    expect(server.requests).toHaveLength(10);
+    const calls = await call<{ items: CallItem[] }>('connections.calls', {
+      id: made.id,
+      limit: 50,
+    });
+    expect(calls.data.items).toHaveLength(10);
+  });
 });
 
 describe('connections.calls and connections.remove', () => {

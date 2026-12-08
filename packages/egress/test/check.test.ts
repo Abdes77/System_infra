@@ -137,7 +137,8 @@ describe('checkUrl', () => {
       ok: false,
       code: 'host_not_allowed',
     });
-    expect(check('https://localhost/', { hosts: ['*.localhost'] })).toEqual({
+    // A wildcard never matches its apex.
+    expect(check('https://example.org/', { hosts: ['*.example.org'] })).toEqual({
       ok: false,
       code: 'host_not_allowed',
     });

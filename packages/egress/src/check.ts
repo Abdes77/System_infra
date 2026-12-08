@@ -1,6 +1,6 @@
 // The URL check of the gate, without any network (docs/design/part-08.md sections 2.7 and 4.1).
-// Order: parse; scheme; user or password; IP literal host; port; block list; self domains;
-// the hosts of the policy.
+// Order: parse; scheme; user or password; IP literal host; port; names that exist only on
+// private networks; block list; self domains; the hosts of the policy.
 import { isIP } from 'node:net';
 import { hostMatches, isHostName, normalizeHost, normalizePattern } from './hosts.ts';
 import type { CheckResult, CheckSettings, EgressPolicy } from './types.ts';
@@ -8,6 +8,33 @@ import type { CheckResult, CheckSettings, EgressPolicy } from './types.ts';
 export const DEFAULT_PORTS: readonly number[] = [443];
 export const MAX_REDIRECTS = 5;
 export const MAX_TIMEOUT_MS = 15_000;
+
+/**
+ * Names that exist only on private networks (RFC 6761 `localhost`, RFC 6762 `local`, RFC 8375
+ * `home.arpa`, ICANN's reserved `internal`, and the never-delegated names private networks use):
+ * part of the platform's block list, refused before any lookup with `host_blocked`, whatever the
+ * policy or `EGRESS_BLOCKED_HOSTS` say. A single-label name (no dot) is refused the same way:
+ * a resolver completes it with its own search domains. The address check would refuse most of
+ * them after the lookup; refusing them first keeps the lookup itself off internal resolvers.
+ * The rule follows the owner's customer-support repository (THIRD_PARTY.md).
+ */
+export const PRIVATE_NAME_SUFFIXES: readonly string[] = [
+  'localhost',
+  'local',
+  'internal',
+  'intranet',
+  'lan',
+  'corp',
+  'home',
+  'home.arpa',
+  'localdomain',
+];
+
+/** True for a normalized host name that only exists on private networks. */
+export function isPrivateName(host: string): boolean {
+  if (!host.includes('.')) return true;
+  return PRIVATE_NAME_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
+}
 
 /** True when `host` is `domain` or a host under it. */
 function underDomain(host: string, domain: string): boolean {
@@ -40,6 +67,7 @@ export function checkUrl(url: string, policy: EgressPolicy, settings: CheckSetti
   const port = parsed.port === '' ? 443 : Number(parsed.port);
   if (!(policy.ports ?? DEFAULT_PORTS).includes(port)) return { ok: false, code: 'port' };
   if (!isHostName(host)) return { ok: false, code: 'host_not_allowed' };
+  if (isPrivateName(host)) return { ok: false, code: 'host_blocked' };
   if (settings.blocked.some((pattern) => hostMatches(host, pattern))) {
     return { ok: false, code: 'host_blocked' };
   }

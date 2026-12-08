@@ -4,8 +4,15 @@
 // and an allowed address that does reach the server, so a refusal proves the rule and not a
 // broken setup. The one loopback address a test gate may treat as public is 127.0.0.1, where the
 // test server listens.
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { EgressError, type EgressErrorCode, type EgressPolicy } from '../src/index.ts';
+import {
+  EgressError,
+  type EgressErrorCode,
+  type EgressPolicy,
+  isPublicAddress,
+} from '../src/index.ts';
 import {
   createTestEgress,
   startTestServer,
@@ -538,5 +545,200 @@ describe('KW1 gate attacks', () => {
         'timeout',
       );
     });
+  });
+});
+
+// Names that exist only on private networks, refused before any lookup (step T08AS13; the rule
+// follows the owner's customer-support repository, see THIRD_PARTY.md).
+describe('KW1 gate attacks: private-network names before any lookup', () => {
+  it('control: a public name with the same setup reaches the server', async () => {
+    let asked = 0;
+    const egress = createTestEgress({
+      resolve: {
+        [HOST]: () => {
+          asked++;
+          return [SERVER];
+        },
+      },
+      allowAddresses: [SERVER],
+    });
+    await expectReached(egress.request(get(at(HOST)), policy()));
+    expect(asked).toBe(1);
+  });
+  it.each([
+    'localhost',
+    'LOCALHOST.',
+    'api.localhost',
+    'printer.local',
+    'metadata.google.internal',
+    'METADATA.GOOGLE.INTERNAL.',
+    'wiki.intranet',
+    'router.lan',
+    'mail.corp',
+    'nas.home',
+    'nas.home.arpa',
+    'db.localdomain',
+    'intranet',
+    'metadata',
+  ])('%s: host_blocked, never looked up', async (name) => {
+    let asked = 0;
+    const egress = createTestEgress({
+      resolve: {
+        [name]: () => {
+          asked++;
+          return [SERVER];
+        },
+      },
+      allowAddresses: [SERVER],
+    });
+    // The policy names the host itself: only the built-in rule stands between.
+    await expectRefusedUntouched(
+      egress.request(get(at(name)), policy({ hosts: [name.replace(/\.$/, '')] })),
+      'host_blocked',
+    );
+    expect(egress.check(at(name), policy({ hosts: [name.replace(/\.$/, '')] }))).toEqual({
+      ok: false,
+      code: 'host_blocked',
+    });
+    expect(asked).toBe(0);
+  });
+  it('a redirect to such a name: host_blocked after the first hop only', async () => {
+    reply = () => ({ status: 302, headers: { location: `https://metadata.google.internal/x` } });
+    const egress = createTestEgress({
+      resolve: { [HOST]: [SERVER], 'metadata.google.internal': [SERVER] },
+      allowAddresses: [SERVER],
+    });
+    const err = await refusal(
+      egress.request(
+        get(at(HOST)),
+        policy({
+          hosts: [HOST, 'metadata.google.internal'],
+          ports: [443, server.port],
+          maxRedirects: 2,
+        }),
+      ),
+    );
+    expect(err.code).toBe('host_blocked');
+    expect(server.connections).toBe(1);
+    expect(server.requests.map((r) => r.path)).toEqual(['/']);
+  });
+});
+
+// The address cases of the owner's customer-support repository
+// (packages/integrations/src/net/address.test.ts at 5e75fe36; THIRD_PARTY.md), run against the
+// gate's own classification.
+describe("KW1 gate attacks: the owner's address cases", () => {
+  it.each([
+    '127.0.0.1',
+    '127.255.255.254',
+    '10.0.0.1',
+    '10.255.255.255',
+    '172.16.0.1',
+    '172.31.255.255',
+    '192.168.1.1',
+    '169.254.169.254',
+    '169.254.0.1',
+    '100.64.0.1',
+    '100.127.255.255',
+    '0.0.0.0',
+    '0.1.2.3',
+    '192.0.0.1',
+    '192.0.2.10',
+    '198.18.0.1',
+    '198.51.100.7',
+    '203.0.113.9',
+    '224.0.0.1',
+    '239.255.255.255',
+    '240.0.0.1',
+    '255.255.255.255',
+    '::',
+    '::1',
+    '::ffff:127.0.0.1',
+    '::ffff:10.0.0.1',
+    '::ffff:a9fe:a9fe',
+    '::7f00:1',
+    '64:ff9b::7f00:1',
+    '64:ff9b::a00:1',
+    '64:ff9b:1::1',
+    '2002:7f00:1::1',
+    '2002:c0a8:101::1',
+    'fc00::1',
+    'fd12:3456:789a::1',
+    'fe80::1',
+    'febf::1',
+    'fec0::1',
+    'ff02::1',
+    '2001:db8::1',
+    '2001::1',
+    '100::1',
+    '[::1]',
+    'fe80::1%eth0',
+    '',
+    'localhost',
+    '999.1.1.1',
+    '1.2.3',
+    '0x7f.0.0.1',
+  ])('refuses %s', (address) => {
+    expect(isPublicAddress(address)).toBe(false);
+  });
+  it.each([
+    '8.8.8.8',
+    '1.1.1.1',
+    '93.184.216.34',
+    '172.15.255.255',
+    '172.32.0.1',
+    '100.63.255.255',
+    '100.128.0.1',
+    '169.253.1.1',
+    '192.167.1.1',
+    '198.17.255.255',
+    '223.255.255.255',
+    '2606:4700:4700::1111',
+    '2a00:1450:4001:81b::200e',
+  ])('allows %s', (address) => {
+    expect(isPublicAddress(address)).toBe(true);
+  });
+  // Where the gate is stricter than the owner's rule: a translated form of a public IPv4 address
+  // is refused (a lookup answers the plain IPv4 address; design 2.6 checks the embedded one and
+  // keeps the outer range reserved), and a bracketed address is not an address a lookup answers.
+  it.each(['::ffff:8.8.8.8', '64:ff9b::808:808', '2002:808:808::1', '[2606:4700:4700::1111]'])(
+    'refuses %s, which the owner allows',
+    (address) => {
+      expect(isPublicAddress(address)).toBe(false);
+    },
+  );
+});
+
+// A proxy from the environment would make the address check meaningless (design 2.10). Node 22
+// honours HTTPS_PROXY for its global agent when NODE_USE_ENV_PROXY is set at start-up, so the
+// gate is run in a child process started that way (fixtures/proxy-child.mjs); a request through
+// the global agent in the same process proves the proxy is live there.
+describe('KW1 gate attacks: a proxy in the environment', () => {
+  it('the gate connects directly; the global agent of the same process goes to the proxy', async () => {
+    const probe = await startTestServer(() => ({ status: 200 }));
+    // A free port for the proxy: the probe's, once it is closed.
+    const port = probe.port;
+    await probe.close();
+    const child = fileURLToPath(new URL('./fixtures/proxy-child.mjs', import.meta.url));
+    const run = spawnSync(process.execPath, [child, String(port)], {
+      encoding: 'utf8',
+      timeout: 20_000,
+      env: {
+        ...process.env,
+        NODE_USE_ENV_PROXY: '1',
+        HTTPS_PROXY: `http://127.0.0.1:${port}`,
+        https_proxy: `http://127.0.0.1:${port}`,
+        NO_PROXY: '',
+        no_proxy: '',
+        NODE_NO_WARNINGS: '1',
+      },
+    });
+    expect(run.status, run.stderr).toBe(0);
+    const out = JSON.parse(run.stdout.trim().split('\n').at(-1) ?? '{}') as Record<string, unknown>;
+    expect(out.status).toBe(200);
+    expect(out.gateConnections).toBe(1);
+    expect(out.gateProxied).toBe(0);
+    // Control: the environment's proxy is live in the child.
+    expect(out.controlProxied).toBeGreaterThan(0);
   });
 });

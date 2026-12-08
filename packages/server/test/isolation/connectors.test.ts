@@ -4,10 +4,11 @@
 // tables). Case 3: A's secret box copied by the migrator into B's connection and into a second
 // connection of A does not open there (`secrets_unavailable`) and no request reaches the test
 // server; A's own connection still calls out. Case 10: a connection whose base URL names an IP
-// literal, the cloud metadata address, `localhost`, a name that resolves to 127.0.0.1 or a name
-// that resolves to a public and a private address makes no connection (the test server counts
-// none), whether added through `connections.create` or written by the migrator; the same name
-// with the loopback address allowed does reach the server.
+// literal, the cloud metadata address, `localhost`, `metadata.google.internal`, a single-label
+// name (these three refused before any lookup, T08AS13), a name that resolves to 127.0.0.1 or a
+// name that resolves to a public and a private address makes no connection (the test server
+// counts none), whether added through `connections.create` or written by the migrator; the same
+// name with the loopback address allowed does reach the server.
 import './faults.ts';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -316,6 +317,8 @@ describe('connectors: secrets and outward calls across tenants', () => {
       '127.0.0.1': ['127.0.0.1'],
       '169.254.169.254': ['169.254.169.254'],
       localhost: ['127.0.0.1', '::1'],
+      'metadata.google.internal': ['169.254.169.254'],
+      intranet: ['127.0.0.1'],
       [internal()]: ['127.0.0.1'],
       // A public stand-in first, then the private address.
       [mixed()]: ['93.184.215.14', '127.0.0.1'],
@@ -324,7 +327,10 @@ describe('connectors: secrets and outward calls across tenants', () => {
     const cases = (): [string, string | null, string][] => [
       [`https://127.0.0.1:${server.port}/`, 'ip_literal', 'ip_literal'],
       ['https://169.254.169.254/', 'ip_literal', 'ip_literal'],
-      ['https://localhost/', null, 'address_not_public'],
+      // Names that exist only on private networks: refused before any lookup (T08AS13).
+      ['https://localhost/', 'host_blocked', 'host_blocked'],
+      ['https://metadata.google.internal/', 'host_blocked', 'host_blocked'],
+      ['https://intranet/', 'host_blocked', 'host_blocked'],
       [`https://${internal()}/`, null, 'address_not_public'],
       [`https://${mixed()}/`, null, 'address_not_public'],
     ];
@@ -354,7 +360,7 @@ describe('connectors: secrets and outward calls across tenants', () => {
         expect(test.status, test.raw).toBe(200);
         expect(test.data, baseUrl).toMatchObject({ ok: false, code: gateCode });
       }
-      expect(accepted.size).toBe(3);
+      expect(accepted.size).toBe(2);
       expect(server.connections, 'connections that reached the test server').toBe(before);
     });
 

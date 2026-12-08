@@ -585,6 +585,7 @@ describe('KW2 secret leakage', () => {
         return gate.request(req, policy);
       },
     });
+    const reportedBefore = reports.length;
     try {
       setEgressForTests(broken('request'));
       const test = await rpc('connections.test', { id: ids.basic });
@@ -606,6 +607,8 @@ describe('KW2 secret leakage', () => {
       setEgressForTests(gate);
     }
     expect(thrownInside.length).toBe(3);
+    // Each 500 reached the app's error reporter (T08AS13), so its real payload is searched.
+    expect(reports.length - reportedBefore).toBe(3);
   });
 
   it('remove answers no secret, and a removed connection is gone', async () => {
@@ -626,11 +629,11 @@ describe('KW2 secret leakage', () => {
       [],
     );
 
-    // The payload the error reporter would send: the envelopes of what the app handed it, and
-    // of the errors thrown inside the handlers. A procedure's 500 is answered by the oRPC
-    // handler and is not handed to the app's reporter (`reports` stays empty today), so the
-    // envelopes of the thrown errors are what a reporter would send if it were.
+    // The payload the error reporter sends: the envelopes of what the app handed it (each 500
+    // of a procedure, since T08AS13), and of the errors thrown inside the handlers as built at
+    // the throw.
     expect(thrownInside.length).toBeGreaterThan(0);
+    expect(reports.length).toBeGreaterThanOrEqual(3);
     const payloads = [...reports, ...thrownInside].map((text) => ({ where: 'reporter', text }));
     expect(leaksIn(payloads), 'error reporter payload').toEqual([]);
 
