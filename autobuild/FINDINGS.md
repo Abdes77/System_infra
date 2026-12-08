@@ -1,0 +1,9 @@
+# Findings handed to later tracks
+
+Problems seen outside a track's own work. The chain session gives each one to the next track
+that touches the code named, which repairs the cause with a test and never loosens a check.
+
+| Seen | By | Where | Finding | Given to |
+| --- | --- | --- | --- | --- |
+| 8 Dec 2026 | T14P closing | `packages/server/test/background/cron.test.ts` | failed once, then passed 3 of 3; timing-dependent | T02A (job worker), 13:25 UTC |
+| 8 Dec 2026 | T10C closing | `e2e/blocks-board.spec.ts:88` | failed once in one run, passed in every later run | the next track that touches the board block (`packages/blocks/src/blocks/board/`); none running now |
