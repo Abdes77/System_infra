@@ -30,6 +30,9 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'overrides.get',
   'audit.list',
   'usage.daily',
+  'credits.months',
+  'credits.month',
+  'credits.schedule',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
