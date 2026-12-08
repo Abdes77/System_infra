@@ -90,6 +90,9 @@ catalogs:
     drizzle-orm:
       specifier: 0.45.4
       version: 0.45.4
+    fflate:
+      specifier: 0.8.4
+      version: 0.8.4
     happy-dom:
       specifier: 21.0.4
       version: 21.0.4
@@ -632,6 +635,9 @@ importers:
 
   packages/print:
     dependencies:
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.4
       qrcode-generator:
         specifier: 'catalog:'
         version: 2.0.4

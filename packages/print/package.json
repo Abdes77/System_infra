@@ -5,14 +5,17 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./email": "./src/email.ts",
     "./format": "./src/format.ts",
     "./html": "./src/html/index.ts",
-    "./svg": "./src/svg/index.ts"
+    "./svg": "./src/svg/index.ts",
+    "./xlsx": "./src/xlsx.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "fflate": "catalog:",
     "qrcode-generator": "catalog:"
   },
   "devDependencies": {

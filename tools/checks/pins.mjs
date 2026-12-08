@@ -75,6 +75,8 @@ const allowedMajor = {
   'tw-animate-css': '1',
   // Draws the authenticator enrolment QR code of the admin app (S071; MIT, no dependencies).
   'qrcode-generator': '2',
+  // The zip of the spreadsheet writer of @erp/print (T10PS05; MIT, no dependencies).
+  fflate: '0.8',
 };
 
 const errors = [];

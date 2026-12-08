@@ -1,0 +1,276 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`buildEmail samples > builds arabicFields > html 1`] = `
+"<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light"></head>
+<body style="margin: 0; padding: 0; background-color: #f3f4f6; font-family: 'Noto Sans', 'Noto Sans Arabic', Arial, sans-serif"><div style="display: none; max-height: 0; overflow: hidden; opacity: 0; font-size: 1px; line-height: 1px; color: #f3f4f6">Preview line</div><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #f3f4f6"><tr><td style="padding: 16px 8px"><table role="presentation" dir="rtl" width="600" cellpadding="0" cellspacing="0" border="0" style="width: 600px; max-width: 100%; margin: 0 auto; background-color: #ffffff"><tr><td style="padding: 24px; font-family: 'Noto Sans', 'Noto Sans Arabic', Arial, sans-serif; font-size: 14px; line-height: 1.5; color: #111827; text-align: start"><h1 style="margin: 0 0 12px; font-size: 22px; line-height: 1.3; font-weight: 700; color: #111827; white-space: pre-line; word-wrap: break-word; text-align: start">قيم الحقول</h1><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">text 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Hello</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">text 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line"></td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">text 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">longText 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Line one
+Line two</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">longText 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">number 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">1,234,567.891</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">number 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">‎-42</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">number 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">0</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">number 4</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">money 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">‏12.34 €</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">money 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">‏‎-50.99 €</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">money 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">‏5,000 JP¥</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">money 4</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">‏12.345 د.ك.‏</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">money 5</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">date 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">09‏/03‏/2030</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">date 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">31‏/12‏/2024</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">date 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">dateTime 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">01‏/01‏/2030، 12:00 ص</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">dateTime 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">15‏/06‏/2030، 1:45 م</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">dateTime 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">boolean 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">نعم</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">boolean 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">لا</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">boolean 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">choice 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Open</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">choice 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Seul</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">choice 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">gone-id</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">choice 4</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">multiChoice 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Open, Done</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">multiChoice 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">gone-id</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">multiChoice 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">reference 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Acme Ltd</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">reference 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">rec-unknown</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">reference 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">user 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Dana Smith</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">user 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">email 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">a@example.com</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">email 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">phone 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">+49 30 1234567</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">phone 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">url 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">https://example.com/x</td></tr></table><table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">url 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table></td></tr></table></td></tr></table></body>
+</html>
+"
+`;
+
+exports[`buildEmail samples > builds arabicFields > text 1`] = `
+"قيم الحقول
+
+text 1: Hello
+
+text 2: 
+
+text 3: —
+
+longText 1: Line one
+Line two
+
+longText 2: —
+
+number 1: 1,234,567.891
+
+number 2: ‎-42
+
+number 3: 0
+
+number 4: —
+
+money 1: ‏12.34 €
+
+money 2: ‏‎-50.99 €
+
+money 3: ‏5,000 JP¥
+
+money 4: ‏12.345 د.ك.‏
+
+money 5: —
+
+date 1: 09‏/03‏/2030
+
+date 2: 31‏/12‏/2024
+
+date 3: —
+
+dateTime 1: 01‏/01‏/2030، 12:00 ص
+
+dateTime 2: 15‏/06‏/2030، 1:45 م
+
+dateTime 3: —
+
+boolean 1: نعم
+
+boolean 2: لا
+
+boolean 3: —
+
+choice 1: Open
+
+choice 2: Seul
+
+choice 3: gone-id
+
+choice 4: —
+
+multiChoice 1: Open, Done
+
+multiChoice 2: gone-id
+
+multiChoice 3: —
+
+reference 1: Acme Ltd
+
+reference 2: rec-unknown
+
+reference 3: —
+
+user 1: Dana Smith
+
+user 2: —
+
+email 1: a@example.com
+
+email 2: —
+
+phone 1: +49 30 1234567
+
+phone 2: —
+
+url 1: https://example.com/x
+
+url 2: —
+"
+`;
+
+exports[`buildEmail samples > builds english > html 1`] = `
+"<!doctype html>
+<html lang="en" dir="ltr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light"></head>
+<body style="margin: 0; padding: 0; background-color: #f3f4f6; font-family: 'Noto Sans', 'Noto Sans Arabic', Arial, sans-serif"><div style="display: none; max-height: 0; overflow: hidden; opacity: 0; font-size: 1px; line-height: 1px; color: #f3f4f6">Preview line</div><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #f3f4f6"><tr><td style="padding: 16px 8px"><table role="presentation" dir="ltr" width="600" cellpadding="0" cellspacing="0" border="0" style="width: 600px; max-width: 100%; margin: 0 auto; background-color: #ffffff"><tr><td style="padding: 24px; font-family: 'Noto Sans', 'Noto Sans Arabic', Arial, sans-serif; font-size: 14px; line-height: 1.5; color: #111827; text-align: start"><h1 style="margin: 0 0 12px; font-size: 22px; line-height: 1.3; font-weight: 700; color: #111827; white-space: pre-line; word-wrap: break-word; text-align: start">Field values</h1><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">text 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Hello</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">text 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line"></td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">text 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">longText 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Line one
+Line two</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">longText 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">number 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">1,234,567.891</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">number 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">-42</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">number 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">0</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">number 4</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">money 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">€12.34</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">money 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">-€50.99</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">money 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">¥5,000</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">money 4</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">KWD 12.345</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">money 5</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">date 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Mar 9, 2030</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">date 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Dec 31, 2024</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">date 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">dateTime 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Jan 1, 2030, 12:00 AM</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">dateTime 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Jun 15, 2030, 1:45 PM</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">dateTime 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">boolean 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Yes</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">boolean 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">No</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">boolean 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">choice 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Open</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">choice 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Seul</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">choice 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">gone-id</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">choice 4</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">multiChoice 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Open, Done</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">multiChoice 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">gone-id</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">multiChoice 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">reference 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Acme Ltd</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">reference 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">rec-unknown</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">reference 3</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">user 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Dana Smith</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">user 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">email 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">a@example.com</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">email 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">phone 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">+49 30 1234567</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">phone 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">url 1</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">https://example.com/x</td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">url 2</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">—</td></tr></table></td></tr></table></td></tr></table></body>
+</html>
+"
+`;
+
+exports[`buildEmail samples > builds english > text 1`] = `
+"Field values
+
+text 1: Hello
+
+text 2: 
+
+text 3: —
+
+longText 1: Line one
+Line two
+
+longText 2: —
+
+number 1: 1,234,567.891
+
+number 2: -42
+
+number 3: 0
+
+number 4: —
+
+money 1: €12.34
+
+money 2: -€50.99
+
+money 3: ¥5,000
+
+money 4: KWD 12.345
+
+money 5: —
+
+date 1: Mar 9, 2030
+
+date 2: Dec 31, 2024
+
+date 3: —
+
+dateTime 1: Jan 1, 2030, 12:00 AM
+
+dateTime 2: Jun 15, 2030, 1:45 PM
+
+dateTime 3: —
+
+boolean 1: Yes
+
+boolean 2: No
+
+boolean 3: —
+
+choice 1: Open
+
+choice 2: Seul
+
+choice 3: gone-id
+
+choice 4: —
+
+multiChoice 1: Open, Done
+
+multiChoice 2: gone-id
+
+multiChoice 3: —
+
+reference 1: Acme Ltd
+
+reference 2: rec-unknown
+
+reference 3: —
+
+user 1: Dana Smith
+
+user 2: —
+
+email 1: a@example.com
+
+email 2: —
+
+phone 1: +49 30 1234567
+
+phone 2: —
+
+url 1: https://example.com/x
+
+url 2: —
+"
+`;
+
+exports[`buildEmail samples > builds everyKind > html 1`] = `
+"<!doctype html>
+<html lang="en" dir="ltr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light"></head>
+<body style="margin: 0; padding: 0; background-color: #f3f4f6; font-family: 'Noto Sans', 'Noto Sans Arabic', Arial, sans-serif"><div style="display: none; max-height: 0; overflow: hidden; opacity: 0; font-size: 1px; line-height: 1px; color: #f3f4f6">Preview line</div><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #f3f4f6"><tr><td style="padding: 16px 8px"><table role="presentation" dir="ltr" width="600" cellpadding="0" cellspacing="0" border="0" style="width: 600px; max-width: 100%; margin: 0 auto; background-color: #ffffff"><tr><td style="padding: 24px; font-family: 'Noto Sans', 'Noto Sans Arabic', Arial, sans-serif; font-size: 14px; line-height: 1.5; color: #111827; text-align: start"><h1 style="margin: 0 0 12px; font-size: 22px; line-height: 1.3; font-weight: 700; color: #111827; white-space: pre-line; word-wrap: break-word; text-align: start">Quote Q-1042</h1><p style="margin: 0 0 8px; line-height: 1.5; white-space: pre-line; word-wrap: break-word; font-size: 14px; color: #6b7280; text-align: end">Prepared for Acme Ltd</p><h2 style="margin: 12px 0 6px; font-size: 16px; line-height: 1.4; font-weight: 700; color: #111827; white-space: pre-line; word-wrap: break-word; text-align: start">Terms</h2><p style="margin: 0 0 8px; line-height: 1.5; white-space: pre-line; word-wrap: break-word; font-size: 14px; font-weight: 700; text-align: start">Valid for 30 days.
+Prices without tax.</p><p style="margin: 0 0 8px; line-height: 1.5; white-space: pre-line; word-wrap: break-word; font-size: 12px; color: #4b5563; text-align: center">Small print</p><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">Customer</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Acme Ltd</td></tr></table><hr style="border: 0; border-top: 1px solid #d1d5db; margin: 12px 0"><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; margin: 0 0 8px"><tr><td width="66.67%" style="width: 66.67%; padding: 0 8px; vertical-align: top; text-align: start"><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">Address</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Main Street 1
+10115 Berlin</td></tr></table></td><td width="33.33%" style="width: 33.33%; padding: 0 8px; vertical-align: top; text-align: start"><table dir="ltr" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse; margin: 0 0 12px; font-size: 14px; margin-inline: auto 0"><tbody><tr><th scope="row" style="padding: 3px 12px 3px 0; color: #4b5563; font-weight: 400; vertical-align: top; text-align: start">Date</th><td style="padding: 3px 0; vertical-align: top; text-align: end; white-space: pre-line; word-wrap: break-word">9 Mar 2030</td></tr><tr><th scope="row" style="padding: 3px 12px 3px 0; color: #4b5563; font-weight: 400; vertical-align: top; text-align: start; font-weight: 700; color: #111827">Number</th><td style="padding: 3px 0; vertical-align: top; text-align: end; white-space: pre-line; word-wrap: break-word; font-weight: 700; color: #111827">Q-1042</td></tr></tbody></table></td></tr></table><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; margin: 0 0 8px"><tr><td width="50%" style="width: 50%; padding: 0 12px; vertical-align: top; text-align: start"><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">Owner</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Dana Smith</td></tr></table></td><td width="50%" style="width: 50%; padding: 0 12px; vertical-align: top; text-align: start"><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%"><tr><td width="35%" style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; width: 35%; color: #4b5563">Status</td><td style="padding: 0 0 6px; vertical-align: top; text-align: start; word-wrap: break-word; white-space: pre-line">Open</td></tr></table></td></tr></table><table dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; border-collapse: collapse; margin: 0 0 12px; font-size: 13px"><colgroup><col style="width: 60%"><col style="width: 20%"><col style="width: 20%"></colgroup><thead><tr><th scope="col" style="padding: 6px 8px; vertical-align: bottom; font-weight: 700; border-bottom: 2px solid #111827; text-align: start">Item</th><th scope="col" style="padding: 6px 8px; vertical-align: bottom; font-weight: 700; border-bottom: 2px solid #111827; text-align: end">Qty</th><th scope="col" style="padding: 6px 8px; vertical-align: bottom; font-weight: 700; border-bottom: 2px solid #111827; text-align: end">Price</th></tr></thead><tbody><tr><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: start">Widget</td><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: end">2</td><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: end">€10.00</td></tr><tr><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: start">Gadget</td><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: end">1</td><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: end">€25.50</td></tr></tbody><tfoot><tr><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; font-weight: 700; border-top: 2px solid #111827; text-align: start">Total</td><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; font-weight: 700; border-top: 2px solid #111827; text-align: end">3</td><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; font-weight: 700; border-top: 2px solid #111827; text-align: end">€45.50</td></tr></tfoot></table><div style="height: 15px; line-height: 15px; font-size: 1px">&nbsp;</div><div style="margin: 0 0 8px; text-align: center"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" alt="Logo" style="display: inline-block; border: 0; max-width: 100%; width: 76px; height: 76px"></div><div style="margin: 0 0 8px; color: #6b7280; font-style: italic; text-align: start">Missing image</div><div style="margin: 0 0 8px; color: #6b7280; font-style: italic">Sales by quarter</div><div style="margin: 0 0 8px; color: #6b7280; font-style: italic">Q-1042</div><div style="margin: 0 0 8px; color: #6b7280; font-style: italic">QR code</div></td></tr></table></td></tr></table></body>
+</html>
+"
+`;
+
+exports[`buildEmail samples > builds everyKind > text 1`] = `
+"Quote Q-1042
+
+Prepared for Acme Ltd
+
+Terms
+
+Valid for 30 days.
+Prices without tax.
+
+Small print
+
+Customer: Acme Ltd
+
+---
+
+Address: Main Street 1
+10115 Berlin
+
+Date: 9 Mar 2030
+Number: Q-1042
+
+Owner: Dana Smith
+
+Status: Open
+
+Item | Qty | Price
+Widget | 2 | €10.00
+Gadget | 1 | €25.50
+Total | 3 | €45.50
+
+Logo
+
+Missing image
+
+Sales by quarter
+
+Q-1042
+
+QR code
+"
+`;
+
+exports[`buildEmail samples > builds invoiceTable > html 1`] = `
+"<!doctype html>
+<html lang="en" dir="ltr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light"></head>
+<body style="margin: 0; padding: 0; background-color: #f3f4f6; font-family: 'Noto Sans', 'Noto Sans Arabic', Arial, sans-serif"><div style="display: none; max-height: 0; overflow: hidden; opacity: 0; font-size: 1px; line-height: 1px; color: #f3f4f6">Preview line</div><table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #f3f4f6"><tr><td style="padding: 16px 8px"><table role="presentation" dir="ltr" width="600" cellpadding="0" cellspacing="0" border="0" style="width: 600px; max-width: 100%; margin: 0 auto; background-color: #ffffff"><tr><td style="padding: 24px; font-family: 'Noto Sans', 'Noto Sans Arabic', Arial, sans-serif; font-size: 14px; line-height: 1.5; color: #111827; text-align: start"><h2 style="margin: 12px 0 6px; font-size: 16px; line-height: 1.4; font-weight: 700; color: #111827; white-space: pre-line; word-wrap: break-word; text-align: start">Invoice lines</h2><table dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; border-collapse: collapse; margin: 0 0 12px; font-size: 13px"><tbody><tr><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: start">Line 1</td><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: end">€12.34</td></tr><tr><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: start">Line 2</td><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: end">-€50.99</td></tr><tr><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: start">Line 3</td><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: end">¥5,000</td></tr><tr><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: start">Line 4</td><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: end">KWD 12.345</td></tr><tr><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: start">Line 5</td><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; border-bottom: 1px solid #e5e7eb; text-align: end">—</td></tr></tbody><tfoot><tr><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; font-weight: 700; border-top: 2px solid #111827; text-align: start">Subtotal</td><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; font-weight: 700; border-top: 2px solid #111827; text-align: end">€12.34</td></tr><tr><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; font-weight: 700; border-top: 2px solid #111827; text-align: start">Tax</td><td style="padding: 6px 8px; vertical-align: top; white-space: pre-line; word-wrap: break-word; font-weight: 700; border-top: 2px solid #111827; text-align: end">€2.34</td></tr></tfoot></table><table dir="ltr" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse; margin: 0 0 12px; font-size: 14px; margin-inline: auto 0"><tbody><tr><th scope="row" style="padding: 3px 12px 3px 0; color: #4b5563; font-weight: 400; vertical-align: top; text-align: start">Net</th><td style="padding: 3px 0; vertical-align: top; text-align: end; white-space: pre-line; word-wrap: break-word">€12.34</td></tr><tr><th scope="row" style="padding: 3px 12px 3px 0; color: #4b5563; font-weight: 400; vertical-align: top; text-align: start; font-weight: 700; color: #111827">Total</th><td style="padding: 3px 0; vertical-align: top; text-align: end; white-space: pre-line; word-wrap: break-word; font-weight: 700; color: #111827">€14.68</td></tr></tbody></table></td></tr></table></td></tr></table></body>
+</html>
+"
+`;
+
+exports[`buildEmail samples > builds invoiceTable > text 1`] = `
+"Invoice lines
+
+Line 1 | €12.34
+Line 2 | -€50.99
+Line 3 | ¥5,000
+Line 4 | KWD 12.345
+Line 5 | —
+Subtotal | €12.34
+Tax | €2.34
+
+Net: €12.34
+Total: €14.68
+"
+`;
