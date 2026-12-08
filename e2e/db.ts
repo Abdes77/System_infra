@@ -142,3 +142,24 @@ export async function seedFailedJob(): Promise<string> {
   );
   return failureId;
 }
+
+/**
+ * Links the tenant to a Stripe customer of the stand-in: the `stripe_customer_id` of its
+ * organization (which a tenant made by the staff API does not have yet, so one is made), written as
+ * `erp_migrator`.
+ */
+export async function setStripeCustomer(tenantId: string, customerId: string): Promise<void> {
+  await asMigrator(async (sql) => {
+    const rows = await sql`
+      update auth.organization set stripe_customer_id = ${customerId}
+       where id = ${tenantId}::uuid
+      returning id`;
+    if (rows.length > 0) return;
+    const made = await sql`
+      insert into auth.organization (id, name, slug, created_at, stripe_customer_id)
+      select t.id, t.name, t.id::text, now(), ${customerId}
+        from platform.tenants t where t.id = ${tenantId}::uuid
+      returning id`;
+    if (made.length === 0) throw new Error(`e2e/db.ts: no tenant ${tenantId}`);
+  });
+}

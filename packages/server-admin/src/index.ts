@@ -21,6 +21,12 @@ export {
   staffAuthRouter,
 } from './auth/index.ts';
 export {
+  applyCredits,
+  computeCredits,
+  pendingCreditMonths,
+  runMonthlyCredits,
+} from './credits/index.ts';
+export {
   type AdminEnv,
   gateStage,
   type RolePermissionReader,

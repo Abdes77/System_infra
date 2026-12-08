@@ -119,6 +119,15 @@ describe('the gate', () => {
     const app = adminTestApp({ session: session('owner') });
     expect([...withHandler].sort()).toEqual([
       'audit.list',
+      'credits.apply',
+      'credits.compute',
+      'credits.hold',
+      'credits.month',
+      'credits.months',
+      'credits.schedule',
+      'credits.setSchedule',
+      'credits.setUptime',
+      'credits.waive',
       'jobs.discard',
       'jobs.failures',
       'jobs.overview',

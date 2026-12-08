@@ -1,7 +1,9 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
-// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades` and `/operations`.
+// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/operations`, `/credits` and `/credits/<month>`.
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import { errorCode, meQuery, queryClient } from './api';
+import { CreditsMonthPage } from './routes/credits/month';
+import { CreditsPage } from './routes/credits/page';
 import { OperationsPage } from './routes/operations/page';
 import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
@@ -105,6 +107,21 @@ const operationsRoute = createRoute({
   component: OperationsPage,
 });
 
+const creditsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/credits',
+  component: CreditsPage,
+});
+
+const creditsMonthRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/credits/$month',
+  component: function CreditsMonth() {
+    const { month } = creditsMonthRoute.useParams();
+    return <CreditsMonthPage month={month} />;
+  },
+});
+
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     loginRoute,
@@ -117,6 +134,8 @@ export const router = createRouter({
       templateEditRoute,
       upgradesRoute,
       operationsRoute,
+      creditsRoute,
+      creditsMonthRoute,
     ]),
   ]),
 });

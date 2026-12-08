@@ -63,11 +63,22 @@ export interface AdminDeps {
 
 export const HEALTH_TTL_MS = 60_000;
 
-/** The input of an oRPC request (`{ json: input }`), read from a copy of its body. */
+/**
+ * The input of an oRPC request (`{ json: input }`), read from a copy of its body. oRPC also reads
+ * a `multipart/form-data` body, whose `data` field holds the same text: the audit reads it too, so
+ * the row of a change names its input and target however the call was sent.
+ */
 async function inputOf(request: Request): Promise<unknown> {
   if (request.method === 'GET' || request.method === 'HEAD') return undefined;
   try {
-    const body = (await request.clone().json()) as { json?: unknown } | null;
+    const copy = request.clone();
+    let body: { json?: unknown } | null;
+    if (/^multipart\/form-data/i.test(request.headers.get('content-type') ?? '')) {
+      const data = (await copy.formData()).get('data');
+      body = typeof data === 'string' ? (JSON.parse(data) as { json?: unknown } | null) : null;
+    } else {
+      body = (await copy.json()) as { json?: unknown } | null;
+    }
     return body?.json;
   } catch {
     return undefined;

@@ -15,6 +15,8 @@ export const STAFF_PERMISSIONS = [
   'support.signin',
   'audit.read',
   'usage.read',
+  'credits.read',
+  'credits.manage',
   'jobs.read',
   'jobs.manage',
 ] as const;
@@ -33,6 +35,7 @@ export const STAFF_ROLES = {
     'audit.read',
     'usage.read',
     'billing.override',
+    'credits.read',
     'jobs.read',
   ],
 } as const satisfies Record<string, readonly StaffPermission[]>;
