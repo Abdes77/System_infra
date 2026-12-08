@@ -295,4 +295,214 @@ export const functions: PlatformInputs = {
       { type: 'int', value: () => 60 },
     ],
   },
+  // The keyed functions of the tenant sign-in tables (migration 0107, docs/design/part-01.md 2.1).
+  // A read serves the key it is given, by contract: an organization by its id or slug (the slug
+  // is the tenant id), a member or invitation by its id, a user's memberships by the user id,
+  // and the members, invitations, seats and customer of a tenant by the tenant id (the functions
+  // trust the caller with tenant ids, tenancy.md §3). So B's own key is trusted; B's ids of
+  // another kind in its place answer nothing. A write only gets ids that must reach nothing: a
+  // row inserted under such an id joins no organization of B, and an update or delete keyed by
+  // one changes nothing of B. B's own member and invitation ids are swapped into reads only.
+  auth_organization_get: {
+    args: [
+      {
+        type: 'uuid[]',
+        value: (t) => [t.tenantId],
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+    trusted: ['tenantId'],
+  },
+  auth_organization_by_slug: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // No organization of the world has a Stripe customer id: no id of B is one.
+  auth_organization_by_customer: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  auth_organization_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({ id: t.tenantId, name: 'K1 org', slug: `k1o${newId().slice(-12)}` }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_organization_update: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'jsonb', value: () => ({ name: 'K1 renamed', logo: 'k1.png' }) },
+    ],
+  },
+  auth_member_get: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.memberRowId,
+        id: 'memberRowId',
+        swap: ['memberRowId', 'tenantId', 'invitationId', 'subscriptionId', 'memberId'],
+      },
+    ],
+    trusted: ['memberRowId'],
+  },
+  auth_member_list: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      // A's organization with a user of B: no row of B.
+      { type: 'uuid', value: (t) => t.memberId, id: 'memberId', swap: ['memberId', 'ownerId'] },
+      { type: 'int', value: () => 200 },
+      { type: 'int', value: () => 0 },
+    ],
+    trusted: ['tenantId'],
+  },
+  auth_member_by_user: {
+    args: [
+      { type: 'uuid', value: (t) => t.memberId, id: 'memberId', swap: ['memberId', ...FOREIGN] },
+      { type: 'int', value: () => 200 },
+      { type: 'int', value: () => 0 },
+    ],
+    trusted: ['memberId'],
+  },
+  auth_member_count: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  auth_member_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({ id: newId(), organization_id: t.tenantId, user_id: t.ownerId }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_member_update: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.memberRowId,
+        id: 'memberRowId',
+        swap: ['tenantId', 'invitationId', 'subscriptionId', 'memberId'],
+      },
+      { type: 'jsonb', value: () => ({ role: 'owner' }) },
+    ],
+  },
+  auth_member_delete: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.memberRowId,
+        id: 'memberRowId',
+        swap: ['tenantId', 'invitationId', 'subscriptionId', 'memberId'],
+      },
+    ],
+  },
+  auth_invitation_get: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.invitationId,
+        id: 'invitationId',
+        swap: ['invitationId', 'tenantId', 'memberRowId', 'subscriptionId'],
+      },
+    ],
+    trusted: ['invitationId'],
+  },
+  auth_invitation_list: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'int', value: () => 200 },
+      { type: 'int', value: () => 0 },
+    ],
+    trusted: ['tenantId'],
+  },
+  auth_invitation_count_open: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  auth_invitation_count_recent: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  auth_invitation_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: newId(),
+          organization_id: t.tenantId,
+          email: k1Email(),
+          role: 'member',
+          expires_at: later(HOUR),
+          inviter_id: t.ownerId,
+        }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_invitation_update: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.invitationId,
+        id: 'invitationId',
+        swap: ['tenantId', 'memberRowId', 'subscriptionId'],
+      },
+      { type: 'jsonb', value: () => ({ status: 'canceled' }) },
+      { type: 'text', value: () => 'pending' },
+    ],
+  },
+  // The world's subscriptions have no Stripe subscription id: no id of B is one.
+  auth_subscription_by_stripe_id: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', 'tenantId', 'memberRowId', 'invitationId'],
+      },
+    ],
+  },
+  // A new Stripe subscription whose organization is one of B's ids of another kind: it joins no
+  // organization of B.
+  auth_subscription_save: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: newId(),
+          plan: 'k1',
+          reference_id: t.tenantId,
+          stripe_subscription_id: `k1-sub-${newId()}`,
+          status: 'active',
+          seats: 1,
+        }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_subscription_seats: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  auth_customer_of_tenant: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
 };
