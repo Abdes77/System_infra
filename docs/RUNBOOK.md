@@ -160,6 +160,8 @@ no worker is alive (drain mode)"), and checks pending custom domains; once a day
 records for usage. Signs of a stop: usage numbers stop at an old date, and custom domains stay
 pending after their DNS records are in place.
 
+The same call also fetches the reference exchange rates once an hour ("Exchange rates: the hourly fetch and repairs", below).
+
 1. In Vercel, open the client project, then Settings, then Cron Jobs, and look at the last run
    and its log.
 2. Check that `CRON_SECRET` is set in the project and that the job sends it.
@@ -283,6 +285,51 @@ sent, until you set it). Open the Sentry project to see them, with the request i
 request id is in the `x-request-id` header of the answer and in the Vercel logs: in Vercel open
 the project, then Logs, and search for it. The staff audit log in the admin app shows who did
 what.
+
+## Exchange rates: the hourly fetch and repairs
+
+The scheduled job ("When the scheduled job stops") fetches the European Central Bank's reference rates once an
+hour, for the whole installation and not per tenant, and stores the days it does not have in
+`platform.fx_rates`. It writes three log lines, which show in the Vercel logs of the client
+project: `fx.fetch` (`days`, `inserted`) after a run,
+`fx.mismatch` (`day`, `currency`, `stored`, `feed`) when the ECB now gives a different rate
+than the one stored for that day (the stored rate is kept and the new one is left out), and
+`fx.fetch_failed` when a run or a day failed. Design: `docs/design/part-14.md` (4.1).
+
+Two variables in the client project (`.env.example`):
+
+- `FX_SOURCE`: `ecb` reads the ECB's public files; `fixture` stores fixed made-up rates without
+  the network; `off` fetches nothing. Empty means `ecb` everywhere except `APP_ENV` `development`
+  or `test`, where it means `fixture`. A hosted deployment therefore never needs it set.
+- `FX_ECB_URL`: the folder of the ECB's files, only to point at a mirror.
+
+A day the database function refuses (a rate more than 50 % away from the stored rate of the days
+before, a weekend day, or any other fault of that day) is logged `fx.fetch_failed` with its day;
+the other days of the same run are still stored.
+
+**The fetch fails for days.** Rates do not appear for several days, or `fx.fetch_failed` keeps
+coming.
+
+1. Read the `fx.fetch_failed` lines: the error says whether the download failed, the file could
+   not be read, or a day was refused.
+2. Check that the ECB answers from the hosting region: `FX_SOURCE=ecb pnpm test:live fx`. If it
+   fails, the file names or the format changed (`docs/HUMAN_TODO.md`, item 9.14).
+3. Fill the gap by hand with the migrator's direct URL (never the pooled one):
+   `FX_SOURCE=ecb pnpm fx:load --history`. It inserts every missing day of the full history and
+   changes no stored row. Once the newest stored day is more than four days old, the next hourly
+   run also catches up on its own, through the ECB's 90-day file.
+
+**One wrong day.** To correct a stored day, run `FX_SOURCE=ecb pnpm fx:load --replace <YYYY-MM-DD>`:
+it deletes the rows of that day and inserts the ECB's rates for it, in one transaction. For a
+row planted for a day the ECB did not publish (a holiday), the feed has nothing to put in its
+place: `FX_SOURCE=ecb pnpm fx:load --replace <YYYY-MM-DD> --allow-empty` deletes the day and
+inserts nothing. A wrong rate that stands in the way of later days (the fetch refuses them with
+`fx.fetch_failed`) is repaired the same way, then `--history` fills what was refused.
+
+The loader runs as `erp_migrator` and reads its connection from the same variables as
+`pnpm db:migrate`: give it the direct URL, never the pooled one. It refuses `FX_SOURCE=fixture`
+unless `--target <set>` names a local database. Tenants' own rates are tenant data and are not
+touched by any of this.
 
 ## First deployment
 

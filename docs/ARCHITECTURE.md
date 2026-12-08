@@ -205,6 +205,7 @@ no app role may execute. Ids of hand-offs and funnel events are made in SQL with
 | `sweep_tenants(after, limit)` | ids of active tenants, for scheduled jobs |
 | `job_cursor_get(name)`, `job_cursor_set(name, cursor)` | where a scheduled job continues |
 | `domain_request(tenant_id, hostname)`, `domain_activate(tenant_id, hostname, remove = false)` | a tenant's custom domains (S097): add a pending `custom` row; activate it (after the app verified its DNS) or delete it; the answer lists the tenant's custom domains (`hostname` null only lists) |
+| `fx_rates_put(provider, batch)`, `fx_rates_on(provider, day)` | reference exchange rates (track T14R): store a batch of published rates (`INVALID_BATCH`); read the rates of the latest stored day not after a day (`UNKNOWN_PROVIDER`) |
 
 ### Tenant tables (`tenant`)
 
@@ -254,6 +255,104 @@ are emptied whatever their order.
 `newId()` from `@erp/db/id` returns a UUID version 7 and uses only Web Crypto, so the browser
 creates record ids. Money is `{ amount: <integer minor units>, currency: 'EUR' }`. Date-times
 are `timestamptz` in UTC, serialized as ISO strings ending in `Z`. Dates are `YYYY-MM-DD`.
+
+### Exchange rates (track T14R)
+
+Reference rates are what a rate provider published, public data kept once for the whole
+installation, never per tenant. The design is `docs/design/part-14.md` (3.1, 4.1); this section
+is what the code does.
+
+**Table.** `platform.fx_rates` (migration `packages/db/migrations/platform/1400_money_fx_rates.sql`):
+`provider` (`text`, only `ecb`), `day` (`date`, the day the provider published for), `base` (`EUR`
+for `ecb`), `currency` (three capitals, not the base), `rate` (`numeric(24,12)`, above 0; 1 `base`
+= `rate` `currency`) and `fetched_at` (`timestamptz`, default `now()`). The primary key is
+`(provider, day, currency)`. No app role holds a privilege on the table: the migration takes back
+what `0001` gives `erp_admin` by default and grants nothing to `erp_client`. Only the two
+functions below reach it, and `erp_client` and `erp_admin` may execute them (extras lines in
+`packages/db/test/client-role.extras.json`; K1 has an entry for each).
+
+**Functions.** `platform_api.fx_rates_put(p_provider, p_batch jsonb) returns integer` takes an
+array of `{ "day": "YYYY-MM-DD", "currency": "USD", "rate": "1.0876" }`, every value a JSON
+string, and returns the number of rows inserted. It refuses the whole batch with `INVALID_BATCH`,
+and writes nothing, when: the provider is null or not `ecb` (compared exactly); the batch is not
+an array or holds more than 5,000 items; an item is not an object of exactly the three string
+keys; a day is malformed, not a real date, after today, a Saturday or a Sunday, or more than 120
+days before today ("today" is the UTC date, whatever the session time zone); a currency is not
+three capitals or is the base; a rate does not match `^[0-9]{1,12}(\.[0-9]{1,12})?$` or is not
+above 0; or a rate differs by more than 50 % from the latest stored rate of the same provider
+and currency on an earlier day at most 10 days before it (the items of the same call stored
+before count). Every item is checked before any is written, then the items are stored in day
+order. It only inserts (`on conflict do nothing`): a stored `(provider, day, currency)` is never
+updated or deleted by it. `platform_api.fx_rates_on(p_provider, p_day date)` returns the rows
+(`day`, `base`, `currency`, `rate` as text without trailing zeros) of the latest stored day not
+after `p_day`, none when nothing is stored, and refuses a null or other provider with
+`UNKNOWN_PROVIDER`. `PlatformApi` has `fx_rates_put(provider, batch)` and
+`fx_rates_on(provider, day)`. Rates are decimal strings from the feed through the function and
+the column to the answer; they never pass through a JavaScript number.
+
+Migration `packages/db/migrations/platform/1401_money_fx_rates_qualified_types.sql` re-creates both
+functions with the same rules and two protections against the caller's own session. Every type
+name in the bodies is written `pg_catalog.<type>` (declarations and casts): the caller's temporary
+schema is searched first for a type name as for a table name, so a bare `date` could be a type
+of the caller whose cast function would then run as the functions' owner. The decimal point of
+the rate pattern is `[.]`, not `\.`, so `standard_conforming_strings = off` does not turn it into
+"any character". `packages/db/test/platform/fx-rates.test.ts` proves both and refuses a body with
+a bare type name or a backslash.
+
+**Adapter.** `packages/server/src/adapters/fx.ts` is the only place that knows where rates come
+from. `fxAdapter(env, options)` returns an object with `provider: 'ecb'` and `latest()`,
+`recent()` and `history()` (days newest first, each `{ day, rates: [{ currency, rate }] }`), or
+`null`. `FX_SOURCE` chooses: `ecb` (the ECB's files `eurofxref-daily.xml`,
+`eurofxref-hist-90d.xml` and `eurofxref-hist.xml` under `FX_ECB_URL`, default
+`https://www.ecb.europa.eu/stats/eurofxref/`), `fixture` or `off` (`null`); another value throws.
+Unset or empty is `fixture` only when `APP_ENV` is `development` or `test`, and `ecb` everywhere
+else, so a hosted deployment never stores made-up rates. A download takes at most 10 s (the
+whole download), at most 20 MB of body, follows redirects only within the same origin and at
+most five times, and refuses any answer but 200; its errors carry no body and no query.
+`parseEcbXml(text)` reads a file with two regular expressions (no XML package, no entity
+expansion) and throws on anything it cannot trust: a day that is not a date or appears twice, a
+currency that is not a code, a rate that is not a positive decimal, an element that is not a
+rate, a day with fewer than 20 currencies, a file with no day. The fixture is a fixed test set
+of 30 codes with fixed rates (not a claim about the ECB's list), on the five weekdays before the
+UTC day of the clock; it makes no network call and is used only when `APP_ENV` is `development`
+or `test` and `FX_SOURCE` is empty, or `FX_SOURCE=fixture` is set.
+
+**Job.** `packages/server/src/money/fx-fetch.ts` adds the cron entry `money-rates-fetch` to
+`jobs` in `cron.ts`. The route calls every job once per tenant per minute; this job ignores the
+tenant and returns at once, in this order, when: this process started a fetch less than five
+minutes ago; the process remembers that the cursor `money.rates.fetch` held the current UTC hour
+(`YYYY-MM-DDTHH`; then no database call is made for the rest of the hour); the budget has less
+than 12,000 ms left; the adapter is `null` (an invalid `FX_SOURCE` is logged `fx.fetch_failed`
+at most once an hour per process); or another run of the process holds the claim (a claim older
+than five minutes is ignored); then one read of the cursor, whose answer is remembered. A run
+that gets past sets the cursor to the current hour before any download (a failure leaves the next
+hour to try again), reads `latest()` when the latest stored day is at most four days back and
+`recent()` otherwise, keeps the days of the last 120 days, and calls `fx_rates_put` once per day,
+oldest first, never a batch across days and never a split day. A feed rate that differs from the
+stored rate of the same day is left out and logged `fx.mismatch` (`day`, `currency`, `stored`,
+`feed`). A day the function refuses with `INVALID_BATCH` is logged `fx.fetch_failed` with its
+day, and the later days are still stored; a day the function would refuse by its shape alone
+(more than 5,000 rates, a currency or rate that is not a string) is not sent and is logged the
+same way. A successful run logs `fx.fetch` (`days`, `inserted`); any other error ends the run, is
+logged `fx.fetch_failed` without secrets, and the route is never failed by it.
+
+**Loader.** `pnpm fx:load` (`tools/fx/load.ts`) is the one way to write what the function never
+does: history older than 120 days and the correction of a stored day. It runs as `erp_migrator`
+with the connection settings of `pnpm db:migrate`. `--history` inserts every missing day of the
+full history and changes no stored row; `--replace <YYYY-MM-DD>` deletes the rows of that day and
+inserts the feed's rates of that day in one transaction; with `--allow-empty` a day the feed does
+not hold is deleted and nothing inserted (without it that case changes nothing and exits 1);
+`--target <dev|test|split|e2e|perf|rehearsal>` names a local database set. The fixture is written
+only with `--target`; without it `FX_SOURCE=fixture` (or the local default) exits 1, so made-up
+rates cannot reach a database named by URL. Its download limit is 120 s. Exit codes: 0 done, 1
+refused or failed, 2 usage.
+
+**Live check.** `FX_SOURCE=ecb pnpm test:live fx` (`packages/server/test/live/fx.live.test.ts`,
+run only when `ERP_LIVE=1`, which `pnpm test:live` sets) downloads the real files and checks that
+they still parse (`docs/HUMAN_TODO.md`, section 9).
+
+Tenants never read `platform.fx_rates`. Track T14E reads rates only through `fx_rates_on`, and
+tenants' own rates are tenant data.
 
 ## 4. Tenant context and request path
 
@@ -1373,6 +1472,7 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 | `pnpm test:a11y` | only the accessibility scans of `e2e/a11y` |
 | `pnpm test:pwa`, `pnpm test:perf` | the installable-app tests (`e2e/pwa`) and the K6 navigation timing (`e2e/perf`), each on a production build of the client app (`pnpm preview:client`, through `pnpm dev:stack --client preview`) |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
+| `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference rates older than the hourly job takes, or repairs one stored day, as `erp_migrator` (see "Exchange rates (track T14R)"; `docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | client and admin apps with their APIs on `*.localhost` (ports 3000, 3001, 3100, 3101) and the Stripe stand-in (12111) |
 | `pnpm preview:client` | builds the client app for production and serves it with `/api` sent to the client API |
 | `pnpm kpi:k1` … `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them |
@@ -1665,6 +1765,8 @@ database), `BACKUP_HEARTBEAT_URL`, `BACKUP_VERIFY_HEARTBEAT_URL` (the two uptime
 `RECOVERY_STEP` (the step name written into the `KPI_LOG.md` row by `pnpm rehearse:recovery
 --log`). Each is marked "none" in `.env.example`. The job's AWS credentials come from its role,
 not from a variable of this repository.
+
+Reference rates (client project): `FX_SOURCE` (`ecb`, `fixture` or `off`; empty means `fixture` when `APP_ENV` is `development` or `test`, `ecb` otherwise) and `FX_ECB_URL` (only to point at a mirror). Tools only: `ERP_LIVE` (set by `pnpm test:live`).
 
 The PDF renderer settings: `PDF_RENDERER_URL` (an http or https address of the renderer, `fake`, or empty), `PDF_RENDERER_AUTH` (secret; basic authentication as `user:password`), `FAKE_PDF_DIR` (where the fake keeps documents; tests) and `LIVE_PDF_CANARY_URL` (only `pnpm test:live pdf`).
 

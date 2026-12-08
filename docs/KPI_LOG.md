@@ -220,3 +220,38 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | S083 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | S081 | K6 | navigation p95 81.8 ms; shell 269.96 kB gzip | target met; visited p95 34.5 ms, hovered p95 81.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | S081 | K6 | navigation p95 95.7 ms; shell 271.56 kB gzip | target met; visited p95 40.6 ms, hovered p95 95.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T14RS01 | K4 | 0 failed of 5291; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS01 | K4 | 0 failed of 5111; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS01 | K4 | 0 failed of 5102; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS01 | K4 | 0 failed of 5104; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS05 | K4 | 0 failed of 5473; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS05 | K4 | 0 failed of 5113; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS05 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS05 | K4 | 0 failed of 5102; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS06 | K4 | 0 failed of 5284; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS06 | K3 | list p95 20.7 ms; total 671.9 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T14RS06 | K5 | signup 3.08 s; provisioning 0.57 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T14RS06 | K6 | navigation p95 69.6 ms; shell 266.18 kB gzip | target met; visited p95 36 ms, hovered p95 69.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T14RS06 | K4 | 0 failed of 5114; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS06 | K3 | list p95 22.8 ms; total 760.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T14RS06 | K5 | signup 3.24 s; provisioning 0.53 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T14RS06 | K6 | navigation p95 82 ms; shell 266.18 kB gzip | target met; visited p95 41.5 ms, hovered p95 82 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T14RS06 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS06 | K4 | 0 failed of 5103; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS06 | K3 | list p95 20.4 ms; total 651.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T14RS06 | K5 | signup 2.88 s; provisioning 0.46 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T14RS06 | K6 | navigation p95 68.4 ms; shell 266.18 kB gzip | target met; visited p95 34.6 ms, hovered p95 68.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T14RS01 | K4 | 0 failed of 5100; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge2 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 44 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge2 | K4 | 0 failed of 5595; old session worked; jobs 1678 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge2 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 12 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5232; old session worked; jobs 1570 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 10 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge3 | K4 | 1 failed of 5106; old session worked; jobs 1531 events, 24 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 118 lost, 0 twice | target missed; pnpm rehearse:upgrade; A/B branch run 1 of 3, alternated with origin/main 342257b (main: 166, 162, 14 jobs lost) |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; A/B branch run 2 of 3, alternated with origin/main 342257b (main: 166, 162, 14 jobs lost) |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; A/B branch run 3 of 3, alternated with origin/main 342257b (main: 166, 162, 14 jobs lost) |
+| 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 142 lost, 0 twice | target missed; pnpm rehearse:upgrade; final gate after the A/B against origin/main 342257b |

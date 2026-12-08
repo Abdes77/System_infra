@@ -159,6 +159,37 @@ export interface PlatformApi {
     hostname: string | null,
     remove?: boolean,
   ): Promise<CustomDomain[]>;
+  /**
+   * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
+   * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
+   * (docs/design/part-14.md 3.1): nothing is written.
+   */
+  fx_rates_put(provider: 'ecb', batch: FxRateItem[]): Promise<number>;
+  /**
+   * The reference rates of the latest stored day not after `day` (`YYYY-MM-DD`), one row per
+   * currency; none when nothing is stored on or before it. `UNKNOWN_PROVIDER`.
+   */
+  fx_rates_on(provider: 'ecb', day: string): Promise<FxRateRow[]>;
+}
+
+/** One reference rate to store: 1 base currency = `rate` `currency` on `day`. */
+export interface FxRateItem {
+  /** `YYYY-MM-DD`. */
+  day: string;
+  /** ISO 4217 code, three capital letters. */
+  currency: string;
+  /** A decimal string (`1.0876`); never a JavaScript number. */
+  rate: string;
+}
+
+/** One stored reference rate. */
+export interface FxRateRow {
+  /** `YYYY-MM-DD`. */
+  day: string;
+  base: string;
+  currency: string;
+  /** A decimal string without trailing zeros (`1.0876`, `150`). */
+  rate: string;
 }
 
 /** A custom domain of a tenant (`platform.tenant_domains`, kind `custom`). */
@@ -184,7 +215,8 @@ export type PlatformErrorCode =
   | 'INVALID_LIMIT'
   | 'RESERVED_HOSTNAME'
   | 'HOSTNAME_TAKEN'
-  | 'TOO_MANY_DOMAINS';
+  | 'TOO_MANY_DOMAINS'
+  | 'UNKNOWN_PROVIDER';
 
 // ---------- write path (tenancy.md §5) ----------
 

@@ -3,6 +3,7 @@
 // usage sweep) adds a line to `jobs` and the route stays as it is.
 import { type OutboxHandler, processOutbox } from '@erp/db';
 import { domainRecheckJob } from './custom-domains.ts';
+import { fxFetchJob } from './money/fx-fetch.ts';
 import { recordIndexFillJob } from './record-index-fill.ts';
 import { usageSweepJob } from './usage-sweep.ts';
 
@@ -38,4 +39,9 @@ export function outboxJob(handlers: Record<string, OutboxHandler> = outboxHandle
   };
 }
 
-export const jobs: readonly CronJob[] = [usageSweepJob(), domainRecheckJob(), recordIndexFillJob()];
+export const jobs: readonly CronJob[] = [
+  usageSweepJob(),
+  domainRecheckJob(),
+  recordIndexFillJob(),
+  fxFetchJob(),
+];

@@ -104,6 +104,8 @@ control is missing or unproven.
 | Service credits | tenant data reaches Stripe through a credit | only the tenant id, the month, the amount and the currency are sent (key, description, metadata); a failure is reported as a tenant id and a code, never a Stripe message | `packages/server-admin/test/credits/apply.test.ts` |
 | Service credits | the Better Stack token leaks into an error, an answer or a log | `UptimeError` carries a code and the monitor id only, never the token or a response body | `packages/server-admin/test/credits/uptime.test.ts` |
 | Service credits | the automatic path credits a held month or an unconfirmed figure | the run applies only from day 5 and skips a held month (it is still computed, and applied only once released); `applyCredits` itself refuses a held month (`month_held`) and one whose computation is not complete (`not_computed`) | `packages/server-admin/test/credits/run.test.ts`, `packages/server-admin/test/credits/month.test.ts` |
+| Reference exchange rates (track T14R) | code running as the client role inserts plausible wrong rates for a day not stored yet, plants a row for a weekday the ECB did not publish (a holiday), which `fx_rates_on` then answers for that day, plants a rate low enough that the function then refuses the feed's real rates of the following days (see "What is accepted"), or sets the cursor `money.rates.fetch` to delay a fetch by an hour | `fx_rates_put` only inserts (`on conflict do nothing`, never an update or delete) and refuses the whole call for a malformed item, a weekend, future or more-than-120-days-back day, a currency not of three capital letters or `EUR`, a rate not above 0 and a rate more than 50 % off the latest earlier day at most 10 days before; the table `platform.fx_rates` has no grant to any app role, the two functions are `SECURITY DEFINER` with a fixed `search_path` and schema-qualified tables; the fetch job logs a feed rate that differs from a stored day (`fx.mismatch`) and leaves the row, and logs a day the function refuses (`fx.fetch_failed` with the day); a tenant's manual rate wins over the reference rate (T14E); `pnpm fx:load --replace <day>` (with `--allow-empty` for a holiday row) repairs a day as the migrator and `pnpm fx:load --history` inserts the days missed | `packages/db/test/platform/fx-rates.test.ts`, `packages/server/test/isolation/part-14.test.ts`, `packages/server/test/money/fx-path.test.ts` |
+| Reference exchange rates (track T14R) | a hostile or hijacked answer to the rate adapter's download exhausts memory or leads the server elsewhere | 10 s for the whole download (the loader 120 s), at most 20 MB counted as read whatever `content-length` says, redirects only to the same scheme, host and port without user info and at most five, two regular expressions and no XML parser (no entity expansion), errors without user info, query or body | `packages/server/test/money/fx-adapter.test.ts`, `packages/server/test/money/fx-adapter-dodges.test.ts` |
 
 ## What is accepted
 
@@ -117,6 +119,22 @@ control is missing or unproven.
   holds a name, an hourly check, deactivation after about 48 hours of failure) are not; they are
   added before launch (`docs/HUMAN_TODO.md` item 1.10).
 - `support.start` takes no staff lock, so a request already in flight when a disable commits can still create one support hand-off (valid 60 s). Accepted until track T12G replaces the flow with its grant flow.
+- Reference exchange rates (track T14R, design part 14 section 5 item 1): code running as the
+  client role can still insert plausible wrong rates (within 50 % of the day before) into
+  `platform.fx_rates` for a weekday not stored yet, plant a row for a weekday the ECB did not
+  publish (a holiday, which `fx_rates_on` then answers for that day instead of the day before),
+  and set the cursor `money.rates.fetch` to delay a fetch by an hour. It can never overwrite or
+  delete a stored rate; a later feed rate that differs is logged `fx.mismatch`; a tenant's manual
+  rate wins; and `pnpm fx:load --replace <day>` (with `--allow-empty` to remove a holiday row)
+  repairs the day. The owner accepts this residual risk. One consequence is wider than the design
+  names (found at the T14RS05 review, for the owner to weigh): a planted rate more than a third
+  below the real one passes the 50 % rule, but the real rate of the next day is then more than
+  50 % above it, so `fx_rates_put` refuses that whole feed day, every currency of it (logged
+  `fx.fetch_failed` with the day and `INVALID_BATCH`), and each following day for as long as the
+  planted day is the latest stored one of that currency: up to 10 days, longer when the code
+  plants again. Until then every tenant's reference rates stay at the last stored day. The repair
+  is `pnpm fx:load --replace <planted day>`, then `pnpm fx:load --history` for the days missed
+  (`packages/server/test/money/fx-path.test.ts`, "the residual risk").
 - Out of scope here: penetration testing of a deployed system (the owner decided on 7 December
   2026 that there is no paid penetration test; security review is done by independent Claude
   reviews, `docs/REQUIREMENTS.md` section 12), and the host's own protections (DDoS, TLS).
