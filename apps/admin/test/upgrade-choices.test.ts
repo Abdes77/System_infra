@@ -9,6 +9,7 @@ import {
   type Picks,
   takeOf,
 } from '../src/routes/upgrades/choices';
+import { planQuery } from '../src/routes/upgrades/queries';
 import { describeUnit, foldedHead, isFolded, valueText } from '../src/routes/upgrades/unit-label';
 
 const unit = (name: string, status: MergeUnit['status']): MergeUnit => ({
@@ -138,5 +139,16 @@ describe('values', () => {
     expect(isFolded(long)).toBe(true);
     expect(foldedHead(long).length).toBeLessThanOrEqual(81);
     expect(isFolded('{"a":1}')).toBe(false);
+  });
+});
+
+describe('the plan the review shows', () => {
+  it('is not replaced while the screen is open, and is asked again on a later visit', () => {
+    const options = planQuery('t1', 'tpl', 3);
+    expect(options.queryKey).toEqual(['upgrades', 'plan', 't1', 'tpl', 3]);
+    expect(options.staleTime).toBe(Number.POSITIVE_INFINITY);
+    expect(options.refetchOnWindowFocus).toBe(false);
+    // Kept in no cache once the screen is left: a stale plan is never shown again.
+    expect(options.gcTime).toBe(0);
   });
 });
