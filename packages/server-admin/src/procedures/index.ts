@@ -18,6 +18,7 @@ import {
 } from './credits.ts';
 import { tenantsDelete } from './delete.ts';
 import { tenantsExport } from './export.ts';
+import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
 import {
   overridesGet,
   overridesSetFeature,
@@ -105,6 +106,12 @@ export const implemented: Tree = {
     apply: creditsApply,
     hold: creditsHold,
     waive: creditsWaive,
+  },
+  jobs: {
+    overview: jobsOverview,
+    failures: jobsFailures,
+    retry: jobsRetry,
+    discard: jobsDiscard,
   },
 };
 

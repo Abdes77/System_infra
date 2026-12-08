@@ -821,3 +821,70 @@ Readings of T11CS07b (`autobuild/reports/T11CS07b.md`; start readings from the p
   default until they are.
 - Flaky checks recorded in `autobuild/state.json` for this track: `pnpm verify` (step T11CS07a), and the one `kpi:k1` run of T11CS07b that missed and passed on a
   second run (above).
+
+## Final build, track T02A
+
+Track T02A adds the job system: a queue inside PostgreSQL (pg-boss 12 behind `@erp/db/queue`), a fourth database role `erp_dispatch`, a pointer written with every event, the package `@erp/jobs` (registry, dispatcher, runner, schedules, rebuild), two worker programs (`pnpm worker`, `pnpm worker:staff`), a stand-in in both cron routes while no worker host exists (drain mode), transaction limits (5 seconds in an API process, 30 in a worker), the invitation email as a job, the staff procedures `jobs.*` and the Operations page. What is built is described in `docs/ARCHITECTURE.md` section 20.
+
+| ID | Requirement | Met | Step | Proof |
+| --- | --- | --- | --- | --- |
+| Q2.1 | Queue library pinned, schema `pgboss` as migration `0200`, equal to the library's plan | met | T02AS01 | `pnpm test packages/db/test/queue-schema.test.ts` |
+| Q2.2 | Role `erp_dispatch`, schema `jobs`, grants and policies | met | T02AS02 | `pnpm test packages/db/test/jobs-roles.test.ts` |
+| Q2.3 | A change writes its pointers; `availableAt` | met | T02AS03 | `pnpm test packages/db/test/write-path` |
+| Q2.4 | `tenant.jobs_done`, `markEventDone`, `failEvent` | met | T02AS02, T02AS03 | `pnpm test packages/db/test/write-path/done.test.ts` |
+| Q2.5 | The queue client, the six queues, a whole cycle as `erp_dispatch` | met | T02AS04, T02AS05 | `pnpm test packages/db/test/queue.test.ts` |
+| Q2.6 | `defineJob`, `onEvent`, `defineSchedule`, `enqueueJob`, `jobEvent`, `cancelJob`, `registerOutboxHandlers` and their refusals | met | T02AS06 | `pnpm test packages/jobs/test/registry.test.ts` |
+| Q2.7 | Dispatch: one queue job per subscriber, settle, unknown job | met | T02AS08 | `pnpm test packages/jobs/test/dispatch.test.ts` |
+| Q2.8 | Running a job: skips, 20-second limit, `ctx.commit`, retries, final failure | met | T02AS07 | `pnpm test packages/jobs/test/run.test.ts packages/jobs/test/dead.test.ts` |
+| Q2.9 | Entries of `outboxHandlers` run as jobs `on.<key>`; `outboxJob()` is out of the sweep | met | T02AS08 | `pnpm test packages/jobs/test/delivery.test.ts packages/server/test/jobs` |
+| Q2.10 | Worker processes, heartbeat, stop on `SIGTERM`, the stack, the upgrade rehearsal | met | T02AS09, T02AS10, T02AS19 | `pnpm test packages/jobs/test/worker.test.ts`, `pnpm kpi:k4 --gate` |
+| Q2.11 | Drain mode in the client and the admin cron route | met | T02AS14 | `pnpm test packages/jobs/test/drain.test.ts packages/server/test/background packages/server-admin/test/cron` |
+| Q2.12 | Schedules, one claim per due time | met | T02AS15 | `pnpm test packages/jobs/test/schedules.test.ts` |
+| Q2.13 | `pnpm jobs:rebuild` | met | T02AS15 | `pnpm test packages/jobs/test/rebuild.test.ts tools/jobs/test/rebuild.test.ts` |
+| Q2.14 | Transaction limits, `tx.slow`, `tx.timeout` | met | T02AS11 | `pnpm test packages/db/test/tx-limit.test.ts` |
+| Q2.15 | The invitation email is the job `auth.invitation.email`; the runbook sentence is corrected | met | T02AS12, T02AS21 | `pnpm test packages/server/test/background/invitation-email.test.ts`, `pnpm check` (runbook) |
+| Q2.16 | Staff procedures `jobs.overview`, `jobs.failures`, `jobs.retry`, `jobs.discard` and the permissions | met | T02AS13 | `pnpm test packages/server-admin/test/jobs.test.ts` |
+| Q2.17 | The Operations page | met | T02AS16 | `pnpm test:e2e e2e/admin/operations.spec.ts` |
+| Q2.18 | Isolation cases of the design, and a case for every job in K1 | met | T02AS17 | `pnpm kpi:k1 --gate`, `pnpm kpi:k1:selftest` |
+| Q2.19 | The repository knows the new parts; `.env.example`; the owner's lines; the three recipes | met | T02AS06, T02AS09, T02AS21 | `pnpm check` |
+
+Readings of the track (`autobuild/kpi.json` after the merge of main; the second cell is the value as the file holds it):
+
+| ID | Value | Target | Verdict | Reading |
+| --- | --- | --- | --- | --- |
+| K1 | 0 | 0 leaks over >= 40 cases | pass | 376 cases, 0 failed; tenant tables covered 12 of 12; tenant procedures covered 35 of 35; tenant jobs covered 1 of 1 (`pnpm kpi:k1`) |
+| K2 | 100 | 100% of >= 500 cases | pass | 737 of 737 matrix cases pass (`pnpm kpi:k2`) |
+| K4 | 0 | 0 failed of >= 5000; 0 jobs lost or run twice | pass | 0 failed of 5945 requests; the old browser session kept working; 1783 job events counted, 0 lost, 0 run twice (`pnpm kpi:k4`) |
+| KJ1 | {"lost":0,"twice":0} | 0 lost, 0 effects twice: 2000 events x 2 jobs, worker killed 5 times | pass | 2000 events over 20 tenants, 4000 runs, 5 kills with `SIGKILL`, 0 lost, 0 database effects twice, all in after 306 s (`pnpm kpi:jobs`) |
+| KJ2 | 1.34 | p95 commit to handler start <= 3 s over 500 events | pass | p95 1.34 s, p50 0.94 s, max 1.56 s (`pnpm kpi:jobs`) |
+| KJ3 | 1.04 | p95 wait <= 5 s for another tenant's 100 events beside 2000 queued automation jobs | pass | p95 1.04 s, p50 0.56 s, max 1.93 s (`pnpm kpi:jobs`) |
+
+K3 and K5 to K7 must not be worse than the start of the track (the start values are those of `autobuild/archive/T02A/reports/T02AS20.md`; the last column is `autobuild/kpi.json` after the merge of main, which also brought the record index of track T01B):
+
+| Reading | Start of the track (7 December) | Now | Rule | Verdict |
+| --- | --- | --- | --- | --- |
+| K3 list p95 | 569.8 ms | 34.8 ms | at most 300 ms, and not worse than the start | pass |
+| K3 grouped total | 851.4 ms | 821.2 ms | at most 1000 ms | pass |
+| K5 signup, provisioning | 3.42 s, 0.72 s | 3.25 s, 0.56 s | at most 60 s, at most 5 s | pass |
+| K6 navigation p95, shell | 68.2 ms, 265.98 kB gzip | 77.9 ms, 266.18 kB gzip | at most 150 ms, at most 350 kB | pass |
+| K7 fixtures that open | 100% | 100% (13 of 13) | 100% | pass |
+
+The browser suite passed in full on the merge commit: 109 passed, 0 failed, including the accessibility scans of the client app and of `/operations`.
+
+What changes for people using the app: an invitation email arrives a second or two after the click; while no worker host exists, within about a minute (the drain mode of the cron routes). A request that holds a transaction longer than 5 seconds now fails with an error; no flow in the suites, the rehearsal or K3 came near it. Staff get the page Operations (workers, queues, waiting pointers, failed jobs, Retry and Discard for the owner role). Nothing else.
+
+Not verified: there is no container host, so the two workers ran only on the build machine and in the stack; the hosted measurement (KJ1 to KJ3 and K4 with workers at a real host and the pooled database) was not made; the log alert on `job.failed`, `tx.timeout` and `drain.run` and the Operations check at a host are the owner's (`docs/HUMAN_TODO.md`, items 2.10, 5.6, 6.5 and 9.13); GitHub's `verify` and `e2e` jobs for this branch run on its pull request. K3 on the real database host is track T02B's.
+
+Corrections this track made to its own spec or design:
+
+- Migration `0200_jobs_queue.sql` has no `-- erp:no-transaction` marker (the design asked for one): the plan has many statements and the migrator allows one in such a file, so the file runs in the migrator's transaction (T02AS01).
+- The spec's "staff matrix" and "K2 includes the four `jobs.*` procedures": no staff matrix exists and K2 is the tenant record matrix, which knows no staff procedure; the twelve staff rows are in `packages/server-admin/test/jobs.test.ts` (T02AS13).
+- The spec's "a code and a scrubbed message" of a failed job: the message is withheld entirely and only the code stays, because a scrubber that removes addresses and tokens still kept a field value of the tenant (T02AS17, and a second time for the worker's own log line).
+- The invitation link is built on the hostname stored with the organization when provisioning created it, and only when that hostname still resolves to this tenant, active (the spec said the tenant's primary host) (T02AS12).
+- The background-jobs section of the architecture is section 20, not 19: track T10P took 19 first (the merge of main).
+- The spec's layout limits (2 apps, 14 packages) are now 3 apps and 18 packages; `packages/jobs` and `apps/worker` are allowed by the imports check (T02AS06, merge of main).
+- `TENANT_TX_LIMIT_MS=10000` is set in `.env.test` and `.env.test.split`: the frozen test of the statement timeout needs a limit of 10 s or more (T02AS11). `pnpm jobs:rebuild` and the K3 harness need their own settings: the rebuild turns the limit off for itself, and K3 reads the heap once before its first reading (T02AS15, T02AS20a).
+- The runbook sentence "it has no handlers yet: emails are sent inside the request" is corrected (T02AS21).
+- Acceptance commands: the runner had no `--only` when T02AS20 ran; track T00 came with the merge of main and brought it.
+
+FLAKY lines of T02AS20: none. The two red runs of `pnpm kpi:k3` in T02AS20 were repeated and are a block, not a flake (repaired in T02AS20a); the red grouped total of K3 and the four client accessibility scans of T02AS20b were gone after the merge of main (K3 821.2 ms, the scans pass).

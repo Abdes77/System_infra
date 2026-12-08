@@ -5,8 +5,22 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { casesOf, coverageOf, K1_MIN_CASES, K1_SUITE, k1Reading, measureK1 } from '../k1.mjs';
-import { FAULT_VARIABLE, productSwitches } from '../k1-selftest.mjs';
+import {
+  casesOf,
+  coverageOf,
+  expectedCoverage,
+  jobNames,
+  K1_MIN_CASES,
+  K1_SUITE,
+  k1Reading,
+  measureK1,
+} from '../k1.mjs';
+import {
+  FAULT_VARIABLE,
+  productSwitches,
+  UNCOVERED_JOB,
+  uncoveredJobProof,
+} from '../k1-selftest.mjs';
 
 const expected = { tables: ['records', 'files'], procedures: ['me.get', 'records.get'] };
 
@@ -54,9 +68,146 @@ describe('K1', () => {
     expect(coverageOf(cases, expected)).toEqual({
       tables: ['records', 'files'],
       procedures: ['me.get'],
+      jobs: [],
       missing: ['procedure records.get'],
     });
   });
+
+  it('counts a job covered only by a case "tenant job <name>:" that is not "has an entry in …"', () => {
+    const jobs = ['auth.invitation.email', 'on.records.*', 'staff.x'];
+    const cases = [
+      ...titles,
+      "tenant job auth.invitation.email: A's invitation is mailed with A's data only",
+      'tenant job on.records.*: has an entry in packages/server/test/isolation-jobs',
+      // Another job's name as a prefix, and the name without the colon, cover nothing.
+      'tenant job staff.xy: runs for A',
+      'tenant job staff.x runs for A',
+    ].map((title) => ({ title, status: 'passed' }));
+    expect(coverageOf(cases, { ...expected, jobs })).toEqual({
+      tables: ['records', 'files'],
+      procedures: ['me.get', 'records.get'],
+      jobs: ['auth.invitation.email'],
+      missing: ['job on.records.*', 'job staff.x'],
+    });
+  });
+
+  it('counts a job covered only by a case that ran: a skipped, todo or pending case covers nothing, and the reading fails', () => {
+    const jobs = ['auth.invitation.email'];
+    const title = 'tenant job auth.invitation.email: runs for A only';
+    const others = titles.map((t) => ({ title: t, status: 'passed' }));
+    const summary = { total: 45, passed: 44, failed: 0 };
+    // The statuses of Vitest's JSON report for a case that did not run (`it.skip`, `it.todo`,
+    // a case left out by an `only` elsewhere).
+    for (const status of ['skipped', 'todo', 'pending', 'disabled']) {
+      const cases = [...others, { title, status }];
+      expect(coverageOf(cases, { ...expected, jobs }), status).toMatchObject({
+        jobs: [],
+        missing: ['job auth.invitation.email'],
+      });
+      const reading = k1Reading(summary, { cases, failedFiles: [] }, { ...expected, jobs });
+      expect(reading, status).toMatchObject({ value: 0, pass: false });
+      expect(reading.detail, status).toContain('tenant jobs covered 0 of 1');
+      expect(reading.detail, status).toContain('not covered: job auth.invitation.email');
+      // The same title once skipped and once run is a case.
+      const both = [...cases, { title, status: 'passed' }];
+      expect(coverageOf(both, { ...expected, jobs }).missing, status).toEqual([]);
+    }
+    // A case that ran and failed is a case of the job; the reading is red for the failure.
+    const failed = [...others, { title, status: 'failed' }];
+    expect(coverageOf(failed, { ...expected, jobs }).missing).toEqual([]);
+    expect(
+      k1Reading(
+        { total: 45, passed: 44, failed: 1 },
+        { cases: failed, failedFiles: [] },
+        {
+          ...expected,
+          jobs,
+        },
+      ),
+    ).toMatchObject({ value: 1, pass: false });
+  });
+
+  it('fails the reading for a job without a case and names it; a reading without any job passes', () => {
+    const all = [...titles, 'tenant job auth.invitation.email: runs for A only'].map((title) => ({
+      title,
+      status: 'passed',
+    }));
+    const seen = { cases: all, failedFiles: [] as string[] };
+    const summary = { total: 45, passed: 45, failed: 0 };
+    const covered = k1Reading(summary, seen, { ...expected, jobs: ['auth.invitation.email'] });
+    expect(covered).toMatchObject({ value: 0, pass: true });
+    expect(covered.detail).toContain('tenant jobs covered 1 of 1');
+
+    const uncovered = k1Reading(summary, seen, {
+      ...expected,
+      jobs: ['auth.invitation.email', 'on.x.created'],
+    });
+    expect(uncovered).toMatchObject({ value: 0, pass: false });
+    expect(uncovered.detail).toContain('tenant jobs covered 1 of 2');
+    expect(uncovered.detail).toContain('not covered: job on.x.created');
+
+    // Only the "has an entry in …" case of a job: not covered.
+    const entryOnly = {
+      cases: [
+        ...all,
+        {
+          title: 'tenant job on.x.created: has an entry in packages/server/test/isolation-jobs',
+          status: 'failed',
+        },
+      ],
+      failedFiles: [] as string[],
+    };
+    const missing = k1Reading({ total: 46, passed: 45, failed: 1 }, entryOnly, {
+      ...expected,
+      jobs: ['on.x.created'],
+    });
+    expect(missing.pass).toBe(false);
+    expect(missing.detail).toContain('not covered: job on.x.created');
+
+    // No job registered at all: the jobs ask for nothing.
+    for (const none of [{ ...expected, jobs: [] }, expected]) {
+      const reading = k1Reading(summary, seen, none);
+      expect(reading).toMatchObject({ value: 0, pass: true });
+      expect(reading.detail).toContain('tenant jobs covered 0 of 0');
+    }
+  });
+
+  it('the fourth self-test proof turns the green reading red with one more job without a case', () => {
+    const all = [...titles, 'tenant job auth.invitation.email: runs for A only'].map((title) => ({
+      title,
+      status: 'passed',
+    }));
+    const run = {
+      summary: { total: 45, passed: 45, failed: 0 },
+      seen: { cases: all, failedFiles: [] as string[] },
+    };
+    const real = { ...expected, jobs: ['auth.invitation.email'] };
+    expect(k1Reading(run.summary, run.seen, real).pass).toBe(true);
+    const proof = uncoveredJobProof(run, real);
+    expect(proof.problems).toEqual([]);
+    expect(proof.reading.pass).toBe(false);
+    expect(proof.reading.detail).toContain(`not covered: job ${UNCOVERED_JOB}`);
+    // A run whose cases did name the job would not be red: the proof says so.
+    const named = {
+      ...run,
+      seen: {
+        ...run.seen,
+        cases: [...all, { title: `tenant job ${UNCOVERED_JOB}: x`, status: 'passed' }],
+      },
+    };
+    expect(uncoveredJobProof(named, real).problems).toHaveLength(2);
+  });
+
+  it('knows the jobs of registerServerJobs() and registerStaffJobs()', async () => {
+    const names = await jobNames();
+    expect(names).toContain('auth.invitation.email');
+    expect(names).toEqual([...names].sort());
+    expect(new Set(names).size).toBe(names.length);
+    const all = await expectedCoverage();
+    expect(all.jobs).toEqual(names);
+    expect(all.tables).toContain('jobs_done');
+    expect(all.procedures.length).toBeGreaterThan(0);
+  }, 60_000);
 
   it('passes only with no failed case, no failed file, 40 cases and full coverage', () => {
     const all = titles.map((title) => ({ title, status: 'passed' }));
@@ -64,7 +215,7 @@ describe('K1', () => {
     const ok = k1Reading({ total: 44, passed: 44, failed: 0 }, seen, expected);
     expect(ok).toMatchObject({ value: 0, pass: true });
     expect(ok.detail).toBe(
-      '44 cases, 0 failed; tenant tables covered 2 of 2; tenant procedures covered 2 of 2',
+      '44 cases, 0 failed; tenant tables covered 2 of 2; tenant procedures covered 2 of 2; tenant jobs covered 0 of 0',
     );
     expect(k1Reading({ total: 44, passed: 43, failed: 1 }, seen, expected)).toMatchObject({
       value: 1,

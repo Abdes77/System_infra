@@ -154,8 +154,9 @@ unlocks at once if the new date is in the future. The change is recorded in the 
 ## When the scheduled job stops
 
 The scheduled job calls `GET /api/internal/cron` on the client project every minute (the route
-also accepts `POST`). Each call works through the outbox (it has no handlers yet: emails are
-sent inside the request) and checks pending custom domains; once a day it also counts seats and
+also accepts `POST`). When no job worker is alive, each call runs the waiting jobs, the
+invitation email among them (the sign-in code email is still sent inside the request; see "When
+no worker is alive (drain mode)"), and checks pending custom domains; once a day it also counts seats and
 records for usage. Signs of a stop: usage numbers stop at an old date, and custom domains stay
 pending after their DNS records are in place.
 
@@ -170,6 +171,110 @@ pending after their DNS records are in place.
 
    The job continues where it stopped, so running it twice does no harm.
 4. If the answer is an error, read the error report (next section) at the time of the call.
+
+## Run the job workers
+
+Some work does not happen while a person waits: today the invitation email, later automations,
+PDF files and imports. It is put in a queue inside the database and done by two programs that
+run all the time on a container host (`docs/HUMAN_TODO.md`, item 2.10):
+
+- `pnpm worker` does the work of the client app. Give it the variables of the client project and
+  `DISPATCH_TENANT_DATABASE_URL`, the direct address of the database role `erp_dispatch`.
+- `pnpm worker:staff` does the work of the staff app. Give it the variables of the admin project
+  and `DISPATCH_TENANT_DATABASE_URL` too.
+
+Run both from this repository with Node 22 and pnpm 10 (`pnpm install`, then the command). On your
+own computer `pnpm dev:stack` starts both beside the apps. Each program says `worker.started` in
+its log, writes a sign of life every 10 seconds and refuses to start, with one line and exit code
+1, when its database role is unsafe or `DISPATCH_TENANT_DATABASE_URL` is missing.
+
+1. To release a new build, start the new workers first and then stop the old ones. Both may run
+   at the same time; no job is lost or done twice.
+2. To stop a worker, send it `SIGTERM` (the host's "stop"). It takes no new job, lets the running
+   ones end for up to 25 seconds and logs `worker.stopped`. A job that is still running then, or
+   a worker that was killed, is done again after about 30 seconds.
+3. Check: in the staff app open Operations. Both workers must show, each seen less than 30 seconds
+   ago. The queues show waiting and running jobs.
+4. A line `worker.error` in the log says a database could not be reached or an unexpected error
+   happened; the worker tries again every 5 seconds and does not stop.
+
+## When no worker is alive (drain mode)
+
+While no container host runs the workers, the every-minute scheduled call stands in for them. The
+client project's call (`/api/internal/cron`) runs waiting jobs of the client queues; the admin
+project's call runs the jobs of the staff queue. Each does this only when
+`DISPATCH_TENANT_DATABASE_URL` is set in that project and no worker has shown a sign of life in the
+last 30 seconds. With a live worker the call leaves the jobs alone. Each call uses at most 12
+seconds, so work starts up to a minute late, for example an invitation email arrives within about
+a minute instead of a second or two.
+
+Signs that this is the case: Operations shows no worker, and the log has the line `drain.run` once
+a minute (it is written only when a call did a pass because no worker was alive). Without a worker that is normal; with workers
+it means none is alive, so look at item 3 of "Run the job workers".
+
+1. If `DISPATCH_TENANT_DATABASE_URL` is missing in a project, nothing runs the jobs of that
+   project at all: invitation emails are not sent and Operations shows waiting jobs growing.
+   Set the variable (the pooled address of `erp_dispatch`) and redeploy.
+2. Run the call by hand once for each project:
+
+   ```
+   curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<your app host>/api/internal/cron
+   curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<your admin host>/api/internal/cron
+   ```
+
+   `CRON_SECRET` is the same long random value in both projects. The answer says how many jobs ran
+   (`drain`: `ran`, `jobs`, `failed`).
+3. If the waiting jobs keep growing, start the workers (section "Run the job workers").
+
+## Rebuild the job queue
+
+Every change that writes an event also writes a small pointer that tells the queue to deliver it.
+`pnpm jobs:rebuild` writes the pointers again for every event that is not done and has not failed
+for good. Run it:
+
+- once after the first deployment that holds the job workers, for the events written before it
+  (they have no pointer);
+- after the queue's tables were lost or emptied, or restored to an earlier time than the data.
+
+It is safe to run again: a job that already did an event does not do it twice.
+
+1. From a computer with this repository, set the variables of the client project
+   (`PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL`, the `erp_client` address) and run `pnpm jobs:rebuild`. It prints one line per tenant and ends with
+   `jobs:rebuild ok (client): <n> tenant(s), <n> pointer(s)`.
+2. Then the same with the variables of the admin project and `pnpm jobs:rebuild --staff`: it
+   writes the pointers of the staff jobs.
+3. For one workspace only, add `--tenant <id>`. The command turns the transaction limit off for
+   itself, because a long backlog is written in one change per workspace.
+4. The pointers are picked up by a worker, or by the scheduled call within a minute. Confirm:
+   Operations shows the waiting pointers go down to 0.
+
+## Failed jobs
+
+A job that fails is tried again after a delay, up to five times (three for PDF files). After the
+last try it is a failed job: the staff app lists it under Operations, "Failed jobs", with the job,
+the workspace, the number of tries, a short code and the time. The text of the error is never
+kept, only its code (for example `timeout` after 20 seconds, `no_host` for an invitation whose
+workspace address is missing, `unknown_job`, `internal`), so that no customer data reaches the
+list.
+
+1. Open Operations and read the list (filter "Open"). Staff with the support role can read it.
+2. To run the job again, as an owner press Retry on its row. The event is delivered again at
+   once; the row moves to "Retried". If the event no longer exists the answer says so and the row
+   stays open.
+3. To give a job up, as an owner press Discard. The event then counts as done for that job and
+   nothing runs again; the row moves to "Discarded". Both actions are written to the staff audit
+   log.
+4. Failed rows older than 90 days are removed by the workers.
+
+Log lines to watch (`docs/HUMAN_TODO.md`, item 9.13 sets an alert on the first three):
+
+| Line | Meaning |
+| --- | --- |
+| `job.failed` | one run of a job failed (it may be tried again); has the job, queue, workspace id, code and try |
+| `tx.timeout` | a transaction ran past its limit (5 seconds in the app, 30 in a worker) and was cancelled |
+| `drain.run` | the scheduled call did a pass of jobs, so no worker was alive |
+| `tx.slow` | a transaction took more than half of its limit |
+| `drain.error`, `worker.error` | a database, schedule or unexpected error in the stand-in or in a worker |
 
 ## Where the error reports are
 

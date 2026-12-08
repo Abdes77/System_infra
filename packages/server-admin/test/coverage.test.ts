@@ -103,6 +103,7 @@ describe('support is held to its permissions', () => {
     expect([...refused].sort()).toEqual([
       'config.edit',
       'credits.manage',
+      'jobs.manage',
       'plans.write',
       'templates.write',
       'tenants.write',

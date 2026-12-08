@@ -78,14 +78,14 @@
       "id": "kpi:k3",
       "command": "pnpm kpi:k3",
       "step": "S025",
-      "timeout": 1200,
+      "timeout": 900,
       "kpi": "K3"
     },
     {
       "id": "kpi:k4",
       "command": "pnpm kpi:k4",
       "step": "S083",
-      "timeout": 1200,
+      "timeout": 900,
       "kpi": "K4"
     },
     {
@@ -108,6 +108,12 @@
       "step": "S029",
       "timeout": 240,
       "kpi": "K7"
+    },
+    {
+      "id": "kpi:jobs",
+      "command": "pnpm kpi:jobs --gate",
+      "step": "T02AS18",
+      "timeout": 600
     },
     {
       "id": "kpi:fleet",

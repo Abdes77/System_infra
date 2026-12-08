@@ -20,7 +20,10 @@ export interface ClientAuth {
 export interface AuthDeps {
   /** Delivers a sign-in code; default: the sign-in email through `sendEmail`. */
   sendCode?(message: { email: string; code: string; tenantId: string | null }): Promise<void>;
-  /** Delivers an invitation; default: the invitation email through `sendEmail`. */
+  /**
+   * Delivers an invitation in the request; default: nothing in the request, the job
+   * `auth.invitation.email` mails it from the event `invitation.create`.
+   */
   sendInvitation?(message: {
     email: string;
     invitationId: string;
