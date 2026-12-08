@@ -1250,6 +1250,163 @@
         "ai_tokens": "AI tokens"
       }
     },
+    "staff": "Staff",
+    "staffPage": {
+      "title": "Staff",
+      "tabs": {
+        "label": "Staff sections",
+        "roles": "Roles",
+        "users": "Users"
+      },
+      "forbidden": "You do not have access to manage staff.",
+      "forbiddenText": "Ask an owner for the permission to manage staff."
+    },
+    "rolesPage": {
+      "title": "Roles",
+      "failed": "The roles could not be loaded. Try again.",
+      "none": "There are no roles yet.",
+      "create": "Create role",
+      "edit": "Edit",
+      "remove": "Remove",
+      "view": "View",
+      "key": "Key",
+      "name": "Name",
+      "description": "Description",
+      "users": "Users",
+      "permissions": "Permissions",
+      "createTitle": "Create a role",
+      "editTitle": "Edit role {{name}}",
+      "viewTitle": "Role {{name}}",
+      "formDescription": "A role is a set of permissions. You can only give permissions you hold yourself.",
+      "keyHint": "2 to 40 characters: a lower-case letter, then lower-case letters, digits, hyphens or underscores. It cannot be changed later.",
+      "ownerFixed": "The owner role always holds every permission and cannot be changed or removed.",
+      "tenantsReadHint": "Every role needs this permission to open the admin app at all.",
+      "save": "Save role",
+      "removeTitle": "Remove role {{name}}?",
+      "removeDescription": "The role is deleted. This cannot be undone.",
+      "removeConfirm": "Remove role",
+      "cancel": "Cancel",
+      "conflict": "This role was changed by someone else. It has been reloaded; check it and save again.",
+      "saveFailed": "The role could not be saved. Try again.",
+      "removeFailed": "The role could not be removed. Try again.",
+      "issue": {
+        "invalid": "This value is not valid.",
+        "required": "This is required.",
+        "invalid_key": "Use 2 to 40 characters: a lower-case letter first, then lower-case letters, digits, hyphens or underscores.",
+        "key_taken": "A role with this key already exists.",
+        "unknown_permission": "One of the permissions is not known.",
+        "exceeds_own_rights": "You cannot give or change permissions that you do not hold yourself.",
+        "owner_fixed": "The owner role cannot be changed or removed.",
+        "in_use": "People still hold this role. Give them another role first.",
+        "last_manager": "This change would leave nobody able to manage staff.",
+        "own_account": "You cannot change your own account.",
+        "unknown_role": "This role does not exist.",
+        "email_taken": "A staff member with this email address already exists.",
+        "invalid_email": "Enter a valid email address."
+      }
+    },
+    "permissions": {
+      "tenants.read": {
+        "label": "View tenants",
+        "description": "See tenants, their members, plans and the template library. Needed to open the admin app."
+      },
+      "tenants.write": {
+        "label": "Change tenants",
+        "description": "Create, close, export and delete tenants."
+      },
+      "templates.read": {
+        "label": "View templates",
+        "description": "See templates and their versions."
+      },
+      "templates.write": {
+        "label": "Change templates",
+        "description": "Edit and publish templates."
+      },
+      "upgrades.run": {
+        "label": "Run upgrades",
+        "description": "Plan, apply and roll back template upgrades for tenants."
+      },
+      "config.edit": {
+        "label": "Edit configuration",
+        "description": "Change the configuration of a tenant."
+      },
+      "plans.write": {
+        "label": "Change plans",
+        "description": "Change a tenant's plan, features and limits."
+      },
+      "billing.override": {
+        "label": "Override billing",
+        "description": "Change the non-payment clock of a tenant."
+      },
+      "support.signin": {
+        "label": "Sign in as a tenant user",
+        "description": "Open a tenant workspace as one of its users, with a reason."
+      },
+      "audit.read": {
+        "label": "Read audit logs",
+        "description": "Read the audit log of a tenant."
+      },
+      "usage.read": {
+        "label": "Read usage",
+        "description": "See the usage of a tenant."
+      },
+      "credits.read": {
+        "label": "Read service credits",
+        "description": "See the monthly availability and the service credits of tenants."
+      },
+      "credits.manage": {
+        "label": "Manage service credits",
+        "description": "Set the availability and the credit schedule, and compute, apply, hold or waive service credits."
+      },
+      "jobs.read": {
+        "label": "Read background jobs",
+        "description": "See the workers, the queues and the background jobs that failed."
+      },
+      "jobs.manage": {
+        "label": "Manage background jobs",
+        "description": "Retry or discard background jobs that failed."
+      },
+      "staff.manage": {
+        "label": "Manage staff",
+        "description": "Create and change staff roles and staff users."
+      }
+    },
+    "usersPage": {
+      "title": "Users",
+      "failed": "The staff users could not be loaded. Try again.",
+      "none": "There are no staff users yet.",
+      "add": "Add user",
+      "addTitle": "Add a staff user",
+      "addDescription": "The person signs in with this email address and sets up an authenticator at the first sign-in. You can only give roles whose permissions you hold yourself.",
+      "name": "Name",
+      "email": "Email",
+      "role": "Role",
+      "status": "Status",
+      "authenticator": "Authenticator",
+      "roleOf": "Role of {{name}}",
+      "noRole": "No role",
+      "you": "(you)",
+      "active": "Active",
+      "disabled": "Disabled",
+      "enrolled": "Enrolled",
+      "notEnrolled": "Not yet",
+      "disable": "Disable",
+      "enable": "Enable",
+      "save": "Add user",
+      "cancel": "Cancel",
+      "addFailed": "The user could not be added. Try again.",
+      "changeFailed": "The change could not be made. Try again.",
+      "issue": {
+        "invalid": "This value is not valid.",
+        "required": "This is required.",
+        "invalid_email": "Enter a valid email address.",
+        "email_taken": "A staff member with this email address already exists.",
+        "unknown_role": "This role does not exist.",
+        "exceeds_own_rights": "You cannot give a role, or change a person, with permissions that you do not hold yourself.",
+        "last_manager": "This change would leave nobody able to manage staff.",
+        "own_account": "You cannot change your own account."
+      }
+    },
     "creditsPage": {
       "title": "Service credits",
       "notAllowed": "Your role may not see service credits.",

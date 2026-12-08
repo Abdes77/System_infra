@@ -315,3 +315,10 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
 4. Test the handler as in "Add a job", and the schedule as `packages/jobs/test/schedules.test.ts`
    does: `syncSchedules` and `runSchedules` on a scratch queue. Prove it: `pnpm test
    packages/jobs/test/schedules.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+
+## Add a staff permission
+
+1. Add the name to `STAFF_PERMISSIONS` in `packages/api-contract-admin/src/roles.ts` and name it in the procedure's `adminProcedure(...)`. The `owner` role holds every name at once, with no migration.
+2. To give it to `support` or another seeded role, where it belongs, add a migration of your part (see "Add a migration") with `array(select distinct unnest(permissions || '{<name>}'))` on that role's row of `staff.roles`, and change `STAFF_ROLES.support` (or that role's entry) in the same change, because the seed and the tests compare the row with it.
+3. Add its label and description to the catalog, in the `admin` namespace (`permissions`), in every locale.
+4. The staff matrix (`packages/server-admin/test/staff-roles/matrix.test.ts`) covers the new name by itself. Run `pnpm verify`.

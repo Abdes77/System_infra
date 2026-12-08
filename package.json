@@ -51,6 +51,7 @@
     "kpi:fleet": "node tools/kpi/fleet.mjs",
     "seed:templates": "tsx tools/seed/templates.mjs",
     "seed:platform": "tsx tools/seed/platform.mjs",
+    "staff:owner": "tsx tools/staff/owner.mjs",
     "perf:seed": "tsx tools/perf/seed.ts",
     "perf:fleet-seed": "tsx tools/perf/fleet-seed.ts",
     "rehearse:upgrade": "node tools/rehearse/upgrade.mjs",
