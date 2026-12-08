@@ -5,8 +5,9 @@ import { text, useTranslation } from '@erp/i18n';
 import { Button, Label } from '@erp/ui';
 import { useId, useMemo, useState } from 'react';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
-import { LocalizedTextEditor } from '../forms/index.ts';
+import { LocalizedTextEditor, RolePicker, type RolePickerRole } from '../forms/index.ts';
 import { selectClass } from '../forms/parts.tsx';
+import { rolesOf } from '../roles-editor/model.ts';
 import { limitsOf } from '../source.ts';
 import {
   addOps,
@@ -48,11 +49,8 @@ export function NavEditor() {
     [store.pages, i18n.language],
   );
   const roles = useMemo(
-    () =>
-      store.objects.flatMap((o) =>
-        o.kind === 'role' ? [{ id: o.id, name: text(o.body.name, i18n.language) || o.key }] : [],
-      ),
-    [store.objects, i18n.language],
+    () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
+    [store.objects],
   );
   const [editing, setEditing] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -200,11 +198,6 @@ export function NavEditor() {
   );
 }
 
-interface RoleChoice {
-  id: string;
-  name: string;
-}
-
 /** The label, the page and the roles of one item. */
 function ItemSettings({
   node,
@@ -216,7 +209,7 @@ function ItemSettings({
 }: {
   rolesPerItem: number;
   node: NavNode;
-  roles: readonly RoleChoice[];
+  roles: readonly RolePickerRole[];
   pages: readonly { id: string; title: string }[];
   onSave(patch: { label: Record<string, string>; pageId?: string; roles?: string[] }): void;
   onCancel(): void;
@@ -253,22 +246,19 @@ function ItemSettings({
           </select>
         </div>
       ) : null}
-      <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-        <legend className="mb-1 text-sm font-medium">{t('nav.roles')}</legend>
-        {roles.map((r) => (
-          <label key={r.id} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={held.includes(r.id)}
-              onChange={(e) =>
-                setHeld(e.target.checked ? [...held, r.id] : held.filter((id) => id !== r.id))
-              }
-            />
-            {r.name}
-          </label>
-        ))}
-        <p className="m-0 text-xs text-muted-foreground">{t('nav.rolesHint')}</p>
-      </fieldset>
+      <div className="flex flex-col gap-1">
+        <RolePicker
+          label={t('nav.roles')}
+          roles={roles}
+          value={held}
+          max={rolesPerItem}
+          describedBy={`${base}-roles-hint`}
+          onChange={setHeld}
+        />
+        <p id={`${base}-roles-hint`} className="m-0 text-xs text-muted-foreground">
+          {t('nav.rolesHint')}
+        </p>
+      </div>
       <div className="flex gap-2">
         <Button
           type="button"

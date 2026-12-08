@@ -1,10 +1,13 @@
 // Accessibility scans of the screens of the role apps and the upgrade review (step T04S18; later
-// steps add their screens to this file): the review of one tenant's upgrade, with units on it,
-// in the default language and in the test language.
-import { expect, test } from '@playwright/test';
+// steps add their screens to this file): the review of one tenant's upgrade, with units on it
+// (T04S18); the builder for many roles on globex (T04S19): the page settings with the role picker
+// open, the block panel with "Visible to roles", the roles editor with the order and home page
+// controls and the "Copy this role's app" dialog, and the preview bar with "Live actions" and
+// "View as" open. Each is scanned in the default language and in the test language.
+import { expect, type Page, test } from '@playwright/test';
 import { ADMIN, signInStaff } from '../admin/helpers';
-import { apiSignIn, call, unique } from '../helpers';
-import { scanBoth } from './scan';
+import { apiSignIn, call, signIn, unique } from '../helpers';
+import { scan, scanBoth } from './scan';
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 
@@ -86,4 +89,141 @@ test('upgrade review with units', async ({ page }) => {
   );
   await expect(page.locator('[data-slot="review-unit"]').first()).toBeVisible();
   await scanBoth(page, 'upgrade review');
+});
+
+// --- The builder for many roles (T04S19), on globex. globex has no search box in its header (a
+// known finding that track T00 repairs), so the builder screens can be scanned whole. Nothing is
+// written: every screen is only opened.
+const GLOBEX = 'globex.localhost:3000';
+
+const section = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true });
+
+async function openBuilder(page: Page, name: string): Promise<void> {
+  await signIn(page, 'admin@globex.test', GLOBEX);
+  await page.goto(`http://${GLOBEX}/builder`);
+  await section(page, name).click();
+}
+
+const setLanguage = (page: Page, lang: string) =>
+  page.locator('select[aria-label]').filter({ hasText: 'ar-XB' }).selectOption(lang);
+
+/**
+ * Scans a screen whose open part (a list, a dialog) closes when the language is chosen: `show`
+ * opens it, `hide` closes it again, and each language is scanned with it open.
+ */
+async function scanShown(
+  page: Page,
+  label: string,
+  show: () => Promise<void>,
+  hide: () => Promise<void>,
+): Promise<void> {
+  await show();
+  await scan(page, `${label} (en)`);
+  await hide();
+  await setLanguage(page, 'ar-XB');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await show();
+  await scan(page, `${label} (ar-XB)`);
+  await hide();
+  await setLanguage(page, 'en');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+}
+
+test('page settings with the role picker open', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBuilder(page, 'Pages');
+  await page.locator('[data-slot="page-list"]').getByRole('button', { name: 'Dashboard' }).click();
+  await expect(page.locator('[data-slot="page-settings"]')).toBeVisible();
+  const picker = () => page.locator('[data-slot="page-settings"] [data-slot="role-picker"]');
+  await scanShown(
+    page,
+    'page settings with the role picker',
+    async () => {
+      const details = page.locator('[data-slot="page-settings"]');
+      if (!(await details.evaluate((d) => (d as HTMLDetailsElement).open))) {
+        await details.locator('summary').click();
+      }
+      await picker().getByRole('combobox').click();
+      await expect(picker().getByRole('listbox')).toBeVisible();
+    },
+    async () => {
+      await picker().getByRole('combobox').press('Escape');
+      await expect(picker().getByRole('listbox')).toHaveCount(0);
+    },
+  );
+});
+
+test('block panel with "Visible to roles"', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBuilder(page, 'Pages');
+  await page.locator('[data-slot="page-list"]').getByRole('button', { name: 'Dashboard' }).click();
+  const roles = page.locator('[data-slot="block-roles"]');
+  await expect(roles).toBeVisible();
+  await expect(roles.locator('[data-slot="role-picker"]')).toBeVisible();
+  await scanBoth(page, 'block panel');
+  await scanShown(
+    page,
+    'block panel with the role list open',
+    async () => {
+      await roles.getByRole('combobox').click();
+      await expect(roles.getByRole('listbox')).toBeVisible();
+    },
+    async () => {
+      await roles.getByRole('combobox').press('Escape');
+      await expect(roles.getByRole('listbox')).toHaveCount(0);
+    },
+  );
+});
+
+test('roles editor with order, home page, the seven grants and the copy dialog', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openBuilder(page, 'Roles');
+  await page.locator('[data-slot="role-list"] [data-role-key="sales"]').click();
+  const app = page.locator('[data-slot="role-app"]');
+  await expect(app.getByRole('button', { name: 'Move earlier' })).toBeVisible();
+  await expect(app.getByLabel('Home page', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="role-grants"] input[type="checkbox"]')).toHaveCount(7);
+  await scanBoth(page, 'roles editor');
+
+  // The dialog is named by its title, which the test language changes.
+  const dialog = page.getByRole('dialog');
+  await scanShown(
+    page,
+    'copy dialog',
+    async () => {
+      await page.locator('[data-slot="role-copy-open"]').click();
+      await expect(dialog).toBeVisible();
+    },
+    async () => {
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+    },
+  );
+});
+
+test('preview bar with "Live actions" and "View as" open', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBuilder(page, 'Pages');
+  await page.locator('[data-slot="page-list"]').getByRole('button', { name: 'Dashboard' }).click();
+  await page.getByRole('button', { name: 'Preview' }).click();
+  const bar = page.locator('[data-slot="preview-bar"]');
+  await expect(bar.getByRole('switch', { name: 'Live actions' })).toBeVisible();
+  const viewAs = page.locator('[data-slot="preview-view-as"]');
+  await expect(viewAs.locator('[data-slot="role-picker"]')).toBeVisible();
+  await scanBoth(page, 'preview bar');
+  await scanShown(
+    page,
+    'preview bar with "View as" open',
+    async () => {
+      await viewAs.getByRole('combobox').click();
+      await expect(viewAs.getByRole('listbox')).toBeVisible();
+    },
+    async () => {
+      await viewAs.getByRole('combobox').press('Escape');
+      await expect(viewAs.getByRole('listbox')).toHaveCount(0);
+    },
+  );
 });

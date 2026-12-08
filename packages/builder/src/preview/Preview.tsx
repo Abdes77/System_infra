@@ -11,8 +11,9 @@ import type { BlockRegistry } from '@erp/blocks';
 import type { LocalizedText, ResolvedConfig } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import { AppRuntime, type RuntimeApi } from '@erp/runtime';
-import { Checkbox, Label, Switch } from '@erp/ui';
+import { Label, Switch } from '@erp/ui';
 import { useEffect, useId, useMemo, useState } from 'react';
+import { RolePicker } from '../forms/RolePicker.tsx';
 import { describeError } from '../store.ts';
 
 /** The API client of the preview: the runtime's calls and the resolved configuration. */
@@ -31,6 +32,8 @@ export interface PreviewRole {
   key: string;
   name: LocalizedText;
 }
+/** The most roles "View as" shows the app as at once. */
+export const VIEW_AS_MAX = 50;
 /** The feature that offers "View as". */
 export const ROLE_PREVIEW_FEATURE = 'builder.role_preview';
 /** Gives the preview client of a request; the same client for the same request. */
@@ -82,9 +85,9 @@ export function Preview({
     return apiFor && isLive ? apiFor({ live: true }) : api;
   }, [api, apiFor, isLive, viewingKey]);
   const nameOf = (r: PreviewRole) => text(r.name, i18n.language) || r.key;
-  const choose = (id: string, on: boolean) => {
+  const choose = (ids: readonly string[]) => {
     setLive(false);
-    setChosen((ids) => (on ? [...ids.filter((x) => x !== id), id] : ids.filter((x) => x !== id)));
+    setChosen(ids);
   };
   const [config, setConfig] = useState<ResolvedConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -151,26 +154,19 @@ export function Preview({
         ) : null}
       </div>
       {offersViewAs ? (
-        <fieldset
-          aria-describedby={`${viewAsId}-hint`}
-          data-slot="preview-view-as"
-          className="m-0 flex min-w-0 flex-wrap items-center gap-3 border-0 p-0 text-sm"
-        >
-          <legend className="float-start me-1 p-0 font-medium">{t('previewViewAs')}</legend>
-          {roles.map((r) => (
-            <span key={r.id} className="flex items-center gap-2" data-role-key={r.key}>
-              <Checkbox
-                id={`${viewAsId}-${r.id}`}
-                checked={chosen.includes(r.id)}
-                onCheckedChange={(on) => choose(r.id, on === true)}
-              />
-              <Label htmlFor={`${viewAsId}-${r.id}`}>{nameOf(r)}</Label>
-            </span>
-          ))}
-          <span id={`${viewAsId}-hint`} className="basis-full text-muted-foreground">
+        <div data-slot="preview-view-as" className="flex min-w-0 flex-col gap-1 text-sm">
+          <RolePicker
+            label={t('previewViewAs')}
+            roles={roles}
+            value={chosen}
+            max={VIEW_AS_MAX}
+            describedBy={`${viewAsId}-hint`}
+            onChange={choose}
+          />
+          <span id={`${viewAsId}-hint`} className="text-muted-foreground">
             {t('previewViewAsHint')}
           </span>
-        </fieldset>
+        </div>
       ) : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">

@@ -1,11 +1,17 @@
 // The roles editor on a memory source: every change is one `draftApply` of the whole role, and
 // what is chosen shows in the role the draft holds.
+import type { DraftOp } from '@erp/config';
 import { afterEach, describe, expect, it } from 'vitest';
-import { OWN_RECORDS } from '../../src/roles-editor/model.ts';
+import { allGrants } from '../../src/index.tsx';
+import { OWN_RECORDS, ROLE_APPS_FEATURE } from '../../src/roles-editor/model.ts';
 import { click, type Mounted, setValue } from '../forms/helpers.tsx';
 import {
+  ADMIN,
+  COMPANIES_PAGE,
   COMPANY,
+  HOME_PAGE,
   live,
+  memorySource,
   NAME_FIELD,
   openSection,
   roleButton,
@@ -112,5 +118,206 @@ describe('roles editor', () => {
     await settle();
     expect(select(host, 'Read: Companies').value).toBe('none');
     expect(host.querySelector('[data-slot="builder-error"]')).not.toBeNull();
+  });
+});
+
+const APPS = ['core', 'builder', ROLE_APPS_FEATURE];
+const roleKeys = (host: HTMLElement) =>
+  [...host.querySelectorAll('[data-slot="role-list"] [data-role-key]')].map((b) =>
+    b.getAttribute('data-role-key'),
+  );
+const named = (host: ParentNode, name: string) =>
+  [...host.querySelectorAll('button')].find(
+    (b) => b.textContent === name || b.getAttribute('aria-label') === name,
+  ) as HTMLElement | undefined;
+
+describe('order and home page', () => {
+  it('are shown and cannot be changed without the feature builder.role_apps', async () => {
+    const opened = await openSection('Roles');
+    view = opened.view;
+    await click(roleButton(opened.host, 'sales'));
+    const app = opened.host.querySelector('[data-slot="role-app"]') as HTMLElement;
+    expect(app.textContent).toContain('Place 2 of 2 in the list of roles');
+    expect(app.textContent).toContain('Home page: None');
+    expect(app.textContent).toContain('Your plan does not include a home page or an order');
+    expect(app.querySelector('select')).toBeNull();
+    expect(named(app, 'Move earlier')).toBeUndefined();
+    expect(named(app, 'Move later')).toBeUndefined();
+    // The copy is still offered, in its reduced form.
+    expect(named(app, "Copy this role's app")).toBeDefined();
+  });
+
+  it('moves a role earlier and later: the list follows `order`, then key', async () => {
+    const opened = await openSection('Roles', memorySource(), APPS);
+    view = opened.view;
+    const { host, source } = opened;
+    expect(roleKeys(host)).toEqual(['admin', 'sales']);
+    await click(roleButton(host, 'sales'));
+    const earlier = named(host, 'Move earlier') as HTMLButtonElement;
+    expect((named(host, 'Move later') as HTMLButtonElement).disabled).toBe(true);
+    await click(earlier);
+    await settle();
+    // Both had no order: the roles are numbered, sales first.
+    expect(roleKeys(host)).toEqual(['sales', 'admin']);
+    expect(roleOf(source, ADMIN)).toMatchObject({ body: { order: 10 } });
+    expect(roleOf(source, SALES)?.body).not.toHaveProperty('order');
+    expect((named(host, 'Move earlier') as HTMLButtonElement).disabled).toBe(true);
+    // Different orders swap.
+    await click(named(host, 'Move later'));
+    await settle();
+    expect(roleKeys(host)).toEqual(['admin', 'sales']);
+    expect(roleOf(source, ADMIN)).toMatchObject({ body: { order: 0 } });
+    expect(roleOf(source, SALES)).toMatchObject({ body: { order: 10 } });
+    expect(host.querySelector('[data-slot="role-app"]')?.textContent).toContain(
+      'Place 2 of 2 in the list of roles',
+    );
+  });
+
+  it('sets the home page from the pages of the draft, and clears it', async () => {
+    const opened = await openSection('Roles', memorySource(), APPS);
+    view = opened.view;
+    const { host, source } = opened;
+    await click(roleButton(host, 'sales'));
+    const home = host.querySelector('[data-slot="role-home"] select') as HTMLSelectElement;
+    expect([...home.options].map((o) => o.textContent)).toEqual(['None', 'Companies list', 'Home']);
+    await setValue(home, HOME_PAGE);
+    await settle();
+    expect(roleOf(source, SALES)).toMatchObject({ body: { homePageId: HOME_PAGE } });
+    await setValue(home, COMPANIES_PAGE);
+    await settle();
+    expect(roleOf(source, SALES)).toMatchObject({ body: { homePageId: COMPANIES_PAGE } });
+    await setValue(home, '');
+    await settle();
+    expect(roleOf(source, SALES)?.body).not.toHaveProperty('homePageId');
+  });
+});
+
+describe("Copy this role's app", () => {
+  const dialog = () => document.querySelector('[data-slot="role-copy"]') as HTMLElement;
+  const pageOp = (n: number): DraftOp => ({
+    op: 'add',
+    object: {
+      id: `0190f500-0000-7000-8000-${String(n).padStart(12, '0')}`,
+      kind: 'page',
+      key: `x_bulk_${n}`,
+      body: {
+        title: { en: `Bulk ${n}` },
+        params: [],
+        vars: [],
+        roles: [SALES],
+        root: {
+          id: `0190f500-0000-7000-9000-${String(n).padStart(12, '0')}`,
+          type: 'text',
+          v: 1,
+          settings: {},
+        },
+      },
+    },
+  });
+  /** A tenant with `n` pages limited to sales, added in the draft before the editor opens. */
+  async function seeded(n: number, features = APPS) {
+    const source = memorySource();
+    for (let from = 0; from < n; from += 100) {
+      const ops = Array.from({ length: Math.min(100, n - from) }, (_, i) => pageOp(from + i));
+      await source.apply(source.state(), ops);
+    }
+    const opened = await openSection('Roles', source, features);
+    view = opened.view;
+    await click(roleButton(opened.host, 'sales'));
+    return opened;
+  }
+  const fillAndCopy = async (name: string) => {
+    await setValue(dialog().querySelector('input[aria-label="Text in en"]'), name);
+    await click(named(dialog(), 'Copy the app'));
+    await settle();
+  };
+
+  it('copies the role and opens its pages to the new role', async () => {
+    const { host, source } = await seeded(3);
+    const before = source.calls.length;
+    await click(named(host, "Copy this role's app"));
+    expect(dialog().getAttribute('role')).toBe('dialog');
+    expect(dialog().textContent).toContain('3 pages and navigation items are opened');
+    expect(dialog().textContent).toContain('4 changes in 1 batches');
+    expect((named(dialog(), 'Copy the app') as HTMLButtonElement).disabled).toBe(true);
+    await fillAndCopy('Sales Berlin');
+    expect(source.calls.length).toBe(before + 1);
+    const made = live(source).find((o) => o.kind === 'role' && o.key === 'x_sales_berlin');
+    expect(made).toBeDefined();
+    const pages = live(source).filter((o) => o.kind === 'page' && o.key.startsWith('x_bulk_'));
+    expect(pages).toHaveLength(3);
+    for (const p of pages) expect(p.body).toMatchObject({ roles: [SALES, made?.id] });
+    expect(dialog()).toBeNull();
+    // The new role is the one open.
+    expect(host.querySelector('[data-slot="role-work"]')?.getAttribute('data-role-key')).toBe(
+      'x_sales_berlin',
+    );
+  });
+
+  it('sends batches of at most 200 and stops at a refused batch, saying what was applied', async () => {
+    const { host, source } = await seeded(250);
+    const sizes: number[] = [];
+    const real = source.apply.bind(source);
+    source.apply = async (state, ops) => {
+      sizes.push(ops.length);
+      if (sizes.length === 2) throw new Error('refused');
+      return real(state, ops);
+    };
+    await click(named(host, "Copy this role's app"));
+    expect(dialog().textContent).toContain('251 changes in 2 batches');
+    await fillAndCopy('Sales Berlin');
+    expect(sizes).toEqual([200, 51]);
+    const stopped = dialog().querySelector('[data-slot="role-copy-stopped"]');
+    expect(stopped?.getAttribute('role')).toBe('alert');
+    expect(stopped?.textContent).toContain('200 of 251 changes were applied');
+    // The role is there with the pages of the first batch; the dialog stays for a new try.
+    expect(live(source).some((o) => o.kind === 'role' && o.key === 'x_sales_berlin')).toBe(true);
+    const done = live(source).filter(
+      (o) => o.kind === 'page' && (o.body as { roles?: string[] }).roles?.length === 2,
+    );
+    expect(done).toHaveLength(199);
+    // A new try sends what is missing and adds no second role.
+    sizes.length = 0;
+    await click(named(dialog(), 'Copy the app'));
+    await settle();
+    expect(sizes).toEqual([51]);
+    expect(
+      live(source).filter((o) => o.kind === 'role' && o.key.startsWith('x_sales_')),
+    ).toHaveLength(1);
+    expect(dialog()).toBeNull();
+  });
+
+  it('says so when the first batch is refused, and applies nothing', async () => {
+    const { host, source } = await seeded(2);
+    const before = live(source).length;
+    source.refuse = true;
+    await click(named(host, "Copy this role's app"));
+    await fillAndCopy('Sales Berlin');
+    expect(dialog().querySelector('[data-slot="role-copy-stopped"]')?.textContent).toContain(
+      'refused the changes',
+    );
+    expect(live(source)).toHaveLength(before);
+  });
+
+  it('offers the reduced form without the feature: no home page, no order, no blocks', async () => {
+    const { host, source } = await seeded(1, ['core', 'builder']);
+    await click(named(host, "Copy this role's app"));
+    expect(dialog().textContent).toContain('Your plan does not include roles per block');
+    await fillAndCopy('Sales Berlin');
+    const made = live(source).find((o) => o.kind === 'role' && o.key === 'x_sales_berlin');
+    expect(made?.body).not.toHaveProperty('homePageId');
+    expect(made?.body).not.toHaveProperty('order');
+  });
+
+  it('holds the role alone for a user who may not edit pages', async () => {
+    const grants = { ...allGrants(), 'config.edit.pages': false };
+    const source = memorySource(grants);
+    const opened = await openSection('Roles', source, APPS);
+    view = opened.view;
+    await click(roleButton(opened.host, 'sales'));
+    await click(named(opened.host, "Copy this role's app"));
+    expect(dialog().textContent).toContain('You may not edit pages and navigation');
+    await fillAndCopy('Sales Berlin');
+    expect(source.calls.at(-1)).toHaveLength(1);
   });
 });

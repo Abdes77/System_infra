@@ -584,6 +584,12 @@
         "visual": "Visual",
         "loading": "Loading the visual editor…",
         "save": "Save now"
+      },
+      "blockRoles": {
+        "title": "Visible to roles",
+        "hint": "No role chosen: everyone sees the block.",
+        "everyone": "Everyone",
+        "notIncluded": "Your plan does not include blocks per role. The roles a template set stay as they are."
       }
     },
     "nav": {
@@ -735,6 +741,34 @@
         "visible": "Visible",
         "readonly": "Read-only",
         "hidden": "Hidden"
+      },
+      "app": {
+        "title": "The role's app",
+        "position": "Place {{position}} of {{total}} in the list of roles",
+        "earlierShort": "Move earlier",
+        "laterShort": "Move later",
+        "home": "Home page",
+        "homeNone": "None",
+        "homeMissing": "A page that no longer exists",
+        "notIncluded": "Your plan does not include a home page or an order per role."
+      },
+      "copy": {
+        "open": "Copy this role's app",
+        "close": "Close",
+        "title": "Copy this role's app",
+        "description": "Make a new role from {{name}}: the same permissions, home page and place, and the same pages, navigation and blocks.",
+        "name": "Name of the new role",
+        "takes": "The new role gets the permissions and rules of this role. No page is copied.",
+        "pages_one": "{{count}} page or navigation item is opened to the new role.",
+        "pages_other": "{{count}} pages and navigation items are opened to the new role.",
+        "noPages": "You may not edit pages and navigation: the copy holds the role alone.",
+        "reduced": "Your plan does not include roles per block, a home page or an order: the copy leaves them out, and the new role is added to pages and navigation items only.",
+        "full_one": "{{count}} list already holds the most roles allowed ({{max}}); the new role is not added to it.",
+        "full_other": "{{count}} lists already hold the most roles allowed ({{max}}); the new role is not added to them.",
+        "size": "{{changes}} changes in {{batches}} batches.",
+        "make": "Copy the app",
+        "refusedAll": "The draft refused the changes. Nothing more was applied.",
+        "stopped": "The copy stopped: {{applied}} of {{total}} changes were applied and the rest were not. The new role has part of its app. Copy again to finish it, or discard the draft."
       }
     },
     "versions": {
@@ -762,6 +796,16 @@
       "confirm": "Confirm rollback to version {{version}}",
       "cancel": "Cancel",
       "rolledBack": "Rolled back: the workspace now has a new version that copies version {{version}}."
+    },
+    "rolePicker": {
+      "search": "{{label}}: search roles",
+      "placeholder": "Search by name or key",
+      "chosenList": "{{label}}: chosen roles",
+      "remove": "Remove {{name}}",
+      "count": "{{count}} of {{max}} roles chosen",
+      "more": "Showing {{shown}} of {{total}}. Type to narrow the list.",
+      "noMatch": "No role matches.",
+      "limit": "At most {{max}} roles can be chosen."
     }
   },
   "billing": {

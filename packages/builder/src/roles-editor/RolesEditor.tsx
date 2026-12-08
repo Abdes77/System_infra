@@ -6,8 +6,8 @@ import type { LiveObject, RoleBody } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
-import { Button } from '@erp/ui';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Label } from '@erp/ui';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
 import {
   ExprEditor,
@@ -18,6 +18,7 @@ import {
 import { selectClass } from '../forms/parts.tsx';
 import { lookupsOf } from '../page-editor/lookups.ts';
 import { textValid } from '../schema-editor/model.ts';
+import { CopyRole } from './CopyRole.tsx';
 import {
   type ActionMode,
   actionMode,
@@ -27,6 +28,8 @@ import {
   GRANT_KEYS,
   type GrantKey,
   grantCatalogKey,
+  moveRoleOps,
+  ROLE_APPS_FEATURE,
   type RoleObject,
   RULE_ACTIONS,
   type RuleAction,
@@ -36,6 +39,7 @@ import {
   setFieldAccess,
   setGrant,
   updateRoleOps,
+  withHomePage,
 } from './model.ts';
 
 interface TypeView {
@@ -103,7 +107,7 @@ export function RolesEditor() {
           />
         </nav>
         {role ? (
-          <RoleDetail key={role.id} role={role} types={types} />
+          <RoleDetail key={role.id} role={role} roles={roles} types={types} onCopied={setRoleId} />
         ) : (
           <p className="text-sm text-muted-foreground">{t('roles.choose')}</p>
         )}
@@ -192,7 +196,17 @@ function useRoleBody(role: RoleObject) {
   return [body, change] as const;
 }
 
-function RoleDetail({ role, types }: { role: RoleObject; types: readonly TypeView[] }) {
+function RoleDetail({
+  role,
+  roles,
+  types,
+  onCopied,
+}: {
+  role: RoleObject;
+  roles: readonly RoleObject[];
+  types: readonly TypeView[];
+  onCopied(id: string): void;
+}) {
   const { t } = useTranslation('builder');
   const [body, change] = useRoleBody(role);
   return (
@@ -222,6 +236,7 @@ function RoleDetail({ role, types }: { role: RoleObject; types: readonly TypeVie
           ))}
         </fieldset>
       </section>
+      <RoleApp role={role} roles={roles} body={body} change={change} onCopied={onCopied} />
       <h3 className="m-0 text-base font-medium">{t('roles.rules')}</h3>
       <p className="m-0 text-sm text-muted-foreground">{t('roles.rulesHint')}</p>
       {types.map((type) => (
@@ -233,6 +248,113 @@ function RoleDetail({ role, types }: { role: RoleObject; types: readonly TypeVie
         />
       ))}
     </div>
+  );
+}
+
+/**
+ * The role's app: its place in the list and its home page (they need the feature
+ * `builder.role_apps`; without it they are shown and cannot be changed) and the copy of the app
+ * to a new role.
+ */
+function RoleApp({
+  role,
+  roles,
+  body,
+  change,
+  onCopied,
+}: {
+  role: RoleObject;
+  roles: readonly RoleObject[];
+  body: RoleBody;
+  change(next: RoleBody): void;
+  onCopied(id: string): void;
+}) {
+  const { t, i18n } = useTranslation('builder');
+  const { store, features } = useBuilder();
+  const base = useId();
+  const apps = features.includes(ROLE_APPS_FEATURE);
+  const position = roles.findIndex((r) => r.id === role.id);
+  const pages = useMemo(
+    () =>
+      store.pages
+        .map((p) => ({ id: p.id, title: text(p.body.title, i18n.language) || p.key }))
+        .sort((a, b) => a.title.localeCompare(b.title)),
+    [store.pages, i18n.language],
+  );
+  const home = body.homePageId;
+  const homeTitle = home === undefined ? undefined : pages.find((p) => p.id === home)?.title;
+  const move = (delta: -1 | 1) => void store.applyOps(moveRoleOps(roles, role.id, delta));
+  return (
+    <section
+      data-slot="role-app"
+      aria-labelledby={`${base}-title`}
+      className="flex flex-col gap-3 rounded-md border p-3"
+    >
+      <h3 id={`${base}-title`} className="m-0 text-base font-medium">
+        {t('roles.app.title')}
+      </h3>
+      <div data-slot="role-order" className="flex flex-wrap items-center gap-2 text-sm">
+        <span>{t('roles.app.position', { position: position + 1, total: roles.length })}</span>
+        {apps ? (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={position <= 0}
+              onClick={() => move(-1)}
+            >
+              {t('roles.app.earlierShort')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={position < 0 || position >= roles.length - 1}
+              onClick={() => move(1)}
+            >
+              {t('roles.app.laterShort')}
+            </Button>
+          </>
+        ) : null}
+      </div>
+      {apps ? (
+        <div data-slot="role-home" className="flex flex-col gap-1.5">
+          <Label htmlFor={`${base}-home`}>{t('roles.app.home')}</Label>
+          <select
+            id={`${base}-home`}
+            className={selectClass}
+            value={home ?? ''}
+            onChange={(e) => change(withHomePage(body, e.target.value || undefined))}
+          >
+            <option value="">{t('roles.app.homeNone')}</option>
+            {home !== undefined && homeTitle === undefined ? (
+              <option value={home}>{t('roles.app.homeMissing')}</option>
+            ) : null}
+            {pages.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : (
+        <>
+          <p data-slot="role-home" className="m-0 text-sm">
+            {t('roles.app.home')}:{' '}
+            {home === undefined
+              ? t('roles.app.homeNone')
+              : (homeTitle ?? t('roles.app.homeMissing'))}
+          </p>
+          <p data-slot="role-apps-off" className="m-0 text-xs text-muted-foreground">
+            {t('roles.app.notIncluded')}
+          </p>
+        </>
+      )}
+      <div>
+        <CopyRole role={role} onCopied={onCopied} />
+      </div>
+    </section>
   );
 }
 

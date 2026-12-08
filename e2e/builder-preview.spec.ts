@@ -170,7 +170,8 @@ test('view as the viewer: the hidden amount is absent and a write is refused', a
   // View as the viewer: the mark names the role, live actions are off and disabled.
   const bar = page.locator('[data-slot="preview-bar"]');
   const viewAs = page.getByRole('group', { name: 'View as' });
-  await viewAs.getByRole('checkbox', { name: 'Viewer' }).click();
+  await viewAs.getByRole('combobox').fill('viewer');
+  await viewAs.getByRole('option', { name: /^\s*Viewer/ }).click();
   await expect(bar.locator('[data-slot="preview-viewing-as"]')).toHaveText('Viewing as: Viewer');
   const live = bar.getByRole('switch', { name: 'Live actions' });
   await expect(live).toBeDisabled();
@@ -194,8 +195,8 @@ test('view as the viewer: the hidden amount is absent and a write is refused', a
   created.push(...rows);
   expect(rows).toHaveLength(1);
 
-  // Unticked, the admin's own preview again.
-  await viewAs.getByRole('checkbox', { name: 'Viewer' }).click();
+  // Removed again, the admin's own preview again.
+  await viewAs.getByRole('button', { name: 'Remove Viewer' }).click();
   await expect(bar.locator('[data-slot="preview-viewing-as"]')).toHaveCount(0);
   await expect(live).toBeEnabled();
   await expect(row).toContainText(amount);

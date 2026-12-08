@@ -12,7 +12,7 @@ import {
   type PreviewRole,
   ROLE_PREVIEW_FEATURE,
 } from '../../src/index.tsx';
-import { type Mounted, mount } from '../forms/helpers.tsx';
+import { click, type Mounted, mount } from '../forms/helpers.tsx';
 
 const PAGE = '0190f200-0000-7000-8000-000000000001';
 const VIEWER = '0190f200-0000-7000-8000-000000002003';
@@ -119,10 +119,12 @@ async function draw(features: string[], canGoLive = true, live?: readonly string
 }
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
-const box = (host: HTMLElement, name: string) => {
-  const label = [...host.querySelectorAll('label')].find((l) => l.textContent === name);
-  return host.querySelector(`[id="${label?.getAttribute('for')}"]`) as HTMLButtonElement;
-};
+/** Focuses the search box of the role picker (which opens the list) and toggles one role. */
+async function tick(host: HTMLElement, key: string) {
+  const search = host.querySelector('[role="combobox"]') as HTMLInputElement;
+  await act(async () => search.focus());
+  await click(host.querySelector(`[role="option"][data-role-key="${key}"]`));
+}
 const liveSwitch = (host: HTMLElement) =>
   host.querySelector('[role="switch"]') as HTMLButtonElement;
 
@@ -130,19 +132,22 @@ describe('"View as" in the preview bar', () => {
   it('is not offered without the feature `builder.role_preview`', async () => {
     const { host } = await draw(['core', 'builder']);
     expect(host.querySelector('[data-slot="preview-view-as"]')).toBeNull();
-    expect(host.querySelectorAll('[role="checkbox"]')).toHaveLength(0);
+    expect(host.querySelector('[data-slot="role-picker"]')).toBeNull();
   });
 
-  it('lists the draft roles to tick under a label', async () => {
+  it('lists the draft roles to choose in a role picker under a label', async () => {
     const { host } = await draw(['core', 'builder', ROLE_PREVIEW_FEATURE]);
-    const group = host.querySelector('[data-slot="preview-view-as"]') as HTMLElement;
+    const group = host.querySelector('[data-slot="role-picker"]') as HTMLElement;
     expect(group.tagName).toBe('FIELDSET');
     expect(group.querySelector('legend')?.textContent).toBe('View as');
-    expect([...group.querySelectorAll('label')].map((l) => l.textContent)).toEqual([
-      'Sales',
-      'Viewer',
-    ]);
-    expect(box(host, 'Viewer').getAttribute('aria-checked')).toBe('false');
+    expect(group.getAttribute('aria-describedby')).toBeTruthy();
+    await act(async () => (group.querySelector('[role="combobox"]') as HTMLElement).focus());
+    expect(
+      [...group.querySelectorAll('[role="option"]')].map((o) => o.getAttribute('data-role-key')),
+    ).toEqual(['sales', 'viewer']);
+    expect(
+      [...group.querySelectorAll('[role="option"]')].map((o) => o.getAttribute('aria-selected')),
+    ).toEqual(['false', 'false']);
     expect(host.querySelector('[data-slot="preview-viewing-as"]')).toBeNull();
   });
 
@@ -153,7 +158,7 @@ describe('"View as" in the preview bar', () => {
     await settle();
     expect(liveSwitch(host).getAttribute('aria-checked')).toBe('true');
 
-    await act(async () => box(host, 'Viewer').click());
+    await tick(host, 'viewer');
     await settle();
     expect(apiFor).toHaveBeenLastCalledWith({ roles: [VIEWER] });
     expect(of({ roles: [VIEWER] })?.config.resolved).toHaveBeenCalledTimes(1);
@@ -166,7 +171,7 @@ describe('"View as" in the preview bar', () => {
     expect(host.querySelector('[data-slot="preview-live"]')).toBeNull();
     expect(host.textContent).toContain('Intro');
 
-    await act(async () => box(host, 'Sales').click());
+    await tick(host, 'sales');
     await settle();
     expect(apiFor).toHaveBeenLastCalledWith({ roles: [SALES, VIEWER] });
     expect(host.querySelector('[data-slot="preview-viewing-as"]')?.textContent).toBe(
@@ -174,8 +179,8 @@ describe('"View as" in the preview bar', () => {
     );
 
     // Nothing ticked: the own read-only preview again, live actions off but available.
-    await act(async () => box(host, 'Sales').click());
-    await act(async () => box(host, 'Viewer').click());
+    await tick(host, 'sales');
+    await tick(host, 'viewer');
     await settle();
     expect(host.querySelector('[data-slot="preview-viewing-as"]')).toBeNull();
     expect(liveSwitch(host).disabled).toBe(false);
@@ -189,7 +194,7 @@ describe('"View as" in the preview bar', () => {
     const notViewed = () => host.querySelector('[data-slot="preview-view-as-ignored"]');
 
     // Ignored alone: the preview is the user's own, and no mark says otherwise.
-    await act(async () => box(host, 'Sales').click());
+    await tick(host, 'sales');
     await settle();
     expect(apiFor).toHaveBeenLastCalledWith({ roles: [SALES] });
     expect(mark()).toBeNull();
@@ -199,13 +204,13 @@ describe('"View as" in the preview bar', () => {
     expect(notViewed()?.getAttribute('role')).toBe('status');
 
     // Beside a live role: the mark names the live one only.
-    await act(async () => box(host, 'Viewer').click());
+    await tick(host, 'viewer');
     await settle();
     expect(apiFor).toHaveBeenLastCalledWith({ roles: [SALES, VIEWER] });
     expect(mark()?.textContent).toBe('Viewing as: Viewer');
     expect(notViewed()?.textContent).toContain('Not viewed as: Sales.');
 
-    await act(async () => box(host, 'Sales').click());
+    await tick(host, 'sales');
     await settle();
     expect(mark()?.textContent).toBe('Viewing as: Viewer');
     expect(notViewed()).toBeNull();

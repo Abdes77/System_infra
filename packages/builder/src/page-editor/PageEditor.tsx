@@ -9,6 +9,7 @@ import { Button } from '@erp/ui';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import { emptySettings } from '../forms/index.ts';
+import { rolesOf } from '../roles-editor/model.ts';
 import { limitsOf } from '../source.ts';
 import { AddBlock } from './AddBlock.tsx';
 import { BlockPanel } from './BlockPanel.tsx';
@@ -59,8 +60,7 @@ export function PageEditor() {
 
   const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
   const roles = useMemo(
-    () =>
-      store.objects.flatMap((o) => (o.kind === 'role' ? [{ id: o.id, name: o.body.name }] : [])),
+    () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
     [store.objects],
   );
   const pages = useMemo(
@@ -166,6 +166,16 @@ export function PageEditor() {
           return Object.keys(on).length > 0 ? { ...rest, on } : rest;
         }),
       { delayMs: 300, source: `action:${node.id}` },
+    );
+  }
+
+  /** The roles a block is shown to; none chosen removes the member (everyone sees it). */
+  function setNodeRoles(node: BlockNode, list: string[]) {
+    change((r) =>
+      updateBlock(r, node.id, (n) => {
+        const { roles: _, ...rest } = n;
+        return list.length > 0 ? { ...rest, roles: list } : rest;
+      }),
     );
   }
 
@@ -299,6 +309,9 @@ export function PageEditor() {
                 lookups={lookups}
                 onSettings={(value, valid) => setSettings(selected, value, valid)}
                 onAction={(event, action) => setAction(selected, event, action)}
+                roles={roles}
+                maxRoles={limits.rolesPerItem}
+                onRoles={(list) => setNodeRoles(selected, list)}
               />
             </>
           )}
@@ -308,7 +321,12 @@ export function PageEditor() {
               {t('pages.page.settings')}
             </summary>
             <div className="mt-3">
-              <PageMeta body={body} roles={roles} onChange={setMeta} />
+              <PageMeta
+                body={body}
+                roles={roles}
+                maxRoles={limits.rolesPerItem}
+                onChange={setMeta}
+              />
             </div>
           </details>
         </div>
