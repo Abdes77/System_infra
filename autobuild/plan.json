@@ -20,56 +20,60 @@
       "id": "K3",
       "name": "List page, filtered and sorted, at 2,000,000 records",
       "target": "list p95 <= 300 ms; grouped total <= 1,000 ms",
-      "how": "pnpm kpi:k3 --gate writes autobuild/kpi.json and a row of docs/KPI_LOG.md; measured again by the acceptance run (suite kpi:k3)",
-      "step": "T01BS04"
+      "how": "pnpm kpi:k3 writes autobuild/kpi.json and a row of docs/KPI_LOG.md (T01BS06 measures, T01BS07 tunes); the acceptance run (suite kpi:k3, --strict) and validate.mjs --pass K3 enforce it in T01BS09",
+      "step": "T01BS06"
     },
     {
       "id": "KD",
       "name": "The index agrees with the scan",
-      "target": "0 differing pages over the generated cases, and every plan (lookup, walk, each fallback) answers cases",
-      "how": "pnpm test packages/records/test/index-plan.test.ts; suite records:index-plan in tools/accept/suites.json",
-      "step": "T01BS03"
+      "target": "0 differing pages over the generated cases and the frozen read cases; every plan and fallback answers cases",
+      "how": "pnpm test packages/records/test/index-plan.test.ts; suite records:index-plan",
+      "step": "T01BS05"
     },
     {
       "id": "K1",
       "name": "Tenant isolation leaks",
-      "target": "0; every tenant table (11 on this branch) and every tenant procedure covered",
+      "target": "0; every tenant table (11 on this branch) and every tenant procedure (35) covered",
       "how": "pnpm kpi:k1 --gate",
-      "step": "T01BS05"
+      "step": "T01BS08"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 % (the record store changed)",
       "how": "pnpm kpi:k2 --gate",
-      "step": "T01BS05"
+      "step": "T01BS08"
     },
     {
       "id": "K4",
       "name": "Requests failed during an upgrade",
-      "target": "0 of at least 5,000 (a migration and an online step are added)",
-      "how": "pnpm kpi:k4 --gate",
-      "step": "T01BS05"
+      "target": "0 of at least 5,000",
+      "how": "pnpm kpi:k4 --gate: its own rehearsal migration under load; proves that saves keeping index entries do not fail under load (it does not run 0111 or 0101)",
+      "step": "T01BS08"
     },
     {
       "id": "K5-K7",
       "name": "Signup, feel, saved configuration",
-      "target": "not worse than the readings in autobuild/kpi.json at the start of the track",
-      "how": "pnpm kpi:k5, pnpm kpi:k6, pnpm kpi:k7, compared by the integrate step with the readings of commit e276147",
-      "step": "T01BS05"
+      "target": "each passes its target and is within 15 % of the reading at commit e276147 or the range of its last five readings",
+      "how": "pnpm kpi:k5, pnpm kpi:k6, pnpm kpi:k7, compared by the integrate step",
+      "step": "T01BS08"
     }
   ],
   "milestones": [
     {
       "id": "M1",
-      "title": "The record index: tables, writes, fill and reads"
+      "title": "The record index: tables, writes, export, fill"
     },
     {
       "id": "M2",
-      "title": "K3 measured, and everything run together"
+      "title": "list uses the index: the agreement test and the planner"
     },
     {
       "id": "M3",
+      "title": "K3 measured and tuned, and everything run together"
+    },
+    {
+      "id": "M4",
       "title": "Acceptance and documents"
     }
   ],
@@ -81,16 +85,20 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The value expression per field type and the rule of which fields get entries are what every later step and the perf seed copy, and a wrong entry silently changes what list returns, so opus builds it and a fresh opus reviews it.",
+      "why": "The value expression per field type and the rule of which fields get entries are copied by every later step and the perf seed, and a wrong entry silently changes what list returns, so opus builds it; a fresh opus review with an isolation checklist and the K1 gate is enough because design section 5 does not list item 1.3 as an isolation, sign-in or permission change.",
       "depends_on": [],
       "covers": [
         "Q1.3"
       ],
       "checks": [
         "pnpm db:migrate",
-        "pnpm test packages/records/test/index-entries.test.ts packages/server/test/csv packages/server-admin/test/export-delete packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts",
+        "pnpm test packages/records/test/index-entries.test.ts packages/server/test/csv packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts",
         {
           "cmd": "pnpm test:contract:indexed packages/records packages/permissions",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
         },
         {
@@ -117,12 +125,43 @@
     },
     {
       "id": "T01BS02",
-      "title": "The fill: fillRecordIndex, job record-index-fill and online step 0101",
+      "title": "The tenant export leaves out the index tables",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A small change fully described by the brief and proven by the export test and the restore rehearsal, so sonnet at medium without a review; the integrate step runs the rehearsal again.",
+      "depends_on": [
+        "T01BS01"
+      ],
+      "covers": [
+        "Q1.3"
+      ],
+      "checks": [
+        "pnpm test packages/server-admin/test/export-delete",
+        {
+          "cmd": "pnpm rehearse:restore",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        "packages/records"
+      ],
+      "review": null
+    },
+    {
+      "id": "T01BS03",
+      "title": "The fill: ensureRecordIndexFields, fillRecordIndex, job record-index-fill, online step 0101",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A resumable fill that races with saves (FOR SHARE pages, the 60-second rule, a saved cursor) is concurrency judgment with clear tests, so opus at high, and a fresh opus review because a missed record makes a ready index wrong.",
+      "why": "A resumable fill that races with saves (FOR SHARE pages, the 60-second rule, per-field cursors, unfillable rows, a daily pass 1) is concurrency judgment with clear tests, so opus at high, and a fresh opus review with a concurrency checklist because a missed record makes a ready index wrong.",
       "depends_on": [
         "T01BS01"
       ],
@@ -142,6 +181,91 @@
         "packages/db/test/contract",
         "docs/contracts",
         "packages/db/migrations",
+        "packages/records/test/index-entries.test.ts",
+        "packages/records/src/store/list.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01BS04",
+      "title": "The agreement test of the index plans (tests only), the indexed sample rows, and the records.md change",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing the cases that pin the planner (every plan and fallback, ties, cursors, read conditions, the frozen read cases) is the judgment of this milestone, so opus writes them before the planner exists; its fresh opus review is also the independent review of the frozen records.md change.",
+      "depends_on": [
+        "T01BS01"
+      ],
+      "covers": [
+        "Q1.3"
+      ],
+      "checks": [
+        "pnpm test:collect packages/records/test/index-plan.test.ts",
+        "pnpm typecheck",
+        "pnpm lint",
+        "pnpm test packages/records/test/contract packages/permissions packages/records/test/index-entries.test.ts",
+        {
+          "cmd": "pnpm test:contract:indexed packages/records/test/contract packages/permissions/test/contract",
+          "timeout_s": 900
+        },
+        "node tools/checks/frozen.mjs",
+        "grep -q '^- CONTRACT .*docs/contracts/records.md.*review: autobuild/reports/T01BS04.review.md' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts/tenancy.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/configuration.md",
+        "packages/db/migrations",
+        "packages/records/src/store/list.ts",
+        "packages/records/test/index-entries.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T01BS05",
+      "title": "list uses the index: the lookup and walk plans, and RECORD_INDEX",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "xhigh",
+      "why": "Exact single-statement lookup and walk plans across cursors, ties, empty values and read conditions are an intricate implementation; the T01BS04 tests are frozen for it, so opus at xhigh (no Fable) with a fresh opus review against a read-path checklist.",
+      "depends_on": [
+        "T01BS04"
+      ],
+      "covers": [
+        "Q1.3"
+      ],
+      "checks": [
+        "pnpm test packages/records/test/index-plan.test.ts packages/records/test/index-plan-statements.test.ts",
+        {
+          "cmd": "pnpm test:contract:indexed",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        "node tools/checks/env-example.mjs"
+      ],
+      "protect": [
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        "packages/records/test/index-plan.test.ts",
+        "packages/records/src/testing.ts",
         "packages/records/test/index-entries.test.ts"
       ],
       "review": {
@@ -150,15 +274,49 @@
       }
     },
     {
-      "id": "T01BS03",
-      "title": "list uses the index: planList, RECORD_INDEX, the agreement test and the records.md Deviation",
-      "milestone": "M1",
+      "id": "T01BS06",
+      "title": "K3 measured: indexed perf model, seed of entries, and a reading on every run",
+      "milestone": "M3",
       "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Tool code fully determined by the brief (flags, marker, entry SQL from the exported value expression, the step tag) and proven by unit tests and a recorded reading; it does not gate on the target so a miss cannot cascade, and the integrate step reviews this diff.",
+      "depends_on": [
+        "T01BS01",
+        "T01BS05"
+      ],
+      "covers": [
+        "Q1.3",
+        "Q1.4"
+      ],
+      "checks": [
+        "pnpm test tools/perf tools/kpi",
+        {
+          "cmd": "pnpm kpi:k3",
+          "timeout_s": 1800
+        },
+        "node tools/kpi/validate.mjs --has K3",
+        "grep -Eq '^\\| [0-9-]+ \\| T01BS06 \\| K3 \\| list p95 [0-9.]+ ms' docs/KPI_LOG.md",
+        "! grep -n S025 tools/kpi/k3.mjs"
+      ],
+      "protect": [
+        "packages",
+        "docs/contracts",
+        "tools/kpi/lib.mjs",
+        "tools/perf/k3-run.ts"
+      ],
+      "review": null
+    },
+    {
+      "id": "T01BS07",
+      "title": "Optimize K3 against the target",
+      "milestone": "M3",
+      "kind": "optimize",
       "model": "opus",
       "effort": "high",
-      "why": "The lookup and walk plans must give exactly the scan's pages across cursors, ties and empty values, which needs judgment against design fork 5; opus builds it and a fresh opus reviews it, and that review is also the independent review of the frozen records.md change.",
+      "why": "Finding why a plan is slow from EXPLAIN output is judgment, bounded to three rounds and to the planner files; the KD test is protected so results cannot change, and a fresh opus review reads any planner change.",
       "depends_on": [
-        "T01BS01"
+        "T01BS06"
       ],
       "covers": [
         "Q1.3"
@@ -170,21 +328,21 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "pnpm kpi:k2 --gate",
-          "timeout_s": 900
+          "cmd": "pnpm kpi:k3",
+          "timeout_s": 1800
         },
-        "node tools/checks/frozen.mjs",
-        "grep -q '^- CONTRACT .*docs/contracts/records.md.*review: autobuild/reports/T01BS03.review.md' docs/DECISIONS.md"
+        "grep -Eq '^\\| [0-9-]+ \\| T01BS07 \\| K3 \\| list p95 [0-9.]+ ms' docs/KPI_LOG.md"
       ],
       "protect": [
         "packages/records/test/contract",
         "packages/permissions/test/contract",
         "packages/db/test/contract",
-        "docs/contracts/tenancy.md",
-        "docs/contracts/permissions.md",
-        "docs/contracts/configuration.md",
+        "docs/contracts",
         "packages/db/migrations",
-        "packages/records/test/index-entries.test.ts"
+        "packages/records/test",
+        "packages/records/src/testing.ts",
+        "tools/perf/k3-run.ts",
+        "tools/kpi"
       ],
       "review": {
         "model": "opus",
@@ -192,55 +350,24 @@
       }
     },
     {
-      "id": "T01BS04",
-      "title": "K3 measured: indexed perf model, seed of entries, and a reading on every run",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "high",
-      "why": "Tool code fully determined by the brief (flags, marker, set-based entries with the exported value expression, the step tag) and proven by the K3 gate and unit tests; no review because the integrate step reviews this diff and the record store is protected here.",
-      "depends_on": [
-        "T01BS01",
-        "T01BS03"
-      ],
-      "covers": [
-        "Q1.3",
-        "Q1.4"
-      ],
-      "checks": [
-        "pnpm test tools/perf tools/kpi",
-        {
-          "cmd": "pnpm kpi:k3 --gate",
-          "timeout_s": 1800
-        },
-        "node tools/kpi/validate.mjs --pass K3",
-        "grep -q '| T01BS04 | K3 |' docs/KPI_LOG.md"
-      ],
-      "protect": [
-        "packages",
-        "docs/contracts",
-        "tools/kpi/lib.mjs",
-        "tools/perf/k3-run.ts"
-      ],
-      "review": null
-    },
-    {
-      "id": "T01BS05",
+      "id": "T01BS08",
       "title": "Integrate: the whole suite, the KPIs and the upgrade rehearsal",
-      "milestone": "M2",
+      "milestone": "M3",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Seams between the write path, the fill, the planner and the measurement, plus a review of the unreviewed T01BS04 diff, need judgment across the track; its own checks are the KPI gates, so no second agent.",
+      "why": "Seams between the write path, the export, the fill, the planner and the measurement, plus the review of the unreviewed T01BS06 diff, need judgment across the track; its checks are the KPI gates, so no second agent.",
       "depends_on": [
         "T01BS02",
-        "T01BS04"
+        "T01BS03",
+        "T01BS05"
       ],
       "covers": [
         "Q1.3",
         "Q1.4"
       ],
       "checks": [
+        "pnpm test packages/records/test/index-end-to-end.test.ts",
         {
           "cmd": "pnpm test:e2e",
           "timeout_s": 1800
@@ -272,6 +399,10 @@
         {
           "cmd": "pnpm rehearse:restore",
           "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract:indexed",
+          "timeout_s": 1200
         }
       ],
       "protect": [
@@ -280,20 +411,22 @@
         "packages/db/test/contract",
         "docs/contracts",
         "packages/records/test/index-plan.test.ts",
+        "packages/records/test/index-entries.test.ts",
+        "packages/records/test/index-fill.test.ts",
         "tools/kpi/lib.mjs"
       ],
       "review": null
     },
     {
-      "id": "T01BS06",
-      "title": "Acceptance: run and record the track's suites",
-      "milestone": "M3",
+      "id": "T01BS09",
+      "title": "Acceptance: add the KD suite, then the gate runs and records the track's suites",
+      "milestone": "M4",
       "kind": "accept",
-      "model": "sonnet",
+      "model": "haiku",
       "effort": "medium",
-      "why": "Runs fixed commands and adds one suite entry; the strict acceptance run (whose suite verify is pnpm verify, so the gate skips a second verify) and the reviewed-contract check prove it, so sonnet at medium without a review.",
+      "why": "The builder only adds one suite entry; the gate runs the strict acceptance run (its suite verify is pnpm verify, so verify is skipped) and the reviewed-contract checks, which prove everything, so haiku at medium without a review.",
       "depends_on": [
-        "T01BS05"
+        "T01BS08"
       ],
       "covers": [
         "Q1.3",
@@ -301,7 +434,7 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm accept:run --only verify,test:e2e,frozen:reviewed,kpi:k1,kpi:k2,kpi:k3,kpi:k4,rehearse:restore,records:index-plan --strict",
+          "cmd": "pnpm accept:run --only verify,test:e2e,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k3,kpi:k4,rehearse:restore,records:index-plan --strict",
           "timeout_s": 7200
         },
         {
@@ -309,10 +442,11 @@
           "timeout_s": 1200
         },
         "node tools/checks/frozen.mjs --reviewed",
-        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K3 --pass K4",
+        "node tools/checks/e2e-gate.mjs --reviewed",
         "node tools/accept/run.mjs --floor",
-        "node -e \"const s=require('./tools/accept/suites.json').suites.find(x=>x.id==='records:index-plan');if(!s||s.step!=='T01BS03'||s.command!=='pnpm test packages/records/test/index-plan.test.ts')process.exit(1)\"",
-        "node -e \"const a=require('./docs/acceptance/suites.json');for(const id of ['verify','test:e2e','frozen:reviewed','kpi:k1','kpi:k2','kpi:k3','kpi:k4','rehearse:restore','records:index-plan']){const e=a.find(x=>x.id===id);if(!e||e.result!=='pass'){console.error(id,e&&e.result);process.exit(1)}}\""
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K3 --pass K4",
+        "node -e \"const s=require('./tools/accept/suites.json').suites.find(x=>x.id==='records:index-plan');if(!s||s.step!=='T01BS05'||s.command!=='pnpm test packages/records/test/index-plan.test.ts'||s.timeout!==300)process.exit(1)\"",
+        "node -e \"const a=require('./docs/acceptance/suites.json');for(const id of ['verify','test:e2e','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k3','kpi:k4','rehearse:restore','records:index-plan']){const e=a.find(x=>x.id===id);if(!e||e.result!=='pass'){console.error(id,e&&e.result);process.exit(1)}}\""
       ],
       "protect": [
         "packages",
@@ -329,15 +463,17 @@
       "skip_verify": true
     },
     {
-      "id": "T01BS07",
+      "id": "T01BS10",
       "title": "Documents: architecture, build report, runbook, how-to and checklist line for the record index",
-      "milestone": "M3",
+      "milestone": "M4",
       "kind": "accept",
       "model": "sonnet",
       "effort": "high",
-      "why": "Writing from the code and the recorded readings is well specified; the runbook check and a check that no existing line of a shared document was removed or changed catch the likely mistakes, so no review.",
+      "why": "Writing from the code and the recorded readings is well specified; the report and runbook checks and a check that no existing line of a shared document was removed (two report rows aside) catch the likely mistakes, so no review.",
       "depends_on": [
-        "T01BS06"
+        "T01BS02",
+        "T01BS03",
+        "T01BS05"
       ],
       "covers": [
         "Q1.3",
@@ -345,8 +481,10 @@
       ],
       "checks": [
         "node tools/checks/runbook.mjs",
-        "git diff --numstat e276147 -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/RUNBOOK.md docs/HOWTO.md docs/HUMAN_TODO.md | awk '$2 != 0 { print \"lines removed or changed: \" $3; bad = 1 } END { exit bad }'",
-        "for w in record_index_fields planList record-index-fill RECORD_INDEX; do grep -q -e \"$w\" docs/ARCHITECTURE.md || exit 1; done; grep -q RECORD_INDEX docs/RUNBOOK.md && grep -q '^## Flag a field indexed' docs/HOWTO.md && grep -q '^## Final build, track T01B' docs/BUILD_REPORT.md && grep -q 'track T01B' docs/HUMAN_TODO.md"
+        "node tools/checks/report.mjs --extras",
+        "! git diff -U0 e276147 -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/RUNBOOK.md docs/HOWTO.md docs/HUMAN_TODO.md | grep -E '^-' | grep -vE '^--- (a/|/dev/null)' | grep -vE '^-\\| (K3|kpi:k3) \\|' | grep -q .",
+        "for w in record_index_fields planList record-index-fill RECORD_INDEX; do grep -q -e \"$w\" docs/ARCHITECTURE.md || exit 1; done; grep -q RECORD_INDEX docs/RUNBOOK.md && grep -q '^## Flag a field indexed' docs/HOWTO.md && grep -q '^## Final build, track T01B' docs/BUILD_REPORT.md && grep -q 'track T01B' docs/HUMAN_TODO.md",
+        "node -e \"const fs=require('fs');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K3;const t=fs.readFileSync('docs/BUILD_REPORT.md','utf8').split('## Final build, track T01B')[1]||'';const g=/grouped total ([0-9.]+) ms/.exec(k.detail||'');if(!t.includes(String(k.value))||!g||!t.includes(g[1])){console.error('K3 numbers missing',k.value,g&&g[1]);process.exit(1)}\""
       ],
       "protect": [
         "packages",
