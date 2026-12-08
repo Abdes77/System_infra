@@ -18,6 +18,7 @@ import {
   dispatchConfigured,
   dispatchDatabaseIds,
   type FailureDetail,
+  type FailurePage,
   type FailureRow,
   type ListFailuresOptions,
   openQueue,
@@ -30,8 +31,6 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_LIMIT = 50;
-/** The page size the merge reads from each database. */
-const SOURCE_PAGE = 100;
 
 // ---- the queues of this process ----
 
@@ -152,88 +151,30 @@ const rowOut = (r: FailureRow) => ({
 });
 
 /**
- * Where the next page of one database starts: after the page that `failures.list` cursor `c`
- * ends (null: the start), skipping `s` rows of the following page that were already returned;
- * `a` is the id of the last of them, so a row that came or went at the start of that page moves
- * no position.
+ * Where the next page of each tenant database starts: the `nextCursor` of a page its
+ * `failures.list` returned (null: the start). A database with no rows left is not in it. Only
+ * cursors of the list itself are kept, never a count of rows, so a failure that is resolved or
+ * added between two pages moves no position (as with one database).
  */
-interface Position {
-  c: string | null;
-  s: number;
-  a: string | null;
-}
-type Positions = Record<string, Position>;
+type Positions = Record<string, string | null>;
 
 const encodePositions = (p: Positions): string =>
   Buffer.from(JSON.stringify({ v: 1, p }), 'utf8').toString('base64url');
 
-function decodePositions(cursor: string, known: readonly string[]): Positions | null {
+function decodePositions(cursor: string, known: readonly string[]): Positions {
   try {
     const v = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown;
-    if (typeof v !== 'object' || v === null || (v as { v?: unknown }).v !== 1) return null;
-    const p = (v as { p?: unknown }).p;
-    if (typeof p !== 'object' || p === null || Array.isArray(p)) return null;
-    const out: Positions = {};
-    for (const [id, pos] of Object.entries(p)) {
-      if (!known.includes(id)) return null;
-      const { c, s, a } = (pos ?? {}) as Record<string, unknown>;
-      if (c !== null && typeof c !== 'string') return null;
-      if (typeof s !== 'number' || !Number.isInteger(s) || s < 0 || s >= SOURCE_PAGE) return null;
-      if (a !== null && !(typeof a === 'string' && UUID.test(a))) return null;
-      out[id] = { c, s, a };
+    const p = typeof v === 'object' && v !== null ? (v as { v?: unknown; p?: unknown }) : null;
+    if (p?.v === 1 && typeof p.p === 'object' && p.p !== null && !Array.isArray(p.p)) {
+      const entries = Object.entries(p.p);
+      if (entries.every(([id, c]) => known.includes(id) && (c === null || typeof c === 'string'))) {
+        return Object.fromEntries(entries) as Positions;
+      }
     }
-    return out;
   } catch {
-    return null;
+    // falls through to the error below
   }
-}
-
-/** A row of one database with where it stands in that database's pages. */
-interface Candidate {
-  row: FailureRow;
-  /** The list cursor its page starts after. */
-  c: string | null;
-  /** Its index in that page. */
-  i: number;
-  /** The length of that page and the cursor after it. */
-  pageLength: number;
-  next: string | null;
-}
-
-/** The next rows of one database from `pos`, at least `need` unless it has fewer. */
-async function candidatesOf(
-  queue: Queue,
-  pos: Position,
-  filter: Omit<ListFailuresOptions, 'cursor' | 'limit'>,
-  need: number,
-): Promise<Candidate[]> {
-  const out: Candidate[] = [];
-  let c = pos.c;
-  let first = true;
-  for (;;) {
-    const page = await queue.failures.list({
-      ...filter,
-      ...(c === null ? {} : { cursor: c }),
-      limit: SOURCE_PAGE,
-    });
-    let start = 0;
-    if (first) {
-      const anchor = pos.a === null ? -1 : page.rows.findIndex((r) => r.id === pos.a);
-      start = anchor >= 0 ? anchor + 1 : pos.s;
-      first = false;
-    }
-    for (let i = start; i < page.rows.length; i++) {
-      out.push({
-        row: page.rows[i] as FailureRow,
-        c,
-        i,
-        pageLength: page.rows.length,
-        next: page.nextCursor,
-      });
-    }
-    if (out.length >= need || page.nextCursor === null) return out;
-    c = page.nextCursor;
-  }
+  throw new TypeError('jobs.failures: the cursor is not one this list returned');
 }
 
 /** Newest first: `failedAt`, then `id`, both descending (the order of `failures.list`). */
@@ -242,93 +183,113 @@ const newer = (x: FailureRow, y: FailureRow): boolean =>
     ? x.failedAt.getTime() > y.failedAt.getTime()
     : x.id > y.id;
 
+/**
+ * Merges lists that are each newest first into one, up to `limit` rows; `taken[i]` is the number
+ * of rows that came from list `i` (always its first rows, in its own order).
+ */
+function mergeNewest(lists: readonly (readonly FailureRow[])[], limit: number) {
+  const taken = lists.map(() => 0);
+  const rows: FailureRow[] = [];
+  while (rows.length < limit) {
+    let best = -1;
+    let bestHead: FailureRow | undefined;
+    for (let i = 0; i < lists.length; i++) {
+      const head = lists[i]?.[taken[i] ?? 0];
+      if (head && (!bestHead || newer(head, bestHead))) {
+        best = i;
+        bestHead = head;
+      }
+    }
+    if (!bestHead) break;
+    rows.push(bestHead);
+    taken[best] = (taken[best] ?? 0) + 1;
+  }
+  return { rows, taken };
+}
+
+/**
+ * One page of the failures of several tenant databases, newest first. Each database pages its own
+ * list: `limit` rows are read from each, the merge decides how many of each belong to this page,
+ * and a database that gives only the first `n` rows of what was read is asked again for a page
+ * of exactly `n` rows. So what a database gives is always one page its list returned, and its
+ * position is that page's cursor: no row is skipped or repeated, whatever changes between two
+ * pages. Throws a `TypeError` for a cursor this function did not return.
+ */
+export async function failuresAcross(
+  queues: readonly Queue[],
+  filter: Omit<ListFailuresOptions, 'cursor' | 'limit'>,
+  limit: number,
+  cursor?: string,
+): Promise<FailurePage> {
+  const ids = queues.map((q) => q.databaseId);
+  const positions: Positions =
+    cursor === undefined
+      ? Object.fromEntries(ids.map((id) => [id, null]))
+      : decodePositions(cursor, ids);
+  const list = (queue: Queue, c: string | null, n: number) =>
+    queue.failures.list({ ...filter, ...(c === null ? {} : { cursor: c }), limit: n });
+
+  const sources: { queue: Queue; c: string | null; page: FailurePage }[] = [];
+  for (const queue of queues) {
+    if (!Object.hasOwn(positions, queue.databaseId)) continue; // nothing was left there
+    const c = positions[queue.databaseId] ?? null;
+    sources.push({ queue, c, page: await list(queue, c, limit) });
+  }
+  const { taken } = mergeNewest(
+    sources.map((s) => s.page.rows),
+    limit,
+  );
+  const next: Positions = {};
+  const pages: FailureRow[][] = [];
+  for (const [i, s] of sources.entries()) {
+    const n = taken[i] ?? 0;
+    if (s.page.rows.length === 0) continue; // nothing left in this database
+    if (n === 0) {
+      next[s.queue.databaseId] = s.c;
+      continue;
+    }
+    // Only the first rows belong to this page: the list's own page of that length ends there.
+    const page = n < s.page.rows.length ? await list(s.queue, s.c, n) : s.page;
+    pages.push(page.rows);
+    if (page.nextCursor !== null) next[s.queue.databaseId] = page.nextCursor;
+  }
+  return {
+    rows: mergeNewest(pages, Number.POSITIVE_INFINITY).rows,
+    nextCursor: Object.keys(next).length === 0 ? null : encodePositions(next),
+  };
+}
+
 export const jobsFailures = impl.jobs.failures.handler(async ({ input, errors }) => {
   const raise = errors as unknown as Raise;
   if (input.tenantId !== undefined && !UUID.test(input.tenantId)) {
     throw raise.VALIDATION?.({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
   }
-  const badCursor = () =>
-    raise.VALIDATION?.({ data: { issues: [{ path: 'cursor', code: 'invalid_cursor' }] } });
   const queues = await allQueues(errors);
   const limit = input.limit ?? DEFAULT_LIMIT;
   const filter = {
     ...(input.state === undefined ? {} : { state: input.state }),
     ...(input.tenantId === undefined ? {} : { tenantId: input.tenantId }),
   };
-
-  // One database: the plain page of its list.
-  if (queues.length === 1) {
-    const [queue] = queues as [Queue];
-    let page: Awaited<ReturnType<Queue['failures']['list']>>;
-    try {
-      page = await queue.failures.list({
-        ...filter,
-        ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
-        limit,
-      });
-    } catch (error) {
-      if (error instanceof TypeError) throw badCursor();
-      throw error;
+  let page: FailurePage;
+  try {
+    page =
+      queues.length === 1
+        ? // One database: the plain page of its list.
+          await (queues[0] as Queue).failures.list({
+            ...filter,
+            ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+            limit,
+          })
+        : // Several databases: each pages its own list; the rows are merged newest first.
+          await failuresAcross(queues, filter, limit, input.cursor);
+  } catch (error) {
+    // The only argument not checked above is the cursor.
+    if (error instanceof TypeError) {
+      throw raise.VALIDATION?.({ data: { issues: [{ path: 'cursor', code: 'invalid_cursor' }] } });
     }
-    return { rows: page.rows.map(rowOut), nextCursor: page.nextCursor };
+    throw error;
   }
-
-  // Several databases: each pages its own list; the rows are merged newest first.
-  const ids = queues.map((q) => q.databaseId);
-  let positions: Positions;
-  if (input.cursor === undefined) {
-    positions = Object.fromEntries(ids.map((id) => [id, { c: null, s: 0, a: null }]));
-  } else {
-    const decoded = decodePositions(input.cursor, ids);
-    if (!decoded) throw badCursor();
-    positions = decoded;
-  }
-  const sources: { id: string; rows: Candidate[]; taken: number }[] = [];
-  for (const queue of queues) {
-    const pos = positions[queue.databaseId];
-    if (!pos) continue;
-    let rows: Candidate[];
-    try {
-      rows = await candidatesOf(queue, pos, filter, limit);
-    } catch (error) {
-      if (error instanceof TypeError) throw badCursor();
-      throw error;
-    }
-    sources.push({ id: queue.databaseId, rows, taken: 0 });
-  }
-  const out: FailureRow[] = [];
-  while (out.length < limit) {
-    let best: (typeof sources)[number] | undefined;
-    for (const s of sources) {
-      const head = s.rows[s.taken];
-      if (!head) continue;
-      const bestHead = best?.rows[best.taken];
-      if (!bestHead || newer(head.row, bestHead.row)) best = s;
-    }
-    if (!best) break;
-    out.push((best.rows[best.taken] as Candidate).row);
-    best.taken++;
-  }
-  const next: Positions = {};
-  for (const s of sources) {
-    const pos = positions[s.id] as Position;
-    if (s.rows.length === 0) continue; // nothing left in this database
-    if (s.taken === 0) {
-      next[s.id] = pos;
-      continue;
-    }
-    const last = s.rows[s.taken - 1] as Candidate;
-    if (last.i + 1 < last.pageLength) {
-      next[s.id] = { c: last.c, s: last.i + 1, a: last.row.id };
-    } else if (last.next !== null) {
-      next[s.id] = { c: last.next, s: 0, a: null };
-    }
-    // else: the last row of its last page was returned; the database is left out.
-  }
-  return {
-    rows: out.map(rowOut),
-    nextCursor: Object.keys(next).length === 0 ? null : encodePositions(next),
-  };
+  return { rows: page.rows.map(rowOut), nextCursor: page.nextCursor };
 });
 
 // ---- jobs.retry, jobs.discard ----
@@ -357,6 +318,24 @@ function assertOpen(failure: FailureDetail, errors: unknown): void {
   if (failure.state !== 'open') {
     throw (errors as Raise).CONFLICT?.({ data: { reason: 'not_open' } });
   }
+}
+
+/**
+ * Resolves the failure and writes the staff audit row of the request. `resolve` changes only an
+ * `open` row: when it changed none, somebody else resolved the failure since it was read, and
+ * this request answers `not_open` like any later one, with no audit row.
+ */
+async function resolveOpen(
+  queue: Queue,
+  failure: FailureDetail,
+  state: 'retried' | 'discarded',
+  context: AdminContext,
+  errors: unknown,
+): Promise<void> {
+  if (!(await queue.failures.resolve(failure.id, state, context.staff.staffId))) {
+    throw (errors as Raise).CONFLICT?.({ data: { reason: 'not_open' } });
+  }
+  await context.audit.record(undefined, { target: `job_failure:${failure.id}` });
 }
 
 const actorOf = (context: AdminContext): Actor => ({
@@ -409,8 +388,7 @@ export const jobsRetry = impl.jobs.retry.handler(async ({ input, context, errors
     }
     throw error;
   }
-  await queue.failures.resolve(failure.id, 'retried', context.staff.staffId);
-  await context.audit.record(undefined, { target: `job_failure:${failure.id}` });
+  await resolveOpen(queue, failure, 'retried', context, errors);
   return { ok: true as const };
 });
 
@@ -431,7 +409,6 @@ export const jobsDiscard = impl.jobs.discard.handler(async ({ input, context, er
       if (!isTenantGone(error)) throw error;
     }
   }
-  await queue.failures.resolve(failure.id, 'discarded', context.staff.staffId);
-  await context.audit.record(undefined, { target: `job_failure:${failure.id}` });
+  await resolveOpen(queue, failure, 'discarded', context, errors);
   return { ok: true as const };
 });

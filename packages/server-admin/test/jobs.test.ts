@@ -3,12 +3,20 @@
 // queue counts and pointers, filtered and paged failures, a job that failed for good retried and
 // run again, a discard, a scheduled job refused, and the answer without the dispatch URL. The
 // procedures run on scratch queues (`setJobsQueueOpener`); the failures table is the real one, so
-// a failure written by `runJobsUntilIdle` is listed. The last block runs only under
-// `pnpm test:split` (tenant databases `main` and `b`).
+// a failure written by `runJobsUntilIdle` is listed. The merge over several tenant databases
+// (`failuresAcross`) is also proved on lists held in memory, so it runs in every mode. The last
+// block runs only under `pnpm test:split` (tenant databases `main` and `b`).
 import type { Actor, TenantWriteTx, TestTenant } from '@erp/db';
 import { commitChange, getTenantDb, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { dispatchDatabaseIds, type FailureInput, type Queue } from '@erp/db/queue';
+import {
+  dispatchDatabaseIds,
+  type FailureInput,
+  type FailureRow,
+  type FailureState,
+  type ListFailuresOptions,
+  type Queue,
+} from '@erp/db/queue';
 import {
   createTestTenant,
   purgeTenant,
@@ -20,7 +28,7 @@ import {
 import { defineJob, onEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { setJobsQueueOpener } from '../src/procedures/jobs.ts';
+import { failuresAcross, setJobsQueueOpener } from '../src/procedures/jobs.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
 
 const unique = () => newId().replaceAll('-', '');
@@ -478,6 +486,45 @@ describe('jobs.retry and jobs.discard', () => {
     expect(again.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'not_open' } });
   });
 
+  it('answers not_open, with no staff audit row, when somebody else resolved the failure in between', async () => {
+    const tenant = await newTenant();
+    const real = queueOf('main');
+    const colleague = newId();
+    try {
+      for (const procedure of ['jobs.retry', 'jobs.discard']) {
+        const id = await failedEvent(tenant);
+        // The failure is read as open; before this request resolves it, a colleague discards it.
+        const raced = {
+          ...real,
+          failures: {
+            ...real.failures,
+            async get(failureId: string) {
+              const failure = await real.failures.get(failureId);
+              if (failureId === id) await real.failures.resolve(id, 'discarded', colleague);
+              return failure;
+            },
+          },
+        } as Queue;
+        setJobsQueueOpener(async (databaseId) =>
+          databaseId === 'main' ? raced : queueOf(databaseId),
+        );
+        const res = await staff.call(procedure, { id }, owner.cookie);
+        expect(res.status, procedure).toBe(409);
+        expect(res.data, procedure).toMatchObject({
+          code: 'CONFLICT',
+          data: { reason: 'not_open' },
+        });
+        expect(await staffAudit(owner.staffId, procedure, `job_failure:${id}`), procedure).toEqual(
+          [],
+        );
+        const after = await real.failures.get(id);
+        expect([after?.state, after?.resolvedBy], procedure).toEqual(['discarded', colleague]);
+      }
+    } finally {
+      setJobsQueueOpener(async (databaseId) => queueOf(databaseId));
+    }
+  });
+
   it('refuses to retry a scheduled job, and answers NOT_FOUND for an unknown failure id', async () => {
     const tenant = await newTenant();
     const id = await addFailure(tenant, { outboxId: null });
@@ -540,6 +587,147 @@ describe('jobs.retry and jobs.discard', () => {
   });
 });
 
+describe('the failures of several tenant databases in one list (failuresAcross)', () => {
+  /** A queue whose `failures.list` pages `rows` like the real one: newest first, by cursor. */
+  function listQueue(databaseId: string, rows: FailureRow[]): Queue {
+    const before = (x: FailureRow, y: { failedAt: number; id: string }) =>
+      x.failedAt.getTime() !== y.failedAt ? x.failedAt.getTime() > y.failedAt : x.id > y.id;
+    return {
+      databaseId,
+      failures: {
+        async list(options: ListFailuresOptions = {}) {
+          const limit = options.limit ?? 50;
+          let after: { failedAt: number; id: string } | null = null;
+          if (options.cursor !== undefined) {
+            if (!options.cursor.startsWith(`${databaseId}|`)) throw new TypeError('not my cursor');
+            const [, failedAt, id] = options.cursor.split('|');
+            after = { failedAt: Number(failedAt), id: String(id) };
+          }
+          const all = rows
+            .filter((r) => options.state === undefined || r.state === options.state)
+            .filter((r) => after === null || !before(r, after))
+            .filter((r) => after === null || r.id !== after.id)
+            .sort((x, y) => (before(x, { failedAt: y.failedAt.getTime(), id: y.id }) ? -1 : 1));
+          const page = all.slice(0, limit);
+          const last = page[page.length - 1];
+          return {
+            rows: page.map((r) => ({ ...r })),
+            nextCursor:
+              all.length > limit && last
+                ? `${databaseId}|${last.failedAt.getTime()}|${last.id}`
+                : null,
+          };
+        },
+      },
+    } as unknown as Queue;
+  }
+
+  /** `count` open failures; many share a millisecond, also with the other databases. */
+  const rowsOf = (count: number, base = 1_700_000_000_000): FailureRow[] =>
+    Array.from({ length: count }, (_, i) => ({
+      id: newId(),
+      queue: 'interactive',
+      job: 'jobstest.made',
+      tenantId: null,
+      outboxId: null,
+      attempts: 5,
+      code: 'internal',
+      message: 'it failed',
+      failedAt: new Date(base + ((i * 37) % 61)),
+      state: 'open' as FailureState,
+    }));
+
+  /** Every page from the start; `between` runs after each page with its rows. */
+  async function pagesOf(
+    queues: Queue[],
+    limit: number,
+    filter: { state?: FailureState } = {},
+    between: (rows: FailureRow[]) => void = () => {},
+  ): Promise<FailureRow[][]> {
+    const pages: FailureRow[][] = [];
+    let cursor: string | undefined;
+    for (let n = 0; n < 2000; n++) {
+      const page = await failuresAcross(queues, filter, limit, cursor);
+      pages.push(page.rows);
+      if (page.nextCursor === null) return pages;
+      between(page.rows);
+      cursor = page.nextCursor;
+    }
+    throw new Error('failuresAcross: paging did not end');
+  }
+
+  it('pages hold every failure once, newest first, with full pages until the last', async () => {
+    for (const sizes of [
+      [250, 130],
+      [100, 100, 7],
+      [0, 205],
+      [3, 0],
+      [0, 0],
+    ]) {
+      const data = sizes.map((n) => rowsOf(n));
+      const queues = data.map((rows, i) => listQueue(`db${i}`, rows));
+      const total = sizes.reduce((a, b) => a + b, 0);
+      for (const limit of [1, 7, 50, 100]) {
+        const what = `${sizes.join('+')} rows, limit ${limit}`;
+        const pages = await pagesOf(queues, limit);
+        const rows = pages.flat();
+        expect(rows, what).toHaveLength(total);
+        expect(new Set(rows.map((r) => r.id)).size, what).toBe(total);
+        for (const page of pages.slice(0, -1)) expect(page, what).toHaveLength(limit);
+        for (let i = 1; i < rows.length; i++) {
+          const [prev, row] = [rows[i - 1] as FailureRow, rows[i] as FailureRow];
+          expect(prev.failedAt.getTime() >= row.failedAt.getTime(), what).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('skips and repeats no open failure when every listed one is resolved before the next page', async () => {
+    const data = [rowsOf(23), rowsOf(17)];
+    const queues = data.map((rows, i) => listQueue(`db${i}`, rows));
+    const all = data.flat();
+    const pages = await pagesOf(queues, 4, { state: 'open' }, (rows) => {
+      for (const listed of rows) {
+        const row = all.find((r) => r.id === listed.id) as FailureRow;
+        row.state = 'discarded';
+      }
+    });
+    const ids = pages.flat().map((r) => r.id);
+    expect(ids).toHaveLength(40);
+    expect(new Set(ids).size).toBe(40);
+  });
+
+  it('keeps its place when failures are added between two pages', async () => {
+    const data = [rowsOf(9), rowsOf(8)];
+    const queues = data.map((rows, i) => listQueue(`db${i}`, rows));
+    const old = new Set(data.flat().map((r) => r.id));
+    const pages = await pagesOf(queues, 3, {}, () => {
+      // One newer failure in each database after every page.
+      for (const rows of data) rows.push(...rowsOf(1, Date.now()));
+    });
+    const ids = pages.flat().map((r) => r.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.filter((id) => old.has(id))).toHaveLength(17);
+  });
+
+  it('refuses a cursor it did not return', async () => {
+    const queues = [listQueue('db0', rowsOf(5)), listQueue('db1', rowsOf(5))];
+    const first = await failuresAcross(queues, {}, 2);
+    expect(first.nextCursor).not.toBeNull();
+    const encode = (v: unknown) => Buffer.from(JSON.stringify(v), 'utf8').toString('base64url');
+    for (const cursor of [
+      'nonsense',
+      encode(['2026-01-01T00:00:00.000000Z', newId()]),
+      encode({ v: 1, p: { elsewhere: null } }),
+      encode({ v: 1, p: { db0: 5 } }),
+      encode({ v: 1, p: { db0: 'db1|0|x' } }),
+      encode({ v: 2, p: {} }),
+    ]) {
+      await expect(failuresAcross(queues, {}, 2, cursor), cursor).rejects.toBeInstanceOf(TypeError);
+    }
+  });
+});
+
 describe.skipIf(!split)('several tenant databases (pnpm test:split)', () => {
   let a: TestTenant;
   let b: TestTenant;
@@ -573,6 +761,41 @@ describe.skipIf(!split)('several tenant databases (pnpm test:split)', () => {
     // The tenant filter keeps to that tenant, wherever it lives.
     const ofB = (await allPages({ tenantId: b.tenantId, limit: 2 })).flatMap((p) => p.rows);
     expect(ofB.map((r) => r.id)).toEqual([mine[5], mine[3], mine[1]]);
+  });
+
+  it('skips no open failure when the listed ones are resolved before the next page', async () => {
+    const base = Date.now() - 20_000;
+    const mine: string[] = [];
+    const home = new Map<string, TestTenant>();
+    for (let i = 0; i < 8; i++) {
+      const t = i % 2 === 0 ? a : b;
+      const id = await addFailure(t, { outboxId: null, failedAt: new Date(base + i * 1000) });
+      mine.push(id);
+      home.set(id, t);
+    }
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (let n = 0; n < 1000; n++) {
+      const res = await staff.call(
+        'jobs.failures',
+        { state: 'open', limit: 2, ...(cursor ? { cursor } : {}) },
+        owner.cookie,
+      );
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const page = res.data as FailuresPage;
+      // Staff work through the page: each of these failures is given up before the next page.
+      for (const row of page.rows) {
+        const t = home.get(row.id);
+        if (!t) continue;
+        seen.push(row.id);
+        expect(
+          await queueOf(databaseOf(t)).failures.resolve(row.id, 'discarded', owner.staffId),
+        ).toBe(true);
+      }
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+    }
+    expect(seen).toEqual([...mine].reverse());
   });
 
   it("retries and discards a failure of database b in b's queue", async () => {
