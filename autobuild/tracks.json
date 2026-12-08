@@ -1070,18 +1070,78 @@
    "pr": null
   },
   {
-   "id": "TS6",
+   "id": "TS6A",
    "part": 30,
-   "name": "Several databases and dedicated databases",
+   "name": "Database registry, credentials, placement of new tenants",
+   "groups": "S6",
+   "needs": [],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-ts6a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS6B",
+   "part": 30,
+   "name": "Databases created or registered, migrations on every database",
    "groups": "S6",
    "needs": [
+    "TS6A"
+   ],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-ts6b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS6C",
+   "part": 30,
+   "name": "Workers, copies and capacity follow the registry",
+   "groups": "S6",
+   "needs": [
+    "TS6A",
+    "T02A",
+    "T01C"
+   ],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-ts6c",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS6D",
+   "part": 30,
+   "name": "Moving a tenant while it keeps working",
+   "groups": "S6",
+   "needs": [
+    "TS6A",
+    "T02A",
     "T06A",
     "T11A",
     "T11F"
    ],
+   "steps_estimate": 18,
+   "state": "prepared",
+   "branch": "claude/final-build-ts6d",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS6E",
+   "part": 30,
+   "name": "Restoring one tenant side by side",
+   "groups": "S6",
+   "needs": [
+    "TS6B",
+    "TS6D",
+    "T11F"
+   ],
    "steps_estimate": 10,
-   "state": "waiting",
-   "branch": "claude/final-build-ts6",
+   "state": "prepared",
+   "branch": "claude/final-build-ts6e",
    "session": null,
    "pr": null
   },
@@ -1092,7 +1152,9 @@
    "groups": "S7, standby part",
    "needs": [
     "T02A",
-    "T01C"
+    "T01C",
+    "TS6A",
+    "TS6B"
    ],
    "steps_estimate": 3,
    "state": "waiting",
@@ -1106,7 +1168,9 @@
    "name": "Second region: North America",
    "groups": "S7, North American part",
    "needs": [
-    "TS6"
+    "TS6A",
+    "TS6B",
+    "TS6D"
    ],
    "steps_estimate": 8,
    "state": "waiting",
