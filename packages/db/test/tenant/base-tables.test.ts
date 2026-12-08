@@ -52,16 +52,30 @@ describe('the database role erp_admin in a tenant database', () => {
              + (select count(*)::int from pg_namespace n where n.nspowner = r.oid) as owned
       from pg_roles r where r.rolname = current_user`;
 
-  it('holds on tenant tables what erp_client holds, plus SELECT on audit_log (§1.7)', async () => {
+  // The tables of the record index are derived: staff may read them, never write them
+  // (docs/design/part-01.md §3.2, migration 0111).
+  const ADMIN_READ_ONLY = ['record_index', 'record_index_fields'];
+  const readOnlyForAdmin = (privilege: string) =>
+    ADMIN_READ_ONLY.some((t) => privilege.endsWith(` on tenant.${t}`)) &&
+    !privilege.startsWith('SELECT ');
+
+  it('holds on tenant tables what erp_client holds, plus SELECT on audit_log, minus writes to the record index (§1.7)', async () => {
     for (const db of tenantDatabases()) {
       const rows = await withConn('migrator', db.target, (c) => c.query(HELD));
       const of = (role: string) =>
         rows.filter((r) => r.role === role).map((r) => String(r.privilege));
       const client = of('erp_client');
       expect(client, db.id).toContain('INSERT on tenant.audit_log');
+      expect(client, db.id).toContain('INSERT on tenant.record_index');
       expect(of('erp_admin').sort(), db.id).toEqual(
-        [...client, 'SELECT on tenant.audit_log'].sort(),
+        [...client.filter((p) => !readOnlyForAdmin(p)), 'SELECT on tenant.audit_log'].sort(),
       );
+      expect(
+        of('erp_admin')
+          .filter((p) => ADMIN_READ_ONLY.some((t) => p.endsWith(` on tenant.${t}`)))
+          .sort(),
+        db.id,
+      ).toEqual(['SELECT on tenant.record_index', 'SELECT on tenant.record_index_fields']);
       expect(
         of('erp_admin')
           .filter((p) => p.endsWith(' on tenant.audit_log'))

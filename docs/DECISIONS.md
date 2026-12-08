@@ -546,3 +546,8 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 - P00S10: the `- Security:` line counts `<n> findings, <c> closed by a test, <a> accepted, <o> open (<ids>)`; the first word of a state cell is its leading letters (`open:` reads as `open`).
 - P00S11: the flaky `pnpm verify` of P00S08 was signup.test.ts reading a fake-inbox file that another run's prune of the shared `.tmp/inbox` had removed; the test now uses a private FAKE_INBOX_DIR like the sign-in tests (5 passes in a row).
 - P00S13: `docs/ARCHITECTURE.md` and `docs/HOWTO.md` give `pnpm verify` as "about three minutes", from the 180 s of the entry `verify` in `docs/acceptance/suites.json` (the brief names that entry as the source), not the four minutes of the build rules.
+
+## Final build, track T01B
+
+- T01BS01: the record store has no restore (`docs/contracts/records.md` §6.10, "There is no restore"), so only `create`, `update` and `remove` call `maintainIndex`; a future restore must call `maintainIndex(tx, type, recordId)` in its own transaction, after the row is written, like those three.
+- T01BS01: `maintainIndex` leaves a record with an entry exactly for each kept field with a value: it also deletes any other entry of that record (a field no longer kept or no longer in the type), so the entries never hold a value the stored row does not; it never touches another record or another field's state row. `indexValueSql` casts the `fieldSql` value to the column's SQL type (a no-op for every supported type), so the fill and the perf seed can select it straight into the column.
