@@ -84,12 +84,15 @@ export interface TestServer {
   url: string;
   port: number;
   requests: RecordedRequest[];
+  /** TCP connections accepted so far: 0 proves no socket reached the server. */
+  readonly connections: number;
   close(): Promise<void>;
 }
 
 /**
  * An HTTPS server on 127.0.0.1 and a free port with the fixed test certificate. Records every
- * request; `{ hang: true }` never answers (the connection is closed by `close()`).
+ * request and counts every connection; `{ hang: true }` never answers (the connection is closed
+ * by `close()`).
  */
 export async function startTestServer(handler: TestHandler): Promise<TestServer> {
   const requests: RecordedRequest[] = [];
@@ -127,6 +130,10 @@ export async function startTestServer(handler: TestHandler): Promise<TestServer>
         );
     });
   });
+  let connections = 0;
+  server.on('connection', () => {
+    connections++;
+  });
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => resolve());
@@ -136,6 +143,9 @@ export async function startTestServer(handler: TestHandler): Promise<TestServer>
     url: `https://127.0.0.1:${port}`,
     port,
     requests,
+    get connections() {
+      return connections;
+    },
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections();
