@@ -11,9 +11,9 @@
    "groups": "repair: CI cost (owner's conversation, 8 December 2026)",
    "needs": [],
    "steps_estimate": 3,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-tci",
-   "session": null,
+   "session": "session_016VpDmoLHQcFNdrHPA3aRHz",
    "pr": null
   },
   {
