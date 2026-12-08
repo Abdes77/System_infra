@@ -13,6 +13,7 @@ import {
   EXPR_MAX_NODES,
   type Expr,
   type ExprNode,
+  FIELD_TYPES,
   type FieldDef,
   type FieldValue,
   GET_MANY_IDS_MAX,
@@ -491,9 +492,18 @@ async function rollupByList(
   }
 
   // Every record is read: money (MIN, MAX in one currency), or COUNT and AVG of the values.
+  // Sorting by the measure, when its type sorts, makes the store refuse a hidden measure
+  // (`unknown_field`) instead of returning rows without it, which would read as no values.
+  const sortable =
+    m !== undefined &&
+    !Object.hasOwn(SYSTEM_FIELDS, m) &&
+    measureType !== undefined &&
+    Object.hasOwn(FIELD_TYPES, measureType) &&
+    FIELD_TYPES[measureType as keyof typeof FIELD_TYPES].sortable;
+  const query: ListQuery = sortable ? { ...base, sort: [{ field: m, dir: 'asc' }] } : base;
   type Acc = { count: number; sum?: Decimal; best?: MoneyValue; currency?: string; mixed: boolean };
   const accs = new Map<string, Acc>();
-  const complete = await readPages(store, base, (rows) => {
+  const complete = await readPages(store, query, (rows) => {
     for (const row of rows) {
       const parent = parentOf(row);
       if (parent === undefined || !open.has(parent)) continue;

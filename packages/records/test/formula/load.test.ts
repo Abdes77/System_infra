@@ -449,6 +449,12 @@ describe.each(STORAGES)('loading formula needs with %s related records', (storag
         ],
       ],
       [
+        // Money MIN and MAX read records: a row without the hidden field must not read as no value.
+        'hidden money measure',
+        () => ({ types: { [S.id]: readAll({ hidden: [idOf(S, 'money')] }) } }),
+        [`MIN(${sKey}.money)`, `MAX(${sKey}.money)`],
+      ],
+      [
         'hidden reference field',
         () => ({ types: { [S.id]: readAll({ hidden: [ref] }) } }),
         [`COUNT(${sKey})`, `SUM(${sKey}.money)`, `MIN(${sKey}.date)`],
@@ -471,6 +477,35 @@ describe.each(STORAGES)('loading formula needs with %s related records', (storag
           ]);
         }
       }
+    });
+
+    it('leaves a hidden measure empty and partial when a WHERE at its limits reads records', async () => {
+      // 198 nodes over `number`, as in "reads records when the value test would push ...": AVG
+      // and COUNT of the hidden `money` field read records instead of `totals`.
+      const gt = (): ExprNode => ({ op: 'gt', left: { field: number() }, right: { value: 0 } });
+      const where = {
+        v: 1,
+        root: {
+          op: 'or',
+          args: [
+            { op: 'and', args: Array.from({ length: 99 }, gt) },
+            { op: 'and', args: Array.from({ length: 96 }, gt) },
+          ],
+        },
+      };
+      const needs: Need[] = ['COUNT', 'AVG'].map((fn) => {
+        const node = { fn, typeId: S.id, fieldId: ref, measure: idOf(S, 'money'), where };
+        return { k: 'rollup', key: rollupKey(node), ...node };
+      });
+      const limited = storeWith({ types: { [S.id]: readAll({ hidden: [idOf(S, 'money')] }) } });
+      const counted = counting(limited);
+      const loaded = await loadNeeds(counted.store, J.id, [a, b, c], needs, { schema });
+      expect(counted.calls.totals).toBe(0);
+      for (const need of needs) {
+        const key = (need as { key: string }).key;
+        expect(loaded.rows.map((r) => r.rollups.get(key))).toEqual([null, null, null]);
+      }
+      expect(loaded.rows.every((r) => r.partial)).toBe(true);
     });
 
     it('marks a rollup partial when the source type is read with a condition', async () => {
