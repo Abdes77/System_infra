@@ -175,6 +175,67 @@ function formsOf(type: RecordTypeDef, ast: Node, out: Set<string>): void {
   visit(ast, true);
 }
 
+/** The condition operator of a formula comparison, and with its operands exchanged. */
+const OP_OF: Readonly<Record<string, string>> = {
+  '=': 'eq',
+  '<>': 'ne',
+  '<': 'lt',
+  '<=': 'lte',
+  '>': 'gt',
+  '>=': 'gte',
+};
+const SWAPPED: Readonly<Record<string, string>> = {
+  eq: 'eq',
+  ne: 'ne',
+  lt: 'gt',
+  lte: 'gte',
+  gt: 'lt',
+  gte: 'lte',
+};
+const CALL_OP: Readonly<Record<string, string>> = {
+  ISBLANK: 'empty',
+  IN: 'in',
+  CONTAINS: 'contains',
+  STARTSWITH: 'startsWith',
+};
+
+/** The significant digits of a number literal (`0.0300` has 1, `1234567890.123456` 16). */
+const significant = (v: string): number =>
+  v.replace('.', '').replace(/^0+/, '').replace(/0+$/, '').length;
+
+/**
+ * Why `toExpr` refused a generated subset formula at `[from, to]` (docs/FORMULAS.md "toExpr"):
+ * `long` for a number literal of 16 or more significant digits (it may not survive as a JSON
+ * number), `ops` for a test on a field whose `filterOps` lack that operator (`long_text =`).
+ * Anything else is a refusal of the subset: undefined.
+ */
+function refusalOf(plan: Plan, from: number, to: number): 'long' | 'ops' | undefined {
+  const ops = plan.filterOps ?? {};
+  const lacks = (f: Node | undefined, op: string | undefined): boolean =>
+    f?.k === 'field' &&
+    op !== undefined &&
+    !(Object.hasOwn(ops, f.id) ? (ops[f.id] ?? []) : []).includes(op);
+  const stack: Node[] = [plan.ast];
+  while (stack.length > 0) {
+    const n = stack.pop() as Node;
+    if (n.k === 'un') stack.push(n.a);
+    if (n.k === 'bin') stack.push(n.l, n.r);
+    if (n.k === 'call') stack.push(...n.args);
+    if (n.at?.[0] !== from || n.at?.[1] !== to) continue;
+    const lit = n.k === 'num' ? n : n.k === 'un' && n.op === '-' && n.a.k === 'num' ? n.a : null;
+    if (lit !== null && significant(lit.v) >= 16) return 'long';
+    if (n.k === 'field' && lacks(n, 'eq')) return 'ops';
+    if (n.k === 'bin' && Object.hasOwn(OP_OF, n.op)) {
+      const op = OP_OF[n.op] as string;
+      if (lacks(n.l, op) || lacks(n.r, SWAPPED[op])) return 'ops';
+    }
+    if (n.k === 'call' && Object.hasOwn(CALL_OP, n.fn) && lacks(n.args[0], CALL_OP[n.fn])) {
+      return 'ops';
+    }
+  }
+  return undefined;
+}
+
 /** Stored values by name as the values and options of `insertRawRecord`. */
 function rawOf(type: RecordTypeDef, stored: Record<string, unknown>) {
   const values: Values = {};
@@ -236,7 +297,12 @@ describe.each(STORAGES)('toExpr equals the evaluator and SQL on %s storage', (st
         const plan: Plan = planned.plan;
         const result = toExpr(plan);
         if (!result.ok) {
-          if (/[0-9]{16,}|[0-9.]{18,}/.test(src)) refusedLong++;
+          // Only a long-digit literal or a field without the operator may be refused.
+          const why = refusalOf(plan, result.from, result.to);
+          if (why === 'long') refusedLong++;
+          else if (why === undefined) {
+            fail(`toExpr refused ${JSON.stringify(src.slice(result.from, result.to))}`);
+          }
           continue;
         }
         translated++;
