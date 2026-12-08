@@ -61,6 +61,8 @@ registry is sealed after it). Branch members come only from the outcome names of
 `src/tree.ts` and `src/simulate.ts`. Add a sample in `test/schema.test.ts` and in the generator
 `test/gen.ts`, and a valid and a refused file in `packages/workflow/test/corpus/`. Write its part
 of `docs/WORKFLOWS.md`. Add its feature key as in "Add a feature key".
+In `src/steps/index.ts` the type goes, after its import, into both lists there (the definitions
+and `stepSchemas`) at the same position; loading the module throws when the two differ.
 
 The form in the editor is `packages/builder/src/workflow-editor/steps/<type>.tsx` (track T08D,
 not built yet). The runner in the engine is `defineStepRunner(type, run)` in
