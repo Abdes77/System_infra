@@ -8,6 +8,7 @@ import type { ResolvedConfig } from '@erp/config';
 import type { QueryClient } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { type RuntimeApi, RuntimeDataProvider, type RuntimeExtension } from './data/index.ts';
+import type { DeviceBoot } from './device/boot.ts';
 import { PageCtx, RuntimeCtx, type RuntimeShared } from './render/context.tsx';
 import { DrawerHost } from './render/DrawerHost.tsx';
 import { parseHref } from './render/location.ts';
@@ -31,6 +32,8 @@ export interface AppRuntimeProps {
   fallback?: ReactNode;
   /** A query client to use instead of a fresh one. */
   queryClient?: QueryClient;
+  /** A start from the device copy (`bootDevice`); passed to `RuntimeDataProvider`. */
+  device?: DeviceBoot;
 }
 
 const currentHref = () =>
@@ -82,6 +85,7 @@ export function AppRuntime({
   children,
   fallback = null,
   queryClient,
+  device,
 }: AppRuntimeProps) {
   const [browserHref, browserNavigate] = useBrowserLocation();
   const href = location ?? browserHref;
@@ -99,6 +103,7 @@ export function AppRuntime({
         fallback={fallback}
         extension={extension}
         {...(queryClient ? { queryClient } : {})}
+        {...(device ? { device } : {})}
       >
         {children ?? <PageView />}
         <DrawerHost />

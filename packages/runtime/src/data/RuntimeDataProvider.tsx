@@ -1,7 +1,8 @@
 // The data layer of the runtime (docs/ARCHITECTURE.md section 9): `RuntimeDataProvider` supplies
 // `BlockRuntimeContext` and implements `useRecords`, `useRecord`, `useTotals` and `useLabels` on
 // TanStack Query, and the record changes of `useAction` (`createRecord`, `updateRecord`,
-// `removeRecord`) with an optimistic cache update. Everything lives in memory.
+// `removeRecord`) with an optimistic cache update. Everything lives in memory; a `device` boot
+// (docs/design/part-13.md 2.11) fills the client before the first render and follows it.
 
 import type { TenantContract } from '@erp/api-contract';
 import {
@@ -38,6 +39,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { DeviceBoot } from '../device/boot.ts';
 import { clearClient, createRuntimeQueryClient, POLL_MS, registerRuntimeClient } from './cache.ts';
 import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
 import { labelsKey, ME_KEY, typeKey } from './keys.ts';
@@ -89,6 +91,11 @@ export interface RuntimeDataProviderProps {
   extension?: RuntimeExtension;
   /** A client to use instead of a fresh one (tests read the cache through it). */
   queryClient?: QueryClient;
+  /**
+   * A start from the device copy (docs/design/part-13.md 2.11): its confirmed rows are put into
+   * the client before the first render, and it follows the client from mount to unmount.
+   */
+  device?: DeviceBoot;
 }
 
 interface DataContext {
@@ -318,12 +325,19 @@ export function RuntimeDataProvider({
   fallback = null,
   extension,
   queryClient,
+  device,
 }: RuntimeDataProviderProps) {
-  const [owned] = useState(() => queryClient ?? createRuntimeQueryClient());
+  const [owned] = useState(() => {
+    const client = queryClient ?? createRuntimeQueryClient();
+    // Before the first render, so the first page is drawn from the confirmed copy.
+    device?.hydrate(client);
+    return client;
+  });
   useEffect(() => {
     // The cache lives and dies with the provider's client; nothing is kept elsewhere.
     return registerRuntimeClient(owned);
   }, [owned]);
+  useEffect(() => device?.attach(owned), [device, owned]);
   return (
     <QueryClientProvider client={owned}>
       <MeGate api={api} fallback={fallback} extension={extension}>

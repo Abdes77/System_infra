@@ -1,5 +1,15 @@
-// The browser's device copy (docs/design/part-13.md 4.1, 10.1): the storage layout, sealing and
-// the store of one profile.
+// The browser's device copy (docs/design/part-13.md 4.1, 10.1): the storage layout, sealing,
+// the store of one profile, writing it and starting from it.
+export {
+  BOOT_DEADLINE_MS,
+  BOOT_OPEN_TIMEOUT_MS,
+  type BootDeviceOptions,
+  bootDevice,
+  type DeviceBoot,
+  type DeviceMe,
+  type DeviceOpenAnswer,
+  LAST_SCREEN_SETTLE_MS,
+} from './boot.ts';
 export { DEVICE_ENTRY_AAD, importDeviceKey, seal, unseal } from './crypto.ts';
 export * from './format.ts';
 export {
