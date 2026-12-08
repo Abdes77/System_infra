@@ -576,3 +576,7 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 ## Final build, track TCI
 
 - TCIS01: GitHub starts the workflow `ci` on pull requests (into any branch) and on pushes to `main` only; a push to a track's branch starts nothing, and check `ci-workflow` refuses a `push` trigger that is not limited to `main` alone. Reason: from 7 December 2026 to the early hours of 8 December 2026, 255 workflow runs were made on this private repository (each gate of each track pushes, and each push ran `verify` and `e2e`), and GitHub then stopped starting jobs ("recent account payments have failed or your spending limit needs to be increased"). A track already proves each step on its own machine, and its pull request proves the whole.
+
+## Final build, track T12A
+
+- T12AS01: migration `platform/1200` makes staff roles data (`name`, `description`, `version`, `updated_at`, `updated_by`) and inserts `owner` and `support` only when missing; `staff.manage` is a new `STAFF_PERMISSIONS` name held by `owner` only (`support` does not hold it), and `pnpm seed:platform` now inserts roles with `on conflict (key) do nothing` through `seedStaffRoles`, so it no longer resets a role that staff edited.
