@@ -179,6 +179,10 @@ describe('dated rates', () => {
     expect(first('SK')).toBe('2025-01-01');
     expect(first('LU')).toBe('2024-01-01');
     expect(first('AT')).toBe('2000-01-01');
+    // 19 % came back on 2021-01-01 after the temporary 16 % of 2020-07-01 to 2020-12-31
+    expect(first('DE')).toBe('2021-01-01');
+    // 23 % came back on 2021-03-01 after the temporary 21 % of 2020-09-01 to 2021-02-28
+    expect(first('IE')).toBe('2021-03-01');
   });
 });
 

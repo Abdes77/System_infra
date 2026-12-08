@@ -27,7 +27,7 @@ const STANDARD_RATES: Record<string, { rate: string; validFrom: string }> = {
   BG: { rate: '20', validFrom: OLD },
   CY: { rate: '19', validFrom: '2014-01-13' },
   CZ: { rate: '21', validFrom: '2013-01-01' },
-  DE: { rate: '19', validFrom: '2007-01-01' },
+  DE: { rate: '19', validFrom: '2021-01-01' },
   DK: { rate: '25', validFrom: OLD },
   EE: { rate: '24', validFrom: '2025-07-01' },
   ES: { rate: '21', validFrom: '2012-09-01' },
