@@ -92,7 +92,15 @@ function actionPage() {
           { mode: 'edit' },
         ),
         press('unknown', { do: 'runScript', code: 'alert(1)' }),
-        press('modal', { do: 'openModal', pageId: 'p2' }),
+        press(
+          'modal',
+          {
+            do: 'openModal',
+            pageId: 'detail',
+            params: { rid: { field: 'id' }, mode: { var: 'vars.mode' } },
+          },
+          { id: 'm' },
+        ),
         press('undeclared', { do: 'setVariable', name: 'nope', value: { value: 1 } }),
       ],
     },
@@ -124,7 +132,7 @@ async function mount() {
   return fake;
 }
 
-describe('the five actions', () => {
+describe('the six actions', () => {
   it('openPage goes to the page with its parameters from the payload, page and user', async () => {
     await mount();
     await click(button('openPage'));
@@ -199,16 +207,15 @@ describe('the five actions', () => {
     expect(fake.update).not.toHaveBeenCalled();
   });
 
-  it('ignores openModal with the same warning until a modal is drawn (format 2)', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const fake = await mount();
+  it('openModal keeps the page and adds the modal with its parameters', async () => {
+    await mount();
     await click(button('modal'));
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('action ignored'), {
-      do: 'openModal',
-      pageId: 'p2',
-    });
-    expect(app?.navigate).not.toHaveBeenCalled();
-    expect(fake.create).not.toHaveBeenCalled();
+    expect(app?.navigate).toHaveBeenLastCalledWith(
+      '/p/home?tab=t1&modal=detail&modal.rid=m&modal.mode=view',
+    );
+    expect(h1()).toBe('Home');
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(scopeOf('d').page).toMatchObject({ rid: 'm', mode: 'view' });
   });
 
   it('resolves operands against payload, parameters, variables and the user', async () => {
@@ -233,6 +240,7 @@ describe('the five actions', () => {
       scope: () => scope,
       openPage: vi.fn(),
       openDrawer: vi.fn(),
+      openModal: vi.fn(),
       setVariable: vi.fn(),
       changes: { createRecord: vi.fn(), updateRecord: vi.fn(), removeRecord: vi.fn() },
       currentVersion: vi.fn(),
@@ -241,6 +249,10 @@ describe('the five actions', () => {
     for (const bad of [null, 'openPage', { do: 'removeRecord', typeId: 't', id: { value: 'x' } }]) {
       await runAction(bad, payload, env);
     }
+    await runAction({ do: 'openModal', pageId: 'p2', params: { a: { value: 1 } } }, payload, env);
+    expect(env.openModal).toHaveBeenCalledWith('p2', { a: 1 });
+    await runAction({ do: 'openModal', pageId: '' }, payload, env);
+    expect(env.openModal).toHaveBeenCalledTimes(1);
     expect(env.openPage).not.toHaveBeenCalled();
     expect(env.changes.removeRecord).not.toHaveBeenCalled();
   });

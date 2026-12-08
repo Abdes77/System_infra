@@ -448,6 +448,7 @@
         "do": "Action",
         "openPage": "Open a page",
         "openDrawer": "Open a page in a drawer",
+        "openModal": "Open a page in a window",
         "createRecord": "Create a record",
         "updateRecord": "Update a record",
         "setVariable": "Set a page variable",

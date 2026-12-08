@@ -1,0 +1,74 @@
+// The modal window: the page named by the query parameter `modal=<pageId>`, with its parameters as
+// `modal.<name>`, shown in a dialog centred over whatever page is open (full screen on a narrow
+// screen). Closing it (the close button, Escape, a click outside) removes the modal from the
+// address; the address alone decides what is shown. The dialog keeps the focus inside while it is
+// open and gives it back to the element that opened it.
+import { text, useTranslation } from '@erp/i18n';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@erp/ui';
+import { useEffect, useRef } from 'react';
+import { BlockTree } from './BlockTree.tsx';
+import { useRuntime } from './context.tsx';
+import { MODAL_PARAM, MODAL_PARAM_PREFIX, modalHref, readParams } from './location.ts';
+import { OpenPageProvider } from './OpenPageProvider.tsx';
+import { currentOpener, describeOpener, type Opener } from './opener.ts';
+import { openablePage } from './PageView.tsx';
+
+export function ModalHost() {
+  const rt = useRuntime('ModalHost');
+  const { t, i18n } = useTranslation();
+  const page = openablePage(rt, rt.location.query.get(MODAL_PARAM));
+  const isOpen = page !== undefined;
+  // The dialog has no trigger element: while it is closed the element that has the focus is noted
+  // (a click on a button focuses it before the action runs), and gets the focus again on closing.
+  const opener = useRef<Opener | null>(null);
+  useEffect(() => {
+    if (isOpen) return;
+    const onFocus = (event: FocusEvent) => {
+      const noted = describeOpener(event.target);
+      if (noted) opener.current = noted;
+    };
+    document.addEventListener('focusin', onFocus);
+    return () => document.removeEventListener('focusin', onFocus);
+  }, [isOpen]);
+  const close = () => rt.navigate(modalHref(rt.location, null));
+  return (
+    <Dialog
+      open={page !== undefined}
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      {page ? (
+        <DialogContent
+          closeLabel={t('common:close')}
+          data-page-id={page.id}
+          aria-describedby={undefined}
+          data-modal-host=""
+          onCloseAutoFocus={(event) => {
+            const noted = opener.current;
+            opener.current = null;
+            const el = noted ? currentOpener(noted) : null;
+            if (el) {
+              event.preventDefault();
+              el.focus();
+            }
+          }}
+          className="inset-0 m-auto h-dvh max-h-none max-w-none translate-x-0 translate-y-0 content-start overflow-y-auto rounded-none sm:h-fit sm:max-h-[85vh] sm:max-w-2xl sm:rounded-lg"
+        >
+          <DialogHeader>
+            <DialogTitle>{text(page.title, i18n.language)}</DialogTitle>
+          </DialogHeader>
+          <OpenPageProvider
+            key={page.id}
+            page={page}
+            params={readParams(page.params, rt.location.query, MODAL_PARAM_PREFIX)}
+          >
+            <div data-slot="modal-page" className="flex flex-col gap-4">
+              <BlockTree node={page.root} />
+            </div>
+          </OpenPageProvider>
+        </DialogContent>
+      ) : null}
+    </Dialog>
+  );
+}

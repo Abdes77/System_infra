@@ -227,3 +227,30 @@ test('preview bar with "Live actions" and "View as" open', async ({ page }) => {
     },
   );
 });
+
+// --- The modal window (T04S20), on the gallery tenant. The gallery has no search box in its
+// header, so the page is scanned whole with the window open, in both languages.
+test('the open modal window on the gallery tenant', async ({ page }) => {
+  test.setTimeout(120_000);
+  const GALLERY = 'gallery.localhost:3000';
+  await signIn(page, 'admin@gallery.test', GALLERY);
+  const { data } = await call(page, GALLERY, 'config.resolved');
+  const modalPage = (data.config.pages as { key: string; id: string }[]).find(
+    (p) => p.key === 'x_modal',
+  );
+  await page.goto(`http://${GALLERY}/p/${modalPage?.id}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Modal' })).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  await scanShown(
+    page,
+    'modal window',
+    async () => {
+      await page.getByRole('main').getByRole('button', { name: 'Open window' }).click();
+      await expect(dialog).toBeVisible();
+    },
+    async () => {
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    },
+  );
+});

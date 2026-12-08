@@ -1,4 +1,4 @@
-// The action editor: one of the five actions of `@erp/config` with its parameters. The values
+// The action editor: one of the six actions of `@erp/config` with its parameters. The values
 // the action hands on are operands: a value, a page variable or a field of the event.
 import type { Action } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
@@ -12,6 +12,7 @@ import { FieldPicker, PagePicker, RecordTypePicker } from './pickers.tsx';
 export const ACTION_DOS = [
   'openPage',
   'openDrawer',
+  'openModal',
   'createRecord',
   'updateRecord',
   'setVariable',
@@ -25,7 +26,6 @@ export function newAction(kind: Action['do']): Action {
   switch (kind) {
     case 'openPage':
     case 'openDrawer':
-    // Format 2; not offered in `ACTION_DOS` until the modal is drawn (T04S20).
     case 'openModal':
       return { do: kind, pageId: '' };
     case 'createRecord':
@@ -152,7 +152,7 @@ export function ActionEditor({ value, onChange, label, errors = [] }: ActionEdit
           ))}
         </select>
       </Row>
-      {action.do === 'openPage' || action.do === 'openDrawer' ? (
+      {action.do === 'openPage' || action.do === 'openDrawer' || action.do === 'openModal' ? (
         <>
           <Row label={t('forms.action.page')} errors={[]}>
             <PagePicker
