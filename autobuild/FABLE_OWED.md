@@ -1,0 +1,1 @@
+- T04S15: independent review (tenant isolation / kind checks of the object store and patches) to run on Fable; ran on opus high because Fable was at its usage limit (reset 2026-12-08 16:00 UTC). Step commits: 261d64ec143240ce4dac7098a2dc7e5550027c4a..b88d89fa5bb1b222510cd5b5ffedc58e7bb51c76 plus the review commit.

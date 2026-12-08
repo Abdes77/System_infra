@@ -252,9 +252,11 @@ export function applyOps(target: DraftTarget, ops: readonly DraftOp[]): ConfigDo
         }
         for (const [id, mine] of entries) {
           if (mine.kind !== 'nav_item' || mine.removed === true) continue;
-          const whole = wholeOf(mine, below);
-          const navItem = whole?.removed !== true && whole?.kind === 'nav_item' ? whole : null;
-          parents.set(id, navItem?.body.parentId);
+          // A patch entry that does not apply leaves the object below live, unpatched (§3.2).
+          const shown = wholeOf(mine, below) ?? below.get(id)?.object;
+          if (shown && shown.removed !== true && shown.kind === 'nav_item') {
+            parents.set(id, shown.body.parentId);
+          }
         }
         parents.set(entry.id, body.parentId as string | undefined);
         if (navLevels(parents, entry.id) > limits.navDepth) tooLarge('navDepth');

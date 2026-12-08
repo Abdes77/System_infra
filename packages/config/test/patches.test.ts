@@ -359,4 +359,43 @@ describe('applyOps with patches (§6.2)', () => {
       expect.objectContaining({ issues: [expect.objectContaining({ code: 'too_large' })] }),
     );
   });
+
+  it('the navigation depth counts a navigation item under a stale patch where the layers put it', () => {
+    // A template whose item "tickets" sits under "home"; the tenant's patch of it does not apply.
+    const nestedLayer = structuredClone(layer('apps-template-v1'));
+    const tickets = nestedLayer.doc.objects.find((o) => o.id === id('3302')) as LiveObject;
+    (tickets.body as { parentId?: string }).parentId = id('3301');
+    const stale = patchEntry('3302', 'nav_item', 'tickets', { set: { '/label/en': '' } });
+    const doc = { schemaVersion: 2, objects: [stale] } as unknown as ConfigDoc;
+    expect(issues({ layers: [nestedLayer], doc })).toEqual([at('3302', 'stale_patch')]);
+    const limits = { objects: 5000, rolesPerItem: 500, pageNodes: 2000, navDepth: 2 };
+    const target: DraftTarget = {
+      owner: 'tenant',
+      layers: [nestedLayer],
+      base: doc,
+      doc,
+      patches: true,
+      limits,
+    };
+    // home (1) > tickets (2) > the new item (3): deeper than the limit.
+    expect(() =>
+      applyOps(target, [
+        add('3a13', 'nav_item', 'x_deep', { label: { en: 'D' }, order: 1, parentId: id('3302') }),
+      ]),
+    ).toThrow(
+      expect.objectContaining({
+        issues: [
+          expect.objectContaining({
+            code: 'too_large',
+            message: expect.stringContaining('config.navDepth'),
+          }),
+        ],
+      }),
+    );
+    expect(
+      applyOps({ ...target, limits: { ...limits, navDepth: 3 } }, [
+        add('3a13', 'nav_item', 'x_deep', { label: { en: 'D' }, order: 1, parentId: id('3302') }),
+      ]).objects.map((o) => o.id),
+    ).toEqual([id('3302'), id('3a13')]);
+  });
 });
