@@ -30,49 +30,49 @@
       "name": "Isolation leaks",
       "target": "0 leaks; every tenant table and procedure covered (14 tables and 42 procedures on this branch: 5 and 7 more than at the start)",
       "how": "pnpm kpi:k1 --gate, then the coverage counts read from autobuild/kpi.json K1.detail",
-      "step": "T12BS09"
+      "step": "T12BS10"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 % (no case added)",
       "how": "pnpm kpi:k2 --gate",
-      "step": "T12BS09"
+      "step": "T12BS10"
     },
     {
       "id": "K4",
       "name": "Requests failed during an upgrade",
       "target": "0 of at least 5,000 (the track adds migration 1200)",
       "how": "pnpm kpi:k4 --gate",
-      "step": "T12BS09"
+      "step": "T12BS10"
     },
     {
       "id": "K6",
       "name": "Client shell size and navigation",
       "target": "not worse than at the start (shell 266.11 kB gzip, at most 1 kB more for two routes and two menu entries; navigation p95 <= 150 ms)",
       "how": "pnpm kpi:k6 writes autobuild/kpi.json; compared with the reading of the plan commit",
-      "step": "T12BS09"
+      "step": "T12BS10"
     },
     {
       "id": "KA",
       "name": "Browser suite",
       "target": "100 % pass, floor raised",
       "how": "pnpm test:e2e through pnpm accept:run --only test:e2e, then node tools/accept/run.mjs --floor --raise",
-      "step": "T12BS09"
+      "step": "T12BS10"
     },
     {
       "id": "KB",
       "name": "Accessibility",
       "target": "0 serious findings; every scan passes",
       "how": "pnpm test:a11y through pnpm accept:run --only test:a11y",
-      "step": "T12BS09"
+      "step": "T12BS10"
     },
     {
       "id": "KC",
       "name": "Closure exact",
       "target": "500 of 500 random creates and moves leave org_unit_closure equal to the recomputation",
-      "how": "pnpm test packages/permissions/test/org (suite test:org-closure)",
-      "step": "T12BS09"
+      "how": "pnpm test packages/permissions/test/org/units.test.ts (suite test:org-closure, at most 60 s)",
+      "step": "T12BS10"
     }
   ],
   "milestones": [
@@ -93,7 +93,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "The five tables, keys and indexes are written out column by column in design 3.2 and the pattern (protect, default grants, row factory) is copied from migration 0006, so sonnet at high builds it; the review is on Fable because new tenant tables are a change to tenant isolation (docs/REQUIREMENTS.md section 12) and the reviewer must not have seen the work.",
+      "why": "The five tables, keys and indexes are written out column by column in design 3.2 and the pattern (protect, default grants, row factory) is copied from migration 0006, so sonnet at high builds it; its isolation is proven by commands (the frozen RLS, client-role and SQL-isolation tests and K1 over the new tables), so an opus review that did not see the work is enough, and design 5.4 names only the closure for the Fable look (T12BS02).",
       "depends_on": [],
       "covers": [
         "Q12.11"
@@ -118,7 +118,7 @@
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 1500
         },
-        "grep -q '^## Final build, track T12B' docs/DECISIONS.md && grep -q '^- T12BS01:' docs/DECISIONS.md",
+        "grep -q '^## Final build, track T12B' docs/DECISIONS.md && test \"$(grep -c '^- T12BS01:' docs/DECISIONS.md)\" -ge 7 && grep '^- T12BS01:' docs/DECISIONS.md | grep -q 'blocks' && grep '^- T12BS01:' docs/DECISIONS.md | grep -q 'K6'",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
       "protect": [
@@ -155,7 +155,7 @@
         "packages/api-contract/src"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -180,8 +180,12 @@
           "cmd": "pnpm test packages/permissions/test/org",
           "timeout_s": 600
         },
+        {
+          "cmd": "timeout 45 pnpm test packages/permissions/test/org/units.test.ts",
+          "timeout_s": 120
+        },
         "grep -q \"export const ORG_UNIT_KINDS = \\['branch', 'department', 'team', 'warehouse', 'other'\\] as const\" packages/permissions/src/org.ts && grep -q 'org.ts' packages/permissions/src/index.ts && grep -q 'org.ts' packages/permissions/src/server/index.ts",
-        "grep -q 'src/server/index.ts' packages/permissions/test/org/units.test.ts && grep -Eq '\\b500\\b' packages/permissions/test/org/units.test.ts",
+        "grep -q 'src/server/index.ts' packages/permissions/test/org/units.test.ts && grep -Eq '\\b500\\b' packages/permissions/test/org/units.test.ts && grep -q 'Promise.all' packages/permissions/test/org/units.test.ts && grep -q 'pg_advisory_xact_lock' packages/permissions/src/server/org.ts",
         "! grep -nE \"from '@erp/db'|from '@erp/db/\" packages/permissions/src/org.ts",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
@@ -231,8 +235,8 @@
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "Replace-the-set writes with a handful of rules (one primary, archived refused for new assignments, limits, a removal helper) on top of the store S02 shaped, so opus at medium; the S02 tests are protected, and an opus review checks the rules against the brief because these rows become access rights in T12C.",
+      "effort": "high",
+      "why": "Replace-the-set writes with rules that become access rights in T12C (one primary also under races, archived refused only for new assignments, limits checked under the tenant lock, memberships and groups in one change, a removal helper), so opus at high; the S02 tests are protected, and an opus review that did not see the work checks the rules, while isolation itself is enforced by getTenantDb and row-level security and proven by K1 and the isolation cases of T12BS05.",
       "depends_on": [
         "T12BS02"
       ],
@@ -246,8 +250,8 @@
           "cmd": "pnpm test packages/permissions/test/org",
           "timeout_s": 600
         },
-        "for f in membership groups; do grep -q 'src/server/index.ts' packages/permissions/test/org/$f.test.ts || exit 1; done",
-        "for n in getMembership setMembership listGroups saveGroup setGroupMembers removeOrgMember; do grep -q \"export async function $n\" packages/permissions/src/server/org.ts || { echo \"missing $n\"; exit 1; }; done",
+        "for f in membership groups; do grep -q 'src/server/index.ts' packages/permissions/test/org/$f.test.ts && grep -q 'Promise.all' packages/permissions/test/org/$f.test.ts || exit 1; done",
+        "for n in getMembership setMembership listGroups saveGroup setGroupMembers removeOrgMember; do grep -q \"export async function $n\" packages/permissions/src/server/org.ts || { echo \"missing $n\"; exit 1; }; done; grep -q 'user_org_units_primary_key' packages/permissions/src/server/org.ts",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
       "protect": [
@@ -364,11 +368,12 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Seven procedures over a finished store plus the isolation world, its id registry and the member-removal cleanup touch the request path in several places where a wrong choice leaks or refuses (feature gate, grants, membership check, B ids in inputs), so opus at high rather than the outline's medium; the review is on Fable because new tenant procedures and their isolation cases are a change to tenant isolation and permissions.",
+      "why": "Seven procedures over a finished store plus the isolation world, its id registry, the member-removal cleanup, the feature key in every test-plan filter and the section-10 table touch the request path in several places where a wrong choice leaks or refuses (feature gate, grants, member check, memberIds only for admins, B ids in inputs), so opus at high rather than the outline's medium; the review is on Fable because new tenant procedures and their isolation cases are a change to tenant isolation and permissions.",
       "depends_on": [
         "T12BS01",
         "T12BS02",
-        "T12BS03"
+        "T12BS03",
+        "T12BS04"
       ],
       "covers": [
         "Q12.15",
@@ -377,7 +382,7 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/procedures/org.test.ts packages/server/test/procedures/members.test.ts packages/api-contract packages/permissions/test/org tools/seed",
+          "cmd": "pnpm test packages/server/test/procedures/org.test.ts packages/server/test/procedures/members.test.ts packages/server/test/billing packages/api-contract packages/permissions/test/org tools/seed",
           "timeout_s": 900
         },
         {
@@ -385,9 +390,11 @@
           "timeout_s": 1500
         },
         "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||t[1]!==t[2]||p[1]!==p[2]||+t[2]<14||+p[2]<42)process.exit(1)\"",
-        "grep -q \"key: 'org.units'\" packages/config/src/features.ts && ! grep -q 'org.units' tools/seed/platform.mjs tools/seed/index.mjs",
-        "for p in unitsList unitSave membershipGet membershipSet groupsList groupSave groupMembersSet; do grep -q \"'org.$p'\" packages/server/test/isolation-inputs/org.ts || { echo \"no isolation input for org.$p\"; exit 1; }; done",
-        "grep -q 'removeOrgMember' packages/server/src/procedures/members.ts && grep -q 'org,' packages/api-contract/src/contract/index.ts",
+        "grep -q \"key: 'org.units'\" packages/config/src/features.ts && ! grep -q 'org.units' tools/seed/platform.mjs tools/seed/index.mjs && grep -q \"'org.units'\" packages/server/src/testing.ts && grep -q \"'org.units'\" packages/server/test/billing/support.ts",
+        "grep -q 'ORG_UNIT_KINDS' packages/api-contract/src/index.ts && grep -Eq '^\\| `org` \\(feature `org.units`' docs/ARCHITECTURE.md",
+        "for p in unitsList unitSave membershipGet membershipSet groupsList groupSave groupMembersSet; do grep -q \"'org.$p'\" packages/server/test/isolation-inputs/org.ts || { echo \"no isolation input for org.$p\"; exit 1; }; done; grep -q 'k1_group' packages/server/test/isolation/world.ts",
+        "f=packages/server/test/isolation/org-units.test.ts; for w in unknown_org_unit unknown_group getUserAttributes org_unit_closure org.membershipGet org.membershipSet org.groupMembersSet org.unitSave org.groupsList; do grep -q \"$w\" $f || { echo \"$f lacks $w\"; exit 1; }; done",
+        "grep -q 'removeOrgMember' packages/server/src/procedures/members.ts && grep -q '^- T12BS05:' docs/DECISIONS.md",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
       "protect": [
@@ -412,7 +419,6 @@
         "tools/contract-frozen.json",
         "tools/contract-baseline.json",
         "tools/contract-pending.json",
-        "docs/ARCHITECTURE.md",
         "docs/BUILD_REPORT.md",
         "docs/HUMAN_TODO.md",
         "docs/HOWTO.md",
@@ -433,12 +439,12 @@
     },
     {
       "id": "T12BS06",
-      "title": "Organisation and groups pages, member section",
+      "title": "Organisation page, routes and menu",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Screens built from the existing settings pages (members.tsx, domain.tsx) and the @erp/ui set against a finished, tested API, so sonnet at high; the browser spec and the shell-size check catch most mistakes, and an opus review looks for what they do not: logical directions, catalog text, focus and labels, and links shown only with the feature and the grant.",
+      "why": "One settings page built after members.tsx and domain.tsx with @erp/ui against a finished, tested API, plus a lazy route and a menu entry, so sonnet at high; the browser spec and the shell-size check catch most mistakes, and an opus review looks for what they do not: logical directions, catalog text, focus and labels, and links shown only with the feature and the grant.",
       "depends_on": [
         "T12BS05"
       ],
@@ -454,10 +460,9 @@
           "cmd": "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t12b-kpi-base.json && pnpm bundle:report > /dev/null && node -e \"const b=require('./.tmp/t12b-kpi-base.json').K6.value.shellKb,r=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell kB at the start',b,'now',r);if(!(r<=b+1))process.exit(1)\"",
           "timeout_s": 900
         },
-        "test -f apps/client/src/views/settings/organisation.tsx && test -f apps/client/src/views/settings/groups.tsx && test -f apps/client/src/views/settings/member-org.tsx",
-        "! grep -nE \"from '\\./views/settings/(organisation|groups|member-org)'\" apps/client/src/router.tsx && ! grep -nE \"from '\\./member-org'\" apps/client/src/views/settings/members.tsx",
+        "test -f apps/client/src/views/settings/organisation.tsx && grep -q \"/settings/organisation\" apps/client/src/router.tsx",
+        "! grep -nE \"from '\\./views/settings/(organisation|groups|member-org)'\" apps/client/src/router.tsx",
         "! grep -rnE '\\.skip\\(|\\.fixme\\(|test\\.fail\\(|\\.only\\(|retries' e2e",
-        "grep -q '^- T12BS06:' docs/DECISIONS.md",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
       "protect": [
@@ -508,14 +513,89 @@
     },
     {
       "id": "T12BS07",
+      "title": "Groups page and the member dialog",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The second page and the member dialog follow the organisation page of T12BS06 and the members page, against the finished API with one call per dialog save, so sonnet at high; the extended browser spec and the shell check prove it, and an opus review checks the dialog's defaults, archived-unit handling, error texts and that the tree tests of T12BS06 were not changed.",
+      "depends_on": [
+        "T12BS06"
+      ],
+      "covers": [
+        "Q12.19"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:e2e e2e/org-units.spec.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t12b-kpi-base.json && pnpm bundle:report > /dev/null && node -e \"const b=require('./.tmp/t12b-kpi-base.json').K6.value.shellKb,r=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell kB at the start',b,'now',r);if(!(r<=b+1))process.exit(1)\"",
+          "timeout_s": 900
+        },
+        "test -f apps/client/src/views/settings/groups.tsx && test -f apps/client/src/views/settings/member-org.tsx && grep -q \"/settings/groups\" apps/client/src/router.tsx",
+        "! grep -nE \"from '\\./(member-org|groups|organisation)'\" apps/client/src/views/settings/members.tsx && ! grep -nE \"from '\\./views/settings/(organisation|groups|member-org)'\" apps/client/src/router.tsx",
+        "grep -q 'org.membershipGet' e2e/org-units.spec.ts && grep -q 'groups' e2e/org-units.spec.ts",
+        "! grep -rnE '\\.skip\\(|\\.fixme\\(|test\\.fail\\(|\\.only\\(|retries' e2e",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "packages/permissions/test/org/units.test.ts",
+        "packages/permissions/test/org/membership.test.ts",
+        "packages/permissions/test/org/groups.test.ts",
+        "packages/permissions/test/org/attributes.test.ts",
+        "packages/server/test/procedures/org.test.ts",
+        "packages/server/test/isolation/org-units.test.ts",
+        "packages/db",
+        "packages/permissions",
+        "packages/server",
+        "packages/api-contract",
+        "packages/config",
+        "e2e/plan.ts",
+        "e2e/a11y"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T12BS08",
       "title": "Accessibility scans of the new pages; the whole browser suite",
       "milestone": "M1",
       "kind": "test",
       "model": "sonnet",
-      "effort": "medium",
-      "why": "One scan spec following e2e/a11y/client.spec.ts and repairs of whatever axe or the full suite finds, all proven by the two browser commands, so sonnet at medium; an opus review makes sure findings were fixed in the pages and not hidden from the scan.",
+      "effort": "high",
+      "why": "One scan spec following e2e/a11y/client.spec.ts and repairs of whatever axe or the full suite finds, all proven by the two browser commands; high effort because a finding must be fixed in the page or a shared component without breaking other scans, and an opus review makes sure findings were fixed and not hidden from the scan.",
       "depends_on": [
-        "T12BS06"
+        "T12BS07"
       ],
       "covers": [
         "Q12.19"
@@ -582,13 +662,13 @@
       }
     },
     {
-      "id": "T12BS08",
+      "id": "T12BS09",
       "title": "Integrate: from the page to getUserAttributes",
       "milestone": "M1",
       "kind": "integrate",
-      "model": "sonnet",
+      "model": "opus",
       "effort": "high",
-      "why": "One vertical slice whose parts each passed their own checks; what is left is an integration test from the API to the attributes, the split-database run, the KPIs and fixing seams, which sonnet at high can do against protected tests; an opus review that did not see the work reads the repairs, since any of them may touch the store or the procedures (tenant isolation).",
+      "why": "Integrate steps run on opus (planning guide): an integration test from the API to the attributes, the split-database run, the KPIs and repairs at the seams of eight steps need judgment; the earlier tests are protected, and an opus review that did not see the work reads the repairs, since any of them may touch the store or the procedures (tenant isolation).",
       "depends_on": [
         "T12BS01",
         "T12BS02",
@@ -596,7 +676,8 @@
         "T12BS04",
         "T12BS05",
         "T12BS06",
-        "T12BS07"
+        "T12BS07",
+        "T12BS08"
       ],
       "covers": [
         "Q12.11",
@@ -635,7 +716,7 @@
           "cmd": "pnpm test:e2e e2e/org-units.spec.ts e2e/a11y/org-units.spec.ts e2e/members.spec.ts",
           "timeout_s": 1500
         },
-        "grep -q '^Plan changes needed:' autobuild/reports/T12BS08.md",
+        "grep -q '^Plan changes needed:' autobuild/reports/T12BS09.md",
         "! grep -rnE '\\.skip\\(|\\.fixme\\(|test\\.fail\\(|\\.only\\(|retries' e2e",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
@@ -684,7 +765,7 @@
       }
     },
     {
-      "id": "T12BS09",
+      "id": "T12BS10",
       "title": "Acceptance: run and record",
       "milestone": "M2",
       "kind": "accept",
@@ -692,7 +773,7 @@
       "effort": "medium",
       "why": "Runs the acceptance commands, adds one suite entry and raises the floors; code, tests and tools are protected so it can repair or weaken nothing, and the gate re-runs the short suites and reads every recorded result, so sonnet at medium without a review.",
       "depends_on": [
-        "T12BS08"
+        "T12BS09"
       ],
       "covers": [
         "Q12.11",
@@ -706,7 +787,7 @@
         "Q12.19"
       ],
       "checks": [
-        "node -e \"const s=require('./tools/accept/suites.json').suites;const e=s.find((x)=>x.id==='test:org-closure');if(!e||e.command!=='pnpm test packages/permissions/test/org'||e.step!=='T12BS02'||e.timeout!==60||e.extras||e.kpi){console.error('suite entry wrong');process.exit(1)}\"",
+        "node -e \"const s=require('./tools/accept/suites.json').suites;const e=s.find((x)=>x.id==='test:org-closure');if(!e||e.command!=='pnpm test packages/permissions/test/org/units.test.ts'||e.step!=='T12BS02'||e.timeout!==60||e.extras||e.kpi){console.error('suite entry wrong');process.exit(1)}\"",
         {
           "cmd": "pnpm accept:run --only test:org-closure,frozen:reviewed,e2e-gate:reviewed --strict",
           "timeout_s": 600
@@ -716,7 +797,7 @@
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --has K6",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t12b-kpi-base.json && node -e \"const b=require('./.tmp/t12b-kpi-base.json').K6.value,n=require('./autobuild/kpi.json').K6.value;console.log('K6 at the start',JSON.stringify(b),'now',JSON.stringify(n));if(!(n.shellKb<=b.shellKb+1&&n.navP95Ms<=150))process.exit(1)\"",
         "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||t[1]!==t[2]||p[1]!==p[2]||+t[2]<14||+p[2]<42)process.exit(1)\"",
-        "for l in 'K1:' 'K2:' 'K4:' 'K6:' 'KA:' 'KB:' 'KC:' 'Steps:' 'Security:' 'Frozen:'; do grep -q \"^$l\" autobuild/reports/T12BS09.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "for l in 'K1:' 'K2:' 'K4:' 'K6:' 'KA:' 'KB:' 'KC:' 'Steps:' 'Security:' 'Frozen:'; do grep -q \"^$l\" autobuild/reports/T12BS10.md || { echo \"report lacks $l\"; exit 1; }; done",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
       "protect": [
@@ -763,15 +844,15 @@
       "review": null
     },
     {
-      "id": "T12BS10",
+      "id": "T12BS11",
       "title": "Documents: what track T12B built",
       "milestone": "M2",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added lines in five shared documents, each place and fact named in the brief and the code protected; the checks prove nothing was deleted, every name is there and the report check passes, and a sonnet review reads the text against the code as built.",
+      "why": "Added lines in four shared documents, each place and fact named in the brief and the code protected; the checks prove nothing was deleted, every name is there and the report check passes, and an opus review reads the text against the code as built. Kind accept, not docs, because the last step must be accept for the plan check (as in track T01C).",
       "depends_on": [
-        "T12BS09"
+        "T12BS10"
       ],
       "covers": [
         "Q12.20"
@@ -782,7 +863,7 @@
         "grep -q '^## Add an org unit kind' docs/HOWTO.md && grep -q 'ORG_UNIT_KINDS' docs/HOWTO.md",
         "for w in org_units org_unit_closure user_org_units user_groups user_group_members getUserAttributes createAttributeCache saveOrgUnit setMembership setGroupMembers removeOrgMember org.units 1200_org_units.sql; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE.md lacks $w\"; exit 1; }; done",
         "grep -q '(from T12B)' docs/HUMAN_TODO.md && grep '(from T12B)' docs/HUMAN_TODO.md | grep -q 'org.units'",
-        "grep -q '^## Final build, track T12B' docs/BUILD_REPORT.md && grep -Eq '^\\| *`?test:org-closure`? *\\|(.*\\|)? *pass *\\|' docs/BUILD_REPORT.md",
+        "grep -q '^## Final build, track T12B' docs/BUILD_REPORT.md && grep -Eq '^\\| *`?test:org-closure`? *\\|(.*\\|)? *pass *\\|' docs/BUILD_REPORT.md && sed -n '/^## Final build, track T12B/,$p' docs/BUILD_REPORT.md | grep -qi 'by decision' && sed -n '/^## Final build, track T12B/,$p' docs/BUILD_REPORT.md | grep -q 'effect'",
         "node tools/checks/findings.mjs --report"
       ],
       "protect": [
@@ -822,7 +903,7 @@
         "autobuild/kpi.json"
       ],
       "review": {
-        "model": "sonnet",
+        "model": "opus",
         "effort": "medium"
       }
     }
