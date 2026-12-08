@@ -93,6 +93,11 @@ test('search, filters, paging and sort keep their state in the address', async (
   await page.getByLabel('Plan', { exact: true }).selectOption(planKey);
   await expect(rows(page)).toHaveCount(0);
   await expect(page.getByText('No tenants found.')).toBeVisible();
+
+  // A hand-written address with a search that looks like a number keeps it as text.
+  await page.goto(`http://${ADMIN}/tenants?search=20000101`);
+  await expect(page.getByRole('searchbox', { name: 'Search tenants' })).toHaveValue('20000101');
+  await expect(rows(page)).toHaveCount(0);
 });
 
 test('the usage tab has a column for every metric of the range', async ({ page }) => {
@@ -137,8 +142,13 @@ test('the usage tab has a column for every metric of the range', async ({ page }
       'API errors',
       'Emails sent',
     ]);
-    await expect(table.locator(`tr[data-day="${day(3)}"]`)).toContainText('7');
-    await expect(table.locator(`tr[data-day="${day(2)}"]`)).toContainText('1,234');
+    await expect(table.locator(`tr[data-day="${day(3)}"] td`)).toHaveText([day(3), '10', '7', '0']);
+    await expect(table.locator(`tr[data-day="${day(2)}"] td`)).toHaveText([
+      day(2),
+      '0',
+      '0',
+      '1,234',
+    ]);
   } finally {
     await call(page, ADMIN, 'tenants.delete', { tenantId: id, confirmSubdomain: subdomain });
   }

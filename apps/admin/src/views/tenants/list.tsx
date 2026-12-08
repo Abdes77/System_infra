@@ -41,8 +41,11 @@ export type TenantsSearch = {
 };
 
 export function validateTenantsSearch(raw: Record<string, unknown>): TenantsSearch {
-  const text = (value: unknown): string | undefined =>
-    typeof value === 'string' && value.trim() !== '' ? value : undefined;
+  // The router reads `?search=2024` from a hand-written address as the number 2024; keep it as text.
+  const text = (value: unknown): string | undefined => {
+    const v = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+    return typeof v === 'string' && v.trim() !== '' ? v : undefined;
+  };
   const out: TenantsSearch = {};
   const search = text(raw.search);
   if (search) out.search = search;
