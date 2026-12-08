@@ -105,6 +105,10 @@
      "cmd": "pnpm test packages/db/test/platform packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts packages/server/test/isolation/client-role.test.ts",
      "timeout_s": 900
     },
+    {
+     "cmd": "pnpm test packages/db/test/platform/fx-rates.test.ts && pnpm test packages/db/test/platform/fx-rates.test.ts && pnpm test packages/server/test/isolation/part-14.test.ts && pnpm test packages/server/test/isolation/part-14.test.ts",
+     "timeout_s": 900
+    },
     "grep -q '\"EXECUTE on platform_api.fx_rates_put\"' packages/db/test/client-role.extras.json && grep -q '\"EXECUTE on platform_api.fx_rates_on\"' packages/db/test/client-role.extras.json && grep -q 'fx_rates_put:' packages/server/test/isolation-inputs/platform-api.ts && grep -q 'fx_rates_on:' packages/server/test/isolation-inputs/platform-api.ts && grep -q \"'UNKNOWN_PROVIDER'\" packages/db/src/platform-api.ts && test -f packages/server/test/isolation/part-14.test.ts && test -f packages/server/test/isolation-inputs/money.ts",
     {
      "cmd": "pnpm kpi:k1 --gate",
@@ -266,7 +270,11 @@
      "cmd": "pnpm test packages/server/test/money packages/server/test/background packages/server/test/domains packages/server/test/usage-sweep",
      "timeout_s": 900
     },
-    "grep -q \"'money-rates-fetch'\" packages/server/src/money/fx-fetch.ts && grep -q \"'money.rates.fetch'\" packages/server/src/money/fx-fetch.ts && grep -q 'fxFetchJob(' packages/server/src/cron.ts && grep -q 'money-rates-fetch' packages/server/test/isolation/part-14.test.ts",
+    {
+     "cmd": "pnpm test packages/server/test/isolation/part-14.test.ts && pnpm test packages/server/test/isolation/part-14.test.ts",
+     "timeout_s": 900
+    },
+    "test -f packages/server/test/money/fakes.ts && grep -q \"'money-rates-fetch'\" packages/server/src/money/fx-fetch.ts && grep -q \"'money.rates.fetch'\" packages/server/src/money/fx-fetch.ts && grep -q 'fxFetchJob(' packages/server/src/cron.ts && grep -q 'money-rates-fetch' packages/server/test/isolation/part-14.test.ts",
     {
      "cmd": "pnpm kpi:k1 --gate",
      "timeout_s": 900
@@ -338,7 +346,7 @@
    "kind": "build",
    "model": "sonnet",
    "effort": "high",
-   "why": "A small command-line tool and a skipped live test against fixed interfaces (the adapter of T14RS02, the migrator connection of pnpm db:migrate), every behaviour spelled out and proven by its tests and a real run against the test database, so sonnet; high for the transaction of --replace and the argument handling; an opus review at medium checks that --replace touches exactly one day and nothing reaches a hosted database by default.",
+   "why": "A small command-line tool and a skipped live test against fixed interfaces (the adapter of T14RS02, the migrator connection of pnpm db:migrate), every behaviour spelled out and proven by its tests and a real run against the test database, so sonnet; high for the transaction of --replace and the argument handling; an opus review at high checks that --replace (with and without --allow-empty) touches exactly one day, that fixture rates never reach a database named by URL and nothing reaches a hosted database by default.",
    "depends_on": [
     "T14RS01",
     "T14RS02"
@@ -349,12 +357,14 @@
    ],
    "checks": [
     {
-     "cmd": "pnpm test tools/fx packages/server/test/live/fx.live.test.ts",
+     "cmd": "pnpm test tools/fx packages/server/test/live/fx.live.test.ts && pnpm test tools/fx",
      "timeout_s": 600
     },
     "node tools/test/live.mjs 2>&1 | grep -q 'packages/server/test/live/fx.live.test.ts'",
     "grep -q '\"fx:load\": \"tsx tools/fx/load.ts\"' package.json && grep -q '^ERP_LIVE=' .env.example && node tools/checks/env-example.mjs",
     "pnpm --silent fx:load --no-such-flag >/dev/null 2>&1; test $? -eq 2",
+    "FX_SOURCE=fixture pnpm --silent fx:load --history >/dev/null 2>&1; test $? -eq 1",
+    "grep -q 'allow-empty' tools/fx/load.ts && grep -q 'adapters/fx.ts' tools/fx/load.ts",
     {
      "cmd": "FX_SOURCE=fixture pnpm fx:load --history --target test && FX_SOURCE=fixture pnpm fx:load --history --target test",
      "timeout_s": 300
@@ -414,7 +424,7 @@
    ],
    "review": {
     "model": "opus",
-    "effort": "medium"
+    "effort": "high"
    }
   },
   {
@@ -424,7 +434,7 @@
    "kind": "harden",
    "model": "opus",
    "effort": "high",
-   "why": "Finding what the four build steps and the T14RS01 review left open across the SQL, the adapter, the job and the loader, and proving the whole path end to end on the real database, is judgment work, so opus at high; the earlier tests are protected so the hardening cannot loosen them, and an opus review at high by an agent that did not see the work examines any repair (a change to the function goes in an additive migration it must check against reviewer item 1 of design section 5).",
+   "why": "Finding what the four build steps and the T14RS01 review left open across the SQL, the adapter, the job and the loader, and proving the whole path end to end on the real database, is judgment work, so opus at high; the earlier tests are protected so the hardening cannot loosen them, and an independent fable review at high examines every repair, since it may change the SQL functions through an additive 1401 migration (tenant isolation, docs/REQUIREMENTS.md section 12; reviewer item 1 of design section 5).",
    "depends_on": [
     "T14RS03",
     "T14RS04"
@@ -435,7 +445,7 @@
    ],
    "checks": [
     {
-     "cmd": "pnpm test packages/server/test/money packages/db/test/platform tools/fx",
+     "cmd": "pnpm test packages/server/test/money packages/db/test/platform tools/fx && pnpm test packages/server/test/money/fx-path.test.ts",
      "timeout_s": 900
     },
     "test -f packages/server/test/money/fx-path.test.ts && grep -q 'fx_rates' docs/THREAT_MODEL.md && grep -q 'fx:load --replace' docs/THREAT_MODEL.md && node tools/checks/findings.mjs --schema",
@@ -446,6 +456,10 @@
     },
     {
      "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "K4_STEP=T14RS05 pnpm kpi:k4 --gate",
      "timeout_s": 900
     }
    ],
@@ -500,6 +514,10 @@
     "packages/db/test/client-role.extras.json",
     "packages/server/test/isolation-inputs/platform-api.ts",
     "packages/server/test/isolation-inputs/types.ts",
+    "packages/server/test/isolation-inputs/money.ts",
+    "packages/server/test/isolation/part-14.test.ts",
+    "packages/server/test/live/fx.live.test.ts",
+    "packages/server/test/money/fakes.ts",
     "packages/db/test/platform/fx-rates.test.ts",
     "packages/server/test/money/fx-adapter.test.ts",
     "packages/server/test/money/fx-fetch.test.ts",
@@ -507,7 +525,7 @@
     "tools/fx/test/load.test.ts"
    ],
    "review": {
-    "model": "opus",
+    "model": "fable",
     "effort": "high"
    }
   },
@@ -518,7 +536,7 @@
    "kind": "accept",
    "model": "sonnet",
    "effort": "medium",
-   "why": "Running the acceptance commands and recording the readings is mechanical; product code, migrations, tools and frozen files are protected so it can repair only a test's own mistake, and the gate runs every command again, so sonnet at medium without a review (the retry ladder moves a hard repair to a stronger model).",
+   "why": "Running the acceptance commands and recording the readings is mechanical; product code, migrations, tools and frozen files are protected so it can repair only a test's own mistake, and the gate runs every command again, so sonnet at medium; an opus review at medium checks that the diff holds only the readings the commands wrote and honest test repairs (the retry ladder moves a hard repair to a stronger model).",
    "depends_on": [
     "T14RS05"
    ],
@@ -538,7 +556,7 @@
     },
     {
      "cmd": "K3_STEP=T14RS06 K5_STEP=T14RS06 K6_STEP=T14RS06 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
-     "timeout_s": 3000
+     "timeout_s": 3600
     },
     "node -e \"const {execSync}=require('child_process');const now=require('./autobuild/kpi.json');const start=JSON.parse(execSync('git show 831da48:autobuild/kpi.json').toString());const e=require('./docs/acceptance/suites.json');const bad=[];for(const k of ['K3','K5','K6','K7'])if(start[k]&&start[k].pass===true&&!(now[k]&&now[k].pass===true))bad.push(k+' passed at the start and does not now');for(const id of ['kpi:k3','kpi:k5','kpi:k6','kpi:k7','verify','test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4']){const x=e.find(y=>y.id===id);if(!x||!(Date.now()-Date.parse(x.at)<6*3600000)||x.result!=='pass')bad.push(id+' has no fresh pass')}if(bad.length){console.error(bad.join(', '));process.exit(1)}\"",
     "node tools/accept/run.mjs --floor && node tools/accept/run.mjs --check",
@@ -623,6 +641,7 @@
     "packages/server/test/isolation-inputs",
     ".env.example",
     "package.json",
+    "packages/server/test/money/fakes.ts",
     "packages/db/test/platform/fx-rates.test.ts",
     "packages/server/test/money/fx-adapter.test.ts",
     "packages/server/test/money/fx-fetch.test.ts",
@@ -632,7 +651,10 @@
     "packages/server/test/isolation/part-14.test.ts",
     "packages/server/test/live/fx.live.test.ts"
    ],
-   "review": null
+   "review": {
+    "model": "opus",
+    "effort": "medium"
+   }
   },
   {
    "id": "T14RS07",
@@ -641,7 +663,7 @@
    "kind": "docs",
    "model": "sonnet",
    "effort": "medium",
-   "why": "Writing down code that exists, in places the brief names, by added lines only; the report check, the no-removed-lines check and a grep for every name run as checks and all code is protected; a sonnet review at medium (the spec's suggestion) compares each sentence with the code, since a wrong statement passes every grep.",
+   "why": "Writing down code that exists, in places the brief names, by added lines only; the report check, the no-removed-lines check and a grep for every name run as checks and all code is protected; an opus review at medium compares each sentence with the code, since a wrong statement passes every grep.",
    "depends_on": [
     "T14RS06"
    ],
@@ -652,7 +674,7 @@
     "node tools/checks/report.mjs && node tools/checks/report.mjs --extras && node tools/checks/findings.mjs --schema",
     "node -e \"const {execSync}=require('child_process');const out=execSync('git diff -U0 831da48 -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/KPI_LOG.md docs/HUMAN_TODO.md docs/THREAT_MODEL.md').toString();const ids=new Set(require('./docs/acceptance/suites.json').map(x=>x.id));let file='',bad=[];for(const l of out.split('\\n')){if(l.startsWith('+++ ')||l.startsWith('diff '))continue;if(l.startsWith('--- ')){file=l.slice(6);continue}if(!l.startsWith('-'))continue;const m=/^-\\|\\s*([^|]+?)\\s*\\|/.exec(l);const id=m&&m[1].replace(/\\x60/g,'');if(file==='docs/BUILD_REPORT.md'&&id&&(ids.has(id)||/^K[A-Z]?\\d+$/.test(id)))continue;bad.push(file+': '+l)}if(bad.length){console.error('removed or changed lines:\\n'+bad.join('\\n'));process.exit(1)}\"",
     "for w in platform.fx_rates fx_rates_put fx_rates_on INVALID_BATCH UNKNOWN_PROVIDER fxAdapter parseEcbXml FX_SOURCE FX_ECB_URL money-rates-fetch money.rates.fetch fx.mismatch fx:load; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
-    "grep -qi '^## .*exchange rate' docs/RUNBOOK.md && for w in fx:load FX_SOURCE FX_ECB_URL fx.fetch_failed fx.mismatch; do grep -q -e \"$w\" docs/RUNBOOK.md || { echo \"RUNBOOK lacks $w\"; exit 1; }; done && grep -q 'fx:load' docs/HOWTO.md",
+    "grep -qi '^## .*exchange rate' docs/RUNBOOK.md && grep -q 'FX_SOURCE=ecb pnpm fx:load' docs/RUNBOOK.md && for w in fx:load FX_SOURCE FX_ECB_URL fx.fetch_failed fx.mismatch allow-empty; do grep -q -e \"$w\" docs/RUNBOOK.md || { echo \"RUNBOOK lacks $w\"; exit 1; }; done && grep -q 'fx:load' docs/HOWTO.md",
     "grep -q '^## Final build, track T14R' docs/BUILD_REPORT.md && grep -q '^## Final build, track T14R' docs/DECISIONS.md && test \"$(grep -c '(from T14R)' docs/HUMAN_TODO.md)\" -ge 4",
     "test -z \"$(git status --porcelain -- apps packages tools e2e templates .github package.json .env.example)\""
    ],
@@ -704,7 +726,7 @@
     ".env.example"
    ],
    "review": {
-    "model": "sonnet",
+    "model": "opus",
     "effort": "medium"
    }
   }
