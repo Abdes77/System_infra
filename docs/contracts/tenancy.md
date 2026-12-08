@@ -6,7 +6,7 @@ Pins R28 to R31, R33 and R34. Types: `packages/db/src/contract.ts`. The frozen t
 
 Four login roles, created by `pnpm db:setup`. `erp_migrator` owns every schema, table and function and runs migrations; it is neither superuser nor `BYPASSRLS`, so the forced policy of §2 binds it too. The app roles are `erp_client` and `erp_admin`. `erp_dispatch` moves work into the job queue (§1.8).
 
-- **1.1** An app role is not superuser, has no `BYPASSRLS`, `CREATEROLE`, `CREATEDB` or `REPLICATION`, is a member of no role, owns no object and holds `CREATE` on no database.
+- **1.1** An app role is not superuser, has no `BYPASSRLS`, `CREATEROLE`, `CREATEDB` or `REPLICATION`, is a member of no role, owns no object and holds `CREATE` on no database, nor `TEMP` (revoked from `PUBLIC` by migration `0095`; on a database `erp_migrator` does not own, its owner revokes it).
 - **1.2** `erp_client` holds nothing outside `packages/db/test/contract/client-role.allow.json` plus `packages/db/test/client-role.extras.json` (same format, `"VERB, VERB on schema.object"` or `"USAGE on schema <name>"`; empty, extended only by a step whose brief says so). The comparison counts grants to `PUBLIC`, default privileges and column grants, in every database. So the first migration runs `alter default privileges for role erp_migrator revoke execute on functions from public`, and functions are granted by name. Functions of `platform_api` are never overloaded.
 - **1.3** `auth`, exactly these verbs, taken from `docs/research/sign-in-library.md` (a table that exists has exactly its row, no more and no less):
 
