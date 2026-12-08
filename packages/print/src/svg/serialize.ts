@@ -88,13 +88,20 @@ const ESCAPES: Record<string, string> = {
 const isControl = (code: number) =>
   (code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127;
 
+/** A UTF-16 surrogate that is not part of a pair (iterating a string yields it on its own). */
+const isLoneSurrogate = (ch: string) =>
+  ch.length === 1 && ch.charCodeAt(0) >= 0xd800 && ch.charCodeAt(0) <= 0xdfff;
+
 function withoutControls(text: string): string {
   let out = '';
-  for (const ch of text) if (!isControl(ch.charCodeAt(0))) out += ch;
+  for (const ch of text) if (!isControl(ch.charCodeAt(0)) && !isLoneSurrogate(ch)) out += ch;
   return out;
 }
 
-/** Escapes `&`, `<`, `>`, `"` and `'`, and leaves out control characters other than tab and line ends. */
+/**
+ * Escapes `&`, `<`, `>`, `"` and `'`, and leaves out control characters other than tab and line
+ * ends, and lone surrogates (they are not text and would reach the document as U+FFFD or worse).
+ */
 function escapeSvg(text: string): string {
   return withoutControls(text).replace(/[&<>"']/g, (c) => ESCAPES[c] ?? '');
 }

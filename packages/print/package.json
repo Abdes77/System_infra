@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./format": "./src/format.ts",
+    "./html": "./src/html/index.ts",
     "./svg": "./src/svg/index.ts"
   },
   "scripts": {
@@ -15,6 +16,7 @@
     "qrcode-generator": "catalog:"
   },
   "devDependencies": {
+    "happy-dom": "catalog:",
     "typescript": "catalog:"
   }
 }
