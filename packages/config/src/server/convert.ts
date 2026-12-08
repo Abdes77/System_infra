@@ -540,22 +540,18 @@ interface ConvertedDoc {
 }
 
 /**
- * The document with its whole-body overrides (of the ids in `only`, or all) as patch entries
+ * The document with its whole-body overrides as patch entries
  * taken against the object live below **now**: `{ id, kind, key, rev + 1, base: { layer,
  * rev: l.rev }, patch }`; an entry whose body is the body below is removed. Pure; what it makes
  * is only written after `proveSame`.
  */
-function convertDoc(
-  layers: readonly ConfigLayer[],
-  doc: ConfigDoc,
-  only?: ReadonlySet<string>,
-): ConvertedDoc {
+function convertDoc(layers: readonly ConfigLayer[], doc: ConfigDoc): ConvertedDoc {
   const below = liveBelow(layers);
   const overrides: string[] = [];
   const removed: string[] = [];
   const objects: ConfigObject[] = [];
   for (const entry of doc.objects as Stored[]) {
-    if ((only && !only.has(entry.id)) || !isLegacyOverride(entry, below)) {
+    if (!isLegacyOverride(entry, below)) {
       objects.push(entry as ConfigObject);
       continue;
     }
@@ -708,11 +704,14 @@ async function planPatches(tx: TenantWriteTx): Promise<PatchPlan> {
 
   let draft: PatchPlan['draft'] = null;
   if (state.draft !== null && state.draftBaseVersion !== null) {
-    // The draft's own entries (the ones it touched) are converted on the draft's pins; what it
-    // did not touch follows its base, which moves to the new version when that is its base.
+    // Every whole-body override the draft shows is converted on the draft's own pins, the ones
+    // it did not touch too: on pins other than the published version's (an upgrade in the
+    // draft) or on an older base, the base's entry converted on the published pins would not
+    // show the same in the draft. The base moves to the new version when that is its base; only
+    // the entries that differ from it are written as the draft's rows.
     const touched = entriesOf(head.entries ?? []);
     const draftLayers = await layersOf(state.draftPins ?? published.pins);
-    const mine = convertDoc(draftLayers, state.draft, new Set(touched.keys()));
+    const mine = convertDoc(draftLayers, state.draft);
     const moves = changedAny(convertedPublished) && state.draftBaseVersion === published.version;
     if (moves || changedAny(mine)) {
       let base: ConfigDoc;
@@ -725,16 +724,17 @@ async function planPatches(tx: TenantWriteTx): Promise<PatchPlan> {
         }
         base = found;
       }
-      const index = entriesOfDoc(mine.doc);
-      const entries = new Map([...touched.keys()].map((id) => [id, index.get(id) ?? null]));
-      const doc = overlayOf(base, entries);
+      const doc = overlayOf(mine.doc, new Map());
       proveSame('the open draft', draftLayers, state.draft, doc);
+      // Counted: the converted entries the draft holds as its own (touched, or now differing
+      // from its base); the others are the base's, counted with the published version.
+      const own = new Set([...touched.keys(), ...entriesBetween(base, doc).map((r) => r.id)]);
       draft = {
         baseVersion: moves ? published.version + 1 : state.draftBaseVersion,
         base,
         doc,
-        overrides: mine.overrides.length,
-        removed: mine.removed.length,
+        overrides: mine.overrides.filter((id) => own.has(id)).length,
+        removed: mine.removed.filter((id) => own.has(id)).length,
       };
     }
   }

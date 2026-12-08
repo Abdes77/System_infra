@@ -41,3 +41,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T04S17 | K4 | 0 failed of 5889; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T04S17 | K4 | 0 failed of 6369; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T04S17 | K4 | 0 failed of 5955; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T04S17 | K4 | 0 failed of 5885; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T04S17 | K4 | 0 failed of 5769; old session worked | target met; pnpm rehearse:upgrade |

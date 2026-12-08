@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000",
     "pass": true,
-    "detail": "0 failed of 5955 requests (60/s over 114 s; A 932, B 5023; latency p50 11768 ms, p95 15242 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1638 ms"
+    "detail": "0 failed of 5769 requests (60/s over 107 s; A 761, B 5008; latency p50 7629 ms, p95 11577 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 127 open request(s) in 1566 ms"
   },
   "K5": {
     "value": 3.42,
@@ -42,7 +42,7 @@
     "value": 100,
     "target": "100% of fixtures",
     "pass": true,
-    "detail": "64 of 64 fixture cases open, 0 fail"
+    "detail": "65 of 65 fixture cases open, 0 fail"
   },
   "K8": {
     "value": null,

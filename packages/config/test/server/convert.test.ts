@@ -858,6 +858,60 @@ describe('an open draft that alone holds a whole-body override', () => {
   });
 });
 
+describe('an open draft on newer pins than the published version (an upgrade in the draft)', () => {
+  it('converts the override it did not touch on its own pins: the draft and the version show the same', async () => {
+    const fx = convertFixture('v1-tenant-added-field');
+    const last = fx.versions.at(-1) as ConvertFixture['versions'][number];
+    const v1 = layerOf('crm-template-v1');
+    const v2 = layerOf('crm-template-v2');
+    // A page the template changed in version 2 (a column more), overridden in version 1 by its
+    // title alone: as a patch against version 1 it would show version 2's column in the draft.
+    const page = v1.doc.objects.find((o) => o.kind === 'page' && o.key === 'deal_list');
+    const newer = v2.doc.objects.find((o) => o.id === page?.id);
+    if (!page || page.removed || !newer || newer.removed) throw new Error('no page deal_list');
+    expect(newer.body).not.toEqual(page.body);
+    const body = page.body as { title: Record<string, string> };
+    const override = {
+      ...page,
+      base: { layer: CRM, rev: page.rev },
+      body: { ...body, title: en('Our deals') },
+    } as ConfigDoc['objects'][number];
+    last.doc = { ...last.doc, objects: [...last.doc.objects, override] };
+    fx.draft = {
+      baseVersion: fx.versions.length,
+      pins: [{ templateId: CRM, version: v2.version }],
+      rev: 3,
+      doc: last.doc,
+    };
+    const t = await buildStorage1(fx);
+    await toRows(migratorDb(t));
+    const seen = await seenOf(t);
+    expect(await legacyOf(t)).toEqual({ published: [page.id], draft: [page.id] });
+    // Untouched by the draft: it follows its base.
+    expect((await getStoredDraft(t.db))?.objects.find((o) => o.id === page.id)).toEqual(override);
+
+    const result = await toPatches(migratorDb(t));
+    expect(result).toMatchObject({
+      storage: 2,
+      converted: true,
+      version: fx.versions.length + 1,
+      overrides: 1,
+      removed: 0,
+      draft: { overrides: 1, removed: 0, rev: 4 },
+    });
+    await expectSeen(t, seen, 'after toPatches with an upgrade in the draft');
+    expect(await legacyOverridesOf(t.db)).toEqual({ storage: 2, published: [], draft: [] });
+    const draftEntry = (await getStoredDraft(t.db))?.objects.find((o) => o.id === page.id);
+    expect(draftEntry && isPatchEntry(draftEntry)).toBe(true);
+    expect(draftEntry).toMatchObject({ base: { layer: CRM, rev: newer.rev } });
+    const view = await getDraft(t.db);
+    expect(view).toMatchObject({ open: true, baseVersion: fx.versions.length + 1, rev: 4 });
+    expect(view?.doc.objects.find((o) => o.id === page.id)?.body).toEqual(override.body);
+    // Again: nothing left to convert.
+    expect(await toPatches(migratorDb(t))).toMatchObject({ converted: false });
+  });
+});
+
 describe('KF9b', () => {
   it('every fixture converted with 0 differing objects', () => {
     const line = `KF9b: ${kf9b.fixtures} fixtures, ${kf9b.overrides} overrides converted, ${kf9b.differing} differing objects`;
