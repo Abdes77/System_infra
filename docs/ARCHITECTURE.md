@@ -1374,7 +1374,7 @@ sub-sections add what comes after it.
 | `@erp/db` write path (`packages/db/src/write-path.ts`) | `commitChange` writes one pointer per outbox row (`writePointer`, `run_at` = the row's `available_at`); `writeEvent` for one more event in a change; `recordEventDone`, `markEventDone`, `settleEvents`, `failEvent` |
 | `@erp/db/queue` (`packages/db/src/queue.ts`) | the only code that constructs pg-boss and the only code that connects as `erp_dispatch`; the interface `Queue` (20.5). Not exported from the main entry of `@erp/db` |
 | `@erp/jobs` (`packages/jobs`, imports `@erp/db` only) | the registry (`registry.ts`), queueing (`enqueue.ts`), the dispatcher (`dispatch.ts`), the runner (`run.ts`), the consumer of `dead` (`dead.ts`), the worker loop (`worker.ts`); `@erp/jobs/testing` |
-| `packages/server/src/jobs/index.ts` | `registerServerJobs()`: the product's jobs, every entry of `outboxHandlers` (`packages/server/src/cron.ts`) as the job `on.<key>`, and the scrubber `scrubSecrets` for failure messages |
+| `packages/server/src/jobs/index.ts` | `registerServerJobs()`: the product's jobs, every entry of `outboxHandlers` (`packages/server/src/cron.ts`) as the job `on.<key>`, and the scrubber `withholdJobMessage` for failure messages, which keeps no text of an error (`error message withheld`; the code stays) |
 | `packages/server-admin/src/jobs/index.ts` | `registerStaffJobs()`: the staff jobs and the same scrubber |
 | `apps/worker/src/main.ts` (`pnpm worker`) | the client worker: queues `interactive`, `automation`, `bulk`, `pdf` as `erp_client`, dispatching |
 | `apps/admin/server/worker.ts` (`pnpm worker:staff`) | the staff worker: queue `staff` as `erp_admin`, not dispatching |
@@ -1558,7 +1558,12 @@ role (`assertSafeDbRole`) or without `DISPATCH_TENANT_DATABASE_URL`. `pnpm worke
 `node --import tsx <file>`, so a signal reaches the worker and not a wrapper. The heartbeat
 build is `BUILD_ID`, or null.
 
-`stopOnSignal(handle)`: on `SIGTERM` or `SIGINT`, `stop()` then exit 0. `stop()` logs
+`stopOnSignal(handle)`: on `SIGTERM` or `SIGINT`, `stop()` then exit 0. An unhandled rejection
+is logged and the process goes on; an uncaught exception is logged and ends it with exit code 1.
+Both lines are `worker.error {"step":"unhandled"|"uncaught","code","message"}`: such an error may
+be a job's (a promise its handler did not wait for, a timer it left behind), so the message goes
+through `scrubMessage` and the code is kept only when it looks like one, as for a failed run.
+`stop()` logs
 `worker.stopping`, takes no new job, lets the dispatch and dead passes under way end, then
 closes each queue with `STOP_GRACE_MS` (25 seconds) for the running jobs, and logs
 `worker.stopped`. A job still running then is failed by pg-boss and retried; a job of a killed

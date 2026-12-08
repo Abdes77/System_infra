@@ -4,7 +4,8 @@
 // total, and how many tenant tables (from the catalog of the test database), tenant procedures
 // (from the contract) and jobs (from `registerServerJobs()` and `registerStaffJobs()`, through
 // `job-names.ts`) have cases. It passes only with no failed case, no test file that failed to
-// load, and every tenant table, every tenant procedure and every job covered.
+// load, and every tenant table, every tenant procedure and every job covered (a job only by a
+// case that ran).
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -64,11 +65,25 @@ export function isolationRun(env = {}, exec = spawnSuite(env)) {
  */
 const ENTRY_MISSING = /\bhas an entry in\b/;
 
-/** Which of the expected tables, procedures and jobs have at least one case. */
+/**
+ * The statuses of a case that ran. A case of a job that was skipped, is a todo or was left out by
+ * an `only` elsewhere proves nothing of the job: it is no case of it.
+ */
+const RAN = new Set(['passed', 'failed']);
+
+/**
+ * Which of the expected tables, procedures and jobs have at least one case; for a job, one that
+ * ran (a failed one makes the reading red by itself).
+ */
 export function coverageOf(cases, { tables, procedures, jobs = [] }) {
   const has = (prefix, name) => cases.some((c) => c.title.startsWith(`${prefix} ${name}:`));
   const hasJob = (name) =>
-    cases.some((c) => c.title.startsWith(`tenant job ${name}:`) && !ENTRY_MISSING.test(c.title));
+    cases.some(
+      (c) =>
+        c.title.startsWith(`tenant job ${name}:`) &&
+        !ENTRY_MISSING.test(c.title) &&
+        RAN.has(c.status),
+    );
   return {
     tables: tables.filter((t) => has('tenant table', t)),
     procedures: procedures.filter((p) => has('tenant procedure', p)),

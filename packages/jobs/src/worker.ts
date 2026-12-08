@@ -23,6 +23,7 @@ import {
 } from '@erp/db/queue';
 import { consumeDead } from './dead.ts';
 import { dispatchOnce } from './dispatch.ts';
+import { scrubMessage } from './registry.ts';
 import { runJob } from './run.ts';
 import { runSchedules, SCHEDULE_EVERY_MS, syncSchedules } from './schedules.ts';
 
@@ -79,7 +80,10 @@ export interface WorkerHandle {
   stop(): Promise<void>;
 }
 
-/** One JSON line on stderr; only a code and a shortened message of an error. */
+/**
+ * One JSON line on stderr; only a code and a shortened message of an error. For the errors of
+ * the worker's own passes (the queue, the database), never for an error a job may have made.
+ */
 function logError(event: string, fields: Record<string, unknown>, error: unknown): void {
   const e = error as { code?: unknown; message?: unknown } | null | undefined;
   console.error(
@@ -87,6 +91,34 @@ function logError(event: string, fields: Record<string, unknown>, error: unknown
       ...fields,
       code: typeof e?.code === 'string' ? e.code : undefined,
       message: String(e?.message ?? error).slice(0, MAX_LOG_MESSAGE),
+    })}`,
+  );
+}
+
+/** What the line of a stray error keeps of a code: the shape the runner keeps (`run.ts`). */
+const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/**
+ * The line of an unhandled rejection or an uncaught exception. Unlike the errors of the worker's
+ * own passes it is anybody's: a promise that a job's handler did not wait for rejects here, a
+ * timer it left behind throws here, and the text may hold data of the tenant the job ran for.
+ * As for a failed run, the line keeps the code when it looks like one, and the message only
+ * through the scrubber of failure messages (`scrubMessage`).
+ */
+function logStray(step: 'unhandled' | 'uncaught', error: unknown): void {
+  const e = error as { code?: unknown; message?: unknown } | null | undefined;
+  let message: string;
+  try {
+    message = String(scrubMessage(String(e?.message ?? error))).slice(0, MAX_LOG_MESSAGE);
+  } catch {
+    // A scrubber that throws must not show its input.
+    message = 'error message withheld (the scrubber failed)';
+  }
+  console.error(
+    `worker.error ${JSON.stringify({
+      step,
+      code: typeof e?.code === 'string' && CODE.test(e.code) ? e.code : undefined,
+      message,
     })}`,
   );
 }
@@ -329,12 +361,16 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
 
 /**
  * Process wiring of a worker entry: `SIGTERM` or `SIGINT` stops the worker and exits 0 (1 when
- * the stop failed). An unhandled rejection is logged instead of ending the process.
+ * the stop failed). An unhandled rejection is logged instead of ending the process. An uncaught
+ * exception ends it with exit code 1, as Node does, but with the worker's own line in place of
+ * Node's print of the error: both lines hold the error's code and no text of it (`logStray`).
  */
 export function stopOnSignal(worker: WorkerHandle): void {
-  process.on('unhandledRejection', (error) =>
-    logError('worker.error', { step: 'unhandled' }, error),
-  );
+  process.on('unhandledRejection', (error) => logStray('unhandled', error));
+  process.on('uncaughtException', (error) => {
+    logStray('uncaught', error);
+    process.exit(1);
+  });
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {
       worker.stop().then(

@@ -4,6 +4,8 @@
 // running job end, takes no further job and exits 0 within the grace; a job that throws on every
 // attempt under `queue.work` ends as one `jobs.failures` row with nothing of the error's data;
 // the heartbeat is written at once and moves, and a worker without dispatch claims no pointer.
+// The second review of T02AS17 adds: a rejection that a job did not wait for, and an exception
+// thrown outside its run, reach the worker process's output without the text of the error.
 import { type ChildProcess, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -405,6 +407,80 @@ describe('startWorker', () => {
     expect(kept).not.toContain(email);
     expect(kept).not.toContain(value);
   }, 40_000);
+
+  it('a rejection that a job did not wait for is logged without the data of its error, and the worker goes on', async () => {
+    // No worker of this process may take the job: the rejection belongs in the child.
+    await Promise.allSettled(workers.map((w) => w.stop()));
+    const email = `leak.${newId().slice(0, 8)}@example.com`;
+    const value = `FieldValue${newId().replaceAll('-', '')}`;
+    const ref = await enqueue(jobs.floats, { email, value });
+    const child = spawnChild({
+      suffix,
+      schema: scratch.schema,
+      tenantId: t.tenantId,
+      stopGraceMs: CHILD_GRACE_MS,
+    });
+    const closed = new Promise<void>((resolve) => child.proc.once('close', () => resolve()));
+    await child.waitFor(new RegExp(`^floated ${ref}$`));
+    const unhandled = () =>
+      child.lines
+        .filter((l) => l.startsWith('worker.error ') && l.includes('"step":"unhandled"'))
+        .map((l) => JSON.parse(l.slice('worker.error '.length)) as unknown);
+    await until('the line of the rejection', async () => (unhandled().length >= 1 ? true : null));
+    // The process is still a worker: the next job runs in it.
+    const next = await enqueue(jobs.floats, { email, value });
+    await child.waitFor(new RegExp(`^floated ${next}$`));
+    await until('the line of the next one', async () => (unhandled().length >= 2 ? true : null));
+    child.proc.kill('SIGTERM');
+    expect(await child.exited).toEqual({ code: 0, signal: null });
+    await closed;
+    // The step, the error's code and a message that holds no text of the error.
+    const line = {
+      step: 'unhandled',
+      code: 'workertest_floating',
+      message: 'error message withheld',
+    };
+    expect(unhandled()).toEqual([line, line]);
+    const all = child.lines.join('\n');
+    expect(all).not.toContain(email);
+    expect(all).not.toContain(value);
+    expect(all).not.toContain(email.split('@')[0]);
+  }, 40_000);
+
+  it("an exception thrown outside a job's run ends the worker with exit code 1 and its own line, without the data of the error", async () => {
+    await Promise.allSettled(workers.map((w) => w.stop()));
+    const email = `leak.${newId().slice(0, 8)}@example.com`;
+    const value = `FieldValue${newId().replaceAll('-', '')}`;
+    const ref = await enqueue(jobs.leaves, { email, value });
+    const child = spawnChild({
+      suffix,
+      schema: scratch.schema,
+      tenantId: t.tenantId,
+      stopGraceMs: CHILD_GRACE_MS,
+    });
+    const closed = new Promise<void>((resolve) => child.proc.once('close', () => resolve()));
+    try {
+      await child.waitFor(new RegExp(`^left ${ref}$`));
+      // As Node ends a process on an uncaught exception: exit code 1.
+      expect(await child.exited).toEqual({ code: 1, signal: null });
+      await closed;
+      const lines = child.lines.filter((l) => l.startsWith('worker.error '));
+      expect(lines.map((l) => JSON.parse(l.slice('worker.error '.length)))).toEqual([
+        { step: 'uncaught', code: 'workertest_uncaught', message: 'error message withheld' },
+      ]);
+      // Everything the process wrote, Node's own print of an uncaught error included.
+      const all = child.lines.join('\n');
+      expect(all).not.toContain(email);
+      expect(all).not.toContain(value);
+      expect(all).not.toContain(email.split('@')[0]);
+    } finally {
+      // The run may have been cut off before it was settled: no later worker takes it again.
+      await withConn('dispatch', 'tenant', (c) =>
+        c.query(`delete from ${scratch.schema}.job where data->>'ref' = $1`, [ref]),
+      );
+    }
+  }, 40_000);
+
   it('opens only the tenant databases it is given, and refuses one without a dispatch URL', async () => {
     const lines: string[] = [];
     const keep = (...args: unknown[]) => {

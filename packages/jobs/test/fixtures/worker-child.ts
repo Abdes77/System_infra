@@ -4,7 +4,7 @@
 // limit, defines the test jobs, starts the client worker on the test's scratch queue and stops on
 // SIGTERM like `pnpm worker`. Imported by the test for `defineWorkerTestJobs`, so both processes
 // know the same jobs (the import sets no limit). T02AS11 adds the job `limit` for
-// packages/jobs/test/worker-limit.test.ts.
+// packages/jobs/test/worker-limit.test.ts; the second review of T02AS17 the jobs `floats` and `leaves`.
 import { pathToFileURL } from 'node:url';
 import { type Change, setTransactionLimitMs } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -30,6 +30,16 @@ export interface WorkerTestJobs {
   fails: JobDef;
   /** Says `limit <ref> <idle> <statement>`: the two timeouts inside `ctx.db.read` (interactive). */
   limit: JobDef;
+  /**
+   * Starts a promise it does not wait for, which rejects with an error naming the email address
+   * and the value of its payload, says `floated <ref>` and ends well (automation).
+   */
+  floats: JobDef;
+  /**
+   * Says `left <ref>`, leaves a timer behind that throws an error naming the email address and
+   * the value of its payload, and ends well (automation).
+   */
+  leaves: JobDef;
 }
 
 const effect = (ctx: JobContext, kind: string): Change<null> => ({
@@ -47,7 +57,7 @@ const effect = (ctx: JobContext, kind: string): Change<null> => ({
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Defines the three test jobs; `suffix` keeps their names apart from other runs. */
+/** Defines the test jobs; `suffix` keeps their names apart from other runs. */
 export function defineWorkerTestJobs(suffix: string): WorkerTestJobs {
   const pid = defineJob({
     name: `workertest.pid${suffix}`,
@@ -96,7 +106,39 @@ export function defineWorkerTestJobs(suffix: string): WorkerTestJobs {
       console.log(`limit ${ctx.event?.id} ${row?.idle} ${row?.statement}`);
     },
   });
-  return { pid, slow, fails, limit };
+  const floats = defineJob({
+    name: `workertest.floats${suffix}`,
+    queue: 'automation',
+    feature: 'core',
+    async handler(ctx) {
+      const p = (ctx.event?.payload ?? {}) as { email?: string; value?: string };
+      // Not waited for: the rejection belongs to no run, so it reaches the process.
+      void Promise.reject(
+        Object.assign(new Error(`could not notify ${p.email}: amount ${p.value}`), {
+          code: 'workertest_floating',
+          detail: `${p.email} ${p.value}`,
+        }),
+      );
+      console.log(`floated ${ctx.event?.id}`);
+    },
+  });
+  const leaves = defineJob({
+    name: `workertest.leaves${suffix}`,
+    queue: 'automation',
+    feature: 'core',
+    async handler(ctx) {
+      const p = (ctx.event?.payload ?? {}) as { email?: string; value?: string };
+      console.log(`left ${ctx.event?.id}`);
+      // Thrown outside every promise: an uncaught exception of the process.
+      setTimeout(() => {
+        throw Object.assign(new Error(`could not notify ${p.email}: amount ${p.value}`), {
+          code: 'workertest_uncaught',
+          detail: `${p.email} ${p.value}`,
+        });
+      }, 0);
+    },
+  });
+  return { pid, slow, fails, limit, floats, leaves };
 }
 
 interface ChildConfig {

@@ -2,7 +2,8 @@
 // 11 and 12). With the product's job configuration (`registerServerJobs()`: its scrubber of
 // failure messages), on scratch queues and with this file's own tenants: a forged queue job does
 // nothing; queue data is only `{ v, job, tenantId, ref, n }` (`refs` for `@settle`); a failing
-// handler leaves nothing of its error but the code; two tenants that commit at the same time each
+// handler leaves nothing of its error but the code, also when the error reaches the worker
+// process itself; two tenants that commit at the same time each
 // get their own job; a schedule claimed in a tenant database queues jobs for its active tenants
 // only; the rebuild of one tenant writes nothing in another. Under `pnpm test:split` attack 11
 // runs with one scratch queue per tenant database.
@@ -36,11 +37,12 @@ import {
   rebuildPointers,
   runJob,
   runSchedules,
+  stopOnSignal,
   syncSchedules,
 } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerServerJobs } from '../../src/index.ts';
+import { JOB_MESSAGE_WITHHELD, registerServerJobs } from '../../src/index.ts';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const suffix = newId().replaceAll('-', '').slice(-12);
@@ -394,6 +396,68 @@ describe('queue jobs between tenants', () => {
     expect(all).not.toContain(value);
     expect(all).not.toContain(email.split('@')[0]);
   }, 30_000);
+
+  it("T02A attack 5: an error of a job that reaches the worker process itself (a rejection nobody waited for, an exception thrown outside the run) leaves neither the email address nor the field value in the worker's log line", () => {
+    const email = `leak.${newId().slice(0, 8)}@example.com`;
+    const value = `FieldValue${newId().replaceAll('-', '')}`;
+    type Listener = (...args: unknown[]) => void;
+    const events = ['unhandledRejection', 'uncaughtException', 'SIGTERM', 'SIGINT'] as const;
+    const listeners = (event: (typeof events)[number]) =>
+      process.listeners(event as 'SIGTERM') as unknown as Listener[];
+    const had = new Map(events.map((event) => [event, listeners(event)]));
+    const added = (event: (typeof events)[number]) =>
+      listeners(event).filter((l) => !had.get(event)?.includes(l));
+    // The worker ends its process on an uncaught exception; this one is the test's.
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    // What an error of a job may hold of its tenant: in the message, in a code that is no code,
+    // as a rejection with a text and no error at all.
+    const errors: unknown[] = [
+      Object.assign(new Error(`could not save ${email}: amount ${value}`), {
+        code: 'k1queue_stray',
+        detail: `${email} ${value}`,
+        cause: new Error(value),
+      }),
+      Object.assign(new Error(`amount ${value}`), { code: `${value} of ${email}` }),
+      `could not save ${email}: amount ${value}`,
+    ];
+    // The wiring of a worker entry (`pnpm worker`, `pnpm worker:staff`), with the product's
+    // scrubber; its listeners are called as the process calls them, then taken off again.
+    stopOnSignal({ id: newId(), stop: async () => {} });
+    try {
+      const [onRejection, ...moreRejection] = added('unhandledRejection');
+      const [onException, ...moreException] = added('uncaughtException');
+      expect([moreRejection, moreException]).toEqual([[], []]);
+      for (const error of errors) {
+        onRejection?.(error, Promise.resolve());
+        onException?.(error, 'uncaughtException');
+      }
+      expect(exit.mock.calls).toEqual(errors.map(() => [1]));
+    } finally {
+      for (const event of events) {
+        for (const l of added(event)) process.removeListener(event, l as never);
+      }
+    }
+    const lines = logged
+      .filter((l) => l.startsWith('worker.error '))
+      .map((l) => JSON.parse(l.slice('worker.error '.length)) as unknown);
+    const kept = (step: string, code?: string) => ({
+      step,
+      ...(code ? { code } : {}),
+      message: JOB_MESSAGE_WITHHELD,
+    });
+    expect(lines).toEqual([
+      kept('unhandled', 'k1queue_stray'),
+      kept('uncaught', 'k1queue_stray'),
+      kept('unhandled'),
+      kept('uncaught'),
+      kept('unhandled'),
+      kept('uncaught'),
+    ]);
+    const all = logged.join('\n');
+    expect(all).not.toContain(email);
+    expect(all).not.toContain(value);
+    expect(all).not.toContain(email.split('@')[0]);
+  });
 
   it("T02A attack 9: two tenants commit the same topic at the same time; each job's context carries its own tenant and event", async () => {
     const seen: { tenantId: string; event: string | undefined; own: number }[] = [];

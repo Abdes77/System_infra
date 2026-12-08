@@ -91,6 +91,42 @@ describe('K1', () => {
     });
   });
 
+  it('counts a job covered only by a case that ran: a skipped, todo or pending case covers nothing, and the reading fails', () => {
+    const jobs = ['auth.invitation.email'];
+    const title = 'tenant job auth.invitation.email: runs for A only';
+    const others = titles.map((t) => ({ title: t, status: 'passed' }));
+    const summary = { total: 45, passed: 44, failed: 0 };
+    // The statuses of Vitest's JSON report for a case that did not run (`it.skip`, `it.todo`,
+    // a case left out by an `only` elsewhere).
+    for (const status of ['skipped', 'todo', 'pending', 'disabled']) {
+      const cases = [...others, { title, status }];
+      expect(coverageOf(cases, { ...expected, jobs }), status).toMatchObject({
+        jobs: [],
+        missing: ['job auth.invitation.email'],
+      });
+      const reading = k1Reading(summary, { cases, failedFiles: [] }, { ...expected, jobs });
+      expect(reading, status).toMatchObject({ value: 0, pass: false });
+      expect(reading.detail, status).toContain('tenant jobs covered 0 of 1');
+      expect(reading.detail, status).toContain('not covered: job auth.invitation.email');
+      // The same title once skipped and once run is a case.
+      const both = [...cases, { title, status: 'passed' }];
+      expect(coverageOf(both, { ...expected, jobs }).missing, status).toEqual([]);
+    }
+    // A case that ran and failed is a case of the job; the reading is red for the failure.
+    const failed = [...others, { title, status: 'failed' }];
+    expect(coverageOf(failed, { ...expected, jobs }).missing).toEqual([]);
+    expect(
+      k1Reading(
+        { total: 45, passed: 44, failed: 1 },
+        { cases: failed, failedFiles: [] },
+        {
+          ...expected,
+          jobs,
+        },
+      ),
+    ).toMatchObject({ value: 1, pass: false });
+  });
+
   it('fails the reading for a job without a case and names it; a reading without any job passes', () => {
     const all = [...titles, 'tenant job auth.invitation.email: runs for A only'].map((title) => ({
       title,
