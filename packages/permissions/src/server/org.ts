@@ -17,9 +17,12 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
+  ATTRIBUTE_CACHE_MAX_ENTRIES,
+  ATTRIBUTE_CACHE_TTL_MS,
   type Membership,
   type MembershipUnit,
   type MembershipUnitInput,
+  ORG_ATTRIBUTES_CAP,
   ORG_DEPTH_MAX,
   ORG_GROUP_MEMBERS_MAX,
   ORG_LIMIT_DEFAULTS,
@@ -27,6 +30,7 @@ import {
   type OrgLimits,
   type OrgUnit,
   type OrgUnitInput,
+  type UserAttributes,
   type UserGroup,
   type UserGroupInput,
 } from '../org.ts';
@@ -928,4 +932,139 @@ export async function setGroupMembers(
     events: () => [{ topic: 'user_group.changed', payload: { groupId } }],
   });
   return saved.after;
+}
+
+// ---------- user attributes and their cache (T12BS04) ----------
+//
+// The values a role condition's `user.*` variables stand for (design part 12, 2.7), read in one
+// transaction, and a cache in front of them that behaves like the role cache (2.8;
+// permissions.md §7.4). Archiving a unit or a group stops new assignments only, so archived
+// units, descendants and groups count here.
+
+/** At most this many ids per list: one over the cap, so "over" differs from "at" the cap. */
+const ATTRIBUTE_LIST_LIMIT = ORG_ATTRIBUTES_CAP + 1;
+
+const noAttributes = (): UserAttributes => ({
+  orgUnits: [],
+  orgUnitsBelow: [],
+  groups: [],
+  colleagues: [],
+  primaryOrgUnit: null,
+});
+
+const copyAttributes = (a: UserAttributes): UserAttributes => ({
+  orgUnits: [...a.orgUnits],
+  orgUnitsBelow: [...a.orgUnitsBelow],
+  groups: [...a.groups],
+  colleagues: [...a.colleagues],
+  primaryOrgUnit: a.primaryOrgUnit,
+});
+
+/** The user's assigned units plus, for each assignment with `include_below`, every descendant. */
+const UNITS_BELOW_SQL = `select u.org_unit_id as id from tenant.user_org_units u
+    where u.tenant_id = $1::uuid and u.user_id = $2::uuid
+  union
+  select c.descendant_id from tenant.user_org_units u
+    join tenant.org_unit_closure c on c.tenant_id = u.tenant_id and c.ancestor_id = u.org_unit_id
+    where u.tenant_id = $1::uuid and u.user_id = $2::uuid and u.include_below`;
+
+const USER_GROUPS_SQL = `select g.group_id from tenant.user_group_members g
+    where g.tenant_id = $1::uuid and g.user_id = $2::uuid`;
+
+async function readIds(tx: SqlRunner, text: string, userId: string): Promise<string[]> {
+  const rows = await tx.query<{ id: string }>(text, [tx.tenantId, userId, ATTRIBUTE_LIST_LIMIT]);
+  return ascendingIds(rows.map((r) => r.id));
+}
+
+async function readAttributes(tx: SqlRunner, userId: string): Promise<UserAttributes> {
+  const orgUnits = await readIds(
+    tx,
+    `select org_unit_id::text as id from tenant.user_org_units
+      where tenant_id = $1::uuid and user_id = $2::uuid
+      order by org_unit_id limit $3::int`,
+    userId,
+  );
+  const orgUnitsBelow = await readIds(
+    tx,
+    `select b.id::text as id from (${UNITS_BELOW_SQL}) b order by b.id limit $3::int`,
+    userId,
+  );
+  const groups = await readIds(
+    tx,
+    `select g.group_id::text as id from (${USER_GROUPS_SQL}) g order by g.group_id limit $3::int`,
+    userId,
+  );
+  const colleagues = await readIds(
+    tx,
+    `select c.id::text as id from (
+        select $2::uuid as id
+        union
+        select m.user_id from tenant.user_org_units m
+          where m.tenant_id = $1::uuid and m.org_unit_id in (${UNITS_BELOW_SQL})
+        union
+        select m.user_id from tenant.user_group_members m
+          where m.tenant_id = $1::uuid and m.group_id in (${USER_GROUPS_SQL})
+      ) c order by c.id limit $3::int`,
+    userId,
+  );
+  const primary = await tx.query<{ id: string }>(
+    `select org_unit_id::text as id from tenant.user_org_units
+      where tenant_id = $1::uuid and user_id = $2::uuid and is_primary
+      order by org_unit_id limit 1`,
+    [tx.tenantId, userId],
+  );
+  return { orgUnits, orgUnitsBelow, groups, colleagues, primaryOrgUnit: primary[0]?.id ?? null };
+}
+
+/**
+ * The user's org attributes in the tenant of `db` (design part 12, 2.7), read in one
+ * transaction. A user id that is no lower-case UUID has none; any other user is always among
+ * their own colleagues.
+ */
+export async function getUserAttributes(db: TenantDb, userId: string): Promise<UserAttributes> {
+  if (!isOrgId(userId)) return noAttributes();
+  return db.read((tx) => readAttributes(tx, userId));
+}
+
+export interface AttributeCacheOptions {
+  ttlMs?: number;
+  now?: () => number;
+  maxEntries?: number;
+}
+
+export interface AttributeCache {
+  /** What `getUserAttributes` answered when the entry of `(db.tenantId, userId)` was loaded. */
+  get(db: TenantDb, userId: string): Promise<UserAttributes>;
+  clear(): void;
+}
+
+/**
+ * A cache of `getUserAttributes` that behaves like the role cache (permissions.md §7.4): an
+ * entry is served while younger than `ttlMs`, a failed load is not kept, beyond `maxEntries` the
+ * entries loaded longest ago are dropped, and each call returns its own copy.
+ */
+export function createAttributeCache(options: AttributeCacheOptions = {}): AttributeCache {
+  const ttlMs = options.ttlMs ?? ATTRIBUTE_CACHE_TTL_MS;
+  const now = options.now ?? Date.now;
+  const maxEntries = options.maxEntries ?? ATTRIBUTE_CACHE_MAX_ENTRIES;
+  const entries = new Map<string, { loadedAt: number; attributes: UserAttributes }>();
+  return {
+    async get(db, userId) {
+      const key = `${db.tenantId}:${userId}`;
+      const hit = entries.get(key);
+      if (hit && now() - hit.loadedAt < ttlMs) return copyAttributes(hit.attributes);
+      const attributes = copyAttributes(await getUserAttributes(db, userId));
+      entries.delete(key);
+      entries.set(key, { loadedAt: now(), attributes });
+      while (entries.size > maxEntries) {
+        const oldest = entries.keys().next().value;
+        if (oldest === undefined) break;
+        entries.delete(oldest);
+      }
+      return copyAttributes(attributes);
+    },
+    clear() {
+      entries.clear();
+    },
+  };
 }

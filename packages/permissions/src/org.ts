@@ -77,3 +77,20 @@ export interface UserGroupInput {
 
 /** User ids in one `setGroupMembers` call. */
 export const ORG_GROUP_MEMBERS_MAX = 10000;
+
+/**
+ * What a role condition's `user.*` variables stand for (design part 12, 2.7): every list
+ * ascending, without duplicates, and at most `ORG_ATTRIBUTES_CAP + 1` long (the smallest ids).
+ */
+export interface UserAttributes {
+  orgUnits: string[];
+  orgUnitsBelow: string[];
+  groups: string[];
+  colleagues: string[];
+  primaryOrgUnit: string | null;
+}
+
+/** T12C's `ROLE_VARS_MAX_IDS`; each list of `UserAttributes` stops at `CAP + 1` entries. */
+export const ORG_ATTRIBUTES_CAP = 10000;
+export const ATTRIBUTE_CACHE_TTL_MS = 30000;
+export const ATTRIBUTE_CACHE_MAX_ENTRIES = 10000;
