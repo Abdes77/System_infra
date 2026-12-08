@@ -635,12 +635,21 @@ importers:
 
   packages/print:
     dependencies:
+      '@erp/config':
+        specifier: workspace:*
+        version: link:../config
+      '@erp/records':
+        specifier: workspace:*
+        version: link:../records
       fflate:
         specifier: 'catalog:'
         version: 0.8.4
       qrcode-generator:
         specifier: 'catalog:'
         version: 2.0.4
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       happy-dom:
         specifier: 'catalog:'
@@ -5057,7 +5066,7 @@ snapshots:
       '@babel/code-frame': 7.29.17
       '@babel/generator': 7.29.17
       '@babel/helper-globals': 7.29.17
-      '@babel/parser': 7.29.2
+      '@babel/parser': 7.29.17
       '@babel/template': 7.29.17
       '@babel/types': 7.29.17
       debug: 4.4.3

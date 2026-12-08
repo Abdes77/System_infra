@@ -9,14 +9,18 @@
     "./format": "./src/format.ts",
     "./html": "./src/html/index.ts",
     "./svg": "./src/svg/index.ts",
+    "./walk": "./src/walk.ts",
     "./xlsx": "./src/xlsx.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@erp/config": "workspace:*",
+    "@erp/records": "workspace:*",
     "fflate": "catalog:",
-    "qrcode-generator": "catalog:"
+    "qrcode-generator": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "happy-dom": "catalog:",
