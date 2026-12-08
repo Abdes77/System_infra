@@ -373,9 +373,9 @@
    "groups": "F15",
    "needs": [],
    "steps_estimate": 15,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t09c",
-   "session": null,
+   "session": "session_016VpDmojoXGBGzkT5c6jvvU",
    "pr": null,
    "priority": 3
   },
