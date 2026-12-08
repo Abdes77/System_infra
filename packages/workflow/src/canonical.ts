@@ -29,6 +29,7 @@ function write(value: unknown, path: object[]): string {
   if (typeof obj.toJSON === 'function') {
     throw new TypeError('canonicalJson: an object with toJSON (a Date too) is not plain JSON.');
   }
+  if (obj instanceof BigInt) throw new TypeError('canonicalJson: a bigint is not JSON.');
   if (obj instanceof Number || obj instanceof String || obj instanceof Boolean) {
     return write(obj.valueOf(), path);
   }

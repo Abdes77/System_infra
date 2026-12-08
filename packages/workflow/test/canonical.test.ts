@@ -47,6 +47,8 @@ describe('canonicalJson', () => {
     ['undefined at the top level', () => undefined],
     ['a function at the top level', () => () => 1],
     ['a bigint', () => ({ a: [1n] })],
+    // A boxed bigint too: it must not turn silently into `{}`.
+    ['a boxed bigint', () => ({ a: Object(1n) })],
     ['NaN', () => ({ a: Number.NaN })],
     ['Infinity', () => [Number.POSITIVE_INFINITY]],
     ['-Infinity', () => Number.NEGATIVE_INFINITY],
