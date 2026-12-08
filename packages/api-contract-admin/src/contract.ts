@@ -399,6 +399,79 @@ const usage = {
     .output(z.object({ days: z.array(usageDaySchema) })),
 };
 
+// ---- background jobs (docs/design/part-02.md section 4, "Staff API") ----
+
+export const jobFailureStateSchema = z.enum(['open', 'retried', 'discarded']);
+export type JobFailureState = z.infer<typeof jobFailureStateSchema>;
+
+/** What `jobs.overview` reports, added up over every tenant database; times are ISO strings. */
+export const jobsOverviewSchema = z.object({
+  /** The workers seen in the last 24 hours, newest heartbeat first. */
+  workers: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.string(),
+      queues: z.array(z.string()),
+      build: z.string().nullable(),
+      seenAt: z.string(),
+    }),
+  ),
+  /** The six queues: waiting and running jobs, and how long the oldest ready job has waited. */
+  queues: z.array(
+    z.object({
+      name: z.string(),
+      queued: z.number().int(),
+      active: z.number().int(),
+      oldestQueuedSeconds: z.number().int(),
+    }),
+  ),
+  /** The pointers waiting in `jobs.due`. */
+  due: z.object({ count: z.number().int(), oldestSeconds: z.number().int() }),
+  openFailures: z.number().int(),
+});
+export type JobsOverview = z.infer<typeof jobsOverviewSchema>;
+
+/** One job that failed for good (a row of `jobs.failures`). */
+export const jobFailureSchema = z.object({
+  id: z.string(),
+  queue: z.string(),
+  job: z.string(),
+  tenantId: z.string().nullable(),
+  /** The event it ran for; null for a scheduled job. */
+  outboxId: z.string().nullable(),
+  attempts: z.number().int(),
+  code: z.string(),
+  message: z.string(),
+  failedAt: z.string(),
+  state: jobFailureStateSchema,
+});
+export type JobFailureEntry = z.infer<typeof jobFailureSchema>;
+
+const jobFailureRef = z.object({ id: z.string() });
+
+const jobs = {
+  overview: adminProcedure('jobs.read').output(jobsOverviewSchema),
+  /** Newest first; pass `nextCursor` as `cursor` for the next page. `limit` 1 to 100, default 50. */
+  failures: adminProcedure('jobs.read')
+    .input(
+      z.object({
+        state: jobFailureStateSchema.optional(),
+        tenantId: z.string().optional(),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      }),
+    )
+    .output(z.object({ rows: z.array(jobFailureSchema), nextCursor: z.string().nullable() })),
+  /** Runs the failed job of an event again; only an `open` failure with an event. */
+  retry: adminProcedure('jobs.manage')
+    .input(jobFailureRef)
+    .output(z.object({ ok: z.literal(true) })),
+  /** Gives the failed job up: its event counts as done for this job. Only an `open` failure. */
+  discard: adminProcedure('jobs.manage')
+    .input(jobFailureRef)
+    .output(z.object({ ok: z.literal(true) })),
+};
+
 export const adminContract = {
   staff,
   tenants,
@@ -409,5 +482,6 @@ export const adminContract = {
   support,
   audit,
   usage,
+  jobs,
 };
 export type AdminContract = typeof adminContract;

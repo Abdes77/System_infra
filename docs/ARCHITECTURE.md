@@ -760,6 +760,8 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `support.start` | `support.signin` |
 | `audit.list` (one tenant's `audit_log`, keyset paging, record values removed) | `audit.read` |
 | `usage.daily` (`platform.usage_daily` of one tenant) | `usage.read` |
+| `jobs.overview`, `jobs.failures` (workers, queues and failed jobs of every tenant database, read as `erp_dispatch` through `@erp/db/queue`; track T02A) | `jobs.read` (owner, support) |
+| `jobs.retry`, `jobs.discard` (one failure; the tenant and outbox id come from the failure row; track T02A) | `jobs.manage` (owner) |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,

@@ -129,6 +129,10 @@ describe('no record data in a staff answer', () => {
       'audit.list': { tenantId },
       'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
       'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
+      'jobs.overview': undefined,
+      'jobs.failures': { tenantId },
+      'jobs.retry': { id: newId() },
+      'jobs.discard': { id: newId() },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);

@@ -7,6 +7,7 @@ import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
 import { tenantsDelete } from './delete.ts';
 import { tenantsExport } from './export.ts';
+import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
 import {
   overridesGet,
   overridesSetFeature,
@@ -84,6 +85,12 @@ export const implemented: Tree = {
   support: { start: supportStart },
   audit: { list: auditList },
   usage: { daily: usageDaily },
+  jobs: {
+    overview: jobsOverview,
+    failures: jobsFailures,
+    retry: jobsRetry,
+    discard: jobsDiscard,
+  },
 };
 
 type Implementer = {
