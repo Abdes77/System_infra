@@ -1,0 +1,342 @@
+// Migration platform/1200: the five new columns of staff.roles, the rows `owner` and `support`,
+// and that running the file again cannot undo an edit. Test files share one database and other
+// files read `owner` and `support`, so the edit happens in a transaction that is rolled back.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { STAFF_PERMISSIONS, STAFF_ROLES } from '../../../api-contract-admin/src/roles.ts';
+import { withConn } from '../../src/testing.ts';
+
+const sql = (text: string, params: unknown[] = []) =>
+  withConn('migrator', 'platform', (c) => c.query(text, params));
+const MIGRATION = readFileSync(
+  new URL('../../migrations/platform/1200_staff_roles_data.sql', import.meta.url),
+  'utf8',
+);
+const sorted = (xs: readonly string[]) => [...xs].sort();
+
+describe('staff.roles as data (migration 1200)', () => {
+  it('has the five columns with their defaults', async () => {
+    const cols = await sql(
+      `select column_name, data_type, is_nullable, column_default
+         from information_schema.columns
+        where table_schema = 'staff' and table_name = 'roles'
+          and column_name in ('name', 'description', 'version', 'updated_at', 'updated_by')
+        order by column_name`,
+    );
+    expect(cols.map((c) => [c.column_name, c.data_type, c.is_nullable])).toEqual([
+      ['description', 'text', 'NO'],
+      ['name', 'text', 'NO'],
+      ['updated_at', 'timestamp with time zone', 'NO'],
+      ['updated_by', 'uuid', 'YES'],
+      ['version', 'integer', 'NO'],
+    ]);
+    const by = Object.fromEntries(cols.map((c) => [c.column_name, String(c.column_default)]));
+    expect(by.name).toContain("''");
+    expect(by.description).toContain("''");
+    expect(by.version).toBe('1');
+    expect(by.updated_at).toContain('now()');
+    expect(by.updated_by).toBe('null');
+  });
+
+  it('holds owner with every permission, support with the seeded list, and their names', async () => {
+    const rows = await sql(
+      `select key, name, permissions from staff.roles where key in ('owner', 'support')`,
+    );
+    const role = (key: string) => rows.find((r) => r.key === key);
+    expect(sorted(role('owner')?.permissions as string[])).toEqual(sorted(STAFF_PERMISSIONS));
+    expect(sorted(role('support')?.permissions as string[])).toEqual(sorted(STAFF_ROLES.support));
+    expect(role('owner')?.name).toBe('Owner');
+    expect(role('support')?.name).toBe('Support');
+  });
+
+  it('can run twice and leaves an edit and a single staff.manage intact', async () => {
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        await c.query(MIGRATION);
+        await c.query(
+          `update staff.roles set permissions = '{usage.read}', name = 'Help desk'
+            where key = 'support'`,
+        );
+        await c.query(MIGRATION);
+        return await c.query(
+          `select key, name, permissions,
+                  (select count(*) from unnest(permissions) p where p = 'staff.manage')::int
+                    as manage
+             from staff.roles where key in ('owner', 'support')`,
+        );
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    const role = (key: string) => result.find((r) => r.key === key);
+    expect(role('support')?.permissions).toEqual(['usage.read']);
+    expect(role('support')?.name).toBe('Help desk');
+    expect(role('owner')?.manage).toBe(1);
+    expect(sorted(role('owner')?.permissions as string[])).toEqual(sorted(STAFF_PERMISSIONS));
+  });
+
+  // The state the old seed left on a database made before this migration: `owner` with the eleven
+  // names of that time and no display names. The committed rows of the test database already hold
+  // `staff.manage` and their names, so only this case reaches the two updates of the file.
+  it('gives an owner seeded before staff.manage that one name more, and names the unnamed rows', async () => {
+    const eleven = STAFF_PERMISSIONS.filter((p) => p !== 'staff.manage');
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        // First, as in the case above: its first statement takes the table's exclusive lock.
+        await c.query(MIGRATION);
+        const [support] = await c.query(
+          `select permissions from staff.roles where key = 'support'`,
+        );
+        await c.query(
+          `update staff.roles set permissions = $1::text[], name = '' where key = 'owner'`,
+          [eleven],
+        );
+        await c.query(`update staff.roles set name = '' where key = 'support'`);
+        await c.query(MIGRATION);
+        const once = await c.query(
+          `select key, name, permissions from staff.roles where key in ('owner', 'support')`,
+        );
+        await c.query(MIGRATION);
+        const twice = await c.query(
+          `select key, name, permissions from staff.roles where key in ('owner', 'support')`,
+        );
+        return { support: support?.permissions as string[], once, twice };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(eleven).toHaveLength(STAFF_PERMISSIONS.length - 1);
+    for (const rows of [result.once, result.twice]) {
+      const role = (key: string) => rows.find((r) => r.key === key);
+      const owner = role('owner')?.permissions as string[];
+      // Every name the row held stays, `staff.manage` is there once, nothing else is added.
+      expect(sorted(owner)).toEqual(sorted(STAFF_PERMISSIONS));
+      expect(owner.filter((p) => p === 'staff.manage')).toHaveLength(1);
+      expect(role('owner')?.name).toBe('Owner');
+      expect(role('support')?.name).toBe('Support');
+      // `support` never gains `staff.manage`: its list is what it was.
+      expect(role('support')?.permissions).toEqual(result.support);
+      expect(role('support')?.permissions).not.toContain('staff.manage');
+    }
+  });
+});
+
+// Migration platform/1201: the names `main` added to `STAFF_PERMISSIONS` while roles became rows
+// (`credits.*` of T11C, `jobs.*` of T02A) reach the rows of a database made before them.
+const MIGRATION_1201 = readFileSync(
+  new URL('../../migrations/platform/1201_staff_roles_main_permissions.sql', import.meta.url),
+  'utf8',
+);
+const MAIN_NAMES = ['credits.read', 'credits.manage', 'jobs.read', 'jobs.manage'];
+
+describe('staff.roles after the merge of main (migration 1201)', () => {
+  it('gives owner the four names and support credits.read and jobs.read, once, keeping an edit', async () => {
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        // The rows as migration 1200 wrote them before the merge, `support` edited by staff.
+        await c.query(
+          `update staff.roles set permissions = $1::text[], version = 3 where key = 'owner'`,
+          [STAFF_PERMISSIONS.filter((p) => !MAIN_NAMES.includes(p))],
+        );
+        await c.query(
+          `update staff.roles set permissions = '{tenants.read,usage.read,jobs.read}', version = 5
+            where key = 'support'`,
+        );
+        const read = () =>
+          c.query(
+            `select key, permissions, version from staff.roles where key in ('owner', 'support')`,
+          );
+        await c.query(MIGRATION_1201);
+        const once = await read();
+        await c.query(MIGRATION_1201);
+        const twice = await read();
+        return { once, twice };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    for (const rows of [result.once, result.twice]) {
+      const role = (key: string) => rows.find((r) => r.key === key);
+      expect(sorted(role('owner')?.permissions as string[])).toEqual(sorted(STAFF_PERMISSIONS));
+      expect(role('owner')?.version).toBe(4);
+      // Only added: the edit stays, `credits.read` is added, `jobs.read` is not doubled.
+      expect(sorted(role('support')?.permissions as string[])).toEqual(
+        sorted(['tenants.read', 'usage.read', 'jobs.read', 'credits.read']),
+      );
+      expect(role('support')?.version).toBe(6);
+      expect(role('support')?.permissions).not.toContain('credits.manage');
+      expect(role('support')?.permissions).not.toContain('jobs.manage');
+    }
+  });
+
+  // The rows of a database of the track before the merge, exactly as migration 1200 inserts them:
+  // read from that file, so the test follows what 1200 really writes.
+  const insertedBy1200 = (key: string): string[] => {
+    const found = new RegExp(`\\('${key}', '\\{([^}]*)\\}'\\)`).exec(MIGRATION);
+    if (!found?.[1]) throw new Error(`migration 1200 does not insert ${key}`);
+    return found[1].split(',');
+  };
+
+  it('brings the rows migration 1200 inserted to the lists of the code', async () => {
+    const twelve = insertedBy1200('owner');
+    const six = insertedBy1200('support');
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        for (const [key, permissions] of [
+          ['owner', twelve],
+          ['support', six],
+        ] as const) {
+          await c.query(
+            `update staff.roles set permissions = $2::text[], version = 1 where key = $1`,
+            [key, permissions],
+          );
+        }
+        await c.query(MIGRATION_1201);
+        return await c.query(
+          `select key, permissions, version from staff.roles where key in ('owner', 'support')`,
+        );
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    // What 1200 wrote lacks exactly the four names, so this case reaches both updates.
+    expect(twelve).toHaveLength(STAFF_PERMISSIONS.length - MAIN_NAMES.length);
+    expect(six).toHaveLength(STAFF_ROLES.support.length - 2);
+    const role = (key: string) => result.find((r) => r.key === key);
+    const owner = role('owner')?.permissions as string[];
+    const support = role('support')?.permissions as string[];
+    expect(sorted(owner)).toEqual(sorted(STAFF_PERMISSIONS));
+    expect(new Set(owner).size).toBe(owner.length);
+    // The row and `STAFF_ROLES.support` agree: the gate reads the row, the seed and tests the code.
+    expect(sorted(support)).toEqual(sorted(STAFF_ROLES.support));
+    expect(new Set(support).size).toBe(support.length);
+    expect(role('owner')?.version).toBe(2);
+    expect(role('support')?.version).toBe(2);
+  });
+
+  // A database of `main` before the track: its seed wrote every name of that time into `owner`
+  // (no `staff.manage` yet) and the eight of `support`; then 1200 and 1201 run in file order.
+  it('leaves rows the seed of main wrote as they are, after 1200 gave owner staff.manage', async () => {
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        // First, as in the cases of 1200 above: its first statement takes the table's lock.
+        await c.query(MIGRATION);
+        await c.query(
+          `update staff.roles set permissions = $1::text[], version = 1 where key = 'owner'`,
+          [STAFF_PERMISSIONS.filter((p) => p !== 'staff.manage')],
+        );
+        await c.query(
+          `update staff.roles set permissions = $1::text[], version = 1 where key = 'support'`,
+          [[...STAFF_ROLES.support]],
+        );
+        await c.query(MIGRATION);
+        const read = () =>
+          c.query(
+            `select key, permissions, version, updated_at from staff.roles
+              where key in ('owner', 'support') order by key`,
+          );
+        const before = await read();
+        await c.query(MIGRATION_1201);
+        return { before, after: await read() };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(result.after).toEqual(result.before);
+    const role = (key: string) => result.after.find((r) => r.key === key);
+    expect(sorted(role('owner')?.permissions as string[])).toEqual(sorted(STAFF_PERMISSIONS));
+    expect(sorted(role('support')?.permissions as string[])).toEqual(sorted(STAFF_ROLES.support));
+  });
+
+  // Only the keys `owner` and `support` are named: a role staff made is never given a name it did
+  // not hold, whatever it holds already and however its key resembles a seeded one.
+  it('never changes a custom role', async () => {
+    const suffix = Math.random().toString(36).slice(2, 10);
+    const custom: [string, string[]][] = [
+      [`support-${suffix}`, ['tenants.read', 'usage.read']],
+      [`owner-${suffix}`, ['staff.manage', 'tenants.read']],
+      [`t12a-half-${suffix}`, ['credits.read', 'jobs.manage']],
+      [`t12a-none-${suffix}`, []],
+    ];
+    const keys = custom.map(([key]) => key);
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        for (const [key, permissions] of custom) {
+          await c.query(
+            `insert into staff.roles (key, name, permissions, version, updated_at)
+             values ($1, $1, $2::text[], 3, now() - interval '1 day')`,
+            [key, permissions],
+          );
+        }
+        // The seeded rows lack the names, so both updates of the file write something.
+        // In the order every case of this file takes the two rows: `owner`, then `support`.
+        for (const key of ['owner', 'support']) {
+          await c.query(`update staff.roles set permissions = '{tenants.read}' where key = $1`, [
+            key,
+          ]);
+        }
+        const read = () =>
+          c.query(
+            `select key, permissions, version, updated_at from staff.roles
+              where key = any($1::text[]) order by key`,
+            [keys],
+          );
+        const before = await read();
+        await c.query(MIGRATION_1201);
+        const once = await read();
+        await c.query(MIGRATION_1201);
+        const twice = await read();
+        const seeded = await c.query(
+          `select key, permissions from staff.roles where key in ('owner', 'support')`,
+        );
+        return { before, once, twice, seeded };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(result.before).toHaveLength(custom.length);
+    expect(result.once).toEqual(result.before);
+    expect(result.twice).toEqual(result.before);
+    for (const [key, permissions] of custom) {
+      expect(result.once.find((r) => r.key === key)?.permissions, key).toEqual(permissions);
+    }
+    // The file did write in this run: the seeded rows got their names.
+    const seeded = (key: string) => result.seeded.find((r) => r.key === key)?.permissions;
+    expect(sorted(seeded('owner') as string[])).toEqual(sorted(['tenants.read', ...MAIN_NAMES]));
+    expect(sorted(seeded('support') as string[])).toEqual(
+      sorted(['tenants.read', 'credits.read', 'jobs.read']),
+    );
+  });
+
+  it('leaves rows that hold the names already untouched', async () => {
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        const read = () =>
+          c.query(
+            `select key, permissions, version, updated_at from staff.roles
+              where key in ('owner', 'support') order by key`,
+          );
+        const before = await read();
+        await c.query(MIGRATION_1201);
+        return { before, after: await read() };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(result.after).toEqual(result.before);
+  });
+});

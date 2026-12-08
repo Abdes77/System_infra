@@ -6,7 +6,13 @@ import { authDb } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import type { Router } from '@orpc/server';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { changesSomething, READ_ONLY_PROCEDURES, summarizeInput } from '../../src/audit.ts';
+import {
+  changesSomething,
+  READ_ONLY_PROCEDURES,
+  storableJson,
+  storableText,
+  summarizeInput,
+} from '../../src/audit.ts';
 import { type AdminContext, impl } from '../../src/procedures/base.ts';
 import { staffMe } from '../../src/procedures/staff-me.ts';
 import {
@@ -232,6 +238,92 @@ describe('the staff audit', () => {
     expect(await rows(owner.staffId, `tenant:${id}`)).toHaveLength(0);
     const me = await rows(owner.staffId);
     expect(me.filter((r) => r.action === 'staff.me' || r.action === 'tenants.export')).toEqual([]);
+  });
+
+  it('an input the database cannot store as sent still leaves its audit row', async () => {
+    // `jsonb` refuses a NUL character and half a surrogate pair. The handler never sees the three
+    // fields the contract does not know, so the change happens: it must not go unrecorded.
+    const id = tenantId();
+    const odd = {
+      tenantId: id,
+      graceDays: 7,
+      note: 'a\u0000b',
+      half: '\ud83d',
+      'k\u0000': 1,
+      // Six plain characters, no NUL: kept as they are.
+      literal: '\\u0000',
+    };
+    const res = await app.call('overrides.setGrace', odd, owner.cookie);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const found = await rows(owner.staffId, `tenant:${id}`);
+    expect(found).toHaveLength(1);
+    expect(found[0]?.detail).toMatchObject({
+      input: {
+        tenantId: id,
+        graceDays: 7,
+        note: 'a\uFFFDb',
+        half: '\uFFFD',
+        'k\uFFFD': 1,
+        literal: '\\u0000',
+      },
+    });
+
+    // A long text cut in the middle of a pair (the summary keeps 200 characters).
+    const cut = tenantId();
+    const long = `${'x'.repeat(199)}\u{1F600} and more`;
+    const cutRes = await app.call(
+      'overrides.setGrace',
+      { tenantId: cut, graceDays: 7, note: long },
+      owner.cookie,
+    );
+    expect(cutRes.status, JSON.stringify(cutRes.data)).toBe(200);
+    const cutRows = await rows(owner.staffId, `tenant:${cut}`);
+    expect(cutRows).toHaveLength(1);
+    expect(cutRows[0]?.detail).toMatchObject({ input: { note: `${'x'.repeat(199)}\uFFFD…` } });
+
+    // The target is built from the input too.
+    const nul = `${tenantId()}\u0000`;
+    const nulRes = await app.call(
+      'overrides.setGrace',
+      { tenantId: nul, graceDays: 7 },
+      owner.cookie,
+    );
+    expect(nulRes.status, JSON.stringify(nulRes.data)).toBe(200);
+    expect(await rows(owner.staffId, `tenant:${nul.replace('\u0000', '\uFFFD')}`)).toHaveLength(1);
+  });
+
+  it('a change sent as a form leaves the same row as one sent as JSON', async () => {
+    // The router reads the input from the field `data` of a multipart body as well.
+    const id = tenantId();
+    const form = new FormData();
+    form.set('data', JSON.stringify({ json: { tenantId: id, graceDays: 3 } }));
+    const res = await app.fetch(
+      new Request(`https://${ADMIN_TEST_HOST}/api/rpc/overrides/setGrace`, {
+        method: 'POST',
+        headers: { origin: `https://${ADMIN_TEST_HOST}`, cookie: owner.cookie },
+        body: form,
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ json: { tenantId: id } });
+    const found = await rows(owner.staffId, `tenant:${id}`);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      action: 'overrides.setGrace',
+      target: `tenant:${id}`,
+      detail: { input: { tenantId: id, graceDays: 3 } },
+    });
+  });
+
+  it('makes text and JSON storable without touching what already is', () => {
+    expect(storableText('a\u0000b\ud83d')).toBe('a\uFFFDb\uFFFD');
+    expect(storableText('plain \u{1F600} \n\t')).toBe('plain \u{1F600} \n\t');
+    expect(storableText('\udc00\ud83d\ud83d\ude00\ude00')).toBe('\uFFFD\uFFFD\u{1F600}\uFFFD');
+    const kept = { 'a"b\\': 'line\nbreak \u0001 \\u0000 \\\\ud800 \u{1F600}', n: [1, null, true] };
+    expect(storableJson(JSON.stringify(kept))).toBe(JSON.stringify(kept));
+    expect(
+      JSON.parse(storableJson(JSON.stringify({ 'k\u0000': ['\u0000', '\udc00x', '\\\u0000'] }))),
+    ).toEqual({ 'k\uFFFD': ['\uFFFD', '\uFFFDx', '\\\uFFFD'] });
   });
 
   it('keeps a summary of the input, not the input', () => {

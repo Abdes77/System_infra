@@ -324,27 +324,29 @@ explains each one in one line. Make each secret fresh, for example with
 
 ## 7. Create the first staff owner and enrol the authenticator
 
-7.1 (Claude Code, once) There is no screen or packaged command to create the very first staff user
-   on a hosted database. Claude Code runs this one-off with your email and name, as `erp_admin`,
-   with the same `ADMIN_AUTH_SECRET` as the admin project (it encrypts the authenticator data):
+7.1 (Claude Code, once) Claude Code creates the very first staff user on a hosted database with
+   the packaged command, with your email and name, as `erp_admin`, with the same
+   `ADMIN_AUTH_SECRET` as the admin project (it encrypts the authenticator data):
 
    ```sh
    PLATFORM_DATABASE_URL='<erp_admin URL>' TENANT_DATABASE_URL='<erp_admin URL>' \
    ADMIN_PLATFORM_DATABASE_URL='<erp_admin URL>' ADMIN_TENANT_DATABASE_URL='<erp_admin URL>' \
    APP_ENV=production APP_DOMAIN='<domain>' AUTH_SECRET='<admin project AUTH_SECRET>' \
    ADMIN_AUTH_SECRET='<admin project ADMIN_AUTH_SECRET>' \
-   pnpm exec tsx -e "import('./packages/server-admin/src/auth/index.ts').then(async (s) => { console.log(await s.ensureStaffUser({ email: 'you@yourcompany.com', name: 'Your name', roleKey: 'owner', totpSecret: null })); process.exit(0); })"
+   pnpm staff:owner -- --email you@yourcompany.com --name 'Your name'
    ```
 
-   It prints the new staff user's id; running it again changes nothing. This uses the same
-   function as the local seed but was not run against a hosted database in the build.
+   It prints the new staff user's id and the database host it wrote to, and leaves a `staff:owner`
+   row in `platform.staff_audit`. It refuses when an owner exists already (`--another` adds one;
+   `docs/RUNBOOK.md`). It was not run against a hosted database in the build.
 7.2 Enrol your authenticator: open `https://admin.<domain>`, enter your email, then the six-digit
    code from the email. A staff user without an authenticator is asked to enrol one at the first
    sign-in: scan the code with an authenticator app (for example Google Authenticator, 1Password)
    and type the six digits it shows.
    - Confirm: sign out, sign in again with the email code and the authenticator code, and the
      Tenants screen opens. Staff sessions last 12 hours.
-7.3 Optional: create one `support` staff user for a colleague the same way (`roleKey: 'support'`).
+7.3 Optional: further staff users and roles are made in the admin app under Staff (`/staff/users`,
+   `/staff/roles`), for example one `support` user for a colleague.
 
 ## 8. Create tenant number one for your own company
 

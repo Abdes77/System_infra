@@ -113,20 +113,6 @@ cannot: wrong behaviour that happens to pass, and work that will hurt later step
     which API calls a connector needs, never copied. Write in the step report what was searched
     and what was used.
 
-15. **The owner's own channels and connectors** (owner, 8 December 2026). Messaging channels
-    (email, SMS, WhatsApp, Facebook Messenger, Instagram, website chat), social media
-    connectors, the lead-qualifying chatbot, the reply pipeline, calendar and CRM connectors
-    and outgoing webhooks are ported from the owner's repository
-    https://github.com/Abdes77/customer-support, branch `claude/autobuild`, commit
-    `5e75fe36b576617e6b0c1c77781239d5c18196c1` (`git clone --depth 1 --branch claude/autobuild
-    https://github.com/Abdes77/customer-support` into a scratch folder), not written anew:
-    copy the files and their tests, adapt them to `CLAUDE.md` (getTenantDb, commitChange, the
-    record store, feature keys off, catalog text, logical directions, the outgoing-call gate,
-    the job worker). New code only where the source has nothing or its code cannot be adapted;
-    the step report says why. Each copied file gets a `THIRD_PARTY.md` row: source URL and
-    branch, that commit, licence "owner's own code", changes made. Files that repository took
-    from third parties keep their own licence and pass rule 14.
-
 ## Environment
 
 - Runtime: Node 22, pnpm 10. Verify command: `pnpm verify` (about four minutes, no secret).
