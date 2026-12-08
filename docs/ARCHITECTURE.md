@@ -33,6 +33,7 @@ listed is forbidden and `pnpm check:imports` (dependency-cruiser) fails on it.
 ```
 db            -> (none)
 i18n          -> (none)            ui -> i18n
+money         -> (none)
 records       -> db
 permissions   -> records (only /expr and /model), db (only from permissions/server)
 config        -> records (/expr, /model), permissions, db (only from config/server)
@@ -78,6 +79,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/formula` imports no workspace package. `records`, `server` and `server-admin` may
   import it; `blocks`, `runtime` and `builder` only its `index`, `eval` and `print` entries;
   `config` none (`.dependency-cruiser.cjs`, track T07B).
+- `packages/money` imports nothing and has no dependency; `records`, `config`, `blocks`,
+  `runtime`, `builder` and `server` may import it (any part of it), no other package
+  (`.dependency-cruiser.cjs`, track T14P); no package imports it yet (track T14E is the first).
 
 ## 3. Databases, schemas and roles
 
@@ -464,6 +468,49 @@ The language is described in `docs/FORMULAS.md`; the design is `docs/design/part
   purpose fixes it (`PURPOSE_RULES`), and only `computed` and `default` check a stored money
   result for rounding. `loadNeeds` takes `{ schema, policy?, scope? }`; `evalOnRecords` takes
   `{ schema, policy? }` and uses the context's `today` as the rollup filters' scope.
+
+## 6b. Money library (track T14P)
+
+The design is `docs/design/part-14.md` (D2: a package of its own with no workspace dependency;
+D6: digits are a table in code; D8: which rate applies; D10: exact arithmetic; section 4.1: the
+names). The package is not used by the app yet.
+
+- `packages/money` (`@erp/money`) has `"sideEffects": false`, one entry (`exports` has only `"."`,
+  file `src/index.ts`) and no dependency. A test (`imports.test.ts`) proves that `src` imports
+  only relative files. Every number is a JS number in whole minor units; rates are decimal
+  strings; all rate and conversion arithmetic is in `BigInt`.
+- `currencies.ts`: `CURRENCY_CODES` (ISO 4217 list one, edition 2026-09-17, sorted, unique, 176
+  codes; `XTS` and `XXX` left out), `isCurrency(code)`, `currencyDigits(code)` (a map of the 42
+  codes whose digits are not 2; 2 for any other code, also an unknown one). The digits equal Node
+  22's `Intl` for every code; `currencies.test.ts` compares them and its exception list is empty.
+- `rates.ts`: `Rate` (a string), `RATE_DIGITS` (12), `isRate(text)` (true only for a string of
+  1 to 12 digits, optionally a point and 1 to 12 digits, above zero; no sign, exponent or empty
+  text), `normalizeRate(text)` (no leading or trailing zeros; `RangeError` when `isRate` refuses),
+  `invertRate(rate)` and `crossRate(basePerFrom, basePerTo)` (rounded half away from zero to 12
+  digits; `RangeError` when the result is 0 or has 13 integer digits), `roundHalfAway(n, d)`
+  (BigInt division rounded half away from zero; `RangeError` for `d = 0n`; defined here and
+  re-exported by `convert.ts`).
+- `convert.ts`: `convertAmount(amount, from, to, rate)` converts exactly in `BigInt`, scaling by
+  the digits of both currencies, rounded half away from zero; it returns 0, never -0; it throws
+  `RangeError` when `isRate` refuses the rate, when `amount` is not a safe integer and when the
+  result is not one.
+- `pick.ts`: `RateCandidate`, `pickRate(candidates, day)` (latest day not after the asked day; on
+  one day manual before `ecb`, then direct before reversed; array order breaks a full tie; `null`
+  without a candidate), `isStale(rateDay, askedDay)` (more than 7 days; `RangeError` for a text
+  that is not a real `YYYY-MM-DD` day).
+- `totals.ts`: `MoneyEntry`, `convertEntries(fn, entries, target, rateOf)` for `sum` and `avg`:
+  the target entry first, then the entries without a rate unchanged in code order; `used` and
+  `missing`; an entry already in the target needs no rate; no converted entry when no entry has
+  a rate; `RangeError` when a total is not a safe integer.
+- `fiscal.ts`: `fiscalYearOf(startMonth, day)` (`RangeError` for a start month outside 1 to 12 or
+  a day that is not a real `YYYY-MM-DD`), `localDay(instant, timeZone)` (the calendar day in that
+  zone, `YYYY-MM-DD`), `isTimeZone(name)` (an IANA name that `Intl` accepts; offsets and
+  non-strings answer false).
+- Tests: `table.test.ts` with `convert.test.ts` (the `browser` project, happy-dom) and
+  `convert.node.test.ts` (`// @vitest-environment node`) run the same fixed table of 195 rows in
+  both environments (KM1); `generated.test.ts` runs 2,000 generated cases (seed 140202) against
+  the slow decimal-string reference in `reference.ts`; `rates`, `pick`, `totals`, `fiscal`,
+  `currencies` and `imports` have their own test files.
 
 ## 7. Permissions
 

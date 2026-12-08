@@ -671,3 +671,9 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 - T14PS05: `fiscalYearOf` throws `RangeError` for a start month that is not an integer from 1 to 12, and for a day that is not a real date in the exact form `YYYY-MM-DD` (`2026-02-29`, `2026-13-01`, `2026-1-01`, `''`, a non-text); it also refuses year 0000 and any result whose start or end falls outside the years 0001 to 9999, so every returned day keeps four digits.
 - T14PS05: `isTimeZone` refuses offsets such as `+01:00` and `-05:00` (the IANA form must start with a letter), though `Intl` accepts them; any value that is not a string answers false instead of throwing.
 - T14PS05: `localDay` throws `RangeError` for an invalid or non-Date instant, for a zone `isTimeZone` refuses, and for an instant before the year 0001 (era is read, so a BC year is never shown as AD).
+- T14PS01: a new package `@erp/money` rather than a subpath of `@erp/records`, because `@erp/blocks` may import `@erp/records` only through `/expr` and `/model` (design D2).
+- T14PS01: the six importing edges (`records`, `config`, `blocks`, `runtime`, `builder`, `server`) are added to `.dependency-cruiser.cjs` now, so later tracks do not edit the import rules.
+- T14PS01: currency digits follow Node 22's `Intl`, so that every stored amount keeps its meaning (design D6).
+- T14PS02: the spec's step "Rates and exact conversion" was split into tests (T14PS02) and code (T14PS03), so the step ids after it are one higher than in the spec (spec T14PS03 to T14PS06 are T14PS04 to T14PS07).
+- T14PS03: `roundHalfAway` is defined in `rates.ts` and re-exported from `convert.ts` (`invertRate` and `crossRate` need it and `rates.ts` must not import `convert.ts`); the helper `rateToScaled` is exported from `rates.ts` for `convert.ts` but not from `index.ts`.
+- T14PS04: `isStale` reads the years 0 to 99 as written (`setUTCFullYear`), so `0050-01-01` is a real day (review fix).
