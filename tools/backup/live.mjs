@@ -20,8 +20,20 @@ const statusOf = (e) => e?.$metadata?.httpStatusCode;
 const nameOf = (e) => (typeof e?.name === 'string' && /^\w{1,64}$/.test(e.name) ? e.name : 'Error');
 const messageOf = (e) => cleanText(e instanceof Error ? e.message : String(e));
 
+// S3 answers these with 403 too, but they say the request was not accepted as the job's (bad,
+// expired or skewed credentials), not that the job lacks the permission: the check cannot tell.
+const NOT_A_DENIAL = new Set([
+  'InvalidAccessKeyId',
+  'SignatureDoesNotMatch',
+  'ExpiredToken',
+  'InvalidToken',
+  'TokenRefreshRequired',
+  'RequestTimeTooSkewed',
+]);
+
 /** S3 refused the request: no permission, or Object Lock holds the version. */
-const isDenied = (e) => nameOf(e) === 'AccessDenied' || statusOf(e) === 403;
+const isDenied = (e) =>
+  nameOf(e) === 'AccessDenied' || (statusOf(e) === 403 && !NOT_A_DENIAL.has(nameOf(e)));
 
 /** `live-check-YYYYMMDD-HHMMSS` (UTC), a database name the store's keys accept. */
 export function liveName(at) {

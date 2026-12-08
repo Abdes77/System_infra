@@ -4,16 +4,7 @@
   "started_at": "2026-12-07T21:07:12Z",
   "runner": "016VpDmkHWPj5cc48GyDobLS",
   "lean": true,
-  "current": {
-    "id": "T01CS09",
-    "phase": "review",
-    "attempt": 1,
-    "base": "31450ab4f63e6ab194522e190705d8395b9aac2f",
-    "issued": false,
-    "issued_at": "2026-12-08T00:45:45Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T01CS01": {
       "status": "done",
@@ -64,7 +55,7 @@
       "review": "applied"
     },
     "T01CS09": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "skipped_checks": [
         {
@@ -73,7 +64,11 @@
             "BACKUP_STORE"
           ]
         }
-      ]
+      ],
+      "done_at": "2026-12-08T01:11:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T01CS06": {
       "status": "todo",

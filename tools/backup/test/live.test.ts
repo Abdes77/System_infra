@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { liveCheck, liveName, main } from '../live.mjs';
 import { openStore } from '../store.mjs';
-import { fakeS3 } from './fake-s3.ts';
+import { awsError, fakeS3 } from './fake-s3.ts';
 import { collector, tempFolder } from './support.ts';
 
 const NOW = new Date('2026-12-08T03:04:05.000Z');
@@ -71,6 +71,24 @@ describe('backup:live against s3', () => {
     s3.state.deleteVersion = 'error';
     expect(await run()).toBe(1);
     expect(lines.join('\n')).toMatch(/InternalError \(HTTP 500\) rather than being denied/);
+  });
+
+  it('fails when a delete is refused for its credentials (403) rather than for its permission', async () => {
+    for (const name of ['ExpiredToken', 'SignatureDoesNotMatch', 'InvalidAccessKeyId']) {
+      const { s3, lines, run } = s3Check();
+      const send = s3.client.send.bind(s3.client);
+      s3.client.send = async (command: { input: Record<string, unknown> }) => {
+        if (command.constructor.name === 'DeleteObjectCommand' && command.input.VersionId) {
+          throw awsError(name, 403, 'The request was not accepted');
+        }
+        return send(command);
+      };
+      expect(await run(), name).toBe(1);
+      expect(lines.join('\n')).toMatch(
+        new RegExp(`${name} \\(HTTP 403\\) rather than being denied`),
+      );
+      expect(lines).not.toContain('backup:live: ok');
+    }
   });
 
   it('fails when the bytes read back differ, before any delete', async () => {
