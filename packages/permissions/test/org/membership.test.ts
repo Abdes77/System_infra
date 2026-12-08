@@ -484,4 +484,121 @@ describe('memberships: units and groups of a member', () => {
     expect(issuesIn(await pending)).toEqual([issue('units', 'primary_not_unique')]);
     expect(await count()).toEqual({ ...before, units: Number(before?.units) + 1 });
   });
+  /** Polls `waiting` on `c` until true, or fails after ten seconds. */
+  const until = async (waiting: () => Promise<boolean>, what: string) => {
+    const end = Date.now() + 10_000;
+    while (!(await waiting())) {
+      if (Date.now() > end) throw new Error(`the store never waited on ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+
+  it('removeOrgMember waits for a membership save in flight and then deletes all its rows', async () => {
+    const t = await createTestTenant();
+    tenants.push(t);
+    const db = getTenantDb(t.tenantId);
+    const unit = await makeUnit(db, 'Racer');
+    const group = await makeGroup(db, 'racers');
+    const user = newId();
+    await setMembership(db, actor, user, [at(unit.id)]);
+    let pending: Promise<unknown> = Promise.resolve();
+    await inTenant(
+      'client',
+      t.target,
+      t.tenantId,
+      async (c) => {
+        // A save in flight: it holds the org lock and has replaced the user's rows, uncommitted.
+        await c.query(
+          `select pg_advisory_xact_lock(hashtextextended('tenant.org_units:' || $1, 0))`,
+          [t.tenantId],
+        );
+        await c.query(
+          `delete from tenant.user_org_units where tenant_id = $1::uuid and user_id = $2::uuid`,
+          [t.tenantId, user],
+        );
+        await c.query(
+          `insert into tenant.user_org_units (tenant_id, user_id, org_unit_id, is_primary)
+           values ($1::uuid, $2::uuid, $3::uuid, true)`,
+          [t.tenantId, user, unit.id],
+        );
+        await c.query(
+          `insert into tenant.user_group_members (tenant_id, group_id, user_id)
+           values ($1::uuid, $2::uuid, $3::uuid)`,
+          [t.tenantId, group.id, user],
+        );
+        pending = removeOrgMember(db, actor, user);
+        await until(
+          async () =>
+            (
+              await c.query(
+                `select exists (select 1 from pg_locks w join pg_locks h
+                   on h.locktype = 'advisory' and h.granted and h.pid = pg_backend_pid()
+                   and h.classid = w.classid and h.objid = w.objid and h.objsubid = w.objsubid
+                  where w.locktype = 'advisory' and not w.granted) as waiting`,
+              )
+            )[0]?.waiting === true,
+          'the org lock',
+        );
+        return null;
+      },
+      true,
+    );
+    await pending;
+    expect(await getMembership(db, user)).toEqual(EMPTY);
+    const audit = await inTenant('admin', t.target, t.tenantId, (c) =>
+      c.query(`select detail::text from tenant.audit_log where action = 'org_member.remove'`),
+    );
+    expect(audit.map((r) => JSON.parse(String(r.detail)))).toEqual([
+      {
+        before: {
+          units: [{ orgUnitId: unit.id, isPrimary: true, includeBelow: true }],
+          groupIds: [group.id],
+        },
+        after: EMPTY,
+      },
+    ]);
+  });
+
+  it('refuses joining a group that a concurrent save is archiving', async () => {
+    const t = await createTestTenant();
+    tenants.push(t);
+    const db = getTenantDb(t.tenantId);
+    const unit = await makeUnit(db, 'Unit');
+    const group = await makeGroup(db, 'closing');
+    const user = newId();
+    let pending: Promise<unknown> = Promise.resolve();
+    await inTenant(
+      'client',
+      t.target,
+      t.tenantId,
+      async (c) => {
+        // An archive in flight: the group row is updated, uncommitted (a group update takes no
+        // org lock).
+        await c.query(
+          `update tenant.user_groups set archived_at = now(), version = version + 1
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [t.tenantId, group.id],
+        );
+        pending = errorOf(() =>
+          setMembership(db, actor, user, [at(unit.id)], { groupIds: [group.id] }),
+        );
+        await until(
+          async () =>
+            (
+              await c.query(
+                `select exists (select 1 from pg_locks w join pg_locks h
+                   on h.locktype = 'transactionid' and h.transactionid = w.transactionid
+                   and h.granted and h.pid = pg_backend_pid()
+                  where w.locktype = 'transactionid' and not w.granted) as waiting`,
+              )
+            )[0]?.waiting === true,
+          'the group row',
+        );
+        return null;
+      },
+      true,
+    );
+    expect(issuesIn(await pending)).toEqual([issue('groupIds.0', 'archived_group')]);
+    expect(await getMembership(db, user)).toEqual(EMPTY);
+  });
 });

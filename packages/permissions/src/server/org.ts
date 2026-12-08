@@ -563,9 +563,11 @@ export async function setMembership(
         }
       });
       if (groupIds !== undefined) {
+        // `for share` waits for a group update in flight (which takes no org lock), so a group
+        // archived concurrently is seen as archived.
         const groupRows = await tx.query<{ id: string; archived: boolean }>(
           `select id::text as id, archived_at is not null as archived from tenant.user_groups
-            where tenant_id = $1::uuid and id = any($2::uuid[])`,
+            where tenant_id = $1::uuid and id = any($2::uuid[]) for share`,
           [tx.tenantId, ascendingIds(groupIds)],
         );
         const groupArchived = new Map(groupRows.map((r) => [r.id, r.archived === true]));
@@ -659,6 +661,9 @@ export async function removeOrgMember(db: TenantDb, actor: Actor, userId: string
       authorize: async () => {},
       validate: async (tx) => {
         refuse(isOrgId(userId) ? [] : [{ path: 'userId', code: 'invalid_id' }]);
+        // Under the lock, a `setMembership` in flight finishes first: its rows are then all seen
+        // and all deleted, never half of them.
+        await lockOrg(tx);
         const current = await readMembership(tx, userId);
         if (current.units.length === 0 && current.groupIds.length === 0) {
           throw new NothingToWrite();
@@ -885,9 +890,10 @@ export async function setGroupMembers(
       }
       refuse(issues);
       await lockOrg(tx);
+      // `for share`: see a concurrent archive of the group (an update takes no org lock).
       const groups = await tx.query<{ archived: boolean }>(
         `select archived_at is not null as archived from tenant.user_groups
-          where tenant_id = $1::uuid and id = $2::uuid`,
+          where tenant_id = $1::uuid and id = $2::uuid for share`,
         [tx.tenantId, groupId],
       );
       const group = groups[0];

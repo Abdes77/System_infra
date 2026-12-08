@@ -455,4 +455,46 @@ describe('user groups and their members', () => {
     expect(issuesIn(await pending)).toEqual([issue('key', 'key_taken')]);
     expect(await count()).toEqual({ ...before, groups: Number(before?.groups) + 1 });
   });
+  it('setGroupMembers refuses a gain on a group that a concurrent save is archiving', async () => {
+    const t = await createTestTenant();
+    tenants.push(t);
+    const db = getTenantDb(t.tenantId);
+    const group = await create(db, 'closing');
+    const [u1, u2] = ascending(users(2));
+    await setGroupMembers(db, actor, group.id, [u1] as string[]);
+    let pending: Promise<unknown> = Promise.resolve();
+    await inTenant(
+      'client',
+      t.target,
+      t.tenantId,
+      async (c) => {
+        // An archive in flight: the group row is updated, uncommitted (a group update takes no
+        // org lock).
+        await c.query(
+          `update tenant.user_groups set archived_at = now(), version = version + 1
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [t.tenantId, group.id],
+        );
+        pending = errorOf(() => setGroupMembers(db, actor, group.id, [u1, u2] as string[]));
+        const waiting = async () =>
+          (
+            await c.query(
+              `select exists (select 1 from pg_locks w join pg_locks h
+                 on h.locktype = 'transactionid' and h.transactionid = w.transactionid
+                 and h.granted and h.pid = pg_backend_pid()
+                where w.locktype = 'transactionid' and not w.granted) as waiting`,
+            )
+          )[0]?.waiting === true;
+        const until = Date.now() + 10_000;
+        while (!(await waiting())) {
+          if (Date.now() > until) throw new Error('the store never waited on the group row');
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        return null;
+      },
+      true,
+    );
+    expect(issuesIn(await pending)).toEqual([issue('userIds', 'archived_group')]);
+    expect((await listGroups(db, { withMembers: true }))[0]?.memberIds).toEqual([u1]);
+  });
 });
