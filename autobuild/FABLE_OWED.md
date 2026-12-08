@@ -3,3 +3,4 @@
 Fable was at its usage limit (resets 8 December 2026, 15:00 UTC); these reviews ran on opus high instead.
 
 - [ ] T12AS01: independent review (staff.manage, migration 1200, seed). Commits 638bfc536a7ad871ebaa79c7727bca6813088e30..d691191d14a0f220c23cdd23e6de112db0001433
+- [ ] T12AS02: independent review (gate reads staff.roles, cache). Commits daaf312088b12a88570a475ad71e6f1bfe5cea63..48a5e805ab01573b86bfcf80dfc3e89e9694b639

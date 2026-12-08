@@ -3,6 +3,7 @@
 // gives a key without a row nothing and `owner` everything, and caches each key per process. Test
 // files share one database: only roles of unique keys are written, and removed afterwards.
 import { STAFF_PERMISSIONS } from '@erp/api-contract-admin';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { adminTestApp } from '@erp/server-admin/testing';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +34,12 @@ async function role(name: string, permissions: string[]): Promise<string> {
   ]);
   return key;
 }
+/**
+ * A valid input of usage.daily for a tenant that does not exist: past the gate the handler answers
+ * 404 (the gate itself answers 404 only for a path outside the contract, and this path is in it).
+ */
+const usageInput = { tenantId: newId(), from: '2026-01-01', to: '2026-01-02' };
+const PAST_GATE = 404;
 const session = (roleKey: string) => ({ staffId: 'staff-1', roleKey, secondFactor: true as const });
 
 beforeEach(() => {
@@ -51,7 +58,7 @@ describe('the gate with the rows of staff.roles', () => {
   it('follows a custom role, and an edit of it once the cache is cleared', async () => {
     const key = await role('reader', ['usage.read']);
     const app = adminTestApp({ session: session(key) });
-    expect((await app.call('usage.daily', {})).status).not.toBe(403);
+    expect((await app.call('usage.daily', usageInput)).status).toBe(PAST_GATE);
     expect((await app.call('tenants.list', {})).status).toBe(403);
 
     await sql(`update staff.roles set permissions = '{usage.read,tenants.read}' where key = $1`, [
@@ -62,10 +69,11 @@ describe('the gate with the rows of staff.roles', () => {
     expect((await app.call('staff.me')).status).toBe(403);
 
     clearStaffRoleCache();
-    const list = await app.call('tenants.list', {});
-    expect(list.status).not.toBe(403);
-    expect(list.status).not.toBe(401);
-    expect((await app.call('usage.daily', {})).status).not.toBe(403);
+    expect((await app.call('tenants.list', {})).status).toBe(200);
+    expect((await app.call('usage.daily', usageInput)).status).toBe(PAST_GATE);
+    const me = await app.call('staff.me');
+    expect(me.status).toBe(200);
+    expect(me.data).toMatchObject({ roleKey: key, permissions: ['tenants.read', 'usage.read'] });
   });
 
   it('refuses a role key without a row every procedure, staff.me too', async () => {
@@ -83,7 +91,7 @@ describe('the gate with the rows of staff.roles', () => {
     expect(await tableRolePermissions()(key)).toEqual(['usage.read']);
     const app = adminTestApp({ session: session(key) });
     expect((await app.call('staff.me')).status).toBe(403);
-    expect((await app.call('usage.daily', {})).status).not.toBe(403);
+    expect((await app.call('usage.daily', usageInput)).status).toBe(PAST_GATE);
   });
 
   it('keeps the order of STAFF_PERMISSIONS', async () => {
@@ -96,6 +104,15 @@ describe('the gate with the rows of staff.roles', () => {
     const me = await adminTestApp({ session: session('owner') }).call('staff.me');
     expect(me.status).toBe(200);
     expect(me.data).toMatchObject({ roleKey: 'owner', permissions: [...STAFF_PERMISSIONS] });
+  });
+
+  it('gives owner every name whatever its row says, and when the row is missing', async () => {
+    reads.mockResolvedValueOnce(['usage.read', 'nothing.write']);
+    expect(await tableRolePermissions()('owner')).toEqual([...STAFF_PERMISSIONS]);
+    clearStaffRoleCache();
+    reads.mockResolvedValueOnce(null);
+    expect(await tableRolePermissions()('owner')).toEqual([...STAFF_PERMISSIONS]);
+    expect(reads).toHaveBeenCalledTimes(2);
   });
 
   it('asks the database once per key within the window, shared by concurrent reads', async () => {
@@ -143,7 +160,7 @@ describe('the gate with the rows of staff.roles', () => {
     const res = await app.call('usage.daily', {});
     expect(res.status).toBe(500);
     expect(reported).toHaveLength(1);
-    expect((await app.call('usage.daily', {})).status).not.toBe(403);
+    expect((await app.call('usage.daily', usageInput)).status).toBe(PAST_GATE);
     expect(reads).toHaveBeenCalledTimes(2);
   });
 });
