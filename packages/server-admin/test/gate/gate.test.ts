@@ -119,6 +119,7 @@ describe('the gate', () => {
     const app = adminTestApp({ session: session('owner') });
     expect([...withHandler].sort()).toEqual([
       'audit.list',
+      'connectorTypes.list',
       'overrides.get',
       'overrides.setFeature',
       'overrides.setGrace',

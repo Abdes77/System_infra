@@ -803,6 +803,17 @@
     "tenants": "Tenants",
     "templates": "Templates",
     "upgrades": "Upgrades",
+    "connectors": "Connectors",
+    "connectorsPage": {
+      "name": "Connector",
+      "key": "Key",
+      "feature": "Feature key",
+      "hosts": "Hosts",
+      "operations": "Operations",
+      "fromBaseUrl": "From the base URL",
+      "empty": "No connector types are registered.",
+      "failed": "The connector types could not be loaded. Try again."
+    },
     "shell": {
       "brand": "Admin",
       "signOut": "Sign out",

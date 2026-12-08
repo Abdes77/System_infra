@@ -179,6 +179,19 @@ forbidden.push({
   to: { path: `^(${staff.map(inFolder).join('|')})` },
 });
 
+// The staff side can never open a box (design 2.14): no secret box, connector call, connection
+// store or egress adapter, by path or through an `@erp/server` subpath.
+forbidden.push({
+  name: 'staff-opens-no-box',
+  comment:
+    'the staff packages import neither connectors/secret-box, call, store nor adapters/egress of packages/server',
+  severity: 'error',
+  from: { path: `^(${staff.map(esc).join('|')})/` },
+  to: {
+    path: '^(packages/server/src/(connectors/(secret-box|call|store)|adapters/egress)([/.]|$)|@erp/server/(connectors/(secret-box|call|store)|adapters/egress)(/|$))',
+  },
+});
+
 // Blocks reach data only through the hook context.
 forbidden.push({
   name: 'blocks-ban',

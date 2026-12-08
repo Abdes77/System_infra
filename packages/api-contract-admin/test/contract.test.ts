@@ -13,10 +13,11 @@ import {
 } from '../src/index.ts';
 
 describe('staff contract', () => {
-  it('has the groups staff, tenants, templates, upgrades, tenantConfig, overrides, support, audit and usage', () => {
+  it('has the groups staff, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage and connectorTypes', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'audit',
+        'connectorTypes',
         'overrides',
         'staff',
         'support',

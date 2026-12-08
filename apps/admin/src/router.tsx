@@ -1,7 +1,8 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
-// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit` and `/upgrades`.
+// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit` `/upgrades` and `/connectors`.
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import { errorCode, meQuery, queryClient } from './api';
+import { ConnectorsPage } from './routes/connectors';
 import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
 import { LibraryPage } from './routes/templates/library';
@@ -97,6 +98,12 @@ const upgradesRoute = createRoute({
   component: UpgradesPage,
 });
 
+const connectorsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/connectors',
+  component: ConnectorsPage,
+});
+
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     loginRoute,
@@ -108,6 +115,7 @@ export const router = createRouter({
       templateRoute,
       templateEditRoute,
       upgradesRoute,
+      connectorsRoute,
     ]),
   ]),
 });

@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { assertSafeDbRole, setDbRole, UnsafeDbRoleError } from '@erp/db';
-import { adminSecretProblem, createAdminApp } from '@erp/server-admin';
+import { adminKeysProblem, adminSecretProblem, createAdminApp } from '@erp/server-admin';
 import { serve } from '@hono/node-server';
 
 // The staff API at /api (`GET /api/health` included), staff sign-in at /api/auth, and the staff
@@ -17,6 +17,11 @@ export async function start(port: number): Promise<void> {
   const secretProblem = adminSecretProblem();
   if (secretProblem) {
     console.error(`admin API refuses to start: ${secretProblem}`);
+    process.exit(1);
+  }
+  const keysProblem = adminKeysProblem();
+  if (keysProblem) {
+    console.error(`admin API refuses to start: ${keysProblem}`);
     process.exit(1);
   }
   try {

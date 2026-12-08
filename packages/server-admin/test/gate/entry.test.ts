@@ -30,7 +30,7 @@ describe('the entry', () => {
   it("refuses to start under unsafeDbEnv('superuser') and says why", () => {
     const run = spawnSync(process.execPath, ['--import', 'tsx', entry], {
       cwd: root,
-      env: { ...process.env, ...unsafeDbEnv('superuser'), PORT: '0' },
+      env: { ...process.env, ...unsafeDbEnv('superuser'), TENANT_SECRETS_KEYS: '', PORT: '0' },
       encoding: 'utf8',
       timeout: 60_000,
     });
@@ -39,10 +39,21 @@ describe('the entry', () => {
     expect(run.stdout).not.toContain('listening');
   });
 
+  it('refuses to start while TENANT_SECRETS_KEYS is set', () => {
+    const run = spawnSync(process.execPath, ['--import', 'tsx', entry], {
+      cwd: root,
+      env: { ...process.env, TENANT_SECRETS_KEYS: 'k1:not-a-real-key', PORT: '0' },
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toContain('TENANT_SECRETS_KEYS must not be set on the admin API');
+  });
+
   it('starts with the safe role', async () => {
     const child: ChildProcess = spawn(process.execPath, ['--import', 'tsx', entry], {
       cwd: root,
-      env: { ...process.env, PORT: '0' },
+      env: { ...process.env, TENANT_SECRETS_KEYS: '', PORT: '0' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     try {

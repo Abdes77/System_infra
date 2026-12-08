@@ -62,6 +62,23 @@ const staff = {
   me: adminProcedure('tenants.read').output(staffMeSchema),
 };
 
+/** One approved kind of outside system, read from the code registry (no tenant data). */
+export const connectorTypeSchema = z.object({
+  key: z.string(),
+  feature: z.string(),
+  nameKey: z.string(),
+  hosts: z.union([
+    z.object({ fixed: z.array(z.string()) }),
+    z.object({ fromSetting: z.literal('baseUrl') }),
+  ]),
+  operations: z.array(z.object({ key: z.string(), labelKey: z.string() })),
+});
+
+const connectorTypes = {
+  /** The connector types the platform has approved. */
+  list: adminProcedure('tenants.read').output(z.object({ types: z.array(connectorTypeSchema) })),
+};
+
 const tenants = {
   list: adminProcedure('tenants.read')
     .input(
@@ -409,5 +426,6 @@ export const adminContract = {
   support,
   audit,
   usage,
+  connectorTypes,
 };
 export type AdminContract = typeof adminContract;
