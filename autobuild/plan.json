@@ -212,6 +212,10 @@
           "cmd": "pnpm test:contract:indexed packages/records/test/contract packages/permissions/test/contract",
           "timeout_s": 900
         },
+        {
+          "cmd": "pnpm test:contract:indexed packages/records/test/index-entries.test.ts packages/records/test/index-fill.test.ts packages/records/test/read-enforcement.test.ts packages/records/test/write-enforcement.test.ts packages/records/test/totals-one-pass.test.ts packages/server/test/usage-sweep packages/server/test/background tools/records",
+          "timeout_s": 900
+        },
         "node tools/checks/frozen.mjs",
         "grep -q '^- CONTRACT .*docs/contracts/records.md.*review: autobuild/reports/T01BS04.review.md' docs/DECISIONS.md"
       ],
@@ -303,7 +307,8 @@
         "packages",
         "docs/contracts",
         "tools/kpi/lib.mjs",
-        "tools/perf/k3-run.ts"
+        "tools/perf/k3-run.ts",
+        "tools/accept/run.mjs"
       ],
       "review": null
     },
@@ -433,6 +438,7 @@
         "Q1.4"
       ],
       "checks": [
+        "node tools/kpi/validate.mjs --pass K3",
         {
           "cmd": "pnpm accept:run --only verify,test:e2e,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k3,kpi:k4,rehearse:restore,records:index-plan --strict",
           "timeout_s": 7200

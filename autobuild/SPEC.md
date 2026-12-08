@@ -2,7 +2,7 @@
 
 Part 1 of `docs/plan/BUILD_ORDER.md`, second of three tracks. It does `docs/HUMAN_TODO.md` item
 1.3. The design is `docs/design/part-01.md` (sections 2.3, 3.2, 3.3 and 4.7 hold the exact
-names) and this spec points at them. Step ids are `T01BS01` to `T01BS07`. Migration of this
+names) and this spec points at them. Step ids are `T01BS01` to `T01BS10`. Migration of this
 track: tenant `0111_launch_record_index.sql`; online step `0101_launch_record_index_fill.ts`.
 
 The track is kept short on purpose: the records table split (T02B) waits for it.
@@ -85,7 +85,7 @@ is used only when ready, and `RECORD_INDEX=off` switches it off without a releas
 
 | File | Clause | Step |
 | --- | --- | --- |
-| `docs/contracts/records.md` | §2.4, the Deviation on `indexed`: it now has effect for number, date, date-time, choice, relation and user fields, and never changes a result | T01BS03 |
+| `docs/contracts/records.md` | §2.4, the Deviation on `indexed`: it now has effect for number, date, date-time, choice, relation and user fields, and never changes a result; §7.2, an appended Deviation: with `SAMPLE_FORCE_INDEXED=1` and no `opts.schema`, `insertRawRecord` also writes the row's index entries and ready state rows in the same `commitChange` | T01BS04 |
 
 With a `- CONTRACT` line and the step's review report. No frozen test changes.
 
@@ -107,25 +107,31 @@ With a `- CONTRACT` line and the step's review report. No frozen test changes.
 - The walk plan takes whole groups of equal values, 2,000 entries, then 20,000, then today's
   plan; the lookup plan takes at most 20,000 candidates.
 - The index tables are left out of a tenant's export (they are derived).
-- If K3 still misses after T01BS04, the step reports the plan PostgreSQL chose and the track
-  stops as CHAIN step 7 says. The target is not changed and no test is weakened.
+- K3 is measured without a gate in T01BS06 (which records the plan PostgreSQL chose when it
+  misses) and tuned in T01BS07 in at most three rounds; it is enforced once, in the acceptance
+  T01BS09. If it still misses there, the track stops as CHAIN step 7 says. The target is not
+  changed and no test is weakened.
 
 ## Step outline
 
-Tier and effort are suggestions. No step needs Fable: the forks are decided in the design, and
-the track changes no sign-in or permission rule. Each build step is reviewed on opus because a
-wrong index changes what users see.
+Ten steps (the plan review split the planner from its test, the export from the write path,
+and added a tuning step so a K3 miss cannot block the rest). No step builds on Fable: the forks
+are decided in the design, and the track changes no sign-in or permission rule. Every step that
+changes the record store is reviewed by a fresh opus agent, because a wrong index changes what
+users see; the review of T01BS04 is the independent review of the frozen records.md change.
 
-| Step | Title | Kind | Produces | Build | Review | Covers |
+| Step | Title | Kind | Produces | Build | Review | Depends on |
 | --- | --- | --- | --- | --- | --- | --- |
-| T01BS01 | Tables and the write path | build | Migration `0111`; `packages/records/src/store/index-entries.ts` called by create, update, remove, restore and import; grants in the extras, row factories; tests of entries per field type, deletion, un-flag and re-flag. Proven by `pnpm test packages/records`, `pnpm test packages/db/test/contract/client-role.test.ts` | opus, high | opus, high | Q1.3 |
-| T01BS02 | The fill | build | `packages/records/src/index-fill.ts`, job `record-index-fill` in `packages/server/src/cron.ts`, online step `0101` with `tools/records/index-fill.ts`; `packages/records/test/index-fill.test.ts` (stop and resume, a save during a fill, the 60-second rule with a fake clock). Proven by the test and `pnpm db:online` twice | opus, high | opus, high | Q1.3 |
-| T01BS03 | `list` uses the index | build | `packages/records/src/store/index-plan.ts`, `list.ts`, `RECORD_INDEX=off`; `packages/records/test/index-plan.test.ts` (KD); `pnpm test:contract:indexed`; the Deviation in `docs/contracts/records.md` with a record line | opus, high | opus, high | Q1.3 |
-| T01BS04 | K3 measured | build | `tools/perf/model.ts`, `tools/perf/seed.ts`, `tools/kpi/k3.mjs` (Q1.4, with a test of the tag and the "no reading" row); proven by `pnpm kpi:k3 --gate`, the reading in `autobuild/kpi.json` and `docs/KPI_LOG.md` | sonnet, high | none | Q1.3, Q1.4 |
-| T01BS05 | Integrate, and the upgrade rehearsal | integrate | `pnpm verify`, `pnpm test:e2e`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k4 --gate`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7`, `pnpm rehearse:restore`; repairs | opus, high | none | all |
-| T01BS06 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,frozen:reviewed,kpi:k1,kpi:k2,kpi:k3,kpi:k4,rehearse:restore --strict` plus the suite this track adds to `tools/accept/suites.json` (KD) | sonnet, medium | none | all |
-| T01BS07 | Documents | accept | Added lines only: `docs/ARCHITECTURE.md` (the record index, the fill job, the two plans, `RECORD_INDEX`), `docs/BUILD_REPORT.md` (K3), `docs/RUNBOOK.md` (switching the index off; the fill and `pnpm db:online`), `docs/HOWTO.md` (flagging a field `indexed`) | sonnet, high | none | all |
+| T01BS01 | Tables and the write path | build | Migration `0111`; `packages/records/src/store/index-entries.ts` (`maintainIndex`, `indexValueSql`) called by create, update and remove (CSV import goes through them; the store has no restore); grants, row factories; `pnpm kpi:k1 --gate` | opus, high | opus, high | none |
+| T01BS02 | The export leaves out the index tables | build | `packages/server-admin/src/procedures/export.ts`, its test, `tools/rehearse/restore.mjs` | sonnet, medium | none | T01BS01 |
+| T01BS03 | The fill | build | `ensureRecordIndexFields`, `fillRecordIndex`; job `record-index-fill` (daily pass 1, capped fill); online step `0101` with `tools/records/index-fill.ts`; tests with a fake clock, concurrent saves, resume in each pass | opus, high | opus, high | T01BS01 |
+| T01BS04 | The agreement test (tests only) and the records.md change | test | `packages/records/test/index-plan.test.ts` (KD), the hooks of `index-plan.ts`, `insertRawRecord` writing ready entries under `SAMPLE_FORCE_INDEXED=1`; the `- CONTRACT` line | opus, high | opus, high | T01BS01 |
+| T01BS05 | `list` uses the index | build | `planList` (lookup, walk, scan; one statement per attempt), `list.ts`, `RECORD_INDEX=off`; KD passes unchanged; `pnpm test:contract:indexed`, `pnpm kpi:k2 --gate` | opus, xhigh | opus, high | T01BS04 |
+| T01BS06 | K3 measured | build | `tools/perf/model.ts`, `tools/perf/seed.ts`, `tools/kpi/k3.mjs` (Q1.4); `pnpm kpi:k3` records a reading tagged `T01BS06` | sonnet, high | none | T01BS01, T01BS05 |
+| T01BS07 | Optimize K3 | optimize | At most three rounds inside `index-plan.ts`, `list.ts` and the seed's statistics; KD unchanged | opus, high | opus, high | T01BS06 |
+| T01BS08 | Integrate, and the upgrade rehearsal | integrate | End-to-end test of flag, fill and list; `pnpm test:e2e`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k4 --gate`, `pnpm kpi:k5` to `k7`, `pnpm rehearse:restore`, `pnpm test:contract:indexed`; review of T01BS02 and T01BS06; repairs | opus, high | none | T01BS02, T01BS03, T01BS05 |
+| T01BS09 | Acceptance | accept | Suite `records:index-plan` (KD) in `tools/accept/suites.json`; the gate runs `pnpm accept:run --only verify,test:e2e,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k3,kpi:k4,rehearse:restore,records:index-plan --strict` and enforces K3 | haiku, medium | none | T01BS08 |
+| T01BS10 | Documents | accept | Added lines only (the K3 rows of `docs/BUILD_REPORT.md` aside): `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/RUNBOOK.md`, `docs/HOWTO.md`, a line under item 1.3 of `docs/HUMAN_TODO.md` | sonnet, high | none | T01BS02, T01BS03, T01BS05 |
 
-Order and dependencies: T01BS02 and T01BS03 both need only T01BS01 and may run side by side.
-T01BS04 needs T01BS01 and T01BS03 (the perf seed writes ready entries itself, so it does not
-wait for the fill).
+T01BS02, T01BS03 and T01BS04 need only T01BS01. The documents do not wait for the acceptance,
+so they are written also when K3 misses.
