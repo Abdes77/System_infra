@@ -173,6 +173,8 @@ async function readLimited(res: Response, url: URL, maxBytes: number): Promise<s
 const DAY_TAG = /<Cube\s+time\s*=\s*(["'])([^"'<>]*)\1\s*>/g;
 // One rate of a day: `<Cube currency='USD' rate='1.0865'/>`, single or double quotes.
 const RATE_TAG = /<Cube\s+currency\s*=\s*(["'])([^"'<>]*)\1\s+rate\s*=\s*(["'])([^"'<>]*)\3\s*\/>/g;
+// Any `<Cube` opening tag, to count the elements of a day.
+const CUBE_OPEN = /<Cube\b/g;
 const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/;
 const RATE_TEXT = /^[0-9]{1,12}(\.[0-9]{1,12})?$/;
 const CURRENCY_TEXT = /^[A-Z]{3}$/;
@@ -216,6 +218,12 @@ export function parseEcbXml(text: string): FxDay[] {
       }
       currencies.add(currency);
       rates.push({ currency, rate });
+    }
+    // Every element inside a day must be a rate the regular expression read: an element it does
+    // not recognise (another attribute order, an explicit `</Cube>`, a day left open) would
+    // otherwise drop currencies or swallow the next day without a word.
+    if ((body.match(CUBE_OPEN) ?? []).length !== rates.length) {
+      throw new Error(`fx: the day ${day} holds an element that is not a rate`);
     }
     if (rates.length < FX_MIN_CURRENCIES) {
       throw new Error(

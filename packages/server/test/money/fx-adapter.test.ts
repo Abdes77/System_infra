@@ -306,6 +306,22 @@ describe('parseEcbXml', () => {
     expect(() => parseEcbXml(wrap(day('2026-12-01', rates)))).toThrow(/not a code/);
   });
 
+  it('refuses a day holding an element that is not a rate, instead of dropping it', () => {
+    const reversed = `<Cube rate='1.2' currency='ZAR'/>`;
+    expect(() =>
+      parseEcbXml(wrap(day('2026-12-01', rates20).replace('</Cube>', `${reversed}</Cube>`))),
+    ).toThrow(/not a rate/);
+    // A rate closed explicitly ends the day early: the rates after it would be lost.
+    const closed = `<Cube time='2026-12-01'>${rates20
+      .map(([c, r]) => `<Cube currency='${c}' rate='${r}'/>`)
+      .join('')}<Cube currency='ZAR' rate='1.2'></Cube><Cube currency='USD' rate='1.1'/></Cube>`;
+    expect(() => parseEcbXml(wrap(closed))).toThrow(/not a rate/);
+    // A day left open would swallow the next day's opening tag.
+    const open = day('2026-12-01', rates20).replace('</Cube>', '');
+    const others = TEST_SET.slice(20).map((c): [string, string] => [c, '1.5']);
+    expect(() => parseEcbXml(wrap(open + day('2026-12-02', others)))).toThrow(/not a rate/);
+  });
+
   it('refuses a day that is not a date', () => {
     expect(() => parseEcbXml(wrap(day('2026-02-30', rates20)))).toThrow(/not a date/);
   });
