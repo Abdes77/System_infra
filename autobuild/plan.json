@@ -30,49 +30,49 @@
    "name": "Staff permission matrix",
    "target": "every procedure of the staff contract x owner, support and a custom role answers as its permission says",
    "how": "pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test (suite staff-roles of tools/accept/suites.json, run by pnpm accept:run --only ... staff-roles --strict)",
-   "step": "T12AS10"
+   "step": "T12AS10a"
   },
   {
    "id": "K4",
    "name": "Requests failed during an upgrade",
    "target": "0 failed of at least 5,000 (the track adds a migration)",
    "how": "pnpm kpi:k4 through pnpm accept:run --only kpi:k4 --strict, then node tools/kpi/validate.mjs --pass K4",
-   "step": "T12AS10"
+   "step": "T12AS10a"
   },
   {
    "id": "K1",
    "name": "Isolation leaks",
    "target": "0 leaks, every tenant table and procedure covered; not worse than at the start (staff permissions changed)",
    "how": "pnpm kpi:k1 through pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K1",
-   "step": "T12AS10"
+   "step": "T12AS10a"
   },
   {
    "id": "K2",
    "name": "Permission matrix",
    "target": "100% of the matrix; not worse than at the start (permissions changed)",
    "how": "pnpm kpi:k2 through pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K2",
-   "step": "T12AS10"
+   "step": "T12AS10a"
   },
   {
    "id": "KA",
    "name": "Browser suite",
    "target": "100% pass, none skipped, with the new staff spec; minPassed raised",
    "how": "pnpm test:e2e through pnpm accept:run --strict, then node tools/accept/run.mjs --floor --raise",
-   "step": "T12AS10"
+   "step": "T12AS10a"
   },
   {
    "id": "KB",
    "name": "Accessibility",
    "target": "0 serious findings, the new staff screens scanned",
    "how": "pnpm test:a11y through pnpm accept:run --strict",
-   "step": "T12AS10"
+   "step": "T12AS10a"
   },
   {
    "id": "K7",
    "name": "Configuration fixtures",
    "target": "not worse than at the start (100%); the track does not touch them",
    "how": "pnpm kpi:k7 --gate",
-   "step": "T12AS10"
+   "step": "T12AS10a"
   }
  ],
  "milestones": [
@@ -675,13 +675,13 @@
    }
   },
   {
-   "id": "T12AS10",
+   "id": "T12AS10a",
    "title": "Acceptance: suites, KPI readings, the staff-roles suite",
    "milestone": "M2",
    "kind": "accept",
    "model": "sonnet",
    "effort": "medium",
-   "why": "Adds one entry to the suite list and runs fixed commands whose results are written by the tools themselves; everything but tools/accept/suites.json is protected so nothing can be repaired or weakened here, and the gate runs every command again, so sonnet at medium without a review.",
+   "why": "Adds one entry to the suite list and runs fixed commands whose results are written by the tools themselves; everything but tools/accept/suites.json is protected so nothing can be repaired or weakened here, and the gate runs every command again, so sonnet at medium without a review. Replaces T12AS10, blocked because a 300 s limit for the staff-roles suite took the extras total to 16,430 s, over the 16,200 s budget of tools/accept/test/accept.test.ts; the suite runs in about 9 s, so its limit is 60 s.",
    "depends_on": [
     "T12AS09"
    ],
@@ -708,7 +708,7 @@
     "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --pass K7",
     "node tools/accept/run.mjs --floor",
     "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
-    "node -e \"const s=require('./tools/accept/suites.json').suites.find((x)=>x.id==='staff-roles');if(!s||s.command!=='pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test'||s.step!=='T12AS06'||s.extras||s.kpi||!(s.timeout>0&&s.timeout<=300))process.exit(1)\"",
+    "node -e \"const s=require('./tools/accept/suites.json').suites.find((x)=>x.id==='staff-roles');if(!s||s.command!=='pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test'||s.step!=='T12AS06'||s.extras||s.kpi||!(s.timeout>0&&s.timeout<=60))process.exit(1)\"",
     "for l in \"Suites:\" \"K1:\" \"K2:\" \"K4:\" \"K7:\" \"Staff matrix:\" \"Floors:\" \"Frozen:\"; do grep -q \"$l\" autobuild/reports/T12AS10.md || { echo \"report misses $l\"; exit 1; }; done",
     "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where left(datname, 9) = 'erp_t12a_'\\\");if(n!=='0'){console.error(n+' scratch databases left');process.exit(1)}})\"",
     "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/HUMAN_TODO.md' ':(exclude)docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
@@ -784,7 +784,7 @@
    "effort": "medium",
    "why": "Added lines in named places of six documents and the rewrite of one owner item, with every fact taken from the code as built; checks prove that nothing else was deleted, that the report and owner-document checks pass and that every name is present, and an opus review at medium compares the threat-model and architecture text with the code.",
    "depends_on": [
-    "T12AS10"
+    "T12AS10a"
    ],
    "covers": [
     "Q12.10"
