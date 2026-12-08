@@ -364,6 +364,33 @@ describe('buildTree: the table of rules', () => {
     });
   });
 
+  it('gives an empty list for a named slot the node does not hold, even one named like a prototype member', () => {
+    const registry = createPrintRegistry();
+    let got: Readonly<Record<string, DocNode[]>> | undefined;
+    registry.register(
+      definePrint({
+        type: 'odd',
+        version: 1,
+        feature: 'core',
+        settings: z.object({}),
+        migrate: (s) => s as object,
+        slots: ['toString', 'constructor', 'main'],
+        print: (_s, _c, children) => {
+          got = children;
+          return text('odd');
+        },
+      }),
+    );
+    const { tree, notices } = buildTree(
+      node('o', 'odd', {}, { slots: { main: [] } }),
+      { registry, features: ['core'], scope },
+      ctx,
+    );
+    expect(got).toEqual({ toString: [], constructor: [], main: [] });
+    expect(texts(tree)).toEqual(['odd']);
+    expect(notices).toEqual([]);
+  });
+
   it('gives a node without slots an empty record, and does not walk its children', () => {
     const { tree, notices } = buildTree(
       root(

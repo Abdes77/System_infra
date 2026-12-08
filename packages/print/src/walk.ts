@@ -231,7 +231,10 @@ function slotNodes(def: PrintDef<any>, node: BlockNode): Record<string, BlockNod
   if (def.slots === undefined) return {};
   if (def.slots === 'children') return { children: node.children ?? [] };
   const out: Record<string, BlockNode[]> = {};
-  for (const name of def.slots) out[name] = node.slots?.[name] ?? [];
+  // Own properties only: a slot named like an `Object.prototype` member (`toString`,
+  // `constructor`) that the node does not hold is empty, not the inherited function.
+  const slots = node.slots ?? {};
+  for (const name of def.slots) out[name] = Object.hasOwn(slots, name) ? (slots[name] ?? []) : [];
   return out;
 }
 
