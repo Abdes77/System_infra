@@ -641,10 +641,10 @@
    "groups": "F12",
    "needs": [],
    "steps_estimate": 11,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t12a",
    "session": "session_016VpDmof7VeTw7BsSPL2b4u",
-   "pr": null,
+   "pr": 17,
    "priority": 4
   },
   {
