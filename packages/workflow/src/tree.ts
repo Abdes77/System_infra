@@ -5,10 +5,14 @@
 // exact and stable. No `message` text.
 import type { z } from 'zod';
 import { workflowBodySchema } from './schema.ts';
-import type { Step, WorkflowBody, WorkflowIssue } from './types.ts';
+import { defOf, scopesOf, stepTargets } from './scope.ts';
+import { authorTextIssues, templateIssues } from './template.ts';
+import { triggerTypeOf } from './trigger.ts';
+import type { ScopeEntry, Step, WorkflowBody, WorkflowIssue } from './types.ts';
 
-/** The members of a step that name another step, in this order (`nextStep`'s outcomes). */
-export const STEP_MEMBERS = ['next', 'then', 'else', 'approved', 'rejected'] as const;
+// The members naming a step live with the scope, which needs them too; kept here for the tree's
+// readers.
+export { STEP_MEMBERS, stepTargets } from './scope.ts';
 
 /** Names a `saveAs` may not take: the scope's own entries and `id`. */
 export const RESERVED_NAMES: ReadonlySet<string> = new Set(['old', 'input', 'trigger_user', 'id']);
@@ -69,15 +73,6 @@ function shapeIssues(input: unknown, issues: readonly z.core.$ZodIssue[]): Workf
       });
     }
     return [{ path: joinPath(input, issue.path), code: shapeCode(issue, issue.path) }];
-  });
-}
-
-/** The members of a step naming a step, as `[member, target]`, in `STEP_MEMBERS` order. */
-export function stepTargets(step: Step): [member: string, target: string][] {
-  const named = step as Partial<Record<(typeof STEP_MEMBERS)[number], unknown>>;
-  return STEP_MEMBERS.flatMap((m) => {
-    const target = named[m];
-    return typeof target === 'string' ? [[m, target] as [string, string]] : [];
   });
 }
 
@@ -146,8 +141,53 @@ function bodyIssues(body: WorkflowBody): WorkflowIssue[] {
   if (trigger.kind === 'record' && trigger.on.includes('deleted') && trigger.on.length > 1) {
     at('trigger.on', 'deleted_alone');
   }
+
+  // Texts: templates parse, author texts hold no formula and no unknown `{word}`.
+  for (const step of body.steps) {
+    for (const t of defOf(step.type)?.templates(step) ?? []) {
+      for (const [lang, text] of Object.entries(t.text)) {
+        const path = `${t.path}.${lang}`;
+        issues.push(
+          ...(t.kind === 'template' ? templateIssues(text, path) : authorTextIssues(text, path)),
+        );
+      }
+    }
+  }
+
+  // Record names: a record a step updates or notifies about exists where the step runs.
+  const scopeOf = scopesOf(body);
+  for (const step of body.steps) {
+    const named = namedRecord(step);
+    if (named === undefined) continue;
+    const known =
+      named.var === undefined
+        ? triggerTypeOf(body.trigger) !== undefined
+        : savedRecord(scopeOf(step.id), named.var);
+    if (!known) at(`steps.${step.id}.${named.member}`, 'unknown_name');
+  }
   return issues;
 }
+
+/**
+ * The record an updateRecord (`target`) or notify (`record`) step names other than by formula:
+ * the trigger record (no `var`) or a variable.
+ */
+function namedRecord(step: Step): { member: string; var?: string } | undefined {
+  if (step.type === 'updateRecord') {
+    if (step.target.kind === 'trigger') return { member: 'target' };
+    if (step.target.kind === 'var') return { member: 'target', var: step.target.name };
+  }
+  if (step.type === 'notify' && step.record !== undefined) {
+    return step.record === 'trigger'
+      ? { member: 'record' }
+      : { member: 'record', var: step.record.var };
+  }
+  return undefined;
+}
+
+/** Whether `name` is a record saved by a step above (an entry of kind `record` with `from`). */
+const savedRecord = (scope: ScopeEntry[], name: string): boolean =>
+  scope.some((e) => e.kind === 'record' && e.name === name && 'from' in e);
 
 /** Path, then code, then `from` (an issue without `from` first); code-unit order. */
 export function compareIssues(a: WorkflowIssue, b: WorkflowIssue): number {
