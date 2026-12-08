@@ -80,11 +80,17 @@
     },
     "T12BS10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 3,
+      "rescued": true
     },
     "T12BS11": {
       "status": "todo",
       "attempts": 0
+    },
+    "T12BS10a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -97,9 +103,17 @@
     "T12BS07",
     "T12BS08",
     "T12BS09",
-    "T12BS10",
+    "T12BS10a",
     "T12BS11"
   ],
   "watchdog": "trig_01Kv26jymVcnonwV38pr4ddo",
-  "runner_started_at": "2026-12-08T10:35:25Z"
+  "runner_started_at": "2026-12-08T10:35:25Z",
+  "last_failure": {
+    "id": "T12BS10",
+    "phase": "build",
+    "attempt": 3,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T12BS10.md) says:\nReason: the gate check `base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'` does not fit this step. It fails only because of `docs/acceptance/suites.json`. That file is written by `pnpm accept:run`, and this step's brief requires it to be regenerated with real results (it is under \"Owns\", and `autobuild/CHAIN.md` rule 8 treats it as generated). Each suite that is run again replaces its own `seconds`, `at`, `tail` and `counts` lines, and the check counts those replaced lines as deletions. I verified this: `git diff --numstat f1733c7 -- docs` gives\n`2 0 docs/ARCHITECTURE.md`, `25 0 docs/DECISIONS.md`, `5 0 docs/KPI_LOG.md`, `32 21 docs/acceptance/suites.json`.\nAll 21 deleted lines are the old result fields of the suites run again: verify, test:e2e, test:a11y, kpi:k1, kpi:k2, kpi:k4, frozen:reviewed and e2e-gate:reviewed. No other file under `docs/` loses a line. As instructed, I did not fake or restore the old results. Suggested correction for the replan: exclude `docs/acceptance/` from the check. One option is `git diff --numstat ${base:-HEAD} -- docs ':!d",
+    "log": null,
+    "at": "2026-12-08T18:23:25Z"
+  }
 }

@@ -30,49 +30,49 @@
       "name": "Isolation leaks",
       "target": "0 leaks; every tenant table and procedure covered (14 tables and 42 procedures on this branch: 5 and 7 more than at the start)",
       "how": "pnpm kpi:k1 --gate, then the coverage counts read from autobuild/kpi.json K1.detail",
-      "step": "T12BS10"
+      "step": "T12BS10a"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 % (no case added)",
       "how": "pnpm kpi:k2 --gate",
-      "step": "T12BS10"
+      "step": "T12BS10a"
     },
     {
       "id": "K4",
       "name": "Requests failed during an upgrade",
       "target": "0 of at least 5,000 (the track adds migration 1200)",
       "how": "pnpm kpi:k4 --gate",
-      "step": "T12BS10"
+      "step": "T12BS10a"
     },
     {
       "id": "K6",
       "name": "Client shell size and navigation",
       "target": "not worse than at the start (shell 266.11 kB gzip, at most 1 kB more for two routes and two menu entries; navigation p95 <= 150 ms)",
       "how": "pnpm kpi:k6 writes autobuild/kpi.json; compared with the reading of the plan commit",
-      "step": "T12BS10"
+      "step": "T12BS10a"
     },
     {
       "id": "KA",
       "name": "Browser suite",
       "target": "100 % pass, floor raised",
       "how": "pnpm test:e2e through pnpm accept:run --only test:e2e, then node tools/accept/run.mjs --floor --raise",
-      "step": "T12BS10"
+      "step": "T12BS10a"
     },
     {
       "id": "KB",
       "name": "Accessibility",
       "target": "0 serious findings; every scan passes",
       "how": "pnpm test:a11y through pnpm accept:run --only test:a11y",
-      "step": "T12BS10"
+      "step": "T12BS10a"
     },
     {
       "id": "KC",
       "name": "Closure exact",
       "target": "500 of 500 random creates and moves leave org_unit_closure equal to the recomputation",
       "how": "pnpm test packages/permissions/test/org/units.test.ts (suite test:org-closure, at most 60 s)",
-      "step": "T12BS10"
+      "step": "T12BS10a"
     }
   ],
   "milestones": [
@@ -765,13 +765,13 @@
       }
     },
     {
-      "id": "T12BS10",
+      "id": "T12BS10a",
       "title": "Acceptance: run and record",
       "milestone": "M2",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs the acceptance commands, adds one suite entry and raises the floors; code, tests and tools are protected so it can repair or weaken nothing, and the gate re-runs the short suites and reads every recorded result, so sonnet at medium without a review.",
+      "why": "Runs the acceptance commands, adds one suite entry and raises the floors; code, tests and tools are protected so it can repair or weaken nothing, and the gate re-runs the short suites and reads every recorded result, so sonnet at medium without a review. Replaces T12BS10, whose last check counted the regenerated results of docs/acceptance/suites.json (CHAIN.md rule 8) as deleted documentation lines; the check now excludes docs/acceptance/ and still forbids deleting any other docs line.",
       "depends_on": [
         "T12BS09"
       ],
@@ -797,8 +797,9 @@
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --has K6",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t12b-kpi-base.json && node -e \"const b=require('./.tmp/t12b-kpi-base.json').K6.value,n=require('./autobuild/kpi.json').K6.value;console.log('K6 at the start',JSON.stringify(b),'now',JSON.stringify(n));if(!(n.shellKb<=b.shellKb+1&&n.navP95Ms<=150))process.exit(1)\"",
         "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||t[1]!==t[2]||p[1]!==p[2]||+t[2]<14||+p[2]<42)process.exit(1)\"",
-        "for l in 'K1:' 'K2:' 'K4:' 'K6:' 'KA:' 'KB:' 'KC:' 'Steps:' 'Security:' 'Frozen:'; do grep -q \"^$l\" autobuild/reports/T12BS10.md || { echo \"report lacks $l\"; exit 1; }; done",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); git diff --numstat ${base:-HEAD} -- docs | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+        "for l in 'K1:' 'K2:' 'K4:' 'K6:' 'KA:' 'KB:' 'KC:' 'Steps:' 'Security:' 'Frozen:'; do grep -q \"^$l\" autobuild/reports/T12BS10a.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'",
+        "grep -q '^- T12BS10a:' docs/DECISIONS.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -852,13 +853,13 @@
       "effort": "medium",
       "why": "Added lines in four shared documents, each place and fact named in the brief and the code protected; the checks prove nothing was deleted, every name is there and the report check passes, and an opus review reads the text against the code as built. Kind accept, not docs, because the last step must be accept for the plan check (as in track T01C).",
       "depends_on": [
-        "T12BS10"
+        "T12BS10a"
       ],
       "covers": [
         "Q12.20"
       ],
       "checks": [
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); git diff --numstat ${base:-HEAD} -- docs THIRD_PARTY.md | awk '$2 != 0 { bad = 1 } END { exit bad }'",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12B\" | head -1); git diff --numstat ${base:-HEAD} -- docs THIRD_PARTY.md ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'",
         "node tools/checks/report.mjs",
         "grep -q '^## Add an org unit kind' docs/HOWTO.md && grep -q 'ORG_UNIT_KINDS' docs/HOWTO.md",
         "for w in org_units org_unit_closure user_org_units user_groups user_group_members getUserAttributes createAttributeCache saveOrgUnit setMembership setGroupMembers removeOrgMember org.units 1200_org_units.sql; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE.md lacks $w\"; exit 1; }; done",
