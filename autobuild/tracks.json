@@ -806,9 +806,9 @@
    "groups": "L1",
    "needs": [],
    "steps_estimate": 6,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t14p",
-   "session": null,
+   "session": "session_016VpDmnE3LgmkieTwqstkY3",
    "pr": null
   },
   {
