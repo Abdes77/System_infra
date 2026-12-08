@@ -172,6 +172,47 @@ export function shiftAnchor(view: CalendarView, anchor: Day, step: 1 | -1): Day 
   return view === 'week' ? addDays(anchor, 7 * step) : addMonths(anchor, step);
 }
 
+/** The reading direction of the page: `rtl` turns ArrowRight and ArrowLeft around. */
+export type Direction = 'ltr' | 'rtl';
+
+/**
+ * The day the grid's focus goes to after `key` on the focused `day`, or `null` when the key is
+ * not one the grid moves by (Enter, Tab and every other key stay with the browser or the cell).
+ * ArrowRight and ArrowLeft step a day with the reading direction (in `rtl` ArrowRight goes back
+ * in time), ArrowDown and ArrowUp a week; Home and End go to the first and the last day of the
+ * focused week (by `firstDay`); PageDown and PageUp go a month on (the month view; a day past the
+ * target month's end becomes its last day) or a week on (the week view). The agenda has no grid.
+ */
+export function focusAfterKey(
+  day: Day,
+  key: string,
+  options: { view: CalendarView; firstDay: Weekday; dir: Direction },
+): Day | null {
+  const { view, firstDay, dir } = options;
+  if (view === 'agenda') return null;
+  const step = dir === 'rtl' ? -1 : 1;
+  switch (key) {
+    case 'ArrowRight':
+      return addDays(day, step);
+    case 'ArrowLeft':
+      return addDays(day, -step);
+    case 'ArrowDown':
+      return addDays(day, 7);
+    case 'ArrowUp':
+      return addDays(day, -7);
+    case 'Home':
+      return startOfWeek(day, firstDay);
+    case 'End':
+      return addDays(startOfWeek(day, firstDay), 6);
+    case 'PageDown':
+      return view === 'week' ? addDays(day, 7) : addMonths(day, 1);
+    case 'PageUp':
+      return view === 'week' ? addDays(day, -7) : addMonths(day, -1);
+    default:
+      return null;
+  }
+}
+
 /** The month of `today`: its 1st to the 1st of the next month (exclusive). */
 export function monthBounds(today: Day): { start: Day; end: Day } {
   const start = startOfMonth(today);

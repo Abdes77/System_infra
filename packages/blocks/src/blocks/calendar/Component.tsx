@@ -35,6 +35,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -56,6 +57,7 @@ import {
   type Day,
   dayOfInstant,
   firstDayOfWeek,
+  focusAfterKey,
   instantOf,
   moveEntry,
   movePatch,
@@ -66,6 +68,7 @@ import {
   startOfMonth,
   type VisibleRange,
   visibleRange,
+  type Weekday,
 } from './model.ts';
 import {
   canMoveSource,
@@ -230,6 +233,8 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
   const [view, setView] = useState<CalendarView>(settings.view);
   const [anchor, setAnchor] = useState<Day>(today);
   const [focused, setFocused] = useState<Day | null>(null);
+  // Set by a key that moves the focus: the grid puts the DOM focus on the new day once it shows.
+  const moveFocus = useRef(false);
   const range = useMemo(() => visibleRange(view, anchor, firstDay), [view, anchor, firstDay]);
   const queries = sources.map((s) => sourceQuery(s, rangeBounds(range, s.kind, timeZone), scope));
   const fmt = useFormats(lang, timeZone);
@@ -244,6 +249,13 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
       : view === 'week'
         ? range.start
         : startOfMonth(anchor);
+
+  /** The grid's focus goes to `day`; the anchor follows when the day is outside the range. */
+  const focusKey = (day: Day) => {
+    moveFocus.current = true;
+    setFocused(day);
+    if (!inRange(day)) setAnchor(day);
+  };
 
   const create = (day: Day, minutes: number) =>
     emit('create', { date: day, start: instantOf(day, minutes, timeZone) });
@@ -321,7 +333,11 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
             today={today}
             focusDay={focusDay}
             onFocusDay={setFocused}
+            onMoveFocus={focusKey}
+            moveFocus={moveFocus}
+            firstDay={firstDay}
             rangeLabel={rangeLabel}
+            gridLabel={label ? `${label}: ${rangeLabel}` : rangeLabel}
             fmt={fmt}
             open={open}
             create={create}
@@ -346,7 +362,14 @@ interface BodyProps {
   today: Day;
   focusDay: Day;
   onFocusDay(day: Day): void;
+  /** A key moved the focus to this day (the anchor follows when it is out of range). */
+  onMoveFocus(day: Day): void;
+  /** True from such a key until the grid has put the DOM focus on the day. */
+  moveFocus: { current: boolean };
+  firstDay: Weekday;
   rangeLabel: string;
+  /** The grid's accessible name: the block label with the range, else the range. */
+  gridLabel: string;
   fmt: Formats;
   open(entry: CalendarEntry): void;
   create(day: Day, minutes: number): void;
@@ -797,6 +820,8 @@ function dayCell(props: ViewProps, day: Day, minutes: number, focusable: boolean
   return {
     role: 'gridcell',
     'data-day': day,
+    'data-focusable': focusable ? '' : undefined,
+    'aria-selected': focusable ? day === props.focusDay : undefined,
     tabIndex: focusable && day === props.focusDay ? 0 : -1,
     'aria-current': day === props.today ? ('date' as const) : undefined,
     onFocus: (e: FocusEvent<HTMLElement>) => {
@@ -812,6 +837,43 @@ function dayCell(props: ViewProps, day: Day, minutes: number, focusable: boolean
       props.create(day, minutes);
     },
   };
+}
+
+/**
+ * Keys of a grid (month and week view): the arrow keys, Home, End, Page Up and Page Down on a
+ * focused day move the focus (`focusAfterKey`); keys on an entry or its menu are not the grid's.
+ * The DOM focus follows the focused day after each such key (roving tabindex: one cell is in
+ * the tab order). The direction is the nearest `[dir]` of the event target, as the tabs block
+ * reads it.
+ */
+function useGridKeys(props: ViewProps) {
+  const ref = useRef<HTMLTableElement>(null);
+  const { focusDay, moveFocus } = props;
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    const cell = ref.current?.querySelector<HTMLElement>(
+      `[role="gridcell"][data-focusable][data-day="${focusDay}"]`,
+    );
+    if (!cell) return;
+    moveFocus.current = false;
+    cell.focus();
+  });
+  const onKeyDown = (e: KeyboardEvent<HTMLTableElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.getAttribute('role') !== 'gridcell' || e.ctrlKey || e.altKey || e.metaKey) return;
+    const day = target.getAttribute('data-day');
+    if (!day) return;
+    const dir = target.closest('[dir]')?.getAttribute('dir') === 'rtl' ? 'rtl' : 'ltr';
+    const next = focusAfterKey(day, e.key, {
+      view: props.range.view,
+      firstDay: props.firstDay,
+      dir,
+    });
+    if (next === null) return;
+    e.preventDefault();
+    props.onMoveFocus(next);
+  };
+  return { ref, onKeyDown };
 }
 
 function WeekdayHeaders({ days, fmt }: { days: readonly Day[]; fmt: Formats }) {
@@ -837,12 +899,15 @@ function MonthGrid(props: ViewProps) {
   const { t } = useTranslation('calendar');
   const { range, placements, fmt, anchor } = props;
   const [expanded, setExpanded] = useState<Day | null>(null);
+  const keys = useGridKeys(props);
   const month = startOfMonth(anchor).slice(0, 7);
   return (
     <table
       // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern on a table of days (arrow keys move between cells, T10CS05)
       role="grid"
-      aria-label={props.rangeLabel}
+      aria-label={props.gridLabel}
+      ref={keys.ref}
+      onKeyDown={keys.onKeyDown}
       data-slot="calendar-month"
       className="w-full table-fixed border-collapse"
     >
@@ -915,6 +980,7 @@ function MonthGrid(props: ViewProps) {
 function WeekGrid(props: ViewProps) {
   const { t } = useTranslation('calendar');
   const { range, placements, fmt } = props;
+  const keys = useGridKeys(props);
   const days = range.weeks[0] ?? [];
   // Per day, the date-time entries by the hour they start in on that day.
   const byHour = new Map<Day, Map<number, Placement[]>>();
@@ -933,7 +999,9 @@ function WeekGrid(props: ViewProps) {
       <table
         // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern on a table of days and hours
         role="grid"
-        aria-label={props.rangeLabel}
+        aria-label={props.gridLabel}
+        ref={keys.ref}
+        onKeyDown={keys.onKeyDown}
         data-slot="calendar-week"
         className="w-full table-fixed border-collapse"
       >
@@ -999,6 +1067,7 @@ function WeekGrid(props: ViewProps) {
                     droppable={props.moving.canDrop}
                     {...dayCell(props, day, h * 60, false)}
                     data-hour={h}
+                    aria-label={`${fmt.full(day)}, ${fmt.hour(h)}`}
                     className={cn(CELL, 'relative h-12 p-0')}
                   >
                     {starting.map((p, i) => (
