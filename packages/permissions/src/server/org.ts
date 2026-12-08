@@ -59,6 +59,18 @@ const NAME_LENGTH_MAX = 200;
 export const isOrgId = (value: unknown): value is string =>
   typeof value === 'string' && UUID.test(value);
 
+/**
+ * True when a jsonb column can hold the text: PostgreSQL refuses U+0000 and half of a surrogate
+ * pair, and such a text must be refused as invalid, not fail in the database.
+ */
+function isStorableText(text: string): boolean {
+  for (const character of text) {
+    const point = character.codePointAt(0) ?? 0;
+    if (point === 0 || (point >= 0xd800 && point <= 0xdfff)) return false;
+  }
+  return true;
+}
+
 /** A language map of 1 to 20 entries, each value a trimmed non-empty text of at most 200. */
 export function isOrgName(value: unknown): value is Record<string, string> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -70,7 +82,8 @@ export function isOrgName(value: unknown): value is Record<string, string> {
       typeof text === 'string' &&
       text.length > 0 &&
       text.length <= NAME_LENGTH_MAX &&
-      text.trim() === text,
+      text.trim() === text &&
+      isStorableText(text),
   );
 }
 

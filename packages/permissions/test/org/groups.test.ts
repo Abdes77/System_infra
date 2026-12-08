@@ -117,6 +117,12 @@ describe('user groups and their members', () => {
       () => groupInput({ name: { en: 'Sales ' } }),
       issue('name', 'invalid_name'),
     ],
+    [
+      // jsonb cannot hold U+0000: refused here, not by the database.
+      'a name text with a NUL character',
+      () => groupInput({ name: { en: 'Sa\u0000les' } }),
+      issue('name', 'invalid_name'),
+    ],
     ['a key another group holds', () => groupInput({ key: 'sales' }), issue('key', 'key_taken')],
     [
       'an update without a version',

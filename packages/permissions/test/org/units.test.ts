@@ -196,6 +196,22 @@ describe('org units and their closure', () => {
       issue('name', 'invalid_name'),
     ],
     [
+      // jsonb cannot hold U+0000: refused here, not by the database.
+      'a name text with a NUL character',
+      () => unitInput({ name: { en: 'Sa\u0000les' } }),
+      issue('name', 'invalid_name'),
+    ],
+    [
+      'a name text with half a surrogate pair',
+      () => unitInput({ name: { en: 'Sales \ud83d' } }),
+      issue('name', 'invalid_name'),
+    ],
+    [
+      'a name text with half a surrogate pair, on an update',
+      () => edit(plain, { name: { en: '\udc00 Sales' } }),
+      issue('name', 'invalid_name'),
+    ],
+    [
       'a code that starts with a dash',
       () => unitInput({ code: '-x' }),
       issue('code', 'invalid_code'),
@@ -541,6 +557,81 @@ describe('org units and their closure', () => {
       expect(refused.map(issuesIn)).toEqual([[{ path: 'parentId', code: 'cycle' }]]);
       expect(saved).toHaveLength(1);
       await expectExactClosure(db);
+    }
+  });
+
+  const settled = <T>(run: Promise<T>): Promise<T | Error> =>
+    run.then(
+      (value) => value,
+      (error: unknown) => (error instanceof Error ? error : new Error(String(error))),
+    );
+  const refusedIn = (outcomes: unknown[]): Error[] =>
+    outcomes.filter((o): o is Error => o instanceof Error);
+
+  it('accepts a name with a whole surrogate pair', async () => {
+    const made = await create(dbA, { name: { en: 'Sales \ud83d\ude80' } });
+    expect(made.name).toEqual({ en: 'Sales \ud83d\ude80' });
+  });
+
+  it('two concurrent moves, each allowed alone but together too deep: one is refused', async () => {
+    const db = await fresh();
+    const half = ORG_DEPTH_MAX / 2;
+    const chainOf = async (length: number, label: string): Promise<OrgUnit[]> => {
+      const units: OrgUnit[] = [];
+      for (let level = 1; level <= length; level += 1) {
+        const parentId = units.at(-1)?.id ?? null;
+        units.push(await create(db, { parentId, name: { en: `${label} ${level}` } }));
+      }
+      return units;
+    };
+    for (let round = 0; round < 3; round += 1) {
+      // X under the last unit of Y puts X's last unit on level 12. Y under Z moves every unit of
+      // Y one level down. Either is allowed; after one, the other would reach level 13.
+      const x = await chainOf(half, `X${round}`);
+      const y = await chainOf(half, `Y${round}`);
+      const [z] = await chainOf(1, `Z${round}`);
+      const outcomes = await Promise.all([
+        settled(update(db, x[0] as OrgUnit, { parentId: y.at(-1)?.id ?? null })),
+        settled(update(db, y[0] as OrgUnit, { parentId: z?.id ?? null })),
+      ]);
+      expect(refusedIn(outcomes).map(issuesIn)).toEqual([[{ path: 'parentId', code: 'too_deep' }]]);
+      await expectExactClosure(db);
+    }
+  });
+
+  it('concurrent creates at the limit: exactly one more unit is made', async () => {
+    const db = await fresh();
+    for (let round = 1; round <= 3; round += 1) {
+      const outcomes = await Promise.all(
+        Array.from({ length: 6 }, (_unused, n) =>
+          settled(
+            saveOrgUnit(db, actor, unitInput({ name: { en: `Unit ${round}.${n}` } }), {
+              limits: { 'org.unitsMax': round },
+            }),
+          ),
+        ),
+      );
+      expect(refusedIn(outcomes).map(issuesIn)).toEqual(
+        Array.from({ length: 5 }, () => [{ path: 'id', code: 'out_of_range' }]),
+      );
+      expect(await listOrgUnits(db)).toHaveLength(round);
+    }
+  });
+
+  it('two concurrent saves of one unit with the same version: one is a conflict', async () => {
+    const db = await fresh();
+    for (let round = 0; round < 5; round += 1) {
+      const unit = await create(db, { name: { en: `Shared ${round}` } });
+      const outcomes = await Promise.all([
+        settled(update(db, unit, { name: { en: `First ${round}` } })),
+        settled(update(db, unit, { name: { en: `Second ${round}` } })),
+      ]);
+      const refused = refusedIn(outcomes);
+      expect(refused).toHaveLength(1);
+      expect(refused[0]).toBeInstanceOf(OrgConflictError);
+      const stored = (await listOrgUnits(db)).find((u) => u.id === unit.id);
+      expect(stored?.version).toBe(2);
+      expect(outcomes).toContainEqual(stored);
     }
   });
 });
