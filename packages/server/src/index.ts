@@ -3,6 +3,7 @@ import type { stripeClient } from './billing/index.ts';
 export { type AppDeps, createApp } from './app.ts';
 export { DEFAULT_GRACE_DAYS, daysLeft, lockAtOf } from './billing/grace.ts';
 export { createStripeClient, customerOfTenant, stripeClient } from './billing/index.ts';
+export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
 export type {
   AppEnv,
   HostInfo,
@@ -20,6 +21,13 @@ export {
   type ProvisionRefusal,
   provision,
 } from './provision.ts';
+export {
+  type CronDrain,
+  type CronDrainSummary,
+  DRAIN_BUDGET_MS,
+  givenSecret,
+  secretMatches,
+} from './routes/cron.ts';
 export type { RouteModule } from './routes/index.ts';
 export { routes } from './routes/index.ts';
 

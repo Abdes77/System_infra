@@ -22,6 +22,7 @@
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/i18n": "workspace:*",
+    "@erp/jobs": "workspace:*",
     "@erp/server-admin": "workspace:*",
     "@erp/ui": "workspace:*",
     "@hono/node-server": "catalog:",

@@ -1,6 +1,8 @@
 // @erp/db/testing: what tests may use to reach the local databases (docs/contracts/tenancy.md
 // §9). Nothing outside tests imports this file.
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { getConstructionPlans } from 'pg-boss';
 import postgres from 'postgres';
 import type {
   DbRole,
@@ -14,10 +16,15 @@ import type {
 import { currentDbRole } from './db-role.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
 import { newId } from './id.ts';
+import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
 import { tenantPool } from './tenant-db.ts';
 
 /** The connection URL of one role to one target, from the environment of the run. */
 function urlOf(role: DbRole, target: DbTarget): string {
+  // erp_dispatch has no platform URL and nothing to reach there (tenancy.md §1.8).
+  if (role === 'dispatch' && target === 'platform') {
+    throw new TypeError('withConn: the role "dispatch" has no platform connection');
+  }
   const { platformUrl, tenantUrls } = loadDbEnv(role, commandEnv(undefined));
   if (target === 'platform') return platformUrl;
   const id = target === 'tenant' ? 'main' : target.slice('tenant:'.length).toLowerCase();
@@ -179,4 +186,82 @@ export function unsafeDbEnv(kind: 'superuser' | 'owner'): Record<string, string>
     }
   }
   return out;
+}
+
+/** Options of `scratchQueue`: the overrides `ensureQueues` gets (short waits for tests). */
+export interface ScratchQueueOptions extends QueueOverrides {
+  /** The tenant database id (default `main`). */
+  databaseId?: string;
+}
+
+/** A queue in a private pg-boss schema; `drop()` closes it and drops the schema. */
+export interface ScratchQueue {
+  queue: Queue;
+  schema: string;
+  drop(): Promise<void>;
+}
+
+/** The prefix of scratch queue schemas; `tools/db/global-setup.mjs` drops old ones. */
+export const SCRATCH_QUEUE_PREFIX = 'pgboss_t_';
+
+/** The grant statements of migration 0201 for schema `pgboss`, for another schema name. */
+function pgbossGrants(schema: string): string {
+  const file = readFileSync(
+    new URL('../migrations/tenant/0201_jobs_tables.sql', import.meta.url),
+    'utf8',
+  );
+  const m = /-- pgboss grants: begin\n([\s\S]*?)-- pgboss grants: end/.exec(file);
+  if (!m?.[1]) throw new Error('0201_jobs_tables.sql has no block "-- pgboss grants"');
+  return m[1].replace(/\bpgboss\b/g, schema);
+}
+
+/**
+ * Creates a private pg-boss schema `pgboss_t_<unix seconds>_<random>` as the migrator (the
+ * construction plan with that name, then the grants of 0201 for it), opens a queue on it as
+ * `erp_dispatch` (supervise and monitor interval 1 s, no timer) and runs `ensureQueues` with the
+ * given overrides. Parallel test files never fetch each other's jobs. The product never calls it.
+ */
+export async function scratchQueue(options: ScratchQueueOptions = {}): Promise<ScratchQueue> {
+  const { databaseId = 'main', ...overrides } = options;
+  const schema = `${SCRATCH_QUEUE_PREFIX}${Math.floor(Date.now() / 1000)}_${randomBytes(4).toString('hex')}`;
+  const target: DbTarget = databaseId === 'main' ? 'tenant' : `tenant:${databaseId}`;
+  const asMigrator = async (text: string): Promise<void> => {
+    const sql = postgres(urlOf('migrator', target), { max: 1, onnotice: () => {} });
+    try {
+      // Several statements in one simple query (the plan carries its own BEGIN and COMMIT).
+      await sql.unsafe(text).simple();
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  };
+  await asMigrator(getConstructionPlans(schema, { createSchema: true }));
+  const dropSchema = () => asMigrator(`drop schema if exists ${schema} cascade`);
+  try {
+    await asMigrator(pgbossGrants(schema));
+  } catch (error) {
+    await dropSchema();
+    throw error;
+  }
+  let queue: Queue;
+  try {
+    queue = await openQueue({ databaseId, schema, superviseIntervalSeconds: 1 });
+  } catch (error) {
+    await dropSchema();
+    throw error;
+  }
+  try {
+    await queue.ensureQueues(overrides);
+  } catch (error) {
+    await queue.close({ timeoutMs: 1000 });
+    await dropSchema();
+    throw error;
+  }
+  return {
+    queue,
+    schema,
+    async drop() {
+      await queue.close({ timeoutMs: 1000 });
+      await dropSchema();
+    },
+  };
 }

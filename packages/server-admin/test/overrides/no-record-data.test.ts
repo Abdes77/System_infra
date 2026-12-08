@@ -129,6 +129,10 @@ describe('no record data in a staff answer', () => {
       'audit.list': { tenantId },
       'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
       'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
+      'jobs.overview': undefined,
+      'jobs.failures': { tenantId },
+      'jobs.retry': { id: newId() },
+      'jobs.discard': { id: newId() },
       // Month 2014-01 has no figure, so no credits write succeeds here.
       'credits.months': {},
       'credits.month': { month: '2014-01' },

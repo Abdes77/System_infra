@@ -2,6 +2,9 @@
 // record store on database `erp_perf`, prints one line `K3_RESULT {json}` and exits 0. It
 // exits 1 with the reason, and no result line, when a timed page is not full or the total
 // count differs from the seeded rows. Run by tools/kpi/k3.mjs after the seed and migrations.
+// Before its first app-role call it reads the data set into memory as the migrator
+// (`warmDataSet`), so each of its client transactions holds one store call of warm-read length
+// and stays inside the 5 s tenant transaction limit (requirement Q2.14) on a cold cache too.
 import { performance } from 'node:perf_hooks';
 import { newId } from '../../packages/db/src/id.ts';
 import { getTenantDb } from '../../packages/db/src/index.ts';
@@ -9,7 +12,8 @@ import { buildAccessPolicy } from '../../packages/permissions/src/index.ts';
 import type { Expr, ListQuery, RecordStore } from '../../packages/records/src/index.ts';
 import { createRecordStore } from '../../packages/records/src/index.ts';
 import { systemPolicy } from '../../packages/records/src/system.ts';
-import { readMarker, schemaOf, usePerfEnv } from './model.ts';
+import { isMain } from '../kpi/lib.mjs';
+import { readMarker, schemaOf, usePerfEnv, warmDataSet } from './model.ts';
 
 const PAGE_SIZE = 50;
 const RUNS = 100;
@@ -17,7 +21,7 @@ const WARMUP = 5;
 const CURSORS = 20;
 const TOTAL_RUNS = 5;
 
-class Refusal extends Error {}
+export class Refusal extends Error {}
 
 const p95 = (ms: number[]): number => {
   const sorted = [...ms].sort((a, b) => a - b);
@@ -31,10 +35,18 @@ async function timed<T>(fn: () => Promise<T>): Promise<{ ms: number; value: T }>
   return { ms: performance.now() - start, value };
 }
 
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
   usePerfEnv();
   const state = await readMarker();
   if (!state) throw new Refusal('the data set is not seeded (no marker row in erp_perf)');
+  // K3 reports warm readings. Every list and totals query below reads the whole heap of
+  // `tenant.records`; the first such read after the heap left memory is bound by the disk and
+  // can pass the 5 s limit of a client transaction. So the heap is read first, outside any
+  // app-role transaction, as the migrator, which the limit exempts by design.
+  const warm = await warmDataSet();
+  console.error(
+    `k3: warmed tenant.records as the migrator: ${warm.pagesRead} of ${warm.heapPages} heap pages in ${Math.round(warm.ms)} ms`,
+  );
   const schema = schemaOf(state);
   const f = state.fields;
   const userId = state.userIds[0] as string;
@@ -160,10 +172,12 @@ async function main(): Promise<void> {
   );
 }
 
-try {
-  await main();
-  process.exit(0);
-} catch (e) {
-  console.error(`k3: refusing to record a reading: ${(e as Error).message}`);
-  process.exit(1);
+if (isMain(import.meta.url)) {
+  try {
+    await main();
+    process.exit(0);
+  } catch (e) {
+    console.error(`k3: refusing to record a reading: ${(e as Error).message}`);
+    process.exit(1);
+  }
 }

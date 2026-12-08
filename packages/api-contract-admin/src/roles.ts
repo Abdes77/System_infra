@@ -17,10 +17,15 @@ export const STAFF_PERMISSIONS = [
   'usage.read',
   'credits.read',
   'credits.manage',
+  'jobs.read',
+  'jobs.manage',
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
-/** `owner` holds all of them; `support` holds the read side and the support sign-in. */
+/**
+ * `owner` holds all of them; `support` holds the read side and the support sign-in, and sees the
+ * background jobs (`jobs.read`) without retrying or discarding them (`jobs.manage`).
+ */
 export const STAFF_ROLES = {
   owner: [...STAFF_PERMISSIONS],
   support: [
@@ -31,6 +36,7 @@ export const STAFF_ROLES = {
     'usage.read',
     'billing.override',
     'credits.read',
+    'jobs.read',
   ],
 } as const satisfies Record<string, readonly StaffPermission[]>;
 export type StaffRoleKey = keyof typeof STAFF_ROLES;

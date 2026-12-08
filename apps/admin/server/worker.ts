@@ -1,0 +1,36 @@
+// `pnpm worker:staff`: the staff worker (docs/design/part-02.md sections 2.7 and 4, "Processes").
+// It runs the jobs of queue `staff` as the admin role and writes its heartbeat every 10 seconds;
+// it does not dispatch (the client worker sends `staff.*` jobs to its queue). Start it with
+// `node --import tsx`. It refuses to start, with one line on stderr and exit code 1, under a
+// database role that could see across tenants or without the queue's connection URL.
+import { assertSafeDbRole, setDbRole, setTransactionLimitMs, UnsafeDbRoleError } from '@erp/db';
+import { assertDispatchConfigured } from '@erp/db/queue';
+import { startWorker, stopOnSignal } from '@erp/jobs';
+import { registerStaffJobs } from '@erp/server-admin';
+
+setTransactionLimitMs(30000); // a worker's transaction limit (design part-02 2.10)
+// Calls that name no role connect as the admin role.
+setDbRole('admin');
+try {
+  await assertSafeDbRole('admin');
+  assertDispatchConfigured();
+} catch (error) {
+  const reason =
+    error instanceof UnsafeDbRoleError
+      ? `unsafe database role (${error.reason})`
+      : error instanceof Error
+        ? error.message
+        : String(error);
+  console.error(`staff worker refuses to start: ${reason}`);
+  process.exit(1);
+}
+
+registerStaffJobs();
+const worker = await startWorker({
+  role: 'admin',
+  kind: 'staff',
+  queues: ['staff'],
+  dispatch: false,
+  build: process.env.BUILD_ID?.trim() || null,
+});
+stopOnSignal(worker);
