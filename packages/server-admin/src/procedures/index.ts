@@ -5,6 +5,17 @@ import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
+import {
+  creditsApply,
+  creditsCompute,
+  creditsHold,
+  creditsMonth,
+  creditsMonths,
+  creditsSchedule,
+  creditsSetSchedule,
+  creditsSetUptime,
+  creditsWaive,
+} from './credits.ts';
 import { tenantsDelete } from './delete.ts';
 import { tenantsExport } from './export.ts';
 import {
@@ -84,6 +95,17 @@ export const implemented: Tree = {
   support: { start: supportStart },
   audit: { list: auditList },
   usage: { daily: usageDaily },
+  credits: {
+    months: creditsMonths,
+    month: creditsMonth,
+    schedule: creditsSchedule,
+    setSchedule: creditsSetSchedule,
+    setUptime: creditsSetUptime,
+    compute: creditsCompute,
+    apply: creditsApply,
+    hold: creditsHold,
+    waive: creditsWaive,
+  },
 };
 
 type Implementer = {

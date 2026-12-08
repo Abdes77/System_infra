@@ -15,6 +15,8 @@ export const STAFF_PERMISSIONS = [
   'support.signin',
   'audit.read',
   'usage.read',
+  'credits.read',
+  'credits.manage',
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
@@ -28,6 +30,7 @@ export const STAFF_ROLES = {
     'audit.read',
     'usage.read',
     'billing.override',
+    'credits.read',
   ],
 } as const satisfies Record<string, readonly StaffPermission[]>;
 export type StaffRoleKey = keyof typeof STAFF_ROLES;

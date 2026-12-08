@@ -14,5 +14,8 @@
     "button": "Accept the invitation",
     "linkHint": "Or open this link: {{link}}",
     "ignore": "If you do not know {{inviter}}, you can ignore this email."
+  },
+  "serviceCredit": {
+    "description": "Service credit {{month}}"
   }
 }

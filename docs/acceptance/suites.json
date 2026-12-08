@@ -4,9 +4,9 @@
     "command": "pnpm verify",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 342.2,
-    "at": "2026-12-08T13:08:49.919Z",
-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  295 passed | 5 skipped (300)\n      Tests  7147 passed | 5 skipped (7152)\n   Start at  13:05:01\n   Duration  228.18s (tests 76%, import 20%, environment 4%)\n\n\nverify: ok"
+    "seconds": 331.5,
+    "at": "2026-12-08T16:46:37.423Z",
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  318 passed | 6 skipped (324)\n      Tests  10101 passed | 6 skipped (10107)\n   Start at  16:42:56\n   Duration  220.63s (tests 75%, import 20%, environment 4%, transform 1%)\n\n\nverify: ok"
   },
   {
     "id": "test:e2e",
@@ -79,20 +79,20 @@
     "command": "pnpm kpi:k1",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 12.6,
-    "at": "2026-12-08T13:16:20.932Z",
+    "seconds": 16.9,
+    "at": "2026-12-08T16:46:54.356Z",
     "kpi": "K1",
-    "tail": "\n> erp@ kpi:k1 /home/user/System_infra\n> node tools/kpi/k1.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-rAdcum/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-rAdcum/report.json\nK1: 0 leaks (351 cases, 0 failed; tenant tables covered 11 of 11; tenant procedures covered 35 of 35)"
+    "tail": "\n> erp@ kpi:k1 /home/user/System_infra\n> node tools/kpi/k1.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-yOUYva/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-yOUYva/report.json\nK1: 0 leaks (369 cases, 0 failed; tenant tables covered 11 of 11; tenant procedures covered 35 of 35)"
   },
   {
     "id": "kpi:k2",
     "command": "pnpm kpi:k2",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 5.3,
-    "at": "2026-12-08T13:16:26.239Z",
+    "seconds": 7.5,
+    "at": "2026-12-08T16:47:01.893Z",
     "kpi": "K2",
-    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts --reporter=json --outputFile=/tmp/kpi-suite-wHukIP/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-wHukIP/report.json\nK2: 100% (737 of 737 matrix cases pass, 0 fail)"
+    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts --reporter=json --outputFile=/tmp/kpi-suite-OM87mB/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-OM87mB/report.json\nK2: 100% (737 of 737 matrix cases pass, 0 fail)"
   },
   {
     "id": "kpi:k3",
@@ -109,10 +109,10 @@
     "command": "pnpm kpi:k4",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 99.7,
-    "at": "2026-12-08T10:48:43.603Z",
+    "seconds": 149.7,
+    "at": "2026-12-08T16:49:31.617Z",
     "kpi": "K4",
-    "tail": "\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\ntransforming...\n✓ 2 modules transformed.\nrendering chunks...\ncomputing gzip size...\n.tmp/rehearse/B/sw.mjs  1.16 kB │ gzip: 0.63 kB\n\n✓ built in 46ms\nrehearse: build 20261208T104725Z-0890ce5 in /home/user/System_infra/.tmp/rehearse/B\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nclient API listening on 3411\nrehearse: switched to build B at 24.2 s (128 request(s) open on A)\nrehearse: API A stopped (exit 0) after 1515 ms\nrehearse: browser: record edited on the old session at 40.6 s\nrehearse: browser: deals board open on the old session at 41.6 s\nrehearse: totals: 5350 requests, 0 failed (60/s over 92 s; A 925, B 4425); old session worked\nK4_RESULT {\"failed\":0,\"total\":5350,\"oldSession\":true,\"rate\":60,\"seconds\":92,\"latencyMs\":{\"p50\":4277,\"p95\":5001,\"max\":5620},\"byBuild\":{\"A\":925,\"B\":4425},\"byOp\":{\"list\":{\"total\":1606,\"failed\":0},\"get\":{\"total\":1071,\"failed\":0},\"create\":{\"total\":537,\"failed\":0},\"me\":{\"total\":534,\"failed\":0},\"update\":{\"total\":1068,\"failed\":0},\"config\":{\"total\":534,\"failed\":0}},\"beforeSwitch\":780,\"openOnAAtSwitch\":128,\"drainMs\":1515,\"migrationMs\":581,\"builds\":{\"A\":\"20261208T104704Z-0890ce5\",\"B\":\"20261208T104725Z-0890ce5\"},\"scripts\":{\"A\":\"/assets/index-DqB5QL48.js\",\"B\":\"/assets/index-CAq2vgOD.js\"},\"old\":{\"edited\":true,\"board\":true,\"sameDocument\":true,\"errors\":[],\"script\":\"/assets/index-DqB5QL48.js\",\"refreshPrompt\":0},\"failures\":[]}\nK4: 0 failed of 5350 requests (60/s over 92 s; A 925, B 4425; latency p50 4277 ms, p95 5001 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1515 ms; target met"
+    "tail": "\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\ntransforming...\n✓ 2 modules transformed.\nrendering chunks...\ncomputing gzip size...\n.tmp/rehearse/B/sw.mjs  1.16 kB │ gzip: 0.64 kB\n\n✓ built in 73ms\nrehearse: build 20261208T164733Z-3a1bcf1 in /home/user/System_infra/.tmp/rehearse/B\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nclient API listening on 3411\nrehearse: switched to build B at 34.3 s (128 request(s) open on A)\nrehearse: API A stopped (exit 0) after 2047 ms\nrehearse: browser: record edited on the old session at 54.7 s\nrehearse: browser: deals board open on the old session at 55.2 s\nrehearse: totals: 6606 requests, 0 failed (60/s over 140 s; A 1203, B 5403); old session worked\nK4_RESULT {\"failed\":0,\"total\":6606,\"oldSession\":true,\"rate\":60,\"seconds\":140,\"latencyMs\":{\"p50\":17633,\"p95\":30078,\"max\":31120},\"byBuild\":{\"A\":1203,\"B\":5403},\"byOp\":{\"list\":{\"total\":1983,\"failed\":0},\"get\":{\"total\":1323,\"failed\":0},\"create\":{\"total\":660,\"failed\":0},\"me\":{\"total\":660,\"failed\":0},\"update\":{\"total\":1320,\"failed\":0},\"config\":{\"total\":660,\"failed\":0}},\"beforeSwitch\":1040,\"openOnAAtSwitch\":128,\"drainMs\":2047,\"migrationMs\":664,\"builds\":{\"A\":\"20261208T164702Z-3a1bcf1\",\"B\":\"20261208T164733Z-3a1bcf1\"},\"scripts\":{\"A\":\"/assets/index-DfBrEAO7.js\",\"B\":\"/assets/index-CUtFKHD0.js\"},\"old\":{\"edited\":true,\"board\":true,\"sameDocument\":true,\"errors\":[],\"script\":\"/assets/index-DfBrEAO7.js\",\"refreshPrompt\":0},\"failures\":[]}\nK4: 0 failed of 6606 requests (60/s over 140 s; A 1203, B 5403; latency p50 17633 ms, p95 30078 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 2047 ms; target met"
   },
   {
     "id": "kpi:k5",
