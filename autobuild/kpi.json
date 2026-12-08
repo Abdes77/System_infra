@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "487 cases, 0 failed; tenant tables covered 17 of 17; tenant procedures covered 42 of 42; tenant jobs covered 1 of 1"
+    "detail": "529 cases, 0 failed; tenant tables covered 19 of 19; tenant procedures covered 49 of 49; tenant jobs covered 1 of 1"
   },
   "K2": {
     "value": 100,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 81.8,
-      "shellKb": 269.96
+      "navP95Ms": 90.5,
+      "shellKb": 271.56
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 81.8 ms (visited 34.5 ms over 60, hovered 81.8 ms over 20, 7 pages); shell 269.96 kB gzip (production build)"
+    "detail": "navigation p95 90.5 ms (visited 41.7 ms over 60, hovered 90.5 ms over 20, 7 pages); shell 271.56 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
