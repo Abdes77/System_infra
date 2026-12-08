@@ -132,6 +132,8 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | S099:tools/kpi/validate.mjs---pass-K2 | `node tools/kpi/validate.mjs --pass K2` | pass | 0 | the recorded KPI reading still passes |
 | S099:test:contract-packages/db/test/contract/rls-catalog.test.ts-packages/db/test/contract/client-role.test.ts-packages/db/test/contract/sql-isolation.test.ts | `pnpm test:contract packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts` | pass | 2.6 | frozen contract tests after the step |
 | S099:check | `pnpm check` | pass | 75.5 | typecheck, lint and every registered check after the step |
+| egress:attacks | `pnpm test packages/egress/test/attacks.test.ts` | pass | 2.4 | KW1: 221 attack cases against the outgoing-call gate (every special-purpose address range, spellings of an IP, a DNS answer that changes, redirects, ports, credentials, private names, proxy, oversize and silent servers); each asserts that no connection was opened |
+| connectors:leak | `pnpm test packages/server/test/connectors/leak.test.ts` | pass | 5.5 | KW2: a planted connector secret appears 0 times in every output, log line, audit detail, outbox payload, call record and error report, each encoded form included |
 
 ## Requirements
 
@@ -394,3 +396,64 @@ Left to the chain session: `autobuild/RULES.md` (Environment section, the senten
 the workflow on …") and the two files generated from it, `.claude/agents/autobuild-builder.md`
 and `.claude/agents/autobuild-reviewer.md` (`node autobuild/ab.mjs agents` writes them), still
 say the old trigger. A track may not edit build tooling.
+
+## Final build, track T08A
+
+Track T08A built the way out of the platform: the gate for outgoing calls (`@erp/egress`), the
+connector registry with the `http` and `slack` connectors, connections with secret boxes and call
+records, the seven procedures `connections.*`, the page Settings, Connections and the staff page of
+connector types, with a leak test for secrets and an attack suite for the gate. The documents it
+changed are `docs/ARCHITECTURE.md` (section "Outgoing calls and connectors"), `docs/HOWTO.md`,
+`docs/RUNBOOK.md`, `docs/THREAT_MODEL.md` and `docs/HUMAN_TODO.md`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T08AS01 | The gate package and the URL check | done |
+| T08AS02 | The pinned request | done |
+| T08AS03 | The attack suite and the `egress-only` check | done |
+| T08AS04 | Tables: connections and call records | done |
+| T08AS05 | The secret box | done |
+| T08AS06 | The connector registry, the two connectors, the server adapter of the gate | done |
+| T08AS07 | One call function | done |
+| T08AS08 | Procedures `connections.*` and their isolation inputs | done |
+| T08AS16 | KW2 leak test and K1 connector cases 2, 3 and 10 | done |
+| T08AS09 | The Connections page | done |
+| T08AS10 | The staff registry page | done |
+| T08AS11 | Browser and accessibility suites for connections and the staff page | done |
+| T08AS12 | Live checks of the gate and of Slack | done |
+| T08AS13 | Harden: the gate, the box and the procedures, end to end | done |
+| T08AS14 | Acceptance: run and record | done |
+| T08AS15 | The documents describe what track T08A built | the documents |
+
+Readings of T08AS14 (`docs/acceptance/suites.json`, 8 December 2026), against target:
+
+| Reading | Target | Result |
+| --- | --- | --- |
+| K1 | 0 leaks over at least 40 cases | pass: 0 leaks, 382 cases, tenant tables 11 of 11, tenant procedures 42 of 42 |
+| K2 | 100% of at least 500 cases | pass: 737 of 737 |
+| K4 | 0 failed of at least 5000 | pass: 0 failed of 6432 (60/s over 131 s); latencies under load were about ten times those of before (p50 18 065 ms against 1828 ms), not judged by the target, which counts failed requests only |
+| K6 | navigation p95 at most 150 ms, shell at most 350 kB | pass: p95 87.7 ms, shell 267.91 kB |
+| KA (`pnpm test:e2e`) | 100% pass | pass: 100 passed, 0 failed, flaky or skipped |
+| KB (`pnpm test:a11y`) | 100% pass, no serious finding | pass: 14 passed, 0 failed |
+| KW1 (`egress:attacks`) | every attack refused | pass: 221 of 221 |
+| KW2 (`connectors:leak`) | 0 occurrences | pass: 10 tests, 0 occurrences |
+
+Measured against the start, not a target of this track:
+
+| Reading | At the start | Now |
+| --- | --- | --- |
+| K3 | missed: list p95 542.3 ms, grouped 851.2 ms | missed: list p95 564.5 ms, grouped 750.2 ms (list within noise, grouped better; repair is track T01) |
+| K5 | pass: signup 3.42 s, provisioning 0.72 s | pass: 3.38 s and 0.73 s |
+| K7 | pass: 13 of 13 | pass: 13 of 13 |
+
+Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): none.
+
+Not verified: the two live checks, `pnpm test:live egress` (needs `LIVE_EGRESS=1` on a machine
+without a proxy; a call to `https://example.com` and a refused `http://169.254.169.254`) and
+`pnpm test:live slack` (needs `LIVE_SLACK_WEBHOOK_PATH`); both are items 9.8 and 9.9 of
+`docs/HUMAN_TODO.md`. Open and known: the hourly limit of `connections.test` is closed within one
+process only (across processes it would need a reservation row, a schema change); refusals before any
+request do not count toward it.
+
+The `effect` of the seven procedures is not set: `ProcedureMeta` has no member `effect` until track
+T01A adds it, and it is set when track T01A is merged (`autobuild/CHAIN.md`, rule 10).

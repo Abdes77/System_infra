@@ -239,6 +239,9 @@ explains each one in one line. Make each secret fresh, for example with
      their DNS at (item 1.10).
    - Confirm: the live checks of items 9.6 and 9.7 pass.
 
+5.6 (from T08AS15) Create TENANT_SECRETS_KEYS with pnpm secrets:key (prints k1:<base64>) and set it in the client API and worker projects only, never in the admin project. Keep a copy in the password manager: without it no connection secret can be read.
+   - Confirm: saving a secret in Settings, Connections works; the admin project has no such variable.
+
 ## 6. First migration, seed and first deployment
 
 6.1 (from S085, Claude Code) **First migration**, before the first deploy, from a computer with this
@@ -435,3 +438,5 @@ Each needs an account from item 2. The commands run from a computer with the rep
    status page at `status.<domain>`, and alerts to your phone. This is the measurement the
    credits of item 12.3 rest on.
    - Confirm: stopping a test deployment turns the status page red and your phone rings.
+12.13 (from T08AS15) **Local stack and connectors.** Connector calls from a local stack go to the fake unless FAKE_EGRESS_DIR is unset.
+12.14 (from T08AS15) **Fixed outbound address.** Workflow and connector calls leave from the hosting provider's shared addresses; a customer that allow-lists caller addresses needs a fixed outbound address (a paid hosting option), not built.

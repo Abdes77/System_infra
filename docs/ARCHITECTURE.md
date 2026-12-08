@@ -905,6 +905,7 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
 | `pnpm contract:record` | rebuilds the frozen-contract manifest `tools/contract-frozen.json` from the files on disk (also from a missing or conflicted one) and prints the record line, or after a real merge the merge line, for each changed frozen file; it never writes `docs/DECISIONS.md` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export (section 14); gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check (`packages/*/test/live/<name>.live.test.ts`) with the variables of the environment |
+| `pnpm secrets:key [kid]`, `pnpm test:live egress`, `pnpm test:live slack` | prints one master key `<kid>:<base64 of 32 bytes>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`); the two live checks of the gate and of Slack, skipped without `LIVE_EGRESS=1` or `LIVE_SLACK_WEBHOOK_PATH` (`docs/HUMAN_TODO.md`, section 9) |
 
 The browser suites (`test:e2e`, `test:a11y`, `test:pwa`, `test:perf`) and `pnpm kpi:k5` and
 `pnpm kpi:k6` each drop, migrate and seed database `erp_e2e`, free the stack's ports first
@@ -1004,3 +1005,115 @@ Application: `APP_DOMAIN`, `APP_ENV`, `PORT`, `BUILD_ID` (empty: the build makes
 `SAMPLE_FORCE_INDEXED`, `ERP_TEST_ENV`, `ERP_CONTRACT`, `LOAD_RATE`, `REHEARSAL_PORT`,
 `K3_STEP` … `K6_STEP`, `K4_NOTE`. The browser suites read `.env.e2e`, the split tests
 `.env.test.split`. Secrets exist only in the environment; none is needed by `pnpm verify`.
+Track T08A (section "Outgoing calls and connectors"): `TENANT_SECRETS_KEYS` (client API and worker, never admin),
+`EGRESS_BLOCKED_HOSTS` (comma list of host patterns no connector may call), `FAKE_EGRESS_DIR`
+(none: a folder where connector calls land instead of leaving the platform), and for the live
+checks only `LIVE_EGRESS` and `LIVE_SLACK_WEBHOOK_PATH`.
+
+## Outgoing calls and connectors (track T08A)
+
+Read from the code; where `docs/design/part-08.md` differs, the code is what is described.
+
+### The gate: `@erp/egress`
+
+`packages/egress` is the one gate for outgoing calls that a tenant's configuration can cause. It
+is server-only and uses Node built-ins only (`node:net`, `node:dns`, `node:https`, `node:crypto`,
+`node:url`). `.dependency-cruiser.cjs` lets only `packages/server` import it (`apps/client` and
+`apps/admin` may not, and the staff packages import neither `connectors/secret-box`, `call`,
+`store` nor `adapters/egress` of `packages/server`). Its `exports` are `.` and `./testing`; the
+index exports `checkUrl`, `validatePolicy`, `isPrivateName`, `hostMatches`, `addressClass`,
+`isPublicAddress`, `egressFromEnv`, `redactSecrets` and `EgressError` with its codes.
+
+`request(req, policy)` runs these checks in order, and on every redirect hop again:
+
+1. Scheme (https only), no credentials in the URL, no IP literal (decimal, octal, hex and short
+   spellings included), port (443 unless the policy lists others), the host not in the block list
+   (`EGRESS_BLOCKED_HOSTS` and the built-in private-name rule, `isPrivateName`: a single-label name,
+   `localhost` and names under `local`, `internal`, `intranet`, `lan`, `corp`, `home`, `home.arpa`,
+   `localdomain`, all refused before any lookup), not a platform host (`self_host`: `APP_DOMAIN`,
+   the tenant domains and the workspace custom domains), and in the policy's exact host list
+   (`host_not_allowed`). These need no network and are what `check` and `connections.create` run.
+2. One lookup (`dns.promises.lookup`, `all: true`); every answer must be a public address
+   (`ranges.ts`: all special-purpose IPv4 and IPv6 ranges, with the embedded IPv4 of mapped, NAT64
+   and 6to4 forms checked), else `dns_failed` or `address_not_public`.
+3. Secret placeholders `{{secret:<name>}}` are injected only now, after every host and address check;
+   the URL is parsed again and must keep scheme, host, port and user info; header values are checked
+   for CR/LF; `host`, `connection`, `transfer-encoding`, `upgrade` and `te` cannot be set.
+4. The socket is opened with `https.request` whose `lookup` can return only the checked address (the
+   pinned address), `servername` is the host, and each call has its own `https.Agent` (no keep-alive)
+   destroyed at the end. A proxy variable in the environment is never used.
+5. Redirects: followed only when the policy allows (at most 5), each hop through steps 1 to 4;
+   headers that held a placeholder are dropped when a hop changes host.
+6. Limits: request body 262 144 bytes, response 1 048 576 bytes by default, timeout 10 000 ms by
+   default (at most 15 000), whole call under one deadline. Codes: `body_too_large`,
+   `response_too_large`, `timeout`, `connect_failed`, `tls`, `too_many_redirects`.
+7. The response (body and headers) is redacted for every secret in four forms (as sent,
+   `encodeURI`, `encodeURIComponent`, latin1). Error messages carry only the code; call records
+   keep placeholders and no query.
+
+`@erp/egress/testing` (`createTestEgress`, which accepts loopback addresses only) is for test code.
+Check `egress-only` (`tools/checks/egress-only.mjs`) fails on a global `fetch`, `WebSocket`,
+`EventSource`, an import of `http`, `https`, `net`, `tls`, `dgram`, `child_process` or of `undici`,
+`axios` and the like in server code, on an import of `@erp/egress/testing` outside test code, on any
+import into `packages/egress/src`, and on `setEgressForTests` outside test code, except in the files
+of `tools/checks/egress-allow.json` (each with a reason and an existing file: today the Resend,
+Vercel domains and Sentry adapters and the two in-process test clients).
+
+### The adapter and the fake
+
+`packages/server/src/adapters/egress.ts` exports `egress()`, the process's gate from
+`egressFromEnv` (it reads `EGRESS_BLOCKED_HOSTS`; an invalid pattern stops the start). With
+`FAKE_EGRESS_DIR` set (browser suites, `pnpm dev:stack`) the fake runs the same `check`, writes one
+JSON file per call (`{ request with placeholders, policy }`, secret names only) and answers from
+`<FAKE_EGRESS_DIR>/responses.json` (entries keyed `<host><path>` or `<host>`; no entry answers
+`200 {}`); nothing leaves the platform. `setEgressForTests` works only with `APP_ENV=test`.
+
+### The connector registry
+
+`packages/server/src/connectors/` holds `defineConnector` and `getConnector`/`connectorTypes`
+(`registry.ts`), each connector declaring `feature`, `settings`, `secrets`, `operations` (with `build`
+and `output`), `test`, and optionally `deriveSecrets`, which adds derived secret names to the opened
+ones (an opened value is never replaced). `policyFor` gives every connector `ports: [443]` and its
+exact hosts; an operation may tighten the timeout and sizes but never widen `hosts` or `ports`.
+Built in (`types/index.ts`): `http` (feature `connectors.http`: a fixed `baseUrl`, `auth` none,
+bearer, basic or header, secrets `token`, `username`, `password`, one `request` operation) and
+`slack` (feature `connectors.slack`: secret `webhookPath`, `deriveSecrets` gives `webhookTail`, the
+request goes to `https://hooks.slack.com/services/{{secret:webhookTail}}`). The management feature
+is `connectors.core` (`packages/config/src/features.ts`); all three keys are new and start off. OAuth
+is not supported. Connector texts are in namespace `connectors` (`locales/en.json`, `text.ts`).
+
+### Connections and call records
+
+Two tenant tables, both with `tenant_id` first in the primary key and `tenant_fn.protect`
+(migrations `0800_integration_connections.sql`, `0801_connector_calls.sql`):
+`integration_connections` (key, connector type, host, non-secret `settings` jsonb up to 8 192 bytes,
+`secret_box`) and `connector_calls` (who caused it: `source` `test` or `workflow`, `run_id`,
+`step_run_id`; method, host, path with placeholders and no query, status, `error_code`, duration and
+byte counts). `callConnector(db, actor, input)` (`call.ts`) reads once and closes the transaction
+before calling the gate, opens the secrets, builds the request with the caller's idempotency key,
+calls `egress()`, records the call and returns the declared output only. Refusals before a request is
+built (`connection_missing`, `connection_disabled`, `connector_off`, `secrets_unavailable`,
+`invalid_input`) write no call record.
+
+### The secret box
+
+`secret-box.ts` seals a map of secret names to values: AES-256-GCM, a fresh 12-byte iv, a 16-byte tag,
+key derived per tenant with HKDF-SHA256 (salt `erp-tenant-secrets-v1`, info the tenant id) from a
+master key of `TENANT_SECRETS_KEYS` (`<kid>:<base64 of 32 bytes>`, comma-separated; the first seals,
+all open), additional data `<tenant>:<owner>` so a box copied to another tenant or row does not
+open. A box that does not open gives one message and no content. Without the variable nothing is
+sealed or opened (`secrets_unavailable`). The key is set on the client API and the worker only: the
+admin API refuses to start with it set (`packages/server-admin/src/auth/secret.ts`), and
+`tools/dev/stack.mjs` gives it to the client API alone.
+
+### Procedures and pages
+
+Seven procedures `connections.types`, `list`, `create`, `update`, `remove`, `test` and `calls` (section
+10), feature `connectors.core`, scope tenant, grant `customize`. Reads go through `getTenantDb` and
+writes through `commitChange`; `list` returns secret names and whether each is set, never a value;
+secrets are write-only; an update that moves the host or changes `auth` or `authHeader` must give or
+clear every secret again (`secrets_required`); `test` is limited to 10 per connection per hour. The
+client page `/settings/connections` (its own lazy chunk) lists, creates, edits, tests and shows the
+calls; the admin page `/connectors` lists the approved connector types read-only
+(`connectorTypes.list`, permission `tenants.read`).
+
