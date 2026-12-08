@@ -7,7 +7,7 @@
 // Stripe API (form-encoded requests, JSON answers, Stripe's object shapes):
 //   GET  /v1/prices?lookup_keys[]=&active=&limit=   GET /v1/prices/:id
 //   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id
-//   GET  /v1/subscriptions/:id                       GET|POST /v1/customers/:id
+//   GET  /v1/subscriptions/:id                       POST /v1/customers   GET|POST /v1/customers/:id
 //   POST /v1/billing_portal/sessions
 // Pages for the browser:
 //   GET /checkout/:id         the fake Checkout page with the buttons "Pay" and "Fail"
@@ -17,6 +17,11 @@
 //   POST /mock/subscriptions/:id/invoice {outcome}     renewal: "paid" or "failed"
 //   POST /mock/subscriptions/:id/cancel                cancellation (customer.subscription.deleted)
 //   GET  /mock/events                                  the events sent so far
+//
+// Tax: a session with `automatic_tax[enabled]=true` gets a stand-in tax of MOCK_TAX_RATE of the
+// subtotal (price exclusive of tax) in `total_details.amount_tax`. Like Stripe, the stand-in
+// refuses `customer` together with `customer_email`, `customer_update` without `customer`, and
+// automatic tax for a `customer` without an address unless `customer_update[address]=auto`.
 //
 // Webhooks are built from the recorded event fixtures in ./fixtures (the object of the event is
 // replaced by the stand-in's own state), signed like Stripe signs them (`Stripe-Signature:
@@ -35,6 +40,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_PORT = 12111;
 /** The webhook secret shared with packages/server/src/billing/stripe.ts when none is set. */
 export const DEFAULT_WEBHOOK_SECRET = 'whsec_erp_local_stripe_mock';
+/** Swedish VAT, the stand-in's tax rate; prices are exclusive of tax. */
+export const MOCK_TAX_RATE = 0.25;
 export const API_VERSION = '2026-11-18.endive';
 const DAY = 24 * 60 * 60;
 const PERIOD = 30 * DAY;
@@ -53,6 +60,16 @@ export function fixture(type) {
   if (!FIXTURE_TYPES.includes(type)) throw new Error(`stripe-mock: no fixture for ${type}`);
   return JSON.parse(readFileSync(join(here, 'fixtures', `${type}.json`), 'utf8'));
 }
+
+/** The stand-in address `pay` enters when Checkout collects one. */
+const MOCK_ADDRESS = {
+  city: 'Stockholm',
+  country: 'SE',
+  line1: 'Drottninggatan 1',
+  line2: null,
+  postal_code: '111 51',
+  state: null,
+};
 
 const clone = (value) => structuredClone(value);
 const now = () => Math.floor(Date.now() / 1000);
@@ -232,16 +249,28 @@ export async function startStripeMock(options = {}) {
     if (!session) throw Object.assign(new Error('no such session'), { status: 404 });
     if (session.status === 'complete') return session;
     const created = now();
-    const customer = {
-      id: mockId('cus'),
-      object: 'customer',
-      created,
-      email: session.customer_email,
-      livemode: false,
-      metadata: {},
-      name: null,
-    };
-    state.customers.set(customer.id, customer);
+    // The address Checkout collects when it is required (the stand-in always "enters" this one).
+    const collected =
+      session.billing_address_collection === 'required' || session.automatic_tax?.enabled
+        ? { ...MOCK_ADDRESS }
+        : null;
+    let customer = session.customer ? state.customers.get(session.customer) : undefined;
+    if (customer) {
+      const update = session._customer_update ?? {};
+      if (update.address === 'auto' && collected) customer.address = { ...collected };
+    } else {
+      customer = {
+        id: mockId('cus'),
+        object: 'customer',
+        created,
+        address: collected ? { ...collected } : null,
+        email: session.customer_email,
+        livemode: false,
+        metadata: {},
+        name: null,
+      };
+      state.customers.set(customer.id, customer);
+    }
     const line = session._line_items[0];
     const sub = clone(fixture('customer.subscription.created').data.object);
     const subId = mockId('sub');
@@ -281,7 +310,8 @@ export async function startStripeMock(options = {}) {
       invoice: invoice.id,
       customer_details: {
         ...session.customer_details,
-        email: session.customer_email,
+        address: collected ? { ...collected } : null,
+        email: customer.email ?? session.customer_email,
       },
       url: null,
     });
@@ -356,19 +386,55 @@ export async function startStripeMock(options = {}) {
       throw badRequest('quantity must be at least 1', 'line_items[0][quantity]');
     }
     if (!params.success_url) throw badRequest('Missing required param: success_url.');
+    const flag = (v) => v === true || v === 'true';
+    const tax = flag(params.automatic_tax?.enabled);
+    let customer = null;
+    if (params.customer !== undefined) {
+      customer = state.customers.get(params.customer);
+      if (!customer) throw badRequest(`No such customer: '${params.customer}'`, 'customer');
+      if (params.customer_email !== undefined) {
+        throw badRequest(
+          'You may only specify one of these parameters: customer, customer_email.',
+          'customer_email',
+        );
+      }
+    }
+    const update = params.customer_update;
+    if (update !== undefined && !customer) {
+      throw badRequest(
+        'You can only pass `customer_update` when you also pass `customer`.',
+        'customer_update',
+      );
+    }
+    if (tax && customer && !customer.address && update?.address !== 'auto') {
+      throw badRequest(
+        'Automatic tax calculation in Checkout requires a valid address on the Customer. Add a valid address to the Customer or set `customer_update[address]` to `auto` to save the address collected in Checkout.',
+        'customer',
+      );
+    }
     const session = clone(fixture('checkout.session.completed').data.object);
     const id = `cs_test_${randomBytes(12).toString('hex')}`;
     const amount = (price.unit_amount ?? 0) * lines[0].quantity;
+    const amountTax = tax ? Math.round(amount * MOCK_TAX_RATE) : 0;
     Object.assign(session, {
       id,
       created: now(),
       expires_at: now() + DAY,
       amount_subtotal: amount,
-      amount_total: amount,
+      amount_total: amount + amountTax,
+      automatic_tax: {
+        enabled: tax,
+        liability: null,
+        provider: null,
+        status: tax ? 'complete' : null,
+      },
+      billing_address_collection: params.billing_address_collection ?? null,
+      tax_id_collection: { enabled: flag(params.tax_id_collection?.enabled), required: 'never' },
+      total_details: { amount_discount: 0, amount_shipping: 0, amount_tax: amountTax },
       cancel_url: params.cancel_url ?? null,
       success_url: params.success_url,
       client_reference_id: params.client_reference_id ?? null,
-      customer: null,
+      customer: customer?.id ?? null,
       customer_email: params.customer_email ?? null,
       customer_details: null,
       invoice: null,
@@ -379,6 +445,7 @@ export async function startStripeMock(options = {}) {
       status: 'open',
       subscription: null,
       url: `${base}/checkout/${id}`,
+      _customer_update: update ? { ...update } : null,
       _line_items: lines,
       _subscription_metadata: params.subscription_data?.metadata ?? {},
     });
@@ -445,6 +512,20 @@ export async function startStripeMock(options = {}) {
       const sub = state.subscriptions.get(m[1]);
       if (sub) return json(res, 200, sub);
     }
+    if (req.method === 'POST' && path === '/v1/customers') {
+      const customer = {
+        id: mockId('cus'),
+        object: 'customer',
+        created: now(),
+        address: params.address ? { ...params.address } : null,
+        email: params.email ?? null,
+        livemode: false,
+        metadata: params.metadata ? { ...params.metadata } : {},
+        name: params.name ?? null,
+      };
+      state.customers.set(customer.id, customer);
+      return json(res, 200, customer);
+    }
     m = path.match(/^\/v1\/customers\/([^/]+)$/);
     if (m) {
       const customer = state.customers.get(m[1]);
@@ -485,12 +566,16 @@ export async function startStripeMock(options = {}) {
   function checkoutPage(session) {
     const line = session._line_items[0];
     const price = state.prices.get(line.price);
-    const total = ((price.unit_amount * line.quantity) / 100).toFixed(2);
+    const money = (minor) => (minor / 100).toFixed(2);
+    const code = esc(price.currency.toUpperCase());
+    const taxAmount = session.total_details?.amount_tax ?? 0;
+    const total = money(session.amount_total);
     return page(
       'Checkout',
       `<h1>Checkout</h1>
 <p>${esc(price.nickname ?? price.id)}: ${line.quantity} × ${(price.unit_amount / 100).toFixed(2)} ${esc(price.currency.toUpperCase())} per ${esc(price.recurring.interval)}</p>
-<p>Total today: <strong>${total} ${esc(price.currency.toUpperCase())}</strong></p>
+<p data-slot="tax">Tax (${session.automatic_tax?.enabled ? `${MOCK_TAX_RATE * 100}% VAT` : 'none'}): ${money(taxAmount)} ${code}</p>
+<p>Total today: <strong>${total} ${code}</strong></p>
 <p>${esc(session.customer_email ?? '')}</p>
 <div class="row">
   <form method="post" action="/checkout/${esc(session.id)}/pay"><button type="submit">Pay</button></form>

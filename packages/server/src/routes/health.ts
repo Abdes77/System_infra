@@ -1,6 +1,7 @@
 // `GET /api/health`: answers on every hostname, before any tenant is resolved. It checks that
-// the process connects with a safe database role (assertSafeDbRole), cached for 60 s.
-import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
+// the process connects with a safe database role (assertSafeDbRole), cached for 60 s, and asks
+// the database (`select 1`, `pingDb`) on every call, so an outage shows at once.
+import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
 import type { RouteModule } from './types.ts';
 
 export const HEALTH_TTL_MS = 60_000;
@@ -15,27 +16,52 @@ const connectionKey = (): string =>
     .map(([name, value]) => `${name}=${value}`)
     .join('\n');
 
-export const healthRoute: RouteModule = {
-  name: 'health',
-  stage: 'open',
-  mount(app) {
-    // Per app, so two apps in one process (tests) never share an answer.
-    let cached: { key: string; at: number; outcome: Outcome } | undefined;
-    app.get('/api/health', async (c) => {
-      const key = connectionKey();
-      if (!cached || cached.key !== key || Date.now() - cached.at >= HEALTH_TTL_MS) {
-        try {
-          await assertSafeDbRole('client');
-          cached = { key, at: Date.now(), outcome: { ok: true } };
-        } catch (error) {
-          if (!(error instanceof UnsafeDbRoleError)) {
-            // The database cannot be reached: not cached, so the next call asks again.
-            return c.json({ ok: false, reason: 'database-unavailable' }, 503);
-          }
-          cached = { key, at: Date.now(), outcome: { ok: false, reason: error.reason } };
+/** The health route with its own `ping` (default: `select 1` as the client role). */
+export function healthRouteWith(ping: () => Promise<void> = () => pingDb('client')): RouteModule {
+  return {
+    name: 'health',
+    stage: 'open',
+    mount(app) {
+      // Per app, so two apps in one process (tests) never share an answer.
+      let cached: { key: string; at: number; outcome: Outcome } | undefined;
+      // Requests that arrive while a ping is in flight share it.
+      let inFlight: Promise<void> | undefined;
+      const sharedPing = (): Promise<void> => {
+        if (!inFlight) {
+          const p = Promise.resolve()
+            .then(ping)
+            .finally(() => {
+              if (inFlight === p) inFlight = undefined;
+            });
+          inFlight = p;
         }
-      }
-      return c.json(cached.outcome, cached.outcome.ok ? 200 : 503);
-    });
-  },
-};
+        return inFlight;
+      };
+      app.get('/api/health', async (c) => {
+        const key = connectionKey();
+        if (!cached || cached.key !== key || Date.now() - cached.at >= HEALTH_TTL_MS) {
+          try {
+            await assertSafeDbRole('client');
+            cached = { key, at: Date.now(), outcome: { ok: true } };
+          } catch (error) {
+            if (!(error instanceof UnsafeDbRoleError)) {
+              // The database cannot be reached: not cached, so the next call asks again.
+              return c.json({ ok: false, reason: 'database-unavailable' }, 503);
+            }
+            cached = { key, at: Date.now(), outcome: { ok: false, reason: error.reason } };
+          }
+        }
+        // An unsafe role answers its own reason; no ping is made.
+        if (!cached.outcome.ok) return c.json(cached.outcome, 503);
+        try {
+          await sharedPing();
+        } catch {
+          return c.json({ ok: false, reason: 'database-unavailable' }, 503);
+        }
+        return c.json(cached.outcome, 200);
+      });
+    },
+  };
+}
+
+export const healthRoute: RouteModule = healthRouteWith();

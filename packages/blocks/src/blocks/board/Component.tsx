@@ -35,7 +35,7 @@ import {
   useTotals,
 } from '../../hooks.ts';
 import { bindScope } from '../list/query.ts';
-import { columnCollision, columnKeyboard } from './dnd.ts';
+import { columnCollision, columnKeyboardOptions } from './dnd.ts';
 import {
   type BoardColumn,
   boardColumns,
@@ -154,10 +154,7 @@ function Board({
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: columnKeyboard,
-      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
-    }),
+    useSensor(KeyboardSensor, columnKeyboardOptions),
   );
 
   const move = (row: RecordRow, optionId: string) => {

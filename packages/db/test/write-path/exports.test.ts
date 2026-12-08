@@ -26,6 +26,7 @@ const ENTRY_FUNCTIONS = [
   'authDb',
   'commitChange',
   'getTenantDb',
+  'pingDb',
   'platformApi',
   'processOutbox',
   'purgeTenantData',
