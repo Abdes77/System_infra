@@ -98,6 +98,15 @@ describe('no record data in a staff answer', () => {
 
     const inputs: Record<string, unknown> = {
       'staff.me': undefined,
+      // Refused without a write: owner is fixed, and no role has this key.
+      'staffRoles.list': undefined,
+      'staffRoles.save': { key: 'owner', name: 'Owner', permissions: [] },
+      'staffRoles.remove': { key: 'nr-no-such-role' },
+      // Refused without a write: a malformed address, the own account, an unknown staff id.
+      'staffUsers.list': undefined,
+      'staffUsers.add': { email: 'not-an-address', name: 'Nobody', roleKey: 'support' },
+      'staffUsers.setRole': { staffId: owner.staffId, roleKey: 'support' },
+      'staffUsers.setDisabled': { staffId: newId(), disabled: true },
       'tenants.list': { search: ws.host.split('.')[0] },
       'tenants.get': { tenantId },
       'tenants.plans': undefined,

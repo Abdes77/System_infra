@@ -32,12 +32,12 @@ import {
   type RolePermissionReader,
   RPC_PREFIX,
   type StaffSessionReader,
-  seededRolePermissions,
 } from './gate.ts';
 import { registerStaffJobs } from './jobs/index.ts';
 import type { AdminContext } from './procedures/base.ts';
 import { exportResponse } from './procedures/export.ts';
 import { procedures } from './procedures/index.ts';
+import { tableRolePermissions } from './staff-roles.ts';
 
 export interface AdminDeps {
   /** The staff session of a request; default: `getStaffSession` of the staff instance. */
@@ -46,7 +46,10 @@ export interface AdminDeps {
   staffAuth?: StaffAuth;
   /** Writes an audit row; default: `staffAudit` (platform.staff_audit). */
   audit?: StaffAuditWriter;
-  /** The permissions of a role; default: the seeded roles of `@erp/api-contract-admin`. */
+  /**
+   * The permissions of a role; default: `tableRolePermissions()`, the rows of `staff.roles` (one
+   * reader per app, the cache behind it is per process).
+   */
   rolePermissions?: RolePermissionReader;
   /** The handlers of the oRPC router; default: `procedures`. */
   router?: Router<never, AdminContext>;
@@ -256,7 +259,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     `${RPC_PREFIX}/*`,
     gateStage({
       getStaffSession: readSession,
-      rolePermissions: deps.rolePermissions ?? seededRolePermissions,
+      rolePermissions: deps.rolePermissions ?? tableRolePermissions(),
     }),
     async (c) => {
       const requestId = c.get('requestId');
