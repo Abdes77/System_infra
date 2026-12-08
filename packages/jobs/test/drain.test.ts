@@ -327,6 +327,26 @@ describe('drainOnce', () => {
     }
   }, 30_000);
 
+  it('a schedule that cannot be synced is logged and the pass still delivers the events', async () => {
+    // The registry takes 60.5 seconds; the queue takes whole seconds only, so the sync throws.
+    const name = `draintest.broken${suffix}`;
+    defineSchedule({ name, job: ok, everySeconds: 60.5 });
+    const mark = await enqueue(ok);
+    const { value, errors } = await logged(() => drain({ scheduleNames: [name] }));
+    expect(value).toMatchObject({ ran: true, dispatched: 1, jobs: 1, failed: 0 });
+    expect(count(mark)).toBe(1);
+    expect(errors).toHaveLength(1);
+    expect(JSON.parse(errors[0]?.slice('drain.error '.length) ?? '{}')).toMatchObject({
+      kind: 'worker',
+      databaseId: 'main',
+      step: 'schedules',
+    });
+    const rows = await withConn('dispatch', 'tenant', (c) =>
+      c.query('select 1 from jobs.schedules where name = $1', [name]),
+    );
+    expect(rows).toEqual([]);
+  }, 30_000);
+
   it('a database without a dispatch URL throws TypeError', async () => {
     await expect(drain({ databaseIds: ['nowhere'] })).rejects.toBeInstanceOf(TypeError);
   });

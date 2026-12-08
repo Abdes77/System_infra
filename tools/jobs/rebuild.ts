@@ -4,7 +4,7 @@
 // staff jobs (`job.staff.*`) as `erp_admin` instead. Prints one line per tenant that got pointers
 // and the totals; exits 1 on an invalid tenant id or any other error.
 import { fileURLToPath } from 'node:url';
-import { commandEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import { commandEnv, type Env, targetFromArgs } from '../../packages/db/src/env.ts';
 import { rebuildPointers } from '../../packages/jobs/src/rebuild.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,10 +44,21 @@ export function parseRebuildArgs(argv: string[]): RebuildArgs {
   return { target, tenantId, staff };
 }
 
+/**
+ * What the command adds to its environment: the connections of `target`, and no tenant
+ * transaction limit unless `TENANT_TX_LIMIT_MS` is set. A tenant writes all its pointers in one
+ * change, and after a lost queue a long backlog does not fit in the 5 seconds of a request.
+ */
+export function rebuildEnv(target: string | undefined, env: Env = process.env): Env {
+  const out: Env = target !== undefined ? { ...commandEnv(target) } : {};
+  if ((env.TENANT_TX_LIMIT_MS ?? '').trim() === '') out.TENANT_TX_LIMIT_MS = '0';
+  return out;
+}
+
 async function main(argv: string[]): Promise<void> {
   const args = parseRebuildArgs(argv);
   // The connections of `@erp/db` read the process environment when they open: set it first.
-  if (args.target !== undefined) Object.assign(process.env, commandEnv(args.target));
+  Object.assign(process.env, rebuildEnv(args.target));
   const role = args.staff ? 'admin' : 'client';
   const result = await rebuildPointers({
     role,

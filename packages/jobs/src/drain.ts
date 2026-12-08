@@ -140,14 +140,19 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
     // Expired jobs (a pass or a worker that died) return to the queue only here.
     await queue.supervise();
     // A schedule is for a tenant job: the admin drain claims none. Its jobs are sent before the
-    // dispatch pass, so this pass runs them too.
+    // dispatch pass, so this pass runs them too. A schedule that fails is logged and never keeps
+    // the pass from delivering the events.
     if (dispatch && role === 'client') {
       const scheduleOptions = {
         ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
         ...(options.scheduleNames ? { scheduleNames: options.scheduleNames } : {}),
       };
-      await syncSchedules(queue, scheduleOptions);
-      await runSchedules(queue, scheduleOptions);
+      try {
+        await syncSchedules(queue, scheduleOptions);
+        await runSchedules(queue, scheduleOptions);
+      } catch (error) {
+        logError({ kind, databaseId: queue.databaseId, step: 'schedules' }, error);
+      }
     }
     if (dispatch) {
       const counts = await dispatchOnce(queue, {

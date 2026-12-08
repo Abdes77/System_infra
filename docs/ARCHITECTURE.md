@@ -1171,7 +1171,8 @@ waits or runs. It resolves to `{ claimed, sent, waiting }`. With `tenantIds` and
 `scheduleNames` it syncs and claims nothing. A client `startWorker` with `dispatch` syncs at
 start and runs `runSchedules` every `SCHEDULE_EVERY_MS` (10 seconds) per database; a client
 `drainOnce` with `dispatch` syncs and runs them before its dispatch pass. Staff workers and the
-admin drain claim none. Both take `scheduleNames` and pass `tenantIds` on.
+admin drain claim none. Both take `scheduleNames` and pass `tenantIds` on. A schedule that fails
+in the drain is logged (`drain.error`, step `schedules`) and the pass still dispatches and runs.
 
 `rebuildPointers({ tenantId?, tenantIds?, role? })` (`pnpm jobs:rebuild [--target <name>]
 [--tenant <id>] [--staff]`): per tenant (default every active one), when an outbox row with
@@ -1179,4 +1180,5 @@ admin drain claim none. Both take `scheduleNames` and pass `tenantIds` on.
 `job.staff.*`; admin: only those), one `commitChange` (action `jobs.rebuild`, object `jobs` /
 tenant id, request id `jobs:rebuild`, event `jobs.rebuilt`) writes a pointer per such row with
 `run_at` the later of `available_at` and now. It resolves to `{ tenants, pointers }`; the
-command prints a line per tenant and the totals and exits 1 on an invalid tenant id.
+command prints a line per tenant and the totals and exits 1 on an invalid tenant id. The command
+runs with `TENANT_TX_LIMIT_MS=0` unless that is set, so a long backlog fits in one change.
