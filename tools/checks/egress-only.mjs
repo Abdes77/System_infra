@@ -253,6 +253,10 @@ function isDefinition(bare, index, openParen) {
   const member =
     /(^|[{;,])\s*((public|private|protected|static|async|readonly|override|get|set)\s+)*$/;
   if (!member.test(before)) return false;
+  // At the start of a line, a call continuing an expression (`a &&`, `? () =>`, `x =`, `(`)
+  // is no member, even when a ternary's `:` follows it on the next line.
+  const prevLine = bare.slice(0, lineStart).trimEnd();
+  if (before.trim() === '' && /(?:[?:=([&|+\-*/%!~^<]|=>)$/.test(prevLine)) return false;
   let depth = 0;
   let j = openParen;
   for (; j < bare.length; j++) {

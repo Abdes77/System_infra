@@ -138,6 +138,16 @@ describe('egress-only fails', () => {
       `x.ts:2: call of the global ${F}(`,
     ],
     [
+      'a call continuing a line inside a ternary',
+      `export const r = cond\n  ? ready &&\n    ${F}(u)\n  : null;\n`,
+      `x.ts:3: call of the global ${F}(`,
+    ],
+    [
+      'an arrow body on its own line inside a ternary',
+      `export const s = (k: string) =>\n  k === 'a'\n    ? () =>\n        ${F}(k)\n    : undefined;\n`,
+      `x.ts:4: call of the global ${F}(`,
+    ],
+    [
       'a call after a regex holding slashes',
       `export const r = /https?:\\/\\//; ${F}('https://x.test');\n`,
       `call of the global ${F}(`,
