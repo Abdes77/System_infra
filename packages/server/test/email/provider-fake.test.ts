@@ -219,6 +219,9 @@ describe('events', () => {
     // Set to the public secret itself: still refused.
     process.env.EMAIL_WEBHOOK_SECRET = FAKE_WEBHOOK_SECRET;
     expect(resend.verifyEvent(headers, body, now)).toBe(false);
+    // Set to the public key without its prefix: still refused.
+    process.env.EMAIL_WEBHOOK_SECRET = FAKE_WEBHOOK_SECRET.slice('whsec_'.length);
+    expect(resend.verifyEvent(headers, body, now)).toBe(false);
     // Set to a real secret: that one works, the public one does not.
     process.env.EMAIL_WEBHOOK_SECRET = SECRET;
     expect(resend.verifyEvent(signFakeEvent(body, SECRET, now), body, now)).toBe(true);

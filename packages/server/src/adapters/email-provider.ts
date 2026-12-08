@@ -267,7 +267,10 @@ export function resendEmailProvider(options: ResendProviderOptions): EmailProvid
       },
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     });
-    if (init.allow404 && response.status === 404) return null;
+    if (init.allow404 && response.status === 404) {
+      await response.body?.cancel().catch(() => {});
+      return null;
+    }
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
       throw new EmailProviderError(`email: Resend answered ${response.status}`, response.status);
@@ -363,8 +366,10 @@ export function resendEmailProvider(options: ResendProviderOptions): EmailProvid
 
     verifyEvent(headers, body, nowSeconds) {
       // Never the public test secret: without EMAIL_WEBHOOK_SECRET every event is refused.
+      // The key is compared, not the text: the public key without its `whsec_` prefix is refused too.
       const secret = process.env.EMAIL_WEBHOOK_SECRET;
-      if (!secret || secret.trim() === FAKE_WEBHOOK_SECRET) return false;
+      const key = secret ? secretKey(secret) : null;
+      if (!key || key.equals(secretKey(FAKE_WEBHOOK_SECRET) as Buffer)) return false;
       return verifySvixSignature(secret, headers, body, nowSeconds);
     },
 
