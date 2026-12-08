@@ -69,3 +69,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T02AS20a | K3 | list p95 558.8 ms; total 758.9 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | T02AS20a | K3 | list p95 558.6 ms; total 874.2 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | T02AS20a | K3 | list p95 550.4 ms; total 802 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS20a | K3 | list p95 611.5 ms; total 771.5 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS20a | K3 | list p95 622.4 ms; total 967.6 ms | target missed; with the read condition; 2000000 records, page 50 |

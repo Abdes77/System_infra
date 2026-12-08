@@ -12,10 +12,10 @@
     "detail": "737 of 737 matrix cases pass, 0 fail"
   },
   "K3": {
-    "value": 550.4,
+    "value": 622.4,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": false,
-    "detail": "list p95 550.4 ms, grouped total 802 ms (2000000 records, page 50; with the read condition; page 1 p95 538.8 ms; page 21 p95 550.4 ms; count and money sum by status 802 ms; count by month 678.3 ms)"
+    "detail": "list p95 622.4 ms, grouped total 967.6 ms (2000000 records, page 50; with the read condition; page 1 p95 589.6 ms; page 21 p95 622.4 ms; count and money sum by status 967.6 ms; count by month 842.4 ms)"
   },
   "K4": {
     "value": 0,
