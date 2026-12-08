@@ -13,3 +13,4 @@ line here.
 
 | Track | Pull request | Merge commit | Checked before the merge | Not run |
 | --- | --- | --- | --- | --- |
+| T11B | 9 | 0082be0f48b6951ae4e4c155e3aa9b9ec4158d5a | `pnpm verify` on b816ddf containing main 261477b (6,253 passed); the head only re-records KF1 | browser suite, K1, K2, K4, clean-copy run |
