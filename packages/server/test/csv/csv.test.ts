@@ -17,6 +17,7 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+import { seedPlan } from '../request-path/support.ts';
 
 interface Row {
   id: string;
@@ -62,7 +63,7 @@ async function grant(tenantId: string): Promise<void> {
 beforeAll(async () => {
   ws = await crmWorkspace();
   await grant(ws.tenantId);
-  plain = await crmWorkspace();
+  plain = await crmWorkspace(await seedPlan(['core', 'builder']));
 });
 
 const create = async (m: Member, values: Record<string, unknown>): Promise<Row> => {

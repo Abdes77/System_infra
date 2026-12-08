@@ -55,6 +55,12 @@
       "timeout": 600
     },
     {
+      "id": "rehearse:recovery",
+      "command": "pnpm rehearse:recovery",
+      "step": "T01CS04",
+      "timeout": 150
+    },
+    {
       "id": "kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S087",
@@ -163,7 +169,7 @@
       "id": "records:index-plan",
       "command": "pnpm test packages/records/test/index-plan.test.ts",
       "step": "T01BS05",
-      "timeout": 300
+      "timeout": 150
     },
     {
       "id": "S093:test-packages/builder/test/puck",

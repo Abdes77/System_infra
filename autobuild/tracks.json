@@ -5,6 +5,18 @@
  "max_running": 6,
  "tracks": [
   {
+   "id": "TCI",
+   "part": 0,
+   "name": "GitHub checks on pull requests and main only",
+   "groups": "repair: CI cost (owner's conversation, 8 December 2026)",
+   "needs": [],
+   "steps_estimate": 3,
+   "state": "prepared",
+   "branch": "claude/final-build-tci",
+   "session": null,
+   "pr": null
+  },
+  {
    "id": "T00",
    "part": 0,
    "name": "Checks every later part depends on",
@@ -25,9 +37,9 @@
     "T00"
    ],
    "steps_estimate": 17,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t01a",
-   "session": null,
+   "session": "session_016VpDmo1Y3kTKAGCpJynDpz",
    "pr": null
   },
   {
@@ -39,9 +51,9 @@
     "T00"
    ],
    "steps_estimate": 7,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t01b",
-   "session": null,
+   "session": "session_016VpDmp3MxjSUAjy2HZUv2g",
    "pr": null
   },
   {
@@ -54,7 +66,7 @@
    "state": "running",
    "branch": "claude/final-build-t01c",
    "session": "session_016VpDmkHWPj5cc48GyDobLS",
-   "pr": null
+   "pr": 5
   },
   {
    "id": "T02A",

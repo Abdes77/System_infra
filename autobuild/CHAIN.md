@@ -176,7 +176,9 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    d. Open a pull request into `main` titled `Final build, <track id>: <name>`. Body: what the
       track adds, what it changes for people using the app, KPI readings against targets, what
       is not met or not verified, what the owner must do (from `docs/HUMAN_TODO.md`).
-   e. Wait until every check of the pull request has succeeded (read them with
+   e. GitHub runs its checks only on pull requests and on pushes to `main` (track TCI), so a
+      track sees its GitHub result here, on its pull request, not after each push.
+      Wait until every check of the pull request has succeeded (read them with
       `gh api repos/Abdes77/System_infra/commits/<head sha>/check-runs`; the log of a failed
       job: `gh api repos/Abdes77/System_infra/actions/jobs/<job id>/logs`). If one fails,
       repair as in c, push, wait again; after three failed rounds go to step 7.
@@ -325,3 +327,11 @@ Designs (7 December 2026, 21:20 UTC): parts 0 to 7 and the languages group (part
 written; part 6 is four tracks (T06A, T06B, T06C, T06D). Parts 12 and 14 were interrupted by
 the usage limit and are designed again from the start when they come due; a partly written
 `docs/design/part-14.md` may be read as a draft, it is not a design yet.
+
+Merges (8 December 2026, 01:10 UTC): the chain session's permission system refuses
+`gh api -X PUT .../pulls/<n>/merge`. The owner's conversation asked: do not try to merge and do
+not look for another way; check each ready pull request as "Merge" says, then report it (number
+and the lines for the owner) to the owner's conversation and answer the track "not merged yet,
+wait". When a pull request shows `merged` (`gh api repos/Abdes77/System_infra/pulls/<n>`), do
+the rest of "Merge": answer the track "merged", merge `origin/main`, update the files, start
+what it unblocks.

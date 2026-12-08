@@ -239,3 +239,158 @@ before, so history is kept. Rehearse with `pnpm rehearse:upgrade`.
 The steps are in "Export one tenant" and "Delete one tenant" above; both are done in the staff
 application under Tenants, need the permission to write tenants, and are recorded in the audit
 log. Export before every delete.
+
+## Come back at another host from the nightly copy
+
+Use this when the database host, its account or the Frankfurt region is lost and the database
+cannot be restored there (the section "Restore a backup or a point in time" needs the host). It
+puts the latest nightly copy (written by `pnpm backup:run` to the bucket outside that host) into a
+new PostgreSQL 16 database at another host. You lose at most one day: the changes made after the
+`takenAt` time of the copy. Practise it first on your own computer with `pnpm rehearse:recovery`;
+it uses a second local database as the other host, restores the copy into it, starts the client API
+against it, signs in and reads a record, checks that `/api/health` answers `503
+database-unavailable` once that database is gone, and prints how long the restore took
+(`pnpm rehearse:recovery --log` also writes the time into `docs/KPI_LOG.md`).
+
+1. At another host (another account, if the account is lost), create a PostgreSQL 16 database in
+   an EU region. Note its direct address (no `-pooler` in the host name). Call it `DIRECT_URL`
+   below. The database must be empty.
+2. Create the three roles there, as `docs/HUMAN_TODO.md` section 3 says: `erp_migrator`,
+   `erp_client`, `erp_admin`, none a superuser and none with `BYPASSRLS`, each with a new
+   password (the old ones may be known to whoever caused the loss). `--to` connects as a role that
+   bypasses row-level security (a superuser or a role with `BYPASSRLS`; otherwise the tenant tables
+   would restore with no rows, and the command stops, naming the role) and that may set the three
+   roles as owners and grantees (a superuser, or a member of all three). Use the host's own admin
+   role if it can do both. If it cannot (some hosts give no `BYPASSRLS` to their admin
+   role), create a role for the restore with `CREATE ROLE erp_restore LOGIN BYPASSRLS PASSWORD '<new>'`
+   (or ask the host's support to set `BYPASSRLS`), run `GRANT erp_migrator, erp_client, erp_admin
+   TO erp_restore` and `GRANT CREATE ON DATABASE <database> TO erp_restore` (without it the
+   restore stops at its first `CREATE SCHEMA` and changes nothing), and use its direct address as
+   `DIRECT_URL`. Drop that role when you are done, connected to the new database as the admin role:
+   `REASSIGN OWNED BY erp_restore TO erp_migrator; DROP OWNED BY erp_restore; DROP ROLE erp_restore`.
+3. Set credentials that can read the bucket (read access is enough) and the region of the bucket:
+
+   ```
+   export AWS_ACCESS_KEY_ID="<key that can read the bucket>"
+   export AWS_SECRET_ACCESS_KEY="<its secret>"
+   export BACKUP_REGION="eu-north-1"
+   ```
+4. Restore. `<name>` is the name of the database in the copy job's `BACKUP_DATABASES` (for example
+   `main`); give `--date YYYY-MM-DD` (or `YYYY-MM`, the monthly copy) to take another copy than
+   the newest. Run it once for each database of `BACKUP_DATABASES`, each into its own empty
+   database at the new host:
+
+   ```
+   BACKUP_STORE=s3://<bucket> pnpm backup:restore --name <name> --to "<DIRECT_URL>" [--date YYYY-MM-DD]
+   ```
+
+   It refuses, and changes nothing, when the target is not empty, when it is a database the copy
+   job reads (`BACKUP_DATABASES` set to the old hosts), when the role is wrong, when the dump does
+   not match its checksum, or when a role named by the copy does not exist (it names the role).
+   Its last line must say `restore <name>: ok, <key> (taken <time>): <n> tables and <n> rows, all
+   equal to the copy, in <s> s`. Any other last line means the restore failed: fix what it says and
+   run it again into a new, empty database. Write down the `taken` time: that is what you lost.
+5. Bring the structure up to date (a copy can be older than the code you deploy). Use the direct
+   address of `erp_migrator` at the new host:
+
+   ```
+   export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, erp_migrator, new host>"
+   export MIGRATOR_TENANT_DATABASE_URL="<direct address, erp_migrator, new host>"
+   pnpm db:migrate
+   pnpm db:online
+   ```
+6. Check the restored database, with the time you started step 1 as `--started` (the check of
+   "Timed restore on the hosted database" below, step 3, here against the new host):
+
+   ```
+   pnpm rehearse:hosted-restore --url "<DIRECT_URL>" --started "<time, UTC, as 2026-12-07T09:30:00Z>" --log
+   ```
+7. Replace the database variables in both hosting projects (Settings, then Environment
+   Variables) with the pooled addresses of `erp_client` (client project) and `erp_admin` (admin
+   project) at the new host: `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and every
+   `TENANT_DATABASE_URL_<ID>`. In GitHub, replace the migrator secret (the direct address of
+   `erp_migrator`) that the migration workflow reads. In the copy job, change `BACKUP_DATABASES`
+   to the addresses of the new host (the direct address of the backup role there; create that
+   role first, connected as the host's admin role:
+   `CREATE ROLE erp_backup LOGIN BYPASSRLS PASSWORD '<new>'; GRANT pg_read_all_data TO erp_backup`,
+   as `.env.example` describes `BACKUP_DATABASES`), so the nightly copy carries on.
+8. Redeploy both projects in the region next to the new database: set `regions` in
+   `apps/client/vercel.json` and `apps/admin/vercel.json` to the Vercel region nearest to it, commit,
+   and deploy. The scheduled call (`/api/internal/cron`) belongs to the client project, so it moves
+   with that deployment; check in the client project, under Cron Jobs, that it runs.
+9. Do not change DNS: the names point at the hosting projects, which stay where they are.
+10. Open `https://app.<domain>/api/health` and `https://admin.<domain>/api/health` (both `200`), sign
+    in to one customer's workspace and open a record you know.
+11. Tell the customers what was lost: everything changed after the copy's `takenAt` time (data
+    entered, files uploaded, sign-ups and payments since then). Tell them once the system is back,
+    with the time of the copy, and check payments at the payment provider for the same hours.
+
+## Timed restore on the hosted database
+
+Use this once against the real Neon project, to learn how long a restore takes. The target is
+four hours (`docs/REQUIREMENTS.md`, section 8). The command checks the restored copy and does
+the arithmetic; nothing in the live project changes.
+
+1. Note the time you start, in UTC, as `2026-12-07T09:30:00Z` (`date -u +%Y-%m-%dT%H:%M:%SZ`).
+2. Restore the Neon project to a new branch, as "Restore a backup or a point in time" above
+   says (steps 1 to 3), and copy the direct address of the branch (without `-pooler` in its
+   host name). Call it `RESTORE_URL`.
+3. Run the check with the start time of step 1:
+
+   ```
+   pnpm rehearse:hosted-restore --url "$RESTORE_URL" --started "2026-12-07T09:30:00Z" --log
+   ```
+
+   It reads only. It fails, and names what is wrong, when a migration of
+   `packages/db/migrations` has no matching row in `meta.schema_migrations`, when
+   `platform.tenants` has no active tenant, or when a table cannot be counted. It never prints
+   the address or its password. `--log` adds one row (`restore-hosted`) to `docs/KPI_LOG.md`;
+   commit it.
+4. Read the last line it printed: the number of tables, rows, tenants and migrations, the
+   minutes since the start time, and "target 240 min: met" or "missed". The command exits 0
+   whatever the time; a "missed" is a finding to write down, not a failure of the check.
+5. In the Neon console, open the project's settings and check that the plan keeps enough
+   history to restore to any minute (the five-minute target of the same section). If the
+   window is shorter than you need, change the plan.
+6. Delete the branch in the console. Nothing else was touched.
+
+## Uptime from outside
+
+Use this to measure the system from outside and to be told when it stops. The service is
+Better Stack. `tools/uptime/monitors.json` lists everything to create; replace `<domain>` with
+your own domain. Nothing here is created by the build.
+
+1. Create the two monitors of `monitors.json` (type: HTTP status): `client-api-health` for
+   `https://app.<domain>/api/health` and `admin-api-health` for
+   `https://admin.<domain>/api/health`, each checked every 30 seconds and expecting status 200.
+   If your plan offers no interval as short as 30 seconds, take the shortest and write that in
+   `docs/DECISIONS.md`. Send the alerts to your phone.
+2. Create the two heartbeats (type: heartbeat, also called cron monitor):
+   - `nightly-copy`: expect a call every 24 hours (86400 seconds), grace 3 hours (10800
+     seconds).
+   - `restore-check`: expect a call every 32 days (2764800 seconds), no grace.
+
+   Each gives an address. A heartbeat is a plain GET of that address; the jobs call it only
+   after every step succeeded.
+3. Put the two addresses into the environment of the nightly job: `BACKUP_HEARTBEAT_URL` (for
+   `nightly-copy`, called by `pnpm backup:run`) and `BACKUP_VERIFY_HEARTBEAT_URL` (for
+   `restore-check`, called by `pnpm backup:verify`). They are secret: anyone who has one can
+   report a false success.
+4. Create the status page at `status.<domain>`: add a DNS record for that name as the service
+   says, and put both health monitors on the page.
+5. What an alert means:
+   - A health monitor fails with 503. Open the address: the answer names its reason. A reason
+     that is a database role problem (`superuser`, `owner` or another reason of "First
+     deployment") means the app connects with a role it must not use: fix the variable of that
+     project and redeploy. `database-unavailable` means the app could not run `select 1` within
+     five seconds: check Neon (status, the project's limits) and the pooled address.
+   - A health monitor does not answer at all: the deployment is down or the name does not
+     resolve. Check the hosting project.
+   - `nightly-copy` missed: last night's copy failed or did not run. Open the job's log, fix
+     it and run `pnpm backup:run` by hand; the copy of a missed night cannot be made later.
+   - `restore-check` missed: the monthly check of the copy did not finish; run
+     `pnpm backup:verify` and read why.
+6. Test it: stop a test deployment (or point a test monitor at a wrong address) and check that
+   the status page turns red and your phone rings; start it again and check that the alert
+   closes. For a heartbeat, do not call its address for one period and its grace and check the
+   alert.

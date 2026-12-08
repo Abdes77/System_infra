@@ -1,10 +1,11 @@
-# CI: runs on every push and pull request, in three jobs: `verify` (install, create the local
+# CI: runs on pull requests and on pushes to `main`, in three jobs: `verify` (install, create the local
 # roles and databases, migrate, then pnpm verify; no secret), `migrate` (main only) and `e2e`
 # (the browser suite, in a job of its own).
 name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:

@@ -1,9 +1,10 @@
-# CI: runs on every push and pull request. Same commands as a local build: install, create the
+# CI: runs on pull requests and on pushes to `main`. Same commands as a local build: install, create the
 # local roles and databases, migrate, then verify (which needs no secret).
 name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:
