@@ -16,6 +16,7 @@ import {
   settleEvents,
   type TenantDb,
   TenantNotFoundError,
+  type TenantWriteTx,
 } from '@erp/db';
 import {
   parseQueueData,
@@ -37,6 +38,7 @@ import {
 export const RUN_LIMIT_MS = 20_000;
 const MAX_MESSAGE = 500;
 const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
+const SCRUB_FAILED = 'error message withheld (the scrubber failed)';
 
 /** What became of a run: done, ended quietly, continued, or failed. */
 export type RunOutcome = 'done' | 'skipped' | 'again' | 'failed';
@@ -64,6 +66,14 @@ class RunFailure extends Error {
 
 const timeoutFailure = (ms: number) =>
   new RunFailure('timeout', `The job ran longer than its limit of ${ms} ms.`);
+
+/** Another run recorded the job done for the event while this one ran: this run ends quietly. */
+class DoneElsewhere extends Error {
+  constructor() {
+    super('Another run has finished this job for the event.');
+    this.name = 'DoneElsewhere';
+  }
+}
 
 type Decision =
   | { kind: 'done' | 'skipped' }
@@ -96,6 +106,22 @@ async function loadEvent(db: TenantDb, ref: string, job: string): Promise<EventR
   return rows[0] ?? null;
 }
 
+// Two runs of one job for one event can be open at once (a job that expired while its run was
+// still going, a continuation queued before a crash). Both read the event as open, and "done" is
+// recorded with `on conflict do nothing`, so without this check both would commit their effect.
+// The row lock makes the second wait for the first; the next statement then sees what the first
+// committed (two statements: one would read "done" with the snapshot from before the wait).
+const LOCK_EVENT = `select 1 from tenant.outbox o
+  where o.tenant_id = $1::uuid and o.id = $2::uuid for update`;
+const IS_DONE = `select 1 from tenant.jobs_done d
+  where d.tenant_id = $1::uuid and d.outbox_id = $2::uuid and d.job = $3`;
+
+/** Inside a commit of `job` for event `ref`: true when the job is recorded done already. */
+async function doneAlready(tx: TenantWriteTx, ref: string, job: string): Promise<boolean> {
+  await tx.query(LOCK_EVENT, [tx.tenantId, ref]);
+  return (await tx.query(IS_DONE, [tx.tenantId, ref, job])).length > 0;
+}
+
 const defaultSubscribers = (topic: string): string[] => subscribersOf(topic).map((j) => j.name);
 
 /** The `{ code, message }` of a thrown value: nothing else of it is ever passed on. */
@@ -103,7 +129,14 @@ function failureOf(error: unknown): { code: string; message: string } {
   if (error instanceof RunFailure) return { code: error.code, message: error.message };
   const e = error as { code?: unknown; message?: unknown } | null | undefined;
   const code = typeof e?.code === 'string' && CODE.test(e.code) ? e.code : 'error';
-  return { code, message: scrubMessage(String(e?.message)).slice(0, MAX_MESSAGE) };
+  let message: string;
+  try {
+    message = String(scrubMessage(String(e?.message))).slice(0, MAX_MESSAGE);
+  } catch {
+    // A scrubber that throws must not keep the job from being failed, nor show its input.
+    message = SCRUB_FAILED;
+  }
+  return { code, message };
 }
 
 function againSeconds(result: JobResult): number | null {
@@ -112,7 +145,11 @@ function againSeconds(result: JobResult): number | null {
   return typeof after === 'number' && Number.isFinite(after) && after > 0 ? after : 0;
 }
 
-/** Runs the handler with the time limit; a run that is cut off cannot commit afterwards. */
+/**
+ * Runs the handler with the time limit. A run that is cut off cannot commit afterwards: a commit
+ * is refused once the limit passed, also one under way, up to its last step (`events`); a commit
+ * past that step is waited for, so it has landed or failed before the run is given up.
+ */
 async function runHandler(
   fetched: QueueJob,
   data: QueueJobData,
@@ -127,6 +164,12 @@ async function runHandler(
     if (controller.signal.aborted) throw timeoutFailure(limitMs);
   };
   const ref = data.ref;
+  // This run's commits: under way, past their last check, and whether one has landed.
+  let underWay = 0;
+  let sealed = 0;
+  let recorded = false;
+  let elsewhere = false;
+  let whenUnsealed: (() => void) | undefined;
   const ctx: JobContext = {
     job: def.name,
     tenantId: data.tenantId,
@@ -139,37 +182,63 @@ async function runHandler(
     idempotencyKey: event
       ? `${def.name}:${event.id}`
       : `${def.name}:${data.tenantId}:${fetched.createdOn.toISOString()}`,
-    commit<T>(change: Change<T>): Promise<T> {
+    async commit<T>(change: Change<T>): Promise<T> {
       cut();
       // The change as given, with "done" recorded in its own transaction; `events` is the last
       // step before the commit, so a run cut off meanwhile rolls back.
       const wrapped = Object.create(change) as Change<T>;
+      // Checked only for the first commit of this run: a later one finds this run's own "done".
+      const check = ref !== null && !recorded && underWay === 0;
+      let isSealed = false;
       wrapped.apply = async (tx) => {
         cut();
+        if (ref && check && (await doneAlready(tx, ref, def.name))) {
+          elsewhere = true;
+          throw new DoneElsewhere();
+        }
         const result = await change.apply(tx);
         if (ref) await recordEventDone(tx, ref, def.name, subscribers);
         return result;
       };
       wrapped.events = (result) => {
         cut();
-        return change.events(result);
+        const events = change.events(result);
+        cut();
+        isSealed = true;
+        sealed++;
+        return events;
       };
-      return commitChange(db, wrapped);
+      underWay++;
+      try {
+        const result = await commitChange(db, wrapped);
+        recorded = true;
+        return result;
+      } finally {
+        underWay--;
+        if (isSealed && --sealed === 0) whenUnsealed?.();
+      }
     },
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       controller.abort(timeoutFailure(limitMs));
-      reject(timeoutFailure(limitMs));
+      const giveUp = () => reject(timeoutFailure(limitMs));
+      // A commit past its last check ends first: it is bounded by the transaction's own limits.
+      if (sealed === 0) giveUp();
+      else whenUnsealed = giveUp;
     }, limitMs);
   });
   const running = Promise.resolve().then(() => def.handler(ctx));
   // The handler may go on after the limit; what it throws then is not this run's.
   running.catch(() => {});
   try {
-    return await Promise.race([running, limit]);
+    const result = await Promise.race([running, limit]);
+    if (controller.signal.aborted) throw timeoutFailure(limitMs);
+    return result;
   } catch (error) {
+    // Whatever the handler made of it: the job is done for this event, by another run.
+    if (elsewhere) throw new DoneElsewhere();
     throw controller.signal.aborted ? timeoutFailure(limitMs) : error;
   } finally {
     clearTimeout(timer);
@@ -246,8 +315,9 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
   const d: Decision = data
     ? await decide(fetched, data, role, options).catch(
         (error): Decision =>
-          // A tenant deleted meanwhile ends the job quietly, like one that was gone before.
-          error instanceof TenantNotFoundError
+          // A tenant deleted meanwhile ends the job quietly, like one that was gone before; so
+          // does a run that found the job done for its event by another run.
+          error instanceof TenantNotFoundError || error instanceof DoneElsewhere
             ? { kind: 'skipped' }
             : { kind: 'failed', ...failureOf(error) },
       )

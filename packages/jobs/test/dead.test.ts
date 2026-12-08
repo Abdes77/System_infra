@@ -220,6 +220,68 @@ describe('consumeDead', () => {
     expect(all).not.toContain(value);
   }, 30_000);
 
+  it('a dead job whose data is not queue data still gives its row, and the pass goes on', async () => {
+    const job = defineJob({
+      name: jobName(),
+      queue: 'interactive',
+      feature: 'core',
+      async handler() {},
+    });
+    // Two jobs whose rows are changed in the queue's table after `send` checked them: one keeps
+    // its ids beside an extra key, one holds nothing usable.
+    const ref = await commitChange(getTenantDb(t.tenantId), queueing(job.name, {}));
+    const extraKey = (await queue.send('interactive', dataOf(job.name, ref))) as string;
+    const garbage = (await queue.send('automation', dataOf(job.name, newId()))) as string;
+    await withConn('dispatch', 'tenant', async (c) => {
+      await c.query(
+        `update ${scratch.schema}.job set data = data || '{"extra": 1}'::jsonb where id = $1`,
+        [extraKey],
+      );
+      await c.query(
+        `update ${scratch.schema}.job set data = '{"job": "not a name!", "tenantId": 7}'::jsonb
+          where id = $1`,
+        [garbage],
+      );
+    });
+    try {
+      for (const name of ['interactive', 'automation'] as const) {
+        for (let run = 1; run <= ATTEMPTS; run++) {
+          const [fetched] = await fetchWithin(name);
+          expect(fetched?.attempt).toBe(run);
+          expect(await runJob(fetched as QueueJob, { queue, role: 'client' })).toBe('failed');
+        }
+      }
+      expect(await consumeDead(queue)).toBe(2);
+      expect(await consumeDead(queue)).toBe(0);
+      expect(await queue.failures.get(extraKey)).toMatchObject({
+        id: extraKey,
+        queue: 'interactive',
+        job: job.name,
+        tenantId: t.tenantId,
+        outboxId: ref,
+        attempts: ATTEMPTS,
+        code: 'bad_data',
+        state: 'open',
+      });
+      expect(await queue.failures.get(garbage)).toMatchObject({
+        id: garbage,
+        queue: 'automation',
+        job: '@unknown',
+        tenantId: null,
+        outboxId: null,
+        attempts: ATTEMPTS,
+        code: 'bad_data',
+        state: 'open',
+      });
+      // The data was refused, so nothing of the tenant was touched.
+      expect(await outboxAttempts(ref)).toBe(0);
+    } finally {
+      await withConn('dispatch', 'tenant', (c) =>
+        c.query('delete from jobs.failures where id = any($1::uuid[])', [[extraKey, garbage]]),
+      );
+    }
+  }, 30_000);
+
   it('a job fetched and abandoned expires, is retried, and after its last expiry gives one row with code expired', async () => {
     let calls = 0;
     const job = defineJob({

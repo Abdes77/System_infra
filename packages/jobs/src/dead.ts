@@ -19,6 +19,11 @@ const DEFAULT_MAX = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EXPIRED_MESSAGE = 'The job ran past its time limit without an answer, on every attempt.';
 const UNKNOWN_MESSAGE = 'The job failed for good.';
+// What `failures.add` takes as a job name (the queue client's pattern); data that was refused
+// may hold anything, and a name outside the pattern would make `failures.add` throw.
+const JOB_NAME = /^@?[A-Za-z0-9_][A-Za-z0-9_.*-]{0,199}$/;
+/** The job of a dead job whose data names none. No job is called so: `@` names are reserved. */
+const UNKNOWN_JOB = '@unknown';
 
 export interface ConsumeDeadOptions {
   /** The process's database role, for `failEvent` (default `currentDbRole()`). */
@@ -28,7 +33,12 @@ export interface ConsumeDeadOptions {
 }
 
 /** The ids of the data, read leniently: refused data still gives a row. */
-function idsOf(data: unknown): Pick<QueueJobData, 'job' | 'tenantId' | 'ref'> & { ok: boolean } {
+function idsOf(data: unknown): {
+  job: string;
+  tenantId: string | null;
+  ref: QueueJobData['ref'];
+  ok: boolean;
+} {
   try {
     const d = parseQueueData(data);
     return { job: d.job, tenantId: d.tenantId, ref: d.ref, ok: true };
@@ -36,8 +46,8 @@ function idsOf(data: unknown): Pick<QueueJobData, 'job' | 'tenantId' | 'ref'> & 
     const o = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>;
     const uuid = (v: unknown) => (typeof v === 'string' && UUID.test(v) ? v.toLowerCase() : null);
     return {
-      job: typeof o.job === 'string' && o.job.length <= 200 ? o.job : '(unknown)',
-      tenantId: uuid(o.tenantId) as string,
+      job: typeof o.job === 'string' && JOB_NAME.test(o.job) ? o.job : UNKNOWN_JOB,
+      tenantId: uuid(o.tenantId),
       ref: uuid(o.ref),
       ok: false,
     };

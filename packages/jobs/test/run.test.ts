@@ -440,6 +440,41 @@ describe('runJob', () => {
     expect((await jobRow(fetched.id))?.state).toBe('completed');
   }, 20_000);
 
+  it('two runs of one job for one event at the same time commit the effect once', async () => {
+    const marker = newId();
+    let entered = 0;
+    let open!: () => void;
+    const both = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const job = defineJob({
+      name: jobName(),
+      queue: 'interactive',
+      feature: 'core',
+      async handler(ctx) {
+        // Both runs have read the event as open before either commits.
+        if (++entered === 2) open();
+        await both;
+        await ctx.commit(effect(ctx.actor, marker));
+      },
+    });
+    const ref = await eventFor(a, job.name);
+    // A run and its continuation after a crash between `send` and `complete`: two queue jobs.
+    const first = await sendAndFetch(dataOf(a, job.name, ref));
+    const second = await sendAndFetch({ ...dataOf(a, job.name, ref), n: 1 });
+    const outcomes = await Promise.all([
+      runJob(first, { queue, role: 'client' }),
+      runJob(second, { queue, role: 'client' }),
+    ]);
+    expect(outcomes.sort()).toEqual(['done', 'skipped']);
+    expect(await effects(a, marker)).toEqual({ audit: 1, outbox: 1 });
+    expect(await doneJobs(a, ref)).toEqual([job.name]);
+    expect((await outboxRow(a, ref))?.processed_at).not.toBeNull();
+    expect((await jobRow(first.id))?.state).toBe('completed');
+    expect((await jobRow(second.id))?.state).toBe('completed');
+    expect(failedLines()).toEqual([]);
+  });
+
   it('again queues a continuation with n + 1 that uses no attempt, and records nothing until the end', async () => {
     const attempts: number[] = [];
     const job = defineJob({
@@ -557,6 +592,94 @@ describe('runJob', () => {
     await slowEnded;
     expect(await effects(a, slowMarker)).toEqual({ audit: 0, outbox: 0 });
     expect(await doneJobs(a, ref2)).toEqual([]);
+  });
+
+  it('a commit past its last check when the limit passes has landed before the run is given up', async () => {
+    const marker = newId();
+    let committed = false;
+    let afterwards: unknown;
+    let finished!: () => void;
+    const ended = new Promise<void>((resolve) => {
+      finished = resolve;
+    });
+    const job = defineJob({
+      name: jobName(),
+      queue: 'interactive',
+      feature: 'core',
+      async handler(ctx) {
+        const started = Date.now();
+        const change = effect(ctx.actor, marker);
+        await ctx.commit({
+          ...change,
+          // The limit passes inside `events`, after the runner's last check: the timer fires
+          // while the event rows are written, with the transaction about to commit.
+          events: (result) => {
+            while (Date.now() - started < 300) {
+              // Holds the event loop, so the timer cannot fire before `events` has returned.
+            }
+            return change.events(result);
+          },
+        });
+        committed = true;
+        try {
+          await ctx.commit(effect(ctx.actor, newId()));
+        } catch (error) {
+          afterwards = error;
+        }
+        finished();
+      },
+    });
+    const ref = await eventFor(a, job.name);
+    const fetched = await sendAndFetch(dataOf(a, job.name, ref));
+    // What the run has committed at the moment the runner gives it up and fails the job.
+    let committedAtFail: boolean | undefined;
+    const watching: Queue = {
+      ...queue,
+      fail: (...args) => {
+        committedAtFail = committed;
+        return queue.fail(...args);
+      },
+    };
+    expect(await runJob(fetched, { queue: watching, role: 'client', timeLimitMs: 200 })).toBe(
+      'failed',
+    );
+    // Nothing of this run is still on its way to the database: the commit is in.
+    expect(committedAtFail).toBe(true);
+    expect(await effects(a, marker)).toEqual({ audit: 1, outbox: 1 });
+    expect(await doneJobs(a, ref)).toEqual([job.name]);
+    expect((await jobRow(fetched.id))?.output).toMatchObject({ code: 'timeout' });
+    await ended;
+    expect((afterwards as { code?: string })?.code).toBe('timeout');
+    // The retry finds the job done and repeats nothing.
+    const [retry] = await fetchWithin('interactive');
+    expect(retry?.id).toBe(fetched.id);
+    expect(await runJob(retry as QueueJob, { queue, role: 'client' })).toBe('skipped');
+    expect(await effects(a, marker)).toEqual({ audit: 1, outbox: 1 });
+  });
+
+  it('a scrubber that throws still fails the job, with a fixed message', async () => {
+    configureJobs({
+      scrub: (text) => {
+        throw new Error(`cannot scrub: ${text}`);
+      },
+    });
+    const job = defineJob({
+      name: jobName(),
+      queue: 'interactive',
+      feature: 'core',
+      async handler() {
+        throw Object.assign(new Error('secret@example.com'), { code: 'jobtest_scrub' });
+      },
+    });
+    const ref = await eventFor(a, job.name);
+    const fetched = await sendAndFetch(dataOf(a, job.name, ref));
+    expect(await runJob(fetched, { queue, role: 'client' })).toBe('failed');
+    expect((await jobRow(fetched.id))?.output).toEqual({
+      code: 'jobtest_scrub',
+      message: 'error message withheld (the scrubber failed)',
+    });
+    expect(failedLines()).toHaveLength(1);
+    expect(logged.join('\n')).not.toContain('example.com');
   });
 
   it('a job naming tenant B with an outbox id of tenant A does nothing in either tenant', async () => {
