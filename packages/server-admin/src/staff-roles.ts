@@ -61,8 +61,13 @@ function load(roleKey: string): Promise<readonly string[]> {
 export function tableRolePermissions(): RolePermissionReader {
   return (roleKey) => {
     const hit = cache.get(roleKey);
-    if (hit && Date.now() - hit.at < STAFF_ROLE_CACHE_MS) return hit.permissions;
-    if (hit) cache.delete(roleKey);
+    if (hit) {
+      // An age below zero means the clock was set back: the answer is then read again, never kept
+      // for longer than the window.
+      const age = Date.now() - hit.at;
+      if (age >= 0 && age < STAFF_ROLE_CACHE_MS) return hit.permissions;
+      cache.delete(roleKey);
+    }
     return inFlight.get(roleKey) ?? load(roleKey);
   };
 }

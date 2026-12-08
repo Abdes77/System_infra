@@ -152,6 +152,83 @@ describe('the gate with the rows of staff.roles', () => {
     }
   });
 
+  it('keeps a read that was running at a clear out of the cache and away from later reads', async () => {
+    // No row is needed: every query of this case is answered by the spy.
+    const key = `t12a-race-${suffix}`;
+    const release: ((row: string[] | null) => void)[] = [];
+    const held = () => new Promise<string[] | null>((resolve) => release.push(resolve));
+    reads.mockImplementationOnce(held).mockImplementationOnce(held);
+    const read = tableRolePermissions();
+
+    // The query of before a role write is still running when the write clears the cache.
+    const before = read(key);
+    clearStaffRoleCache();
+    // A read after the clear asks again; it does not join the older query.
+    const after = read(key);
+    expect(reads).toHaveBeenCalledTimes(2);
+
+    // The older query answers last-known data: its own caller gets it, the cache does not, and
+    // the newer query stays the one later reads share.
+    release[0]?.(['usage.read']);
+    expect(await before).toEqual(['usage.read']);
+    const joined = read(key);
+    expect(reads).toHaveBeenCalledTimes(2);
+    release[1]?.(['tenants.read']);
+    expect(await after).toEqual(['tenants.read']);
+    expect(await joined).toEqual(['tenants.read']);
+    expect(await read(key)).toEqual(['tenants.read']);
+    expect(reads).toHaveBeenCalledTimes(2);
+  });
+
+  it('caches nothing from a read that a clear overtook', async () => {
+    const key = `t12a-overtaken-${suffix}`;
+    let release: (row: string[] | null) => void = () => {};
+    reads.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    const read = tableRolePermissions();
+    const before = read(key);
+    clearStaffRoleCache();
+    release(['usage.read', 'tenants.read']);
+    expect(await before).toEqual(['tenants.read', 'usage.read']);
+    // The role was saved with less in the meantime: the next read sees the row of now.
+    reads.mockResolvedValueOnce(['usage.read']);
+    expect(await read(key)).toEqual(['usage.read']);
+    expect(reads).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the row again when the clock was set back, instead of keeping the answer longer', async () => {
+    const key = `t12a-clock-${suffix}`;
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      const read = tableRolePermissions();
+      reads.mockResolvedValueOnce(['usage.read', 'tenants.read']);
+      expect(await read(key)).toEqual(['tenants.read', 'usage.read']);
+      // One hour back: the age of the cached answer cannot be told any more.
+      clock.mockReturnValue(now - 3_600_000);
+      reads.mockResolvedValueOnce(['usage.read']);
+      expect(await read(key)).toEqual(['usage.read']);
+      expect(reads).toHaveBeenCalledTimes(2);
+      // The answer read at the new time is cached for the window as usual.
+      clock.mockReturnValue(now - 3_600_000 + STAFF_ROLE_CACHE_MS - 1);
+      expect(await read(key)).toEqual(['usage.read']);
+      expect(reads).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('answers a list no caller can change', async () => {
+    const key = `t12a-frozen-${suffix}`;
+    reads.mockResolvedValueOnce(['usage.read']);
+    const read = tableRolePermissions();
+    const first = (await read(key)) as string[];
+    expect(() => first.push('staff.manage')).toThrow(TypeError);
+    expect(await read(key)).toEqual(['usage.read']);
+    const owner = (await read('owner')) as string[];
+    expect(() => owner.pop()).toThrow(TypeError);
+    expect(await read('owner')).toEqual([...STAFF_PERMISSIONS]);
+  });
+
   it('does not cache a database error, which the gate answers with 500', async () => {
     const key = await role('fails', ['usage.read']);
     reads.mockRejectedValueOnce(new Error('database down'));
