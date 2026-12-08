@@ -61,9 +61,9 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 7,
-    "at": "2026-12-08T00:18:52.570Z",
-    "tail": "selftest: frozen/baseline-wrong-shape fails as expected\nselftest: frozen/changed fails as expected\nselftest: frozen/manifest-not-json fails as expected\nselftest: frozen/merge-parent-unrecorded fails as expected\nselftest: frozen/no-manifest fails as expected\nselftest: frozen/record-incomplete fails as expected\nselftest: frozen/record-wrong-hash fails as expected\nselftest: frozen/removed fails as expected\nselftest: frozen/unrecorded fails as expected\nselftest: e2e-gate/axe-exclusion fails as expected\nselftest: e2e-gate/only-test fails as expected\nselftest: e2e-gate/retries-config fails as expected\nselftest: e2e-gate/skipped-test fails as expected\nselftest: e2e-gate/stale-allow-entry fails as expected\nselftest: findings/open-item-missing fails as expected\nselftest: findings/row-missing fails as expected\nselftest: findings/summary-count-wrong fails as expected\nselftest: findings/summary-says-none-open fails as expected\nselftest: findings/table-says-accepted fails as expected\nselftest ok: 105 fixtures of 23 checks"
+    "seconds": 8.2,
+    "at": "2026-12-08T07:25:58.320Z",
+    "tail": "selftest: frozen/baseline-wrong-shape fails as expected\nselftest: frozen/changed fails as expected\nselftest: frozen/manifest-not-json fails as expected\nselftest: frozen/merge-parent-unrecorded fails as expected\nselftest: frozen/no-manifest fails as expected\nselftest: frozen/record-incomplete fails as expected\nselftest: frozen/record-wrong-hash fails as expected\nselftest: frozen/removed fails as expected\nselftest: frozen/unrecorded fails as expected\nselftest: e2e-gate/axe-exclusion fails as expected\nselftest: e2e-gate/only-test fails as expected\nselftest: e2e-gate/retries-config fails as expected\nselftest: e2e-gate/skipped-test fails as expected\nselftest: e2e-gate/stale-allow-entry fails as expected\nselftest: findings/open-item-missing fails as expected\nselftest: findings/row-missing fails as expected\nselftest: findings/summary-count-wrong fails as expected\nselftest: findings/summary-says-none-open fails as expected\nselftest: findings/table-says-accepted fails as expected\nselftest ok: 108 fixtures of 23 checks"
   },
   {
     "id": "rehearse:restore",
@@ -78,30 +78,30 @@
     "command": "pnpm kpi:k1",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 12.3,
-    "at": "2026-12-08T00:19:04.868Z",
+    "seconds": 15.6,
+    "at": "2026-12-08T07:26:13.961Z",
     "kpi": "K1",
-    "tail": "\n> erp@ kpi:k1 /home/user/System_infra\n> node tools/kpi/k1.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-vzCc80/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-vzCc80/report.json\nK1: 0 leaks (343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35)"
+    "tail": "\n> erp@ kpi:k1 /home/user/System_infra\n> node tools/kpi/k1.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-848hvp/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-848hvp/report.json\nK1: 0 leaks (343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35)"
   },
   {
     "id": "kpi:k2",
     "command": "pnpm kpi:k2",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 5.5,
-    "at": "2026-12-08T00:19:10.400Z",
+    "seconds": 7.6,
+    "at": "2026-12-08T07:26:21.584Z",
     "kpi": "K2",
-    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts --reporter=json --outputFile=/tmp/kpi-suite-wllEez/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-wllEez/report.json\nK2: 100% (737 of 737 matrix cases pass, 0 fail)"
+    "tail": "\n> erp@ kpi:k2 /home/user/System_infra\n> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts --reporter=json --outputFile=/tmp/kpi-suite-9LpoHr/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-9LpoHr/report.json\nK2: 100% (737 of 737 matrix cases pass, 0 fail)"
   },
   {
     "id": "kpi:k3",
     "command": "pnpm kpi:k3",
     "result": "missed",
     "exitCode": 0,
-    "seconds": 114.3,
-    "at": "2026-12-08T00:21:38.441Z",
+    "seconds": 135.2,
+    "at": "2026-12-08T07:29:52.182Z",
     "kpi": "K3",
-    "tail": "> tsx tools/perf/seed.ts\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:seed: already done (2000000 records), nothing to do\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\n\n> erp@ db:online /home/user/System_infra\n> tsx packages/db/src/online.ts --target perf\n\nonline: ok on erp_perf, 0 step(s) run, 1 already done\nK3: list p95 542.3 ms, grouped total 851.2 ms (2000000 records, page 50; with the read condition; page 1 p95 465.4 ms; page 21 p95 542.3 ms; count and money sum by status 851.2 ms; count by month 676.7 ms); target missed"
+    "tail": "\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:seed: already done (2000000 records), nothing to do\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\n\n> erp@ db:online /home/user/System_infra\n> tsx packages/db/src/online.ts --target perf\n\nonline: 1 recorded step(s) without a file, left as they are: 0001_example\nonline: ok on erp_perf, 0 step(s) run, 1 already done\nK3: list p95 562.5 ms, grouped total 789.3 ms (2000000 records, page 50; with the read condition; page 1 p95 562.5 ms; page 21 p95 548.8 ms; count and money sum by status 789.3 ms; count by month 695.5 ms); target missed"
   },
   {
     "id": "kpi:k4",
@@ -124,18 +124,20 @@
     "command": "pnpm kpi:k6",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 33.4,
-    "at": "2026-12-08T00:19:43.849Z",
+    "seconds": 36.6,
+    "at": "2026-12-08T07:27:19.975Z",
     "kpi": "K6",
-    "tail": "       0.79 kB  assets/Component-Cb9lku2Y.js\n       0.47 kB  assets/loaded-PDPQMHYR-PnEgh4oT.js\n       0.45 kB  assets/chunk-KE7W4DVI-lBvJl1_c.js\n       0.43 kB  assets/chunk-LSWL2VF2-DCsBozgu.js\n       0.43 kB  assets/loaded-GLSVWQPW-n1X6TH-i.js\n       0.42 kB  assets/loaded-Y7QGLXJS-qyUoIYSK.js\n       0.34 kB  assets/chunk-GINYEIHX-CeWn9XAq.js\n       0.33 kB  assets/Component-Dxuye4az.js\n       0.19 kB  assets/chunk-H635BA2V-nc1Goiuh.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n\u001b[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\u001b[39m\n\u001b[33m[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\u001b[39m\n[warn] `inlineDynamicImports` option is deprecated, please use `codeSplitting: false` instead.\nK6: navigation p95 95.3 ms (visited 35.9 ms over 60, hovered 95.3 ms over 20, 7 pages); shell 266.11 kB gzip (production build); target met"
+    "tail": "       0.45 kB  assets/chunk-KE7W4DVI-lBvJl1_c.js\n       0.43 kB  assets/chunk-LSWL2VF2-DCsBozgu.js\n       0.43 kB  assets/loaded-GLSVWQPW-n1X6TH-i.js\n       0.42 kB  assets/loaded-Y7QGLXJS-qyUoIYSK.js\n       0.34 kB  assets/chunk-GINYEIHX-CeWn9XAq.js\n       0.33 kB  assets/Component-LjJIhjPK.js\n       0.19 kB  assets/chunk-H635BA2V-nc1Goiuh.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 95 ms (visited 41.6 ms over 60, hovered 95 ms over 20, 7 pages); shell 266.18 kB gzip (production build); target met"
   },
   {
     "id": "kpi:k7",
     "command": "pnpm kpi:k7",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 1.6,
-    "tail": "\n> erp@ kpi:k7 /home/user/System_infra\n> node tools/kpi/k7.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/config/test/contract/fixtures.test.ts --reporter=json --outputFile=/tmp/kpi-suite-PLse4y/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-PLse4y/report.json\nK7: 100% (13 of 13 fixture cases open, 0 fail)"
+    "seconds": 2,
+    "at": "2026-12-08T07:27:21.971Z",
+    "kpi": "K7",
+    "tail": "\n> erp@ kpi:k7 /home/user/System_infra\n> node tools/kpi/k7.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/config/test/contract/fixtures.test.ts --reporter=json --outputFile=/tmp/kpi-suite-yzHfrq/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nJSON report written to /tmp/kpi-suite-yzHfrq/report.json\nK7: 100% (13 of 13 fixture cases open, 0 fail)"
   },
   {
     "id": "kpi:k1:selftest",
@@ -434,7 +436,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-08T00:19:43.887Z",
+    "at": "2026-12-08T07:26:21.630Z",
     "tail": "frozen ok: 52 frozen files match the manifest and are reviewed"
   },
   {

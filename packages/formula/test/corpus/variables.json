@@ -1,0 +1,336 @@
+[
+  {
+    "name": "variables: a number variable",
+    "formula": "quantity > threshold",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "12"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    },
+    "ctx": {
+      "vars": {
+        "threshold": {
+          "num": "10"
+        }
+      }
+    }
+  },
+  {
+    "name": "variables: a missing variable value is empty",
+    "formula": "threshold + 1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    }
+  },
+  {
+    "name": "variables: a date variable",
+    "formula": "close_date - cutoff",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-31"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "2592000000"
+      }
+    },
+    "ctx": {
+      "vars": {
+        "cutoff": {
+          "date": "2026-03-01"
+        }
+      }
+    }
+  },
+  {
+    "name": "variables: a choice of a record variable takes options",
+    "formula": "old.stage = \"Won\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "boolean",
+      "value": true
+    },
+    "ctx": {
+      "vars": {
+        "old": {
+          "stage": "won"
+        }
+      }
+    }
+  },
+  {
+    "name": "variables: a record variable against the own record",
+    "formula": "old.stage <> stage",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "lost"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    },
+    "ctx": {
+      "vars": {
+        "old": {
+          "stage": "won"
+        }
+      }
+    }
+  },
+  {
+    "name": "variables: money of a record variable",
+    "formula": "budget - old.budget",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1200",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "150",
+        "currency": "EUR"
+      }
+    },
+    "ctx": {
+      "vars": {
+        "old": {
+          "budget": {
+            "money": "1050",
+            "currency": "EUR"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "variables: a money field of a record variable counts as rounded",
+    "formula": "budget - old.budget",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1200",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "150",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    },
+    "ctx": {
+      "vars": {
+        "old": {
+          "budget": {
+            "money": "1050",
+            "currency": "EUR"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "variables: text of a record variable",
+    "formula": "old.title & \" -> \" & title",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "New name"
+    },
+    "expected": {
+      "type": "text",
+      "value": "Old name -> New name"
+    },
+    "ctx": {
+      "vars": {
+        "old": {
+          "title": "Old name"
+        }
+      }
+    }
+  },
+  {
+    "name": "variables: a reference of a record variable",
+    "formula": "customer = old.customer",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    },
+    "ctx": {
+      "vars": {
+        "old": {
+          "customer": "0190a5e4-0000-7000-8000-0000000000c1"
+        }
+      }
+    }
+  },
+  {
+    "name": "variables: an empty field of a record variable",
+    "formula": "old.quantity",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": null
+    },
+    "ctx": {
+      "vars": {
+        "old": {}
+      }
+    }
+  },
+  {
+    "name": "variables: a system field of a record variable",
+    "formula": "old.updated_at",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "dateTime",
+      "value": {
+        "dateTime": "2026-03-14T17:45:00.000Z"
+      }
+    },
+    "ctx": {
+      "vars": {
+        "old": {
+          "updated_at": {
+            "dateTime": "2026-03-14T17:45:00.000Z"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "variables: a record variable alone is not a value",
+    "formula": "old",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 3,
+          "span": "old"
+        }
+      ]
+    }
+  },
+  {
+    "name": "variables: an unknown field of a record variable",
+    "formula": "old.nope",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 8,
+          "span": "old.nope",
+          "name": "nope"
+        }
+      ]
+    }
+  },
+  {
+    "name": "variables: a record variable reads only its own fields",
+    "formula": "old.customer.name",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "relation_too_deep",
+          "from": 0,
+          "to": 17,
+          "span": "old.customer.name"
+        }
+      ]
+    }
+  },
+  {
+    "name": "variables: a segment after a number variable",
+    "formula": "threshold.x",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 11,
+          "span": "threshold.x",
+          "name": "x"
+        }
+      ]
+    }
+  },
+  {
+    "name": "variables: a record variable is not allowed without cross",
+    "formula": "old.stage = \"Won\"",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 9,
+          "span": "old.stage"
+        }
+      ]
+    },
+    "options": {
+      "allow": {
+        "cross": false
+      }
+    }
+  },
+  {
+    "name": "variables: a value variable is allowed without cross",
+    "formula": "threshold * 2",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "number",
+      "value": {
+        "num": "20"
+      }
+    },
+    "options": {
+      "allow": {
+        "cross": false
+      }
+    },
+    "ctx": {
+      "vars": {
+        "threshold": {
+          "num": "10"
+        }
+      }
+    }
+  }
+]

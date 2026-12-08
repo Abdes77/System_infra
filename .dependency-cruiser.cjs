@@ -1,4 +1,4 @@
-// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all sixteen
+// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all seventeen
 // folders. Used by tools/checks/imports.mjs (`pnpm check:imports`), which also fails when an
 // app or package folder is missing from `folders`.
 
@@ -12,6 +12,7 @@ const folders = [
   'packages/builder',
   'packages/config',
   'packages/db',
+  'packages/formula',
   'packages/i18n',
   'packages/permissions',
   'packages/records',
@@ -33,14 +34,17 @@ const subpaths = (f, subs) =>
 const p = (n) => `packages/${n}`;
 const exprModel = ['expr', 'model'];
 const idOnly = ['id'];
+// Browser code reaches the formula package only through entries without the parser (design 2.12).
+const browserFormula = { subs: ['index', 'eval', 'print'] };
 // target folder -> { subs: only these subpaths, fromSub: only files under this subpath may import }
 const any = {};
 const T = (name, opts = any) => [p(name), opts];
 const allowed = {
   'packages/db': [],
+  'packages/formula': [],
   'packages/i18n': [],
   'packages/ui': [T('i18n')],
-  'packages/records': [T('db')],
+  'packages/records': [T('db'), T('formula')],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: exprModel }),
@@ -49,6 +53,7 @@ const allowed = {
   ],
   'packages/api-contract': [T('records', { subs: exprModel }), T('permissions'), T('config')],
   'packages/blocks': [
+    T('formula', browserFormula),
     T('ui'),
     T('i18n'),
     T('records', { subs: exprModel }),
@@ -56,6 +61,7 @@ const allowed = {
     T('db', { subs: idOnly }),
   ],
   'packages/runtime': [
+    T('formula', browserFormula),
     T('blocks'),
     T('ui'),
     T('i18n'),
@@ -65,6 +71,7 @@ const allowed = {
     T('db', { subs: idOnly }),
   ],
   'packages/builder': [
+    T('formula', browserFormula),
     T('runtime'),
     T('blocks'),
     T('ui'),
@@ -74,12 +81,20 @@ const allowed = {
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
   ],
-  'packages/server': [T('db'), T('records'), T('permissions'), T('config'), T('api-contract')],
+  'packages/server': [
+    T('db'),
+    T('records'),
+    T('formula'),
+    T('permissions'),
+    T('config'),
+    T('api-contract'),
+  ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
     T('server'),
     T('db'),
     T('records'),
+    T('formula'),
     T('permissions'),
     T('config'),
     T('api-contract'),
