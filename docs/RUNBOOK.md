@@ -90,6 +90,15 @@ line such as `online: 1 recorded step(s) without a file, left as they are: 0001_
 step's file is gone on purpose; its row in `meta.online_steps` is left as it is. Nothing is to
 be done.
 
+Two migrations of track T11B build an index with `create index concurrently`, so they run outside
+a transaction: `1100_fleet_tenants_created_idx.sql` (index `tenants_created_idx`) and
+`1101_fleet_tenants_name_idx.sql` (index `tenants_name_idx`), both on `platform.tenants`. If one
+of them fails (the connection drops, or a lock timeout stops it), PostgreSQL leaves an invalid
+index of that name and the migration is not recorded, so `pnpm db:migrate` tries it again and the
+rerun fails on the existing name. Recover: `drop index concurrently platform.tenants_created_idx;`
+(or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
+list still works, only slower.
+
 ## Switch the record index off, and fill it
 
 The record index (`tenant.record_index`, `docs/ARCHITECTURE.md` section 6) makes large filtered,
@@ -240,6 +249,51 @@ The steps are in "Export one tenant" and "Delete one tenant" above; both are don
 application under Tenants, need the permission to write tenants, and are recorded in the audit
 log. Export before every delete.
 
+## Check tenant isolation on a running database
+
+The isolation probe reads the catalog of every tenant database and asks, with no tenant set and
+with a random one, whether any row is visible where none may be (`docs/design/part-11.md`, 2.22).
+It reads only: every transaction is `read only`, it writes nothing and it changes no role or
+table. Run it:
+
+- after a migration (also a hosted one: after the first migration of a database, and after each
+  one that adds a tenant table);
+- after any change of a database role or of what a role may do;
+- when the hourly alert of track T11D names a defect.
+
+```
+export ADMIN_PLATFORM_DATABASE_URL="<admin role, platform database>"
+export ADMIN_TENANT_DATABASE_URL="<admin role, tenant database>"
+pnpm isolation:probe --role admin
+```
+
+Set the admin role's URLs of the admin project (the `ADMIN_` forms win over the plain
+`PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL`; `TENANT_DATABASE_URL_<ID>` for each further
+tenant database). Never put the client role's credentials in the admin project; the probe does
+not need them. `pnpm isolation:probe --role client` and `--role migrator` run the same probe as
+those roles where their URLs are set (on a local machine, or in the client project). Add
+`--json` to print only the report.
+
+Exit 0 and a line `isolation:probe ok` means no defect. Exit 1 means a defect or an error (a
+database that cannot be reached prints the error, not a defect). Each defect line names a code,
+the relation or role, and the rule of `docs/contracts/tenancy.md`:
+
+| Code | Means |
+| --- | --- |
+| `not_table` | a view, materialized view or foreign table sits in a tenant schema |
+| `rls_off` | a table has row-level security disabled |
+| `rls_not_forced` | a table does not force row-level security on its owner |
+| `policy_count` | a table has no policy, or more than one |
+| `policy_text` | the policy is not the `tenant_isolation` policy that `tenant_fn.protect` creates |
+| `first_key` | the primary key does not start with `tenant_id` |
+| `role_attribute` | an app role is a superuser, or has `BYPASSRLS`, `CREATEROLE`, `CREATEDB`, `REPLICATION`, may create in the database, or is a member of another role |
+| `role_owns` | an app role owns a table, function or schema |
+| `client_privilege` | the client role holds a privilege tenancy section 1.5 forbids |
+| `rows_visible` | the probing role could read a row with no tenant set or with a random tenant |
+
+A defect is a security incident. Stop: do not release, do not run more migrations, and read the
+whole report. Nothing in the probe repairs anything; the fix is a reviewed migration or a role
+change made by a person, and the probe is run again after it and must exit 0.
 ## Come back at another host from the nightly copy
 
 Use this when the database host, its account or the Frankfurt region is lost and the database

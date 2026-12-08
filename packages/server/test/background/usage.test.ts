@@ -22,6 +22,8 @@ const routes: RouteModule[] = [
       a.get('/api/boom', () => {
         throw new Error('boom');
       });
+      a.get('/api/unavailable', (c) => c.json({ down: true }, 503));
+      a.get('/api/forbidden', (c) => c.json({ no: true }, 403));
     },
   },
 ];
@@ -55,8 +57,10 @@ describe('usage counting', () => {
     const app = testApp({ routes, usage: async (batch) => void calls.push(batch) });
     expect((await get(app, a.host, '/api/boom')).status).toBe(500);
     expect(calls).toHaveLength(1);
+    // The answer is a 500, so the one batch also carries `api_errors` (T11BS03).
     expect(calls[0]).toEqual([
       { tenantId: a.tenantId, day: today(), metric: 'api_calls', value: 1 },
+      { tenantId: a.tenantId, day: today(), metric: 'api_errors', value: 1 },
     ]);
 
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -71,17 +75,74 @@ describe('usage counting', () => {
     log.mockRestore();
   });
 
+  it('a 5xx answer adds api_errors in the same batch; 2xx and 4xx answers add api_calls only', async () => {
+    const day = today();
+    const calls: UsageItem[][] = [];
+    const app = testApp({ routes, usage: async (batch) => void calls.push(batch) });
+    const statuses: number[] = [];
+    for (const path of ['/api/ok', '/api/missing', '/api/forbidden', '/api/unavailable']) {
+      statuses.push((await get(app, a.host, path)).status);
+    }
+    expect(statuses).toEqual([200, 404, 403, 503]);
+    const calls1 = { tenantId: a.tenantId, day, metric: 'api_calls', value: 1 };
+    const errors1 = { tenantId: a.tenantId, day, metric: 'api_errors', value: 1 };
+    expect(calls).toEqual([[calls1], [calls1], [calls1], [calls1, errors1]]);
+  });
+
+  it('a handler that rejects past every error handler counts as an error and is rethrown', async () => {
+    const day = today();
+    const calls: UsageItem[][] = [];
+    const stage = usageStage(async (batch) => void calls.push(batch));
+    const request = new Request('https://x.test/api/x');
+    const c = {
+      get: (key: string) =>
+        key === 'host'
+          ? { hostname: a.host, scope: 'tenant', tenant: { id: a.tenantId } }
+          : undefined,
+      req: { raw: request },
+      res: new Response(null, { status: 200 }),
+    };
+    const failure = new Error('thrown');
+    await expect(stage(c as never, () => Promise.reject(failure))).rejects.toBe(failure);
+    expect(calls).toEqual([
+      [
+        { tenantId: a.tenantId, day, metric: 'api_calls', value: 1 },
+        { tenantId: a.tenantId, day, metric: 'api_errors', value: 1 },
+      ],
+    ]);
+  });
+
+  it('a request without a tenant is not counted, whatever its answer', async () => {
+    const calls: UsageItem[][] = [];
+    const app = testApp({ routes, usage: async (batch) => void calls.push(batch) });
+    await get(app, `app.${process.env.APP_DOMAIN ?? 'erp.test'}`, '/api/boom');
+    expect(calls).toEqual([]);
+  });
+
   it('adds to usage_daily through the real usage_add', async () => {
+    const day = today();
     const app = testApp({ routes });
     await get(app, b.host, '/api/ok');
     await get(app, b.host, '/api/boom');
-    const rows = await withConn('migrator', 'platform', (c) =>
-      c.query(
-        `select value from platform.usage_daily where tenant_id = $1 and metric = 'api_calls' and day = $2`,
-        [b.tenantId, today()],
-      ),
-    );
+    const read = (metric: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select value from platform.usage_daily where tenant_id = $1 and metric = $2 and day = $3`,
+          [b.tenantId, metric, day],
+        ),
+      );
+    const rows = await read('api_calls');
     expect(rows.map((r) => Number(r.value))).toEqual([2]);
+    expect((await read('api_errors')).map((r) => Number(r.value))).toEqual([1]);
+
+    // The day's api_errors row grows by exactly the number of 5xx answers.
+    await get(app, b.host, '/api/unavailable');
+    await get(app, b.host, '/api/forbidden');
+    await get(app, b.host, '/api/missing');
+    await get(app, b.host, '/api/boom');
+    await get(app, b.host, '/api/ok');
+    expect((await read('api_errors')).map((r) => Number(r.value))).toEqual([3]);
+    expect((await read('api_calls')).map((r) => Number(r.value))).toEqual([7]);
   });
 
   it('leaves no timer running after a request', async () => {

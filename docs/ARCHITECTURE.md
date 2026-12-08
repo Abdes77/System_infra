@@ -871,6 +871,14 @@ field, or adds a required input, relative to any export of the last 30 days.
   plugin's `membershipLimit` uses the same limit.
 - Usage metrics in `usage_daily`: `api_calls` (one batch per request, §4), `seats` and
   `records` (daily sweep).
+- Two more meters in `usage_daily`: `api_errors` (one per tenant request answered 500 or more,
+  or whose handler chain rejects, written in the same batch as `api_calls` by the usage stage) and
+  `emails_sent` (`sendEmail` of `@erp/server` adds one after a successful send when
+  `EmailMessage.tenantId` is set; a failed usage write is logged as `usage.write_failed` and never
+  fails the send; the sign-in code email on a tenant host and the invitation email pass their
+  tenant, the code email on `app.<domain>` passes none). `usage.daily` returns every metric of a
+  day in `metrics`, beside `apiCalls`, `seats` and `records`, so a meter added later shows without
+  a change to the procedure. Design: `docs/design/part-11.md`.
 
 ## 13. Admin boundary
 
@@ -906,6 +914,38 @@ procedure's permission. Every procedure not in `READ_ONLY_PROCEDURES` (`server-a
 leaves one `platform.staff_audit` row, written in the handler's own transaction or by the app
 after a successful answer; a refused or failed call leaves none.
 
+- **Tenant list** (`tenants.list`): keyset paging. The input takes `limit` (default 50, at most
+  200), `cursor`, the filters `status`, `planKey`, `region` and `databaseId`, `search` and
+  `sort` (`created_desc`, the default, or `name_asc`); `offset` is kept and ignored when a cursor
+  is given. The answer holds `tenants`, `total` and `nextCursor` (`null` on the last page). A
+  cursor is the base64url of `<sort>|<key>|<id>`: the key is `created_at` as PostgreSQL prints it
+  (microseconds kept) for `created_desc` and `lower(name)` for `name_asc`. A cursor that is not
+  canonical base64url, has a key or id of the wrong shape, or belongs to the other sort is 422
+  with the issue `invalid_cursor` on the path `cursor`. Each sort is served by an index of
+  migrations 1100 and 1101, built `concurrently`: `tenants_created_idx` on
+  `(created_at desc, id desc)` and `tenants_name_idx` on `(lower(name), id)`. Search is a
+  case-insensitive contains match on the name, the subdomain and every hostname of
+  `tenant_domains` (`%`, `_` and `\` match literally), and an exact match on the id when the text
+  is a UUID. `total` is the exact count of the rows of the filters and the search, without the
+  cursor. Each row also carries `createdAt`, `region`, `databaseId` and `lastActiveDay` (the
+  latest day with `api_calls` in `usage_daily`, absent when there is none; looked up for the rows
+  of the page only). The page at `/tenants` of the admin app keeps its state in the address
+  (`search`, `status`, `plan`, `region`, `database`, `sort`, `cursor`), so a reload and Back return
+  to the same page.
+- **Isolation probe** (`probeIsolation` of `@erp/db`, `packages/db/src/isolation-probe.ts`):
+  reads the catalog of each tenant database and probes it with live reads, and reports which
+  rule of `docs/contracts/tenancy.md` is broken where. Options: `role` (default `admin`),
+  `databaseIds` (default every tenant database configured for the role), `schemas` (default every
+  schema whose name starts with `tenant` except `tenant_fn`), `env`, `appRoles` (default every
+  `erp_` role except `erp_migrator`) and `clientRole` (default `erp_client`). The report is
+  `{ ok, checkedAt, durationMs, databases: [{ id, relations, defects }] }`; a defect has a `code`,
+  a `detail` and a `relation` or `role`. The ten codes are `not_table`, `rls_off`,
+  `rls_not_forced`, `policy_count`, `policy_text`, `first_key`, `role_attribute`, `role_owns`,
+  `client_privilege` and `rows_visible`. It only reads: every transaction is `read only`, the
+  tenant setting is set only with `set_config(…, true)` inside a transaction, and a live read
+  asks `select exists (…)` with no tenant and with a random one, never for a row. No tenant is
+  left on a pooled connection (the test asserts it after every probe). `pnpm isolation:probe`
+  (section 16) runs it, and track T11D runs it hourly as `erp_admin`.
 - **Tenants**: platform tables on the admin role; members through `@erp/server/auth`. `create`
   is a paid signup made by staff (`signup_create_staff`, then `provision`). `export` streams a
   `.tar.gz` of every row of the tenant (tenant tables through `getTenantDb(id, 'admin')`,
@@ -1139,6 +1179,9 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 | `pnpm accept:run [--extras] [--only <ids>] [--strict]` | runs every suite (with `--only`, the named ones, comma-separated, merged into the existing file) and records one of five results in `docs/acceptance/suites.json`: `pass`, `fail`, `missed` (a KPI measured and short of its target), `not built` or `skipped`; exits 0 when it reached the end, with `--strict` 1 when a suite it ran is `fail`, `missed` or `not built` |
 | `node tools/accept/run.mjs --floor`, `--floor --raise` | runs nothing: fails when a browser suite with `minPassed` in `tools/accept/suites.json` has no passing entry with at least that many passed tests, or has a failed, skipped, flaky or not-run test; `--raise` lifts `minPassed` to the passed count of a passing entry and never lowers it |
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals (section 15) |
+| `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | runs `probeIsolation` (section 13) on every tenant database configured for the role (default `admin`) and prints one line per database and one per defect, or with `--json` only the report; exits 1 on any defect or error, else 0; read-only |
+| `pnpm perf:fleet-seed --tenants <level>` | tops `platform.tenants` of `erp_perf` up to the level with fleet tenants `fleet-<n>` (platform and usage rows only) for KF1; `pnpm kpi:fleet` removes them again |
+| `pnpm kpi:fleet [--gate]` | the fleet reading KF1 (section 17); `--gate` exits 1 when its target is missed |
 | `pnpm contract:record` | rebuilds the frozen-contract manifest `tools/contract-frozen.json` from the files on disk (also from a missing or conflicted one) and prints the record line, or after a real merge the merge line, for each changed frozen file; it never writes `docs/DECISIONS.md` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export (section 14); gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check (`packages/*/test/live/<name>.live.test.ts`) with the variables of the environment |
@@ -1228,9 +1271,14 @@ built", and `pnpm accept:run` uses the same rule.
 | K6 | `pnpm kpi:k6` | `{ navP95Ms, shellKb }`: the slower of the p95 to visited and to hovered pages (`pnpm test:perf`, production build), and the gzipped shell from `pnpm bundle:report` |
 | K7 | `pnpm kpi:k7` | share of configuration fixtures that open |
 | K8 | none in the build | funnel events in `platform.funnel_events`; a test proves they are written |
+| KF1 | `pnpm kpi:fleet` | the p95 of the first page, of a search and of a filtered next page of `tenants.list` at 5,000 and at 50,000 tenants on `erp_perf`; the value is the largest of the three at 5,000 (target 200 ms); at 50,000 it is only recorded, with the plan of each sort (index used, no sort of all tenants); the fleet rows are removed afterwards, also on SIGTERM |
 
 Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
 `K6_STEP` set it (each has a default), `K4_NOTE` adds a note to the K4 row.
+`KF1_STEP` does the same for KF1. KF1 is recorded with its own target (`record` is given it) and is
+not one of the seven of `targets` in `tools/kpi/lib.mjs`, so `pnpm kpi`, `kpiIds` and the report
+check do not count it.
+
 The step tag of `pnpm kpi:k3` is `K3_STEP`, else the current step of `autobuild/state.json`, else
 `manual`; a failed run adds the row "no reading: <reason>" and exits 1. Its data set is marked
 `k3-volume-v2` (three indexed fields: `status`, `amount`, `day`).

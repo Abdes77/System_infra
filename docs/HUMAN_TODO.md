@@ -381,6 +381,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    against it; if an answer differs, fix `packages/server/src/adapters/hosting.ts`. Skipped in the
    build because no hosting account exists.
    - Confirm: the command passes and the verified name opens the workspace.
+9.8 (from T11BS07) **Isolation probe on the hosted database.** After the first migration of the hosted database (item 6), set the admin project's database URLs (`PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL`, admin role) and run `pnpm isolation:probe --role admin` (`docs/RUNBOOK.md`, "Check tenant isolation on a running database"); it must exit 0.
 
 ## 10. CI workflow
 

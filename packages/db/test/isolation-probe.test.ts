@@ -1,0 +1,316 @@
+// probeIsolation (docs/design/part-11.md 2.22 and 4.2): the clean test databases give no
+// defect for any role; then every defect kind is planted in a scratch schema `tenant_selftest`
+// and with scratch roles, and each is reported with its code and where. After every probe no
+// pooled connection keeps a tenant setting and the planted objects are unchanged.
+import postgres from 'postgres';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { DbRole } from '../src/contract.ts';
+import { newId } from '../src/id.ts';
+import { type IsolationProbeOptions, type IsolationReport, probeIsolation } from '../src/index.ts';
+import { poolProbe, tenantDatabases, unsafeDbEnv, withConn } from '../src/testing.ts';
+
+const SCHEMA = 'tenant_selftest';
+const ROLES: DbRole[] = ['admin', 'client', 'migrator'];
+const databases = tenantDatabases();
+// Under `pnpm test:split` the defects go into `b` only; `main` must stay clean.
+const planted = databases.at(-1) ?? databases[0];
+if (!planted) throw new Error('no tenant database is configured');
+const others = databases.filter((d) => d.id !== planted.id);
+// Roles are shared by the cluster: the prefix names the databases of this run, so a run of
+// `pnpm test` and one of `pnpm test:split` never drop each other's roles. Never `erp_`.
+const PREFIX = `isoprobe_${databases[0]?.name ?? 'x'}_`.slice(0, 40);
+const scratch = {
+  bypass: `${PREFIX}bypass`,
+  member: `${PREFIX}member`,
+  group: `${PREFIX}group`,
+  owner: `${PREFIX}owner`,
+  client: `${PREFIX}client`,
+};
+const POLICY = `tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid`;
+const LEAKY_ROW = { tenantId: newId(), id: newId() };
+
+/** One statement per call as the local superuser, on one tenant database of this run. */
+async function asSuperuser<T = Record<string, unknown>>(databaseId: string, statements: string[]) {
+  const env = unsafeDbEnv('superuser');
+  const name =
+    databaseId === 'main'
+      ? 'CLIENT_TENANT_DATABASE_URL'
+      : `CLIENT_TENANT_DATABASE_URL_${databaseId.toUpperCase()}`;
+  const sql = postgres(env[name] ?? '', { max: 1, onnotice: () => {} });
+  const results: T[][] = [];
+  try {
+    for (const statement of statements) {
+      results.push((await sql.unsafe(statement)).map((row) => ({ ...row })) as T[]);
+    }
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  return results;
+}
+
+/** Drops the scratch schema and every scratch role of this run, also those of a crashed run. */
+async function dropScratch(): Promise<void> {
+  let roles: string[] = [];
+  for (const db of databases) {
+    const [, found = []] = await asSuperuser<{ name: string }>(db.id, [
+      `drop schema if exists ${SCHEMA} cascade`,
+      `select rolname::text as name from pg_roles where left(rolname, ${PREFIX.length}) = '${PREFIX}'`,
+    ]);
+    roles = found.map((r) => r.name);
+    await asSuperuser(
+      db.id,
+      roles.map((r) => `drop owned by "${r}"`),
+    );
+  }
+  await asSuperuser(
+    databases[0]?.id ?? 'main',
+    roles.map((r) => `drop role if exists "${r}"`),
+  );
+}
+
+type Snapshot = Record<string, unknown>;
+
+/** The scratch objects as the superuser sees them, in every database of this run. */
+async function snapshot(): Promise<Snapshot> {
+  const out: Snapshot = {};
+  for (const db of databases) {
+    const [[catalog] = []] = await asSuperuser(db.id, [
+      `select
+         (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = '${SCHEMA}') as relations,
+         (select count(*)::int from pg_policy p join pg_class c on c.oid = p.polrelid
+            join pg_namespace n on n.oid = c.relnamespace where n.nspname = '${SCHEMA}') as policies,
+         (select coalesce(string_agg(c.relname || ':' || c.relowner::regrole::text || ':'
+                   || coalesce(c.relacl::text, '') || ':' || c.relrowsecurity || c.relforcerowsecurity,
+                   ';' order by c.relname), '')
+            from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = '${SCHEMA}') as acl,
+         (select count(*)::int from pg_roles where left(rolname, ${PREFIX.length}) = '${PREFIX}') as roles,
+         (select count(*)::int from pg_auth_members m join pg_roles r on r.oid = m.member
+           where left(r.rolname, ${PREFIX.length}) = '${PREFIX}') as memberships,
+         (select count(*)::int from pg_db_role_setting) as role_settings,
+         (select string_agg(r.rolname || r.rolbypassrls || r.rolsuper, ',' order by r.rolname)
+            from pg_roles r where r.rolname ~ '^erp_') as app_roles`,
+    ]);
+    const relations = Number((catalog as { relations?: number } | undefined)?.relations ?? 0);
+    const [rows = []] =
+      relations > 0 && db.id === planted?.id
+        ? await asSuperuser(db.id, [
+            `select tenant_id::text, id::text from ${SCHEMA}.leaky order by 1, 2`,
+          ])
+        : [[]];
+    out[db.id] = { catalog, rows };
+  }
+  return out;
+}
+
+let before: Snapshot = {};
+
+/** Runs the probe, then checks that it left no tenant setting and changed nothing. */
+async function probe(opts: IsolationProbeOptions = {}): Promise<IsolationReport> {
+  const report = await probeIsolation(opts);
+  const role = opts.role ?? 'admin';
+  for (const db of report.databases) {
+    const settings = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        poolProbe<{ t: string | null }>(
+          db.id,
+          "select current_setting('app.tenant_id', true) as t, pg_sleep(0.05)",
+          role,
+        ),
+      ),
+    );
+    expect(settings.flat().map((r) => r.t ?? '')).toEqual(settings.map(() => ''));
+  }
+  expect(await snapshot()).toEqual(before);
+  return report;
+}
+
+// The defects planted in `tenant_selftest`, as `pairs` lists them.
+const r = (code: string, t: string) => `${code} ${SCHEMA}.${t} -`;
+const RELATION_DEFECTS = [
+  r('not_table', 'a_view'),
+  r('rls_off', 'rls_off'),
+  r('rls_not_forced', 'not_forced'),
+  r('policy_count', 'two_policies'),
+  r('policy_text', 'bad_name'),
+  r('policy_text', 'bad_using'),
+  r('first_key', 'bad_key'),
+  r('policy_text', 'leaky'),
+  r('rows_visible', 'leaky'),
+].sort();
+
+const pairs = (report: IsolationReport, id: string): string[] =>
+  (report.databases.find((d) => d.id === id)?.defects ?? [])
+    .map((d) => `${d.code} ${d.relation ?? '-'} ${d.role ?? '-'}`)
+    .sort();
+
+beforeAll(async () => {
+  await dropScratch();
+  before = await snapshot();
+});
+afterAll(async () => {
+  await dropScratch();
+});
+
+describe('probeIsolation on the clean test databases (runs before anything is planted)', () => {
+  it.each(ROLES)('finds no defect as %s with the defaults', async (role) => {
+    const report = await probe({ role });
+    expect(report.ok).toBe(true);
+    expect(report.databases.map((d) => d.id).sort()).toEqual(databases.map((d) => d.id).sort());
+    for (const db of report.databases) {
+      expect(db.relations, db.id).toBeGreaterThan(0);
+      expect(db.defects, db.id).toEqual([]);
+    }
+    expect(new Date(report.checkedAt).toISOString()).toBe(report.checkedAt);
+    expect(report.durationMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('probes only the databases it is given', async () => {
+    const report = await probe({ role: 'admin', databaseIds: [planted.id] });
+    expect(report.databases.map((d) => d.id)).toEqual([planted.id]);
+  });
+});
+
+describe('probeIsolation reports each planted defect', () => {
+  beforeAll(async () => {
+    const protect = (t: string) => `select tenant_fn.protect('${SCHEMA}.${t}')`;
+    const table = (t: string, key = 'tenant_id, id') =>
+      `create table ${SCHEMA}.${t} (tenant_id uuid not null, id uuid not null, primary key (${key}))`;
+    const policy = (t: string, name: string, using: string, check: string) =>
+      `create policy ${name} on ${SCHEMA}.${t} for all to public using (${using}) with check (${check})`;
+    await withConn('migrator', planted.target, async (c) => {
+      for (const statement of [
+        `create schema ${SCHEMA}`,
+        table('clean'),
+        protect('clean'),
+        // not_table
+        `create view ${SCHEMA}.a_view as select * from ${SCHEMA}.clean`,
+        // rls_off: forced, with the right policy, but not enabled
+        table('rls_off'),
+        policy('rls_off', 'tenant_isolation', POLICY, POLICY),
+        `alter table ${SCHEMA}.rls_off force row level security`,
+        // rls_not_forced: enabled, with the right policy, but not forced
+        table('not_forced'),
+        policy('not_forced', 'tenant_isolation', POLICY, POLICY),
+        `alter table ${SCHEMA}.not_forced enable row level security`,
+        // policy_count: a second policy
+        table('two_policies'),
+        protect('two_policies'),
+        policy('two_policies', 'second', 'false', 'false'),
+        // policy_text: another name, and another USING expression
+        table('bad_name'),
+        `alter table ${SCHEMA}.bad_name enable row level security`,
+        `alter table ${SCHEMA}.bad_name force row level security`,
+        policy('bad_name', 'tenant_rule', POLICY, POLICY),
+        table('bad_using'),
+        `alter table ${SCHEMA}.bad_using enable row level security`,
+        `alter table ${SCHEMA}.bad_using force row level security`,
+        policy('bad_using', 'tenant_isolation', 'tenant_id is null', POLICY),
+        // first_key
+        table('bad_key', 'id, tenant_id'),
+        protect('bad_key'),
+        // rows_visible: protected-looking, but the policy lets every row through
+        table('leaky'),
+        `alter table ${SCHEMA}.leaky enable row level security`,
+        `alter table ${SCHEMA}.leaky force row level security`,
+        policy('leaky', 'tenant_isolation', 'true', 'true'),
+        `insert into ${SCHEMA}.leaky values ('${LEAKY_ROW.tenantId}', '${LEAKY_ROW.id}')`,
+        // role_owns: a sound table handed to a scratch role below
+        table('owned'),
+        protect('owned'),
+      ]) {
+        await c.query(statement);
+      }
+    });
+    await asSuperuser(planted.id, [
+      `create role ${scratch.bypass} nologin bypassrls`,
+      `create role ${scratch.group} nologin`,
+      `create role ${scratch.member} nologin`,
+      `grant ${scratch.group} to ${scratch.member}`,
+      `create role ${scratch.owner} nologin`,
+      `alter table ${SCHEMA}.owned owner to ${scratch.owner}`,
+      `create role ${scratch.client} nologin`,
+      `grant truncate on ${SCHEMA}.clean to ${scratch.client}`,
+    ]);
+    before = await snapshot();
+  });
+
+  it('reports every relation defect with its code and relation, as migrator', async () => {
+    const report = await probe({ role: 'migrator', schemas: [SCHEMA] });
+    expect(report.ok).toBe(false);
+    const db = report.databases.find((d) => d.id === planted.id);
+    expect(db?.relations).toBe(10);
+    expect(pairs(report, planted.id)).toEqual(RELATION_DEFECTS);
+    for (const d of db?.defects ?? []) expect(d.detail).toMatch(/^\S.*\.$/);
+    for (const other of others) {
+      expect(report.databases.find((d) => d.id === other.id)).toEqual({
+        id: other.id,
+        relations: 0,
+        defects: [],
+      });
+    }
+  });
+
+  it('examines every tenant* schema by default, so the scratch schema is found without naming it', async () => {
+    const scoped = await probe({ role: 'migrator', schemas: [SCHEMA] });
+    const report = await probe({ role: 'migrator' });
+    expect(pairs(report, planted.id)).toEqual(RELATION_DEFECTS);
+    const db = report.databases.find((d) => d.id === planted.id);
+    const scratchOnly = scoped.databases.find((d) => d.id === planted.id);
+    // The scratch relations come on top of those of tenant, tenant_part, tenant_time, ...
+    expect(db?.relations).toBeGreaterThan(scratchOnly?.relations ?? 0);
+    for (const other of others) {
+      expect(report.databases.find((d) => d.id === other.id)?.defects).toEqual([]);
+    }
+  });
+
+  it('reads no row it may not see: as admin and client the scratch schema is not readable', async () => {
+    for (const role of ['admin', 'client'] as const) {
+      const report = await probe({ role, schemas: [SCHEMA] });
+      const codes = pairs(report, planted.id);
+      expect(
+        codes.filter((p) => p.startsWith('rows_visible')),
+        role,
+      ).toEqual([]);
+      expect(codes, role).toContain(`not_table ${SCHEMA}.a_view -`);
+      expect(codes, role).toContain(`first_key ${SCHEMA}.bad_key -`);
+    }
+  });
+
+  it('reports role attributes, ownership and forbidden client privileges of the given roles', async () => {
+    const report = await probe({
+      role: 'migrator',
+      schemas: [],
+      appRoles: [scratch.bypass, scratch.member, scratch.owner],
+      clientRole: scratch.client,
+    });
+    expect(report.ok).toBe(false);
+    expect(pairs(report, planted.id)).toEqual(
+      [
+        `client_privilege ${SCHEMA}.clean ${scratch.client}`,
+        `role_attribute - ${scratch.bypass}`,
+        `role_attribute - ${scratch.member}`,
+        `role_owns ${SCHEMA}.owned ${scratch.owner}`,
+      ].sort(),
+    );
+    const defects = report.databases.find((d) => d.id === planted.id)?.defects ?? [];
+    expect(defects.find((d) => d.role === scratch.bypass)?.detail).toContain('BYPASSRLS');
+    expect(defects.find((d) => d.role === scratch.member)?.detail).toContain(scratch.group);
+    expect(defects.find((d) => d.code === 'client_privilege')?.detail).toContain('TRUNCATE');
+    // Roles belong to the cluster; ownership and grants belong to one database.
+    for (const other of others) {
+      expect(pairs(report, other.id)).toEqual(
+        [`role_attribute - ${scratch.bypass}`, `role_attribute - ${scratch.member}`].sort(),
+      );
+    }
+  });
+
+  it('finds no defect in schema tenant with the default roles (scratch roles are not app roles)', async () => {
+    const report = await probe({
+      role: 'admin',
+      schemas: ['tenant'],
+    });
+    expect(report.ok).toBe(true);
+  });
+});

@@ -262,9 +262,9 @@
    "groups": "F5, F8 connector registry",
    "needs": [],
    "steps_estimate": 15,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t08a",
-   "session": null,
+   "session": "session_016VpDmnGB5xtZ8zUvsap7un",
    "pr": null
   },
   {
@@ -274,9 +274,9 @@
    "groups": "F5, F8 connector registry",
    "needs": [],
    "steps_estimate": 8,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t08b",
-   "session": null,
+   "session": "session_016VpDmpSevVqP8RKqhiP91h",
    "pr": null
   },
   {
@@ -437,17 +437,86 @@
    "pr": null
   },
   {
-   "id": "T11",
+   "id": "T11A",
    "part": 11,
-   "name": "Running hundreds of tenants",
-   "groups": "S5, S8",
+   "name": "Dated audit log and outbox",
+   "groups": "S5",
    "needs": [
-    "T02A",
-    "T03"
+    "T02A"
    ],
    "steps_estimate": 10,
-   "state": "waiting",
-   "branch": "claude/final-build-t11",
+   "state": "prepared",
+   "branch": "claude/final-build-t11a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T11B",
+   "part": 11,
+   "name": "Tenant list, meters, isolation probe",
+   "groups": "S8",
+   "needs": [],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t11b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T11C",
+   "part": 11,
+   "name": "Service credits",
+   "groups": "S8",
+   "needs": [],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t11c",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T11D",
+   "part": 11,
+   "name": "Health, alerts, hourly isolation check",
+   "groups": "S8",
+   "needs": [
+    "T02A",
+    "T11B",
+    "T11C"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t11d",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T11E",
+   "part": 11,
+   "name": "Rollouts in waves and change sets",
+   "groups": "S8",
+   "needs": [
+    "T11D"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t11e",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T11F",
+   "part": 11,
+   "name": "Deletion, export, archive, retention",
+   "groups": "S5",
+   "needs": [
+    "T03",
+    "T11A",
+    "T11D"
+   ],
+   "steps_estimate": 15,
+   "state": "prepared",
+   "branch": "claude/final-build-t11f",
    "session": null,
    "pr": null
   },
@@ -582,7 +651,11 @@
     "T09B",
     "T12",
     "T08A",
-    "T08E"
+    "T08E",
+    "T11C",
+    "T11D",
+    "T11E",
+    "T11F"
    ],
    "steps_estimate": 11,
    "state": "waiting",
@@ -654,7 +727,9 @@
    "name": "Several databases and dedicated databases",
    "groups": "S6",
    "needs": [
-    "T06A"
+    "T06A",
+    "T11A",
+    "T11F"
    ],
    "steps_estimate": 10,
    "state": "waiting",
