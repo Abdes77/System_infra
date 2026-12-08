@@ -237,6 +237,13 @@ explains each one in one line. Make each secret fresh, for example with
      project. Also `HOSTING_CNAME_TARGET`, the name under your main domain that tenants point
      their DNS at (item 1.10).
    - Confirm: the live checks of items 9.6 and 9.7 pass.
+5.T04-1 (from T04S26, part 4) **`MIN_CLIENT_BUILD` with the release of part 4.** When the build of
+   part 4 is deployed (item 6.T04-1), set `MIN_CLIENT_BUILD` in the client project to that
+   build's id (Deployments, the deployment, its build id such as `20261205T101500Z-ab12cd3`)
+   and redeploy the client project once (`docs/RUNBOOK.md`, "Release a new build and require
+   clients to refresh"). Everyone gets one refresh prompt, so no open page keeps an old build
+   that does not know modal windows.
+   - Confirm: an app tab opened before the release shows the refresh prompt and works after it.
 
 ## 6. First migration, seed and first deployment
 
@@ -258,6 +265,15 @@ explains each one in one line. Make each secret fresh, for example with
    Each project reads its `vercel.json`: functions in Frankfurt (`fra1`), static build, one
    function for `/api/*`.
    - Confirm: item 9.4.
+6.T04-1 (from T04S26, part 4) **The configuration storage steps.** After the release of part 4
+   is live (migrations first, then the deploy), run
+   `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:online`
+   (steps `0400_config_object_rows`, `0401_config_overrides`) and read its last lines: tenants
+   listed as failed or skipped keep working in the old form; report them to Claude Code, which
+   moves each with `tools/config/storage.ts` (`docs/RUNBOOK.md`, "The configuration storage
+   steps (0400 and 0401)").
+   - Confirm: with the same variables, `pnpm exec tsx tools/config/storage.ts --check rows` and
+     `pnpm exec tsx tools/config/storage.ts --check patches` both exit 0.
 
 ## 7. Create the first staff owner and enrol the authenticator
 
@@ -342,6 +358,15 @@ Each needs an account from item 2. The commands run from a computer with the rep
    against it; if an answer differs, fix `packages/server/src/adapters/hosting.ts`. Skipped in the
    build because no hosting account exists.
    - Confirm: the command passes and the verified name opens the workspace.
+9.T04-1 (from T04S26, part 4) **The installed app carries the tenant's name and icon.** Needs a
+   hosted deployment (item 9.4), an Android phone and an iPhone. In tenant number one, turn on
+   `builder.theme` (admin app, the tenant's plan tab, feature override), publish a theme with a
+   name, a short name and the three icons in Customize, Theme. Then open
+   `https://<tenant>.<domain>` on each phone and install it (Android: Chrome, "Install app";
+   iPhone: Safari, Share, "Add to Home Screen"). `pnpm test:pwa` proves the manifest locally;
+   no build step can install on a phone.
+   - Confirm: on both phones the home-screen name and icon are the tenant's;
+     `curl -s https://<tenant>.<domain>/api/manifest.webmanifest` shows the same name.
 
 ## 10. CI workflow
 
@@ -424,3 +449,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
    status page at `status.<domain>`, and alerts to your phone. This is the measurement the
    credits of item 12.3 rest on.
    - Confirm: stopping a test deployment turns the status page red and your phone rings.
+12.T04-1 (from T04S26, part 4) **Plan values of part 4.** Decide the plan values of
+   `config.objects`, `config.rolesPerItem`, `config.pageNodes`, `config.navDepth` and which plans
+   get `builder.role_apps`, `builder.role_preview`, `builder.theme`. Until then the defaults
+   (5000, 500, 2000, 8) apply and the three keys are off for every plan. The admin app sets
+   them only per customer (the tenant's plan tab: feature and limit overrides); values for a
+   whole plan go into `platform.plans.limits` and `platform.plan_features`: SQL statements
+   Claude Code writes, run as `erp_admin` in the Neon SQL editor (as item 6.3), because
+   `pnpm seed:platform` keeps an existing plan's limits.
+   - Confirm: the plan tab of a tenant on each plan lists the four `config.*` limits with the
+     values decided and the three feature keys on or off as decided.

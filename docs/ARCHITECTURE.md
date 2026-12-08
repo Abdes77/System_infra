@@ -304,6 +304,8 @@ login) and `GET /api/handoff/redeem` (host). `apps/client/server/index.ts` adds 
 module, `GET /api/branding/colors` (the colours of the host's tenant for the sign-in page,
 because `branding.get` carries none). Anything else under `/api` is `404`. Static files and the
 start page are served by the host; `index.html` is never cached.
+(Part 4 added the host-stage route `GET /api/manifest.webmanifest`, the file kind `app_icon`
+and the cache of resolved configurations: section "Part 4 (track T04): one app per role".)
 
 ## 5. Write path, audit, outbox
 
@@ -433,7 +435,8 @@ Pinned by `docs/contracts/permissions.md`.
   only if every role that grants read hides it, read-only only if every role that grants
   create or update locks it. A condition `parseExpr` refuses never allows. Conditions keep the
   variable `user.id`; the store resolves it from `actor.userId`. `grantsOf(roles)` gives the
-  two grants.
+  two grants. (Part 4: seven grants, `customize` implying the five `config.*` ones, and
+  `intersectPolicies`, `readOnlyPolicy`: section "Part 4 (track T04): one app per role".)
 - Enforcement is inside the record store and nowhere else, in three files of
   `packages/records/src/store/`. `readAccess` / `readAccessOrNull` (`get.ts`) is the one place a
   policy meets a read: every query asks it once, before anything of the query is validated, for
@@ -483,6 +486,9 @@ type BlockNode = { id: string; type: string; v: number; settings: Json; on?: Rec
 type LocalizedText = Record<string, string>      // language to text; 'en' always present
 ```
 
+(Format 2 of part 4 adds the kind `theme`, `roles` on a node, `homePageId` and `order` on a role
+and the patch entry: section "Part 4 (track T04): one app per role".)
+
 - **Code.** `@erp/config` (browser-safe, pure): `src/contract.ts` (types, limits, errors),
   `src/format/` (`migrateConfigDoc`, `parseConfigDoc`, `effectiveConfig`, `toSchemaView`,
   `rolesOf`, `referencedIds`, `stackIssues`, `changeIssues`), `src/resolve.ts`
@@ -492,7 +498,8 @@ type LocalizedText = Record<string, string>      // language to text; 'en' alway
 - **Layers.** A tenant runs `pins` (an ordered list of `{ templateId, version }`, one entry
   today) plus its own document. A field added by a tenant is its own `field` object pointing
   at the record type's id. An override is an object with the template object's id and `base`;
-  bodies are replaced whole, never merged. `effectiveConfig` overlays the layers;
+  bodies are replaced whole, never merged (storage 1; in storage 2 an override is a patch
+  merged per unit since part 4: section "Part 4 (track T04): one app per role"). `effectiveConfig` overlays the layers;
   `toSchemaView` turns the result into the record store's `SchemaView` (hidden fields included)
   and `rolesOf` into the `RoleDef`s of `buildAccessPolicy`.
 - **`resolveConfig(input, roles, user)`** in `@erp/config` is pure and reads nothing but its
@@ -511,11 +518,15 @@ type LocalizedText = Record<string, string>      // language to text; 'en' alway
   published one is refused with `CONFLICT`. Rollback writes a new version that copies an
   earlier one. `commitVersion` writes version 1 (`provision`) or a version with new pins
   (`upgrade`). Upgrade and rollback rebase an open draft in the same transaction: its document
-  with `rebaseDraft`, its pins and its base version.
+  with `rebaseDraft`, its pins and its base version. (This is storage 1; storage 2, rows per
+  object, and the dispatcher `store.ts` came with part 4: section "Part 4 (track T04): one app
+  per role".)
 - **Loader.** `loadAccess({ tenantId, user, features, preview?, roles? })` in
   `@erp/config/server` returns `{ config, schema, policy }` for one user; it is the one call
   the request context makes. `loadConfigInput(tenantId, { preview })` gives the stack with its
-  `version`, `pins` and `draft` flag. The published stack is kept per tenant and version;
+  `version`, `pins` and `draft` flag. The published stack is kept per tenant and version (and
+  since part 4 the resolved configuration per tenant, version, features and role set: section
+  "Part 4 (track T04): one app per role");
   template documents are read with `platformApi().template_version` and kept for the life of
   the process (a published template version never changes); role assignments come from the
   30-second role cache of `@erp/permissions/server`. Preview: a request is answered from the
@@ -573,8 +584,11 @@ type LocalizedText = Record<string, string>      // language to text; 'en' alway
   `packages/server-admin/src/config/upgrade.ts` plans each tenant through `getTenantDb` and
   writes a new tenant version with the new pins through `commitVersion` (`source: 'upgrade'`);
   one tenant's failure does not stop the others; rolling it back is an ordinary rollback.
+  (Part 4: `planUpgrade(current, target, choices?)` merges a patch inside an object, with units
+  and staff choices: section "Part 4 (track T04): one app per role".)
 - **Formats.** `migrateConfigDoc` runs on every read. Every published `schemaVersion` keeps
   fixtures under `packages/config/fixtures/v<n>/`, and the fixture suite opens all of them.
+  (Format 2 since part 4, `fixtures/v2/`: section "Part 4 (track T04): one app per role".)
 - The CRM is `templates/crm/` (`template.json` and `objects/*.json`) and nothing else.
   `pnpm seed:templates` (`tools/seed/templates.mjs`) creates each template under `templates/`
   through the template store and publishes a new version only when its content changed.
@@ -601,6 +615,9 @@ type Action =
   | { do: 'setVariable'; name: string; value: Operand }
 createRegistry(): BlockRegistry        // register(def), get(type), list()
 ```
+
+(Part 4 adds the action `openModal` and the address `modal=<pageId>`, and the server removes a
+node whose `roles` the user does not hold: section "Part 4 (track T04): one app per role".)
 
 - `@erp/blocks` exports the hooks `useRecords` (pages, `hasMore`, `loadMore`), `useRecord`,
   `useTotals`, `useLabels` (labels of referenced records), `useAction` (the five actions and
@@ -638,7 +655,9 @@ createRegistry(): BlockRegistry        // register(def), get(type), list()
 `packages/config/src/features.ts` lists every feature key (`FEATURES`, re-exported by
 `@erp/api-contract`; blocks import it from `@erp/config`). The seed copies them into
 `platform.features`; a key is on for a tenant only through its plan or an override. Keys
-today: `core`, `builder`; extras add their own, all off by default. Admin procedures use
+today: `core`, `builder`; extras add their own, all off by default. (Part 4 adds
+`builder.role_apps`, `builder.role_preview` and `builder.theme`, and four limit keys: section
+"Part 4 (track T04): one app per role".) Admin procedures use
 `admin.core` and also name a staff permission.
 
 Tenant procedures (oRPC, all under `/api/rpc`):
@@ -835,7 +854,8 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
 
 ## 14. Client platform
 
-- **Installable app.** `vite-plugin-pwa` writes the manifest and builds the service worker
+- **Installable app.** (Since part 4 the server answers the manifest per hostname and the build
+  writes none: section "Part 4 (track T04): one app per role".) `vite-plugin-pwa` writes the manifest and builds the service worker
   `apps/client/src/pwa/sw.ts` (`injectManifest`, without Workbox: its peer `workbox-build`
   fails the licence check). The `precache` plugin of `apps/client/vite.config.ts` writes the
   list of every file of the build (lazy chunks and locale files included) into the built
@@ -854,7 +874,8 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
   block boundary (`preloadBlock` of `@erp/blocks`); the builder is one chunk,
   `builder-<hash>.js`, loaded only by users who open it. Hovering or focusing a navigation item
   loads the page's block chunks and reads the data its blocks declare into the query cache
-  (`packages/runtime/src/nav/prefetch.ts`). `pnpm bundle:report` sums the gzipped shell (the
+  (`packages/runtime/src/nav/prefetch.ts`; a list with `knownSort`, section "Part 4 (track
+  T04): one app per role"). `pnpm bundle:report` sums the gzipped shell (the
   entry and its static imports) into `apps/client/dist/bundle-report.json`.
 - **Languages.** Built-in text comes from `packages/i18n/locales/<lang>.json`, served as
   `/locales/<lang>.json` and loaded at run time. `ar-XB` is the generated test language
@@ -863,7 +884,9 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
   screens, and email-template keys missing from the catalog.
 - **Accessibility.** `e2e/a11y` scans the client and admin screens with axe
   (`pnpm test:a11y`; `pnpm test:e2e` runs the same files).
-- **Theme.** Tenant colours are CSS variables set from `branding`.
+- **Theme.** Tenant colours are CSS variables set from `branding`. (Since part 4 `branding`
+  comes from `brandingOf`, the published theme over the stored branding: section "Part 4
+  (track T04): one app per role".)
 - **Hosting.** `apps/client/vercel.json` and `apps/admin/vercel.json` (region `fra1`, every
   other path rewritten to `index.html`, `index.html` and `sw.js` not cached, hashed assets
   immutable, `/api/*` to the one function `api/index.ts`; the client one has the cron entry,
@@ -984,3 +1007,256 @@ Application: `APP_DOMAIN`, `APP_ENV`, `PORT`, `BUILD_ID` (empty: the build makes
 `SAMPLE_FORCE_INDEXED`, `ERP_TEST_ENV`, `ERP_CONTRACT`, `LOAD_RATE`, `REHEARSAL_PORT`,
 `K3_STEP` … `K6_STEP`, `K4_NOTE`. The browser suites read `.env.e2e`, the split tests
 `.env.test.split`. Secrets exist only in the environment; none is needed by `pnpm verify`.
+
+## Part 4 (track T04): one app per role
+
+Built by steps T04S01 to T04S24 of track T04 (design `docs/design/part-04.md`, spec
+`autobuild/specs/T04/SPEC.md`, Q4.1 to Q4.22); the frozen clauses are in
+`docs/contracts/configuration.md` and `docs/contracts/permissions.md`. This section states what
+the code does; where it differs from the design, the code is described and the line in
+`docs/DECISIONS.md` names the difference.
+
+### Grants
+
+- `GRANT_KEYS` (`packages/permissions/src/contract.ts`) holds seven grants: `customize`,
+  `manageMembers`, `config.edit.pages`, `config.edit.data`, `config.edit.workflows`,
+  `config.edit.roles` and `config.publish` (`CONFIG_EDIT_GRANT_KEYS` the four edit keys,
+  `CONFIG_GRANT_KEYS` the five `config.*` keys). `grantsOf(roles)`
+  (`packages/permissions/src/policy.ts`) gives a `config.*` key `true` when a held role has it
+  or has `customize`; no stored role changed. `config.edit.workflows` gates nothing yet.
+  `@erp/config` re-exports the keys for `packages/builder`, which may not import
+  `@erp/permissions`.
+- `ctx.grants` (`RequestContext.grants`, filled by `withAccess` in
+  `packages/server/src/context.ts`) is the only place a grant is read: the user's own grants
+  in the published configuration, all `true` in a staff context. `holdsGrant` and `me.get` read
+  it; a preview never changes it, so a grant written into a draft counts only once published
+  (`packages/server/test/permissions/published-grants.test.ts`).
+- `ProcedureMeta.grant` (`packages/api-contract/src/meta.ts`) is one key or a list (any of);
+  the request path checks it with `holdsAnyGrant` (`packages/server/src/middleware/rpc.ts`).
+- The builder procedures (`packages/api-contract/src/contract/builder.ts`): `draftGet` and
+  `versions` need any of the five `config.*` keys; `draftApply` any of the four edit keys and
+  then, per operation, the grant of the object's kind; `draftDiscard`, `publish` and `rollback`
+  need `config.publish`; `themeUpload` needs `config.edit.pages` with the feature
+  `builder.theme`.
+- The grant per object kind is one table, `grantOfKind` in
+  `packages/server/src/procedures/builder.ts`: `page`, `nav_item`, `theme` need
+  `config.edit.pages`; `record_type`, `field` need `config.edit.data`; `role` needs
+  `config.edit.roles`; any other kind no grant opens. The check runs inside the store's write,
+  under the state row's lock, on the draft it writes (`applyDraftOps(db, actor, input, check)`);
+  the kind is the one of the stored entry, and an entry over a live object of another kind asks
+  for both grants. One operation without its grant refuses the whole call with `FORBIDDEN`.
+- The client opens the builder with the feature `builder` and one of the five grants
+  (`canOpenBuilder`, `apps/client/src/views/builder-access.ts`); each section of
+  `packages/builder/src/sections.ts` names its grant (and the theme section the feature
+  `builder.theme`). Tested by `packages/server/test/permissions/builder-grants.test.ts`.
+
+### Preview
+
+- Header `x-config-preview` is `1` (read-only) or `live`. `previewOptions`
+  (`packages/server/src/context.ts`) makes a request a preview only when the tenant has
+  `builder` and `ctx.grants` holds one of the five `config.*` keys; otherwise the header is
+  ignored without an error.
+- Two stacks (`PreviewOptions.stack` of `packages/config/src/server/loader.ts`): `full`, the
+  whole draft, for a holder of `config.publish`; `pages` for anyone else: the published stack
+  with `previewDoc(published, draft)` (`packages/config/src/preview.ts`), which takes from the
+  draft only the entries of kinds `page`, `nav_item` and `theme` (`PREVIEW_DRAFT_KINDS`), so
+  roles, record types and fields stay the published ones.
+- Every preview is read-only (`readOnlyPolicy`: every record write is `FORBIDDEN`) unless the
+  header is `live` and the user holds `config.publish`. The builder's preview bar
+  (`packages/builder/src/preview/`) has "Live actions", off each time the preview opens, shown
+  only with `config.publish`; `previewApiFor` (`apps/client/src/api.ts`) keeps one client per
+  header value. The resolved configuration of a read-only preview keeps the user's own access,
+  so the preview draws the same blocks and actions; the store refuses the writes.
+- Header `x-config-preview-roles` (1 to 50 lower-case role ids, comma-separated; anything else
+  makes the whole header ignored) counts only in a preview and with the feature
+  `builder.role_preview`. Ids that name no live role of the preview stack are ignored. The
+  configuration is resolved as those roles and record access is
+  `readOnlyPolicy(intersectPolicies(own policy, policy of those roles))`, both on the preview
+  stack; `live` has no effect and the user id stays the previewer's. `intersectPolicies` and
+  `readOnlyPolicy` are pure functions of `@erp/permissions` (`policy.ts`; permissions.md §2.9
+  and §2.10); a condition that reads a field the other side hides gives `{ allow: false }` for
+  its action unless both sides have the same condition.
+  The bar's "View as" picks roles with the role picker. Proven by
+  `packages/permissions/test/preview-matrix.test.ts` (every ordered pair of roles over the
+  frozen matrix), which `pnpm kpi:k2` runs beside the frozen suite.
+
+### Storage 1 and storage 2
+
+- Two migrations: `packages/db/migrations/tenant/0400_config_objects.sql` (tables
+  `tenant.config_object_revs`, insert and select only, one row per object revision written,
+  and `tenant.config_draft_entries`, the open draft's entries; both keyed by `tenant_id` first
+  and protected by `tenant_fn.protect`) and `0401_config_state_storage.sql`
+  (`tenant.config_state.storage smallint not null default 1`, 1 or 2).
+- Storage 1 is the MVP form, `packages/config/src/server/tenant-store.ts`: every version a
+  whole document in `config_versions.doc`, the draft one value in `config_state.draft`.
+  Storage 2 is `object-store.ts`: a version written there has the marker
+  `{"schemaVersion": 2, "stored": "rows"}` (`ROWS_MARKER`, `version-doc.ts`) in
+  `config_versions.doc` and its objects in `config_object_revs`; an open draft has the same
+  marker in `config_state.draft` and its entries in `config_draft_entries`. `readVersionDoc`
+  reads a version in either form.
+- The dispatcher `store.ts` reads `storage` and calls the store of that form; each store
+  re-checks the form under the state row's lock and refuses a tenant in the other form
+  (`ConfigStorageMoved`). The eight store functions (`getPublished`, `listVersions`,
+  `getDraft`, `applyDraftOps`, `discardDraft`, `publish`, `rollback`, `commitVersion`) keep
+  their inputs, results, refusals, audit details and events (configuration.md §7.3 to §7.16);
+  `getStoredDraft` is added for the upgrade. Nobody reads `config_versions.doc` or
+  `config_state.draft` directly: only the stores, `version-doc.ts` and `convert.ts` do.
+- New tenants are provisioned in storage 2 (`packages/server/src/provision.ts`); `pnpm seed`
+  takes `--storage 1|2` (default 2). A publish of one changed page among 5000 objects inserts
+  1 row into `config_object_revs` and 1 into `config_versions` (KF9c,
+  `packages/config/test/server/object-store.test.ts`). The frozen lifecycle suite runs on both
+  storages.
+
+### Cache of resolved configurations
+
+`loadAccess` (`packages/config/src/server/loader.ts`) keeps each `resolveConfig` result per
+process: key the JSON text of `[tenant id, version, sorted feature keys, sorted held role ids]`,
+at most 500 entries, least recently used out first, a result over 2 MB not kept, a kept result
+frozen. A preview never reads or fills it. Tested by
+`packages/config/test/server/resolve-cache.test.ts` (KF9d) and
+`packages/server/test/isolation/resolved-cache.test.ts`.
+
+### Format 2
+
+- `CONFIG_SCHEMA_VERSION = 2` (`packages/config/src/contract.ts`); the migration from 1 changes
+  only `schemaVersion`, so every format-1 document is read unchanged (the stores hand it back
+  as format 2); version 3 is refused. `fixtures/v1/` is unchanged and still opens;
+  `fixtures/v2/` holds nine documents.
+- New shapes: kind `theme` (`ThemeBody`: `appName`, `shortName`, `colors.primary`,
+  `colors.accent`, `logoFileId`, `icons` `{ s192, s512, maskable512? }`; at most one live theme
+  per stack, `duplicate_theme`); `roles?` on a `BlockNode`; action `openModal` (the members of
+  `openDrawer`); `homePageId?` and `order?` on a role; a patch entry (`PatchEntry`, tenant
+  documents only): an entry with `base` and `patch` (`ObjectPatch`) in place of `body`.
+  Issues `stale_patch` and `duplicate_theme`; references for block `roles`, `openModal` and
+  `role.homePageId`.
+- `resolveConfig` (`packages/config/src/resolve.ts`) removes, in every kept page, a node whose
+  `roles` name no held role, with everything under it; a page whose root goes is dropped; the
+  member `roles` is not sent. `ResolvedConfig.homePageId` is the home page of the first held
+  role, sorted by `order` (absent 0), then key, then id, that names a page the user keeps; `/`
+  goes there (`apps/client/src/views/home.tsx`) and the home page always opens
+  (`packages/runtime/src/render/reach.ts`). Block roles are layout, not access control.
+- `openModal` is drawn by `packages/runtime/src/render/ModalHost.tsx` at the address
+  `modal=<pageId>` with `modal.<name>` (`location.ts`); Escape closes the modal before the
+  drawer, focus returns to the opener.
+
+### Merge functions and patches
+
+- `packages/config/src/merge.ts`: `diffBody(kind, base, edited)`, `applyPatch(kind, base,
+  patch)`, `rebasePatch(kind, from, to, patch, choices?)` and `materialize(layers, doc)`; the
+  unit table is `MEMBERS` there (a node, an option, a text per language, a grant, a rule, a
+  colour; order is stored as "after sibling X"). Their laws, proven on 2000 generated cases per
+  kind with a fixed seed by `packages/config/test/merge-laws.test.ts` (KF9a; `gen.ts` makes the
+  cases): L1 `applyPatch(k, b, diffBody(k, b, e))` gives back `e` with nothing skipped; L2
+  `diffBody(k, b, b)` is null; L3 patches on different units commute; L4 after `rebasePatch`
+  without choices every unit the tenant changed keeps the tenant's value; L5 `applyPatch` never
+  throws on a patch that passes `isObjectPatch`.
+- The overlay (`effectiveConfig`, `packages/config/src/format/`) applies a patch to the body
+  below; a patch that does not apply cleanly leaves the body below live, unpatched, and
+  `stackIssues` reports `stale_patch`. In storage 2 `applyOps` (target `patches: true`)
+  stores an `update` of a template object as `diffBody` against the body below (a legacy whole
+  body becomes a patch at its next `update`, a null diff removes the entry). The API keeps
+  whole bodies both ways: the draft view materializes (`wholeDoc` in `object-store.ts`). When
+  the pins change (upgrade, rollback) the store rebases the patches the draft touched
+  (`rebaseDraftPatches`, `packages/config/src/diff.ts`). Storage 1 behaves as before.
+- Upgrade: `planUpgrade(current, target, choices?)` (`diff.ts`) lists a patch override whose
+  template object changed as `merged` with `units` (`{ unit, status: 'tenant' | 'both' |
+  'gone', take, base?, template?, tenant? }`); without choices the tenant's value wins on `both`
+  and a `gone` unit is kept as the tenant's own; staff may choose `template` or `drop` per unit
+  and a choice the plan does not offer is refused (`choices`, `invalid_shape`).
+  `applyUpgrade(tenantIds, target, actor, choices?)`
+  (`packages/server-admin/src/config/upgrade.ts`); `upgrades.plan` returns the units,
+  `upgrades.apply` takes `choices` per tenant and refuses that tenant's upgrade for a choice on
+  an object it does not have. Staff review it item by item in
+  `apps/admin/src/routes/upgrades/review.tsx`.
+
+### Limits and feature keys
+
+- Four limit keys (`packages/config/src/limits.ts`): `config.objects` (default 5000),
+  `config.rolesPerItem` (500), `config.pageNodes` (2000), `config.navDepth` (8), read from
+  `ctx.limits` by `configLimitsOf` and raised per tenant by the staff override
+  (`overrides.setLimit`). They are checked only in `applyOps` with owner `tenant` (`too_large`,
+  the message names the key), never in `parseConfigDoc` or `stackIssues`, so no stored
+  document, template or upgrade is refused for size. `builder.draftGet` returns `limits`; the
+  builder uses them; the admin plan tab (`apps/admin/src/views/tenants/plan.tsx`) lists the
+  four with their defaults. The old constants of `contract.ts` stay and are not enforced.
+- Three feature keys (`packages/config/src/features.ts`), all off: `builder.role_apps`
+  (changing block `roles`, `homePageId` or `order`: `VALIDATION` `feature_off`, decided with
+  `roleAppUnits`, `packages/config/src/role-apps.ts`), `builder.role_preview` (the header
+  `x-config-preview-roles`) and `builder.theme` (editing the theme, `builder.themeUpload`).
+  They gate editing only: what a template or a published document already holds is drawn
+  whatever the keys are. The seed gives them to the demo tenants acme and globex.
+
+### Theme, branding and the manifest
+
+- `brandingOf(tenant)` (`packages/server/src/branding.ts`) gives the name, short name, logo,
+  colours and icons from the published theme (`loadTheme`) over `tenant.name` and
+  `platform.tenants.branding`, per member; it never writes `platform.tenants.branding`.
+  `branding.get`, `GET /api/branding/colors` and the manifest read it.
+- `builder.themeUpload` stores a logo or an app icon through `storeFile` (at most 512 kB of
+  base64, checked in the handler); an icon is a PNG of 192 or 512 pixels square whose first
+  chunk is `IHDR`, read with `image-dimensions`. `GET /api/files/:id` serves the kinds `logo`
+  and `app_icon` (`PUBLIC_FILE_KINDS`, `packages/server/src/routes/files.ts`).
+- `GET /api/manifest.webmanifest` (`packages/server/src/routes/manifest.ts`, stage `host`,
+  before sign-in, `cache-control: public, max-age=300`, `vary: host`): `id`, `start_url`,
+  `scope`, `display` and `background_color` static; `name`, `short_name`, `theme_color` and
+  `icons` from `brandingOf`, the static defaults otherwise. Without a theme, `theme_color` is
+  the tenant's stored `platform.tenants.branding.colors.primary` when it has one, else the
+  static `#0f172a`. `apps/client/index.html` links it, `vite.config.ts` has `manifest: false`,
+  and `apps/client/src/pwa/install-meta.ts` sets the Apple icon, the theme colour and the title.
+- The theme editor is `packages/builder/src/theme-editor/ThemeEditor.tsx` (contrast of each
+  colour shown); the preview takes its colours from the draft.
+
+### Online steps and the storage tool
+
+- `packages/db/online/0400_config_object_rows.ts` moves each tenant to storage 2 (copy every
+  version's entries to rows, move the draft, read every version back and compare it deep-equal
+  before `storage` becomes 2). `0401_config_overrides.ts` turns each legacy override of a
+  tenant in storage 2 into a patch against the template object as it is now, after proving the
+  live objects and issues equal, in one new version (`source: 'upgrade'`, same pins); a tenant
+  in storage 1 is reported as skipped. Both are thin files over `tools/config/online.ts` and
+  `packages/config/src/server/convert.ts` (`toRows`, `toDocuments`, `toPatches`): one
+  transaction per tenant through `commitChange` as the migrator; a failing tenant is rolled
+  back, recorded in the step's state and does not stop the others; stoppable, resumable, and a
+  second run changes nothing. No row of `config_versions` is ever changed.
+- `tsx tools/config/storage.ts` does it by hand: `--to-rows`, `--to-patches`, `--to-documents`
+  (the way back: one new version with the full document, overrides as whole bodies) each with
+  `[--tenant <id>]`, and `--check rows|patches` (changes nothing, exits 1 naming the tenants
+  not done). `docs/RUNBOOK.md` has the owner's steps.
+
+### Lists and the prefetch
+
+`knownSort(type, sort)` of `@erp/blocks` (`packages/blocks/src/blocks/list/query.ts`) keeps the
+sort entries on fields the user's record type has (and system fields) and drops the rest. It is
+the one sort the list block and the prefetch (`packages/runtime/src/nav/prefetch.ts`) read a list
+with, so a hover prefetches exactly the query the click asks.
+
+### Tests and KPIs
+
+- Pure: `packages/config/test/{merge,merge-laws,patches,limits,preview-doc,resolve-roles,upgrade-merge}.test.ts`;
+  `packages/permissions/test/{grants,intersect,read-only,preview-matrix}.test.ts`.
+- Stores: `packages/config/test/server/{object-store,resolve-cache,convert}.test.ts`,
+  `packages/config/test/loader/theme.test.ts`, the frozen lifecycle suite on both storages,
+  `tools/config/test/{online,storage}.test.ts`.
+- Server: `packages/server/test/permissions/{builder-grants,published-grants,preview-stack,preview-roles,preview-conditions,preview-escalation,block-roles}.test.ts`,
+  `packages/server/test/branding/{theme,theme-feature}.test.ts`,
+  `packages/server/test/request-path/grant-check.test.ts`; isolation:
+  `packages/server/test/isolation/{config-rows,config-conversion,resolved-cache,theme-public}.test.ts`.
+- Q4.21 (nothing changes for a tenant that uses none of it) is proven by
+  `packages/server/test/procedures/role-apps-unchanged.test.ts`: without a home page, block
+  roles, theme or patch, `config.resolved` equals `resolveConfig` of the stack with no
+  `homePageId` or `roles`, `branding.get` and the manifest give the stored values, the roles
+  header is ignored, the gated operations answer `feature_off`, `builder.themeUpload` answers
+  `404`, and the one difference is the read-only preview (403 there, 200 outside it and with
+  `live`).
+- Browser: `e2e/builder-permissions.spec.ts`, `builder-preview.spec.ts`,
+  `builder-many-roles.spec.ts` (60 roles), `builder-theme.spec.ts`, `home.spec.ts`,
+  `modal.spec.ts`, `e2e/admin/upgrade-review.spec.ts`, the scans of `e2e/a11y/role-apps.spec.ts`;
+  `pnpm test:pwa` (`e2e/pwa/pwa.spec.ts`): installable before sign-in, the manifest on a tenant
+  hostname carries that tenant's name and icon.
+- K1 (`pnpm kpi:k1`) now covers 11 tenant tables (with `config_object_revs` and
+  `config_draft_entries`) and 36 procedures (with `builder.themeUpload`); K2 (`pnpm kpi:k2`,
+  `tools/kpi/k2.mjs`) runs the frozen matrix and `preview-matrix.test.ts`; K4 (`pnpm kpi:k4`)
+  runs `pnpm db:online` in the rehearsal database under load (`tools/rehearse/upgrade.mjs`
+  step 6); K7 (`pnpm kpi:k7`, `tools/kpi/k7.mjs`) opens the fixtures of `v1`, `v2` and runs
+  `convert.test.ts` over `fixtures/convert`. KF9a to KF9d run in full with `KF9_FULL=1`
+  (`pnpm test packages/config/test/merge-laws.test.ts packages/config/test/server`).
