@@ -8,13 +8,16 @@
     "./expr": "./src/expr/index.ts",
     "./model": "./src/model/index.ts",
     "./system": "./src/system.ts",
-    "./testing": "./src/testing.ts"
+    "./testing": "./src/testing.ts",
+    "./formula": "./src/formula/index.ts",
+    "./formula/server": "./src/formula/server.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@erp/db": "workspace:*",
+    "@erp/formula": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
