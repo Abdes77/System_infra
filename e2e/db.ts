@@ -4,6 +4,7 @@
 // the same way: the outbox and the heartbeats as `erp_migrator` on the tenant URL (the tenant is
 // set for the transaction that reads `tenant.outbox`), the pointers of `jobs.due` as
 // `erp_dispatch` through the dispatch URL, the only role that may read them.
+import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 
 type Sql = ReturnType<typeof postgres>;
@@ -114,4 +115,30 @@ export async function workerHeartbeats(): Promise<{ kind: string; ageSeconds: nu
        order by seen_at desc`;
     return rows.map((r) => ({ kind: r.kind, ageSeconds: Number(r.age) }));
   });
+}
+
+/**
+ * An open failure of the job `auth.invitation.email` for tenant acme, for the Operations page: an
+ * unprocessed outbox row (topic `invitation.create`, a payload that names no invitation, ten
+ * attempts) and the `jobs.failures` row that points at it. Returns the failure id. A retried copy
+ * of it ends quietly in the worker of the stack.
+ */
+export async function seedFailedJob(): Promise<string> {
+  const tenantId = await tenantIdOf('acme');
+  const outboxId = randomUUID();
+  const failureId = randomUUID();
+  await withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      await tx`
+        insert into tenant.outbox (tenant_id, id, topic, payload, attempts)
+        values (${tenantId}::uuid, ${outboxId}::uuid, 'invitation.create',
+                ${tx.json({ note: 'seeded by e2e/admin/operations.spec.ts' })}, 10)`;
+      await tx`
+        insert into jobs.failures (id, queue, job, tenant_id, outbox_id, attempts, code, message)
+        values (${failureId}::uuid, 'interactive', 'auth.invitation.email', ${tenantId}::uuid,
+                ${outboxId}::uuid, 10, 'SEEDED', 'Seeded by the Operations test')`;
+    }),
+  );
+  return failureId;
 }
