@@ -32,11 +32,18 @@ const BIN_LEVEL: Readonly<Record<BinOp, number>> = {
   '/': 7,
 };
 const NOT_LEVEL = 3;
+
+/** The level of a binary operator; an operator a tree names that does not exist throws (it is
+ * read as an own member only, never from the prototype). */
+function binLevel(op: string): number {
+  if (!Object.hasOwn(BIN_LEVEL, op)) throw new Error(`printFormula: no binary operator ${op}`);
+  return BIN_LEVEL[op as BinOp];
+}
 const MINUS_LEVEL = 8;
 const OPERAND_LEVEL = 9;
 
 function level(node: Node): number {
-  if (node.k === 'bin') return BIN_LEVEL[node.op];
+  if (node.k === 'bin') return binLevel(node.op);
   if (node.k === 'un') return node.op === 'not' ? NOT_LEVEL : MINUS_LEVEL;
   return OPERAND_LEVEL;
 }
@@ -71,7 +78,7 @@ function print(node: Node, names: PrintNames | undefined): string {
         ? `NOT ${wrap(node.a, NOT_LEVEL, names)}`
         : `-${wrap(node.a, MINUS_LEVEL, names)}`;
     case 'bin': {
-      const p = BIN_LEVEL[node.op];
+      const p = binLevel(node.op);
       const op = node.op === 'or' || node.op === 'and' ? node.op.toUpperCase() : node.op;
       // Left-associative: a right operand of the same level needs parentheses.
       return `${wrap(node.l, p, names)} ${op} ${wrap(node.r, p + 1, names)}`;

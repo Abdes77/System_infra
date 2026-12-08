@@ -47,14 +47,14 @@ const LIMITS = { depth: 10, nodes: 200, args: 100, entries: 200 } as const;
  * two nodes. */
 const WHERE_LIMITS = { depth: LIMITS.depth - 1, nodes: LIMITS.nodes - 2 } as const;
 
-const COMPARE: Partial<Record<string, CompareOp>> = {
-  '=': 'eq',
-  '<>': 'ne',
-  '<': 'lt',
-  '<=': 'lte',
-  '>': 'gt',
-  '>=': 'gte',
-};
+const COMPARE: ReadonlyMap<string, CompareOp> = new Map<string, CompareOp>([
+  ['=', 'eq'],
+  ['<>', 'ne'],
+  ['<', 'lt'],
+  ['<=', 'lte'],
+  ['>', 'gt'],
+  ['>=', 'gte'],
+]);
 
 /** The operator with its operands exchanged: `5 < x` is `x > 5`. */
 const SWAP: Record<CompareOp, CompareOp> = {
@@ -67,19 +67,22 @@ const SWAP: Record<CompareOp, CompareOp> = {
 };
 
 /** The volatile functions that are condition variables, with their result type. */
-const VARIABLES: Record<string, { type: FType; name: VarName }> = {
-  CURRENT_USER: { type: 'user', name: 'user.id' },
-  TODAY: { type: 'date', name: 'today' },
-  NOW: { type: 'dateTime', name: 'now' },
-};
+const VARIABLES: ReadonlyMap<string, { type: FType; name: VarName }> = new Map<
+  string,
+  { type: FType; name: VarName }
+>([
+  ['CURRENT_USER', { type: 'user', name: 'user.id' }],
+  ['TODAY', { type: 'date', name: 'today' }],
+  ['NOW', { type: 'dateTime', name: 'now' }],
+]);
 
 /** The variable a registered volatile function without arguments stands for, by its type (the
  * three volatile functions have three different types). */
-const VARIABLE_BY_TYPE: Partial<Record<string, VarName>> = {
-  user: 'user.id',
-  date: 'today',
-  dateTime: 'now',
-};
+const VARIABLE_BY_TYPE: ReadonlyMap<string, VarName> = new Map<string, VarName>([
+  ['user', 'user.id'],
+  ['date', 'today'],
+  ['dateTime', 'now'],
+]);
 
 /** The first node outside the subset; thrown inside this file only. */
 class NotFilterable {
@@ -112,7 +115,7 @@ class Translator {
         if (node.op === 'and' || node.op === 'or') {
           return this.logic(node, node.op, [node.l, node.r]);
         }
-        const op = COMPARE[node.op];
+        const op = COMPARE.get(node.op);
         if (op === undefined) return refuse(node);
         return this.compare(node, op, node.l, node.r);
       }
@@ -297,14 +300,14 @@ function numberOf(text: string, negative: boolean, node: Node): number {
  * registered volatile function without arguments of the type of one of them. */
 function variableOf(node: CallNode): VarName | undefined {
   if (node.args.length > 0) return undefined;
-  const known = Object.hasOwn(VARIABLES, node.fn) ? VARIABLES[node.fn] : undefined;
+  const known = VARIABLES.get(node.fn);
   if (known !== undefined) {
     if (node.type !== undefined && node.type !== known.type) return undefined;
     return known.name;
   }
   const def = lookupFunction(node.fn);
   if (def === undefined || def.volatile !== true || typeof node.type !== 'string') return undefined;
-  return VARIABLE_BY_TYPE[node.type];
+  return VARIABLE_BY_TYPE.get(node.type);
 }
 
 /** The depth (the root is 1) and node count of a condition, as records.md 4.1 counts them. */

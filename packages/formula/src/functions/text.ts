@@ -179,6 +179,8 @@ defineFunction({
     const text = t as string;
     if (f === undefined || f === null) return text;
     const find = f as string;
+    // An empty find would never move on; the interpreter never passes one (empty is null).
+    if (find.length === 0) return text;
     const by = w === undefined || w === null ? '' : (w as string);
     let hits = 0;
     for (let at = text.indexOf(find); at >= 0; at = text.indexOf(find, at + find.length)) hits++;

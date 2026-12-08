@@ -17,7 +17,7 @@ import type {
   Node,
   Plan,
 } from '../types.ts';
-import { FORMULA_LIMITS } from '../types.ts';
+import { FORMULA_BIN_OPS, FORMULA_LIMITS, FORMULA_UN_OPS } from '../types.ts';
 import {
   addDurationToDate,
   addDurationToDateTime,
@@ -150,6 +150,7 @@ class Interpreter {
   }
 
   private unary(op: '-' | 'not', a: Node): Value {
+    if (op !== 'not' && op !== '-') return bug(`no unary operator ${String(op)}`);
     const x = this.run(a);
     if (op === 'not') return x !== true;
     if (x === null) return null;
@@ -367,11 +368,138 @@ function arithmetic(op: BinOp, a: FValue, b: FValue): FValue {
   }
 }
 
+// ---- The shape of a plan -------------------------------------------------------------------
+
+/** The node kinds the interpreter evaluates (`name` exists only before checking). */
+const EVALUATED: ReadonlySet<string> = new Set([
+  'num',
+  'text',
+  'bool',
+  'blank',
+  'field',
+  'var',
+  'option',
+  'rollup',
+  'un',
+  'bin',
+  'call',
+]);
+const BIN_OPS: ReadonlySet<string> = new Set(FORMULA_BIN_OPS);
+const UN_OPS: ReadonlySet<string> = new Set(FORMULA_UN_OPS);
+/** A number literal as the lexer reads it. */
+const NUMBER_TEXT = /^[0-9]+(?:\.[0-9]+)?$/;
+/** Deeper than any checked tree: a tree of `nodesMax` nodes is at most that deep, and the
+ * arguments a checker appends add one level. Bounds the interpreter's recursion. */
+const PLAN_DEPTH_MAX = 2 * FORMULA_LIMITS.nodesMax;
+
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+/** An own member only: a name from a plan never reaches a prototype. */
+const own = (o: Json, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
+const isText = (v: unknown): v is string => typeof v === 'string';
+const isTextOrNone = (v: unknown): boolean => v === undefined || typeof v === 'string';
+
+/** `where` of a rollup is not evaluated, but its key is built from it: plain JSON of bounded
+ * depth. */
+function checkJsonDepth(value: unknown, depth: number): void {
+  const stack: [unknown, number][] = [[value, depth]];
+  while (stack.length > 0) {
+    const [v, d] = stack.pop() as [unknown, number];
+    if (d > PLAN_DEPTH_MAX) bug(`a rollup condition deeper than ${PLAN_DEPTH_MAX} levels`);
+    if (Array.isArray(v)) for (const el of v) stack.push([el, d + 1]);
+    else if (isObject(v)) for (const el of Object.values(v)) stack.push([el, d + 1]);
+  }
+}
+
+/** The members a node of kind `k` must carry; returns its child nodes. */
+function childrenOf(k: string, n: Json): unknown[] {
+  switch (k) {
+    case 'num': {
+      const v = own(n, 'v');
+      if (!isText(v) || !NUMBER_TEXT.test(v)) bug('a number literal is no decimal text');
+      return [];
+    }
+    case 'text':
+      if (!isText(own(n, 'v'))) bug('a text literal is no text');
+      return [];
+    case 'bool':
+      if (typeof own(n, 'v') !== 'boolean') bug('a boolean literal is no boolean');
+      return [];
+    case 'blank':
+      return [];
+    case 'field': {
+      const via = own(n, 'via');
+      if (!isText(own(n, 'id'))) bug('a field node names no field');
+      if (via !== undefined && !(Array.isArray(via) && via.every(isText))) {
+        bug('a field path is no list of field ids');
+      }
+      return [];
+    }
+    case 'var':
+      if (!isText(own(n, 'name')) || !isTextOrNone(own(n, 'fieldId'))) bug('a bad variable node');
+      return [];
+    case 'option':
+      if (!isText(own(n, 'id'))) bug('an option node names no option');
+      return [];
+    case 'rollup':
+      for (const key of ['fn', 'typeId', 'fieldId']) {
+        if (!isText(own(n, key))) bug(`a rollup node has no ${key}`);
+      }
+      if (!isTextOrNone(own(n, 'measure'))) bug('a rollup measure is no field id');
+      checkJsonDepth(own(n, 'where'), 1);
+      return [];
+    case 'un': {
+      const op = own(n, 'op');
+      if (!isText(op) || !UN_OPS.has(op)) bug(`no unary operator ${String(op)}`);
+      return [own(n, 'a')];
+    }
+    case 'bin': {
+      const op = own(n, 'op');
+      if (!isText(op) || !BIN_OPS.has(op)) bug(`no binary operator ${String(op)}`);
+      return [own(n, 'l'), own(n, 'r')];
+    }
+    default: {
+      // `call`: a registered function (looked up in the registry's `Map`), typed arguments.
+      const fn = own(n, 'fn');
+      if (!isText(fn) || lookupFunction(fn) === undefined) {
+        bug(`the function ${String(fn)} is not registered`);
+      }
+      const args = own(n, 'args');
+      if (!Array.isArray(args)) bug(`the call of ${fn} has no argument list`);
+      if (!Array.isArray(own(n, 'argTypes')) || own(n, 'type') === undefined) {
+        bug(`the call of ${fn} carries no types`);
+      }
+      return args;
+    }
+  }
+}
+
+/**
+ * Throws a `TypeError` for a plan the interpreter cannot walk: a node kind, an operator or a
+ * function that does not exist, a member of the wrong shape, a tree deeper than any checked tree.
+ * Runs before any node is evaluated, so an edited plan never reaches a function or the context.
+ */
+export function assertPlanShape(plan: Plan): void {
+  if (!isObject(plan) || own(plan as unknown as Json, 'v') !== 1) bug('no plan of version 1');
+  const stack: [unknown, number][] = [[own(plan as unknown as Json, 'ast'), 1]];
+  while (stack.length > 0) {
+    const [n, depth] = stack.pop() as [unknown, number];
+    if (depth > PLAN_DEPTH_MAX) bug(`a tree deeper than ${PLAN_DEPTH_MAX} levels`);
+    if (!isObject(n)) bug('a node is no object');
+    const k = own(n, 'k');
+    if (!isText(k) || !EVALUATED.has(k)) bug(`a "${String(k)}" node cannot be evaluated`);
+    for (const child of childrenOf(k, n)) stack.push([child, depth + 1]);
+  }
+}
+
 /**
  * Evaluates a plan. Returns `{ value }`, or `{ value: null, error }` for a value error or a
- * limit. Never throws for either; any other exception is a bug in the plan or a function.
+ * limit. Never throws for either; any other exception is a bug in the plan or a function (a plan
+ * of the wrong shape throws a `TypeError` before anything is evaluated: `assertPlanShape`).
  */
 export function evaluatePlan(plan: Plan, ctx: EvalContext): EvalResult {
+  assertPlanShape(plan);
   const meter = new Meter(ctx.deadlineMs ?? FORMULA_LIMITS.deadlineServerMs);
   try {
     const value = new Interpreter(ctx, meter).run(plan.ast);

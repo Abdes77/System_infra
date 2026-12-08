@@ -150,6 +150,8 @@ export function binaryType(
   l: FType | null,
   r: FType | null,
 ): { ok: true; type: FType } | { ok: false; at: 'l' | 'r' } {
+  // An own member only: an operator of an edited tree never reaches the prototype.
+  if (!Object.hasOwn(BIN_RULES, op)) throw new Error(`checkFormula: no binary operator ${op}`);
   const rules = BIN_RULES[op];
   let lt = l;
   let rt = r;

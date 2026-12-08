@@ -9,12 +9,18 @@ type RollupKeyInput = {
   where?: unknown;
 };
 
+/** Sets an own data member, also for a key such as `__proto__`, which assignment would turn into
+ * a change of the copy's prototype. */
+function copyMember(out: Record<string, unknown>, key: string, value: unknown): void {
+  Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
 /** A copy of `value` without any `at` member of an object, at any depth. */
 function withoutAt(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withoutAt);
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) if (k !== 'at') out[k] = withoutAt(v);
+    for (const [k, v] of Object.entries(value)) if (k !== 'at') copyMember(out, k, withoutAt(v));
     return out;
   }
   return value;

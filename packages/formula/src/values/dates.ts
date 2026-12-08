@@ -266,6 +266,9 @@ export function addDurationToDateTime(dt: string, d: Duration, sign: 1 | -1): st
 // ---- Time zones ----------------------------------------------------------------------------
 
 const formatters = new Map<string, Intl.DateTimeFormat | null>();
+/** Zone texts come from formulas, so the cache is bounded: past this many entries a zone is
+ * still answered, only not remembered. */
+const FORMATTERS_MAX = 1000;
 
 /** The formatter of a zone, or `undefined` for a zone `Intl` does not know. */
 function formatter(zone: string): Intl.DateTimeFormat | undefined {
@@ -288,7 +291,7 @@ function formatter(zone: string): Intl.DateTimeFormat | undefined {
     } catch {
       f = null;
     }
-    formatters.set(zone, f);
+    if (formatters.size < FORMATTERS_MAX) formatters.set(zone, f);
   }
   return f ?? undefined;
 }

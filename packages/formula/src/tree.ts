@@ -39,7 +39,15 @@ function strip(value: unknown): unknown {
   if (value === null || typeof value !== 'object') return value;
   const out: Record<string, unknown> = {};
   for (const [key, v] of Object.entries(value)) {
-    if (key !== 'at') out[key] = strip(v);
+    // An own data member, also for `__proto__` (assignment would change the copy's prototype).
+    if (key !== 'at') {
+      Object.defineProperty(out, key, {
+        value: strip(v),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
   }
   return out;
 }
