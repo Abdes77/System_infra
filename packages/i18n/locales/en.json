@@ -1144,5 +1144,42 @@
     "invite": {
       "subject": "You are invited to {{workspace}}"
     }
+  },
+  "connectors": {
+    "http": {
+      "name": "HTTP API",
+      "settings": {
+        "baseUrl": "Base URL",
+        "auth": "Authentication",
+        "authHeader": "Header name"
+      },
+      "secrets": {
+        "token": "Token",
+        "username": "User name",
+        "password": "Password"
+      },
+      "operations": {
+        "request": {
+          "label": "Send a request",
+          "method": "Method",
+          "path": "Path",
+          "query": "Query parameters",
+          "body": "Body (JSON)",
+          "headers": "Headers"
+        }
+      }
+    },
+    "slack": {
+      "name": "Slack",
+      "secrets": {
+        "webhookPath": "Webhook path"
+      },
+      "operations": {
+        "post_message": {
+          "label": "Post a message",
+          "text": "Message"
+        }
+      }
+    }
   }
 }

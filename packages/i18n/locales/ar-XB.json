@@ -1144,5 +1144,42 @@
     "invite": {
       "subject": "⟦Ýöü áŕé íñṽíţéð ţö {{workspace}}⟧"
     }
+  },
+  "connectors": {
+    "http": {
+      "name": "⟦ĤŢŢÞ ÅÞÍ⟧",
+      "settings": {
+        "baseUrl": "⟦Ɓášé ÛŔĻ⟧",
+        "auth": "⟦Åüţĥéñţíçáţíöñ⟧",
+        "authHeader": "⟦Ĥéáðéŕ ñáɱé⟧"
+      },
+      "secrets": {
+        "token": "⟦Ţöķéñ⟧",
+        "username": "⟦Ûšéŕ ñáɱé⟧",
+        "password": "⟦Þáššŵöŕð⟧"
+      },
+      "operations": {
+        "request": {
+          "label": "⟦Šéñð á ŕéɋüéšţ⟧",
+          "method": "⟦Ṁéţĥöð⟧",
+          "path": "⟦Þáţĥ⟧",
+          "query": "⟦Ɋüéŕý þáŕáɱéţéŕš⟧",
+          "body": "⟦Ɓöðý (ĴŠÖÑ)⟧",
+          "headers": "⟦Ĥéáðéŕš⟧"
+        }
+      }
+    },
+    "slack": {
+      "name": "⟦Šļáçķ⟧",
+      "secrets": {
+        "webhookPath": "⟦Ŵéƀĥööķ þáţĥ⟧"
+      },
+      "operations": {
+        "post_message": {
+          "label": "⟦Þöšţ á ɱéššáĝé⟧",
+          "text": "⟦Ṁéššáĝé⟧"
+        }
+      }
+    }
   }
 }

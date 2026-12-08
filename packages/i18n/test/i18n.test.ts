@@ -27,6 +27,7 @@ describe('catalogs', () => {
       'billing',
       'admin',
       'emails',
+      'connectors',
     ]);
   });
   it('ar-XB is up to date (run pnpm i18n:test-language)', () => {

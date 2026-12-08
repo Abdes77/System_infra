@@ -724,6 +724,9 @@ importers:
       '@erp/db':
         specifier: workspace:*
         version: link:../db
+      '@erp/egress':
+        specifier: workspace:*
+        version: link:../egress
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions

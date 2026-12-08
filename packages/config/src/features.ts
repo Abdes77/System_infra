@@ -51,6 +51,20 @@ export const FEATURES = [
     description:
       'Search across all record types from the app shell; shows only the records and fields a user may see; off unless granted',
   },
+  {
+    key: 'connectors.core',
+    description: 'Settings, Connections: accounts of outside systems for workflows',
+  },
+  {
+    key: 'connectors.http',
+    description:
+      'The http connector: calls to one HTTPS host the tenant names, with no, bearer, basic or header authentication; off unless granted',
+  },
+  {
+    key: 'connectors.slack',
+    description:
+      'The slack connector: posts messages through a Slack incoming webhook; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

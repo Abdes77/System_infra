@@ -1,3 +1,10 @@
+export {
+  assertEgressConfig,
+  egress,
+  type FakeEgressCall,
+  type FakeEgressResponse,
+  readFakeEgress,
+} from './egress.ts';
 export { type EmailMessage, readFakeInbox, type StoredEmail, sendEmail } from './email.ts';
 export {
   FILE_TYPES,
