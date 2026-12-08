@@ -174,8 +174,12 @@ function build(deps: AuthDeps) {
 
   const sendCode =
     deps.sendCode ??
-    (async ({ email, code }: { email: string; code: string }) =>
-      sendEmail(await signInCodeMessage(email, { code, minutes: CODE_SECONDS / 60 })));
+    (async ({ email, code, tenantId }: { email: string; code: string; tenantId: string | null }) =>
+      sendEmail({
+        ...(await signInCodeMessage(email, { code, minutes: CODE_SECONDS / 60 })),
+        // Counted as `emails_sent` of the host's tenant; none on app.<domain>.
+        ...(tenantId ? { tenantId } : {}),
+      }));
   // The member limit is the tenant's seat limit: the subscription's quantity, capped by
   // `limits.seats` of its plan and overrides.
   const seatLimit =
@@ -326,13 +330,15 @@ function build(deps: AuthDeps) {
           }
           const link = `${originOf(request)}/accept-invitation?id=${encodeURIComponent(data.id)}`;
           const inviter = data.inviter.user.name || data.inviter.user.email;
-          await sendEmail(
-            await invitationMessage(data.email, {
+          await sendEmail({
+            ...(await invitationMessage(data.email, {
               inviter,
               organization: data.organization.name,
               link,
-            }),
-          );
+            })),
+            // §7.2: the organization id is the tenant id; counted as its `emails_sent`.
+            tenantId: data.organization.id,
+          });
         },
         organizationHooks: {
           // §7.2: only provisionOrganization creates an organization, and its id is the tenant id.

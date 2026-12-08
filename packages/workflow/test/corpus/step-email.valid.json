@@ -1,0 +1,24 @@
+{
+  "about": "email: address formulas, a subject and a body as templates; {{\"{{\"}} writes a literal {{.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "email",
+        "to": [{ "formula": "trigger_user.email" }],
+        "subject": { "en": "Order {{ number }} approved", "sv": "Order {{ number }} godkänd" },
+        "body": { "en": "Use {{\"{{\"}} to write two braces. Total: {{ total }}" }
+      }
+    ]
+  },
+  "issues": []
+}

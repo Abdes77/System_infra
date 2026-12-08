@@ -1,0 +1,17 @@
+{
+  "about": "The time zone must be a name the runtime knows.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "schedule",
+      "every": "day",
+      "hour": 8,
+      "minute": 0,
+      "timeZone": "Mars/Olympus"
+    },
+    "runAs": { "kind": "trigger" },
+    "steps": []
+  },
+  "issues": [{ "path": "trigger.timeZone", "code": "invalid_schedule" }]
+}

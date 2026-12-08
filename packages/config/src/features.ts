@@ -56,6 +56,11 @@ export const FEATURES = [
     description:
       'Calendar block: records of up to three record types by a date field in a month, week or agenda view; off unless granted',
   },
+  {
+    key: 'staff',
+    description:
+      "Tenant entitlement for the platform owner's own workspace; no plan has it, it is switched on by an override only",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

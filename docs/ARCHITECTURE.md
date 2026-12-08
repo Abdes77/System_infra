@@ -13,10 +13,12 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/records` | expression format, field types, record store (list, get, totals, write), field-to-SQL resolver | server; `@erp/records/expr` and `@erp/records/model` also in the browser |
 | `packages/permissions` | access policy computed from roles and rules; role assignments and their cache | pure; `@erp/permissions/server` on the server |
 | `packages/config` | configuration formats, migrations, `resolveConfig`, `planUpgrade` (change lists); the tenant version store and the loader | pure; `@erp/config/server` on the server |
+| `packages/workflow` | the workflow format: types, the strict shape, the step registry, tree checks, scope, templates, walking, schedules, canonical JSON (`docs/WORKFLOWS.md`) | pure (browser and server) |
 | `packages/api-contract` | oRPC contract of the tenant API, feature keys, error codes | both |
 | `packages/server` | Hono app of the tenant API: sign-in, request path, procedures, adapters, billing, provisioning, scheduled jobs | server |
 | `packages/api-contract-admin`, `packages/server-admin` | staff API contract and handlers, staff sign-in, support sign-in, the template library store and rollouts (`src/config/`), export, deletion | server (admin only) |
 | `packages/ui`, `packages/i18n` | design system with logical (start/end) layout; text catalogs and the test language | browser |
+| `packages/print` | document model (`DocNode`), HTML and e-mail builders, charts and barcodes, value formatting, spreadsheet writer, print walk | both (pure) |
 | `packages/blocks` | block contract, registry, field widgets, the nine standard blocks | browser |
 | `packages/blocks-staff` | empty registry of staff-only blocks, with its marker | browser (admin only) |
 | `packages/runtime` | data hooks and cache, navigation, page renderer, actions | browser |
@@ -33,14 +35,16 @@ listed is forbidden and `pnpm check:imports` (dependency-cruiser) fails on it.
 ```
 db            -> (none)
 i18n          -> (none)            ui -> i18n
+workflow      -> (none)
 records       -> db
 permissions   -> records (only /expr and /model), db (only from permissions/server)
-config        -> records (/expr, /model), permissions, db (only from config/server)
+config        -> records (/expr, /model), permissions, db (only from config/server), workflow
+print         -> records (/expr, /model), config
 api-contract  -> records (/expr, /model), permissions, config
-blocks        -> ui, i18n, records (/expr, /model), config, db (/id only)
-runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only)
-builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only)
-server        -> db, records, permissions, config, api-contract
+blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
+runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
+builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
+server        -> db, records, permissions, config, api-contract, workflow, print
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
 blocks-staff  -> blocks
@@ -75,6 +79,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - Record data is read only through the record store (§6). A copy of record data outside
   `tenant.records` and typed tables is keyed by tenant, type and record id and returned only
   after the store has re-checked the ids and removed hidden fields.
+- `packages/formula` imports no workspace package. `records`, `server` and `server-admin` may
+  import it; `blocks`, `runtime` and `builder` only its `index`, `eval` and `print` entries;
+  `config` none (`.dependency-cruiser.cjs`, track T07B).
 
 ## 3. Databases, schemas and roles
 
@@ -103,6 +110,16 @@ refuse to serve when `current_user` is a superuser, has `BYPASSRLS`, owns a tena
 or (client only) holds any privilege on a table of `platform` or `staff`. The check opens
 short-lived connections to the platform URL and every tenant URL of the role, reports the most
 serious reason found, and shares a check that is already running for the same URLs.
+
+Both health routes (client `/api/health`, admin `/api/health`) also ask the database on every
+call (track T01C): `pingDb(role, env, limitMs = 5000)` of `@erp/db` runs `select 1` on the
+pooled connection and rejects, cancelling the query, when the answer takes longer than the
+limit. The role check above stays cached; calls that overlap share one ping; a failed ping is
+never cached, so the next call asks again. The answers: 200 `{ ok: true }`; 503 with the role
+reason (`healthRouteWith(ping)` in `packages/server/src/routes/health.ts`, `AdminDeps.ping` in
+`packages/server-admin/src/app.ts`; an unsafe role answers its reason and makes no ping); and
+503 `{ ok: false, reason: 'database-unavailable' }` when the database does not answer. The
+uptime monitors read this route (section 15, "Nightly copies and recovery").
 
 Grants: the first migration of each kind revokes the default `EXECUTE` on functions from
 `PUBLIC`; functions are granted by name. Default privileges give both app roles
@@ -410,6 +427,108 @@ Inside the store (`packages/records/src/store/`):
 - `FieldDef.indexed` changes nothing yet: no index table exists and no frozen K3 field is
   `indexed`. The `indexed` run of the frozen suites (`pnpm test:contract:indexed`) therefore
   exercises the same SQL.
+  Since track T01B that bullet no longer holds: see "Record index" below.
+
+### Record index (track T01B)
+
+A shared index of field values lets `list` find the page of a large type without scanning all of
+its records. It is a derived copy of record data, keyed by tenant, type and record id: a reader
+takes only ids from it and gets the rows, the filter, the read conditions and the sort from
+`tenant.records`.
+
+- Tables (migration `0111_launch_record_index.sql`, both protected with `tenant_fn.protect`).
+  `tenant.record_index` has one row per record and indexed field with a value: `tenant_id`,
+  `type_id`, `record_id`, `field_id` (the primary key, in that order) and the value columns
+  `v_num` (numeric), `v_date`, `v_time` (timestamptz), `v_text` (text, collation "C") and `v_id`
+  (uuid); one of them is set. Five partial indexes, one per value column, on
+  `(tenant_id, type_id, field_id, <column>, record_id) where <column> is not null`.
+  `tenant.record_index_fields` is the state row of a field the index keeps: `tenant_id`,
+  `type_id`, `field_id` (primary key), `ready` (default false), `fill_after` (the cursor of the
+  fill), `created_at`, `ready_at`. Grants: both app roles may read and write both tables
+  (`packages/db/test/client-role.extras.json`); the staff role (`erp_admin`) may only read them.
+  Neither table is in the tenant export or its manifest (`DERIVED_TABLES` in
+  `packages/server-admin/src/procedures/export.ts`); the deletion of a tenant removes them with
+  every other tenant row.
+- Field types and columns: number `v_num`; date `v_date`; date-time `v_time`; choice `v_text`
+  (the option id); relation (`reference`) and user `v_id`. For every other type the `indexed`
+  flag has no effect (`INDEX_FIELD_TYPES`, `indexColumnOf` in
+  `packages/records/src/store/index-entries.ts`).
+- Write path. Create, update, remove, restore and CSV import call `maintainIndex`
+  (`index-entries.ts`) in the write's own transaction, after the row is written. For every
+  supported field of the type that is flagged `indexed` or has a state row it keeps one entry when
+  the field has a value and none when it has no value or the record is soft-deleted; a flagged
+  field without a state row gets one (`ready` false). The value comes from `indexValueSql`, the
+  expression that filters and sorting read, so the fill, the agreement test and the perf seed
+  agree with it. A type without a supported field costs no query; otherwise at most two statements.
+- Fill. `ensureRecordIndexFields` (pass 1) gives every flagged, supported field of the view a
+  state row; `fillRecordIndex` (pass 2, `packages/records/src/index-fill.ts`) fills one not-ready
+  field at a time, no sooner than 60 seconds after its state row was created (so every write that
+  began before the row has finished; later writes keep the entries themselves), in pages of
+  1,000 live records locked `FOR SHARE`, one `commitChange` per page that saves `fill_after`, and
+  sets `ready` when no record is left. A not-ready state row whose field is gone or of an
+  unsupported type cannot be filled and is deleted. A stopped fill continues at `fill_after`.
+- Who fills. The scheduled job `record-index-fill` (`packages/server/src/record-index-fill.ts`)
+  runs pass 1 once a UTC day per tenant (so a field flagged on a type nobody writes is picked up
+  without a release) and, when a not-ready state row exists, a fill capped per call at 5 seconds
+  and at most a third of the route's remaining budget. The online step
+  `0101_launch_record_index_fill` (`packages/db/online`, work in `tools/records/index-fill.ts`)
+  does both passes for every tenant with no cap, for the first release, and can be stopped and
+  run again.
+- Reads. `planList` (`packages/records/src/store/index-plan.ts`) chooses the plan of one `list`
+  call from the filter, the sort, the cursor and the set of ready fields; only a field that is
+  flagged in the current configuration and has a ready state row counts. `lookup`: the first
+  top-level `and` part (or the root) is `eq`, or `in` with literal values, on such a field and
+  the index holds at most 20,000 entries for those values; they are the candidates. `walk`: the
+  first sort key is such a number, date or date-time field; the candidates are the whole groups of
+  equal values from the cursor up to the 2,000th entry, then up to the 20,000th; more than four
+  times that many candidates, fewer than a page, or a cursor with an empty first sort value fall
+  back to `scan`. `scan` is the plan of `list` without the index. Each attempt is one SQL
+  statement (the boundary, the candidates and the rows share one snapshot); the lookup is tried
+  first, then the walk, then the scan. `list` reads the state rows only when a flagged field of a
+  kept type could be used. Entries only supply candidate ids, so a plan never changes a result.
+- `RECORD_INDEX=off` forces the scan on the process that reads it; the writes still keep the
+  entries.
+
+## 6a. Formulas (track T07B)
+
+The language is described in `docs/FORMULAS.md`; the design is `docs/design/part-07.md`.
+
+- `packages/formula` has seven entries: `.` (types, constants, limits), `./parse` (the only
+  entry that loads Chevrotain), `./check`, `./eval`, `./print`, `./expr` (`toExpr`,
+  `whereToExpr`) and `./functions` (the registry). A test (`imports.test.ts`) fixes the entries
+  and fails when an entry other than `/parse` reaches Chevrotain, so the browser bundle of
+  `./eval` stays small (KF3).
+- Numbers are decimals from `big.js` (MIT), division has 20 places, and a result of 10^30 or
+  more is `bad_number`. `@erp/formula/eval` re-exports the value helpers (`dec`, `toText`,
+  `dateDiff` and their kin) that `@erp/records/formula` needs; this adds to design 4.3.
+- Text is parsed once, by `/parse`, into a node tree; `/check` turns it into a plan. A plan is
+  JSON data (`version: 1`) that `evaluatePlan` walks. A plan is never turned into code: no
+  `eval`, `new Function` or generated function, and `evaluatePlan` throws a `TypeError` for an
+  edited plan (unknown node, operator or function) before it evaluates anything. Only the
+  formula text is stored; plans are derived from it and rebuilt when needed.
+- Limits (`FORMULA_LIMITS`): text 4,000 characters, 500 nodes, depth 32, relation depth 2,
+  10,000 evaluation steps, lists of 200 elements, texts of 10,000 characters, a deadline of
+  50 ms on the server and 20 ms in the browser checked every 256 steps.
+- `toExpr(plan)` turns a boolean plan in the filterable subset into the version 1 condition
+  format of §6 (`{ v: 1, root }`); there is no version 2. `compileExpr` and `evaluate` of
+  `@erp/records/expr` run the result, so a formula used as a filter reaches SQL only through
+  `fieldSql`.
+- `@erp/records/formula` (browser safe): `formulaEnv(schema, typeId, options)` (the type
+  environment: names, reverse names, option labels, `filterOps`), `toFValue`, `fromFValue`,
+  `currencyDigits` and `rowContext` (the evaluation context of one record).
+- `@erp/records/formula/server`: `planFormula(text, env, purpose, { vars, expect })` with the
+  six purposes `computed`, `default`, `showWhen`, `rule`, `condition` and `value`, and the
+  option `moneyRound` (a stored money field is checked for rounding at save only with it);
+  `loadNeeds` reads what a plan needs through the record store; `evalOnRecords` evaluates under
+  the caller's store, so permissions and hidden fields apply. Store-call rule: the only reads
+  are `get`, `list` and `totals` of the caller's store (MIN and MAX rollups read through `list`,
+  up to 2,000 records). A restricted rollup answers empty and the result is marked `partial`.
+- Correction (review of T07BS18) to the bullet above: the signature is
+  `planFormula(schema, typeId, text, purpose, { vars, hidden, optionLabels, expect })`; it
+  builds the environment with `formulaEnv` itself. `moneyRound` is not a caller's option: the
+  purpose fixes it (`PURPOSE_RULES`), and only `computed` and `default` check a stored money
+  result for rounding. `loadNeeds` takes `{ schema, policy?, scope? }`; `evalOnRecords` takes
+  `{ schema, policy? }` and uses the context's `today` as the rollup filters' scope.
 
 ## 7. Permissions
 
@@ -627,6 +746,15 @@ today: `core`, `builder`; extras add their own, all off by default. Admin proced
 `admin.core` and also name a staff permission.
 `calendar.view` (block `calendar`, off unless granted).
 
+Track T01C adds the key `staff` last in `FEATURES`: it is off, in no plan, and no code reads it
+yet; tenant number one gets it by an override (`docs/HUMAN_TODO.md` item 8.2). Plan `standard`
+is seeded by `tools/seed/platform.mjs` (`STANDARD_PLAN`, passed to `seedPlatform(sql, plan)`) and
+holds eight keys: `core`, `builder`, `editor.visual`, `records.csv`, `ai.chat`, `domains.custom`,
+`records.pdf` and `records.search`. A tenant of that plan has the six extras without an override
+(`ai.chat` and `domains.custom` still need their variables). Neither `staff` nor `admin.core`
+is in it. A test that needs an extra to be off does not change `standard`: it uses a plan of its
+own (`seedPlan([...])` in the server tests, `withPlan` of `e2e/plan.ts` in the browser tests).
+
 Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
@@ -707,6 +835,17 @@ field, or adds a required input, relative to any export of the last 30 days.
   with "Pay" and "Fail", a fake billing portal, and webhooks built from recorded fixtures and
   signed with the public secret `whsec_erp_local_stripe_mock`). A hosted environment without a key
   fails every Stripe call and refuses every webhook.
+- Tax (track T01C): `checkoutParams` gives every Checkout session `automatic_tax: { enabled:
+  true }`, `tax_id_collection: { enabled: true }` and `billing_address_collection: 'required'`;
+  there is no switch. With a Stripe customer it sends `customer` instead of `customer_email` and
+  `customer_update: { address: 'auto', name: 'auto' }` (Stripe allows `customer_update` only with
+  `customer`). Stripe Tax and the price's tax behaviour ("exclusive") are settings at Stripe
+  (`docs/HUMAN_TODO.md` items 5.3 and 12.2). The stand-in keeps the three fields on the session,
+  refuses an unknown customer, `customer` together with `customer_email`, `customer_update`
+  without `customer`, and automatic tax for a customer with no address unless
+  `customer_update[address]=auto`; it adds a tax of `MOCK_TAX_RATE` (25%) to `amount_tax` and
+  `amount_total` and shows it on the fake page; "Pay" enters a Swedish address. `pnpm test:live
+  stripe` expects a tax line.
 - Webhook: `POST /api/auth/stripe/webhook`, the one plugin route on the allow-list, answered by a
   `before` hook of the client instance (`receiveWebhook`): the `stripe-signature` header is
   always verified (`STRIPE_WEBHOOK_SECRET`; no secret, no webhook), then `onBillingEvent`
@@ -745,6 +884,14 @@ field, or adds a required input, relative to any export of the last 30 days.
   plugin's `membershipLimit` uses the same limit.
 - Usage metrics in `usage_daily`: `api_calls` (one batch per request, §4), `seats` and
   `records` (daily sweep).
+- Two more meters in `usage_daily`: `api_errors` (one per tenant request answered 500 or more,
+  or whose handler chain rejects, written in the same batch as `api_calls` by the usage stage) and
+  `emails_sent` (`sendEmail` of `@erp/server` adds one after a successful send when
+  `EmailMessage.tenantId` is set; a failed usage write is logged as `usage.write_failed` and never
+  fails the send; the sign-in code email on a tenant host and the invitation email pass their
+  tenant, the code email on `app.<domain>` passes none). `usage.daily` returns every metric of a
+  day in `metrics`, beside `apiCalls`, `seats` and `records`, so a meter added later shows without
+  a change to the procedure. Design: `docs/design/part-11.md`.
 
 ## 13. Admin boundary
 
@@ -780,6 +927,38 @@ procedure's permission. Every procedure not in `READ_ONLY_PROCEDURES` (`server-a
 leaves one `platform.staff_audit` row, written in the handler's own transaction or by the app
 after a successful answer; a refused or failed call leaves none.
 
+- **Tenant list** (`tenants.list`): keyset paging. The input takes `limit` (default 50, at most
+  200), `cursor`, the filters `status`, `planKey`, `region` and `databaseId`, `search` and
+  `sort` (`created_desc`, the default, or `name_asc`); `offset` is kept and ignored when a cursor
+  is given. The answer holds `tenants`, `total` and `nextCursor` (`null` on the last page). A
+  cursor is the base64url of `<sort>|<key>|<id>`: the key is `created_at` as PostgreSQL prints it
+  (microseconds kept) for `created_desc` and `lower(name)` for `name_asc`. A cursor that is not
+  canonical base64url, has a key or id of the wrong shape, or belongs to the other sort is 422
+  with the issue `invalid_cursor` on the path `cursor`. Each sort is served by an index of
+  migrations 1100 and 1101, built `concurrently`: `tenants_created_idx` on
+  `(created_at desc, id desc)` and `tenants_name_idx` on `(lower(name), id)`. Search is a
+  case-insensitive contains match on the name, the subdomain and every hostname of
+  `tenant_domains` (`%`, `_` and `\` match literally), and an exact match on the id when the text
+  is a UUID. `total` is the exact count of the rows of the filters and the search, without the
+  cursor. Each row also carries `createdAt`, `region`, `databaseId` and `lastActiveDay` (the
+  latest day with `api_calls` in `usage_daily`, absent when there is none; looked up for the rows
+  of the page only). The page at `/tenants` of the admin app keeps its state in the address
+  (`search`, `status`, `plan`, `region`, `database`, `sort`, `cursor`), so a reload and Back return
+  to the same page.
+- **Isolation probe** (`probeIsolation` of `@erp/db`, `packages/db/src/isolation-probe.ts`):
+  reads the catalog of each tenant database and probes it with live reads, and reports which
+  rule of `docs/contracts/tenancy.md` is broken where. Options: `role` (default `admin`),
+  `databaseIds` (default every tenant database configured for the role), `schemas` (default every
+  schema whose name starts with `tenant` except `tenant_fn`), `env`, `appRoles` (default every
+  `erp_` role except `erp_migrator`) and `clientRole` (default `erp_client`). The report is
+  `{ ok, checkedAt, durationMs, databases: [{ id, relations, defects }] }`; a defect has a `code`,
+  a `detail` and a `relation` or `role`. The ten codes are `not_table`, `rls_off`,
+  `rls_not_forced`, `policy_count`, `policy_text`, `first_key`, `role_attribute`, `role_owns`,
+  `client_privilege` and `rows_visible`. It only reads: every transaction is `read only`, the
+  tenant setting is set only with `set_config(…, true)` inside a transaction, and a live read
+  asks `select exists (…)` with no tenant and with a random one, never for a row. No tenant is
+  left on a pooled connection (the test asserts it after every probe). `pnpm isolation:probe`
+  (section 16) runs it, and track T11D runs it hourly as `erp_admin`.
 - **Tenants**: platform tables on the admin role; members through `@erp/server/auth`. `create`
   is a paid signup made by staff (`signup_create_staff`, then `provision`). `export` streams a
   `.tar.gz` of every row of the tenant (tenant tables through `getTenantDb(id, 'admin')`,
@@ -890,6 +1069,107 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
   and restores it into `erp_rehearsal_copy` as the local superuser, compares every table's row
   count, then exports, closes and deletes tenant `acme` and checks that `globex` is unchanged.
   Both rehearsals use `erp_rehearsal`: run them one after the other, never together.
+- `pnpm rehearse:recovery [--log]` (`tools/rehearse/recovery.mjs`, track T01C) runs the written
+  procedure of `docs/RUNBOOK.md` ("Come back at another host from the nightly copy") on one
+  machine: it rebuilds `erp_rehearsal`, copies it with `backupDatabase` into a store under
+  `.tmp/rehearse-recovery`, restores the copy with `restoreCopy` into the empty database
+  `erp_recovery` (the stand-in for the other host), compares every table's row count and the
+  tables of the sidecar, starts the client API against it, checks `/api/health` (200),
+  signs in as `admin@acme.test` and reads `config.resolved` and `records.list`, then drops
+  `erp_recovery` under the running API and requires 503 `database-unavailable`. It must finish
+  within 300 seconds; `--log` appends a `KF` row to `docs/KPI_LOG.md` (the step is named by
+  `RECOVERY_STEP`). It removes `erp_recovery` and the store, also after a failure.
+- `pnpm rehearse:hosted-restore --url <restored> --started <time> [--log]`
+  (`tools/rehearse/hosted-restore.mjs`, track T01C) checks a restored copy of the hosted database
+  with read-only transactions (every migration file has its row in `meta.schema_migrations`, an
+  active tenant exists, every table can be counted) and prints the minutes since `--started`
+  against the 240 minute target of `docs/REQUIREMENTS.md` section 8. It never prints the URL.
+- The three rehearsals that rebuild a database (`rehearse:upgrade`, `rehearse:restore`,
+  `rehearse:recovery`) all use `erp_rehearsal`: run them one after the other, never together.
+  `rehearse:hosted-restore` only reads the database it is given.
+
+### Nightly copies and recovery
+
+Added by track T01C (SPEC question Q1.10, `docs/design/part-01.md` section 2.9). Nothing here
+runs at a host yet: the bucket and the job are created by Claude Code from the files below
+(`docs/HUMAN_TODO.md` items 1.12 and 2.7).
+
+- **The store** (`tools/backup/store.mjs`): `openStore(spec)` picks a driver by the scheme of
+  the spec from the map `drivers`. The key rules, the retain-until date and the errors
+  (`StoreError`: `KEY_EXISTS`, `RETAINED`, `DELETE_REFUSED`, `S3_FAILED`, ...) live in the
+  store; a driver only moves bytes. Two drivers: `file:<folder>` (the local stand-in: writes to
+  a hidden file and links it into place, refuses an existing key, keeps the retain-until date
+  in `<key>.retain`, copies are mode 0400) and `s3://<bucket>` (`tools/backup/s3.mjs`, Amazon S3
+  in Stockholm with `@aws-sdk/client-s3` and `@aws-sdk/lib-storage`: Object Lock mode
+  `COMPLIANCE` until the retain-until date, `STANDARD_IA`, `IfNoneMatch: '*'` and the tag
+  `copy=daily` or `copy=monthly`).
+- **Keys and sidecar**: `<name>/daily/<YYYY-MM-DD>.dump`, and on the first day of a month (UTC)
+  also `<name>/monthly/<YYYY-MM>.dump`; the name is the database's name in `BACKUP_DATABASES`.
+  Each dump has a sidecar `<key>.json` with its size, sha256, the server version and the row
+  count of every table, taken in the same snapshot. A copy is complete only with its sidecar;
+  `latestCopy` returns the newest complete daily copy, or the newest monthly one when no daily
+  copy is left.
+- **Retention and who deletes**: 30 days for a daily copy, 93 for a monthly one
+  (`RETENTION_DAYS`). The job sets the date itself; the bucket removes old copies by lifecycle
+  rules filtered on the tag `copy` (and cleans old versions, delete markers and unfinished
+  uploads in a third, unfiltered rule). The job never deletes: `remove` of the `s3` driver
+  rejects with `DELETE_REFUSED` and sends nothing, the `file` driver refuses before the date
+  (`RETAINED`), and the job's IAM policy holds six actions and no delete action.
+- **The role and the snapshot** (`tools/backup/run.mjs`, `pnpm backup:run`): each database of
+  `BACKUP_DATABASES` (`name=url`, comma separated, direct addresses) is read as role
+  `erp_backup` (login, `BYPASSRLS`, member of `pg_read_all_data`); a role that is neither a
+  superuser nor `BYPASSRLS` stops the run with `BackupRoleError` before anything is written,
+  because forced row-level security would give a copy without tenant rows. One connection opens
+  a `repeatable read read only` transaction with `row_security = off`, exports its snapshot,
+  counts every table, and `pg_dump --format=custom --snapshot=<id>` runs while that transaction
+  is open, so dump and counts agree. Not a database branch, so it works at every PostgreSQL
+  host. The connection reaches `pg_dump`, `pg_restore` and `psql` only through `PG*` variables
+  (`tools/backup/pg.mjs`), never an argument; the temporary dump is mode 0600 in its own folder
+  and removed; every error text is cleaned of URLs, passwords and heartbeat addresses.
+- **Heartbeats**: `BACKUP_HEARTBEAT_URL` is requested (GET) once after every database was
+  copied, never after a failure (a missed night raises the alert at the uptime service);
+  `BACKUP_VERIFY_HEARTBEAT_URL` is requested after the restore check passed. A heartbeat that
+  answers an error counts as a failure (exit 1).
+- **The restore check** (`tools/backup/verify.mjs`, `pnpm backup:verify [--log]`): restores the
+  latest copy of each database, one after another, into the scratch database
+  `BACKUP_SCRATCH_URL` without owners and privileges, compares size, sha256 and every row
+  count with the sidecar, and empties the scratch database at the end. It empties only a
+  database that holds no table or the marker `backup_scratch.marker` it wrote itself
+  (`SCRATCH_NOT_EMPTY` otherwise), refuses a scratch URL equal to a source before sending
+  anything, and needs a role that can read past row-level security. The job runs it on the 2nd
+  of each month at 05:00 UTC; `--log` appends a `restore-check` row to `docs/KPI_LOG.md`.
+- **The restore command** (`tools/backup/restore.mjs`, `pnpm backup:restore --to <url>
+  [--date YYYY-MM-DD|YYYY-MM] [--name <name>]`): refuses, before any statement changes the
+  target, a target that is being copied (`TARGET_IS_SOURCE`), a target role that neither is a
+  superuser nor has `BYPASSRLS` (`TARGET_ROLE`), a dump that differs from its sidecar
+  (`BAD_COPY`), a target with a table (`TARGET_NOT_EMPTY`) and roles the copy names that do not
+  exist at the target (`ROLES_MISSING`). Then `pg_restore --exit-on-error --single-transaction`
+  and a count of every table against the sidecar (`ROW_COUNT`). The runbook procedure around it
+  is `docs/RUNBOOK.md`, "Come back at another host from the nightly copy" and "Timed restore on
+  the hosted database".
+- **The live check** (`tools/backup/live.mjs`, `pnpm backup:live`; not a file under
+  `packages/*/test/live/`, because the tool lives outside the packages): writes a small copy and
+  its sidecar under the name `live-check-<time>`, reads it back, and must be refused when it
+  deletes it. For `s3://` the check sends the two deletes itself with the job's credentials (one
+  without a version id, one with it) and passes only when both are denied; for `file:` the
+  store's `remove` must reject with `RETAINED`. It needs the real bucket and is skipped in the
+  build (item 2.7).
+- **The job files, which nothing builds or runs yet**: `tools/backup/Dockerfile` (Node 22, the
+  PostgreSQL 16 client tools, a frozen install, default command `pnpm backup:run`) and
+  `tools/backup/aws/backup.yml` (an AWS CloudFormation template for `eu-north-1`: the bucket with
+  versioning, Object Lock, encryption and no public access; the lifecycle rules; the job's role
+  with the six actions; a container task; the schedules `cron(30 1 * * ? *)` for
+  `backup:run` and `cron(0 5 2 * ? *)` for `backup:verify`; secrets as Secrets Manager
+  parameters, never values in the file).
+- **Uptime** (`tools/uptime/monitors.json`, Better Stack): two monitors (`client-api-health`,
+  `admin-api-health`: `https://app.<domain>/api/health` and `https://admin.<domain>/api/health`,
+  every 30 seconds, status 200), two heartbeats (`nightly-copy`: period 86400 s, grace 10800 s,
+  variable `BACKUP_HEARTBEAT_URL`; `restore-check`: period 2,764,800 s, variable
+  `BACKUP_VERIFY_HEARTBEAT_URL`) and the status page at `status.<domain>`. The file is read by a
+  test and by the owner creating the monitors (`docs/RUNBOOK.md`, "Uptime from outside").
+- The commands `backup:run`, `backup:verify`, `backup:live` and `rehearse:recovery` take only
+  the flags they list: an unknown option prints the usage line and exits 2
+  (`tools/backup/args.mjs`).
 
 ## 16. Commands
 
@@ -912,9 +1192,23 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
 | `pnpm accept:run [--extras] [--only <ids>] [--strict]` | runs every suite (with `--only`, the named ones, comma-separated, merged into the existing file) and records one of five results in `docs/acceptance/suites.json`: `pass`, `fail`, `missed` (a KPI measured and short of its target), `not built` or `skipped`; exits 0 when it reached the end, with `--strict` 1 when a suite it ran is `fail`, `missed` or `not built` |
 | `node tools/accept/run.mjs --floor`, `--floor --raise` | runs nothing: fails when a browser suite with `minPassed` in `tools/accept/suites.json` has no passing entry with at least that many passed tests, or has a failed, skipped, flaky or not-run test; `--raise` lifts `minPassed` to the passed count of a passing entry and never lowers it |
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals (section 15) |
+| `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | runs `probeIsolation` (section 13) on every tenant database configured for the role (default `admin`) and prints one line per database and one per defect, or with `--json` only the report; exits 1 on any defect or error, else 0; read-only |
+| `pnpm perf:fleet-seed --tenants <level>` | tops `platform.tenants` of `erp_perf` up to the level with fleet tenants `fleet-<n>` (platform and usage rows only) for KF1; `pnpm kpi:fleet` removes them again |
+| `pnpm kpi:fleet [--gate]` | the fleet reading KF1 (section 17); `--gate` exits 1 when its target is missed |
 | `pnpm contract:record` | rebuilds the frozen-contract manifest `tools/contract-frozen.json` from the files on disk (also from a missing or conflicted one) and prints the record line, or after a real merge the merge line, for each changed frozen file; it never writes `docs/DECISIONS.md` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export (section 14); gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check (`packages/*/test/live/<name>.live.test.ts`) with the variables of the environment |
+| `pnpm backup:run` | the nightly copy (track T01C): every database of `BACKUP_DATABASES` into `BACKUP_STORE`, then the heartbeat (section 15) |
+| `pnpm backup:verify [--log]` | the restore check: the latest copy of each database into `BACKUP_SCRATCH_URL`, compared with its sidecar |
+| `pnpm backup:restore --to <url> [--date] [--name]` | puts the latest copy of a database into an empty database at another host |
+| `pnpm backup:live` | the live check of `BACKUP_STORE`: write, read back, and be refused the delete |
+| `pnpm rehearse:recovery [--log]` | the written recovery procedure on one machine, against a second local database, within 300 seconds |
+| `pnpm rehearse:hosted-restore --url <restored> --started <time> [--log]` | checks a restored hosted database and prints the minutes since `--started` |
+| `pnpm print:renderer` | starts the PDF renderer stand-in (`tools/print/renderer.mjs`, port 3120): Gotenberg's HTML route printed with the local Chromium, scripts off, every outgoing request stopped; `/__blocked` lists the attempts |
+| `pnpm print:samples` | writes the sample documents as HTML and PDF to `.tmp/print-samples/` (English and Arabic), starting the stand-in itself if none runs |
+| `pnpm test:live pdf` | the hostile document and a sample against the real renderer at `PDF_RENDERER_URL`; prints what to check; set `LIVE_PDF_CANARY_URL` to an address you watch |
+
+`pnpm dev:stack` also starts the renderer stand-in on port 3120 and gives the APIs `PDF_RENDERER_URL` (`http://127.0.0.1:3120`); it stops with the stack.
 
 The browser suites (`test:e2e`, `test:a11y`, `test:pwa`, `test:perf`) and `pnpm kpi:k5` and
 `pnpm kpi:k6` each drop, migrate and seed database `erp_e2e`, free the stack's ports first
@@ -995,9 +1289,17 @@ built", and `pnpm accept:run` uses the same rule.
 | K6 | `pnpm kpi:k6` | `{ navP95Ms, shellKb }`: the slower of the p95 to visited and to hovered pages (`pnpm test:perf`, production build), and the gzipped shell from `pnpm bundle:report` |
 | K7 | `pnpm kpi:k7` | share of configuration fixtures that open |
 | K8 | none in the build | funnel events in `platform.funnel_events`; a test proves they are written |
+| KF1 | `pnpm kpi:fleet` | the p95 of the first page, of a search and of a filtered next page of `tenants.list` at 5,000 and at 50,000 tenants on `erp_perf`; the value is the largest of the three at 5,000 (target 200 ms); at 50,000 it is only recorded, with the plan of each sort (index used, no sort of all tenants); the fleet rows are removed afterwards, also on SIGTERM |
 
 Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
 `K6_STEP` set it (each has a default), `K4_NOTE` adds a note to the K4 row.
+`KF1_STEP` does the same for KF1. KF1 is recorded with its own target (`record` is given it) and is
+not one of the seven of `targets` in `tools/kpi/lib.mjs`, so `pnpm kpi`, `kpiIds` and the report
+check do not count it.
+
+The step tag of `pnpm kpi:k3` is `K3_STEP`, else the current step of `autobuild/state.json`, else
+`manual`; a failed run adds the row "no reading: <reason>" and exits 1. Its data set is marked
+`k3-volume-v2` (three indexed fields: `status`, `amount`, `day`).
 
 ## 18. Environment variables
 
@@ -1014,3 +1316,45 @@ Application: `APP_DOMAIN`, `APP_ENV`, `PORT`, `BUILD_ID` (empty: the build makes
 `SAMPLE_FORCE_INDEXED`, `ERP_TEST_ENV`, `ERP_CONTRACT`, `LOAD_RATE`, `REHEARSAL_PORT`,
 `K3_STEP` … `K6_STEP`, `K4_NOTE`. The browser suites read `.env.e2e`, the split tests
 `.env.test.split`. Secrets exist only in the environment; none is needed by `pnpm verify`.
+`RECORD_INDEX` (both client and server-admin; `off` forces the plan without the record index).
+
+Track T01C adds these variables, for tools only and set on the copy job, never on a hosting
+project: `BACKUP_DATABASES` (`name=url`, comma separated: the direct address of role
+`erp_backup` for each database), `BACKUP_STORE` (`file:<folder>` or `s3://<bucket>`),
+`BACKUP_REGION` (default `eu-north-1`), `BACKUP_SCRATCH_URL` (the restore check's empty
+database), `BACKUP_HEARTBEAT_URL`, `BACKUP_VERIFY_HEARTBEAT_URL` (the two uptime heartbeats) and
+`RECOVERY_STEP` (the step name written into the `KPI_LOG.md` row by `pnpm rehearse:recovery
+--log`). Each is marked "none" in `.env.example`. The job's AWS credentials come from its role,
+not from a variable of this repository.
+
+The PDF renderer settings: `PDF_RENDERER_URL` (an http or https address of the renderer, `fake`, or empty), `PDF_RENDERER_AUTH` (secret; basic authentication as `user:password`), `FAKE_PDF_DIR` (where the fake keeps documents; tests) and `LIVE_PDF_CANARY_URL` (only `pnpm test:live pdf`).
+
+## 19. Print engine and PDF renderer
+
+Track T10P (design: `docs/design/part-10.md`). It adds server-side PDF without changing the browser PDF of the MVP (`records.pdf`).
+
+**`@erp/print`** (`packages/print`, pure, no I/O) has these entries; each may be imported by `blocks`, `runtime`, `builder` and `server`, and it imports only `records` (`/expr`, `/model`) and `config`:
+
+| Entry | Holds |
+| --- | --- |
+| `@erp/print` | `DocNode`, `ImageData`, `SvgNode`, `BuiltDocument`, `PAPER_SIZES`, `PRINT_LIMITS`, `PrintLimitError` (types and constants only) |
+| `@erp/print/html` | `buildDocument`: one self-contained HTML text with doctype, `lang`, `dir`, the Content-Security-Policy `<meta>`, `@page`, header and footer documents |
+| `@erp/print/svg` | `chartSvg`, `barcodeSvg` (Code 128, QR), `svgToString` |
+| `@erp/print/format` | `formatValue` and helpers; the same output as `packages/blocks/src/fields/format.ts` |
+| `@erp/print/email` | `buildEmail`: table-based HTML with inline styles and a plain-text version |
+| `@erp/print/xlsx` | `buildXlsx`: a spreadsheet written with `fflate`; no cell is a formula |
+| `@erp/print/walk` | `definePrint`, `createPrintRegistry`, `collectNeeds`, `buildTree` |
+
+**Renderer path.** A `BuiltDocument` from `buildDocument` goes to `renderPdf` (`packages/server/src/adapters/pdf.ts`). `pdfRendererMode()` reads `PDF_RENDERER_URL` on every call: an http(s) address is `gotenberg` (basic authentication from `PDF_RENDERER_AUTH`, form fields of Gotenberg's `/forms/chromium/convert/html`; locally the address is the stand-in), empty or `fake` is the fake (local environments only; it keeps the HTML in `FAKE_PDF_DIR`, readable by `readFakePdfs`, and answers a small valid PDF), and anything else in a hosted environment is none and gives `renderer_missing`. Errors are `PdfRendererError` with the codes `renderer_missing`, `renderer_refused` (answer 4xx), `renderer_failed` and `renderer_timeout` (`docs/RUNBOOK.md`, "Run the PDF renderer").
+
+**Three walls** keep a hostile document from reaching anything:
+
+| Wall | What it is | Proof |
+| --- | --- | --- |
+| The document | every text escaped; the only address ever written is `data:`; colours only `#rrggbb`; CSP `default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:` | `packages/print/test/escape.test.ts` (200 hostile strings in every text member, parsed with `happy-dom`), `html.test.ts` |
+| The renderer's settings | scripts disabled, a dead proxy (`127.0.0.1:9`) for every request, only Gotenberg's own temporary files allowed, no downloads or webhooks | `e2e/print/lockdown.spec.ts` through the stand-in: a canary server receives no connection and `/__blocked` lists the attempts; `pnpm test:live pdf` against the real renderer |
+| The container | no outbound network; no public address | the owner's setting (`tools/print/Dockerfile`, `docs/RUNBOOK.md`); not provable in the build |
+
+Other tests: `packages/server/test/adapters/pdf.test.ts` (against a local server that imitates Gotenberg), `e2e/print/render.spec.ts` (text, page count and an Arabic line read back with `pdfjs-dist`).
+
+**KPIs of the track** (read in `e2e/print`, written to `.tmp/print-kpi/`, not to `autobuild/kpi.json`): KP1, a two-page sample renders through the stand-in in at most 3000 ms at p95 of 10 runs (`KP1.json`); KP2, requests that left the renderer, target 0, with the count of blocked attempts (`KP2.json`).

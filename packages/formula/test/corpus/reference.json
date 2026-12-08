@@ -1,0 +1,30 @@
+[
+  {
+    "name": "reference: a typical computed field",
+    "formula": "IF(quantity >= 10, ROUND(unit_price * quantity * (1 - discount / 100)), ROUND(unit_price * quantity))",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "12"
+      },
+      "0190a5e2-0000-7000-8000-000000000107": {
+        "num": "7.5"
+      },
+      "0190a5e2-0000-7000-8000-000000000108": {
+        "money": "19.99",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "221.89",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "expect": "money",
+      "moneyRound": true
+    }
+  }
+]

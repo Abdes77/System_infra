@@ -2,22 +2,34 @@
 // tenants with 200 records each and one tenant with 2,000,000 records of one json-storage
 // type with eight fields. Rows are written with INSERT ... SELECT ... FROM generate_series,
 // one transaction per batch, the tenant set with set_config('app.tenant_id', ..., true);
-// COPY FROM is refused on tables with forced row-level security. Skips the work when the
+// COPY FROM is refused on tables with forced row-level security. After a tenant's rows, its
+// index entries (tenant.record_index) are written by one INSERT ... SELECT per indexed field,
+// built from `indexValueSql` and `indexColumnOf` of the record store, and a ready state row per
+// field is added (tenant.record_index_fields). Skips the work when the
 // marker row says it is done. Tools only; run as the table owner (erp_migrator).
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newId } from '../../packages/db/src/id.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
+import {
+  COLUMN_CAST,
+  type IndexColumn,
+  indexColumnOf,
+  indexValueSql,
+} from '../../packages/records/src/store/index-entries.ts';
 import { psql } from '../db/lib.mjs';
+import { isMain } from '../kpi/lib.mjs';
 import {
   BATCH_ROWS,
   BIG_TENANT_RECORDS,
+  INDEXED_KEYS,
   MARKER_ID,
   migratorUrl,
   type PerfState,
   RECORDS_PER_SMALL_TENANT,
   SMALL_TENANTS,
+  schemaOf,
   USER_COUNT,
 } from './model.ts';
 
@@ -39,6 +51,12 @@ function ensureDatabase(): void {
     console.log('perf:seed: created database erp_perf');
   }
   run('pnpm', ['db:migrate', '--target', 'perf']);
+}
+
+/** The ids of the three indexed fields of the perf type. */
+function indexedIds(state: PerfState): string[] {
+  const type = schemaOf(state).types[0];
+  return INDEXED_KEYS.map((k) => type?.fields.find((f) => f.key === k)?.id as string);
 }
 
 const arrayLiteral = (ids: string[], check: RegExp): string => {
@@ -106,6 +124,41 @@ function insertSql(state: PerfState): string {
     from generate_series($2::int, $3::int) as g(i)`;
 }
 
+const VALUE_COLUMNS = Object.keys(COLUMN_CAST) as IndexColumn[];
+
+/**
+ * One INSERT ... SELECT that writes the index entries of one indexed field (`status`, `amount`
+ * or `day`) of every live record of the type, for the tenant of the transaction ($1). The value
+ * expression and the column are the record store's (`indexValueSql`, `indexColumnOf`); a record
+ * without a value gets no entry, as `maintainIndex` writes it.
+ */
+export function entrySql(state: PerfState, key: (typeof INDEXED_KEYS)[number]): string {
+  const type = schemaOf(state).types[0];
+  const field = type?.fields.find((f) => f.key === key);
+  if (!type || !field) throw new Error(`the perf type has no field ${key}`);
+  const own = indexColumnOf(field);
+  if (own === null) throw new Error(`field ${key} has a type the index does not keep`);
+  const value = indexValueSql(type, field);
+  const values = VALUE_COLUMNS.map((c) => (c === own ? value : `null::${COLUMN_CAST[c]}`));
+  return `
+    insert into tenant.record_index (tenant_id, type_id, record_id, field_id, ${VALUE_COLUMNS.join(', ')})
+    select r.tenant_id, r.type_id, r.id, '${field.id}'::uuid, ${values.join(', ')}
+      from tenant.records r
+     where r.tenant_id = $1::uuid and r.type_id = '${type.id}'::uuid and r.deleted_at is null
+       and ${value} is not null`;
+}
+
+/** The ready state rows of the indexed fields for the tenant of the transaction ($1). */
+export function stateRowsSql(state: PerfState): string {
+  const type = schemaOf(state).types[0];
+  const ids = INDEXED_KEYS.map((k) => type?.fields.find((f) => f.key === k)?.id as string);
+  for (const id of ids) if (!UUID.test(id ?? '')) throw new Error(`not a UUID: ${id}`);
+  return `
+    insert into tenant.record_index_fields (tenant_id, type_id, field_id, ready, ready_at)
+    select $1::uuid, '${state.typeId}'::uuid, f.id, true, now()
+      from unnest(array[${ids.map((id) => `'${id}'`).join(',')}]::uuid[]) as f(id)`;
+}
+
 async function main(): Promise<void> {
   ensureDatabase();
   const sql = connect(migratorUrl());
@@ -121,18 +174,43 @@ async function main(): Promise<void> {
       ) as PerfState;
       const counted = await sql.begin(async (tx) => {
         await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [old.bigTenantId]);
-        return tx.unsafe(`select count(*)::int as n from tenant.records`);
+        const records = await tx.unsafe(`select count(*)::int as n from tenant.records`);
+        // The entries of the three fields, each as many as there are records (every seeded
+        // record has a value for each), and a ready state row for each.
+        const entries = await tx.unsafe(
+          `select count(*) filter (where field_id = any($1::uuid[]))::int as n,
+                  count(distinct field_id) filter (where field_id = any($1::uuid[]))::int as fields
+             from tenant.record_index where type_id = $2::uuid`,
+          [indexedIds(old) as never, old.typeId],
+        );
+        const ready = await tx.unsafe(
+          `select count(*)::int as n from tenant.record_index_fields
+            where type_id = $1::uuid and ready and field_id = any($2::uuid[])`,
+          [old.typeId, indexedIds(old) as never],
+        );
+        return {
+          records: records[0]?.n,
+          entries: entries[0]?.n,
+          fields: entries[0]?.fields,
+          ready: ready[0]?.n,
+        };
       });
-      if (counted[0]?.n === old.bigRecords) {
+      const kept = INDEXED_KEYS.length;
+      if (
+        counted.records === old.bigRecords &&
+        counted.fields === kept &&
+        counted.entries === old.bigRecords * kept &&
+        counted.ready === kept
+      ) {
         console.log(`perf:seed: already done (${old.bigRecords} records), nothing to do`);
         return;
       }
-      console.log('perf:seed: the marker is there but the rows are not; seeding again');
+      console.log('perf:seed: the marker is there but the rows or entries are not; seeding again');
     }
 
     // A fresh start: whatever an interrupted run left is removed first.
     const started = Date.now();
-    await sql.unsafe('truncate tenant.records');
+    await sql.unsafe('truncate tenant.records, tenant.record_index, tenant.record_index_fields');
     await sql.unsafe(`delete from perf_seed.marker`);
     await sql.unsafe(`delete from platform.tenant_domains where tenant_id in
       (select id from platform.tenants where subdomain like 'perf-%')`);
@@ -164,6 +242,24 @@ async function main(): Promise<void> {
         await tx.unsafe(sqlText, [tenantId, from, to] as never[]);
       });
 
+    // A tenant's entries: one statement per indexed field (one transaction each for the big
+    // tenant, one for all three of a small tenant), then the ready state rows.
+    const entrySqls = INDEXED_KEYS.map((k) => entrySql(state, k));
+    const stateSql = stateRowsSql(state);
+    const writeEntries = async (tenantId: string, together: boolean): Promise<void> => {
+      const groups = together ? [entrySqls] : entrySqls.map((q) => [q]);
+      for (const group of groups) {
+        await sql.begin(async (tx) => {
+          await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+          for (const q of group) await tx.unsafe(q, [tenantId] as never[]);
+        });
+      }
+      await sql.begin(async (tx) => {
+        await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+        await tx.unsafe(stateSql, [tenantId] as never[]);
+      });
+    };
+
     for (let from = 1; from <= BIG_TENANT_RECORDS; from += BATCH_ROWS) {
       const to = Math.min(from + BATCH_ROWS - 1, BIG_TENANT_RECORDS);
       await insertRows(state.bigTenantId, from, to);
@@ -171,14 +267,19 @@ async function main(): Promise<void> {
         `perf:seed: big tenant ${to}/${BIG_TENANT_RECORDS} (${Math.round((Date.now() - started) / 1000)} s)`,
       );
     }
+    await writeEntries(state.bigTenantId, false);
+    console.log(`perf:seed: big tenant entries (${Math.round((Date.now() - started) / 1000)} s)`);
     // A small tenant is one transaction of its own: the row-level policy allows one tenant
     // per transaction, so its 200 rows cannot share a batch with another tenant's.
     for (let i = 0; i < state.smallTenantIds.length; i++) {
       await insertRows(state.smallTenantIds[i] as string, 1, RECORDS_PER_SMALL_TENANT);
+      await writeEntries(state.smallTenantIds[i] as string, true);
       if ((i + 1) % 100 === 0) console.log(`perf:seed: small tenants ${i + 1}/${SMALL_TENANTS}`);
     }
 
     await sql.unsafe('vacuum (analyze) tenant.records');
+    await sql.unsafe('vacuum (analyze) tenant.record_index');
+    await sql.unsafe('vacuum (analyze) tenant.record_index_fields');
     await sql.unsafe('analyze platform.tenants');
     await sql.unsafe(`insert into perf_seed.marker (id, state) values ($1, $2::text::jsonb)`, [
       MARKER_ID,
@@ -190,9 +291,11 @@ async function main(): Promise<void> {
   }
 }
 
-try {
-  await main();
-} catch (e) {
-  console.error(`perf:seed: ${(e as Error).message}`);
-  process.exit(1);
+if (isMain(import.meta.url)) {
+  try {
+    await main();
+  } catch (e) {
+    console.error(`perf:seed: ${(e as Error).message}`);
+    process.exit(1);
+  }
 }

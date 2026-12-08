@@ -1,0 +1,11 @@
+{
+  "about": "A record trigger needs at least one event.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": { "kind": "record", "typeId": "10000000-0000-4000-8000-000000000001", "on": [] },
+    "runAs": { "kind": "trigger" },
+    "steps": []
+  },
+  "issues": [{ "path": "trigger.on", "code": "invalid_shape" }]
+}

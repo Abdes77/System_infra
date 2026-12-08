@@ -1,6 +1,8 @@
 // `tenants.export` (docs/ARCHITECTURE.md section 13): everything one tenant has, as a `.tar.gz`
 // stream. The archive holds one JSON-lines file per table of schema `tenant` (the list comes from
-// the catalog, so a table added later is included at once), the tenant's platform rows, its
+// the catalog, so a table added later is included at once, except the derived index tables of
+// `DERIVED_TABLES`: they are rebuilt from the records by the fill, so an archive holds none of
+// their rows), the tenant's platform rows, its
 // sign-in rows (read through `../auth/tenant-data.ts`), every file as an entry of its own, and
 // `manifest.json` with the row count of each table. It is the one staff procedure that returns
 // record data, so it is audited.
@@ -91,6 +93,9 @@ const jsonLines = (rows: Row[]): Buffer =>
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
+/** Tables derived from the records and rebuilt by the fill; the archive leaves both out together. */
+export const DERIVED_TABLES: readonly string[] = ['record_index', 'record_index_fields'];
+
 /** The tenant's own tables, from the catalog: name, primary key columns, columns to write as text. */
 async function catalogTables(
   tx: TenantReadTx,
@@ -98,8 +103,9 @@ async function catalogTables(
   const tables = await tx.query<{ name: string; oid: string }>(
     `select c.relname::text as name, c.oid::text as oid
        from pg_class c join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'tenant' and c.relkind in ('r', 'p')
+      where n.nspname = 'tenant' and c.relkind in ('r', 'p') and c.relname <> all ($1::text[])
       order by c.relname`,
+    [DERIVED_TABLES],
   );
   const out: { name: string; order: string; columns: string }[] = [];
   for (const { name, oid } of tables) {

@@ -90,6 +90,49 @@ line such as `online: 1 recorded step(s) without a file, left as they are: 0001_
 step's file is gone on purpose; its row in `meta.online_steps` is left as it is. Nothing is to
 be done.
 
+Two migrations of track T11B build an index with `create index concurrently`, so they run outside
+a transaction: `1100_fleet_tenants_created_idx.sql` (index `tenants_created_idx`) and
+`1101_fleet_tenants_name_idx.sql` (index `tenants_name_idx`), both on `platform.tenants`. If one
+of them fails (the connection drops, or a lock timeout stops it), PostgreSQL leaves an invalid
+index of that name and the migration is not recorded, so `pnpm db:migrate` tries it again and the
+rerun fails on the existing name. Recover: `drop index concurrently platform.tenants_created_idx;`
+(or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
+list still works, only slower.
+
+## Switch the record index off, and fill it
+
+The record index (`tenant.record_index`, `docs/ARCHITECTURE.md` section 6) makes large filtered,
+sorted lists fast. It never changes what a list returns, so it can be switched off at any time.
+
+**Switch it off.** Set `RECORD_INDEX=off` in the environment of the client project and of the
+admin project (both build a record store), then restart or redeploy the projects so the
+variable is read; no release of code and no migration is needed. People notice only that large
+lists are slower (a list of a type with millions of records can take over half a second); the
+results are the same. Writes still keep the index up to date, so nothing is lost. Switch it on
+again by removing the variable (or setting it to anything but `off`) in both projects.
+
+**How a field gets filled.** A field of type number, date, date-time, choice, relation or user
+that a type flags `indexed` gets a state row and is filled in the background; it is used by lists
+only once it is `ready`. At the first release, run `pnpm db:online` after `pnpm db:migrate`: the
+online step `0101_launch_record_index_fill` fills every tenant and can be stopped and run again,
+it continues at the saved cursor. For a field flagged later, the scheduled job `record-index-fill`
+does it: once a day it gives each flagged field a state row, and every minute it fills for at
+most 5 seconds per tenant (and at most a third of the call's time), starting no sooner than 60
+seconds after the state row was made. The fill can be stopped at any moment (a stopped job, a
+stopped `pnpm db:online`) and continues where it stopped.
+
+**See progress.** In the tenant database:
+
+```
+select type_id, field_id, ready, fill_after, created_at, ready_at
+  from tenant.record_index_fields where tenant_id = '<tenant id>';
+```
+
+`ready` is false while the field is being filled; `fill_after` is the id of the last record
+visited and moves up on every page; `ready_at` is set when the field is done. A field that stays
+not ready and whose `fill_after` does not move: check that the scheduled job runs (the section
+"When the scheduled job stops") and that the row is older than 60 seconds.
+
 ## Release a new build and require clients to refresh
 
 1. Run the migrations first (above).
@@ -205,3 +248,221 @@ before, so history is kept. Rehearse with `pnpm rehearse:upgrade`.
 The steps are in "Export one tenant" and "Delete one tenant" above; both are done in the staff
 application under Tenants, need the permission to write tenants, and are recorded in the audit
 log. Export before every delete.
+
+## Check tenant isolation on a running database
+
+The isolation probe reads the catalog of every tenant database and asks, with no tenant set and
+with a random one, whether any row is visible where none may be (`docs/design/part-11.md`, 2.22).
+It reads only: every transaction is `read only`, it writes nothing and it changes no role or
+table. Run it:
+
+- after a migration (also a hosted one: after the first migration of a database, and after each
+  one that adds a tenant table);
+- after any change of a database role or of what a role may do;
+- when the hourly alert of track T11D names a defect.
+
+```
+export ADMIN_PLATFORM_DATABASE_URL="<admin role, platform database>"
+export ADMIN_TENANT_DATABASE_URL="<admin role, tenant database>"
+pnpm isolation:probe --role admin
+```
+
+Set the admin role's URLs of the admin project (the `ADMIN_` forms win over the plain
+`PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL`; `TENANT_DATABASE_URL_<ID>` for each further
+tenant database). Never put the client role's credentials in the admin project; the probe does
+not need them. `pnpm isolation:probe --role client` and `--role migrator` run the same probe as
+those roles where their URLs are set (on a local machine, or in the client project). Add
+`--json` to print only the report.
+
+Exit 0 and a line `isolation:probe ok` means no defect. Exit 1 means a defect or an error (a
+database that cannot be reached prints the error, not a defect). Each defect line names a code,
+the relation or role, and the rule of `docs/contracts/tenancy.md`:
+
+| Code | Means |
+| --- | --- |
+| `not_table` | a view, materialized view or foreign table sits in a tenant schema |
+| `rls_off` | a table has row-level security disabled |
+| `rls_not_forced` | a table does not force row-level security on its owner |
+| `policy_count` | a table has no policy, or more than one |
+| `policy_text` | the policy is not the `tenant_isolation` policy that `tenant_fn.protect` creates |
+| `first_key` | the primary key does not start with `tenant_id` |
+| `role_attribute` | an app role is a superuser, or has `BYPASSRLS`, `CREATEROLE`, `CREATEDB`, `REPLICATION`, may create in the database, or is a member of another role |
+| `role_owns` | an app role owns a table, function or schema |
+| `client_privilege` | the client role holds a privilege tenancy section 1.5 forbids |
+| `rows_visible` | the probing role could read a row with no tenant set or with a random tenant |
+
+A defect is a security incident. Stop: do not release, do not run more migrations, and read the
+whole report. Nothing in the probe repairs anything; the fix is a reviewed migration or a role
+change made by a person, and the probe is run again after it and must exit 0.
+## Come back at another host from the nightly copy
+
+Use this when the database host, its account or the Frankfurt region is lost and the database
+cannot be restored there (the section "Restore a backup or a point in time" needs the host). It
+puts the latest nightly copy (written by `pnpm backup:run` to the bucket outside that host) into a
+new PostgreSQL 16 database at another host. You lose at most one day: the changes made after the
+`takenAt` time of the copy. Practise it first on your own computer with `pnpm rehearse:recovery`;
+it uses a second local database as the other host, restores the copy into it, starts the client API
+against it, signs in and reads a record, checks that `/api/health` answers `503
+database-unavailable` once that database is gone, and prints how long the restore took
+(`pnpm rehearse:recovery --log` also writes the time into `docs/KPI_LOG.md`).
+
+1. At another host (another account, if the account is lost), create a PostgreSQL 16 database in
+   an EU region. Note its direct address (no `-pooler` in the host name). Call it `DIRECT_URL`
+   below. The database must be empty.
+2. Create the three roles there, as `docs/HUMAN_TODO.md` section 3 says: `erp_migrator`,
+   `erp_client`, `erp_admin`, none a superuser and none with `BYPASSRLS`, each with a new
+   password (the old ones may be known to whoever caused the loss). `--to` connects as a role that
+   bypasses row-level security (a superuser or a role with `BYPASSRLS`; otherwise the tenant tables
+   would restore with no rows, and the command stops, naming the role) and that may set the three
+   roles as owners and grantees (a superuser, or a member of all three). Use the host's own admin
+   role if it can do both. If it cannot (some hosts give no `BYPASSRLS` to their admin
+   role), create a role for the restore with `CREATE ROLE erp_restore LOGIN BYPASSRLS PASSWORD '<new>'`
+   (or ask the host's support to set `BYPASSRLS`), run `GRANT erp_migrator, erp_client, erp_admin
+   TO erp_restore` and `GRANT CREATE ON DATABASE <database> TO erp_restore` (without it the
+   restore stops at its first `CREATE SCHEMA` and changes nothing), and use its direct address as
+   `DIRECT_URL`. Drop that role when you are done, connected to the new database as the admin role:
+   `REASSIGN OWNED BY erp_restore TO erp_migrator; DROP OWNED BY erp_restore; DROP ROLE erp_restore`.
+3. Set credentials that can read the bucket (read access is enough) and the region of the bucket:
+
+   ```
+   export AWS_ACCESS_KEY_ID="<key that can read the bucket>"
+   export AWS_SECRET_ACCESS_KEY="<its secret>"
+   export BACKUP_REGION="eu-north-1"
+   ```
+4. Restore. `<name>` is the name of the database in the copy job's `BACKUP_DATABASES` (for example
+   `main`); give `--date YYYY-MM-DD` (or `YYYY-MM`, the monthly copy) to take another copy than
+   the newest. Run it once for each database of `BACKUP_DATABASES`, each into its own empty
+   database at the new host:
+
+   ```
+   BACKUP_STORE=s3://<bucket> pnpm backup:restore --name <name> --to "<DIRECT_URL>" [--date YYYY-MM-DD]
+   ```
+
+   It refuses, and changes nothing, when the target is not empty, when it is a database the copy
+   job reads (`BACKUP_DATABASES` set to the old hosts), when the role is wrong, when the dump does
+   not match its checksum, or when a role named by the copy does not exist (it names the role).
+   Its last line must say `restore <name>: ok, <key> (taken <time>): <n> tables and <n> rows, all
+   equal to the copy, in <s> s`. Any other last line means the restore failed: fix what it says and
+   run it again into a new, empty database. Write down the `taken` time: that is what you lost.
+5. Bring the structure up to date (a copy can be older than the code you deploy). Use the direct
+   address of `erp_migrator` at the new host:
+
+   ```
+   export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, erp_migrator, new host>"
+   export MIGRATOR_TENANT_DATABASE_URL="<direct address, erp_migrator, new host>"
+   pnpm db:migrate
+   pnpm db:online
+   ```
+6. Check the restored database, with the time you started step 1 as `--started` (the check of
+   "Timed restore on the hosted database" below, step 3, here against the new host):
+
+   ```
+   pnpm rehearse:hosted-restore --url "<DIRECT_URL>" --started "<time, UTC, as 2026-12-07T09:30:00Z>" --log
+   ```
+7. Replace the database variables in both hosting projects (Settings, then Environment
+   Variables) with the pooled addresses of `erp_client` (client project) and `erp_admin` (admin
+   project) at the new host: `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and every
+   `TENANT_DATABASE_URL_<ID>`. In GitHub, replace the migrator secret (the direct address of
+   `erp_migrator`) that the migration workflow reads. In the copy job, change `BACKUP_DATABASES`
+   to the addresses of the new host (the direct address of the backup role there; create that
+   role first, connected as the host's admin role:
+   `CREATE ROLE erp_backup LOGIN BYPASSRLS PASSWORD '<new>'; GRANT pg_read_all_data TO erp_backup`,
+   as `.env.example` describes `BACKUP_DATABASES`), so the nightly copy carries on.
+8. Redeploy both projects in the region next to the new database: set `regions` in
+   `apps/client/vercel.json` and `apps/admin/vercel.json` to the Vercel region nearest to it, commit,
+   and deploy. The scheduled call (`/api/internal/cron`) belongs to the client project, so it moves
+   with that deployment; check in the client project, under Cron Jobs, that it runs.
+9. Do not change DNS: the names point at the hosting projects, which stay where they are.
+10. Open `https://app.<domain>/api/health` and `https://admin.<domain>/api/health` (both `200`), sign
+    in to one customer's workspace and open a record you know.
+11. Tell the customers what was lost: everything changed after the copy's `takenAt` time (data
+    entered, files uploaded, sign-ups and payments since then). Tell them once the system is back,
+    with the time of the copy, and check payments at the payment provider for the same hours.
+
+## Timed restore on the hosted database
+
+Use this once against the real Neon project, to learn how long a restore takes. The target is
+four hours (`docs/REQUIREMENTS.md`, section 8). The command checks the restored copy and does
+the arithmetic; nothing in the live project changes.
+
+1. Note the time you start, in UTC, as `2026-12-07T09:30:00Z` (`date -u +%Y-%m-%dT%H:%M:%SZ`).
+2. Restore the Neon project to a new branch, as "Restore a backup or a point in time" above
+   says (steps 1 to 3), and copy the direct address of the branch (without `-pooler` in its
+   host name). Call it `RESTORE_URL`.
+3. Run the check with the start time of step 1:
+
+   ```
+   pnpm rehearse:hosted-restore --url "$RESTORE_URL" --started "2026-12-07T09:30:00Z" --log
+   ```
+
+   It reads only. It fails, and names what is wrong, when a migration of
+   `packages/db/migrations` has no matching row in `meta.schema_migrations`, when
+   `platform.tenants` has no active tenant, or when a table cannot be counted. It never prints
+   the address or its password. `--log` adds one row (`restore-hosted`) to `docs/KPI_LOG.md`;
+   commit it.
+4. Read the last line it printed: the number of tables, rows, tenants and migrations, the
+   minutes since the start time, and "target 240 min: met" or "missed". The command exits 0
+   whatever the time; a "missed" is a finding to write down, not a failure of the check.
+5. In the Neon console, open the project's settings and check that the plan keeps enough
+   history to restore to any minute (the five-minute target of the same section). If the
+   window is shorter than you need, change the plan.
+6. Delete the branch in the console. Nothing else was touched.
+
+## Uptime from outside
+
+Use this to measure the system from outside and to be told when it stops. The service is
+Better Stack. `tools/uptime/monitors.json` lists everything to create; replace `<domain>` with
+your own domain. Nothing here is created by the build.
+
+1. Create the two monitors of `monitors.json` (type: HTTP status): `client-api-health` for
+   `https://app.<domain>/api/health` and `admin-api-health` for
+   `https://admin.<domain>/api/health`, each checked every 30 seconds and expecting status 200.
+   If your plan offers no interval as short as 30 seconds, take the shortest and write that in
+   `docs/DECISIONS.md`. Send the alerts to your phone.
+2. Create the two heartbeats (type: heartbeat, also called cron monitor):
+   - `nightly-copy`: expect a call every 24 hours (86400 seconds), grace 3 hours (10800
+     seconds).
+   - `restore-check`: expect a call every 32 days (2764800 seconds), no grace.
+
+   Each gives an address. A heartbeat is a plain GET of that address; the jobs call it only
+   after every step succeeded.
+3. Put the two addresses into the environment of the nightly job: `BACKUP_HEARTBEAT_URL` (for
+   `nightly-copy`, called by `pnpm backup:run`) and `BACKUP_VERIFY_HEARTBEAT_URL` (for
+   `restore-check`, called by `pnpm backup:verify`). They are secret: anyone who has one can
+   report a false success.
+4. Create the status page at `status.<domain>`: add a DNS record for that name as the service
+   says, and put both health monitors on the page.
+5. What an alert means:
+   - A health monitor fails with 503. Open the address: the answer names its reason. A reason
+     that is a database role problem (`superuser`, `owner` or another reason of "First
+     deployment") means the app connects with a role it must not use: fix the variable of that
+     project and redeploy. `database-unavailable` means the app could not run `select 1` within
+     five seconds: check Neon (status, the project's limits) and the pooled address.
+   - A health monitor does not answer at all: the deployment is down or the name does not
+     resolve. Check the hosting project.
+   - `nightly-copy` missed: last night's copy failed or did not run. Open the job's log, fix
+     it and run `pnpm backup:run` by hand; the copy of a missed night cannot be made later.
+   - `restore-check` missed: the monthly check of the copy did not finish; run
+     `pnpm backup:verify` and read why.
+6. Test it: stop a test deployment (or point a test monitor at a wrong address) and check that
+   the status page turns red and your phone rings; start it again and check that the alert
+   closes. For a heartbeat, do not call its address for one period and its grace and check the
+   alert.
+
+## Run the PDF renderer
+
+The renderer is Gotenberg, a packaged Chromium that turns the HTML of `@erp/print` into PDF. Locally the stand-in of `pnpm print:renderer` does this job; hosted environments need the real one.
+
+1. Build the image: `docker build -t erp-pdf-renderer tools/print` (from `tools/print/Dockerfile`; check its tag and flags against the Gotenberg documentation first).
+2. Run it as a private service in the worker's region: no public address and no outbound network. Its flags are set in the image: `--chromium-disable-javascript=true`, `--chromium-allow-list=^file:///tmp/.*`, `--chromium-proxy-server=http://127.0.0.1:9`, `--api-timeout=30s`, `--api-disable-download-from=true`, `--webhook-disable=true`, `--libreoffice-disable-routes=true`, and basic authentication (`--api-enable-basic-auth=true`, with `GOTENBERG_API_BASIC_AUTH_USERNAME` and `GOTENBERG_API_BASIC_AUTH_PASSWORD` in the container's environment).
+3. In the worker's and the client API's environment set `PDF_RENDERER_URL` (the private address) and `PDF_RENDERER_AUTH` (`user:password` of step 2).
+4. Run `pnpm test:live pdf` with `LIVE_PDF_CANARY_URL` set to an address you watch; it must receive nothing. The command prints what else to check.
+
+What the person printing sees when it fails:
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `renderer_missing` | `PDF_RENDERER_URL` is empty or not an address in a hosted environment | set it (step 3) |
+| `renderer_refused` | the renderer answered 4xx: wrong credentials or a document it will not print | check `PDF_RENDERER_AUTH`; if right, the document is the problem |
+| `renderer_failed` | the renderer answered 5xx, something other than a PDF, or the connection broke | look at the renderer's log; printing again may work |
+| `renderer_timeout` | no answer within the time given (15 seconds by default; the renderer's own limit is 30) | print a shorter document, or check the renderer's load |

@@ -1,0 +1,95 @@
+// `@erp/print/format` gives the same text as the screen's formatter (`printValue`, `format`).
+import { describe, expect, it } from 'vitest';
+import type { PrintContext } from '../../blocks/src/contract.ts';
+import {
+  formatDate as sDate,
+  formatDateTime as sDateTime,
+  formatMoney as sMoney,
+  formatNumber as sNumber,
+} from '../../blocks/src/fields/format.ts';
+import { printValue } from '../../blocks/src/fields/printValue.ts';
+import { FIELD_TYPE_KEYS } from '../../records/src/model/index.ts';
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  formatValue,
+  minorDigits,
+} from '../src/format.ts';
+import { FIELD_FIXTURES } from './fixtures/fields.ts';
+
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const texts: Record<string, string> = { 'field.empty': '—', 'field.yes': 'Yes', 'field.no': 'No' };
+const labelOf = (typeId: string, id: string) =>
+  typeId === 'type-customer' && id === 'rec-known' ? 'Acme GmbH' : undefined;
+
+describe('formatValue equals printValue', () => {
+  it('has a fixture for every field type', () => {
+    expect(FIELD_FIXTURES.map((f) => f.key).sort()).toEqual([...FIELD_TYPE_KEYS].sort());
+  });
+
+  for (const lang of ['en', 'ar-XB']) {
+    for (const fx of FIELD_FIXTURES) {
+      it(`${fx.key} in ${lang}`, () => {
+        const ctx = {
+          lang,
+          t: (k: string) => texts[k] ?? k,
+          label: labelOf,
+        } as unknown as PrintContext;
+        for (const v of fx.values) {
+          const expected = printValue(fx.field as never, v as never, ctx);
+          const got = formatValue(fx.field, v, {
+            lang,
+            timeZone: zone,
+            empty: '—',
+            yes: 'Yes',
+            no: 'No',
+            label: labelOf,
+          });
+          expect(got).toBe(expected);
+        }
+      });
+    }
+  }
+});
+
+describe('helpers', () => {
+  it('equal the screen functions', () => {
+    for (const lang of ['en', 'de', 'ar-XB']) {
+      expect(formatNumber(-1234.5, lang)).toBe(sNumber(-1234.5, lang));
+      for (const m of [
+        { amount: 1234, currency: 'EUR' },
+        { amount: 5000, currency: 'JPY' },
+        { amount: 12345, currency: 'KWD' },
+        { amount: 1234, currency: 'XXBAD' },
+      ]) {
+        expect(formatMoney(m, lang)).toBe(sMoney(m, lang));
+      }
+      expect(formatDate('2030-03-09', lang)).toBe(sDate('2030-03-09', lang));
+      expect(formatDateTime('2030-01-01T00:00:00.000Z', lang, zone)).toBe(
+        sDateTime('2030-01-01T00:00:00.000Z', lang),
+      );
+    }
+    expect([minorDigits('EUR'), minorDigits('JPY'), minorDigits('KWD')]).toEqual([2, 0, 3]);
+  });
+
+  it('uses the time zone', () => {
+    const iso = '2030-01-01T05:00:00.000Z';
+    const nz = formatDateTime(iso, 'en', 'Pacific/Auckland');
+    const la = formatDateTime(iso, 'en', 'America/Los_Angeles');
+    expect(nz).toContain('Jan 1');
+    expect(la).toContain('Dec 31');
+  });
+
+  it('uses person for a user and falls back without throwing', () => {
+    const opts = { lang: 'en', timeZone: zone, empty: '—', yes: 'Yes', no: 'No' };
+    const person = (id: string) => (id === 'u1' ? 'Ada Lovelace' : undefined);
+    expect(formatValue({ type: 'user' }, 'u1', { ...opts, person })).toBe('Ada Lovelace');
+    expect(formatValue({ type: 'user' }, 'u2', { ...opts, person })).toBe('u2');
+    expect(formatValue({ type: 'money' }, { amount: 1234, currency: 'nope' }, opts)).toBe(
+      '12.34 nope',
+    );
+    expect(formatValue({ type: 'date' }, 'not-a-date', opts)).toBe('not-a-date');
+  });
+});

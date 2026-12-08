@@ -1,7 +1,8 @@
 // pnpm dev:stack [--target dev|e2e] [--no-seed]: the whole product on *.localhost.
 //   client API 3100, client app 3000 (/api goes to the API), admin API 3101, admin app 3001,
 //   the Stripe stand-in 12111 (tools/stripe-mock: Checkout and portal pages, signed webhooks to
-//   the client API as app.<domain>).
+//   the client API as app.<domain>), the PDF renderer stand-in 3120 (tools/print/renderer.mjs:
+//   Gotenberg's HTML route printed with the local Chromium; PDF_RENDERER_URL points every API at it).
 // Without --no-seed it first migrates and seeds the database of the target (default erp_dev).
 // With `--client preview` the client app is a production build (tools/build/preview-client.mjs).
 // Open http://acme.localhost:3000 (users admin@acme.test, sales@acme.test, ...; the sign-in code
@@ -29,6 +30,8 @@ const env = {
   // The admin API refuses to start without its own signing secret.
   ADMIN_AUTH_SECRET: process.env.ADMIN_AUTH_SECRET || LOCAL_ADMIN_AUTH_SECRET,
   ...envFile(target),
+  // Every process the stack starts (the APIs, and the job worker) renders through the stand-in.
+  PDF_RENDERER_URL: `http://127.0.0.1:${PORTS.pdfRenderer}`,
 };
 
 function step(args) {
@@ -90,7 +93,10 @@ async function ready(port, path) {
 
 const tsx = join(root, 'node_modules', '.bin', 'tsx');
 try {
-  // The Stripe stand-in first: the client API points its Stripe client at it.
+  // The renderer stand-in first: it launches a browser, and every API renders through it.
+  start('pdf renderer', 'node', ['tools/print/renderer.mjs', '--port', String(PORTS.pdfRenderer)]);
+  await ready(PORTS.pdfRenderer, '/health');
+  // The Stripe stand-in next: the client API points its Stripe client at it.
   start('stripe mock', 'node', [
     'tools/stripe-mock/server.mjs',
     '--port',

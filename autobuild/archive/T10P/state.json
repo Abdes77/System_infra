@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-08T05:57:48Z",
+  "runner": "016VpDmjh8vd6wnTLqAEjYZf",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T10PS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T06:11:53Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10PS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T07:26:11Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T10PS04": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-08T07:55:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10PS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T08:26:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10PS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T08:53:34Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10PS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T09:10:22Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10PS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T09:33:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10PS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T09:52:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10PS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T10:16:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10PS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T10:31:17Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10PS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T11:22:51Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T10PS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T11:37:42Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T10PS01",
+    "T10PS02",
+    "T10PS04",
+    "T10PS03",
+    "T10PS05",
+    "T10PS06",
+    "T10PS07",
+    "T10PS08",
+    "T10PS09",
+    "T10PS12",
+    "T10PS10",
+    "T10PS11"
+  ],
+  "watchdog": "trig_01WEzobKTi9GcknDK68EVmxU",
+  "runner_started_at": "2026-12-08T05:57:54Z",
+  "finished_at": "2026-12-08T11:37:47Z"
+}
