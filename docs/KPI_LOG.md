@@ -124,3 +124,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T14RS01 | K4 | 0 failed of 5111; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T14RS01 | K4 | 0 failed of 5102; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T14RS01 | K4 | 0 failed of 5104; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS05 | K4 | 0 failed of 5473; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS05 | K4 | 0 failed of 5113; old session worked | target met; pnpm rehearse:upgrade |

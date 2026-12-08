@@ -10,10 +10,15 @@
 //   4. the adapter is `null` (`FX_SOURCE=off`); an adapter that cannot be built (an invalid
 //      `FX_SOURCE`) is logged `fx.fetch_failed` at most once per hour per process;
 //   5. the cursor holds the current hour (one read; its answer is remembered).
+// A run that passed guards 1 and 2 claims the process memory until it ends, so a second cron
+// request overlapping the first in the same process returns at once instead of fetching twice
+// (a claim older than five minutes is ignored, so a hung run cannot block the fetch for good).
 // Otherwise it sets the cursor to the current hour before any download (a failure leaves the
 // next hour to try again), downloads `latest()` when the latest stored day is at most four days
 // back and `recent()` otherwise, and stores one `fx_rates_put` per day, oldest first. A feed rate
-// that differs from the stored rate of the same day is logged `fx.mismatch` and left out.
+// that differs from the stored rate of the same day is logged `fx.mismatch` and left out. A day
+// the function would refuse by its shape alone (more than 5,000 rates, or a currency or rate that
+// is not a string) is never sent: it is logged `fx.fetch_failed` with its day, as a refused day.
 //
 // The process memory. It is module-level (`fxFetchMemory()` makes a fresh one); every function
 // here takes an optional `memory` in its options, so a test (T14RS05 among them) or a second
@@ -35,6 +40,8 @@ export const FX_FETCH_MIN_BUDGET_MS = 12_000;
 const LATEST_WITHIN_DAYS = 4;
 /** Days more than this many days back are never stored by the fetch (the function refuses them). */
 const KEEP_DAYS = 120;
+/** The most items `fx_rates_put` accepts in one call; a larger day is not sent (never split). */
+export const FX_FETCH_MAX_ITEMS = 5000;
 const DAY_MS = 86_400_000;
 
 /** What one process remembers between runs. */
@@ -45,11 +52,16 @@ export interface FxFetchMemory {
   cursorHour: string | null;
   /** The hour an adapter that could not be built was last logged. */
   failedHour: string | null;
+  /**
+   * When a run or fetch of this memory passed its synchronous guards and has not ended yet
+   * (ms since the epoch); `null` or absent when none is under way.
+   */
+  claimedAt?: number | null;
 }
 
 /** A fresh, empty process memory. */
 export function fxFetchMemory(): FxFetchMemory {
-  return { startedAt: null, cursorHour: null, failedHour: null };
+  return { startedAt: null, cursorHour: null, failedHour: null, claimedAt: null };
 }
 
 const processMemory = fxFetchMemory();
@@ -86,6 +98,17 @@ const trimRate = (rate: string): string =>
   rate.includes('.') ? rate.replace(/0+$/, '').replace(/\.$/, '') : rate;
 
 const logFailed = (data: Record<string, unknown>) => console.error('fx.fetch_failed', data);
+
+/**
+ * Claims the memory for one run (synchronously, before any await, so two overlapping runs of one
+ * process cannot both pass); false when another run holds a claim younger than the pause.
+ */
+function claim(memory: FxFetchMemory, now: Date): boolean {
+  const { claimedAt } = memory;
+  if (claimedAt != null && now.getTime() - claimedAt < FX_FETCH_PAUSE_MS) return false;
+  memory.claimedAt = now.getTime();
+  return true;
+}
 
 interface Resolved {
   now: () => Date;
@@ -129,14 +152,19 @@ export async function fetchReferenceRates(
   const r: Resolved = { now: opts.now ?? (() => new Date()), memory: opts.memory ?? processMemory };
   const adapter = resolveAdapter(opts, r);
   if (!adapter) return null;
-  const platform = opts.platform ?? platformApi();
+  if (!claim(r.memory, r.now())) return null;
   try {
-    if (await cursorHoldsHour(platform, r.memory, hourOf(r.now()))) return null;
-  } catch (error) {
-    logFailed({ error: scrubError(error) });
-    return null;
+    const platform = opts.platform ?? platformApi();
+    try {
+      if (await cursorHoldsHour(platform, r.memory, hourOf(r.now()))) return null;
+    } catch (error) {
+      logFailed({ error: scrubError(error) });
+      return null;
+    }
+    return await fetchNow(adapter, platform, r);
+  } finally {
+    r.memory.claimedAt = null;
   }
-  return fetchNow(adapter, platform, r);
 }
 
 async function fetchNow(
@@ -168,6 +196,10 @@ async function fetchNow(
     let stored = 0;
     let inserted = 0;
     for (const day of days) {
+      if (!sendable(day)) {
+        logFailed({ day: day.day, error: 'INVALID_BATCH', rates: day.rates.length });
+        continue;
+      }
       const items = await itemsOf(day, platform);
       if (items.length === 0) continue;
       try {
@@ -185,6 +217,21 @@ async function fetchNow(
     logFailed({ error: scrubError(error) });
     return null;
   }
+}
+
+/**
+ * False for a day `fx_rates_put` would refuse by its shape alone: more than 5,000 rates (a day is
+ * never split over two calls), or a currency or rate that is not a string (an item always has
+ * exactly the three string keys).
+ */
+function sendable(day: FxDay): boolean {
+  return (
+    Array.isArray(day.rates) &&
+    day.rates.length <= FX_FETCH_MAX_ITEMS &&
+    day.rates.every(
+      (r) => r !== null && typeof r.currency === 'string' && typeof r.rate === 'string',
+    )
+  );
 }
 
 /** The items of a feed day, without the rates that differ from those stored for that day. */
@@ -222,14 +269,19 @@ export function fxFetchJob(opts: FxFetchOptions = {}): CronJob {
       if (budget.remainingMs() < FX_FETCH_MIN_BUDGET_MS) return;
       const adapter = resolveAdapter(opts, r);
       if (!adapter) return;
-      const platform = opts.platform ?? platformApi();
+      if (!claim(r.memory, now)) return;
       try {
-        if (await cursorHoldsHour(platform, r.memory, hour)) return;
-      } catch (error) {
-        logFailed({ error: scrubError(error) });
-        return;
+        const platform = opts.platform ?? platformApi();
+        try {
+          if (await cursorHoldsHour(platform, r.memory, hour)) return;
+        } catch (error) {
+          logFailed({ error: scrubError(error) });
+          return;
+        }
+        await fetchNow(adapter, platform, r);
+      } finally {
+        r.memory.claimedAt = null;
       }
-      await fetchNow(adapter, platform, r);
     },
   };
 }

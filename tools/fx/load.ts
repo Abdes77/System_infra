@@ -38,6 +38,11 @@ export interface LoadOptions {
 const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/;
 const LOCAL_ENVS = new Set(['development', 'test']);
 const CHUNK_ROWS = 5000;
+/**
+ * The download limit of the loader: the full history file is several megabytes, more than the
+ * hourly job's 10 s allow on a slow link; the owner runs the loader by hand, so it waits longer.
+ */
+export const FX_LOAD_TIMEOUT_MS = 120_000;
 
 function isRealDay(day: string): boolean {
   if (!DAY_TEXT.test(day)) return false;
@@ -134,7 +139,10 @@ export async function loadRates(options: LoadOptions): Promise<number> {
       );
       return 1;
     }
-    adapter = options.adapter === undefined ? fxAdapter(env) : options.adapter;
+    adapter =
+      options.adapter === undefined
+        ? fxAdapter(env, { timeoutMs: FX_LOAD_TIMEOUT_MS })
+        : options.adapter;
   } catch (e) {
     error(`fx:load: ${(e as Error).message}`);
     return 1;

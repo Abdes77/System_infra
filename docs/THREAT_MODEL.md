@@ -90,6 +90,8 @@ control is missing or unproven.
 | Nightly copies (track T01C) | a damaged or incomplete copy is taken for a good one | a copy is complete only with its sidecar; size, sha256 and the row count of every table are compared at the restore check (monthly) and at every restore; no heartbeat after a failure, so the missed night raises the alert | `tools/backup/test/verify.test.ts`, `tools/backup/test/restore.test.ts`, `tools/backup/test/store.test.ts`, `tools/backup/test/heartbeat.test.ts` |
 | Nightly copies (track T01C) | a restore or the emptying of the scratch database reaches a database that is being copied | a target equal to an entry of `BACKUP_DATABASES` is refused before any statement; the scratch database is emptied only when it has no table or holds its own marker, and a scratch URL equal to a source is refused before anything is sent | `tools/backup/test/restore.test.ts`, `tools/backup/test/verify.test.ts` |
 | Nightly copies (track T01C) | a database URL, a password or a heartbeat address reaches an argument list, a log line or an error | the PostgreSQL client programs get the connection only through `PG*` variables; the temporary dump is mode 0600 in its own folder; every error is re-created with a message cleaned of URLs, passwords and heartbeat addresses, without cause or extra properties | `tools/backup/test/run.test.ts`, `tools/backup/test/heartbeat.test.ts`, `tools/backup/test/restore.test.ts`, `tools/backup/test/verify.test.ts`, `tools/backup/test/s3.test.ts` |
+| Reference exchange rates (track T14R) | code running as the client role inserts plausible wrong rates for a day not stored yet, plants a row for a weekday the ECB did not publish (a holiday), which `fx_rates_on` then answers for that day, or sets the cursor `money.rates.fetch` to delay a fetch by an hour | `fx_rates_put` only inserts (`on conflict do nothing`, never an update or delete) and refuses the whole call for a malformed item, a weekend, future or more-than-120-days-back day, a currency not of three capital letters or `EUR`, a rate not above 0 and a rate more than 50 % off the latest earlier day; the table `platform.fx_rates` has no grant to any app role, the two functions are `SECURITY DEFINER` with a fixed `search_path` and schema-qualified tables; the fetch job logs a feed rate that differs from a stored day (`fx.mismatch`) and leaves the row; a tenant's manual rate wins over the reference rate (T14E); `pnpm fx:load --replace <day>` (with `--allow-empty` for a holiday row) repairs a day as the migrator | `packages/db/test/platform/fx-rates.test.ts`, `packages/server/test/isolation/part-14.test.ts`, `packages/server/test/money/fx-path.test.ts` |
+| Reference exchange rates (track T14R) | a hostile or hijacked answer to the rate adapter's download exhausts memory or leads the server elsewhere | 10 s for the whole download (the loader 120 s), at most 20 MB counted as read whatever `content-length` says, redirects only to the same scheme, host and port without user info and at most five, two regular expressions and no XML parser (no entity expansion), errors without user info, query or body | `packages/server/test/money/fx-adapter.test.ts`, `packages/server/test/money/fx-adapter-dodges.test.ts` |
 
 ## What is accepted
 
@@ -102,6 +104,14 @@ control is missing or unproven.
 - Custom domains (R61) are built (S097), but three safety rules of the design (a pending request
   holds a name, an hourly check, deactivation after about 48 hours of failure) are not; they are
   added before launch (`docs/HUMAN_TODO.md` item 1.10).
+- Reference exchange rates (track T14R, design part 14 section 5 item 1): code running as the
+  client role can still insert plausible wrong rates (within 50 % of the day before) into
+  `platform.fx_rates` for a weekday not stored yet, plant a row for a weekday the ECB did not
+  publish (a holiday, which `fx_rates_on` then answers for that day instead of the day before),
+  and set the cursor `money.rates.fetch` to delay a fetch by an hour. It can never overwrite or
+  delete a stored rate; a later feed rate that differs is logged `fx.mismatch`; a tenant's manual
+  rate wins; and `pnpm fx:load --replace <day>` (with `--allow-empty` to remove a holiday row)
+  repairs the day. The owner accepts this residual risk.
 - Out of scope here: penetration testing of a deployed system (the owner decided on 7 December
   2026 that there is no paid penetration test; security review is done by independent Claude
   reviews, `docs/REQUIREMENTS.md` section 12), and the host's own protections (DDoS, TLS).
