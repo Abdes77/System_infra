@@ -253,6 +253,34 @@ describe('restoreCopy', () => {
     expect(tableList(target)).toEqual([]);
   }, 60_000);
 
+  it('restores a copy of a database with an extension (an object without an owner)', async () => {
+    const db = dbs.create('ext-src');
+    psql('create extension if not exists pgcrypto', { db });
+    const { store } = await copyOf(db);
+    const target = dbs.create('ext', { empty: true });
+    const result = await restoreCopy({ store, name: 'main', to: superUrl(target) });
+    expect(result.tables).toBe(3);
+    expect(liveCounts(target)).toEqual(liveCounts(db));
+    expect(
+      psql(`select count(*) from pg_extension where extname = 'pgcrypto'`, { db: target }),
+    ).toBe('1');
+  }, 60_000);
+
+  it('a socket folder as host is this machine as well', async () => {
+    const { store } = await copyOf(source);
+    const target = dbs.create('socket', { empty: true });
+    const error = await rejection(
+      restoreCopy({
+        store,
+        name: 'main',
+        to: `postgres://other@db.example/${target}?host=/var/run/postgresql`,
+        databases: [{ name: 'listed', url: superUrl(target) }],
+      }),
+    );
+    expect(error.code).toBe('TARGET_IS_SOURCE');
+    expect(tableList(target)).toEqual([]);
+  }, 60_000);
+
   it('refuses a name or date without a copy', async () => {
     const { store } = await copyOf(source);
     const target = dbs.create('nocopy', { empty: true });
@@ -272,6 +300,9 @@ describe('rolesOfScripts', () => {
       '; Archive created at 2026-12-07',
       '5; 2615 16399 SCHEMA - app erp_migrator',
       '3612; 0 0 ENCODING - ENCODING -',
+      // Objects without an owner end with a space: their name is no role.
+      '2; 3079 64166 EXTENSION - pgcrypto ',
+      '3433; 0 0 COMMENT - EXTENSION pgcrypto ',
       '7; 1259 16400 TABLE app items erp_migrator',
     ].join('\n');
     const schema = [

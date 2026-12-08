@@ -222,9 +222,11 @@ against it, signs in and reads a record, and prints how long that took.
    roles as owners and grantees (a superuser, or a member of all three). Use the host's own admin
    role if it can do both. If it cannot (some hosts give no `BYPASSRLS` to their admin
    role), create a role for the restore with `CREATE ROLE erp_restore LOGIN BYPASSRLS PASSWORD '<new>'`
-   (or ask the host's support to set `BYPASSRLS`) and run `GRANT erp_migrator, erp_client, erp_admin
-   TO erp_restore`, and use its direct address as `DIRECT_URL`. Drop that role (`DROP OWNED BY
-   erp_restore; DROP ROLE erp_restore`) when you are done.
+   (or ask the host's support to set `BYPASSRLS`), run `GRANT erp_migrator, erp_client, erp_admin
+   TO erp_restore` and `GRANT CREATE ON DATABASE <database> TO erp_restore` (without it the
+   restore stops at its first `CREATE SCHEMA` and changes nothing), and use its direct address as
+   `DIRECT_URL`. Drop that role when you are done, connected to the new database as the admin role:
+   `REASSIGN OWNED BY erp_restore TO erp_migrator; DROP OWNED BY erp_restore; DROP ROLE erp_restore`.
 3. Set credentials that can read the bucket (read access is enough) and the region of the bucket:
 
    ```

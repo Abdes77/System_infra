@@ -17,6 +17,7 @@ import {
   assertPgDumpMatchesServer,
   collector,
   liveCounts,
+  migratorUrl,
   scratch,
   superUrl,
   tempFolder,
@@ -143,6 +144,34 @@ describe('verifyCopies', () => {
     );
     expect(liveCounts(target)).toEqual(before);
     expect(hb.hits).toEqual([]);
+  }, 90_000);
+
+  it('refuses a scratch role without BYPASSRLS before it empties anything', async () => {
+    const { dir } = await storeWith('main');
+    const target = dbs.create('role', { empty: true });
+    // A database the role owns, with a schema and no table: it could empty it, but must not.
+    psql(`alter database "${target}" owner to erp_migrator`);
+    psql("create schema keep authorization erp_migrator; create type keep.mood as enum ('ok')", {
+      db: target,
+    });
+    const out = collector();
+    const env = {
+      BACKUP_DATABASES: `main=${superUrl(source)}`,
+      BACKUP_STORE: `file:${dir}`,
+      BACKUP_SCRATCH_URL: migratorUrl(target),
+    };
+    expect(await verifyCopies({ env, log: out.log })).toBe(1);
+    expect(out.lines.join('\n')).toMatch(
+      /role "erp_migrator" is neither a superuser nor has BYPASSRLS/,
+    );
+    expect(
+      psql(
+        `select string_agg(nspname, ',' order by nspname) from pg_namespace where nspname in ('keep', 'backup_scratch')`,
+        {
+          db: target,
+        },
+      ),
+    ).toBe('keep');
   }, 90_000);
 
   it('refuses a scratch database that is a source, before anything is sent', async () => {

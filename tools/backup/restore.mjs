@@ -129,7 +129,8 @@ export async function tableCounts(sql) {
   });
 }
 
-async function assertRole(sql) {
+/** Throws TARGET_ROLE unless the role is a superuser or has BYPASSRLS. */
+export async function assertRole(sql) {
   const [row] = await sql`
     select current_user as role, rolsuper as super, rolbypassrls as bypass
       from pg_roles where rolname = current_user`;
@@ -157,7 +158,9 @@ function placeOf(url) {
     return null;
   }
   const host = (env.PGHOST ?? 'localhost').toLowerCase();
-  return `${LOCAL_HOSTS.has(host) ? 'localhost' : host}:${env.PGPORT ?? '5432'}/${
+  // A socket folder is this machine as well.
+  const local = LOCAL_HOSTS.has(host) || host.startsWith('/');
+  return `${local ? 'localhost' : host}:${env.PGPORT ?? '5432'}/${
     env.PGDATABASE ?? env.PGUSER ?? ''
   }`;
 }
@@ -233,9 +236,12 @@ const QUOTED_OR_PLAIN = '("(?:[^"]|"")+"|[^\\s,;"]+)';
  */
 export function rolesOfScripts(list, schema) {
   const roles = new Set();
-  for (const line of list.split('\n')) {
-    if (!line || line.startsWith(';')) continue;
-    const last = line.trim().split(/\s+/).at(-1);
+  for (const raw of list.split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    if (!line.trim() || line.startsWith(';')) continue;
+    // The owner is the text after the last space; an object without an owner (an extension, the
+    // comment on one) ends with a space, so its name is never taken for a role.
+    const last = line.slice(line.lastIndexOf(' ') + 1);
     // A name with a space is not read from this column; its OWNER TO line holds it whole.
     if (last && last !== '-' && SIMPLE_NAME.test(last)) roles.add(last);
   }

@@ -136,7 +136,9 @@ async function main() {
   );
   check(
     'the tables are those of the sidecar',
-    JSON.stringify(Object.keys(sidecar.tables)) === JSON.stringify(Object.keys(recovered)),
+    // Sorted on both sides: psql orders by the database's collation, the sidecar by code point.
+    JSON.stringify(Object.keys(sidecar.tables).sort()) ===
+      JSON.stringify(Object.keys(recovered).sort()),
     `${Object.keys(sidecar.tables).length} tables`,
   );
 

@@ -14,6 +14,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { logRow } from '../kpi/k3.mjs';
 import {
+  assertRole,
   cleanError,
   RestoreError,
   refuseSource,
@@ -95,6 +96,8 @@ export async function verifyCopies({
     );
     // Before anything is sent: the scratch database is neither a source nor someone else's.
     refuseSource(scratch, databases);
+    // The role first: one that cannot restore past row-level security never empties anything.
+    await withSql(scratch, assertRole);
     await assertUsable(scratch);
     prepared = true;
 
