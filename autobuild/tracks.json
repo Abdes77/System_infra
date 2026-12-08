@@ -1069,16 +1069,119 @@
    "pr": null
   },
   {
-   "id": "T17",
+   "id": "T17P",
    "part": 17,
-   "name": "Purchasing",
+   "name": "Purchasing package (quantities, three-way matching)",
+   "groups": "M4",
+   "needs": [],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t17p",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17O",
+   "part": 17,
+   "name": "Purchase orders and goods receipts",
    "groups": "M4",
    "needs": [
+    "T15I",
+    "T17P"
+   ],
+   "steps_estimate": 24,
+   "state": "prepared",
+   "branch": "claude/final-build-t17o",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17I",
+   "part": 17,
+   "name": "Supplier invoices and payments",
+   "groups": "M4",
+   "needs": [
+    "T17O"
+   ],
+   "steps_estimate": 26,
+   "state": "prepared",
+   "branch": "claude/final-build-t17i",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17S",
+   "part": 17,
+   "name": "Purchasing and stock",
+   "groups": "M4",
+   "needs": [
+    "T17O",
     "T16C"
    ],
-   "steps_estimate": 11,
-   "state": "waiting",
-   "branch": "claude/final-build-t17",
+   "steps_estimate": 12,
+   "state": "prepared",
+   "branch": "claude/final-build-t17s",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17L",
+   "part": 17,
+   "name": "Purchases in the general ledger",
+   "groups": "M4",
+   "needs": [
+    "T17I",
+    "T18A"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t17l",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17V",
+   "part": 17,
+   "name": "Purchase boxes of the Swedish VAT return",
+   "groups": "M4",
+   "needs": [
+    "T17I",
+    "T18V"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t17v",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17W",
+   "part": 17,
+   "name": "Purchasing in workflows",
+   "groups": "M4",
+   "needs": [
+    "T17I",
+    "T08E"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t17w",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17E",
+   "part": 17,
+   "name": "Purchase orders printed and sent by e-mail",
+   "groups": "M4",
+   "needs": [
+    "T17O",
+    "T10A",
+    "T09C"
+   ],
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-t17e",
    "session": null,
    "pr": null
   },

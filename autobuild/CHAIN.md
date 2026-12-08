@@ -349,7 +349,6 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
 ## Where the chain is
 
 See `autobuild/tracks.json` (the list and state of every track) and `node autobuild/tracks.mjs`.
-Designs (7 December 2026, 21:20 UTC): parts 0 to 7 and the languages group (part 34) are
-written; part 6 is four tracks (T06A, T06B, T06C, T06D). Parts 12 and 14 were interrupted by
-the usage limit and are designed again from the start when they come due; a partly written
-`docs/design/part-14.md` may be read as a draft, it is not a design yet.
+Designs (8 December 2026, 08:00 UTC): every part is designed (0 to 21, 30 to 34), on Opus for
+parts 8 to 33. Each design cut its part into tracks (`autobuild/tracks.json`); the tracks that
+need nothing unmerged wait only for a free place. No designer is left to start.
