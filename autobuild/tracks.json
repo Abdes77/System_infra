@@ -217,10 +217,10 @@
    "groups": "F4: the formula language as a package of its own, and its record adapter",
    "needs": [],
    "steps_estimate": 14,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t07b",
    "session": "session_016VpDmoRrHNvCxSyTS3Zmef",
-   "pr": null
+   "pr": 7
   },
   {
    "id": "T07C",
