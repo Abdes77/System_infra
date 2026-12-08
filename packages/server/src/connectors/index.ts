@@ -11,7 +11,28 @@ export {
 } from './call.ts';
 export * from './registry.ts';
 export * from './secret-box.ts';
-export { type ConnectionRow, readConnection } from './store.ts';
+export {
+  ConnectionConflictError,
+  ConnectionInputError,
+  type ConnectionIssue,
+  ConnectionNotFoundError,
+  type ConnectionRow,
+  type ConnectionSummary,
+  type ConnectorCallSummary,
+  type CreateConnectionInput,
+  createConnection,
+  listCalls,
+  listConnections,
+  MAX_SECRET_LENGTH,
+  MAX_TESTS_PER_HOUR,
+  readConnection,
+  recentTestCount,
+  recordTest,
+  removeConnection,
+  type TestOutcome,
+  type UpdateConnectionInput,
+  updateConnection,
+} from './store.ts';
 export { connectorText } from './text.ts';
 export {
   buildUrl,

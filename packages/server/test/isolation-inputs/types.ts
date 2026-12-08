@@ -42,6 +42,8 @@ export interface TenantIds {
   spareRecordId: string;
   /** A stored file (the logo). */
   fileId: string;
+  /** An `http` connection of this tenant alone, with a secret (`connections.*`). */
+  connectionId: string;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */

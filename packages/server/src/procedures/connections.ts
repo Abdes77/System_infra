@@ -1,0 +1,144 @@
+// `connections`: a tenant's connections to outside systems (docs/design/part-08.md 4.2). The
+// request path has checked the feature `connectors.core` and the grant `customize` before a
+// handler runs. Changes go through the store (../connectors/store.ts) and `commitChange`; a test
+// call goes through `callConnector`, which calls the gate with no transaction open. No answer
+// holds a secret value.
+import {
+  ConnectionConflictError,
+  ConnectionInputError,
+  ConnectionNotFoundError,
+  callConnector,
+  connectorTypes,
+  createConnection,
+  getConnector,
+  listCalls,
+  listConnections,
+  MAX_TESTS_PER_HOUR,
+  readConnection,
+  recentTestCount,
+  recordTest,
+  removeConnection,
+  type TestOutcome,
+  updateConnection,
+} from '../connectors/index.ts';
+import { tenantContext } from '../middleware/context.ts';
+import { impl } from './base.ts';
+
+type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+
+/** The contract's error for a refusal of the store; anything else is thrown as it is. */
+function mapped(errors: unknown, error: unknown): unknown {
+  const raise = errors as Raise;
+  if (error instanceof ConnectionInputError) {
+    return raise.VALIDATION?.({ data: { issues: error.issues } }) ?? error;
+  }
+  if (error instanceof ConnectionConflictError) {
+    return raise.CONFLICT?.({ data: { reason: error.reason } }) ?? error;
+  }
+  if (error instanceof ConnectionNotFoundError) return raise.NOT_FOUND?.() ?? error;
+  return error;
+}
+
+/** Runs a store call and answers its refusals with the contract's errors. */
+async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    throw mapped(errors, error);
+  }
+}
+
+export const connections = {
+  types: impl.connections.types.handler(async ({ context }) => {
+    const t = tenantContext(context);
+    return {
+      types: connectorTypes().map((def) => ({
+        key: def.key,
+        nameKey: def.nameKey,
+        enabled: t.features.includes(def.feature),
+        hosts:
+          'fixed' in def.hosts
+            ? { fixed: [...def.hosts.fixed] }
+            : { fromSetting: 'baseUrl' as const },
+        settings: def.settings.map((f) => ({ ...f })),
+        secrets: def.secrets.map((s) => ({ name: s.name, labelKey: s.labelKey })),
+        operations: def.operations.map((op) => ({
+          key: op.key,
+          labelKey: op.labelKey,
+          input: op.input.map((f) => ({ ...f })),
+          output:
+            op.output === 'declared' ? ('declared' as const) : op.output.map((o) => ({ ...o })),
+        })),
+      })),
+    };
+  }),
+
+  list: impl.connections.list.handler(async ({ context }) => {
+    const t = tenantContext(context);
+    return { items: await listConnections(t.db) };
+  }),
+
+  create: impl.connections.create.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    return guarded(errors, () => createConnection(t.db, t.actor, input, { features: t.features }));
+  }),
+
+  update: impl.connections.update.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    return guarded(errors, () => updateConnection(t.db, t.actor, input));
+  }),
+
+  remove: impl.connections.remove.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    await guarded(errors, () => removeConnection(t.db, t.actor, input.id));
+    return { ok: true as const };
+  }),
+
+  test: impl.connections.test.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    return guarded(errors, async () => {
+      const connection = await readConnection(t.db, input.id);
+      if (connection === null) throw new ConnectionNotFoundError();
+      if ((await recentTestCount(t.db, connection.id)) >= MAX_TESTS_PER_HOUR) {
+        throw new ConnectionInputError([{ path: 'id', code: 'rate_limited' }]);
+      }
+      const def = getConnector(connection.connector);
+      let outcome: TestOutcome;
+      if (def?.test === undefined) {
+        outcome = { ok: false, code: def === undefined ? 'connector_off' : 'no_test', ms: 0 };
+      } else {
+        const result = await callConnector(t.db, t.actor, {
+          connectionId: connection.id,
+          operation: def.test.operation,
+          input: def.test.input,
+          source: 'test',
+          features: t.features,
+        });
+        const ms = Math.max(0, Math.round(result.ms));
+        const status = result.status;
+        if (status === undefined) {
+          outcome = { ok: false, code: result.ok ? 'no_status' : result.code, ms };
+        } else if (def.test.ok?.(status) ?? result.ok) {
+          // A status the connector counts as success (http: any status below 500).
+          outcome = { ok: true, status, ms };
+        } else {
+          outcome = { ok: false, status, code: result.ok ? `http_${status}` : result.code, ms };
+        }
+      }
+      await recordTest(t.db, t.actor, connection.id, outcome);
+      return outcome;
+    });
+  }),
+
+  calls: impl.connections.calls.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    return guarded(errors, async () => {
+      const page = await listCalls(t.db, input.id, {
+        ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+        ...(input.limit === undefined ? {} : { limit: input.limit }),
+      });
+      if (page === null) throw new ConnectionNotFoundError();
+      return page;
+    });
+  }),
+};

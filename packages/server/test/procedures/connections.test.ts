@@ -1,0 +1,657 @@
+// `connections.*` (docs/design/part-08.md 2.15, 2.16 and 4.2): who may call them, every
+// validation code, the conflicts, set, clear and keep of each secret, the rule that a kept secret
+// never follows a connection to another host, the test call through the real gate
+// (`createTestEgress` with `connect`) and its rate limit, and the paged call records.
+
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { setEgressForTests } from '../../src/adapters/egress.ts';
+import { testApp } from '../../src/testing.ts';
+import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+const API = 'api.example.com';
+const MOVED = 'moved.example.com';
+const TOKEN = 'tok-planted-a81f3c';
+const USERNAME = 'user-planted-5d2e';
+
+interface Issue {
+  path: string;
+  code: string;
+  message?: string;
+}
+interface ConnectionItem {
+  id: string;
+  key: string;
+  name: string;
+  connector: string;
+  host: string;
+  status: string;
+  version: number;
+  secrets: { name: string; set: boolean }[];
+  lastTest: { at: string; ok: boolean; code: string | null } | null;
+  updatedAt: string;
+}
+interface CallItem {
+  id: string;
+  at: string;
+  source: string;
+  method: string;
+  path: string;
+  status: number | null;
+  code: string | null;
+  ms: number;
+}
+
+const app = testApp();
+let ws: Workspace;
+/** A tenant without the feature `connectors.core`. */
+let plain: Workspace;
+let server: TestServer;
+
+async function grant(tenantId: string, features: Record<string, boolean>): Promise<void> {
+  const json = JSON.stringify(features);
+  await withConn('migrator', 'platform', async (c) => {
+    for (const key of Object.keys(features)) {
+      await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+        key,
+      ]);
+    }
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, features) values ($1, $2::jsonb)
+       on conflict (tenant_id) do update
+         set features = platform.tenant_overrides.features || excluded.features`,
+      [tenantId, json],
+    );
+  });
+}
+
+const call = <T = unknown>(procedure: string, input?: unknown, w: Workspace = ws) =>
+  answer<T>(app.as(w.members.admin.session, w.host).call(procedure, input));
+const issuesOf = (data: unknown): Issue[] =>
+  ((data as { data?: { issues?: Issue[] } }).data?.issues ?? []) as Issue[];
+const tag = () => newId().replaceAll('-', '').slice(-10);
+
+/** A valid `connections.create` input of an `http` connection on `host` with a bearer token. */
+const httpInput = (over: Record<string, unknown> = {}, host = API, path = '/v1') => ({
+  id: newId(),
+  key: `c_${tag()}`,
+  name: 'Orders API',
+  connector: 'http',
+  settings: { baseUrl: `https://${host}${path}`, auth: 'bearer' },
+  secrets: { token: TOKEN },
+  ...over,
+});
+
+async function create(over: Record<string, unknown> = {}, host = API, path = '/v1') {
+  const input = httpInput(over, host, path);
+  const res = await call<{ id: string; version: number }>('connections.create', input);
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
+  return { ...input, ...res.data };
+}
+
+async function listed(id: string): Promise<ConnectionItem | undefined> {
+  const res = await call<{ items: ConnectionItem[] }>('connections.list');
+  expect(res.status).toBe(200);
+  return res.data.items.find((c) => c.id === id);
+}
+
+const setNames = (c: ConnectionItem | undefined) =>
+  (c?.secrets ?? []).filter((s) => s.set).map((s) => s.name);
+
+/** The audit rows and event topics of one connection, read as erp_admin in the tenant. */
+async function trailOf(id: string) {
+  return withConn('admin', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+    const audit = await c.query(
+      `select action, detail from tenant.audit_log where object_kind = 'connection'
+        and object_id = $1 order by at, id`,
+      [id],
+    );
+    const outbox = await c.query(
+      `select topic, payload from tenant.outbox where payload->>'connectionId' = $1
+        order by id`,
+      [id],
+    );
+    await c.query('commit');
+    return { audit, outbox };
+  });
+}
+
+/** The connection row and its call records as the migrator sees them. */
+async function rowsOf(id: string) {
+  return withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+    const conn = await c.query(
+      'select secret_box, secret_names from tenant.integration_connections where id = $1::uuid',
+      [id],
+    );
+    const calls = await c.query(
+      'select count(*)::int as n from tenant.connector_calls where connection_id = $1::uuid',
+      [id],
+    );
+    await c.query('commit');
+    return { conn: conn[0], calls: Number(calls[0]?.n ?? 0) };
+  });
+}
+
+beforeAll(async () => {
+  server = await startTestServer((req) => {
+    const status = /\/s(\d{3})$/.exec(req.path)?.[1];
+    return status
+      ? { status: Number(status), body: 'no' }
+      : { status: 200, headers: { 'content-type': 'application/json' }, body: '{"ok":true}' };
+  });
+  const target = { address: '127.0.0.1', port: server.port };
+  setEgressForTests(
+    createTestEgress({
+      resolve: { [API]: ['127.0.0.1'], [MOVED]: ['127.0.0.1'] },
+      allowAddresses: ['127.0.0.1'],
+      connect: { [API]: target, [MOVED]: target },
+    }),
+  );
+  ws = await crmWorkspace();
+  plain = await crmWorkspace();
+  // `connectors.slack` stays off: a Slack connection is `connector_off`.
+  await grant(ws.tenantId, { 'connectors.core': true, 'connectors.http': true });
+}, 120_000);
+
+afterAll(async () => {
+  setEgressForTests(null);
+  await server?.close();
+});
+
+beforeEach(() => {
+  server.requests.length = 0;
+});
+
+const everyProcedure = (id: string): [string, unknown][] => [
+  ['connections.types', undefined],
+  ['connections.list', undefined],
+  ['connections.create', httpInput()],
+  ['connections.update', { id, expectedVersion: 1, name: 'x' }],
+  ['connections.remove', { id }],
+  ['connections.test', { id }],
+  ['connections.calls', { id }],
+];
+
+describe('who may use the procedures', () => {
+  it('answers NOT_FOUND for every procedure with the feature off, like an unknown path', async () => {
+    for (const [path, input] of everyProcedure(newId())) {
+      expect((await call(path, input, plain)).status, path).toBe(404);
+    }
+  });
+
+  it('answers FORBIDDEN to a member without the grant customize', async () => {
+    const { id } = await create();
+    const viewer = app.as(ws.members.viewer.session, ws.host);
+    for (const [path, input] of everyProcedure(id)) {
+      expect((await viewer.call(path, input)).status, path).toBe(403);
+    }
+    expect((await listed(id))?.version).toBe(1);
+  });
+
+  it('needs a session', async () => {
+    expect((await app.as(null, ws.host).call('connections.list')).status).toBe(401);
+  });
+
+  it('answers NOT_FOUND for an id the tenant does not have, in every procedure that takes one', async () => {
+    for (const [path, input] of everyProcedure(newId()).slice(3)) {
+      expect((await call(path, input)).status, path).toBe(404);
+    }
+    expect((await call('connections.test', { id: 'not-a-uuid' })).status).toBe(404);
+  });
+});
+
+describe('connections.types', () => {
+  it('lists the connectors with catalog keys, hosts, fields and whether each is on', async () => {
+    const res = await call<{ types: Record<string, unknown>[] }>('connections.types');
+    expect(res.status).toBe(200);
+    const http = res.data.types.find((t) => t.key === 'http');
+    const slack = res.data.types.find((t) => t.key === 'slack');
+    expect(http).toMatchObject({
+      nameKey: 'connectors:http.name',
+      enabled: true,
+      hosts: { fromSetting: 'baseUrl' },
+      secrets: [
+        { name: 'token', labelKey: 'connectors:http.secrets.token' },
+        { name: 'username', labelKey: 'connectors:http.secrets.username' },
+        { name: 'password', labelKey: 'connectors:http.secrets.password' },
+      ],
+    });
+    expect(((http?.settings ?? []) as { name: string }[]).map((f) => f.name)).toEqual([
+      'baseUrl',
+      'auth',
+      'authHeader',
+    ]);
+    expect(http?.operations).toMatchObject([{ key: 'request', output: 'declared' }]);
+    expect(slack).toMatchObject({ enabled: false, hosts: { fixed: ['hooks.slack.com'] } });
+  });
+});
+
+describe('connections.create', () => {
+  it('adds a connection, lists its secrets as set or not, and never shows a value', async () => {
+    const made = await create({ secrets: { token: TOKEN, username: USERNAME } });
+    expect(made.version).toBe(1);
+    const item = await listed(made.id);
+    expect(item).toMatchObject({
+      key: made.key,
+      name: 'Orders API',
+      connector: 'http',
+      host: API,
+      status: 'active',
+      version: 1,
+      lastTest: null,
+      secrets: [
+        { name: 'token', set: true },
+        { name: 'username', set: true },
+        { name: 'password', set: false },
+      ],
+    });
+    const trail = await trailOf(made.id);
+    expect(trail.audit.map((r) => r.action)).toEqual(['connection.create']);
+    expect(trail.audit[0]?.detail).toEqual({
+      connector: 'http',
+      key: made.key,
+      settings: ['auth', 'baseUrl'],
+      secrets: ['token', 'username'],
+    });
+    expect(trail.outbox).toEqual([
+      { topic: 'connection.create', payload: { connectionId: made.id } },
+    ]);
+    const everything = JSON.stringify([item, trail, await call('connections.list')]);
+    expect(everything).not.toContain(TOKEN);
+    expect(everything).not.toContain(USERNAME);
+    // The box is sealed for this tenant and this connection: no value in the row either.
+    const { conn } = await rowsOf(made.id);
+    expect(JSON.stringify(conn)).not.toContain(TOKEN);
+    expect(conn?.secret_names).toEqual(['token', 'username']);
+  });
+
+  it('answers CONFLICT to a repeated id and keeps the first connection', async () => {
+    const made = await create();
+    const again = await call('connections.create', httpInput({ id: made.id, name: 'Other' }));
+    expect(again.status).toBe(409);
+    expect(again.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'id_taken' } });
+    expect((await listed(made.id))?.name).toBe('Orders API');
+  });
+
+  const refusals: [string, () => Record<string, unknown>, Issue[]][] = [
+    [
+      'an unknown connector',
+      () => ({ connector: 'nope' }),
+      [{ path: 'connector', code: 'unknown_connector' }],
+    ],
+    [
+      'a connector whose feature is off',
+      () => ({ connector: 'slack', settings: {}, secrets: { webhookPath: '/services/T/B/x' } }),
+      [{ path: 'connector', code: 'connector_off' }],
+    ],
+    [
+      'an unknown auth and an unknown setting',
+      () => ({ settings: { baseUrl: `https://${API}/v1`, auth: 'magic', extra: 1 } }),
+      [
+        { path: 'settings.extra', code: 'invalid_setting' },
+        { path: 'settings.auth', code: 'invalid_setting' },
+      ],
+    ],
+    [
+      'a missing base URL',
+      () => ({ settings: { auth: 'none' } }),
+      [{ path: 'settings.baseUrl', code: 'invalid_setting' }],
+    ],
+    [
+      'an IP address as host',
+      () => ({ settings: { baseUrl: 'https://127.0.0.1/v1', auth: 'none' } }),
+      [{ path: 'settings.baseUrl', code: 'host', message: 'ip_literal' }],
+    ],
+    [
+      'a port other than 443',
+      () => ({ settings: { baseUrl: `https://${API}:8443/v1`, auth: 'none' } }),
+      [{ path: 'settings.baseUrl', code: 'host', message: 'port' }],
+    ],
+    [
+      "the workspace's own host",
+      () => ({ settings: { baseUrl: `https://${ws.host}/api`, auth: 'none' } }),
+      [{ path: 'settings.baseUrl', code: 'host', message: 'self_host' }],
+    ],
+    [
+      'an unknown secret name',
+      () => ({ secrets: { apiKey: 'x' } }),
+      [{ path: 'secrets.apiKey', code: 'unknown_secret' }],
+    ],
+    [
+      'a secret over 4,096 characters',
+      () => ({ secrets: { token: 'a'.repeat(4097) } }),
+      [{ path: 'secrets.token', code: 'secret_too_long' }],
+    ],
+    [
+      'an empty secret and secrets with a line break',
+      () => ({ secrets: { token: '', username: 'a\nb', password: 'a\rb' } }),
+      [
+        { path: 'secrets.token', code: 'secret_invalid' },
+        { path: 'secrets.username', code: 'secret_invalid' },
+        { path: 'secrets.password', code: 'secret_invalid' },
+      ],
+    ],
+    [
+      'a user name the basic scheme cannot carry',
+      () => ({ secrets: { username: 'a:b', password: 'p' } }),
+      [{ path: 'secrets.username', code: 'secret_invalid' }],
+    ],
+  ];
+  for (const [what, over, issues] of refusals) {
+    it(`refuses ${what} and stores nothing`, async () => {
+      const input = httpInput(over());
+      const res = await call('connections.create', input);
+      expect(res.status, JSON.stringify(res.data)).toBe(422);
+      expect(issuesOf(res.data)).toEqual(issues);
+      expect(await listed(input.id)).toBeUndefined();
+    });
+  }
+
+  it('takes a secret of exactly 4,096 characters', async () => {
+    await create({ secrets: { token: 'b'.repeat(4096) } });
+  });
+
+  it('refuses a key another connection has with key_taken', async () => {
+    const made = await create();
+    const res = await call('connections.create', httpInput({ key: made.key }));
+    expect(res.status).toBe(422);
+    expect(issuesOf(res.data)).toEqual([{ path: 'key', code: 'key_taken' }]);
+  });
+
+  it('stores nothing when the secrets cannot be sealed (secrets_unavailable)', async () => {
+    const saved = process.env.TENANT_SECRETS_KEYS;
+    delete process.env.TENANT_SECRETS_KEYS;
+    const input = httpInput();
+    let res: Awaited<ReturnType<typeof call>>;
+    try {
+      res = await call('connections.create', input);
+    } finally {
+      process.env.TENANT_SECRETS_KEYS = saved;
+    }
+    expect(res.status).toBe(422);
+    expect(issuesOf(res.data)).toEqual([{ path: 'secrets', code: 'secrets_unavailable' }]);
+    expect(await listed(input.id)).toBeUndefined();
+    expect((await trailOf(input.id)).audit).toEqual([]);
+  });
+});
+
+describe('connections.update', () => {
+  const update = (input: Record<string, unknown>) =>
+    call<{ version: number }>('connections.update', input);
+  /** The authorization header the test server saw on the connection's next test call. */
+  const authSeen = async (id: string): Promise<string | undefined> => {
+    server.requests.length = 0;
+    const res = await call<{ ok: boolean }>('connections.test', { id });
+    expect(res.data.ok, JSON.stringify(res.data)).toBe(true);
+    return server.requests[0]?.headers.authorization;
+  };
+
+  it('raises the version and answers CONFLICT to a stale one', async () => {
+    const made = await create();
+    const first = await update({ id: made.id, expectedVersion: 1, name: 'Renamed' });
+    expect(first).toMatchObject({ status: 200, data: { version: 2 } });
+    const stale = await update({ id: made.id, expectedVersion: 1, name: 'Again' });
+    expect(stale.status).toBe(409);
+    expect(stale.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'version' } });
+    expect(await listed(made.id)).toMatchObject({ name: 'Renamed', version: 2 });
+  });
+
+  it('keeps, sets and clears each secret, and audits names only', async () => {
+    const made = await create({ secrets: { token: TOKEN, username: USERNAME } });
+    // Keep: a change without secrets leaves both.
+    expect((await update({ id: made.id, expectedVersion: 1, name: 'Kept' })).status).toBe(200);
+    expect(setNames(await listed(made.id))).toEqual(['token', 'username']);
+    expect(await authSeen(made.id)).toBe(`Bearer ${TOKEN}`);
+    // Set: a new token; the user name is kept.
+    const NEW_TOKEN = 'tok-planted-second-77';
+    const set = await update({ id: made.id, expectedVersion: 2, secrets: { token: NEW_TOKEN } });
+    expect(set.status).toBe(200);
+    expect(setNames(await listed(made.id))).toEqual(['token', 'username']);
+    expect(await authSeen(made.id)).toBe(`Bearer ${NEW_TOKEN}`);
+    // Clear: the user name goes, the new token stays.
+    const clear = await update({ id: made.id, expectedVersion: 3, secrets: { username: null } });
+    expect(clear).toMatchObject({ status: 200, data: { version: 4 } });
+    expect(setNames(await listed(made.id))).toEqual(['token']);
+    expect(await authSeen(made.id)).toBe(`Bearer ${NEW_TOKEN}`);
+    const trail = await trailOf(made.id);
+    const updates = trail.audit.filter((r) => r.action === 'connection.update');
+    expect(updates.map((r) => r.detail)).toEqual([
+      { changed: ['name'], settings: [], secretsSet: [], secretsCleared: [] },
+      { changed: [], settings: [], secretsSet: ['token'], secretsCleared: [] },
+      { changed: [], settings: [], secretsSet: [], secretsCleared: ['username'] },
+    ]);
+    expect(trail.outbox.filter((r) => r.topic === 'connection.update')).toHaveLength(3);
+    const text = JSON.stringify(trail);
+    for (const value of [TOKEN, NEW_TOKEN, USERNAME]) expect(text).not.toContain(value);
+  });
+
+  it('keeps the user name when only the password is set (basic)', async () => {
+    const made = await create({
+      settings: { baseUrl: `https://${API}/v1`, auth: 'basic' },
+      secrets: { username: USERNAME, password: 'first-pass' },
+    });
+    const res = await update({ id: made.id, expectedVersion: 1, secrets: { password: 'pw2' } });
+    expect(res.status).toBe(200);
+    const basic = Buffer.from(`${USERNAME}:pw2`, 'utf8').toString('base64');
+    expect(await authSeen(made.id)).toBe(`Basic ${basic}`);
+  });
+
+  it('refuses the validation codes of create on an update', async () => {
+    const made = await create();
+    const cases: [Record<string, unknown>, Issue[]][] = [
+      [
+        {
+          settings: { baseUrl: 'http://plain.example.com/', auth: 'none' },
+          secrets: { token: null },
+        },
+        [{ path: 'settings.baseUrl', code: 'invalid_setting' }],
+      ],
+      [
+        { settings: { baseUrl: `https://${ws.host}/x`, auth: 'none' }, secrets: { token: null } },
+        [{ path: 'settings.baseUrl', code: 'host', message: 'self_host' }],
+      ],
+      [{ secrets: { nope: 'x' } }, [{ path: 'secrets.nope', code: 'unknown_secret' }]],
+      [
+        { secrets: { token: 'x'.repeat(4097) } },
+        [{ path: 'secrets.token', code: 'secret_too_long' }],
+      ],
+      [{ secrets: { token: 'a\r\nb' } }, [{ path: 'secrets.token', code: 'secret_invalid' }]],
+      [{ name: '' }, [{ path: 'name', code: 'invalid' }]],
+    ];
+    for (const [over, issues] of cases) {
+      const res = await update({ id: made.id, expectedVersion: 1, ...over });
+      expect(res.status, JSON.stringify(over)).toBe(422);
+      expect(issuesOf(res.data), JSON.stringify(over)).toEqual(issues);
+    }
+    expect((await listed(made.id))?.version).toBe(1);
+  });
+
+  it('refuses secrets_unavailable when the kept secrets cannot be resealed', async () => {
+    const made = await create({ secrets: { token: TOKEN, username: USERNAME } });
+    const saved = process.env.TENANT_SECRETS_KEYS;
+    delete process.env.TENANT_SECRETS_KEYS;
+    let res: Awaited<ReturnType<typeof update>>;
+    try {
+      res = await update({ id: made.id, expectedVersion: 1, secrets: { username: null } });
+    } finally {
+      process.env.TENANT_SECRETS_KEYS = saved;
+    }
+    expect(issuesOf(res.data)).toEqual([{ path: 'secrets', code: 'secrets_unavailable' }]);
+    expect(setNames(await listed(made.id))).toEqual(['token', 'username']);
+  });
+
+  it('never lets a kept token follow the connection to a new host (secrets_required)', async () => {
+    const made = await create({}, API, '/v1');
+    // A new base URL on another host, with the token kept: refused.
+    const moved = { baseUrl: `https://${MOVED}/v2`, auth: 'bearer' };
+    const kept = await update({ id: made.id, expectedVersion: 1, settings: moved });
+    expect(kept.status).toBe(422);
+    expect(issuesOf(kept.data)).toEqual([{ path: 'secrets.token', code: 'secrets_required' }]);
+    // Another way of sending it on the same host: refused too.
+    const header = { baseUrl: `https://${API}/v1`, auth: 'header', authHeader: 'x-api-key' };
+    const sent = await update({ id: made.id, expectedVersion: 1, settings: header });
+    expect(issuesOf(sent.data)).toEqual([{ path: 'secrets.token', code: 'secrets_required' }]);
+    expect(await listed(made.id)).toMatchObject({ host: API, version: 1 });
+
+    // The token cleared with the new base URL: the test call reaches the new host with no secret.
+    const cleared = await update({
+      id: made.id,
+      expectedVersion: 1,
+      settings: { baseUrl: `https://${MOVED}/v2`, auth: 'none' },
+      secrets: { token: null },
+    });
+    expect(cleared).toMatchObject({ status: 200, data: { version: 2 } });
+    expect(await listed(made.id)).toMatchObject({
+      host: MOVED,
+      secrets: [
+        { name: 'token', set: false },
+        { name: 'username', set: false },
+        { name: 'password', set: false },
+      ],
+    });
+    server.requests.length = 0;
+    const tested = await call<{ ok: boolean; status: number }>('connections.test', {
+      id: made.id,
+    });
+    expect(tested.data).toMatchObject({ ok: true, status: 200 });
+    expect(server.requests).toHaveLength(1);
+    const [request] = server.requests;
+    expect(request?.headers.host).toBe(MOVED);
+    expect(request?.path).toBe('/v2');
+    expect(request?.headers.authorization).toBeUndefined();
+    expect(JSON.stringify(request)).not.toContain(TOKEN);
+    expect((await rowsOf(made.id)).conn?.secret_box).toBeNull();
+    const detail = (await trailOf(made.id)).audit.find((r) => r.action === 'connection.update');
+    expect(detail?.detail).toEqual({
+      changed: [],
+      settings: ['auth', 'baseUrl'],
+      secretsSet: [],
+      secretsCleared: ['token'],
+    });
+  });
+
+  it('takes the token given again with the new host', async () => {
+    const made = await create();
+    const res = await update({
+      id: made.id,
+      expectedVersion: 1,
+      settings: { baseUrl: `https://${MOVED}/v2`, auth: 'bearer' },
+      secrets: { token: 'tok-for-moved-host' },
+    });
+    expect(res.status).toBe(200);
+    expect(await authSeen(made.id)).toBe('Bearer tok-for-moved-host');
+    expect(server.requests[0]?.headers.host).toBe(MOVED);
+  });
+
+  it('disables a connection: its test call is refused before any request', async () => {
+    const made = await create();
+    expect((await update({ id: made.id, expectedVersion: 1, status: 'disabled' })).status).toBe(
+      200,
+    );
+    const res = await call('connections.test', { id: made.id });
+    expect(res.data).toMatchObject({ ok: false, code: 'connection_disabled' });
+    expect(server.requests).toHaveLength(0);
+    expect((await listed(made.id))?.lastTest).toMatchObject({
+      ok: false,
+      code: 'connection_disabled',
+    });
+  });
+});
+
+describe('connections.test', () => {
+  it('counts any status below 500 as success for http and records the result', async () => {
+    const ok = await create({}, API, '/s404');
+    const res = await call('connections.test', { id: ok.id });
+    expect(res).toMatchObject({ status: 200, data: { ok: true, status: 404 } });
+    expect((await listed(ok.id))?.lastTest).toMatchObject({ ok: true, code: null });
+
+    const down = await create({}, API, '/s503');
+    const failed = await call('connections.test', { id: down.id });
+    expect(failed.data).toMatchObject({ ok: false, status: 503, code: 'http_503' });
+    expect((await listed(down.id))?.lastTest).toMatchObject({ ok: false, code: 'http_503' });
+    const trail = await trailOf(down.id);
+    expect(trail.audit.map((r) => r.action)).toContain('connection.test');
+    expect(trail.audit.find((r) => r.action === 'connection.test')?.detail).toEqual({
+      ok: false,
+      status: 503,
+      code: 'http_503',
+    });
+    expect(trail.outbox.map((r) => r.topic)).toContain('connection.test');
+  });
+
+  it('refuses the 11th test of a connection in an hour with rate_limited', async () => {
+    const made = await create();
+    for (let i = 0; i < 10; i += 1) {
+      const res = await call('connections.test', { id: made.id });
+      expect(res.status, `test ${i + 1}`).toBe(200);
+    }
+    const eleventh = await call('connections.test', { id: made.id });
+    expect(eleventh.status).toBe(422);
+    expect(issuesOf(eleventh.data)).toEqual([{ path: 'id', code: 'rate_limited' }]);
+    expect(server.requests).toHaveLength(10);
+  });
+});
+
+describe('connections.calls and connections.remove', () => {
+  it('pages the calls newest first over (at, id), 20 by default', async () => {
+    const made = await create();
+    for (let i = 0; i < 7; i += 1) await call('connections.test', { id: made.id });
+    const all = await call<{ items: CallItem[]; nextCursor: string | null }>('connections.calls', {
+      id: made.id,
+    });
+    expect(all.data.items).toHaveLength(7);
+    expect(all.data.nextCursor).toBeNull();
+    const sorted = [...all.data.items].sort((a, b) =>
+      a.at === b.at ? b.id.localeCompare(a.id) : b.at.localeCompare(a.at),
+    );
+    expect(all.data.items.map((c) => c.id)).toEqual(sorted.map((c) => c.id));
+    expect(all.data.items[0]).toMatchObject({
+      source: 'test',
+      method: 'GET',
+      path: '/v1',
+      status: 200,
+      code: null,
+    });
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    const sizes: number[] = [];
+    do {
+      const page = await call<{ items: CallItem[]; nextCursor: string | null }>(
+        'connections.calls',
+        { id: made.id, limit: 3, ...(cursor ? { cursor } : {}) },
+      );
+      expect(page.status).toBe(200);
+      sizes.push(page.data.items.length);
+      seen.push(...page.data.items.map((c) => c.id));
+      cursor = page.data.nextCursor ?? undefined;
+    } while (cursor);
+    expect(sizes).toEqual([3, 3, 1]);
+    expect(seen).toEqual(all.data.items.map((c) => c.id));
+
+    const bad = await call('connections.calls', { id: made.id, cursor: 'nonsense' });
+    expect(issuesOf(bad.data)).toEqual([{ path: 'cursor', code: 'invalid_cursor' }]);
+    expect((await call('connections.calls', { id: made.id, limit: 51 })).status).toBe(400);
+  });
+
+  it('removes a connection, keeps its call records and answers NOT_FOUND afterwards', async () => {
+    const made = await create();
+    await call('connections.test', { id: made.id });
+    const res = await call('connections.remove', { id: made.id });
+    expect(res).toMatchObject({ status: 200, data: { ok: true } });
+    expect(await listed(made.id)).toBeUndefined();
+    expect((await rowsOf(made.id)).calls).toBe(1);
+    for (const [path, input] of everyProcedure(made.id).slice(3)) {
+      expect((await call(path, input)).status, path).toBe(404);
+    }
+    const trail = await trailOf(made.id);
+    expect(trail.audit.map((r) => r.action)).toContain('connection.remove');
+    expect(trail.outbox.map((r) => r.topic)).toContain('connection.remove');
+  });
+});

@@ -1,9 +1,20 @@
 // The connections of a tenant (docs/design/part-08.md 3.1 and 4.2): rows of
-// `tenant.integration_connections`, read through the tenant read transaction. The secret box is
-// returned sealed; only `callConnector` opens it, and nothing here returns a secret value.
+// `tenant.integration_connections`, read through the tenant read transaction and changed only
+// through `commitChange`. The secret box is returned sealed; only `callConnector` opens it to
+// call, and `updateConnection` to reseal the secrets it keeps. Nothing here returns, logs or
+// audits a secret value.
 import type { JsonObject } from '@erp/config';
-import type { TenantDb } from '@erp/db';
-import type { SecretBox } from './secret-box.ts';
+import { type Actor, commitChange, resolveTenant, type TenantDb } from '@erp/db';
+import { egress } from '../adapters/egress.ts';
+import {
+  type ConnectorDef,
+  ConnectorInputError,
+  getConnector,
+  hostOf,
+  policyFor,
+  settingIssues,
+} from './registry.ts';
+import { openSecrets, type SecretBox, SecretsUnavailableError, sealSecrets } from './secret-box.ts';
 
 /** One row of `tenant.integration_connections`, its columns in camelCase. */
 export interface ConnectionRow {
@@ -88,4 +99,543 @@ export async function readConnection(db: TenantDb, id: string): Promise<Connecti
     const row = rows[0];
     return row ? toConnection(row) : null;
   });
+}
+
+// ---------- Changes and listings (docs/design/part-08.md 2.15 and 4.2) ----------
+// Every change goes through `commitChange`; audit details and event payloads name settings and
+// secrets, never a value. A secret value is held only between the input and `sealSecrets`.
+
+/** One problem of an input: `{ path, code }`, the gate's code in `message` for `host`. */
+export interface ConnectionIssue {
+  path: string;
+  code: string;
+  message?: string;
+}
+
+/** The input was refused; the procedures answer `VALIDATION` with these issues. */
+export class ConnectionInputError extends Error {
+  readonly issues: ConnectionIssue[];
+  constructor(issues: ConnectionIssue[]) {
+    super(`connection refused: ${issues.map((i) => `${i.code} at ${i.path}`).join(', ')}`);
+    this.name = 'ConnectionInputError';
+    this.issues = issues;
+  }
+}
+
+/** A repeated id on create, or a stale `expectedVersion` on update: `CONFLICT`. */
+export class ConnectionConflictError extends Error {
+  readonly reason: 'id_taken' | 'version';
+  constructor(reason: 'id_taken' | 'version') {
+    super(`connection conflict: ${reason}`);
+    this.name = 'ConnectionConflictError';
+    this.reason = reason;
+  }
+}
+
+/** No connection of this tenant has the id: `NOT_FOUND`. */
+export class ConnectionNotFoundError extends Error {
+  constructor() {
+    super('connection not found');
+    this.name = 'ConnectionNotFoundError';
+  }
+}
+
+export const MAX_SECRET_LENGTH = 4096;
+export const MAX_TESTS_PER_HOUR = 10;
+const MAX_SETTINGS_BYTES = 8192;
+const KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+const LINE_BREAK = /[\r\n]/;
+
+function refuse(issues: ConnectionIssue[]): never {
+  throw new ConnectionInputError(issues);
+}
+
+/** The key and name problems of a create or update. */
+function nameIssues(input: { key?: string; name?: string }): ConnectionIssue[] {
+  const issues: ConnectionIssue[] = [];
+  if (input.key !== undefined && !KEY_PATTERN.test(input.key)) {
+    issues.push({ path: 'key', code: 'invalid' });
+  }
+  if (input.name !== undefined) {
+    const length = [...input.name.trim()].length;
+    if (length < 1 || [...input.name].length > 100) issues.push({ path: 'name', code: 'invalid' });
+  }
+  return issues;
+}
+
+/** The setting problems: the connector's own checks and the size the table allows. */
+function settingsIssues(def: ConnectorDef, settings: JsonObject): ConnectionIssue[] {
+  const issues: ConnectionIssue[] = settingIssues(def, settings);
+  if (Buffer.byteLength(JSON.stringify(settings), 'utf8') > MAX_SETTINGS_BYTES) {
+    issues.push({ path: 'settings', code: 'invalid_setting' });
+  }
+  return issues;
+}
+
+/** The problems of given secret values: unknown names, too long, empty or with a line break. */
+function secretIssues(
+  def: ConnectorDef,
+  secrets: Readonly<Record<string, string | null>>,
+): ConnectionIssue[] {
+  const issues: ConnectionIssue[] = [];
+  const known = new Set(def.secrets.map((s) => s.name));
+  for (const [name, value] of Object.entries(secrets)) {
+    const path = `secrets.${name}`;
+    if (!known.has(name)) issues.push({ path, code: 'unknown_secret' });
+    else if (value === null) continue;
+    else if (typeof value !== 'string' || value === '' || LINE_BREAK.test(value)) {
+      issues.push({ path, code: 'secret_invalid' });
+    } else if (value.length > MAX_SECRET_LENGTH) issues.push({ path, code: 'secret_too_long' });
+  }
+  return issues;
+}
+
+/** The connector's own refusal of the secret values it would hand to the gate. */
+function derivedIssues(def: ConnectorDef, values: Record<string, string>): ConnectionIssue[] {
+  try {
+    def.deriveSecrets?.(values);
+    return [];
+  } catch (error) {
+    if (error instanceof ConnectorInputError) return [{ path: error.path, code: 'secret_invalid' }];
+    throw error;
+  }
+}
+
+/**
+ * The host problems of a connection's settings: the gate's URL check of `baseUrl` under the
+ * connection's policy, and a host that is the platform's own (a workspace or custom domain).
+ */
+async function hostIssues(def: ConnectorDef, settings: JsonObject): Promise<ConnectionIssue[]> {
+  const path = 'settings.baseUrl';
+  if ('fromSetting' in def.hosts) {
+    const checked = egress().check(String(settings.baseUrl), policyFor(def, settings));
+    if (!checked.ok) return [{ path, code: 'host', message: checked.code }];
+  }
+  if ((await resolveTenant(hostOf(def, settings))) !== null) {
+    return [{ path, code: 'host', message: 'self_host' }];
+  }
+  return [];
+}
+
+/** Seals the values for the connection row, or null for none; a missing key refuses the input. */
+function seal(tenantId: string, id: string, values: Record<string, string>): SecretBox | null {
+  if (Object.keys(values).length === 0) return null;
+  try {
+    return sealSecrets(tenantId, id, values);
+  } catch (error) {
+    if (error instanceof SecretsUnavailableError) {
+      return refuse([{ path: 'secrets', code: 'secrets_unavailable' }]);
+    }
+    throw error;
+  }
+}
+
+const sortedKeys = (o: object): string[] => Object.keys(o).sort();
+
+export interface CreateConnectionInput {
+  id: string;
+  key: string;
+  name: string;
+  connector: string;
+  settings: JsonObject;
+  secrets?: Record<string, string>;
+}
+
+/** Adds a connection; the secret box is sealed for the tenant and the connection id. */
+export async function createConnection(
+  db: TenantDb,
+  actor: Actor,
+  input: CreateConnectionInput,
+  opts: { features: readonly string[] },
+): Promise<{ id: string; version: number }> {
+  const connector = getConnector(input.connector);
+  if (connector === undefined) return refuse([{ path: 'connector', code: 'unknown_connector' }]);
+  if (!opts.features.includes(connector.feature)) {
+    refuse([{ path: 'connector', code: 'connector_off' }]);
+  }
+  const secrets = input.secrets ?? {};
+  const issues = [
+    ...(UUID.test(input.id) ? [] : [{ path: 'id', code: 'invalid' }]),
+    ...nameIssues(input),
+    ...settingsIssues(connector, input.settings),
+    ...secretIssues(connector, secrets),
+  ];
+  if (issues.length === 0) issues.push(...derivedIssues(connector, { ...secrets }));
+  if (issues.length === 0) issues.push(...(await hostIssues(connector, input.settings)));
+  if (issues.length > 0) refuse(issues);
+  const id = input.id.toLowerCase();
+  const host = hostOf(connector, input.settings);
+  const box = seal(db.tenantId, id, { ...secrets });
+  const names = sortedKeys(secrets);
+  return commitChange(db, {
+    actor,
+    action: 'connection.create',
+    object: { kind: 'connection', id },
+    authorize: async () => {},
+    validate: async (tx) => {
+      const taken = await tx.query<{ id: string; key: string }>(
+        `select id::text, key from tenant.integration_connections
+          where id = $1::uuid or key = $2`,
+        [id, input.key],
+      );
+      if (taken.some((r) => r.id === id)) throw new ConnectionConflictError('id_taken');
+      if (taken.length > 0) refuse([{ path: 'key', code: 'key_taken' }]);
+    },
+    apply: async (tx) => {
+      try {
+        await tx.query(
+          `insert into tenant.integration_connections (tenant_id, id, key, name, connector, host,
+             settings, secret_box, secret_names, created_by, updated_by)
+           values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::text[],
+             $10::uuid, $10::uuid)`,
+          [
+            tx.tenantId,
+            id,
+            input.key,
+            input.name,
+            connector.key,
+            host,
+            JSON.stringify(input.settings),
+            box === null ? null : JSON.stringify(box),
+            names,
+            actor.userId,
+          ],
+        );
+      } catch (error) {
+        const e = error as { code?: string; constraint?: string };
+        if (e.code === '23505' && e.constraint === 'integration_connections_key_idx') {
+          refuse([{ path: 'key', code: 'key_taken' }]);
+        }
+        if (e.code === '23505') throw new ConnectionConflictError('id_taken');
+        throw error;
+      }
+      return { id, version: 1 };
+    },
+    audit: () => ({
+      connector: connector.key,
+      key: input.key,
+      settings: sortedKeys(input.settings),
+      secrets: names,
+    }),
+    events: () => [{ topic: 'connection.create', payload: { connectionId: id } }],
+  });
+}
+
+export interface UpdateConnectionInput {
+  id: string;
+  expectedVersion: number;
+  name?: string;
+  /** Replaces the settings when given. */
+  settings?: JsonObject;
+  /** Per name: a value sets it, `null` clears it, an absent name keeps it. */
+  secrets?: Record<string, string | null>;
+  status?: 'active' | 'disabled';
+}
+
+/** The names of the settings whose values differ between two settings objects. */
+function changedSettings(before: JsonObject, after: JsonObject): string[] {
+  const names = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...names]
+    .filter((n) => JSON.stringify(before[n] ?? null) !== JSON.stringify(after[n] ?? null))
+    .sort();
+}
+
+/**
+ * Changes a connection at its expected version. When the host, `auth` or `authHeader` changes,
+ * every secret that is set must be given again or cleared in the same call (`secrets_required`):
+ * a kept secret never follows a connection to another host or another way of sending it.
+ */
+export async function updateConnection(
+  db: TenantDb,
+  actor: Actor,
+  input: UpdateConnectionInput,
+): Promise<{ version: number }> {
+  const row = await readConnection(db, input.id);
+  if (row === null) throw new ConnectionNotFoundError();
+  if (row.version !== input.expectedVersion) throw new ConnectionConflictError('version');
+  const def = getConnector(row.connector);
+  if (def === undefined) return refuse([{ path: 'connector', code: 'unknown_connector' }]);
+  const settings = input.settings ?? row.settings;
+  const secrets = input.secrets ?? {};
+  const issues = [
+    ...nameIssues({ name: input.name }),
+    ...(input.settings === undefined ? [] : settingsIssues(def, settings)),
+    ...secretIssues(def, secrets),
+  ];
+  if (issues.length === 0 && input.settings !== undefined) {
+    issues.push(...(await hostIssues(def, settings)));
+  }
+  if (issues.length > 0) refuse(issues);
+  const host = input.settings === undefined ? row.host : hostOf(def, settings);
+  const moved =
+    host !== row.host ||
+    settings.auth !== row.settings.auth ||
+    settings.authHeader !== row.settings.authHeader;
+  if (moved) {
+    const missing = row.secretNames.filter((name) => !Object.hasOwn(secrets, name));
+    if (missing.length > 0) {
+      refuse(missing.map((name) => ({ path: `secrets.${name}`, code: 'secrets_required' })));
+    }
+  }
+
+  const given = Object.entries(secrets);
+  const set = given.filter(([, v]) => v !== null).map(([n]) => n);
+  const cleared = given
+    .filter(([n, v]) => v === null && row.secretNames.includes(n))
+    .map(([n]) => n);
+  let box = row.secretBox;
+  let names = row.secretNames;
+  if (set.length > 0 || cleared.length > 0) {
+    const kept = row.secretNames.filter((n) => !Object.hasOwn(secrets, n));
+    let values: Record<string, string> = {};
+    if (kept.length > 0 && row.secretBox !== null) {
+      try {
+        const opened = openSecrets(row.tenantId, row.id, row.secretBox);
+        values = Object.fromEntries(
+          kept.filter((n) => Object.hasOwn(opened, n)).map((n) => [n, opened[n] as string]),
+        );
+      } catch (error) {
+        if (error instanceof SecretsUnavailableError) {
+          refuse([{ path: 'secrets', code: 'secrets_unavailable' }]);
+        }
+        throw error;
+      }
+    }
+    for (const [name, value] of given) if (value !== null) values[name] = value;
+    const derived = derivedIssues(def, values);
+    if (derived.length > 0) refuse(derived);
+    box = seal(row.tenantId, row.id, values);
+    names = sortedKeys(values);
+  }
+
+  const changed = [
+    ...(input.name !== undefined && input.name !== row.name ? ['name'] : []),
+    ...(input.status !== undefined && input.status !== row.status ? ['status'] : []),
+  ];
+  return commitChange(db, {
+    actor,
+    action: 'connection.update',
+    object: { kind: 'connection', id: row.id },
+    authorize: async () => {},
+    validate: async (tx) => {
+      const [current] = await tx.query<{ version: number }>(
+        'select version from tenant.integration_connections where id = $1::uuid for update',
+        [row.id],
+      );
+      if (current === undefined) throw new ConnectionNotFoundError();
+      if (current.version !== input.expectedVersion) throw new ConnectionConflictError('version');
+    },
+    apply: async (tx) => {
+      const [updated] = await tx.query<{ version: number }>(
+        `update tenant.integration_connections
+            set name = $2, settings = $3::jsonb, host = $4, secret_box = $5::jsonb,
+                secret_names = $6::text[], status = $7, version = version + 1,
+                updated_at = now(), updated_by = $8::uuid
+          where id = $1::uuid
+          returning version`,
+        [
+          row.id,
+          input.name ?? row.name,
+          JSON.stringify(settings),
+          host,
+          box === null ? null : JSON.stringify(box),
+          names,
+          input.status ?? row.status,
+          actor.userId,
+        ],
+      );
+      return { version: Number(updated?.version) };
+    },
+    audit: () => ({
+      changed,
+      settings: changedSettings(row.settings, settings),
+      secretsSet: [...set].sort(),
+      secretsCleared: [...cleared].sort(),
+    }),
+    events: () => [{ topic: 'connection.update', payload: { connectionId: row.id } }],
+  });
+}
+
+/** Deletes a connection; its call records stay. */
+export async function removeConnection(db: TenantDb, actor: Actor, id: string): Promise<void> {
+  if (!UUID.test(id)) throw new ConnectionNotFoundError();
+  await commitChange(db, {
+    actor,
+    action: 'connection.remove',
+    object: { kind: 'connection', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const [gone] = await tx.query<{ key: string; connector: string }>(
+        'delete from tenant.integration_connections where id = $1::uuid returning key, connector',
+        [id],
+      );
+      if (gone === undefined) throw new ConnectionNotFoundError();
+      return gone;
+    },
+    audit: (gone) => ({ key: gone.key, connector: gone.connector }),
+    events: () => [{ topic: 'connection.remove', payload: { connectionId: id } }],
+  });
+}
+
+/** What `connections.list` shows of a connection: names of secrets, never a value or the box. */
+export interface ConnectionSummary {
+  id: string;
+  key: string;
+  name: string;
+  connector: string;
+  host: string;
+  status: 'active' | 'disabled';
+  version: number;
+  secrets: { name: string; set: boolean }[];
+  lastTest: { at: string; ok: boolean; code: string | null } | null;
+  updatedAt: string;
+}
+
+/** The tenant's connections by key. */
+export async function listConnections(db: TenantDb): Promise<ConnectionSummary[]> {
+  const rows = await db.read((tx) =>
+    tx.query<ConnectionSqlRow>(`${SELECT_CONNECTION} order by key`),
+  );
+  return rows.map(toConnection).map((c) => {
+    const def = getConnector(c.connector);
+    const all = def ? def.secrets.map((s) => s.name) : [...c.secretNames].sort();
+    return {
+      id: c.id,
+      key: c.key,
+      name: c.name,
+      connector: c.connector,
+      host: c.host,
+      status: c.status,
+      version: c.version,
+      secrets: all.map((name) => ({ name, set: c.secretNames.includes(name) })),
+      lastTest:
+        c.lastTestAt === null
+          ? null
+          : { at: c.lastTestAt.toISOString(), ok: c.lastTestOk === true, code: c.lastTestCode },
+      updatedAt: c.updatedAt.toISOString(),
+    };
+  });
+}
+
+/** How many test calls of the connection were recorded in the last hour. */
+export async function recentTestCount(db: TenantDb, id: string): Promise<number> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ n: number }>(
+      `select count(*)::int as n from tenant.connector_calls
+        where connection_id = $1::uuid and source = 'test' and at > now() - interval '1 hour'`,
+      [id],
+    ),
+  );
+  return Number(row?.n ?? 0);
+}
+
+/** The outcome of a test call as `connections.test` answers it. */
+export interface TestOutcome {
+  ok: boolean;
+  status?: number;
+  code?: string;
+  ms: number;
+}
+
+/** Stores the result of a test call on the connection, with its audit row and event. */
+export async function recordTest(
+  db: TenantDb,
+  actor: Actor,
+  id: string,
+  outcome: TestOutcome,
+): Promise<void> {
+  await commitChange(db, {
+    actor,
+    action: 'connection.test',
+    object: { kind: 'connection', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const rows = await tx.query(
+        `update tenant.integration_connections
+            set last_test_at = now(), last_test_ok = $2, last_test_code = $3
+          where id = $1::uuid returning id`,
+        [id, outcome.ok, outcome.code ?? null],
+      );
+      if (rows.length === 0) throw new ConnectionNotFoundError();
+    },
+    audit: () => ({ ok: outcome.ok, status: outcome.status ?? null, code: outcome.code ?? null }),
+    events: () => [{ topic: 'connection.test', payload: { connectionId: id } }],
+  });
+}
+
+/** One call record as `connections.calls` shows it. */
+export interface ConnectorCallSummary {
+  id: string;
+  at: string;
+  source: string;
+  method: string;
+  path: string;
+  status: number | null;
+  code: string | null;
+  ms: number;
+}
+
+const CURSOR_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+
+function encodeCursor(at: string, id: string): string {
+  return Buffer.from(`${at}|${id}`, 'utf8').toString('base64url');
+}
+
+function decodeCursor(cursor: string): { at: string; id: string } {
+  const [at = '', id = '', ...rest] = Buffer.from(cursor, 'base64url').toString('utf8').split('|');
+  if (rest.length > 0 || !CURSOR_AT.test(at) || !UUID.test(id)) {
+    return refuse([{ path: 'cursor', code: 'invalid_cursor' }]);
+  }
+  return { at, id };
+}
+
+/** The calls of a connection, newest first, paged over `(at, id)`; null for no such connection. */
+export async function listCalls(
+  db: TenantDb,
+  id: string,
+  page: { cursor?: string; limit?: number } = {},
+): Promise<{ items: ConnectorCallSummary[]; nextCursor: string | null } | null> {
+  const limit = Math.min(50, Math.max(1, page.limit ?? 20));
+  const after = page.cursor === undefined ? null : decodeCursor(page.cursor);
+  if ((await readConnection(db, id)) === null) return null;
+  const rows = await db.read((tx) =>
+    tx.query<{
+      id: string;
+      at: Date;
+      at_text: string;
+      source: string;
+      method: string;
+      path: string;
+      status: number | null;
+      error_code: string | null;
+      duration_ms: number;
+    }>(
+      `select id::text, at,
+              to_char(at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at_text,
+              source, method, path, status, error_code, duration_ms
+         from tenant.connector_calls
+        where connection_id = $1::uuid
+          and ($2::timestamptz is null or (at, id) < ($2::timestamptz, $3::uuid))
+        order by at desc, id desc
+        limit $4::int`,
+      [id, after?.at ?? null, after?.id ?? null, limit + 1],
+    ),
+  );
+  const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
+  return {
+    items: items.map((r) => ({
+      id: r.id,
+      at: r.at.toISOString(),
+      source: r.source,
+      method: r.method,
+      path: r.path,
+      status: r.status === null ? null : Number(r.status),
+      code: r.error_code,
+      ms: Number(r.duration_ms),
+    })),
+    nextCursor: rows.length > limit && last ? encodeCursor(last.at_text, last.id) : null,
+  };
 }
