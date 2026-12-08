@@ -284,6 +284,23 @@ describe('senders', () => {
     for (const id of [first, second]) await call(a, 'emailSenders.remove', { id });
   });
 
+  it('keeps one default when several isDefault creates and updates run at once', async () => {
+    const answers = await Promise.all(
+      Array.from({ length: 6 }, (_, i) =>
+        create(a, { localPart: `race${i}`, domain: verified, isDefault: true }),
+      ),
+    );
+    expect(answers.map((r) => r.status)).toEqual(Array(6).fill(200));
+    const ids = answers.map((r) => r.data.id);
+    expect((await senders(a)).filter((s) => s.isDefault)).toHaveLength(1);
+    const updates = await Promise.all(
+      ids.map((id) => call(a, 'emailSenders.update', { id, isDefault: true })),
+    );
+    expect(updates.map((r) => r.status)).toEqual(Array(6).fill(200));
+    expect((await senders(a)).filter((s) => s.isDefault)).toHaveLength(1);
+    for (const id of ids) await call(a, 'emailSenders.remove', { id });
+  });
+
   it('updates the name and the reply address, and clears the reply address with null', async () => {
     const id = (
       await create(a, { localPart: 'upd', domain: verified, replyTo: 'old@example.test' })

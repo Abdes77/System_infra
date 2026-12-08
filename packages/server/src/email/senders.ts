@@ -143,6 +143,20 @@ export async function emailSenderExists(tenantId: string, id: string): Promise<b
   return rows.length > 0;
 }
 
+/**
+ * Serialises the default changes of one tenant for the rest of the transaction: two changes that
+ * each clear the other default and set their own would otherwise both pass the clearing, and the
+ * second would break the one-default index.
+ */
+async function lockDefault(
+  tx: { query: (sql: string, params?: unknown[]) => Promise<unknown> },
+  tenantId: string,
+) {
+  await tx.query(`select pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+    `email_senders.default:${tenantId}`,
+  ]);
+}
+
 const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505';
 
@@ -199,6 +213,7 @@ export async function createEmailSender(
         if (byAddress) throw new EmailSenderConflict('address_taken');
         if (byId) throw new EmailSenderRefused({ path: 'id', code: 'id_taken' });
         if (isDefault) {
+          await lockDefault(tx, tx.tenantId);
           await tx.query(
             `update tenant.email_senders set is_default = false
               where tenant_id = $1::uuid and is_default`,
@@ -242,6 +257,7 @@ export async function updateEmailSender(
       authorize: async () => {},
       validate: async () => {},
       apply: async (tx) => {
+        if (patch.isDefault === true) await lockDefault(tx, tx.tenantId);
         const [row] = await tx.query<SenderRow & Record<string, unknown>>(
           `select ${COLUMNS} from tenant.email_senders
             where tenant_id = $1::uuid and id = $2::uuid for update`,
