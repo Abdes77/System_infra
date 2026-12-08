@@ -4,7 +4,16 @@
   "started_at": "2026-12-08T10:35:21Z",
   "runner": "016VpDmoZTAz4iecFRDUjMh1",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12BS03",
+    "phase": "review",
+    "attempt": 2,
+    "base": "4e8eb6b2616d6b24baa5263c324d3ab6c67ffd76",
+    "issued": false,
+    "issued_at": "2026-12-08T11:34:34Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12BS01": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "T12BS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T12BS04": {
       "status": "todo",
@@ -73,5 +82,13 @@
     "T12BS11"
   ],
   "watchdog": "trig_01Kv26jymVcnonwV38pr4ddo",
-  "runner_started_at": "2026-12-08T10:35:25Z"
+  "runner_started_at": "2026-12-08T10:35:25Z",
+  "last_failure": {
+    "id": "T12BS03",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/RULES.md; .claude/agents/autobuild-builder.md; .claude/agents/autobuild-reviewer.md. They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-08T11:34:34Z"
+  }
 }

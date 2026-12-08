@@ -1,5 +1,6 @@
 // The org unit store (design part 12, 2.5 and 5.4): the tree of a tenant's units and its
-// closure table, written only here, one `commitChange` per save. Server only.
+// closure table, the members' places in it and the groups of members, written only here, one
+// `commitChange` per save. Server only.
 //
 // `tenant.org_unit_closure` holds one row per (ancestor, descendant) pair, the row of each unit
 // with itself included (depth 0); `depth` counts edges. Every write takes the per-tenant org lock
@@ -16,12 +17,18 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
+  type Membership,
+  type MembershipUnit,
+  type MembershipUnitInput,
   ORG_DEPTH_MAX,
+  ORG_GROUP_MEMBERS_MAX,
   ORG_LIMIT_DEFAULTS,
   ORG_UNIT_KINDS,
   type OrgLimits,
   type OrgUnit,
   type OrgUnitInput,
+  type UserGroup,
+  type UserGroupInput,
 } from '../org.ts';
 
 /** An update whose `version` is not the stored one. */
@@ -366,6 +373,553 @@ export async function saveOrgUnit(
     },
     audit: (r) => ({ before: r.before && unitJson(r.before), after: unitJson(r.after) }),
     events: () => [{ topic: 'org_unit.changed', payload: { orgUnitId: id } }],
+  });
+  return saved.after;
+}
+
+// ---------- memberships and groups (T12BS03) ----------
+//
+// Which units each member belongs to (`tenant.user_org_units`) and the named groups of members
+// (`tenant.user_groups`, `tenant.user_group_members`). Whether a user id is a member of the
+// tenant is checked by the procedures; the store checks what its own tables hold. Every write
+// that adds a unit, a group or a member takes the org lock before it reads.
+
+const GROUP_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+
+/** A group key: a lower-case letter, then up to 39 lower-case letters, digits or `_`. */
+export const isGroupKey = (value: unknown): value is string =>
+  typeof value === 'string' && GROUP_KEY.test(value);
+
+const EMPTY_MEMBERSHIP: Membership = { units: [], groupIds: [] };
+
+/** Distinct ids, ascending. */
+const ascendingIds = (ids: Iterable<string>): string[] => [...new Set(ids)].sort();
+
+const byUnitId = (x: MembershipUnit, y: MembershipUnit): number =>
+  x.orgUnitId < y.orgUnitId ? -1 : x.orgUnitId > y.orgUnitId ? 1 : 0;
+
+const membershipJson = (m: Membership): JsonObject => ({
+  units: m.units.map((u) => ({ ...u })),
+  groupIds: [...m.groupIds],
+});
+
+/** The ids in exactly one of the two sets, ascending: the groups joined or left. */
+const changedIds = (before: readonly string[], after: readonly string[]): string[] => {
+  const was = new Set(before);
+  const is = new Set(after);
+  return ascendingIds([
+    ...before.filter((id) => !is.has(id)),
+    ...after.filter((id) => !was.has(id)),
+  ]);
+};
+
+const groupEvents = (groupIds: readonly string[]) =>
+  groupIds.map((groupId) => ({ topic: 'user_group.changed', payload: { groupId } }));
+
+/** Thrown inside a change that has nothing to write, so that it rolls back; caught by the caller. */
+class NothingToWrite extends Error {}
+
+interface MembershipUnitRow {
+  org_unit_id: string;
+  is_primary: boolean;
+  include_below: boolean;
+  [key: string]: unknown;
+}
+
+const membershipOf = (
+  units: readonly MembershipUnitRow[],
+  groupIds: Iterable<string>,
+): Membership => ({
+  units: units
+    .map((r) => ({
+      orgUnitId: r.org_unit_id,
+      isPrimary: r.is_primary === true,
+      includeBelow: r.include_below === true,
+    }))
+    .sort(byUnitId),
+  groupIds: ascendingIds(groupIds),
+});
+
+async function readMembership(tx: SqlRunner, userId: string): Promise<Membership> {
+  const units = await tx.query<MembershipUnitRow>(
+    `select org_unit_id::text as org_unit_id, is_primary, include_below from tenant.user_org_units
+      where tenant_id = $1::uuid and user_id = $2::uuid`,
+    [tx.tenantId, userId],
+  );
+  const groups = await tx.query<{ group_id: string }>(
+    `select group_id::text as group_id from tenant.user_group_members
+      where tenant_id = $1::uuid and user_id = $2::uuid`,
+    [tx.tenantId, userId],
+  );
+  return membershipOf(
+    units,
+    groups.map((g) => g.group_id),
+  );
+}
+
+/** The user's units (ascending by `orgUnitId`) and groups; none for an id that is no UUID. */
+export async function getMembership(db: TenantDb, userId: string): Promise<Membership> {
+  if (!isOrgId(userId)) return { units: [], groupIds: [] };
+  return db.read((tx) => readMembership(tx, userId));
+}
+
+const isOptionalBoolean = (value: unknown): boolean =>
+  value === undefined || typeof value === 'boolean';
+
+/** The checks of `setMembership` that need no database. */
+function membershipInputIssues(
+  userId: string,
+  units: readonly MembershipUnitInput[],
+  groupIds: readonly string[] | undefined,
+  limits: OrgLimits | undefined,
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  if (!isOrgId(userId)) issues.push({ path: 'userId', code: 'invalid_id' });
+  if (!Array.isArray(units)) {
+    issues.push({ path: 'units', code: 'invalid_value' });
+  } else {
+    const seen = new Set<string>();
+    let primaries = 0;
+    units.forEach((unit, i) => {
+      const at = `units.${i}`;
+      const id: unknown = typeof unit === 'object' && unit !== null ? unit.orgUnitId : undefined;
+      if (!isOrgId(id)) issues.push({ path: `${at}.orgUnitId`, code: 'invalid_id' });
+      else if (seen.has(id)) issues.push({ path: `${at}.orgUnitId`, code: 'duplicate_org_unit' });
+      else seen.add(id);
+      if (typeof unit !== 'object' || unit === null) return;
+      if (!isOptionalBoolean(unit.isPrimary)) {
+        issues.push({ path: `${at}.isPrimary`, code: 'invalid_value' });
+      }
+      if (!isOptionalBoolean(unit.includeBelow)) {
+        issues.push({ path: `${at}.includeBelow`, code: 'invalid_value' });
+      }
+      if (unit.isPrimary === true) primaries += 1;
+    });
+    if (primaries > 1) issues.push({ path: 'units', code: 'primary_not_unique' });
+    if (units.length > orgLimit(limits, 'org.unitsPerUser')) {
+      issues.push({ path: 'units', code: 'out_of_range' });
+    }
+  }
+  if (groupIds !== undefined) {
+    if (!Array.isArray(groupIds)) {
+      issues.push({ path: 'groupIds', code: 'invalid_value' });
+    } else {
+      groupIds.forEach((id, i) => {
+        if (!isOrgId(id)) issues.push({ path: `groupIds.${i}`, code: 'invalid_id' });
+      });
+      // No member can be in more groups than the tenant may have.
+      if (new Set(groupIds).size > orgLimit(limits, 'org.groupsMax')) {
+        issues.push({ path: 'groupIds', code: 'out_of_range' });
+      }
+    }
+  }
+  return issues;
+}
+
+interface Replaced<T> {
+  before: T;
+  after: T;
+}
+
+/**
+ * Replaces the user's units and, when `options.groupIds` is given, the user's groups, in one
+ * change. `isPrimary` defaults to false, `includeBelow` to true. A unit or group that is archived
+ * may be kept but not newly added. Refusals are a `ValidationError`.
+ */
+export async function setMembership(
+  db: TenantDb,
+  actor: Actor,
+  userId: string,
+  units: MembershipUnitInput[],
+  options: { limits?: OrgLimits; groupIds?: string[] } = {},
+): Promise<Membership> {
+  const { groupIds } = options;
+  let before: Membership = EMPTY_MEMBERSHIP;
+  const saved = await commitChange<Replaced<Membership>>(db, {
+    actor,
+    action: 'org_membership.set',
+    object: { kind: 'user', id: userId },
+    authorize: async () => {},
+    validate: async (tx) => {
+      refuse(membershipInputIssues(userId, units, groupIds, options.limits));
+      // Always under the lock (not only when a unit or group is added): two replaces of one
+      // user's rows never interleave, so neither meets the other's rows half-written.
+      await lockOrg(tx);
+      before = await readMembership(tx, userId);
+      const issues: ValidationIssue[] = [];
+      const unitRows = await tx.query<{ id: string; archived: boolean }>(
+        `select id::text as id, archived_at is not null as archived from tenant.org_units
+          where tenant_id = $1::uuid and id = any($2::uuid[])`,
+        [tx.tenantId, units.map((u) => u.orgUnitId)],
+      );
+      const unitArchived = new Map(unitRows.map((r) => [r.id, r.archived === true]));
+      const keptUnits = new Set(before.units.map((u) => u.orgUnitId));
+      units.forEach((unit, i) => {
+        const archived = unitArchived.get(unit.orgUnitId);
+        if (archived === undefined) {
+          issues.push({ path: `units.${i}.orgUnitId`, code: 'unknown_org_unit' });
+        } else if (archived && !keptUnits.has(unit.orgUnitId)) {
+          issues.push({ path: `units.${i}.orgUnitId`, code: 'archived_org_unit' });
+        }
+      });
+      if (groupIds !== undefined) {
+        const groupRows = await tx.query<{ id: string; archived: boolean }>(
+          `select id::text as id, archived_at is not null as archived from tenant.user_groups
+            where tenant_id = $1::uuid and id = any($2::uuid[])`,
+          [tx.tenantId, ascendingIds(groupIds)],
+        );
+        const groupArchived = new Map(groupRows.map((r) => [r.id, r.archived === true]));
+        const keptGroups = new Set(before.groupIds);
+        const reported = new Set<string>();
+        groupIds.forEach((id, i) => {
+          if (reported.has(id)) return;
+          reported.add(id);
+          const archived = groupArchived.get(id);
+          if (archived === undefined) {
+            issues.push({ path: `groupIds.${i}`, code: 'unknown_group' });
+          } else if (archived && !keptGroups.has(id)) {
+            issues.push({ path: `groupIds.${i}`, code: 'archived_group' });
+          }
+        });
+      }
+      refuse(issues);
+    },
+    apply: async (tx) => {
+      const after: Membership = {
+        units: units
+          .map((u) => ({
+            orgUnitId: u.orgUnitId,
+            isPrimary: u.isPrimary ?? false,
+            includeBelow: u.includeBelow ?? true,
+          }))
+          .sort(byUnitId),
+        groupIds: groupIds === undefined ? before.groupIds : ascendingIds(groupIds),
+      };
+      await tx.query(
+        `delete from tenant.user_org_units where tenant_id = $1::uuid and user_id = $2::uuid`,
+        [tx.tenantId, userId],
+      );
+      if (after.units.length > 0) {
+        try {
+          await tx.query(
+            `insert into tenant.user_org_units
+               (tenant_id, user_id, org_unit_id, is_primary, include_below)
+             select $1::uuid, $2::uuid, u.id, u.is_primary, u.include_below
+               from unnest($3::uuid[], $4::boolean[], $5::boolean[])
+                 as u(id, is_primary, include_below)`,
+            [
+              tx.tenantId,
+              userId,
+              after.units.map((u) => u.orgUnitId),
+              after.units.map((u) => u.isPrimary),
+              after.units.map((u) => u.includeBelow),
+            ],
+          );
+        } catch (error) {
+          if (isUniqueViolation(error, 'user_org_units_primary_key')) {
+            refuse([{ path: 'units', code: 'primary_not_unique' }]);
+          }
+          throw error;
+        }
+      }
+      if (groupIds !== undefined) {
+        await tx.query(
+          `delete from tenant.user_group_members
+            where tenant_id = $1::uuid and user_id = $2::uuid and not (group_id = any($3::uuid[]))`,
+          [tx.tenantId, userId, after.groupIds],
+        );
+        await tx.query(
+          `insert into tenant.user_group_members (tenant_id, group_id, user_id)
+           select $1::uuid, g, $2::uuid from unnest($3::uuid[]) as g
+           on conflict do nothing`,
+          [tx.tenantId, userId, after.groupIds],
+        );
+      }
+      return { before, after };
+    },
+    audit: (r) => ({ before: membershipJson(r.before), after: membershipJson(r.after) }),
+    events: (r) => [
+      { topic: 'org_membership.changed', payload: { userId } },
+      ...groupEvents(changedIds(r.before.groupIds, r.after.groupIds)),
+    ],
+  });
+  return saved.after;
+}
+
+/**
+ * Deletes the user's units and group memberships in one change; writes nothing (no audit row)
+ * when the user has none. `members.remove` calls it.
+ */
+export async function removeOrgMember(db: TenantDb, actor: Actor, userId: string): Promise<void> {
+  try {
+    await commitChange<Membership>(db, {
+      actor,
+      action: 'org_member.remove',
+      object: { kind: 'user', id: userId },
+      authorize: async () => {},
+      validate: async (tx) => {
+        refuse(isOrgId(userId) ? [] : [{ path: 'userId', code: 'invalid_id' }]);
+        const current = await readMembership(tx, userId);
+        if (current.units.length === 0 && current.groupIds.length === 0) {
+          throw new NothingToWrite();
+        }
+      },
+      apply: async (tx) => {
+        const units = await tx.query<MembershipUnitRow>(
+          `delete from tenant.user_org_units where tenant_id = $1::uuid and user_id = $2::uuid
+           returning org_unit_id::text as org_unit_id, is_primary, include_below`,
+          [tx.tenantId, userId],
+        );
+        const groups = await tx.query<{ group_id: string }>(
+          `delete from tenant.user_group_members where tenant_id = $1::uuid and user_id = $2::uuid
+           returning group_id::text as group_id`,
+          [tx.tenantId, userId],
+        );
+        return membershipOf(
+          units,
+          groups.map((g) => g.group_id),
+        );
+      },
+      audit: (before) => ({
+        before: membershipJson(before),
+        after: membershipJson(EMPTY_MEMBERSHIP),
+      }),
+      events: (before) => [
+        { topic: 'org_membership.changed', payload: { userId } },
+        ...groupEvents(before.groupIds),
+      ],
+    });
+  } catch (error) {
+    if (error instanceof NothingToWrite) return;
+    throw error;
+  }
+}
+
+// ---------- groups ----------
+
+const GROUP_COLUMNS = `g.id::text as id, g.key, g.name, g.archived_at is not null as archived,
+  g.version, (select count(*)::int from tenant.user_group_members m
+               where m.tenant_id = g.tenant_id and m.group_id = g.id) as member_count`;
+
+interface GroupRow {
+  id: string;
+  key: string;
+  name: Record<string, string>;
+  archived: boolean;
+  version: number;
+  member_count: number;
+  member_ids?: string[] | null;
+  [key: string]: unknown;
+}
+
+const groupOf = (row: GroupRow): UserGroup => ({
+  id: row.id,
+  key: row.key,
+  name: row.name,
+  archived: row.archived === true,
+  version: Number(row.version),
+  memberCount: Number(row.member_count),
+  ...(row.member_ids === undefined ? {} : { memberIds: ascendingIds(row.member_ids ?? []) }),
+});
+
+const groupJson = (group: UserGroup): JsonObject => {
+  const { memberIds: _omitted, ...rest } = group;
+  return { ...rest, name: { ...group.name } };
+};
+
+/**
+ * Every group of the tenant, archived ones included, ordered by `key`, each with its
+ * `memberCount`; `memberIds` (ascending) only when `withMembers` is true.
+ */
+export async function listGroups(
+  db: TenantDb,
+  options: { withMembers?: boolean } = {},
+): Promise<UserGroup[]> {
+  const members =
+    options.withMembers === true
+      ? `, (select coalesce(json_agg(m.user_id::text order by m.user_id), '[]'::json)
+            from tenant.user_group_members m
+           where m.tenant_id = g.tenant_id and m.group_id = g.id) as member_ids`
+      : '';
+  const rows = await db.read((tx) =>
+    tx.query<GroupRow>(
+      `select ${GROUP_COLUMNS}${members} from tenant.user_groups g
+        where g.tenant_id = $1::uuid order by g.key collate "C"`,
+      [tx.tenantId],
+    ),
+  );
+  return rows.map(groupOf);
+}
+
+/** The checks of `saveGroup` that need no database. */
+function groupInputIssues(input: UserGroupInput): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  if (input.id !== undefined && !isOrgId(input.id)) issues.push({ path: 'id', code: 'invalid_id' });
+  if (!isGroupKey(input.key)) issues.push({ path: 'key', code: 'invalid_key' });
+  if (!isOrgName(input.name)) issues.push({ path: 'name', code: 'invalid_name' });
+  if (!isOptionalBoolean(input.archived)) issues.push({ path: 'archived', code: 'invalid_value' });
+  if (
+    input.id !== undefined &&
+    (typeof input.version !== 'number' || !Number.isSafeInteger(input.version))
+  ) {
+    issues.push({ path: 'version', code: 'version_required' });
+  }
+  return issues;
+}
+
+/**
+ * Creates (no `id`) or updates (`id` and `version`) one group. On an update, an omitted
+ * `archived` keeps the stored value; archiving keeps the members. Refusals are a
+ * `ValidationError`; a stale `version` is an `OrgConflictError`.
+ */
+export async function saveGroup(
+  db: TenantDb,
+  actor: Actor,
+  input: UserGroupInput,
+  options: { limits?: OrgLimits } = {},
+): Promise<UserGroup> {
+  const creating = input.id === undefined;
+  const id = input.id ?? newId();
+  let before: UserGroup | null = null;
+  const saved = await commitChange<{ before: UserGroup | null; after: UserGroup }>(db, {
+    actor,
+    action: creating ? 'user_group.create' : 'user_group.update',
+    object: { kind: 'user_group', id },
+    authorize: async () => {},
+    validate: async (tx) => {
+      refuse(groupInputIssues(input));
+      const issues: ValidationIssue[] = [];
+      if (creating) {
+        await lockOrg(tx);
+        const rows = await tx.query<{ n: number }>(
+          `select count(*)::int as n from tenant.user_groups where tenant_id = $1::uuid`,
+          [tx.tenantId],
+        );
+        if ((rows[0]?.n ?? 0) >= orgLimit(options.limits, 'org.groupsMax')) {
+          issues.push({ path: 'id', code: 'out_of_range' });
+        }
+      } else {
+        // The row lock orders two updates of one group: the second sees the first's version.
+        const rows = await tx.query<GroupRow>(
+          `select ${GROUP_COLUMNS} from tenant.user_groups g
+            where g.tenant_id = $1::uuid and g.id = $2::uuid for update of g`,
+          [tx.tenantId, id],
+        );
+        before = rows[0] ? groupOf(rows[0]) : null;
+        if (before === null) refuse([{ path: 'id', code: 'unknown_group' }]);
+        else if (before.version !== input.version) {
+          throw new OrgConflictError('the group was changed by someone else');
+        }
+      }
+      const taken = await tx.query(
+        `select 1 from tenant.user_groups where tenant_id = $1::uuid and key = $2 and id <> $3::uuid`,
+        [tx.tenantId, input.key, id],
+      );
+      if (taken.length > 0) issues.push({ path: 'key', code: 'key_taken' });
+      refuse(issues);
+    },
+    apply: async (tx) => {
+      const archived = input.archived ?? before?.archived ?? false;
+      let rows: GroupRow[];
+      try {
+        rows = before
+          ? await tx.query<GroupRow>(
+              `update tenant.user_groups g
+                  set key = $3, name = $4::jsonb,
+                      archived_at = case when $5::boolean then coalesce(g.archived_at, now()) end,
+                      version = g.version + 1, updated_at = now()
+                where g.tenant_id = $1::uuid and g.id = $2::uuid
+                returning ${GROUP_COLUMNS}`,
+              [tx.tenantId, id, input.key, JSON.stringify(input.name), archived],
+            )
+          : await tx.query<GroupRow>(
+              `insert into tenant.user_groups as g (tenant_id, id, key, name, archived_at, version)
+               values ($1::uuid, $2::uuid, $3, $4::jsonb, case when $5::boolean then now() end, 1)
+               returning ${GROUP_COLUMNS}`,
+              [tx.tenantId, id, input.key, JSON.stringify(input.name), archived],
+            );
+      } catch (error) {
+        if (isUniqueViolation(error, 'user_groups_key')) {
+          refuse([{ path: 'key', code: 'key_taken' }]);
+        }
+        throw error;
+      }
+      const row = rows[0];
+      if (!row) throw new Error(`user group ${id} was not written`);
+      return { before, after: groupOf(row) };
+    },
+    audit: (r) => ({ before: r.before && groupJson(r.before), after: groupJson(r.after) }),
+    events: () => [{ topic: 'user_group.changed', payload: { groupId: id } }],
+  });
+  return saved.after;
+}
+
+/**
+ * Replaces the members of a group; answers them ascending. An archived group may lose members
+ * but gains none. Refusals are a `ValidationError`.
+ */
+export async function setGroupMembers(
+  db: TenantDb,
+  actor: Actor,
+  groupId: string,
+  userIds: string[],
+): Promise<string[]> {
+  let before: string[] = [];
+  const saved = await commitChange<Replaced<string[]>>(db, {
+    actor,
+    action: 'user_group.members_set',
+    object: { kind: 'user_group', id: groupId },
+    authorize: async () => {},
+    validate: async (tx) => {
+      const issues: ValidationIssue[] = [];
+      if (!isOrgId(groupId)) issues.push({ path: 'groupId', code: 'invalid_id' });
+      if (!Array.isArray(userIds)) {
+        issues.push({ path: 'userIds', code: 'invalid_value' });
+      } else {
+        userIds.forEach((id, i) => {
+          if (!isOrgId(id)) issues.push({ path: `userIds.${i}`, code: 'invalid_id' });
+        });
+        if (new Set(userIds).size > ORG_GROUP_MEMBERS_MAX) {
+          issues.push({ path: 'userIds', code: 'out_of_range' });
+        }
+      }
+      refuse(issues);
+      await lockOrg(tx);
+      const groups = await tx.query<{ archived: boolean }>(
+        `select archived_at is not null as archived from tenant.user_groups
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, groupId],
+      );
+      const group = groups[0];
+      if (!group) refuse([{ path: 'groupId', code: 'unknown_group' }]);
+      const rows = await tx.query<{ user_id: string }>(
+        `select user_id::text as user_id from tenant.user_group_members
+          where tenant_id = $1::uuid and group_id = $2::uuid`,
+        [tx.tenantId, groupId],
+      );
+      before = ascendingIds(rows.map((r) => r.user_id));
+      const current = new Set(before);
+      if (group?.archived === true && userIds.some((id) => !current.has(id))) {
+        refuse([{ path: 'userIds', code: 'archived_group' }]);
+      }
+    },
+    apply: async (tx) => {
+      const after = ascendingIds(userIds);
+      await tx.query(
+        `delete from tenant.user_group_members
+          where tenant_id = $1::uuid and group_id = $2::uuid and not (user_id = any($3::uuid[]))`,
+        [tx.tenantId, groupId, after],
+      );
+      await tx.query(
+        `insert into tenant.user_group_members (tenant_id, group_id, user_id)
+         select $1::uuid, $2::uuid, u from unnest($3::uuid[]) as u
+         on conflict do nothing`,
+        [tx.tenantId, groupId, after],
+      );
+      return { before, after };
+    },
+    audit: (r) => ({ before: [...r.before], after: [...r.after] }),
+    events: () => [{ topic: 'user_group.changed', payload: { groupId } }],
   });
   return saved.after;
 }
