@@ -55,13 +55,24 @@ export async function enableCustomDomains(subdomain: string): Promise<void> {
     await sql`insert into platform.features (key) values ('domains.custom') on conflict do nothing`;
     const rows = await sql`
       insert into platform.tenant_overrides (tenant_id, features)
-      select d.tenant_id, '{"domains.custom": true}'::jsonb
+      select distinct d.tenant_id, '{"domains.custom": true}'::jsonb
         from platform.tenant_domains d
        where d.hostname like ${`${subdomain}.%`}
       on conflict (tenant_id) do update
         set features = platform.tenant_overrides.features || '{"domains.custom": true}'::jsonb
       returning tenant_id`;
     if (rows.length === 0) throw new Error(`e2e/db.ts: no workspace ${subdomain}`);
+  });
+}
+
+/** Takes the `domains.custom` override of `enableCustomDomains` away again (the seeded state). */
+export async function resetCustomDomains(subdomain: string): Promise<void> {
+  await asMigrator(async (sql) => {
+    await sql`
+      update platform.tenant_overrides o
+         set features = o.features - 'domains.custom'
+        from platform.tenant_domains d
+       where d.tenant_id = o.tenant_id and d.hostname like ${`${subdomain}.%`}`;
   });
 }
 

@@ -2,13 +2,18 @@
 // seeds do for other features. An admin requests a domain and sees the record and the day the
 // request expires; a domain marked failing shows the warning with its start and disconnect time.
 import { expect, test } from '@playwright/test';
-import { enableCustomDomains, markDomainFailing } from '../db';
+import { enableCustomDomains, markDomainFailing, resetCustomDomains } from '../db';
 import { call, signIn, tenantHost, unique } from '../helpers';
 
 const ACME = tenantHost('acme');
 
 test.beforeAll(async () => {
   await enableCustomDomains('acme');
+});
+
+// The override goes again, so the specs after this one see acme as seeded.
+test.afterAll(async () => {
+  await resetCustomDomains('acme');
 });
 
 test('a requested domain shows its record and when the request expires', async ({ page }) => {
