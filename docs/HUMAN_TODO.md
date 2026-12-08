@@ -361,6 +361,11 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the Actions tab shows the `ci` workflow green on `main`, including the job that
      migrates the hosted database. The workflow has never run on a hosted runner, so watch the
      first run.
+   (from T01A) Add the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`,
+   `VERCEL_ADMIN_PROJECT_ID`. Confirm: on the first push to `main` the job `deploy` runs after
+   `migrate`, and the Vercel project shows no deployment that started before it.
+   (from T01A) The `vercel.json` property `git.deploymentEnabled` and the deploy commands
+   of job `deploy` are unverified; check them on the first push to `main`.
 
 ## 11. Notes kept from the build
 

@@ -1,0 +1,207 @@
+# CI: runs on every push and pull request, in four jobs: `verify` (install, create the local
+# roles and databases, migrate, then pnpm verify; no secret), `e2e` (the browser suite, in a job
+# of its own), `migrate` (main only) and `deploy` (main only, after verify, e2e and migrate).
+# Vercel does not deploy `main` by itself (vercel.json); `deploy` does, after the migration.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+
+      - name: Create local roles and databases
+        run: pnpm db:setup
+
+      - name: Migrate
+        run: pnpm db:migrate
+
+      - name: Verify
+        run: pnpm verify
+
+      - name: Frozen-contract changes are reviewed
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: node tools/checks/frozen.mjs --reviewed
+
+      - name: Browser-test exceptions are reviewed
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: node tools/checks/e2e-gate.mjs --reviewed
+
+  # The browser suite is a gate of its own: pnpm verify starts no browser. The job installs its
+  # own Chromium (E2E_BROWSER=bundled). No secret; a test that fails now and then is repaired.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Every gate of every track pushes: a newer push replaces the run of an older one.
+    concurrency:
+      group: e2e-${{ github.ref }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      E2E_BROWSER: bundled
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium for Playwright
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Create local roles and databases
+        run: pnpm db:setup
+      - name: Browser suite
+        run: pnpm test:e2e
+
+  # Main branch only, and only when the owner has set the secret (docs/HUMAN_TODO.md): the
+  # migrations run with the direct (non-pooled) URL of the migrator role.
+  migrate:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    outputs:
+      ran: ${{ steps.gate.outputs.run }}
+    # One release at a time: a migration and a deployment of two pushes never interleave.
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+      MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+    steps:
+      - name: Check the secret
+        id: gate
+        run: |
+          if [ -n "$MIGRATOR_PLATFORM_DATABASE_URL" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "MIGRATOR_PLATFORM_DATABASE_URL is not set: migration skipped"; fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.run == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install packages
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Migrate the hosted database
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm db:migrate
+
+  # Main branch only, after the migration, and only when the owner has set the Vercel secrets
+  # (docs/HUMAN_TODO.md): deploys the commit that was tested to both Vercel projects.
+  deploy:
+    needs: [verify, e2e, migrate]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: deploy-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_CLIENT_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}
+      VERCEL_ADMIN_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
+      MIGRATED: ${{ needs.migrate.outputs.ran }}
+    steps:
+      - name: Check the secrets and the migration
+        id: gate
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_CLIENT_PROJECT_ID" ] || [ -z "$VERCEL_ADMIN_PROJECT_ID" ]; then
+            echo "A Vercel secret is not set: deployment skipped"
+          elif [ "$MIGRATED" != "true" ]; then
+            echo "The migration did not run (needs.migrate.outputs.ran is not true): refusing to deploy before it"
+            exit 1
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.run == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install packages
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Deploy the client app
+        if: steps.gate.outputs.run == 'true'
+        env:
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}
+        run: |
+          pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - name: Deploy the admin app
+        if: steps.gate.outputs.run == 'true'
+        env:
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
+        run: |
+          pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"

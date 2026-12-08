@@ -24,6 +24,9 @@ for (const app of ['client', 'admin']) {
   if (!Array.isArray(config.regions) || !config.regions.includes('fra1')) {
     errors.push(`${file} does not name region fra1`);
   }
+  if (config.git?.deploymentEnabled?.main !== false) {
+    errors.push(`${file} must set git.deploymentEnabled.main to false (CI deploys main)`);
+  }
   const rewrites = Array.isArray(config.rewrites) ? config.rewrites : [];
   if (!rewrites.some((r) => r.destination === '/index.html')) {
     errors.push(`${file} has no rewrite to /index.html`);

@@ -93,7 +93,15 @@ be done.
 
 ## Release a new build and require clients to refresh
 
-1. Run the migrations first (above).
+   A push to `main` is released by the CI job `deploy`, never by Vercel itself (`git.deploymentEnabled.main`
+   is false in both `vercel.json` files). The order is verify, then e2e, then migrate, then
+   deploy: `deploy` needs all three, shares a concurrency group with `migrate` (two pushes never
+   interleave a migration and a deployment), refuses to run when the migration did not run, and
+   deploys the tested commit to both Vercel projects with the Vercel command line. It is skipped
+   while the Vercel secrets are missing. CI runs no online steps: after a release that adds one,
+   Claude Code runs `pnpm db:online`.
+
+1. Run the migrations first (above); CI does this before `deploy`.
 2. Deploy both Vercel projects from the commit you want. Each build gets an id such as
    `20261205T101500Z-ab12cd3`.
 3. A release that older pages can still use needs nothing more: people get the new version at

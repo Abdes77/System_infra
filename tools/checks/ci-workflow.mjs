@@ -1,7 +1,8 @@
 // Verifies the CI workflow: docs/ci/ci.yml when that file exists (the version waiting to be
 // moved), else .github/workflows/ci.yml. Job `verify` runs the install, database setup, migrate
 // and verify commands, starts no browser and checks that frozen-contract changes and browser-test
-// exceptions are reviewed; job `e2e` runs the browser suite on its own. Fixtures pass a folder
+// exceptions are reviewed; job `e2e` runs the browser suite on its own; job `deploy` needs verify, e2e and migrate, shares
+// a concurrency group with `migrate` and reads the output of `migrate`. Fixtures pass a folder
 // holding the workflow as the first argument.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -127,6 +128,37 @@ if (!found) {
       errors.push(`${found}: job e2e must not have an "if:" line`);
     }
   }
+
+  const migrate = jobs.migrate;
+  const deploy = jobs.deploy;
+  const groupOf = (job) => {
+    const c = job.findIndex((l) => /^ {4}concurrency:\s*$/.test(l));
+    const g = c < 0 ? undefined : job.slice(c + 1).find((l) => /^\s+group:/.test(l));
+    return g ? g.replace(/^\s+group:\s*/, '').trim() : undefined;
+  };
+  if (!deploy) {
+    errors.push(`${found} has no job "deploy"`);
+  } else {
+    const needsAt = deploy.findIndex((l) => /^ {4}needs:/.test(l));
+    const needsText = needsAt < 0 ? '' : deploy.slice(needsAt, needsAt + 5).join(' ');
+    for (const need of ['verify', 'e2e', 'migrate']) {
+      if (!new RegExp(`\\b${need}\\b`).test(needsText)) {
+        errors.push(`${found}: job deploy must need "${need}"`);
+      }
+    }
+    if (!migrate || !groupOf(migrate) || groupOf(migrate) !== groupOf(deploy)) {
+      errors.push(`${found}: jobs migrate and deploy must share one "concurrency" group`);
+    }
+    if (!deploy.some((l) => l.includes('needs.migrate.outputs.'))) {
+      errors.push(
+        `${found}: job deploy has no step that fails when the migration did not run (it must read needs.migrate.outputs)`,
+      );
+    }
+  }
 }
 
-finish('ci-workflow', errors, `${found ?? 'no workflow'} runs job verify and job e2e`);
+finish(
+  'ci-workflow',
+  errors,
+  `${found ?? 'no workflow'} runs jobs verify, e2e, migrate and deploy`,
+);
