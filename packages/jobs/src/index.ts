@@ -9,6 +9,13 @@ export {
   dispatchOnce,
   LIVE_BUILD_SECONDS,
 } from './dispatch.ts';
+export {
+  DRAIN_LIVE_SECONDS,
+  DRAIN_MIN_START_MS,
+  type DrainOptions,
+  type DrainResult,
+  drainOnce,
+} from './drain.ts';
 export { cancelJob, enqueueJob, jobEvent } from './enqueue.ts';
 export {
   configureJobs,

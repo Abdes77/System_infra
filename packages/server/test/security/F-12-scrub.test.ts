@@ -89,6 +89,7 @@ describe('F-12: secrets are scrubbed from reports and logs', () => {
       const app = testApp({
         routes: [
           cronRoute({
+            drain: false,
             budgetMs: 0,
             jobs: [
               {

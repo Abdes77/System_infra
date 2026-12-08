@@ -1,0 +1,287 @@
+// T02AS14: drain mode, the stand-in for the missing worker host (docs/design/part-02.md sections
+// 2.7 and 4, "Processes"). On a scratch queue in database `main`, with the test's own tenant, its
+// own heartbeat ids and `now` an hour ahead (`jobs.workers` is shared by parallel test files): a
+// pass without a heartbeat dispatches and runs the waiting jobs and logs `drain.run`; a `worker`
+// heartbeat younger than 30 seconds keeps it away and it logs nothing; `drain` and `staff`
+// heartbeats do not count; with less than 3 seconds left no job starts; a job past the budget is
+// aborted and retried by the next pass; a job fetched by a pass that died runs after its expiry.
+import type { Actor, Change, Json } from '@erp/db';
+import { commitChange, getTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
+import type { Queue } from '@erp/db/queue';
+import {
+  createTestTenant,
+  purgeTenant,
+  type ScratchQueue,
+  scratchQueue,
+  type TestTenant,
+  withConn,
+} from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type DrainOptions, defineJob, drainOnce, type JobDef, jobEvent } from '../src/index.ts';
+
+const EXPIRE_SECONDS = 6;
+const HOUR_AHEAD = new Date(Date.now() + 60 * 60 * 1000);
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const actor = (): Actor => ({ userId: null, staffId: newId(), requestId: newId() });
+
+/** A change whose only event queues `job` with `{ mark }`. */
+function queueing(job: JobDef, mark: string): Change<null> {
+  return {
+    actor: actor(),
+    action: 'draintest.queue',
+    object: { kind: 'test', id: newId() },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async () => null,
+    audit: () => ({}),
+    events: () => [jobEvent(job, { mark })],
+  };
+}
+
+/** The mark of the event a run was started for. */
+const markOf = (payload: Json | undefined): string =>
+  String((payload as { mark?: unknown } | null | undefined)?.mark ?? '');
+
+describe('drainOnce', () => {
+  const suffix = newId().replaceAll('-', '').slice(-12);
+  const build = `draintest-${suffix}`;
+  let scratch: ScratchQueue;
+  let queue: Queue;
+  let plan: string;
+  let t: TestTenant;
+  const heartbeats: string[] = [];
+  // mark of the event -> the runs of the job for it
+  const runs = new Map<string, number>();
+  const aborted: string[] = [];
+  let ok: JobDef;
+  let cut: JobDef;
+
+  const count = (ref: string) => runs.get(ref) ?? 0;
+
+  const drain = (options: Partial<DrainOptions> = {}) =>
+    drainOnce({
+      budgetMs: 10_000,
+      role: 'client',
+      kind: 'worker',
+      queues: ['interactive'],
+      dispatch: true,
+      build,
+      now: HOUR_AHEAD,
+      workerIds: [],
+      schema: scratch.schema,
+      databaseIds: ['main'],
+      tenantIds: [t.tenantId],
+      superviseIntervalSeconds: 1,
+      ...options,
+    });
+
+  /** Queues the job in the tenant; resolves to the mark of its event. */
+  const enqueue = async (job: JobDef): Promise<string> => {
+    const mark = newId();
+    await commitChange(getTenantDb(t.tenantId), queueing(job, mark));
+    return mark;
+  };
+
+  /** A heartbeat of the test, `ageMs` before the hour-ahead clock. */
+  const beat = async (kind: 'worker' | 'staff' | 'drain', ageMs: number): Promise<string> => {
+    const id = newId();
+    heartbeats.push(id);
+    await queue.beat(
+      { id, kind, queues: ['interactive'], build: null },
+      { at: new Date(HOUR_AHEAD.getTime() - ageMs) },
+    );
+    return id;
+  };
+
+  const pointers = async () =>
+    Number(
+      (
+        await withConn('dispatch', 'tenant', (c) =>
+          c.query<{ n: number }>('select count(*)::int as n from jobs.due where tenant_id = $1', [
+            t.tenantId,
+          ]),
+        )
+      )[0]?.n,
+    );
+
+  /** The `drain.run` lines and `drain.error` lines written while `fn` ran. */
+  const logged = async <T>(fn: () => Promise<T>) => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const log = vi.spyOn(console, 'log').mockImplementation((...a) => void out.push(a.join(' ')));
+    const error = vi
+      .spyOn(console, 'error')
+      .mockImplementation((...a) => void err.push(a.join(' ')));
+    try {
+      const value = await fn();
+      return {
+        value,
+        runs: out.filter((l) => l.startsWith('drain.run ')),
+        errors: err.filter((l) => l.startsWith('drain.error ')),
+      };
+    } finally {
+      log.mockRestore();
+      error.mockRestore();
+    }
+  };
+
+  beforeAll(async () => {
+    scratch = await scratchQueue({ retryDelay: 0, retryLimit: 2, expireInSeconds: EXPIRE_SECONDS });
+    queue = scratch.queue;
+    plan = `draintestplan${suffix}`;
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('insert into platform.plans (key, name) values ($1, $1)', [plan]);
+      await c.query(`insert into platform.features (key) values ('core') on conflict do nothing`);
+      await c.query(
+        `insert into platform.plan_features (plan_key, feature_key) values ($1, 'core')`,
+        [plan],
+      );
+    });
+    t = await createTestTenant({ planKey: plan });
+    ok = defineJob({
+      name: `draintest.ok${suffix}`,
+      queue: 'interactive',
+      feature: 'core',
+      async handler(ctx) {
+        const ref = markOf(ctx.event?.payload);
+        runs.set(ref, count(ref) + 1);
+      },
+    });
+    // The first run waits until it is cut off; a later one finishes.
+    cut = defineJob({
+      name: `draintest.cut${suffix}`,
+      queue: 'interactive',
+      feature: 'core',
+      async handler(ctx) {
+        const ref = markOf(ctx.event?.payload);
+        runs.set(ref, count(ref) + 1);
+        if (count(ref) === 1) {
+          await new Promise<void>((resolve) =>
+            ctx.signal.addEventListener('abort', () => resolve()),
+          );
+          aborted.push(ref);
+        }
+      },
+    });
+  }, 30_000);
+
+  afterEach(async () => {
+    // Every case leaves the queue empty for the next one.
+    await drain({ budgetMs: 10_000 });
+  }, 30_000);
+
+  afterAll(async () => {
+    if (t) {
+      await withConn('dispatch', 'tenant', async (c) => {
+        await c.query('delete from jobs.failures where tenant_id = $1::uuid', [t.tenantId]);
+        await c.query('delete from jobs.due where tenant_id = $1::uuid', [t.tenantId]);
+        await c.query(
+          `delete from jobs.workers where id = any($1::uuid[]) or (kind = 'drain' and build = $2)`,
+          [heartbeats, build],
+        );
+      });
+      await purgeTenant(t.tenantId);
+    }
+    await scratch?.drop();
+  }, 30_000);
+
+  it('without a heartbeat a pass dispatches and runs the waiting jobs and writes drain.run', async () => {
+    const one = await enqueue(ok);
+    const two = await enqueue(ok);
+    const { value, runs: lines, errors } = await logged(() => drain());
+    expect(value).toMatchObject({ ran: true, dispatched: 2, jobs: 2, failed: 0 });
+    expect(value.ms).toBeGreaterThanOrEqual(0);
+    expect(count(one)).toBe(1);
+    expect(count(two)).toBe(1);
+    expect(await pointers()).toBe(0);
+    expect(lines).toHaveLength(1);
+    const fields = JSON.parse(lines[0]?.slice('drain.run '.length) ?? '{}');
+    expect(fields).toMatchObject({
+      kind: 'worker',
+      databaseId: 'main',
+      dispatched: 2,
+      jobs: 2,
+      failed: 0,
+    });
+    expect(typeof fields.ms).toBe('number');
+    // A pass on the scratch queue of `main` touches no other database.
+    expect(errors).toEqual([]);
+    // Its own heartbeat is of kind `drain`, with the build.
+    const rows = await withConn('dispatch', 'tenant', (c) =>
+      c.query<{ queues: string[] }>(
+        `select queues from jobs.workers where kind = 'drain' and build = $1`,
+        [build],
+      ),
+    );
+    expect(rows).toEqual([{ queues: ['interactive'] }]);
+  }, 30_000);
+
+  it('with a worker heartbeat younger than 30 seconds it does nothing and logs nothing', async () => {
+    const ref = await enqueue(ok);
+    const young = await beat('worker', 5_000);
+    const { value, runs: lines, errors } = await logged(() => drain({ workerIds: [young] }));
+    expect(value).toMatchObject({ ran: false, dispatched: 0, jobs: 0, failed: 0 });
+    expect(lines).toEqual([]);
+    expect(errors).toEqual([]);
+    expect(count(ref)).toBe(0);
+    // The pointer was not even claimed.
+    expect(await pointers()).toBe(1);
+
+    // A heartbeat of 40 seconds is not alive: the pass runs.
+    const old = await beat('worker', 40_000);
+    const again = await drain({ workerIds: [old] });
+    expect(again).toMatchObject({ ran: true, jobs: 1, failed: 0 });
+    expect(count(ref)).toBe(1);
+  }, 30_000);
+
+  it('a heartbeat of kind drain or staff does not count as a worker', async () => {
+    const ref = await enqueue(ok);
+    const ids = [await beat('drain', 1_000), await beat('staff', 1_000)];
+    const value = await drain({ workerIds: ids });
+    expect(value).toMatchObject({ ran: true, dispatched: 1, jobs: 1, failed: 0 });
+    expect(count(ref)).toBe(1);
+  }, 30_000);
+
+  it('with less than 3 seconds left no job starts', async () => {
+    const ref = await enqueue(ok);
+    const value = await drain({ budgetMs: 2_500 });
+    expect(value).toMatchObject({ ran: true, dispatched: 1, jobs: 0 });
+    expect(count(ref)).toBe(0);
+    // The job waits for the next pass.
+    expect(await drain()).toMatchObject({ ran: true, jobs: 1, failed: 0 });
+    expect(count(ref)).toBe(1);
+  }, 30_000);
+
+  it('a job that runs past the budget is aborted and is retried by the next pass', async () => {
+    const ref = await enqueue(cut);
+    const started = Date.now();
+    const value = await drain({ budgetMs: 4_000 });
+    expect(Date.now() - started).toBeLessThan(EXPIRE_SECONDS * 1000);
+    expect(value).toMatchObject({ ran: true, dispatched: 1, jobs: 1, failed: 1 });
+    expect(aborted).toContain(ref);
+    expect(count(ref)).toBe(1);
+    const next = await drain();
+    expect(next).toMatchObject({ ran: true, jobs: 1, failed: 0 });
+    expect(count(ref)).toBe(2);
+  }, 30_000);
+
+  it('a job fetched by a pass that then died runs in a later pass after its expiry', async () => {
+    const ref = await enqueue(ok);
+    // A pass that only dispatches (too little budget to start a job).
+    expect(await drain({ budgetMs: 2_000 })).toMatchObject({ dispatched: 1, jobs: 0 });
+    // A pass that fetched the job and died before it ran it: no worker anywhere completes it.
+    const [fetched] = await queue.fetch('interactive', { batchSize: 1 });
+    expect((fetched?.data as { job?: string } | undefined)?.job).toBe(ok.name);
+    // Before the expiry the job is still active: nothing runs it.
+    expect(await drain()).toMatchObject({ ran: true, jobs: 0 });
+    expect(count(ref)).toBe(0);
+    await sleep((EXPIRE_SECONDS + 1) * 1000);
+    expect(await drain()).toMatchObject({ ran: true, jobs: 1, failed: 0 });
+    expect(count(ref)).toBe(1);
+  }, 40_000);
+
+  it('a database without a dispatch URL throws TypeError', async () => {
+    await expect(drain({ databaseIds: ['nowhere'] })).rejects.toBeInstanceOf(TypeError);
+  });
+});

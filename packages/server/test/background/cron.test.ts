@@ -47,7 +47,9 @@ function recordingJob(visits: string[], clock: { t: number }, stepMs: number): C
 describe('the cron route', () => {
   it('refuses a missing or wrong secret', async () => {
     const visits: string[] = [];
-    const app = testApp({ routes: [cronRoute({ jobs: [recordingJob(visits, { t: 0 }, 0)] })] });
+    const app = testApp({
+      routes: [cronRoute({ drain: false, jobs: [recordingJob(visits, { t: 0 }, 0)] })],
+    });
     expect((await call(app)).status).toBe(401);
     expect((await call(app, 'wrong')).status).toBe(401);
     expect((await call(app, `${SECRET}x`)).status).toBe(401);
@@ -64,6 +66,7 @@ describe('the cron route', () => {
     const app = testApp({
       routes: [
         cronRoute({
+          drain: false,
           jobs: [recordingJob(visits, clock, 10)],
           budgetMs: 25,
           now: () => clock.t,
@@ -116,7 +119,7 @@ describe('the cron route', () => {
         }),
       );
     }
-    const app = testApp({ routes: [cronRoute({ jobs: [job] })] });
+    const app = testApp({ routes: [cronRoute({ drain: false, jobs: [job] })] });
     const run = async () => {
       await platformApi('migrator').job_cursor_set(CRON_CURSOR, '');
       const body = (await (await call(app, SECRET)).json()) as { done: boolean };

@@ -14,7 +14,7 @@ afterAll(() => {
 });
 
 const call = (headers: Record<string, string>, method = 'GET') =>
-  testApp({ routes: [cronRoute({ jobs: [] })] }).fetch(
+  testApp({ routes: [cronRoute({ drain: false, jobs: [] })] }).fetch(
     new Request(`https://${HOST}/api/internal/cron`, { method, headers }),
   );
 

@@ -18,5 +18,12 @@ export {
   type ProvisionRefusal,
   provision,
 } from './provision.ts';
+export {
+  type CronDrain,
+  type CronDrainSummary,
+  DRAIN_BUDGET_MS,
+  givenSecret,
+  secretMatches,
+} from './routes/cron.ts';
 export type { RouteModule } from './routes/index.ts';
 export { routes } from './routes/index.ts';
