@@ -300,19 +300,77 @@
    "pr": null
   },
   {
-   "id": "T10",
+   "id": "T10P",
    "part": 10,
-   "name": "Reports, print and CRM depth",
-   "groups": "F7, M1",
+   "name": "Print engine and renderer",
+   "groups": "F7",
+   "needs": [],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-t10p",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T10A",
+   "part": 10,
+   "name": "Print templates and server PDFs",
+   "groups": "F7",
    "needs": [
+    "T10P",
     "T02A",
+    "T03",
+    "T04",
     "T07A",
-    "T07B",
-    "T07C"
+    "T07B"
    ],
-   "steps_estimate": 17,
-   "state": "waiting",
-   "branch": "claude/final-build-t10",
+   "steps_estimate": 19,
+   "state": "prepared",
+   "branch": "claude/final-build-t10a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T10B",
+   "part": 10,
+   "name": "Report pages and exports",
+   "groups": "F7",
+   "needs": [
+    "T10A",
+    "T02B"
+   ],
+   "steps_estimate": 15,
+   "state": "prepared",
+   "branch": "claude/final-build-t10b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T10C",
+   "part": 10,
+   "name": "Calendar block and form defaults",
+   "groups": "M1",
+   "needs": [],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-t10c",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T10D",
+   "part": 10,
+   "name": "CRM depth",
+   "groups": "M1",
+   "needs": [
+    "T10A",
+    "T10C",
+    "T07C",
+    "T07D"
+   ],
+   "steps_estimate": 12,
+   "state": "prepared",
+   "branch": "claude/final-build-t10d",
    "session": null,
    "pr": null
   },
@@ -399,7 +457,7 @@
    "needs": [
     "T14",
     "T08",
-    "T10",
+    "T10A",
     "T09A",
     "T07D"
    ],
@@ -504,7 +562,8 @@
    "name": "Pre-computed totals and a reporting copy",
    "groups": "S9",
    "needs": [
-    "T02B"
+    "T02B",
+    "T10B"
    ],
    "steps_estimate": 6,
    "state": "waiting",
