@@ -63,9 +63,15 @@ describe('connectorTypes.list', () => {
       const http = types.find((t) => t.key === 'http');
       const slack = types.find((t) => t.key === 'slack');
       expect(http?.hosts).toEqual({ fromSetting: 'baseUrl' });
-      expect(http?.operations.length).toBeGreaterThan(0);
-      expect(slack?.hosts).toHaveProperty('fixed');
-      expect(slack?.operations.length).toBeGreaterThan(0);
+      expect(http?.feature).toBe('connectors.http');
+      expect(http?.operations).toEqual([
+        { key: 'request', labelKey: 'connectors:http.operations.request.label' },
+      ]);
+      expect(slack?.hosts).toEqual({ fixed: ['hooks.slack.com'] });
+      expect(slack?.feature).toBe('connectors.slack');
+      expect(slack?.operations).toEqual([
+        { key: 'post_message', labelKey: 'connectors:slack.operations.post_message.label' },
+      ]);
       for (const t of types) expect(t.nameKey).toMatch(/^connectors:/);
 
       const json = JSON.stringify(res.data);
