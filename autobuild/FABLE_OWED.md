@@ -6,3 +6,4 @@ Fable was at its usage limit (resets 8 December 2026, 15:00 UTC); these reviews 
 - [ ] T12AS02: independent review (gate reads staff.roles, cache). Commits daaf312088b12a88570a475ad71e6f1bfe5cea63..48a5e805ab01573b86bfcf80dfc3e89e9694b639
 - [ ] T12AS03: independent review (staff-change rules, lock, last manager). Commits d173832b744ca071c533d8c301cdbe496ee9a8e6..8fa55a6d74aa76578bf5758a233ef13f7d4e414b
 - [ ] T12AS04a: independent review (staffRoles procedures, delegation). Commits b854923ac0c0bd5ab6df22326cffa73a4f6c839d..9b862cc5018041699383a66676e2eb2701bf1581
+- [ ] T12AS05: independent review (staffUsers procedures, session ending, bans). Commits 3b6ab8b407d8568b6dcec8f57ad84c1fe4e6c581..37f95efe3583319b53885dc21e40d9dc3cc54700
