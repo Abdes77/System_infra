@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-08T05:56:40Z",
+  "runner": "016VpDmnGB5xtZ8zUvsap7un",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T08AS01",
+    "T08AS02",
+    "T08AS03",
+    "T08AS04",
+    "T08AS05",
+    "T08AS06",
+    "T08AS07",
+    "T08AS08",
+    "T08AS16",
+    "T08AS09",
+    "T08AS10",
+    "T08AS11",
+    "T08AS12",
+    "T08AS13",
+    "T08AS14",
+    "T08AS15"
+  ],
+  "watchdog": null
+}
