@@ -12,7 +12,12 @@
 // One line per tenant; exits 1 when a tenant failed. Each tenant is one transaction as the
 // migrator through `commitChange` (packages/config/src/server/convert.ts).
 import { fileURLToPath } from 'node:url';
-import { type StorageMove, toDocuments, toRows } from '../../packages/config/src/server/convert.ts';
+import {
+  type StorageMove,
+  storageOf,
+  toDocuments,
+  toRows,
+} from '../../packages/config/src/server/convert.ts';
 import { commandEnv, type Env, targetFromArgs } from '../../packages/db/src/env.ts';
 import { platformApi } from '../../packages/db/src/platform-api.ts';
 import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
@@ -80,12 +85,7 @@ export async function runStorage(
   if (command.mode === 'check') {
     const behind: string[] = [];
     for (const tenantId of tenants) {
-      const rows = await tenantDbFor(tenantId, 'migrator', env).read((tx) =>
-        tx.query(`select storage from tenant.config_state where tenant_id = $1::uuid`, [
-          tx.tenantId,
-        ]),
-      );
-      const storage = rows[0] ? Number(rows[0].storage) : null;
+      const storage = await storageOf(tenantDbFor(tenantId, 'migrator', env));
       if (storage !== null && storage !== 2) behind.push(`${tenantId} (storage ${storage})`);
     }
     if (behind.length > 0) {

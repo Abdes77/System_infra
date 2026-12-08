@@ -49,6 +49,18 @@ export interface StorageMove {
   version: number | null;
 }
 
+/**
+ * The storage the tenant's configuration is in (`tenant.config_state.storage`), or null when it
+ * has none. Changes nothing; `--check rows` of `tools/config/storage.ts` reads it here, so no
+ * tool queries the configuration tables itself.
+ */
+export async function storageOf(db: TenantDb): Promise<number | null> {
+  const rows = await db.read((tx) =>
+    tx.query(`select storage from tenant.config_state where tenant_id = $1::uuid`, [tx.tenantId]),
+  );
+  return rows[0] ? Number(rows[0].storage) : null;
+}
+
 /** A difference the read-back proof found, or a stored form the move cannot read. */
 export class ConfigConversionError extends Error {
   constructor(message: string) {
