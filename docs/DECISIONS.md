@@ -885,3 +885,7 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 ## Final build, track T15T
 
 - T15TS01: the shared types (`TaxCategory`, `RateClass`, `LanguageMap`) live in `packages/tax/src/types.ts` (design 4.1 names no file for them) so the steps of the track build independently.
+- T15TS02: `normalizeVatNumber` accepts `GR` as a Greek prefix as well as `EL` and always stores the number as `EL` (`country` `GR`, `full` `EL…`): people type the ISO code, VIES and invoices use `EL`.
+- T15TS02: a country given to `normalizeVatNumber` wins over leading letters: only that country's own prefix is removed, so `SE123456789` with `DE` is a refusal (`invalid_format`), and French numbers that start with two letters keep them.
+- T15TS02: `XI` is a VAT prefix (`vatPrefixOf('XI')` is `XI`, `countryOfVatPrefix('XI')` is `XI`) and has a shape, but is not in `EU_COUNTRIES` and `isEuCountry('XI')` is false.
+- T15TS02: `normalizeVatNumber` also checks the shape of the number (step 4), so `ok: true` means country, prefix and shape agree; no check digits except the Swedish organisation number in its own function.
