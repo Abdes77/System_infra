@@ -353,3 +353,112 @@ describe('platform.fx_rates itself', () => {
     expect(stored.map((r) => [r.day, r.rate])).toEqual([[day, '4.200000000000']]);
   });
 });
+
+// What the caller controls in its own session besides its temporary tables (migration
+// 1401_money_fx_rates_qualified_types.sql). The functions run as their owner, erp_migrator: a
+// name or a pattern the caller's session can bend would run the caller's code, or loosen a
+// refusal, with the owner's rights.
+describe("the caller's session does not reach into the two functions", () => {
+  const PUT = `select platform_api.fx_rates_put('ecb', $1::pg_catalog.text::pg_catalog.jsonb) as n`;
+  const message = (p: Promise<unknown>): Promise<string> =>
+    p.then(
+      () => 'accepted',
+      (e: { message?: unknown }) => String(e.message),
+    );
+
+  it('a temporary type of the caller, with casts of its own, is never used inside them', async () => {
+    const [day, next] = [w[15] as string, w[16] as string];
+    // The temporary schema is searched first for a type name as for a table name. For each type
+    // name the bodies use, the caller makes a type of that name and, from every type a value in
+    // them has, a cast to it whose function writes who ran it.
+    const NAMES = ['date', 'text', 'jsonb', 'numeric', 'int4', 'integer'];
+    const SOURCES = ['text', 'timestamp', 'timestamptz', 'date', 'numeric', 'jsonb', 'int4'];
+    const result = await withConn('client', 'platform', async (c) => {
+      await c.query(`create temp table fx_spy_log (who text, cast_to text)`);
+      await c.query(`grant insert on fx_spy_log to public`);
+      for (const name of NAMES) {
+        await c.query(`create type pg_temp."${name}" as enum ('x')`);
+        for (const source of SOURCES) {
+          const spy = `pg_temp."spy_${name}_${source}"`;
+          await c.query(`create function ${spy}(pg_catalog.${source}) returns pg_temp."${name}"
+            language plpgsql as $spy$
+            begin
+              insert into pg_temp.fx_spy_log values (current_user::pg_catalog.text, '${name}');
+              return 'x'::pg_temp."${name}";
+            end $spy$`);
+          await c.query(`create cast (pg_catalog.${source} as pg_temp."${name}")
+            with function ${spy}(pg_catalog.${source}) as assignment`);
+        }
+      }
+      // The control: in this session the bare name `date` is the caller's type and its cast runs.
+      await c.query(`select 'x'::pg_catalog.text::date as shadowed`);
+      const item = (d: string, rate: string) => JSON.stringify([{ day: d, currency: 'QAM', rate }]);
+      const added = await c.query(PUT, [item(day, '4.25')]);
+      const malformed = await message(c.query(PUT, [item(next, '+1.5')]));
+      const jump = await message(c.query(PUT, [item(next, '9')]));
+      const again = await c.query(PUT, [item(day, '4.25')]);
+      const on = await c.query(
+        `select f.day::pg_catalog.text as day, f.currency, f.rate
+           from platform_api.fx_rates_on('ecb', $1::pg_catalog.date) f`,
+        [next],
+      );
+      const log = await c.query(`select l.who, l.cast_to from pg_temp.fx_spy_log l order by 1, 2`);
+      return { added: added[0]?.n, malformed, jump, again: again[0]?.n, on, log };
+    });
+    expect(result.log).toEqual([{ who: 'erp_client', cast_to: 'date' }]);
+    expect(result.added).toBe(1);
+    expect(result.malformed).toBe('INVALID_BATCH');
+    expect(result.jump).toBe('INVALID_BATCH');
+    expect(result.again).toBe(0);
+    expect(result.on).toEqual([{ day, currency: 'QAM', rate: '4.25' }]);
+    const stored = (await ownRows()).filter((r) => r.currency === 'QAM');
+    expect(stored.map((r) => [r.day, r.rate])).toEqual([[day, '4.250000000000']]);
+  });
+
+  it('standard_conforming_strings = off does not loosen the rate pattern', async () => {
+    const day = w[17] as string;
+    // With the setting off a backslash in an ordinary string is an escape, so a pattern written
+    // `\.` would read `.`: any character between the digits, and numeric reads 1e3, 0x10, 1_5.
+    const RATES = ['1e3', '0x10', '1_5', '1,5', '1 5', '1x5'];
+    const result = await withConn('client', 'platform', async (c) => {
+      await c.query(`set standard_conforming_strings = off`);
+      await c.query(`set escape_string_warning = off`);
+      const item = (rate: string) => JSON.stringify([{ day, currency: 'QAN', rate }]);
+      const refused: string[] = [];
+      for (const rate of RATES) refused.push(await message(c.query(PUT, [item(rate)])));
+      const added = await c.query(PUT, [item('1.5')]);
+      return { refused, added: added[0]?.n };
+    });
+    expect(result.refused).toEqual(RATES.map(() => 'INVALID_BATCH'));
+    expect(result.added).toBe(1);
+    const stored = (await ownRows()).filter((r) => r.currency === 'QAN');
+    expect(stored.map((r) => [r.day, r.rate])).toEqual([[day, '1.500000000000']]);
+  });
+
+  it('the bodies name every type with its schema and hold no backslash', async () => {
+    // Guards a later `create or replace`: a bare type name, or a backslash in a pattern, would
+    // bring back what the two cases above refuse.
+    const rows = await sql(`
+      select p.proname::text as name, p.prosrc::text as src
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'platform_api' and p.proname like 'fx\\_rates\\_%'
+       order by 1`);
+    expect(rows.map((r) => r.name)).toEqual(['fx_rates_on', 'fx_rates_put']);
+    for (const row of rows) {
+      const code = String(row.src).replace(/--.*$/gm, '');
+      expect(code).not.toContain('\\');
+      expect(code.match(/::(?!pg_catalog\.)\S*/g)).toBeNull();
+      expect(code).not.toMatch(/\bcast\s*\(/i);
+      const declared = code.slice(
+        code.indexOf('declare') + 'declare'.length,
+        code.indexOf('begin'),
+      );
+      const lines = declared
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line !== '');
+      expect(lines.length).toBeGreaterThan(0);
+      for (const line of lines) expect(line).toMatch(/^v_[a-z_]+ pg_catalog\.[a-z0-9]+( := .+)?;$/);
+    }
+  });
+});

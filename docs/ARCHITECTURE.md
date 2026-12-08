@@ -257,6 +257,15 @@ after `p_day`, none when nothing is stored, and refuses a null or other provider
 `fx_rates_on(provider, day)`. Rates are decimal strings from the feed through the function and
 the column to the answer; they never pass through a JavaScript number.
 
+Migration `packages/db/migrations/platform/1401_money_fx_rates_qualified_types.sql` re-creates both
+functions with the same rules and two protections against the caller's own session. Every type
+name in the bodies is written `pg_catalog.<type>` (declarations and casts): the caller's temporary
+schema is searched first for a type name as for a table name, so a bare `date` could be a type
+of the caller whose cast function would then run as the functions' owner. The decimal point of
+the rate pattern is `[.]`, not `\.`, so `standard_conforming_strings = off` does not turn it into
+"any character". `packages/db/test/platform/fx-rates.test.ts` proves both and refuses a body with
+a bare type name or a backslash.
+
 **Adapter.** `packages/server/src/adapters/fx.ts` is the only place that knows where rates come
 from. `fxAdapter(env, options)` returns an object with `provider: 'ecb'` and `latest()`,
 `recent()` and `history()` (days newest first, each `{ day, rates: [{ currency, rate }] }`), or
