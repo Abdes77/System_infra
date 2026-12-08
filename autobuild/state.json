@@ -32,7 +32,8 @@
     },
     "T12AS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T12AS05": {
       "status": "todo",
@@ -65,13 +66,18 @@
     "T12AS11": {
       "status": "todo",
       "attempts": 0
+    },
+    "T12AS04a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "T12AS01",
     "T12AS02",
     "T12AS03",
-    "T12AS04",
+    "T12AS04a",
     "T12AS05",
     "T12AS06",
     "T12AS07",
@@ -82,5 +88,13 @@
     "T12AS11"
   ],
   "watchdog": "trig_01V5ZzRNZMJWc5EnDxhaYhuq",
-  "runner_started_at": "2026-12-08T08:48:00Z"
+  "runner_started_at": "2026-12-08T08:48:00Z",
+  "last_failure": {
+    "id": "T12AS04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T12AS04.md) says:\nT12AS04 · Role procedures: staffRoles.list, save, remove\n\nThe step is built and its own tests pass. One frozen test file conflicts with the step:\n`packages/server-admin/test/gate/gate.test.ts` (under \"Do not change\": `packages/server-admin/test/gate/**`).\n\n## What is wrong with the frozen file\n\n`packages/server-admin/test/gate/gate.test.ts`, test \"answers 501 for every procedure without a\nhandler, owner included\" (lines 118-160), asserts that `handled(implemented)` from\n`src/procedures/index.ts` equals a fixed list of 37 paths that has no `staffRoles.*` entry. The\nbrief requires the three handlers to be registered in `procedures/index.ts`. The unchanged\n`packages/server-admin/test/coverage.test.ts` (\"has a handler for every procedure and a procedure\nfor every handler\") requires `handled(implemented)` to equal every path of the contract, and that\nnow includes `staffRoles.list`, `staffRoles.save` and `staffRoles.remove`. Both tests read the same\n`implemented` object through the same `handled` function, so no code can pass both. The fix is to\nadd these three lines to the expected list at gate.test.ts line 127 (after `'staff.me',`):\n\n```\n      'staffRoles.list',\n      'staffRoles.remov",
+    "log": null,
+    "at": "2026-12-08T09:49:29Z"
+  }
 }
