@@ -221,6 +221,24 @@ describe('calendar block: keyboard grid', () => {
     expect(tabStops()).toEqual(['2030-02-07']);
   });
 
+  it('shows the new month on Page Up and Down even when the day is a cell of the current grid', async () => {
+    await show();
+    // The February 2030 grid runs from Monday 28 January to Sunday 3 March.
+    await act(async () => cell('2030-02-01').focus());
+    expect(await pressOnFocused('PageDown')).toBe('2030-03-01');
+    expect(rangeText()).toBe('March 2030');
+    expect(tabStops()).toEqual(['2030-03-01']);
+    expect(await pressOnFocused('PageUp')).toBe('2030-02-01');
+    expect(rangeText()).toBe('February 2030');
+    await act(async () => cell('2030-02-28').focus());
+    expect(await pressOnFocused('PageUp')).toBe('2030-01-28');
+    expect(rangeText()).toBe('January 2030');
+    // An arrow onto a trailing cell keeps the month shown (the day is visible).
+    await act(async () => cell('2030-01-31').focus());
+    expect(await pressOnFocused('ArrowRight')).toBe('2030-02-01');
+    expect(rangeText()).toBe('January 2030');
+  });
+
   it('goes onto a shorter month and over a year end, the range following', async () => {
     const rt = calendarRuntime({ now: '2030-12-31T12:00:00.000Z' });
     await view.render(

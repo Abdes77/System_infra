@@ -250,11 +250,15 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
         ? range.start
         : startOfMonth(anchor);
 
-  /** The grid's focus goes to `day`; the anchor follows when the day is outside the range. */
-  const focusKey = (day: Day) => {
+  /**
+   * The grid's focus goes to `day`; the anchor follows when the day is outside the range, and
+   * on Page Up or Down in the month view (`page`) always, so that month is the one shown even
+   * when the day is a leading or trailing cell of the current grid.
+   */
+  const focusKey = (day: Day, page: boolean) => {
     moveFocus.current = true;
     setFocused(day);
-    if (!inRange(day)) setAnchor(day);
+    if (!inRange(day) || (page && view === 'month')) setAnchor(day);
   };
 
   const create = (day: Day, minutes: number) =>
@@ -362,8 +366,11 @@ interface BodyProps {
   today: Day;
   focusDay: Day;
   onFocusDay(day: Day): void;
-  /** A key moved the focus to this day (the anchor follows when it is out of range). */
-  onMoveFocus(day: Day): void;
+  /**
+   * A key moved the focus to this day (the anchor follows when it is out of range, and on Page
+   * Up or Down, `page`, in the month view).
+   */
+  onMoveFocus(day: Day, page: boolean): void;
   /** True from such a key until the grid has put the DOM focus on the day. */
   moveFocus: { current: boolean };
   firstDay: Weekday;
@@ -871,7 +878,7 @@ function useGridKeys(props: ViewProps) {
     });
     if (next === null) return;
     e.preventDefault();
-    props.onMoveFocus(next);
+    props.onMoveFocus(next, e.key === 'PageDown' || e.key === 'PageUp');
   };
   return { ref, onKeyDown };
 }
