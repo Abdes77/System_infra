@@ -466,20 +466,20 @@ Track T12A turns the two fixed staff roles into data: the twelfth permission `st
 
 | Step | Title | State | Review |
 | --- | --- | --- | --- |
-| T12AS01 | Vocabulary, migration and seed | done | applied |
-| T12AS02 | Roles as rows: the gate | done | applied |
-| T12AS03 | Role procedures | done | applied |
+| T12AS01 | Migration 1200 and a seed that cannot undo an edit | done | applied |
+| T12AS02 | The gate reads staff.roles | done | applied |
+| T12AS03 | Rules of a staff change | done | applied |
 | T12AS04 | Split into T12AS04a | rescued | none |
-| T12AS04a | Staff rules and stores | done | applied |
-| T12AS05 | Staff user procedures | done | applied |
-| T12AS06 | Staff matrix | done | applied |
-| T12AS07 | The command `pnpm staff:owner` | done | applied |
-| T12AS08 | Roles screen | done | applied |
+| T12AS04a | Role procedures: staffRoles.list, save, remove | done | applied |
+| T12AS05 | Staff user procedures: staffUsers.list, add, setRole, setDisabled | done | applied |
+| T12AS06 | The staff permission matrix | done | applied |
+| T12AS07 | The first-owner command: pnpm staff:owner | done | applied |
+| T12AS08 | Staff roles screen, the Staff entry and the catalog | done | applied |
 | T12AS09 | Integrate the staff flow end to end | done | applied |
 | T12AS10 | Split into T12AS10a | rescued | none |
-| T12AS10a | Acceptance: run and record | done | none |
-| T12AS11 | The documents | this step | none |
-| T12AS12 | Users screen | done | applied |
+| T12AS10a | Acceptance: suites, KPI readings, the staff-roles suite | done | none |
+| T12AS11 | Documents: staff roles as data | this step | none |
+| T12AS12 | Staff users screen and the browser flow of a custom role | done | applied |
 
 T12AS10a needed two attempts; its check list is recorded as flaky in `autobuild/state.json`.
 
