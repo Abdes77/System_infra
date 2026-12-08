@@ -33,6 +33,7 @@ catalog:
   "fflate": 0.8.4
   "pdfjs-dist": 6.5.438
   "drizzle-kit": 0.31.11
+  "fake-indexeddb": 6.2.9
   "drizzle-orm": 0.45.4
   "happy-dom": 21.0.4
   "hono": 4.13.23

@@ -88,6 +88,8 @@ const allowedMajor = {
   // The s3 driver of the nightly copy, tools/backup/s3.mjs (T01CS09; Apache-2.0, development only).
   '@aws-sdk/client-s3': '3',
   '@aws-sdk/lib-storage': '3',
+  // In-memory IndexedDB for the device store tests of @erp/runtime (T13AS04; Apache-2.0, development only).
+  'fake-indexeddb': '6',
 };
 
 const errors = [];

@@ -12,6 +12,7 @@
   "devDependencies": {
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "fake-indexeddb": "catalog:",
     "react-dom": "catalog:",
     "typescript": "catalog:",
     "zod": "catalog:"

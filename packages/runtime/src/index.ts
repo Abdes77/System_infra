@@ -9,6 +9,7 @@ export {
   runAction,
 } from './actions.ts';
 export * from './data/index.ts';
+export * from './device/index.ts';
 export { RuntimeShell, type RuntimeShellProps } from './nav/RuntimeShell.tsx';
 export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
 export * from './print/index.ts';
