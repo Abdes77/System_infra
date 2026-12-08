@@ -1,0 +1,622 @@
+{
+  "version": 1,
+  "project": "erp-final-T10C",
+  "branch": "claude/final-build-t10c",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 900,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmNZHBT3nXKzv2hjs1",
+  "requirements": {
+    "Q10.60": "Block form gains the optional setting defaults ({ value }, { var }, { field }), applied on create to fields without a value; a value that does not fit the field's type is ignored; no settings version change; old settings load unchanged",
+    "Q10.61": "Pure calendar model (calendar/model.ts): visible ranges of month, week and agenda views, first day of the week (locale via getWeekInfo, else Monday), entries over several days, default lengths, a move keeps the length, dates never shift with the zone, date-times in the browser's zone; tests include a daylight-saving change and a leap day",
+    "Q10.62": "Block calendar, feature calendar.view (new, off), version 1, the settings of design 4.4 with up to three sources, events open and create; registered, described in docs/BLOCKS.md and on the gallery page; data per source through useRecords with the range filter and sort, up to five pages of 200, '+n more' beyond",
+    "Q10.63": "With allowMove, a drag to a day or time slot, or Enter then 'Move to...', saves through useAction().updateRecord with the record's version; a conflict shows the message and refetches; a refusal shows the store's message; no move for a record the person may not update",
+    "Q10.64": "role=grid with arrow keys between days, Home and End, Page Up and Page Down; every entry reachable by keyboard; texts from the catalog namespace calendar; logical directions only; correct in ar-XB",
+    "Q10.65": "print() of the block gives an agenda table of the loaded entries through the MVP print path",
+    "Q10.66": "e2e/blocks-calendar.spec.ts (month and week views, an entry opened, a drag and a keyboard move saved, a conflict, create opening a drawer whose form starts with the date through defaults) and e2e/a11y/calendar.spec.ts pass; minPassed raised"
+  },
+  "kpis": [
+    {
+      "id": "KC1",
+      "name": "Month view with 500 entries, first render",
+      "target": "<= 200 ms in the component test",
+      "how": "pnpm test packages/blocks/test/calendar/component.test.tsx asserts it and prints 'KC1 month view 500 entries first render <ms> ms'; the reading goes into docs/BUILD_REPORT.md",
+      "step": "T10CS07"
+    },
+    {
+      "id": "K6",
+      "name": "Feel: navigation and shell size",
+      "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip, and not worse: shell at most 3 kB gzip above 266.11 kB (the reading when the track started); the calendar component is loaded on demand",
+      "how": "K6_STEP=T10CS07 pnpm accept:run --only ...,kpi:k6 --strict writes autobuild/kpi.json; a check compares shellKb with git show 360b5a5:autobuild/kpi.json",
+      "step": "T10CS07"
+    },
+    {
+      "id": "K1-K2",
+      "name": "Tenant isolation and permission matrix",
+      "target": "unchanged: K1 0 leaks, K2 100 % (no server rule changes)",
+      "how": "pnpm accept:run --only kpi:k1,kpi:k2; node tools/kpi/validate.mjs --pass K1 --pass K2",
+      "step": "T10CS07"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "every test passes, none skipped, flaky or missing; at least minPassed, raised by the new calendar tests",
+      "how": "pnpm accept:run --only test:e2e,test:a11y --strict; node tools/accept/run.mjs --floor",
+      "step": "T10CS07"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Form defaults and the calendar model"
+    },
+    {
+      "id": "M2",
+      "title": "The calendar block: views, moves, keyboard and print"
+    },
+    {
+      "id": "M3",
+      "title": "Browser proof, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T10CS01",
+      "title": "Form defaults",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A small, fully specified change to one block with its typing rules written in the brief, so sonnet; high because the 'never overwrite' and re-render rules are easy to get subtly wrong, and an opus review checks them as the spec asks.",
+      "depends_on": [],
+      "covers": [
+        "Q10.60"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/form-defaults.test.tsx packages/blocks/test/form packages/blocks/test/standard.test.ts packages/i18n",
+        "grep -q 'defaults' packages/blocks/src/blocks/form/settings.ts && grep -q 'defaults' docs/BLOCKS.md && grep -q '^## Final build, track T10C$' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/verify.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "templates",
+        "packages/runtime",
+        "packages/server",
+        "e2e",
+        "tools/seed",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T10CS02",
+      "title": "Calendar model",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The date rules (zones, daylight saving, inclusive date ends, leap days) are where calendars go wrong and the three later steps build on this contract, so opus at high; reviewed by opus because the tests and the model come from the same agent. Verify's parts run instead of verify: the unregistered folder fails one standard-set test until T10CS03.",
+      "depends_on": [],
+      "covers": [
+        "Q10.61"
+      ],
+      "checks": [
+        "pnpm --filter @erp/blocks typecheck",
+        "pnpm lint",
+        "pnpm check",
+        "pnpm test packages/blocks/test/calendar/model.test.ts packages/blocks/test/form packages/blocks/test/list packages/blocks/test/board",
+        "test \"$(grep -c \"from 'react'\" packages/blocks/src/blocks/calendar/model.ts)\" = 0 && test \"$(ls packages/blocks/src/blocks/calendar)\" = model.ts",
+        "! grep -n 'calendar' packages/blocks/src/standard.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/verify.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "templates",
+        "packages/blocks/test/form-defaults.test.tsx",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/standard.ts",
+        "packages/blocks/test/standard.test.ts",
+        "packages/config",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/server",
+        "e2e",
+        "tools/seed",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T10CS03",
+      "title": "Calendar block: settings, data, views, events, feature key, registration, gallery page",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The largest step: three views, paging per source, the typed range and the data() contract addition need judgment against a clear spec and the model's tests, so opus at high as the outline says, with an opus review of the component and the contract change.",
+      "depends_on": [
+        "T10CS02"
+      ],
+      "covers": [
+        "Q10.62"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/calendar packages/blocks/test/standard.test.ts packages/api-contract/test/contract.test.ts packages/i18n",
+        "node tools/checks/feature-keys.mjs",
+        "grep -q \"feature: 'calendar.view'\" packages/blocks/src/blocks/calendar/definition.ts && grep -q \"'calendar.view'\" packages/config/src/features.ts && grep -q 'calendar.view' tools/seed/index.mjs && grep -q \"component: () => import('./Component.tsx')\" packages/blocks/src/blocks/calendar/definition.ts",
+        "test -s e2e/fixtures/gallery/calendar.json && grep -q 'calendar' docs/BLOCKS.md",
+        "! grep -nE \"from './(Component|MoveDialog)\" packages/blocks/src/blocks/calendar/definition.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/verify.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "templates",
+        "packages/blocks/test/form-defaults.test.tsx",
+        "packages/blocks/test/calendar/model.test.ts",
+        "packages/blocks/src/blocks/form",
+        "packages/runtime",
+        "e2e/a11y",
+        "e2e/blocks-board.spec.ts",
+        "e2e/blocks-form.spec.ts",
+        "e2e/blocks-list.spec.ts",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T10CS04",
+      "title": "Moving entries: drag, Move to dialog, conflict and refusal",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Drag and drop plus a keyboard path, the version-checked save and the conflict and refusal states interact with the optimistic runtime; opus at high as the outline says, reviewed by opus.",
+      "depends_on": [
+        "T10CS03"
+      ],
+      "covers": [
+        "Q10.63"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/calendar",
+        "test -s packages/blocks/src/blocks/calendar/MoveDialog.tsx && grep -q 'updateRecord' packages/blocks/src/blocks/calendar/Component.tsx"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/verify.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "templates",
+        "packages/blocks/test/form-defaults.test.tsx",
+        "packages/blocks/test/calendar/model.test.ts",
+        "packages/blocks/src/contract.ts",
+        "packages/blocks/src/hooks.ts",
+        "packages/blocks/src/blocks/form",
+        "packages/runtime",
+        "packages/server",
+        "e2e",
+        "tools/seed",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T10CS05",
+      "title": "Keyboard grid, catalog and right to left, print",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The key table, the catalog keys and the print path are written out in the brief and proven by unit tests, so sonnet at high as the outline says; the opus review watches the additive PrintContext change and the print loader.",
+      "depends_on": [
+        "T10CS04"
+      ],
+      "covers": [
+        "Q10.64",
+        "Q10.65"
+      ],
+      "checks": [
+        "pnpm test packages/blocks/test/calendar packages/runtime/test/print packages/i18n",
+        "node tools/checks/logical-css.mjs && node tools/checks/literal-text.mjs",
+        "grep -q 'list?' packages/blocks/src/contract.ts && grep -q 'print' packages/blocks/src/blocks/calendar/definition.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/verify.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "templates",
+        "packages/blocks/test/form-defaults.test.tsx",
+        "packages/blocks/test/calendar/model.test.ts",
+        "packages/blocks/test/calendar/move.test.tsx",
+        "packages/blocks/src/hooks.ts",
+        "packages/blocks/src/blocks/form",
+        "packages/runtime/src/data",
+        "packages/server",
+        "e2e",
+        "tools/seed",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T10CS06",
+      "title": "Browser suites for the calendar and form defaults; minPassed raised",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Writing stable browser tests for drag, keyboard moves and a conflict needs judgment about waits and dates, but the behaviour is fixed by the earlier steps, so opus at medium as the outline says, with an opus review against flaky waits and weak assertions.",
+      "depends_on": [
+        "T10CS01",
+        "T10CS05"
+      ],
+      "covers": [
+        "Q10.66"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm accept:run --only test:e2e,test:a11y --strict",
+          "timeout_s": 3000
+        },
+        "node tools/accept/run.mjs --floor",
+        "node -e \"const {execSync}=require('child_process');const s=require('./tools/accept/suites.json').suites;const n=(a)=>+/Total: (\\d+) tests?/.exec(execSync('pnpm exec playwright test '+a+' --list',{env:{...process.env,E2E_RESET_DONE:'1'}}).toString())[1];const m=(id)=>s.find(x=>x.id===id).minPassed;const e=n(''),a=n('e2e/a11y'),c=n('e2e/blocks-calendar.spec.ts'),y=n('e2e/a11y/calendar.spec.ts');if(c<8||y<1||m('test:e2e')!==e||e<105||m('test:a11y')!==a||a<14){console.error(JSON.stringify({e,a,c,y,minE:m('test:e2e'),minA:m('test:a11y')}));process.exit(1)}\"",
+        "node tools/checks/e2e-gate.mjs"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/verify.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "templates",
+        "packages/blocks/test/form-defaults.test.tsx",
+        "packages/blocks/test/calendar/model.test.ts",
+        "packages/blocks/test/calendar/component.test.tsx",
+        "packages/blocks/test/calendar/move.test.tsx",
+        "tools/seed",
+        "packages/server",
+        "packages/runtime"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T10CS07",
+      "title": "Acceptance of track T10C: suites, K6, K1, K2, KC1 and the GitHub job",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Running and recording is mostly mechanical, but a red suite needs diagnosis without weakening anything, so opus at medium as the outline says; the opus review reads the GitHub answer and any repair, which no gate check can judge.",
+      "depends_on": [
+        "T10CS01",
+        "T10CS02",
+        "T10CS03",
+        "T10CS04",
+        "T10CS05",
+        "T10CS06"
+      ],
+      "covers": [
+        "Q10.60",
+        "Q10.61",
+        "Q10.62",
+        "Q10.63",
+        "Q10.64",
+        "Q10.65",
+        "Q10.66"
+      ],
+      "checks": [
+        {
+          "cmd": "K6_STEP=T10CS07 pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k6 --strict",
+          "timeout_s": 4500
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:k1,kpi:k2 && node tools/kpi/validate.mjs --pass K1 --pass K2",
+          "timeout_s": 1500
+        },
+        "node tools/accept/run.mjs --floor",
+        "node -e \"const fs=require('fs');const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8'));let bad=0;for(const id of ['verify','test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k6']){const x=e.find(y=>y.id===id);if(!x||x.result!=='pass'||!(Date.now()-Date.parse(x.at)<2*3600000)){console.error(id,JSON.stringify(x&&{result:x.result,at:x.at}));bad=1}}process.exit(bad)\"",
+        "node -e \"const fs=require('fs');const {execSync}=require('child_process');const base=JSON.parse(execSync('git show 360b5a5:autobuild/kpi.json').toString()).K6.value.shellKb;const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8')).find(x=>x.id==='kpi:k6');if(!(k&&k.pass===true&&k.value&&k.value.shellKb<=base+3&&e&&e.result==='pass'&&Date.now()-Date.parse(e.at)<2*3600000)){console.error(JSON.stringify({base,k,e}));process.exit(1)}\"",
+        "out=$(pnpm test packages/blocks/test/calendar/component.test.tsx 2>&1) || { printf '%s\\n' \"$out\" | tail -n 40; exit 1; }; ms=$(printf '%s\\n' \"$out\" | grep -oE 'KC1 month view 500 entries first render [0-9.]+ ms' | head -n 1 | grep -oE '[0-9.]+ ms' | grep -oE '[0-9.]+'); test -n \"$ms\" && node -e \"process.exit(Number(process.argv[1])<=200?0:1)\" \"$ms\"",
+        "test \"$(grep -Ec '^GITHUB_E2E: (green [0-9]+|red [0-9]+, .+|not started [0-9]+ \\(.+\\)|not seen \\(.+\\))$' autobuild/reports/T10CS07.md)\" = 1 && test \"$(grep -c '^GITHUB_E2E:' autobuild/reports/T10CS07.md)\" = 1"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/verify.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "templates",
+        "tools",
+        "packages/blocks/test/form-defaults.test.tsx",
+        "packages/blocks/test/calendar/model.test.ts",
+        "packages/blocks/test/calendar/component.test.tsx",
+        "packages/blocks/test/calendar/move.test.tsx",
+        "docs/BUILD_REPORT.md",
+        "docs/ARCHITECTURE.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T10CS08",
+      "title": "Documents: architecture lines, build report section, decisions",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Copying readings and decisions into named sections with the code frozen, so sonnet at medium; the checks hold the report and the added-lines rule, and the opus review compares the text with the code as the outline says.",
+      "depends_on": [
+        "T10CS07"
+      ],
+      "covers": [
+        "Q10.60",
+        "Q10.61",
+        "Q10.62",
+        "Q10.63",
+        "Q10.64",
+        "Q10.65",
+        "Q10.66"
+      ],
+      "checks": [
+        "node tools/checks/report.mjs --extras",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/DECISIONS.md | awk '$2 != 0 {print; bad=1} END {exit bad}'",
+        "tail -n 400 docs/BUILD_REPORT.md | awk '/^## Final build, track T10C$/{f=1} f' | grep -q 'T10CS08' && tail -n 400 docs/BUILD_REPORT.md | awk '/^## Final build, track T10C$/{f=1} f' | grep -q 'KC1' && tail -n 400 docs/BUILD_REPORT.md | awk '/^## Final build, track T10C$/{f=1} f' | grep -q 'Not verified' && test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T10C'",
+        "grep -q 'calendar.view' docs/ARCHITECTURE.md && test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = '## Final build, track T10C' && awk '/^## Final build, track T10C$/{f=1} f' docs/DECISIONS.md | grep -q 'recordTypes' && awk '/^## Final build, track T10C$/{f=1} f' docs/DECISIONS.md | grep -q 'PrintContext'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/verify.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "e2e/a11y/scan.ts",
+        "e2e/helpers.ts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "templates",
+        "apps",
+        "packages",
+        "e2e",
+        "tools",
+        "docs/acceptance",
+        "autobuild/kpi.json",
+        "docs/KPI_LOG.md",
+        "docs/BLOCKS.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    }
+  ]
+}
