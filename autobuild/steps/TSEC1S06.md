@@ -1,104 +1,107 @@
-# TSEC1S06 · Acceptance of track TSEC1
+# TSEC1S06 · Security register: the finding is F-17, closed by TSEC1S04
 
 ## Outcome
 
-The track's acceptance commands pass on this machine and `docs/BUILD_REPORT.md` says what the
-track did, what was measured and what is left to others. This step repairs nothing: the code
-of TSEC1S01 to TSEC1S04 was reviewed independently and is not yours to change.
+The product's register of security findings (`docs/security/findings.json`, shown in
+`docs/BUILD_REPORT.md`, "Security findings") holds what this track found and did, so the owner
+sees it where every other finding is. Three parts.
 
-**1. Run** the commands under "Done when", one at a time, and note each result. If one fails
-because of something this track built or because of anything else (a browser test, a KPI):
-change nothing, report `STATUS: BLOCKED` with the command and the last thirty lines of its
-output. A failure that says `permission denied to create temporary tables` means an app role
-needs `TEMP` after all: say so in the first line of the reason. Never weaken a test or a check.
+**1. The check accepts the step ids of a repair track.** `STEP_ID` in
+`tools/checks/findings.mjs` (line 47) takes at most one letter between `T` and the part number,
+so `TSEC1S04` is refused. Widen it to up to three letters (`TSEC1S04`, `TFR1S01`); everything
+it refused before stays refused (`T001S03`, `T01S3`, `p00S10`, `T01AS05A`, `S091`). Add the two
+ids to the comment above it and to the header comment of the file (`--closed <step>`), and to
+the accepting lists of `tools/checks/test/findings/findings.test.ts` ("takes a step id of the
+MVP or of the chain, refuses the rest" and "is valid for step with every form of step id").
 
-**2. Write** the section `## Final build, track TSEC1` at the very end of
-`docs/BUILD_REPORT.md`, in the shape of the section `## Final build, track TCI`:
+**2. F-17, closed.** One new entry at the end of `docs/security/findings.json`, with the same
+fields as `F-03`:
 
-- one paragraph: what was wrong (a signed-in user's session could make a temporary type that a
-  `SECURITY DEFINER` function then ran as the owner of every platform table; found by T14R's
-  independent review), what changed (every function with a fixed search path ends it with
-  `pg_temp` and names its types with their schema; a catalog test and a K1 case hold it there;
-  `TEMP` revoked from `PUBLIC`, or kept and why), and that nothing visible changed in the app;
-- the step table (`| Step | Title | Status |`, TSEC1S01 to TSEC1S06, titles from
-  `autobuild/plan.json`);
-- a table `| Command | Result |`: each acceptance command, its exit code, the date, and for
-  the browser suite the count of passed tests;
-- the readings, one line each, with the numbers from `autobuild/kpi.json` and the reports:
-  `Isolation (K1 reading): 0 leaks over <n> cases, the case "definer functions ignore the
-  caller's temporary types" included`; `Permission matrix (K2 reading): <n> of <n>`;
-  `Upgrade under load (K4 reading): …`; `Functions that are definer or set a search path
-  without pg_temp last, or with an unqualified type: 0 of <n> (platform) and <n> (tenant)`
-  (from `autobuild/reports/TSEC1S03.md` and a run of the catalog test);
-- a paragraph that starts `Not verified`: the hosted databases (the owner runs the statement
-  of `docs/HUMAN_TODO.md` item 3.1 where `erp_migrator` does not own the database); GitHub's
-  checks of the pull request;
-- a paragraph `Left to the chain session`: every item of the lists "For the chain session" in
-  the reports of TSEC1S01 to TSEC1S05 and their reviews, among them T14R's two functions and
-  its tests that create temporary objects.
+- `id`: `F-17` (if the file already holds `F-17`, take the next free id, add a comment line
+  with that id to the header of the test file below, and say so in the report);
+- `title`: `A caller's temporary type ran inside SECURITY DEFINER functions as the owner`;
+- `severity`: `high`; `boundary`: `Client database role to definer functions`;
+- `where`: the four creating files (`packages/db/migrations/platform/0003_platform_api.sql`,
+  `0005_billing.sql`, `0007_custom_domains.sql`, `packages/db/migrations/tenant/0003_purge_tenant.sql`);
+- `fix`: two or three sentences from `autobuild/SPEC.md`, "The finding" and QSEC1.1, QSEC1.2:
+  what PostgreSQL does with `pg_temp`, what a client session could do, and the two rules that
+  `0090_functions_search_path_pg_temp.sql` applies in both databases;
+- `test`: what the case does (shadows of both forms as each app role, every definer function
+  called, no shadow run as another role) and the catalog test
+  `packages/db/test/security/definer-functions.test.ts`;
+- `step`: `TSEC1S04`; no `reason`;
+- `closedBy`: `packages/server/test/isolation/definer-temp-types.test.ts` (its header names
+  `F-17`).
 
-In your tables and lines the first cell or word is never a bare suite, KPI or requirement id
-(`verify`, `test:e2e`, `K1`, `R1`): write the command or the words in full. The report check
-takes the first row that starts with such an id.
+The same `id`, `step`, `severity` and `fix` go into `docs/security/findings.lock.json`.
+
+**3. F-18, open, only if `TEMP` was revoked** (`packages/db/migrations/platform/0095_revoke_temp_from_public.sql`
+exists). One more entry: `title`: `PUBLIC keeps TEMP on a database the migrator does not own,
+and gets it back after a restore`; `severity`: `low`; the same `boundary`; `where`: the two
+`0095` files and `packages/db/src/isolation-probe.ts`; `fix`: the privilege belongs to the
+database, not to its content, so migration `0095` cannot revoke it where `erp_migrator` is not
+the owner and a restored or copied database has it again while the migration is recorded as
+applied; nothing reads it on a running database; a later step adds
+`has_database_privilege(<role>, current_database(), 'TEMP')` to `pnpm isolation:probe` beside
+`create_database`; `test`: the probe reports an app role that holds `TEMP`; `step`: `open`;
+`reason`: `second lock only: definer functions no longer run a caller's temporary type (F-17);
+the owner revokes it by hand (docs/HUMAN_TODO.md item 3.1)`; no `closedBy`. Its lock entry too.
+If `TEMP` stayed (no `0095` file), write no F-18.
+
+Then `node tools/checks/findings.mjs --report --write`: it rewrites the line `- Security:` and
+adds the rows of the table in `docs/BUILD_REPORT.md`. Do not edit those by hand, and leave the
+sentences other tracks wrote around the table as they are (`docs/HOWTO.md`, "Close a security
+finding", steps 3 and 4; `autobuild/CHAIN.md`, rule 8).
 
 ## Read
 
-- `autobuild/SPEC.md` ("KPIs of this track")
-- `autobuild/reports/TSEC1S01.md` to `TSEC1S05.md` and the `.review.md` files: status,
-  deviations, the lists "For the chain session"
-- `docs/BUILD_REPORT.md` from the line `## Final build, track TCI` to the next `## ` heading
-  (the shape), and its last 20 lines
-- `autobuild/kpi.json` (entries K1, K2, K4) after the runs
+- `tools/checks/findings.mjs` lines 1 to 60 and `findingProblems`
+- `tools/checks/test/findings/findings.test.ts` lines 170 to 235
+- `docs/security/findings.json`, the entries `F-01` (an open one) and `F-03` (a closed one);
+  `docs/security/findings.lock.json`, the first entry
+- `docs/HOWTO.md`, "Close a security finding"; `autobuild/SPEC.md`, "The finding"
+- `autobuild/reports/TSEC1S04.md` and `TSEC1S05.md` (what was built and decided)
 
-Rule 14 of `autobuild/RULES.md` does not come into play: no code is written.
+Rule 14 of `autobuild/RULES.md` does not come into play: no new code beyond one pattern.
 
 ## Owns
 
-- `docs/BUILD_REPORT.md` (the new section at the end only)
+- `tools/checks/findings.mjs` (the pattern and its two comments),
+  `tools/checks/test/findings/findings.test.ts` (the two lists)
+- `docs/security/findings.json`, `docs/security/findings.lock.json` (the new entries)
+- `docs/BUILD_REPORT.md`: only what `--report --write` writes
+- `packages/server/test/isolation/definer-temp-types.test.ts`: only a comment line with the
+  id, and only if `F-17` was taken
 - `docs/DECISIONS.md`: a line `- TSEC1S06: …` at the very end, only if you decided something
-- `autobuild/kpi.json` and `docs/KPI_LOG.md` are written by the KPI commands themselves
 
 ## Do not change
 
-- Everything under `packages/`, `apps/`, `tools/`, `e2e/`, `templates/`; `docs/contracts/**`;
-  `docs/acceptance/**` (run no `pnpm accept:run`; `main`'s entries stay); the documents of
-  TSEC1S05; `docs/HUMAN_TODO.md`.
+- Any other entry of the two JSON files; any other rule of `tools/checks/findings.mjs`; the
+  fixtures under `tools/checks/fixtures/findings/`.
+- Migrations, `packages/db/src/**`, `packages/server/src/**`, `docs/contracts/**`,
+  `docs/THREAT_MODEL.md` (TSEC1S07 adds the row), `docs/HUMAN_TODO.md`.
 
 ## Interfaces
 
-- Consumes: everything the track built.
-- Provides: the section the track's pull request is written from, and in your report the list
-  "For the chain session".
+- Consumes: the case file of TSEC1S02 (it names `F-17`), the `0090` files of TSEC1S04, the
+  decision of TSEC1S05.
+- Provides: the ids TSEC1S07 and TSEC1S08 may cite.
 
 ## Done when
 
-Before the commands: `pg_ctlcluster 16 main start`. The browser suite takes up to half an
-hour and the gate does not run it again; it reads your log. Start it first, in the background:
-`mkdir -p .tmp && (pnpm test:e2e > .tmp/tsec1-e2e.log 2>&1; echo "exit=$?" >> .tmp/tsec1-e2e.log)`
-and wait for the line `exit=` (look at `tail -n 3 .tmp/tsec1-e2e.log` now and then). Run
-nothing else that starts servers until it has ended (the KPI commands do); never
-`playwright install`; stop every server you started.
-
-- `pnpm verify` exits 0
-- `.tmp/tsec1-e2e.log` ends with `exit=0`, shows at least as many passed tests as `minPassed`
-  of `test:e2e` in `tools/accept/suites.json` and no failed, flaky, skipped or not-run test
-- `pnpm kpi:k1 --gate` exits 0 and `pnpm kpi:k2 --gate` exits 0
-- `K4_STEP=TSEC1S06 pnpm kpi:k4 --gate` exits 0 (the track adds migrations)
-- `pnpm test packages/db/test/security` and `pnpm test:split packages/db/test` pass;
-  `pnpm test:contract packages/server/test/isolation/definer-temp-types.test.ts` passes
-- `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`
-  exit 0
-- `docs/BUILD_REPORT.md` ends with the section `## Final build, track TSEC1`, which holds
-  `TSEC1S06`, `pg_temp`, `Not verified` and `Left to the chain session`.
-  `node tools/checks/report.mjs` prints the same as before your section (when the plan was
-  written it failed with `no row for suite kpi:jobs` only, a row missing since another track's
-  merge: put that under "Left to the chain session", do not repair it)
-- `git status --short` shows only paths under "Owns" and your report, and the report gives
-  each command with its result
+- `pnpm verify` exits 0 (`pnpm check` runs `findings --report` and the self-test)
+- `node tools/checks/findings.mjs --schema`, `node tools/checks/findings.mjs --closed TSEC1S04`
+  and `node tools/checks/findings.mjs --report` exit 0
+- `pnpm test tools/checks/test/findings` passes, with `TSEC1S04` and `TFR1S01` accepted and
+  the five refused ids still refused
+- `docs/security/findings.json` holds exactly one finding with `step` `TSEC1S04`: `high`,
+  `closedBy` the case file, and that file contains its id; if `0095_revoke_temp_from_public.sql`
+  exists, exactly one open finding about `TEMP`, `low`, whose reason cites
+  `docs/HUMAN_TODO.md item 3.1`; otherwise none
+- `git status --short` shows only paths under "Owns" and your report
 
 ## Out of scope
 
-- The merge of `main`, the pull request, a second run of the suites after the merge and
-  GitHub's checks: the track session does them after this step (`autobuild/CHAIN.md`).
-- K3, K5, K6 and K7: the track touches neither lists, sign-up nor the client shell; `main`'s
-  readings stand.
+- The row of `docs/THREAT_MODEL.md` and the other documents (TSEC1S07); the track's section
+  of `docs/BUILD_REPORT.md` (TSEC1S08).
+- Building the probe's check for `TEMP`: F-18 records it for a later track.

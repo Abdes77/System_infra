@@ -1,128 +1,139 @@
-# TSEC1S04 · TEMP on the app databases: decided, and revoked from PUBLIC if no role needs it
+# TSEC1S04 · Every function with a fixed search path ends it with pg_temp and names its types with their schema
 
 ## Outcome
 
-QSEC1.5 of `autobuild/SPEC.md` is decided from evidence and recorded. PostgreSQL grants `TEMP`
-(the right to create temporary tables, types and functions) on every database to `PUBLIC`. The
-attack of this track starts with a temporary type; TSEC1S02 made it harmless, and taking the
-right away is the second lock. The first lock holds either way: this step never weakens it.
+A signed-in user can no longer run code with the database owner's rights. Two additive
+migrations re-create every function that is `SECURITY DEFINER` or sets a `search_path`, in both
+databases, with the same signature, body, rules and grants, changed in two ways only (QSEC1.1,
+QSEC1.2). The case of TSEC1S02 and the catalog test of TSEC1S03 turn green, unedited.
 
-**1. Decide.** Does any role but the owner (`erp_client`, `erp_admin`, `erp_dispatch`) create a
-temporary object anywhere?
+1. **The search path ends with `pg_temp`.** Platform: `set search_path = pg_catalog, platform,
+   pg_temp`. Tenant: `set search_path = pg_catalog, pg_temp`. Without `pg_temp` in the path
+   PostgreSQL searches the caller's temporary schema first for a type or table name.
+2. **Every type name carries its schema**, in arguments, return types and the body. The body
+   rules are 2a to 2j of `packages/db/test/security/definer-rules.ts`. For these bodies:
+   - after every `::` and in every plpgsql declaration, `pg_catalog.<type>` or the owning
+     schema (`v_day pg_catalog.date;`, `v_row platform.signups;`, `pending pg_catalog.text[];`),
+     also inside dynamic SQL strings (the policy text of `tenant_fn.protect`);
+   - `interval '1 day'` becomes `'1 day'::pg_catalog.interval` (this form, no other);
+   - no backslash: `\d` becomes `[[:digit:]]` (PostgreSQL defines `\d` as exactly that class)
+     and `\.` becomes `[.]`, so each pattern accepts exactly the text it accepted before;
+   - with a schema the name is the catalog's own: `pg_catalog.int4`, `.int8`, `.bool` (`.int`,
+     `.bigint`, `.boolean` do not exist). Replace type names only: the JSON word in
+     `jsonb_typeof(…) <> 'boolean'` of `usage_add` is data and stays.
 
-- Search the product and its tools:
-  `grep -rniE "temp(orary)? +(table|view|sequence)|create +(or replace +)?(type|function|domain) +pg_temp|on commit drop" packages apps tools templates e2e --include=*.ts --include=*.tsx --include=*.mjs --include=*.sql`
-  and the database libraries the roles use (`pg-boss`, `better-auth`, `drizzle-orm`, `postgres`
-  under `node_modules/.pnpm/*/node_modules/<name>`). When the plan was written this found
-  nothing an app role runs (only tests of this track, through `withTempObjects`).
-- Apply the revoke (below) locally and run `pnpm verify` and `pnpm kpi:k1 --gate`. A failure
-  with `permission denied to create temporary tables` (SQLSTATE `42501`) names a role that
-  needs it.
+Files: `0090_functions_search_path_pg_temp.sql` under `packages/db/migrations/platform/` and
+under `packages/db/migrations/tenant/`, holding only `create or replace function` and the
+`grant execute` lines of the creating files, repeated by name: no `drop`, `alter` or `revoke`,
+no new grant. Argument names, order, defaults (`p_remove boolean default false`) and the
+column names of `returns table` stay, or PostgreSQL refuses the replacement;
+`#variable_conflict use_variable` stays. A header comment says why, as T14R's `1401` does.
 
-**2a. No role needs it (expected): revoke.** One additive file per kind,
-`packages/db/migrations/platform/0095_revoke_temp_from_public.sql` and
-`packages/db/migrations/tenant/0095_revoke_temp_from_public.sql`, with the same content: a `do`
-block that runs `revoke temporary on database <current_database()> from public` through
-`format('%I')`, and the same for every existing role named `erp_…` other than the one running
-the file (read them from `pg_roles`; name no role that may not exist yet, a missing role would
-stop every later migration). It grants nothing. Where the role that runs it does not own the
-database (a hosted database: the owner is the host's own role), PostgreSQL only warns and the
-file still succeeds; that case is the line for the owner below.
+**Which functions.** List them from the catalog of each database, not from this brief:
+```
+select n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), p.prosecdef, p.proconfig
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname not in ('pg_catalog', 'information_schema')
+   and (p.prosecdef or array_to_string(p.proconfig, ';') like '%search_path=%') order by 1, 2;
+```
+When the plan was written: 23 in the platform database (the 21 of `platform_api` from `0003`,
+`0005`, `0007`; `platform.signup_insert`, which runs inside `signup_create`; the trigger function
+`platform.template_versions_guard` of `0002`) and 2 in a tenant database (`tenant_fn.protect` of
+`0001`; `tenant_fn.purge_tenant` of `0003`, whose path is right already, its types are not).
+The six functions of `pgboss` set no path and are not definer: leave them. A function created
+by a file numbered above `0099` (another part's block; only there if `main` was merged
+meanwhile) cannot be repaired by `0090`, as a new database applies files in name order: give
+it one more file in that part's block, with the highest number of the block that is free on
+every remote branch, and say so under "For the chain session" and in `docs/DECISIONS.md`.
 
-- Test `packages/db/test/security/temp-privilege.test.ts`, for the platform database and every
-  `tenantDatabases()` target: `PUBLIC` holds no `TEMPORARY` in the database's privileges
-  (`aclexplode(coalesce(datacl, acldefault('d', datdba)))`, grantee `0`);
-  `has_database_privilege(<role>, current_database(), 'TEMP')` is false for every `erp_…` role
-  that does not own the database; `create temp table` as `client` and as `admin`
-  (`withConn`) fails with `42501`; `withTempObjects('client', …)` can still create one and the
-  role holds no `TEMP` afterwards.
-- `docs/HUMAN_TODO.md`, section 3, item 3.1: one new sub-line after the line that starts
-  `- (T02A) Create a fourth role`, in the same form: `- (TSEC1) On each database (platform and
-  tenant), connected as the role that owns the database (at Neon the project's owner role, not
-  erp_migrator), run REVOKE TEMPORARY ON DATABASE <database name> FROM PUBLIC once, and again
-  after a restore into a new database; migration 0095 does it only where erp_migrator owns the
-  database. Confirm: connected as erp_client, select has_database_privilege(current_user,
-  current_database(), 'TEMP') answers f.` (names and SQL in backticks, as the lines around it).
-- `docs/DECISIONS.md`, at the very end (under `## Final build, track TSEC1`): one line that
-  starts `- TSEC1S04: TEMP is revoked from PUBLIC`, with what was searched and what ran.
+**The frozen clauses** (the owner's standing consent, `CLAUDE.md`). Two frozen files change:
+- `docs/contracts/tenancy.md` §3. The sentence "Every function is `SECURITY DEFINER` with
+  `set search_path = pg_catalog, platform`, owned by `erp_migrator`, …" becomes "Every function
+  is `SECURITY DEFINER` with `set search_path = pg_catalog, platform, pg_temp` (`pg_temp` last:
+  without it PostgreSQL searches the caller's temporary schema first for a type or table name)
+  and names every type in its body with its schema (`pg_catalog.text`), owned by
+  `erp_migrator`, …" (the rest unchanged), followed by one new sentence: "The same two rules
+  hold for every other function that is `SECURITY DEFINER` or sets a `search_path`, in either
+  database (`tenant_fn.purge_tenant` and `tenant_fn.protect`: `pg_catalog, pg_temp`)."
+- The same file, §9: one row at the end of the table of `@erp/db/testing`, starting
+  ``| `withTempObjects(role, target, fn)` | TSEC1S01 |`` and saying what the helper does (read
+  its comment in `packages/db/src/testing.ts`).
+- `packages/db/test/contract/platform-api.test.ts`: the constant
+  `'search_path=pg_catalog,platform'` becomes `'search_path=pg_catalog,platform,pg_temp'`.
 
-**2b. A role needs it: keep it.** No migration and no test file; `docs/DECISIONS.md` gets one
-line that starts `- TSEC1S04: TEMP stays`, naming the role, the code that creates the temporary
-object and why it cannot do without. Remove the local revoke again
-(`grant temporary on database <name> to public` in each local database you changed).
-
-Either way the report has a list "For the chain session": tests of other tracks that create
-temporary objects as an app role (T14R's `packages/db/test/platform/fx-rates.test.ts` does, with
-`withConn('client', …)`) must use `withTempObjects` after they merge `main`; a database made
-by `create database … template …` or by a restore has `TEMP` for `PUBLIC` again until the
-statement of the checklist is run (the migration is recorded as applied, and
-`pnpm isolation:probe` does not look at this privilege); every place of the repository that
-creates a database (`grep -rn "create database" tools`) and what holds there.
+Then run `pnpm contract:record`, fill `clause` (`tenancy.md §3, §9`; for the test `§3`),
+`reason` and `review` (`autobuild/reports/TSEC1S04.review.md`) in each printed line, and append
+the two lines at the very end of `docs/DECISIONS.md` under a new heading `## Final build, track
+TSEC1`. Not frozen: `packages/db/test/tenant/base-tables.test.ts` expects
+`'search_path=pg_catalog, pg_temp'` for `protect`.
 
 ## Read
 
-- `autobuild/SPEC.md` (QSEC1.5)
-- `packages/db/src/testing.ts` (`withConn`, `withTempObjects`, `tenantDatabases`)
-- `packages/db/test/security/with-temp-objects.test.ts` (the form of a test in this folder)
-- `tools/db/setup.mjs` (who owns the local databases)
-- `docs/HUMAN_TODO.md`, section 3 (lines 186 to 204); `docs/HOWTO.md`, "Add a migration"
+- `autobuild/SPEC.md`; `autobuild/PLAN_REVIEW.md` ("Deviations"); `docs/HOWTO.md`, "How to
+  change a frozen contract"; `docs/contracts/tenancy.md` §3 (line 51) and the table of §9
+- `packages/db/test/security/definer-rules.ts` (the rules as written)
+- `packages/db/migrations/platform/0003_platform_api.sql`, `0005_billing.sql` (the function),
+  `0007_custom_domains.sql`, `0002_platform_tables.sql` lines 148 to 166; under `tenant/`:
+  `0001_schemas_and_protect.sql`, `0003_purge_tenant.sql`
+- `git show origin/claude/final-build-t14r:packages/db/migrations/platform/1401_money_fx_rates_qualified_types.sql`
+- `packages/db/test/contract/platform-api.test.ts` lines 28 to 40 and 150 to 158;
+  `packages/db/test/tenant/base-tables.test.ts` lines 96 to 112
 
-Rule 14 of `autobuild/RULES.md`: nothing here calls for outside code; add no package.
+Rule 14 of `autobuild/RULES.md`: no outside code is needed; copy the bodies from the
+repository's own migrations, follow T14R's `1401`, add no package.
 
 ## Owns
 
-- The two `0095_revoke_temp_from_public.sql` files; `packages/db/test/security/temp-privilege.test.ts`
-- `docs/HUMAN_TODO.md` (the one sub-line), `docs/DECISIONS.md` (new lines at the very end)
-- `packages/db/src/testing.ts`: only `withTempObjects`, and only if it does not work once
-  `TEMP` is revoked
+- The two `0090_functions_search_path_pg_temp.sql` files; `docs/contracts/tenancy.md` (§3 and
+  the §9 row), `packages/db/test/contract/platform-api.test.ts` (the constant),
+  `tools/contract-frozen.json` (written by `pnpm contract:record`)
+- `packages/db/test/tenant/base-tables.test.ts` (the one expectation); `docs/DECISIONS.md`
+  (new lines at the very end)
 
 ## Do not change
 
-- `packages/server/test/isolation/definer-temp-types.test.ts`: it must pass with and without
-  the revoke. If it fails after the revoke, the repair belongs in `withTempObjects`; if only a
-  change to the case would help, report `STATUS: BLOCKED` and say why.
-- The `0090` and `0091` files and every older migration; `packages/db/test/security/definer-*`.
-- `docs/contracts/**`, `packages/*/test/contract/**`, `tools/contract-frozen.json`.
-
-## Interfaces
-
-- Consumes: `withTempObjects` (TSEC1S01), which gives a test session `TEMP` inside one
-  transaction that is rolled back, whatever the database grants.
-- Provides: the decision line TSEC1S05 writes the documents from (it reads whether
-  `0095_revoke_temp_from_public.sql` exists).
+- The tests that specify this step (`packages/server/test/isolation/definer-temp-types.test.ts`
+  with its registry files, `packages/db/test/security/definer-*`), `packages/db/src/testing.ts`:
+  if one refuses a correct function, report `STATUS: BLOCKED`, saying which rule and why.
+  Existing migrations; every other frozen file.
 
 ## Done when
 
-`pg_ctlcluster 16 main start` first. If you change a `0095` file after it was applied locally,
-clear its bookkeeping row in every local database and migrate again (the file can run twice):
-`delete from meta.schema_migrations where name ~ '^0095_'`.
+`pg_ctlcluster 16 main start` first. If you change a `0090` file after it was applied locally,
+the migrator refuses it; it only replaces functions, so clear its bookkeeping and migrate again:
+`node --input-type=module -e 'import { psql } from "./tools/db/lib.mjs"; for (const db of psql("select datname from pg_database where datname ~ $q$^erp_$q$").split("\n")) psql("do $do$ begin if to_regclass($q$meta.schema_migrations$q$) is not null then delete from meta.schema_migrations where name ~ $q$^009[0-9]_$q$; end if; end $do$", { db });'`
+The gate's commands: `node -e 'for (const c of require("./autobuild/plan.json").steps[3].checks) console.log((c.cmd || c) + "\n")'`.
 
-- `pnpm verify` exits 0
-- `pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split` exits 0
-- `docs/DECISIONS.md` holds one line starting `- TSEC1S04: TEMP is revoked from PUBLIC` or
-  `- TSEC1S04: TEMP stays`
-- If revoked: `pnpm test packages/db/test/security/temp-privilege.test.ts` and
-  `pnpm test:split packages/db/test/security/temp-privilege.test.ts` pass;
-  `PGPASSWORD=erp_client_local psql -X -h localhost -U erp_client -d erp_test -c 'create temp table t (a int)'`
-  answers `permission denied to create temporary tables`; `docs/HUMAN_TODO.md` holds the
-  `(TSEC1)` line with `REVOKE TEMPORARY ON DATABASE`
-- `pnpm kpi:k1 --gate` exits 0 (0 leaks; the case
-  `definer functions ignore the caller's temporary types` passes in the state you leave)
-- The report holds the searches with their output, the decision and the list "For the chain
-  session"; `git status --short` shows only paths under "Owns", `autobuild/kpi.json` and your
-  report
+- `pnpm verify` and `pnpm db:migrate` (also `--target test`, `--target split`) exit 0
+- Check 3 passes. It builds one database from the files without `009x` and one from all files
+  in name order, and requires for every function in scope: the path of the new database ends
+  with `pg_temp`; the new database equals `erp_test` (the same result whether `0090` ran in its
+  place or last; so no file numbered above `0090` may replace one of these functions);
+  arguments, result, language, owner and grants are those of before; and the body is the old
+  body once, in the old one, `interval '<x>'` is `'<x>'::interval`, `\d` is `[[:digit:]]`, `\.`
+  is `[.]`, `::boolean`, `::bigint` and `::int` and the same words as a declaration's type are
+  `bool`, `int8` and `int4`, and, in both, `pg_catalog.`, comments and white space are removed
+- `pnpm test:contract packages/db/test/contract packages/db/test/tenant/base-tables.test.ts packages/db/test/security packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-role.test.ts`
+  passes; the case passes alone (check 5) and under `pnpm test:split` (check 6)
+- Check 7: on a copy in which `usage_add` got its old path back, the case fails and names it.
+  Check 8: the catalog test names each of thirteen planted breaches and passes without them
+- `docs/DECISIONS.md` ends with two `- CONTRACT` lines, one per frozen file, each with clause,
+  reason and `review: autobuild/reports/TSEC1S04.review.md`; `node tools/checks/frozen.mjs`
+  exits 0; `K4_STEP=TSEC1S04 pnpm kpi:k4 --gate` exits 0 (in the background; several minutes)
+- `git status --short` shows only paths under "Owns", `autobuild/kpi.json`, `docs/KPI_LOG.md`
+  and your report
 
 ## For the reviewer
 
-You did not see the work. Check the decision against the code yourself (the search, and one
-role you pick: does anything it runs create a temporary object?), that the migration names no
-role that may be missing and cannot fail where the migrator does not own the database, that it
-grants nothing, and that the test would fail if `PUBLIC` got the right back (grant it in
-`erp_test`, see the test fail, revoke it again).
+You did not see the work. Read every function of `0090` beside its creating file (check 3
+compares by rule, you by eye), with each `grant execute` (`signup_create_staff` is not granted
+to `erp_client`). Look for a type name the rules miss. Your report lists each changed frozen
+file by its full path: `docs/contracts/tenancy.md`,
+`packages/db/test/contract/platform-api.test.ts`. After changing a frozen file run
+`pnpm contract:record` and append its line; after changing a `0090` file, the command above.
 
 ## Out of scope
 
-- Changing `tools/backup/**`, `tools/rehearse/**` or `packages/db/src/isolation-probe.ts`: what
-  a restore does to this privilege is written down, not built here.
-- `USAGE` on language `plpgsql`, and any other privilege.
-- The documents other than the two lines named above (TSEC1S05).
+- Any other change to a function's rules, arguments or grants: a weakness you see beside this
+  one goes into the report under "For the chain session". `TEMP` (TSEC1S05), the register
+  (TSEC1S06), the other documents (TSEC1S07).

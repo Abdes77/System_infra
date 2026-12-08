@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-08T20:12:34Z",
+  "runner": "016VpDmjqRzVuCS5iFbCHxwp",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TSEC1S01",
+    "TSEC1S02",
+    "TSEC1S03",
+    "TSEC1S04",
+    "TSEC1S05",
+    "TSEC1S06",
+    "TSEC1S07",
+    "TSEC1S08"
+  ],
+  "watchdog": null
+}

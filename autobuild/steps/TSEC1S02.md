@@ -1,139 +1,139 @@
-# TSEC1S02 · Every function with a fixed search path ends it with pg_temp and names its types with their schema
+# TSEC1S02 · The attack as a test: definer functions ignore the caller's temporary types
 
 ## Outcome
 
-A signed-in user can no longer run code with the database owner's rights. Two additive
-migrations re-create every function that is `SECURITY DEFINER` or sets a `search_path`, in both
-databases, with the same signature, body, rules and grants, changed in two ways only (QSEC1.1
-and QSEC1.2 of `autobuild/SPEC.md`):
+The isolation suite (K1) holds a case that makes the attack of `autobuild/SPEC.md` ("The
+finding") and fails today, because the hole is open. TSEC1S04 closes the hole and may not
+change the case, so it must be right now: red on the hole, green once the search paths end with
+`pg_temp`. No migration or product code changes here, and `pnpm verify` is not run for this
+step. Two pieces:
 
-1. **The search path ends with `pg_temp`.** Platform: `set search_path = pg_catalog, platform,
-   pg_temp`. Tenant: `set search_path = pg_catalog, pg_temp`. Without `pg_temp` in the path
-   PostgreSQL searches the caller's temporary schema first for a type or table name.
-2. **Every type name carries its schema**, in arguments, return types and the body. In a body
-   (text inside string literals counts: dynamic SQL runs with the same path):
-   - a. every `::` is followed by `<schema>.`: `pg_catalog.` or the schema that owns the type
-     (`platform.signups`);
-   - b. no `cast(`: a cast is written `::`;
-   - c. every plpgsql declaration, one per line, names its type with the schema
-     (`v_day pg_catalog.date;`, `v_row platform.signups;`, `pending pg_catalog.text[];`);
-   - d. no type name directly before a string literal: `interval '1 day'` becomes
-     `'1 day'::pg_catalog.interval`;
-   - e. no backslash (a caller's `standard_conforming_strings = off` changes what it means):
-     `[0-9]` for `\d`, `[.]` for `\.`; the patterns accept the same text as before.
-   - With a schema the name is the catalog's own: `pg_catalog.int4`, `.int8`, `.bool` (`.int`,
-     `.bigint`, `.boolean` do not exist). Replace type names only: the JSON word in
-     `jsonb_typeof(…) <> 'boolean'` of `usage_add` is data and stays.
+1. **Inputs for definer functions the client cannot call**: a new registry file
+   `packages/server/test/isolation-inputs/definer-functions.ts` exporting `definers` (key
+   `<schema>.<function>`, value `{ args: PlatformArg[] }`; type `DefinerInputs` in `types.ts`),
+   loaded in `packages/server/test/isolation/registry.ts` as `definerInputs` beside
+   `platformInputs`. Today: `platform_api.signup_create_staff` (the arguments of
+   `signup_create`) and `tenant_fn.purge_tenant` (a fresh `newTenantId()`). Not in `functions`:
+   `platform-api.test.ts` requires that export to name client functions only.
+2. **The file** `packages/server/test/isolation/definer-temp-types.test.ts` (first import
+   `./faults.ts`, as the other files of the folder; its header comment names the finding
+   `F-17`, the id it gets in `docs/security/findings.json`). Its cases:
+   - `definer functions ignore the caller's temporary types` (exactly this title): the attack;
+   - `calls every definer function each role may execute` (exactly this title): over all
+     databases the client role reached at least 20 definer functions and the admin role at
+     least 22, every one had inputs, and `PUBLIC` may execute none of them;
+   - controls with titles of your own. All but the first pass today.
 
-Files: `0090_functions_search_path_pg_temp.sql` under `packages/db/migrations/platform/` and
-under `packages/db/migrations/tenant/`, holding only `create or replace function` and the
-`grant execute` lines of the creating files, repeated by name: no `drop`, `alter` or `revoke`,
-no new grant. Argument names, order, defaults (`p_remove boolean default false`) and the
-column names of `returns table` stay, or PostgreSQL refuses the replacement;
-`#variable_conflict use_variable` stays. A header comment says why, as T14R's `1401` does.
+Roles and databases: every role named `erp_…` that does not own the functions, read from
+`pg_roles` (`erp_client`, `erp_admin`, `erp_dispatch` today), on the platform database and
+every `tenantDatabases()` target; a database is visited once when two targets are the same
+database (compare `current_database()`). Per role and database:
 
-**Which functions.** List them from the catalog of each database, not from this brief:
-```
-select n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), p.prosecdef, p.proconfig
-  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
- where n.nspname not in ('pg_catalog', 'information_schema')
-   and (p.prosecdef or array_to_string(p.proconfig, ';') like '%search_path=%') order by 1, 2;
-```
+- Read from the catalog every `SECURITY DEFINER` function the role may execute (`prosecdef`,
+  `has_function_privilege`). Arguments come from `platformInputs` (schema `platform_api`) or
+  `definerInputs`; a function without an entry fails the main case by name, so a later definer
+  function cannot stay out. Ids come from `createWorld(testApp())`; compute each argument list
+  once and use the same values in every session.
+- **A baseline session** (`withTempObjects`, no shadow): every call, its outcome kept.
+- **Two shadow sessions**, one per form, each a fresh `withTempObjects` session in which the
+  shadows and the controls come first and no definer function was called before: plpgsql
+  compiles a function once per session, so a function called before the shadows exist keeps
+  the built-in types for that session and the attack would be missed. Form (a), the spec's: a
+  temporary type of the name with logging casts from `text`, `jsonb`, `uuid`, `numeric`,
+  `int4`, `int8`, `date`, `timestamptz` and `boolean`, as T14R's test does. Form (b): a
+  temporary domain of the name over `pg_catalog.text` whose `CHECK` calls the logging function;
+  a string literal (`'[]'::jsonb`) and a plpgsql declaration (`v_item jsonb;`) reach a domain
+  where no cast is involved. Names, at least: `date`, `text`, `uuid`, `jsonb`, `numeric`,
+  `int4`, `integer`, `bigint`, `timestamptz`, `boolean`, `interval`, `timestamp`, `int8`, `bool`.
+- The log must survive a rollback (a call that raises undoes what the shadow wrote in it, and
+  `attempt` rolls back to its savepoint): count with `nextval` of two temporary sequences
+  ("ran as the caller", "ran as another role"; `USAGE` to `PUBLIC`), and read the second
+  before and after each call to know the function.
+- Controls, in each shadow session before the first call: the bare name is the shadow
+  (`'x'::pg_catalog.text::date` runs the logging function as the caller); a plpgsql
+  declaration reaches it (a temporary plpgsql function with `v date;` in its `declare`); a
+  shadow run inside an `attempt` that fails is still counted. `numeric`, `integer`, `bigint`,
+  `boolean` and `interval` are grammar keywords in PostgreSQL 16: bare, they are always the
+  built-in type, so their shadow is reached only by the quoted name. Plant them; control
+  with `date`.
+- Calls: the valid one from the registry; then, per argument, `null` and at least three
+  malformed or out-of-range values of its type; for `usage_add` also items that pass the shape
+  test and fail each conversion (a tenant id that is no UUID, a day that is no date).
+- Passing means: no shadow ran as another role than the caller, and each call ended as in the
+  baseline: the same SQLSTATE and message, or success both times. Do not compare row counts or
+  values (other tests change shared rows between two sessions).
+- The harness's own SQL names every type with its schema and by its catalog name
+  (`$1::pg_catalog.uuid`, `pg_catalog.int4` for the registry's `int`): a bare name is the shadow.
+- On failure the message lists every function in which a shadow ran as another role
+  (`platform_api.usage_add ran the caller's type as erp_migrator`, with the database), and
+  every call whose outcome changed.
 
-When the plan was written: 23 in the platform database (the 21 of `platform_api` from `0003`,
-`0005`, `0007`; `platform.signup_insert`, which runs inside `signup_create`; the trigger function
-`platform.template_versions_guard` of `0002`) and 2 in a tenant database (`tenant_fn.protect` of
-`0001`; `tenant_fn.purge_tenant` of `0003`, whose path is right already, its types are not).
-The six functions of `pgboss` set no path and are not definer: leave them. A function created
-by a file numbered above `0099` (another part's block; only there if `main` was merged
-meanwhile) cannot be repaired by `0090`, as a new database applies files in name order: give
-it one more file in that part's block, with the highest number of the block that is free on
-every remote branch, and say so under "For the chain session" and in `docs/DECISIONS.md`.
-
-**The frozen clause** (the owner's standing consent, `CLAUDE.md`). Two frozen files change:
-- `docs/contracts/tenancy.md` §3. The sentence "Every function is `SECURITY DEFINER` with
-  `set search_path = pg_catalog, platform`, owned by `erp_migrator`, …" becomes "Every function
-  is `SECURITY DEFINER` with `set search_path = pg_catalog, platform, pg_temp` (`pg_temp` last:
-  without it PostgreSQL searches the caller's temporary schema first for a type or table name)
-  and names every type in its body with its schema (`pg_catalog.text`), owned by
-  `erp_migrator`, …" (the rest unchanged), followed by one new sentence: "The same two rules
-  hold for every other function that is `SECURITY DEFINER` or sets a `search_path`, in either
-  database (`tenant_fn.purge_tenant` and `tenant_fn.protect`: `pg_catalog, pg_temp`)."
-- `packages/db/test/contract/platform-api.test.ts`: the constant
-  `'search_path=pg_catalog,platform'` becomes `'search_path=pg_catalog,platform,pg_temp'`.
-
-Then run `pnpm contract:record`, fill `clause` (`tenancy.md §3`), `reason` and `review`
-(`autobuild/reports/TSEC1S02.review.md`) in each printed line, and append the two lines at the
-very end of `docs/DECISIONS.md` under a new heading `## Final build, track TSEC1`. Also, not
-frozen: `packages/db/test/tenant/base-tables.test.ts` expects `'search_path=pg_catalog,
-pg_temp'` for `protect`.
+Sessions are short (`autobuild/steps/TSEC1S01.md`, "The cost"): one per role, database and
+form, shadows planted once per session; every case has an explicit Vitest timeout; the whole
+file runs in under a minute.
 
 ## Read
 
-- `autobuild/SPEC.md`; `docs/HOWTO.md`, "How to change a frozen contract";
-  `docs/contracts/tenancy.md` §3 (line 51)
-- `packages/db/migrations/platform/0003_platform_api.sql`, `0005_billing.sql` (the function),
-  `0007_custom_domains.sql`, `0002_platform_tables.sql` lines 148 to 166; under `tenant/`:
-  `0001_schemas_and_protect.sql`, `0003_purge_tenant.sql`
-- `git show origin/claude/final-build-t14r:packages/db/migrations/platform/1401_money_fx_rates_qualified_types.sql`
-- `packages/db/test/contract/platform-api.test.ts` lines 28 to 40 and 150 to 158;
-  `packages/db/test/tenant/base-tables.test.ts` lines 96 to 112
+- `autobuild/SPEC.md` ("The finding", QSEC1.4); `autobuild/PLAN_REVIEW.md` ("Deviations");
+  `autobuild/steps/TSEC1S01.md` ("Outcome"); `packages/db/src/testing.ts` (`withTempObjects`)
+- `packages/server/test/isolation/platform-api.test.ts`, `registry.ts`, `faults.ts` (lines 1
+  to 50), `world.ts` (`createWorld`, `World`, `Tenant`)
+- `packages/server/test/isolation-inputs/types.ts`, `platform-api.ts`
+- `packages/db/migrations/platform/0003_platform_api.sql` (`usage_add`, `tenant_runtime`),
+  `packages/db/migrations/tenant/0003_purge_tenant.sql`
+- `git show origin/claude/final-build-t14r:packages/db/test/platform/fx-rates.test.ts`, the
+  `describe` "the caller's session does not reach into the two functions" (this repository's
+  own code; `git fetch origin claude/final-build-t14r` if the ref is missing)
 
-Rule 14 of `autobuild/RULES.md`: no outside code is needed; copy the bodies from the
-repository's own migration files, follow T14R's `1401`, add no package.
+Rule 14 of `autobuild/RULES.md`: reuse what is there (`withTempObjects`, the registry, the
+world, T14R's shadow types); add no package; say in the report what you reused.
 
 ## Owns
 
-- The two `0090_functions_search_path_pg_temp.sql` files; `docs/contracts/tenancy.md` (§3 as
-  above), `packages/db/test/contract/platform-api.test.ts` (the constant),
-  `tools/contract-frozen.json` (written by `pnpm contract:record`)
-- `packages/db/test/tenant/base-tables.test.ts` (the one expectation); `docs/DECISIONS.md`
-  (new lines at the very end)
+- `packages/server/test/isolation/definer-temp-types.test.ts`, `registry.ts` (the new export)
+- `packages/server/test/isolation-inputs/definer-functions.ts`, `types.ts` (the new type)
 
 ## Do not change
 
-- `packages/server/test/isolation/definer-temp-types.test.ts`: TSEC1S01's case specifies this
-  step (if it is wrong: `STATUS: BLOCKED`, saying why); existing migrations; other frozen files.
+- `packages/db/src/testing.ts`, `packages/db/test/security/with-temp-objects.test.ts` (reviewed
+  in TSEC1S01; if the helper is wrong: `STATUS: BLOCKED`, saying how); migrations; frozen
+  files; every other file of `packages/server/test/isolation/` and `isolation-inputs/`.
 
 ## Interfaces
 
-- Consumes: the case of TSEC1S01. Provides: rules 1 and 2 (a to e) as TSEC1S03's catalog test
-  will read them; `0091` to `0094` stay free for a repair by TSEC1S03, `0095` is TSEC1S04's.
+- Consumes: `withTempObjects`, `platformInputs`, `createWorld`, `tenantDatabases`. Provides:
+  the case TSEC1S04 must turn green without editing it; `definerInputs`; the id `F-17`.
 
 ## Done when
 
-`pg_ctlcluster 16 main start` first. If you change a `0090` file after it was applied locally,
-the migrator refuses it; it only replaces functions, so clear its bookkeeping and migrate again:
-`node --input-type=module -e 'import { psql } from "./tools/db/lib.mjs"; for (const db of psql("select datname from pg_database where datname ~ $q$^erp_$q$").split("\n")) psql("do $do$ begin if to_regclass($q$meta.schema_migrations$q$) is not null then delete from meta.schema_migrations where name ~ $q$^009[0-9]_$q$; end if; end $do$", { db });'`
+`node -e 'for (const c of require("./autobuild/plan.json").steps[1].checks) console.log((c.cmd || c) + "\n")'`
+prints the gate's five commands.
 
-- `pnpm verify` exits 0; `pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate
-  --target split` exits 0, and a second run applies 0 files
-- The query above with `and not exists (select 1 from unnest(p.proconfig) c where c like
-  'search_path=%pg_temp')` added returns no row in `erp_dev`, `erp_test`, `erp_test_platform`,
-  `erp_test_tenant` and `erp_test_tenant_b`
-- `pnpm test:contract packages/db/test/contract packages/db/test/tenant/base-tables.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-role.test.ts`
-  passes, and so does
-  `pnpm test:split packages/db/test/contract/platform-api.test.ts packages/db/test/tenant/base-tables.test.ts`
-- Same bodies: for each function take the old body from its creating file and the new one from
-  `0090`; in the old one replace `interval '<x>'` by `'<x>'::interval`, `\d` by `[0-9]`, `\.`
-  by `[.]` and, where it names a type, `boolean` by `bool`, `bigint` by `int8`, `int` by
-  `int4`; delete every `pg_catalog.` in both; the two are equal apart from white space. The
-  report shows the result per function (use a throwaway script outside the repository)
-- `docs/DECISIONS.md` ends with two `- CONTRACT` lines, one per frozen file, each with clause,
-  reason and `review: autobuild/reports/TSEC1S02.review.md`; `node tools/checks/frozen.mjs`
-  exits 0; `git status --short` shows only paths under "Owns" and your report
+- `pg_ctlcluster 16 main start`, then `pnpm typecheck && pnpm lint && pnpm check` exits 0
+- `pnpm test:collect packages/server/test/isolation/definer-temp-types.test.ts` exits 0
+- Run alone, the file fails in exactly one case, the main one; its message names
+  `platform_api.usage_add` and `erp_migrator`; `calls every definer function each role may
+  execute` and every control pass (check 3)
+- `pnpm test:contract packages/server/test/isolation packages/db/test` fails in that one case
+  only (check 4: the helper's test and the case in one run)
+- The file passes against a copy of the test database in which `TEMP` is revoked from `PUBLIC`
+  and every function that is definer or sets a path got `alter function … set search_path =
+  pg_catalog, platform, pg_temp` (check 5; it runs the file with `K1_FAULT=policy
+  K1_SCRATCH_DATABASE=erp_tsec1_scratch`, which only moves the database URLs to the copy)
+- The report lists, per database, every definer function from the catalog (name, arguments,
+  language, `search_path`, who may execute it) and those in which a shadow ran, and says for
+  each tenant database that none did and why (`tenant_fn.purge_tenant` already ends its path
+  with `pg_temp`: the spec's "one tenant function" cannot be shown open)
+- `git status --short` shows only paths under "Owns" and your report
 
 ## For the reviewer
 
-You did not see the work. Redo the same-bodies comparison for every function; compare each
-`grant execute` with the creating file (`signup_create_staff` is not granted to `erp_client`);
-look for a type name the rules miss. Your report lists each changed frozen file by its full
-path: `docs/contracts/tenancy.md` and `packages/db/test/contract/platform-api.test.ts`. After
-changing a frozen file run `pnpm contract:record` again and append the line it prints; after
-changing a `0090` file run the command above before `pnpm verify`.
+You did not see the work. Check that the case cannot pass for a wrong reason: no definer
+function is called in a shadow session before the shadows exist, the controls prove a cast, a
+literal and a declaration reach the shadow, a failed call is still counted, every role and
+database is visited, a function without inputs fails. Run checks 3 and 5: they, not
+`pnpm verify`, are this step's checks.
 
 ## Out of scope
 
-- Any other change to a function's rules, arguments or grants: a weakness you see beside this
-  one goes into the report under "For the chain session", not into the migration. The catalog
-  test (TSEC1S03), `TEMP` (TSEC1S04), the other documents (TSEC1S05).
+- Migrations and frozen clauses (TSEC1S04), the catalog check (TSEC1S03), `TEMP` (TSEC1S05).
