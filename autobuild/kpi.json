@@ -12,16 +12,16 @@
     "detail": "737 of 737 matrix cases pass, 0 fail"
   },
   "K3": {
-    "value": 614.7,
+    "value": 625.7,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": false,
-    "detail": "list p95 614.7 ms, grouped total 771.2 ms (2000000 records, page 50; with the read condition; page 1 p95 614.7 ms; page 21 p95 592.7 ms; count and money sum by status 771.2 ms; count by month 693.3 ms)"
+    "detail": "list p95 625.7 ms, grouped total 876.3 ms (2000000 records, page 50; with the read condition; page 1 p95 625.7 ms; page 21 p95 624.6 ms; count and money sum by status 855.8 ms; count by month 876.3 ms)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000",
     "pass": true,
-    "detail": "0 failed of 6010 requests (60/s over 115 s; A 982, B 5028; latency p50 10852 ms, p95 15483 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1710 ms"
+    "detail": "0 failed of 7031 requests (60/s over 157 s; A 1120, B 5911; latency p50 24604 ms, p95 39256 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1883 ms"
   },
   "K5": {
     "value": 3.67,

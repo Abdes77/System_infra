@@ -19,6 +19,11 @@ const DEFAULT_STATEMENT_TIMEOUT_MS = 10_000;
 const DEFAULT_TRANSACTION_LIMIT_MS = 5_000;
 /** `idle_in_transaction_session_timeout` is the limit plus this: the server's own backstop. */
 const IDLE_BACKSTOP_MARGIN_MS = 2_000;
+/**
+ * The largest limit: with the margin it is the largest value PostgreSQL takes for a timeout and
+ * the largest delay of a timer (2^31 - 1 ms; a larger delay would run the timer after 1 ms).
+ */
+const MAX_TRANSACTION_LIMIT_MS = 2_147_483_647 - IDLE_BACKSTOP_MARGIN_MS;
 
 /** `TENANT_STATEMENT_TIMEOUT_MS` read at call time: a positive integer, else 10 s (F-10). */
 function statementTimeoutMs(): number {
@@ -32,26 +37,29 @@ let processTransactionLimitMs = DEFAULT_TRANSACTION_LIMIT_MS;
 /**
  * Sets how long a tenant transaction of an app role may hold its connection in this process
  * (tenancy.md §4.1): 5000 ms unless called; the workers call it with 30000 before they start.
- * `TENANT_TX_LIMIT_MS` wins over it. Only a positive whole number of milliseconds: the limit
- * is switched off only by `TENANT_TX_LIMIT_MS=0`, which a tool sets for its own process.
+ * `TENANT_TX_LIMIT_MS` wins over it. Only a positive whole number of milliseconds, at most
+ * 2147481647: the limit is switched off only by `TENANT_TX_LIMIT_MS=0`, which a tool sets for
+ * its own process.
  */
 export function setTransactionLimitMs(ms: number): void {
-  if (!Number.isSafeInteger(ms) || ms <= 0) {
-    throw new TypeError('setTransactionLimitMs: the limit must be a positive whole number of ms');
+  if (!Number.isSafeInteger(ms) || ms <= 0 || ms > MAX_TRANSACTION_LIMIT_MS) {
+    throw new TypeError(
+      `setTransactionLimitMs: the limit must be a whole number of ms from 1 to ${MAX_TRANSACTION_LIMIT_MS}`,
+    );
   }
   processTransactionLimitMs = ms;
 }
 
 /**
  * The limit of one transaction of `role` in ms, 0 for none: none for the migrator; else
- * `TENANT_TX_LIMIT_MS` read at call time when it is a whole number (0 switches the limit off),
- * else the limit of the process.
+ * `TENANT_TX_LIMIT_MS` read at call time when it is a whole number of at most 2147481647
+ * (0 switches the limit off), else the limit of the process.
  */
 function transactionLimitMs(role: DbRole): number {
   if (role === 'migrator') return 0;
   const text = (process.env.TENANT_TX_LIMIT_MS ?? '').trim();
   const ms = /^\d+$/.test(text) ? Number(text) : Number.NaN;
-  return Number.isSafeInteger(ms) ? ms : processTransactionLimitMs;
+  return ms <= MAX_TRANSACTION_LIMIT_MS ? ms : processTransactionLimitMs;
 }
 
 /** One log line: the event, a space, one JSON object; never SQL text or parameters. */
@@ -140,6 +148,8 @@ async function inTenantTransaction<T>(
       logTransaction(event, { tenantId, role, mode, ms, limitMs });
     }
   };
+  // Set by the transaction's callback: stops its deadline once `sql.begin` has settled.
+  let disarm = (): void => {};
   let result: T;
   try {
     result = (await sql.begin(mode, (tx) => {
@@ -152,6 +162,13 @@ async function inTenantTransaction<T>(
         const running = new Set<{ cancel(): Promise<void> }>();
         let timer: ReturnType<typeof setTimeout> | undefined;
         const passed = () => limitMs > 0 && performance.now() - started >= limitMs;
+        // `sql.begin` can settle while the callback is still `open`: the connection was lost.
+        // The transaction is over then, so its timer goes too, and a `fn` still running gets
+        // the driver's refusal for a later statement, not a timeout that did not happen.
+        disarm = () => {
+          if (state === 'open') state = 'done';
+          clearTimeout(timer);
+        };
         // Ends the transaction: cancels the running statements and rejects once the cancel
         // requests have reached the server, so `sql.begin` rolls back only then. A cancel that
         // arrives while the server waits for the next command is ignored, so none can reach a
@@ -232,6 +249,7 @@ async function inTenantTransaction<T>(
       });
     })) as T;
   } catch (failure) {
+    disarm();
     if (ended.timedOut) {
       log('tx.timeout');
       throw ended.timedOut;

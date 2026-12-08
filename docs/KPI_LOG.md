@@ -49,3 +49,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T02AS11 | K3 | list p95 630.5 ms; total 805.7 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | T02AS11 | K4 | 0 failed of 6010; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T02AS11 | K3 | list p95 614.7 ms; total 771.2 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS11 | K4 | 0 failed of 6075; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS11 | K3 | list p95 598.3 ms; total 842.8 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T02AS11 | K4 | 0 failed of 7031; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02AS11 | K3 | list p95 625.7 ms; total 876.3 ms | target missed; with the read condition; 2000000 records, page 50 |

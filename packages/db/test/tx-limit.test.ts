@@ -270,6 +270,38 @@ describe('the transaction limit (§4.1, design 2.10)', () => {
     expect(row?.tenant ?? '').toBe('');
   });
 
+  it('a transaction whose connection is lost ends with that error and its timer: a later statement of fn is refused, not called a timeout', async () => {
+    let later: unknown = null;
+    let fnDone: () => void = () => {};
+    const ended = new Promise<void>((resolve) => {
+      fnDone = resolve;
+    });
+    const error = await failureOf(
+      read(a, async (tx) => {
+        const pid = await pidOf(tx);
+        // The same role may end its own session: the server closes the connection.
+        await withConn('client', a.target, (c) =>
+          c.query('select pg_terminate_backend($1::int)', [pid]),
+        );
+        await sleep(LIMIT_MS + 150);
+        later = await failureOf(tx.query('select 1'));
+        fnDone();
+        return 'late';
+      }),
+    );
+    await ended;
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(TransactionTimeoutError);
+    // Past the deadline nothing ended it a second time: no timeout for fn, and no log line.
+    expect(later).toBeInstanceOf(Error);
+    expect(later).not.toBeInstanceOf(TransactionTimeoutError);
+    expect(lines).toEqual([]);
+    const next = await read(b, (tx) => tx.query<Settings>(SETTINGS));
+    expect(next[0]).toMatchObject({ tenant: b.tenantId, statement: `${LIMIT_MS}ms` });
+    const [row] = await poolProbe<Settings>(a.databaseId, SETTINGS);
+    expect(row?.tenant ?? '').toBe('');
+  });
+
   it('inside a transaction statement_timeout is the smaller of the two values and idle_in_transaction_session_timeout is the limit plus 2 s', async () => {
     const settings = async () => (await read(a, (tx) => tx.query<Settings>(SETTINGS)))[0];
     expect(await settings()).toMatchObject({ statement: '300ms', idle: '2300ms' });
@@ -331,6 +363,27 @@ describe('the transaction limit (§4.1, design 2.10)', () => {
     for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => setTransactionLimitMs(bad)).toThrow(TypeError);
     }
+  });
+
+  it('a limit too large for a timer or for the idle backstop is refused, and ignored in TENANT_TX_LIMIT_MS', async () => {
+    // 2^31 - 1 ms is the longest timer and the largest timeout of the server; the backstop adds 2 s.
+    const max = 2_147_483_647 - 2_000;
+    for (const bad of [max + 1, 2_147_483_647, 3_000_000_000]) {
+      expect(() => setTransactionLimitMs(bad)).toThrow(TypeError);
+    }
+    const settings = async () => (await read(a, (tx) => tx.query<Settings>(SETTINGS)))[0];
+    // The limit of the process applies, as for any value that is not usable.
+    for (const bad of [String(max + 1), '3000000000', '99999999999999999999']) {
+      process.env.TENANT_TX_LIMIT_MS = bad;
+      expect(await settings()).toMatchObject({ statement: '300ms', idle: '2300ms' });
+    }
+    // The largest limit works: the transaction is not ended at once and the server takes it.
+    process.env.TENANT_TX_LIMIT_MS = String(max);
+    expect(await settings()).toMatchObject({ statement: '10s', idle: '2147483647ms' });
+    delete process.env.TENANT_TX_LIMIT_MS;
+    setTransactionLimitMs(max);
+    expect(await settings()).toMatchObject({ statement: '10s', idle: '2147483647ms' });
+    expect(lines).toEqual([]);
   });
 
   it('tx.slow and tx.timeout are logged once each, with no SQL text or parameters', async () => {
