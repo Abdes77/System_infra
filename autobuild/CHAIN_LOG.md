@@ -2,6 +2,13 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 11:30 UTC
+
+T11B (tenant list for thousands of tenants, two usage meters, isolation probe) and T01B (fast
+lists: list page 31.5 ms against 300 ms) are in main, merged by the owner's conversation on
+each track's own checks (GitHub's checks are off until the billing is fixed; the skipped
+checks are listed in autobuild/DEFERRED_CI.md).
+
 ## 8 December 2026, 11:20 UTC
 
 The owner asked to stop the chain's clean-copy runs to save usage and to merge on each track's

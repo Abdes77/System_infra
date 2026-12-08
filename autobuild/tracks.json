@@ -54,7 +54,7 @@
     "T00"
    ],
    "steps_estimate": 7,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t01b",
    "session": "session_016VpDmp3MxjSUAjy2HZUv2g",
    "pr": 8,
