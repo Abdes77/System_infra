@@ -47,8 +47,12 @@
       "review": "applied"
     },
     "T01BS06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T04:28:52Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "T01BS07": {
       "status": "todo",
