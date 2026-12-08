@@ -13,7 +13,7 @@ import { NotFound } from './views/not-found';
 import { Root } from './views/root';
 import { StaffShell } from './views/shell';
 import { TenantPage } from './views/tenants/detail';
-import { TenantsPage } from './views/tenants/list';
+import { TenantsPage, validateTenantsSearch } from './views/tenants/list';
 
 /** Resolves to true when a staff session exists; false for "not signed in"; other errors are thrown. */
 async function hasSession(): Promise<boolean> {
@@ -57,6 +57,7 @@ const indexRoute = createRoute({
 const tenantsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/tenants',
+  validateSearch: validateTenantsSearch,
   component: TenantsPage,
 });
 

@@ -1,0 +1,31 @@
+{
+  "about": "An approval has no next: it goes on in approved or rejected.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "approval",
+        "approvers": { "roles": ["30000000-0000-4000-8000-000000000001"] },
+        "mode": "all",
+        "title": { "en": "Approve {record}" },
+        "next": "00000000-0000-4000-8000-000000000002"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "type": "notify",
+        "to": { "roles": ["30000000-0000-4000-8000-000000000001"] },
+        "title": { "en": "Something happened, {actor}" }
+      }
+    ]
+  },
+  "issues": [{ "path": "steps.00000000-0000-4000-8000-000000000001.next", "code": "invalid_shape" }]
+}

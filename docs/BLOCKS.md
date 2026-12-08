@@ -1,7 +1,8 @@
 # Writing a block
 
 The list block (`packages/blocks/src/blocks/list/`) is the exemplar; copy its shape. The contract
-is `packages/blocks/src/contract.ts` (ARCHITECTURE section 9); it is frozen.
+is `packages/blocks/src/contract.ts` (ARCHITECTURE section 9); it is frozen and changes only
+additively (an optional member or parameter, such as the `recordTypes` of `data`).
 
 ## Folder layout
 
@@ -15,8 +16,8 @@ packages/blocks/test/<type>/   unit tests
 ```
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
-`packages/blocks-staff` instead. The standard set is `board`, `button`, `chart`, `detail`,
-`figure`, `form`, `list`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
+`detail`, `figure`, `form`, `list`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -46,10 +47,23 @@ an object or a union too (the operand's `value` and `var`): the form shows every
 are named by id, never by key. Filters are expressions of `@erp/records/expr`, checked with
 `parseExpr`. Give defaults with `.default()`; refuse what the block cannot show.
 
+Block `form` has the optional setting `defaults`, a list of `{ field, from }` (at most 60, a field
+once): a create form starts with these values, shown in the inputs and saved with the record,
+unless the person changed the field. `from` is `{ value }`, `{ var }` (`page.<name>`, `vars.<name>`,
+`user.id`, `today`, `now`) or `{ field }` (a member of the payload that opened the page; the
+runtime passes none today, so it gives no value). Example:
+`"defaults": [{ "field": "<x_due field id>", "from": { "var": "page.date" } }]`. A value that does
+not fit the field's type, a read-only or hidden field, `money` and `multiChoice` give no default.
+A date-time reaches a drawer as a page parameter of type `text` (page parameters have no
+date-time type) holding an ISO instant with `Z` or an offset.
+
 ## Data needs
 
-- `data(settings, scope)` returns the `DataNeed`s the block reads before the user acts, each
-  with `source: 'records'`. Keep it a pure function in a helper file and test it.
+- `data(settings, scope, recordTypes?)` returns the `DataNeed`s the block reads before the user
+  acts, each with `source: 'records'`. Keep it a pure function in a helper file and test it.
+  `recordTypes` (the record types the user sees) is optional: callers that have them pass them
+  (print does); a block that must type a value by its field (`calendar`) declares nothing
+  without them.
 - The component reads data only through the hooks of `@erp/blocks`: `useRecords` (pages,
   `hasMore`, `loadMore`), `useRecord`, `useTotals`, `useLabels`, `useAction`, `usePageScope`.
   No API client, no fetch, no TanStack Query.
@@ -68,6 +82,38 @@ are named by id, never by key. Filters are expressions of `@erp/records/expr`, c
   focusable and open with Enter, a board card moves with Space and the arrow keys (announced
   in a live region), tabs follow the arrow keys in the reading direction and Home/End, and a
   chart carries a visually hidden table of its numbers.
+
+## Calendar
+
+Block `calendar` (feature `calendar.view`, off unless granted; version 1) shows the records of up
+to three record types by a date or date-time field in a month, week or agenda view.
+
+- Settings: `sources` (1 to 3) of `{ typeId, startFieldId, endFieldId?, titleFieldId?,
+  colorFieldId?, filter? }`: start and end are custom `date` or `dateTime` fields (an end of
+  another type than the start, or hidden, counts as no end), the title a field reference (the
+  type's label field when empty), the colour a single-choice field (its options take the chart
+  palette in order), the filter an expression. `view` (`month` default, `week`, `agenda`),
+  `weekStart` (`locale` default, `monday`, `sunday`), `allowMove` (default true), `label?`
+  (language map).
+- Data: each visible source is read with `useRecords` over the visible range, sorted by start,
+  200 rows a page, up to five pages (then a notice says not all entries are shown). The range
+  filter is `start < to and start >= from`, with an end field `start < to and (start >= from or
+  end >= from)`; a `date` field compares with days, a `dateTime` field with the instants of
+  local midnight in the browser's zone. `data()` declares the same lists over the month of
+  `scope.today` (bounds in UTC) when it gets `recordTypes`, and nothing without them.
+- Events: `open` with `{ id, typeId }` (a click on an entry, or Enter on it); `create` with
+  `{ date: 'YYYY-MM-DD', start }` (a click on the empty part of a day, or Enter on a focused day;
+  `start` is the instant of that day's local midnight, in the week view of the hour clicked).
+- Markup: `data-slot="calendar-block"`; the month and week grids are `role="grid"` with weekday
+  `columnheader`s and `gridcell`s carrying `data-day` (week hour cells also `data-hour`), one
+  cell focusable; entries are buttons with `data-entry-key` (`<source index>:<record id>`).
+  Texts are in the catalog namespace `calendar`.
+- Moving is offered for a source when `allowMove` is true, its type allows update, the start field is not read-only and a named end field is visible, of the start's type and not read-only; otherwise there is no drag, no "Move to…", and Enter on an entry emits `open`.
+- Moving: drag an entry onto a month day or the week's all-day row (a date-time keeps its time of day) or onto a week hour row (sets that hour; a date entry takes the day only); the agenda has no drag. Enter or Space on a movable entry opens a menu with "Open" and "Move to…" (`MoveDialog.tsx`, a date or `datetime-local` input in the browser's zone).
+- The move saves `moveEntry`/`movePatch` (the length stays, the end only when the record has one) with `updateRecord(typeId, id, version)`; the entry is busy meanwhile. `CONFLICT` shows the catalog text in `data-slot="calendar-message"` (`role="alert"`) and refetches the source; another refusal shows the store's message there; a move announces the new date politely.
+- Keyboard (T10CS05, `focusAfterKey` in `model.ts`; the month and week grids): one day cell is in the tab order (`tabindex` 0; the week view's all-day cell) and takes the focus on each move, `aria-selected` marks the focused day, and the entries of the cell follow it in the tab order. ArrowRight and ArrowLeft step a day with the reading direction (the nearest `[dir]` of the target, as the tabs block: in `rtl` ArrowRight goes back in time), ArrowDown and ArrowUp a week, Home and End go to the first and last day of the focused week, Page Down and Page Up a month (clamped to its last day) or, in the week view, a week; Enter on a day emits `create`. A day outside the range moves the anchor so it shows; Page Up and Page Down in the month view always show the new day's month, also when that day is a leading or trailing cell of the current grid. The grid is named by the block label and the range shown, every day cell by its full date (`Intl`). The agenda is a list of entry buttons in reading order.
+- Print (T10CS09, feature `records.pdf`): `print` gives the block label (a `text` node, when set) and a `table` of the entries `ctx.list()` returns for each source's need (the month of `scope.today`; the page print loads those needs through `api.records.list`, a need that fails gives `[]`), ordered by local day, all-day first, then start. Columns date, time ("All day" for a date entry), title and record type; headings are the `records.calendar.print.{date,time,allDay,title,type}` texts. A date-time shows in the zone the print runs in (the browser's). A context without `list`, or a month without entries, prints the label only. The header has a PDF button (`data-slot="calendar-pdf"`, text `pdf` of the `calendar` namespace) when `useAction().printPage` exists.
+- Catalog keys (namespace `calendar` in `packages/i18n/locales/en.json`): `unavailable`, `truncated`, `loadFailed`, `untitled`, `navigation`, `previous`, `today`, `next`, `views.{label,month,week,agenda}`, `allDay`, `pdf`, `more`, `less`, `empty`, `hour`, `instructions`, `menu.{label,open,moveTo}`, `dialog.{title,description,date,dateTime,move,cancel}`, `conflict`, `moveFailed`, `moved`, `movedTime`, `drag.{start,over,overTime,cancel}`, and `settings.*` for the builder. Dates, weekday and month names come from `Intl` in the user's language; every class is logical (`ms-`/`me-`, `border-s-4`, `text-start`).
 
 ## Tests
 

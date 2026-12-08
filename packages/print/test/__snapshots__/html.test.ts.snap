@@ -1,0 +1,838 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`samples > builds arabic > footerHtml 1`] = `
+"<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"></head>
+<body style="margin: 0; padding-block: 0; padding-inline: 15mm 15mm; inline-size: 100%; font-family: 'Noto Sans', 'Noto Sans Arabic', 'DejaVu Sans', sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; font-size: 9pt; -webkit-print-color-adjust: exact; print-color-adjust: exact"><div style="font-size: 9pt; color: #4b5563; white-space: pre-wrap">صفحة <span class="pageNumber"></span> من <span class="totalPages"></span></div></body>
+</html>
+"
+`;
+
+exports[`samples > builds arabic > headerHtml 1`] = `null`;
+
+exports[`samples > builds arabic > html 1`] = `
+"<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">
+<title>مرحبا بالعالم</title>
+<style>
+@page { size: 210mm 297mm; margin: 20mm 15mm 20mm 15mm; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Noto Sans", "Noto Sans Arabic", "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; }
+.p-text { margin-block: 0 2mm; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-text-title { font-size: 18pt; font-weight: 700; color: var(--accent, #111827); margin-block-end: 4mm; }
+.p-text-heading { font-size: 13pt; font-weight: 700; color: var(--accent, #111827); margin-block-start: 3mm; }
+.p-text-body { font-size: 10pt; }
+.p-text-muted { font-size: 10pt; color: #6b7280; }
+.p-text-small { font-size: 8pt; color: #4b5563; }
+.p-field { display: flex; column-gap: 4mm; margin-block-end: 1.5mm; break-inside: avoid; }
+.p-field-label { flex: 0 0 35%; color: #4b5563; }
+.p-field-value { flex: 1 1 0%; min-inline-size: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table { inline-size: 100%; border-collapse: collapse; margin-block-end: 3mm; font-size: 9.5pt; }
+.p-table-row { break-inside: avoid; }
+.p-table-head { padding-block: 1.5mm; padding-inline: 2mm; border-block-end: 0.4mm solid var(--accent, #111827); font-weight: 700; text-align: start; vertical-align: bottom; }
+.p-table-cell { padding-block: 1mm; padding-inline: 2mm; border-block-end: 0.2mm solid #e5e7eb; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table-foot { padding-block: 1mm; padding-inline: 2mm; border-block-start: 0.4mm solid #111827; font-weight: 700; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-stack { display: block; }
+.p-row { display: flex; column-gap: 4mm; align-items: flex-start; }
+.p-row-item { flex: 1 1 0%; min-inline-size: 0; }
+.p-divider { border: 0; border-block-start: 0.3mm solid #d1d5db; margin-block: 3mm; }
+.p-columns { display: flex; column-gap: 6mm; align-items: flex-start; }
+.p-column { flex: 1 1 0%; min-inline-size: 0; }
+.p-kv-table { border-collapse: collapse; margin-block-end: 3mm; font-size: 10pt; }
+.p-kv-label { padding-block: 0.8mm; padding-inline: 0 6mm; color: #4b5563; font-weight: 400; text-align: start; vertical-align: top; }
+.p-kv-value { padding-block: 0.8mm; padding-inline: 0; text-align: end; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-kv-start { margin-inline: 0 auto; }
+.p-kv-center { margin-inline: auto; }
+.p-kv-end { margin-inline: auto 0; }
+.p-image { margin-block-end: 3mm; }
+.p-img { max-inline-size: 100%; object-fit: contain; vertical-align: top; }
+.p-image-alt { color: #6b7280; font-style: italic; }
+.p-svg { margin-block-end: 3mm; }
+.p-svg-drawing { display: inline-block; max-inline-size: 100%; vertical-align: top; }
+.p-spacer { display: block; }
+.p-page-break { break-after: page; block-size: 0; }
+.p-page-number { font-size: 9pt; color: #4b5563; white-space: pre-wrap; }
+.p-bold { font-weight: 700; }
+.p-kv-strong { font-weight: 700; color: #111827; }
+.p-align-start { text-align: start; }
+.p-align-center { text-align: center; }
+.p-align-end { text-align: end; }
+@media screen {
+  html { background: #e5e7eb; }
+  body { inline-size: 210mm; min-block-size: 297mm; margin-block: 8mm; margin-inline: auto; padding-block: 20mm 20mm; padding-inline: 15mm 15mm; background: #ffffff; box-shadow: 0 1mm 4mm rgba(0, 0, 0, 0.15); }
+  .p-page-break { block-size: 0; margin-block: 8mm; margin-inline: -15mm -15mm; border-block-start: 0.4mm dashed #9ca3af; }
+}
+</style>
+</head>
+<body><div class="p-stack"><h1 class="p-text p-text-title">مرحبا بالعالم</h1><div class="p-svg"><svg role="img" aria-label="المبيعات" class="p-svg-drawing" viewBox="0 0 480 240" width="120mm" height="60mm" font-size="11"><title>Sales, Costs</title><g><rect x="462" y="8" width="10" height="10" rx="2" fill="var(--chart-1, #2563eb)"></rect><text x="458" y="17" font-size="11" fill="#374151" text-anchor="start">Sales</text><rect x="230" y="8" width="10" height="10" rx="2" fill="var(--chart-2, #16a34a)"></rect><text x="226" y="17" font-size="11" fill="#374151" text-anchor="start">Costs</text></g><g><line x1="444.2" y1="214" x2="8" y2="214" stroke="#9ca3af" stroke-width="1"></line><text x="448.2" y="217.667" font-size="11" fill="#374151" text-anchor="end">0</text><line x1="444.2" y1="177.5" x2="8" y2="177.5" stroke="#e5e7eb" stroke-width="1"></line><text x="448.2" y="181.167" font-size="11" fill="#374151" text-anchor="end">50</text><line x1="444.2" y1="141" x2="8" y2="141" stroke="#e5e7eb" stroke-width="1"></line><text x="448.2" y="144.667" font-size="11" fill="#374151" text-anchor="end">100</text><line x1="444.2" y1="104.5" x2="8" y2="104.5" stroke="#e5e7eb" stroke-width="1"></line><text x="448.2" y="108.167" font-size="11" fill="#374151" text-anchor="end">150</text><line x1="444.2" y1="68" x2="8" y2="68" stroke="#e5e7eb" stroke-width="1"></line><text x="448.2" y="71.667" font-size="11" fill="#374151" text-anchor="end">200</text><line x1="444.2" y1="31.5" x2="8" y2="31.5" stroke="#e5e7eb" stroke-width="1"></line><text x="448.2" y="35.167" font-size="11" fill="#374151" text-anchor="end">250</text><line x1="444.2" y1="31.5" x2="444.2" y2="214" stroke="#9ca3af" stroke-width="1"></line></g><g><text x="389.675" y="229" font-size="11" fill="#374151" text-anchor="middle">Q1</text><text x="280.625" y="229" font-size="11" fill="#374151" text-anchor="middle">Q2</text><text x="171.575" y="229" font-size="11" fill="#374151" text-anchor="middle">Q3</text><text x="62.525" y="229" font-size="11" fill="#374151" text-anchor="middle">Q4</text></g><g><rect x="389.675" y="126.4" width="43.62" height="87.6" fill="var(--chart-1, #2563eb)"><title>Sales, Q1: 120</title></rect><rect x="346.055" y="155.6" width="43.62" height="58.4" fill="var(--chart-2, #16a34a)"><title>Costs, Q1: 80</title></rect><rect x="280.625" y="82.6" width="43.62" height="131.4" fill="var(--chart-1, #2563eb)"><title>Sales, Q2: 180</title></rect><rect x="237.005" y="144.65" width="43.62" height="69.35" fill="var(--chart-2, #16a34a)"><title>Costs, Q2: 95</title></rect><rect x="171.575" y="148.3" width="43.62" height="65.7" fill="var(--chart-1, #2563eb)"><title>Sales, Q3: 90</title></rect><rect x="127.955" y="162.9" width="43.62" height="51.1" fill="var(--chart-2, #16a34a)"><title>Costs, Q3: 70</title></rect><rect x="62.525" y="60.7" width="43.62" height="153.3" fill="var(--chart-1, #2563eb)"><title>Sales, Q4: 210</title></rect><rect x="18.905" y="119.1" width="43.62" height="94.9" fill="var(--chart-2, #16a34a)"><title>Costs, Q4: 130</title></rect></g></svg></div></div></body>
+</html>
+"
+`;
+
+exports[`samples > builds arabic > paper 1`] = `
+{
+  "heightMm": 297,
+  "landscape": false,
+  "marginsMm": {
+    "bottom": 20,
+    "end": 15,
+    "start": 15,
+    "top": 20,
+  },
+  "widthMm": 210,
+}
+`;
+
+exports[`samples > builds arabicFields > footerHtml 1`] = `null`;
+
+exports[`samples > builds arabicFields > headerHtml 1`] = `null`;
+
+exports[`samples > builds arabicFields > html 1`] = `
+"<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">
+<title>قيم الحقول</title>
+<style>
+@page { size: 210mm 297mm; margin: 20mm 15mm 20mm 15mm; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Noto Sans", "Noto Sans Arabic", "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; }
+.p-text { margin-block: 0 2mm; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-text-title { font-size: 18pt; font-weight: 700; color: var(--accent, #111827); margin-block-end: 4mm; }
+.p-text-heading { font-size: 13pt; font-weight: 700; color: var(--accent, #111827); margin-block-start: 3mm; }
+.p-text-body { font-size: 10pt; }
+.p-text-muted { font-size: 10pt; color: #6b7280; }
+.p-text-small { font-size: 8pt; color: #4b5563; }
+.p-field { display: flex; column-gap: 4mm; margin-block-end: 1.5mm; break-inside: avoid; }
+.p-field-label { flex: 0 0 35%; color: #4b5563; }
+.p-field-value { flex: 1 1 0%; min-inline-size: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table { inline-size: 100%; border-collapse: collapse; margin-block-end: 3mm; font-size: 9.5pt; }
+.p-table-row { break-inside: avoid; }
+.p-table-head { padding-block: 1.5mm; padding-inline: 2mm; border-block-end: 0.4mm solid var(--accent, #111827); font-weight: 700; text-align: start; vertical-align: bottom; }
+.p-table-cell { padding-block: 1mm; padding-inline: 2mm; border-block-end: 0.2mm solid #e5e7eb; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table-foot { padding-block: 1mm; padding-inline: 2mm; border-block-start: 0.4mm solid #111827; font-weight: 700; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-stack { display: block; }
+.p-row { display: flex; column-gap: 4mm; align-items: flex-start; }
+.p-row-item { flex: 1 1 0%; min-inline-size: 0; }
+.p-divider { border: 0; border-block-start: 0.3mm solid #d1d5db; margin-block: 3mm; }
+.p-columns { display: flex; column-gap: 6mm; align-items: flex-start; }
+.p-column { flex: 1 1 0%; min-inline-size: 0; }
+.p-kv-table { border-collapse: collapse; margin-block-end: 3mm; font-size: 10pt; }
+.p-kv-label { padding-block: 0.8mm; padding-inline: 0 6mm; color: #4b5563; font-weight: 400; text-align: start; vertical-align: top; }
+.p-kv-value { padding-block: 0.8mm; padding-inline: 0; text-align: end; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-kv-start { margin-inline: 0 auto; }
+.p-kv-center { margin-inline: auto; }
+.p-kv-end { margin-inline: auto 0; }
+.p-image { margin-block-end: 3mm; }
+.p-img { max-inline-size: 100%; object-fit: contain; vertical-align: top; }
+.p-image-alt { color: #6b7280; font-style: italic; }
+.p-svg { margin-block-end: 3mm; }
+.p-svg-drawing { display: inline-block; max-inline-size: 100%; vertical-align: top; }
+.p-spacer { display: block; }
+.p-page-break { break-after: page; block-size: 0; }
+.p-page-number { font-size: 9pt; color: #4b5563; white-space: pre-wrap; }
+.p-bold { font-weight: 700; }
+.p-kv-strong { font-weight: 700; color: #111827; }
+.p-align-start { text-align: start; }
+.p-align-center { text-align: center; }
+.p-align-end { text-align: end; }
+@media screen {
+  html { background: #e5e7eb; }
+  body { inline-size: 210mm; min-block-size: 297mm; margin-block: 8mm; margin-inline: auto; padding-block: 20mm 20mm; padding-inline: 15mm 15mm; background: #ffffff; box-shadow: 0 1mm 4mm rgba(0, 0, 0, 0.15); }
+  .p-page-break { block-size: 0; margin-block: 8mm; margin-inline: -15mm -15mm; border-block-start: 0.4mm dashed #9ca3af; }
+}
+</style>
+</head>
+<body><div class="p-stack"><h1 class="p-text p-text-title">قيم الحقول</h1><div class="p-field"><div class="p-field-label">text 1</div><div class="p-field-value">Hello</div></div><div class="p-field"><div class="p-field-label">text 2</div><div class="p-field-value"></div></div><div class="p-field"><div class="p-field-label">text 3</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">longText 1</div><div class="p-field-value">Line one
+Line two</div></div><div class="p-field"><div class="p-field-label">longText 2</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">number 1</div><div class="p-field-value">1,234,567.891</div></div><div class="p-field"><div class="p-field-label">number 2</div><div class="p-field-value">‎-42</div></div><div class="p-field"><div class="p-field-label">number 3</div><div class="p-field-value">0</div></div><div class="p-field"><div class="p-field-label">number 4</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">money 1</div><div class="p-field-value">‏12.34 €</div></div><div class="p-field"><div class="p-field-label">money 2</div><div class="p-field-value">‏‎-50.99 €</div></div><div class="p-field"><div class="p-field-label">money 3</div><div class="p-field-value">‏5,000 JP¥</div></div><div class="p-field"><div class="p-field-label">money 4</div><div class="p-field-value">‏12.345 د.ك.‏</div></div><div class="p-field"><div class="p-field-label">money 5</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">date 1</div><div class="p-field-value">09‏/03‏/2030</div></div><div class="p-field"><div class="p-field-label">date 2</div><div class="p-field-value">31‏/12‏/2024</div></div><div class="p-field"><div class="p-field-label">date 3</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">dateTime 1</div><div class="p-field-value">01‏/01‏/2030، 12:00 ص</div></div><div class="p-field"><div class="p-field-label">dateTime 2</div><div class="p-field-value">15‏/06‏/2030، 1:45 م</div></div><div class="p-field"><div class="p-field-label">dateTime 3</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">boolean 1</div><div class="p-field-value">نعم</div></div><div class="p-field"><div class="p-field-label">boolean 2</div><div class="p-field-value">لا</div></div><div class="p-field"><div class="p-field-label">boolean 3</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">choice 1</div><div class="p-field-value">Open</div></div><div class="p-field"><div class="p-field-label">choice 2</div><div class="p-field-value">Seul</div></div><div class="p-field"><div class="p-field-label">choice 3</div><div class="p-field-value">gone-id</div></div><div class="p-field"><div class="p-field-label">choice 4</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">multiChoice 1</div><div class="p-field-value">Open, Done</div></div><div class="p-field"><div class="p-field-label">multiChoice 2</div><div class="p-field-value">gone-id</div></div><div class="p-field"><div class="p-field-label">multiChoice 3</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">reference 1</div><div class="p-field-value">Acme Ltd</div></div><div class="p-field"><div class="p-field-label">reference 2</div><div class="p-field-value">rec-unknown</div></div><div class="p-field"><div class="p-field-label">reference 3</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">user 1</div><div class="p-field-value">Dana Smith</div></div><div class="p-field"><div class="p-field-label">user 2</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">email 1</div><div class="p-field-value">a@example.com</div></div><div class="p-field"><div class="p-field-label">email 2</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">phone 1</div><div class="p-field-value">+49 30 1234567</div></div><div class="p-field"><div class="p-field-label">phone 2</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">url 1</div><div class="p-field-value">https://example.com/x</div></div><div class="p-field"><div class="p-field-label">url 2</div><div class="p-field-value">—</div></div></div></body>
+</html>
+"
+`;
+
+exports[`samples > builds arabicFields > paper 1`] = `
+{
+  "heightMm": 297,
+  "landscape": false,
+  "marginsMm": {
+    "bottom": 20,
+    "end": 15,
+    "start": 15,
+    "top": 20,
+  },
+  "widthMm": 210,
+}
+`;
+
+exports[`samples > builds english > footerHtml 1`] = `null`;
+
+exports[`samples > builds english > headerHtml 1`] = `null`;
+
+exports[`samples > builds english > html 1`] = `
+"<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">
+<title>Field values</title>
+<style>
+@page { size: 210mm 297mm; margin: 20mm 15mm 20mm 15mm; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Noto Sans", "Noto Sans Arabic", "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; }
+.p-text { margin-block: 0 2mm; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-text-title { font-size: 18pt; font-weight: 700; color: var(--accent, #111827); margin-block-end: 4mm; }
+.p-text-heading { font-size: 13pt; font-weight: 700; color: var(--accent, #111827); margin-block-start: 3mm; }
+.p-text-body { font-size: 10pt; }
+.p-text-muted { font-size: 10pt; color: #6b7280; }
+.p-text-small { font-size: 8pt; color: #4b5563; }
+.p-field { display: flex; column-gap: 4mm; margin-block-end: 1.5mm; break-inside: avoid; }
+.p-field-label { flex: 0 0 35%; color: #4b5563; }
+.p-field-value { flex: 1 1 0%; min-inline-size: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table { inline-size: 100%; border-collapse: collapse; margin-block-end: 3mm; font-size: 9.5pt; }
+.p-table-row { break-inside: avoid; }
+.p-table-head { padding-block: 1.5mm; padding-inline: 2mm; border-block-end: 0.4mm solid var(--accent, #111827); font-weight: 700; text-align: start; vertical-align: bottom; }
+.p-table-cell { padding-block: 1mm; padding-inline: 2mm; border-block-end: 0.2mm solid #e5e7eb; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table-foot { padding-block: 1mm; padding-inline: 2mm; border-block-start: 0.4mm solid #111827; font-weight: 700; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-stack { display: block; }
+.p-row { display: flex; column-gap: 4mm; align-items: flex-start; }
+.p-row-item { flex: 1 1 0%; min-inline-size: 0; }
+.p-divider { border: 0; border-block-start: 0.3mm solid #d1d5db; margin-block: 3mm; }
+.p-columns { display: flex; column-gap: 6mm; align-items: flex-start; }
+.p-column { flex: 1 1 0%; min-inline-size: 0; }
+.p-kv-table { border-collapse: collapse; margin-block-end: 3mm; font-size: 10pt; }
+.p-kv-label { padding-block: 0.8mm; padding-inline: 0 6mm; color: #4b5563; font-weight: 400; text-align: start; vertical-align: top; }
+.p-kv-value { padding-block: 0.8mm; padding-inline: 0; text-align: end; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-kv-start { margin-inline: 0 auto; }
+.p-kv-center { margin-inline: auto; }
+.p-kv-end { margin-inline: auto 0; }
+.p-image { margin-block-end: 3mm; }
+.p-img { max-inline-size: 100%; object-fit: contain; vertical-align: top; }
+.p-image-alt { color: #6b7280; font-style: italic; }
+.p-svg { margin-block-end: 3mm; }
+.p-svg-drawing { display: inline-block; max-inline-size: 100%; vertical-align: top; }
+.p-spacer { display: block; }
+.p-page-break { break-after: page; block-size: 0; }
+.p-page-number { font-size: 9pt; color: #4b5563; white-space: pre-wrap; }
+.p-bold { font-weight: 700; }
+.p-kv-strong { font-weight: 700; color: #111827; }
+.p-align-start { text-align: start; }
+.p-align-center { text-align: center; }
+.p-align-end { text-align: end; }
+@media screen {
+  html { background: #e5e7eb; }
+  body { inline-size: 210mm; min-block-size: 297mm; margin-block: 8mm; margin-inline: auto; padding-block: 20mm 20mm; padding-inline: 15mm 15mm; background: #ffffff; box-shadow: 0 1mm 4mm rgba(0, 0, 0, 0.15); }
+  .p-page-break { block-size: 0; margin-block: 8mm; margin-inline: -15mm -15mm; border-block-start: 0.4mm dashed #9ca3af; }
+}
+</style>
+</head>
+<body><div class="p-stack"><h1 class="p-text p-text-title">Field values</h1><div class="p-field"><div class="p-field-label">text 1</div><div class="p-field-value">Hello</div></div><div class="p-field"><div class="p-field-label">text 2</div><div class="p-field-value"></div></div><div class="p-field"><div class="p-field-label">text 3</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">longText 1</div><div class="p-field-value">Line one
+Line two</div></div><div class="p-field"><div class="p-field-label">longText 2</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">number 1</div><div class="p-field-value">1,234,567.891</div></div><div class="p-field"><div class="p-field-label">number 2</div><div class="p-field-value">-42</div></div><div class="p-field"><div class="p-field-label">number 3</div><div class="p-field-value">0</div></div><div class="p-field"><div class="p-field-label">number 4</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">money 1</div><div class="p-field-value">€12.34</div></div><div class="p-field"><div class="p-field-label">money 2</div><div class="p-field-value">-€50.99</div></div><div class="p-field"><div class="p-field-label">money 3</div><div class="p-field-value">¥5,000</div></div><div class="p-field"><div class="p-field-label">money 4</div><div class="p-field-value">KWD 12.345</div></div><div class="p-field"><div class="p-field-label">money 5</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">date 1</div><div class="p-field-value">Mar 9, 2030</div></div><div class="p-field"><div class="p-field-label">date 2</div><div class="p-field-value">Dec 31, 2024</div></div><div class="p-field"><div class="p-field-label">date 3</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">dateTime 1</div><div class="p-field-value">Jan 1, 2030, 12:00 AM</div></div><div class="p-field"><div class="p-field-label">dateTime 2</div><div class="p-field-value">Jun 15, 2030, 1:45 PM</div></div><div class="p-field"><div class="p-field-label">dateTime 3</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">boolean 1</div><div class="p-field-value">Yes</div></div><div class="p-field"><div class="p-field-label">boolean 2</div><div class="p-field-value">No</div></div><div class="p-field"><div class="p-field-label">boolean 3</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">choice 1</div><div class="p-field-value">Open</div></div><div class="p-field"><div class="p-field-label">choice 2</div><div class="p-field-value">Seul</div></div><div class="p-field"><div class="p-field-label">choice 3</div><div class="p-field-value">gone-id</div></div><div class="p-field"><div class="p-field-label">choice 4</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">multiChoice 1</div><div class="p-field-value">Open, Done</div></div><div class="p-field"><div class="p-field-label">multiChoice 2</div><div class="p-field-value">gone-id</div></div><div class="p-field"><div class="p-field-label">multiChoice 3</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">reference 1</div><div class="p-field-value">Acme Ltd</div></div><div class="p-field"><div class="p-field-label">reference 2</div><div class="p-field-value">rec-unknown</div></div><div class="p-field"><div class="p-field-label">reference 3</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">user 1</div><div class="p-field-value">Dana Smith</div></div><div class="p-field"><div class="p-field-label">user 2</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">email 1</div><div class="p-field-value">a@example.com</div></div><div class="p-field"><div class="p-field-label">email 2</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">phone 1</div><div class="p-field-value">+49 30 1234567</div></div><div class="p-field"><div class="p-field-label">phone 2</div><div class="p-field-value">—</div></div><div class="p-field"><div class="p-field-label">url 1</div><div class="p-field-value">https://example.com/x</div></div><div class="p-field"><div class="p-field-label">url 2</div><div class="p-field-value">—</div></div></div></body>
+</html>
+"
+`;
+
+exports[`samples > builds english > paper 1`] = `
+{
+  "heightMm": 297,
+  "landscape": false,
+  "marginsMm": {
+    "bottom": 20,
+    "end": 15,
+    "start": 15,
+    "top": 20,
+  },
+  "widthMm": 210,
+}
+`;
+
+exports[`samples > builds everyKind > footerHtml 1`] = `null`;
+
+exports[`samples > builds everyKind > headerHtml 1`] = `null`;
+
+exports[`samples > builds everyKind > html 1`] = `
+"<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">
+<title>Quote Q-1042</title>
+<style>
+@page { size: 210mm 297mm; margin: 20mm 15mm 20mm 15mm; }
+*, *::before, *::after { box-sizing: border-box; }
+:root { --accent: #1d4ed8; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Noto Sans", "Noto Sans Arabic", "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; }
+.p-text { margin-block: 0 2mm; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-text-title { font-size: 18pt; font-weight: 700; color: var(--accent, #111827); margin-block-end: 4mm; }
+.p-text-heading { font-size: 13pt; font-weight: 700; color: var(--accent, #111827); margin-block-start: 3mm; }
+.p-text-body { font-size: 10pt; }
+.p-text-muted { font-size: 10pt; color: #6b7280; }
+.p-text-small { font-size: 8pt; color: #4b5563; }
+.p-field { display: flex; column-gap: 4mm; margin-block-end: 1.5mm; break-inside: avoid; }
+.p-field-label { flex: 0 0 35%; color: #4b5563; }
+.p-field-value { flex: 1 1 0%; min-inline-size: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table { inline-size: 100%; border-collapse: collapse; margin-block-end: 3mm; font-size: 9.5pt; }
+.p-table-row { break-inside: avoid; }
+.p-table-head { padding-block: 1.5mm; padding-inline: 2mm; border-block-end: 0.4mm solid var(--accent, #111827); font-weight: 700; text-align: start; vertical-align: bottom; }
+.p-table-cell { padding-block: 1mm; padding-inline: 2mm; border-block-end: 0.2mm solid #e5e7eb; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table-foot { padding-block: 1mm; padding-inline: 2mm; border-block-start: 0.4mm solid #111827; font-weight: 700; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-stack { display: block; }
+.p-row { display: flex; column-gap: 4mm; align-items: flex-start; }
+.p-row-item { flex: 1 1 0%; min-inline-size: 0; }
+.p-divider { border: 0; border-block-start: 0.3mm solid #d1d5db; margin-block: 3mm; }
+.p-columns { display: flex; column-gap: 6mm; align-items: flex-start; }
+.p-column { flex: 1 1 0%; min-inline-size: 0; }
+.p-kv-table { border-collapse: collapse; margin-block-end: 3mm; font-size: 10pt; }
+.p-kv-label { padding-block: 0.8mm; padding-inline: 0 6mm; color: #4b5563; font-weight: 400; text-align: start; vertical-align: top; }
+.p-kv-value { padding-block: 0.8mm; padding-inline: 0; text-align: end; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-kv-start { margin-inline: 0 auto; }
+.p-kv-center { margin-inline: auto; }
+.p-kv-end { margin-inline: auto 0; }
+.p-image { margin-block-end: 3mm; }
+.p-img { max-inline-size: 100%; object-fit: contain; vertical-align: top; }
+.p-image-alt { color: #6b7280; font-style: italic; }
+.p-svg { margin-block-end: 3mm; }
+.p-svg-drawing { display: inline-block; max-inline-size: 100%; vertical-align: top; }
+.p-spacer { display: block; }
+.p-page-break { break-after: page; block-size: 0; }
+.p-page-number { font-size: 9pt; color: #4b5563; white-space: pre-wrap; }
+.p-bold { font-weight: 700; }
+.p-kv-strong { font-weight: 700; color: #111827; }
+.p-align-start { text-align: start; }
+.p-align-center { text-align: center; }
+.p-align-end { text-align: end; }
+@media screen {
+  html { background: #e5e7eb; }
+  body { inline-size: 210mm; min-block-size: 297mm; margin-block: 8mm; margin-inline: auto; padding-block: 20mm 20mm; padding-inline: 15mm 15mm; background: #ffffff; box-shadow: 0 1mm 4mm rgba(0, 0, 0, 0.15); }
+  .p-page-break { block-size: 0; margin-block: 8mm; margin-inline: -15mm -15mm; border-block-start: 0.4mm dashed #9ca3af; }
+}
+</style>
+</head>
+<body><div class="p-stack"><h1 class="p-text p-text-title">Quote Q-1042</h1><p class="p-text p-text-muted p-align-end">Prepared for Acme Ltd</p><h2 class="p-text p-text-heading">Terms</h2><p class="p-text p-text-body p-bold">Valid for 30 days.
+Prices without tax.</p><p class="p-text p-text-small p-align-center">Small print</p><div class="p-field"><div class="p-field-label">Customer</div><div class="p-field-value">Acme Ltd</div></div><hr class="p-divider"><div class="p-columns"><div class="p-column" style="flex: 2 1 0%"><div class="p-field"><div class="p-field-label">Address</div><div class="p-field-value">Main Street 1
+10115 Berlin</div></div></div><div class="p-column" style="flex: 1 1 0%"><table class="p-kv-table p-kv-end"><tbody><tr class="p-table-row"><th class="p-kv-label" scope="row">Date</th><td class="p-kv-value">9 Mar 2030</td></tr><tr class="p-table-row"><th class="p-kv-label p-kv-strong" scope="row">Number</th><td class="p-kv-value p-kv-strong">Q-1042</td></tr></tbody></table></div></div><div class="p-row" style="column-gap: 6mm"><div class="p-row-item"><div class="p-field"><div class="p-field-label">Owner</div><div class="p-field-value">Dana Smith</div></div></div><div class="p-row-item"><div class="p-field"><div class="p-field-label">Status</div><div class="p-field-value">Open</div></div></div></div><table class="p-table"><colgroup><col style="inline-size: 60%"><col style="inline-size: 20%"><col style="inline-size: 20%"></colgroup><thead><tr class="p-table-row"><th class="p-table-head p-align-start">Item</th><th class="p-table-head p-align-end">Qty</th><th class="p-table-head p-align-end">Price</th></tr></thead><tbody><tr class="p-table-row"><td class="p-table-cell p-align-start">Widget</td><td class="p-table-cell p-align-end">2</td><td class="p-table-cell p-align-end">€10.00</td></tr><tr class="p-table-row"><td class="p-table-cell p-align-start">Gadget</td><td class="p-table-cell p-align-end">1</td><td class="p-table-cell p-align-end">€25.50</td></tr></tbody><tfoot><tr class="p-table-row"><td class="p-table-foot p-align-start">Total</td><td class="p-table-foot p-align-end">3</td><td class="p-table-foot p-align-end">€45.50</td></tr></tfoot></table><div class="p-spacer" style="block-size: 4mm"></div><div class="p-image p-align-center"><img class="p-img" style="inline-size: 20mm; block-size: 20mm" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" alt="Logo"></div><div class="p-image p-image-alt">Missing image</div><div class="p-svg"><svg role="img" aria-label="Sales by quarter" class="p-svg-drawing" viewBox="0 0 480 240" width="120mm" height="60mm" font-size="11"><title>Sales, Costs</title><g><rect x="8" y="8" width="10" height="10" rx="2" fill="var(--chart-1, #2563eb)"></rect><text x="22" y="17" font-size="11" fill="#374151" text-anchor="start">Sales</text><rect x="240" y="8" width="10" height="10" rx="2" fill="var(--chart-2, #16a34a)"></rect><text x="254" y="17" font-size="11" fill="#374151" text-anchor="start">Costs</text></g><g><line x1="35.8" y1="214" x2="472" y2="214" stroke="#9ca3af" stroke-width="1"></line><text x="31.8" y="217.667" font-size="11" fill="#374151" text-anchor="end">0</text><line x1="35.8" y1="177.5" x2="472" y2="177.5" stroke="#e5e7eb" stroke-width="1"></line><text x="31.8" y="181.167" font-size="11" fill="#374151" text-anchor="end">50</text><line x1="35.8" y1="141" x2="472" y2="141" stroke="#e5e7eb" stroke-width="1"></line><text x="31.8" y="144.667" font-size="11" fill="#374151" text-anchor="end">100</text><line x1="35.8" y1="104.5" x2="472" y2="104.5" stroke="#e5e7eb" stroke-width="1"></line><text x="31.8" y="108.167" font-size="11" fill="#374151" text-anchor="end">150</text><line x1="35.8" y1="68" x2="472" y2="68" stroke="#e5e7eb" stroke-width="1"></line><text x="31.8" y="71.667" font-size="11" fill="#374151" text-anchor="end">200</text><line x1="35.8" y1="31.5" x2="472" y2="31.5" stroke="#e5e7eb" stroke-width="1"></line><text x="31.8" y="35.167" font-size="11" fill="#374151" text-anchor="end">250</text><line x1="35.8" y1="31.5" x2="35.8" y2="214" stroke="#9ca3af" stroke-width="1"></line></g><g><text x="90.325" y="229" font-size="11" fill="#374151" text-anchor="middle">Q1</text><text x="199.375" y="229" font-size="11" fill="#374151" text-anchor="middle">Q2</text><text x="308.425" y="229" font-size="11" fill="#374151" text-anchor="middle">Q3</text><text x="417.475" y="229" font-size="11" fill="#374151" text-anchor="middle">Q4</text></g><g><rect x="46.705" y="126.4" width="43.62" height="87.6" fill="var(--chart-1, #2563eb)"><title>Sales, Q1: 120</title></rect><rect x="90.325" y="155.6" width="43.62" height="58.4" fill="var(--chart-2, #16a34a)"><title>Costs, Q1: 80</title></rect><rect x="155.755" y="82.6" width="43.62" height="131.4" fill="var(--chart-1, #2563eb)"><title>Sales, Q2: 180</title></rect><rect x="199.375" y="144.65" width="43.62" height="69.35" fill="var(--chart-2, #16a34a)"><title>Costs, Q2: 95</title></rect><rect x="264.805" y="148.3" width="43.62" height="65.7" fill="var(--chart-1, #2563eb)"><title>Sales, Q3: 90</title></rect><rect x="308.425" y="162.9" width="43.62" height="51.1" fill="var(--chart-2, #16a34a)"><title>Costs, Q3: 70</title></rect><rect x="373.855" y="60.7" width="43.62" height="153.3" fill="var(--chart-1, #2563eb)"><title>Sales, Q4: 210</title></rect><rect x="417.475" y="119.1" width="43.62" height="94.9" fill="var(--chart-2, #16a34a)"><title>Costs, Q4: 130</title></rect></g></svg></div><div class="p-svg"><svg role="img" aria-label="Q-1042" class="p-svg-drawing" viewBox="0 0 110 1" width="40mm" height="12mm" preserveAspectRatio="none" shape-rendering="crispEdges"><title>Q-1042</title><rect x="0" y="0" width="110" height="1" fill="#ffffff"></rect><rect x="10" y="0" width="2" height="1" fill="#000000"></rect><rect x="13" y="0" width="1" height="1" fill="#000000"></rect><rect x="16" y="0" width="1" height="1" fill="#000000"></rect><rect x="21" y="0" width="2" height="1" fill="#000000"></rect><rect x="24" y="0" width="1" height="1" fill="#000000"></rect><rect x="28" y="0" width="3" height="1" fill="#000000"></rect><rect x="32" y="0" width="1" height="1" fill="#000000"></rect><rect x="35" y="0" width="2" height="1" fill="#000000"></rect><rect x="38" y="0" width="3" height="1" fill="#000000"></rect><rect x="43" y="0" width="1" height="1" fill="#000000"></rect><rect x="45" y="0" width="3" height="1" fill="#000000"></rect><rect x="49" y="0" width="4" height="1" fill="#000000"></rect><rect x="54" y="0" width="2" height="1" fill="#000000"></rect><rect x="58" y="0" width="1" height="1" fill="#000000"></rect><rect x="62" y="0" width="1" height="1" fill="#000000"></rect><rect x="65" y="0" width="1" height="1" fill="#000000"></rect><rect x="67" y="0" width="2" height="1" fill="#000000"></rect><rect x="70" y="0" width="3" height="1" fill="#000000"></rect><rect x="76" y="0" width="1" height="1" fill="#000000"></rect><rect x="80" y="0" width="1" height="1" fill="#000000"></rect><rect x="83" y="0" width="2" height="1" fill="#000000"></rect><rect x="87" y="0" width="2" height="1" fill="#000000"></rect><rect x="92" y="0" width="3" height="1" fill="#000000"></rect><rect x="96" y="0" width="1" height="1" fill="#000000"></rect><rect x="98" y="0" width="2" height="1" fill="#000000"></rect></svg></div><div class="p-svg"><svg role="img" aria-label="QR code" class="p-svg-drawing" viewBox="0 0 33 33" width="25mm" height="25mm" shape-rendering="crispEdges"><title>https://example.com/q/1042</title><rect x="0" y="0" width="33" height="33" fill="#ffffff"></rect><path d="M4,4h1v1h-1zM5,4h1v1h-1zM6,4h1v1h-1zM7,4h1v1h-1zM8,4h1v1h-1zM9,4h1v1h-1zM10,4h1v1h-1zM14,4h1v1h-1zM15,4h1v1h-1zM18,4h1v1h-1zM22,4h1v1h-1zM23,4h1v1h-1zM24,4h1v1h-1zM25,4h1v1h-1zM26,4h1v1h-1zM27,4h1v1h-1zM28,4h1v1h-1zM4,5h1v1h-1zM10,5h1v1h-1zM12,5h1v1h-1zM15,5h1v1h-1zM17,5h1v1h-1zM18,5h1v1h-1zM20,5h1v1h-1zM22,5h1v1h-1zM28,5h1v1h-1zM4,6h1v1h-1zM6,6h1v1h-1zM7,6h1v1h-1zM8,6h1v1h-1zM10,6h1v1h-1zM12,6h1v1h-1zM13,6h1v1h-1zM16,6h1v1h-1zM18,6h1v1h-1zM22,6h1v1h-1zM24,6h1v1h-1zM25,6h1v1h-1zM26,6h1v1h-1zM28,6h1v1h-1zM4,7h1v1h-1zM6,7h1v1h-1zM7,7h1v1h-1zM8,7h1v1h-1zM10,7h1v1h-1zM12,7h1v1h-1zM13,7h1v1h-1zM15,7h1v1h-1zM16,7h1v1h-1zM17,7h1v1h-1zM20,7h1v1h-1zM22,7h1v1h-1zM24,7h1v1h-1zM25,7h1v1h-1zM26,7h1v1h-1zM28,7h1v1h-1zM4,8h1v1h-1zM6,8h1v1h-1zM7,8h1v1h-1zM8,8h1v1h-1zM10,8h1v1h-1zM13,8h1v1h-1zM15,8h1v1h-1zM16,8h1v1h-1zM17,8h1v1h-1zM20,8h1v1h-1zM22,8h1v1h-1zM24,8h1v1h-1zM25,8h1v1h-1zM26,8h1v1h-1zM28,8h1v1h-1zM4,9h1v1h-1zM10,9h1v1h-1zM14,9h1v1h-1zM16,9h1v1h-1zM18,9h1v1h-1zM22,9h1v1h-1zM28,9h1v1h-1zM4,10h1v1h-1zM5,10h1v1h-1zM6,10h1v1h-1zM7,10h1v1h-1zM8,10h1v1h-1zM9,10h1v1h-1zM10,10h1v1h-1zM12,10h1v1h-1zM14,10h1v1h-1zM16,10h1v1h-1zM18,10h1v1h-1zM20,10h1v1h-1zM22,10h1v1h-1zM23,10h1v1h-1zM24,10h1v1h-1zM25,10h1v1h-1zM26,10h1v1h-1zM27,10h1v1h-1zM28,10h1v1h-1zM12,11h1v1h-1zM13,11h1v1h-1zM15,11h1v1h-1zM18,11h1v1h-1zM19,11h1v1h-1zM20,11h1v1h-1zM4,12h1v1h-1zM10,12h1v1h-1zM12,12h1v1h-1zM14,12h1v1h-1zM16,12h1v1h-1zM17,12h1v1h-1zM21,12h1v1h-1zM22,12h1v1h-1zM25,12h1v1h-1zM26,12h1v1h-1zM27,12h1v1h-1zM8,13h1v1h-1zM12,13h1v1h-1zM15,13h1v1h-1zM17,13h1v1h-1zM18,13h1v1h-1zM19,13h1v1h-1zM20,13h1v1h-1zM21,13h1v1h-1zM23,13h1v1h-1zM24,13h1v1h-1zM25,13h1v1h-1zM26,13h1v1h-1zM27,13h1v1h-1zM4,14h1v1h-1zM6,14h1v1h-1zM8,14h1v1h-1zM10,14h1v1h-1zM11,14h1v1h-1zM13,14h1v1h-1zM14,14h1v1h-1zM15,14h1v1h-1zM16,14h1v1h-1zM17,14h1v1h-1zM18,14h1v1h-1zM19,14h1v1h-1zM20,14h1v1h-1zM23,14h1v1h-1zM25,14h1v1h-1zM27,14h1v1h-1zM28,14h1v1h-1zM5,15h1v1h-1zM6,15h1v1h-1zM7,15h1v1h-1zM8,15h1v1h-1zM9,15h1v1h-1zM11,15h1v1h-1zM14,15h1v1h-1zM18,15h1v1h-1zM20,15h1v1h-1zM22,15h1v1h-1zM23,15h1v1h-1zM25,15h1v1h-1zM28,15h1v1h-1zM4,16h1v1h-1zM5,16h1v1h-1zM8,16h1v1h-1zM10,16h1v1h-1zM12,16h1v1h-1zM14,16h1v1h-1zM15,16h1v1h-1zM16,16h1v1h-1zM19,16h1v1h-1zM20,16h1v1h-1zM22,16h1v1h-1zM23,16h1v1h-1zM28,16h1v1h-1zM4,17h1v1h-1zM6,17h1v1h-1zM7,17h1v1h-1zM8,17h1v1h-1zM11,17h1v1h-1zM12,17h1v1h-1zM14,17h1v1h-1zM16,17h1v1h-1zM18,17h1v1h-1zM19,17h1v1h-1zM20,17h1v1h-1zM23,17h1v1h-1zM27,17h1v1h-1zM4,18h1v1h-1zM6,18h1v1h-1zM10,18h1v1h-1zM11,18h1v1h-1zM13,18h1v1h-1zM16,18h1v1h-1zM19,18h1v1h-1zM22,18h1v1h-1zM23,18h1v1h-1zM24,18h1v1h-1zM25,18h1v1h-1zM27,18h1v1h-1zM28,18h1v1h-1zM4,19h1v1h-1zM8,19h1v1h-1zM9,19h1v1h-1zM12,19h1v1h-1zM14,19h1v1h-1zM15,19h1v1h-1zM16,19h1v1h-1zM21,19h1v1h-1zM22,19h1v1h-1zM23,19h1v1h-1zM25,19h1v1h-1zM26,19h1v1h-1zM28,19h1v1h-1zM4,20h1v1h-1zM6,20h1v1h-1zM9,20h1v1h-1zM10,20h1v1h-1zM14,20h1v1h-1zM17,20h1v1h-1zM20,20h1v1h-1zM21,20h1v1h-1zM22,20h1v1h-1zM23,20h1v1h-1zM24,20h1v1h-1zM26,20h1v1h-1zM12,21h1v1h-1zM15,21h1v1h-1zM16,21h1v1h-1zM17,21h1v1h-1zM20,21h1v1h-1zM24,21h1v1h-1zM4,22h1v1h-1zM5,22h1v1h-1zM6,22h1v1h-1zM7,22h1v1h-1zM8,22h1v1h-1zM9,22h1v1h-1zM10,22h1v1h-1zM13,22h1v1h-1zM14,22h1v1h-1zM15,22h1v1h-1zM16,22h1v1h-1zM20,22h1v1h-1zM22,22h1v1h-1zM24,22h1v1h-1zM28,22h1v1h-1zM4,23h1v1h-1zM10,23h1v1h-1zM13,23h1v1h-1zM18,23h1v1h-1zM19,23h1v1h-1zM20,23h1v1h-1zM24,23h1v1h-1zM4,24h1v1h-1zM6,24h1v1h-1zM7,24h1v1h-1zM8,24h1v1h-1zM10,24h1v1h-1zM13,24h1v1h-1zM14,24h1v1h-1zM17,24h1v1h-1zM19,24h1v1h-1zM20,24h1v1h-1zM21,24h1v1h-1zM22,24h1v1h-1zM23,24h1v1h-1zM24,24h1v1h-1zM26,24h1v1h-1zM4,25h1v1h-1zM6,25h1v1h-1zM7,25h1v1h-1zM8,25h1v1h-1zM10,25h1v1h-1zM15,25h1v1h-1zM16,25h1v1h-1zM20,25h1v1h-1zM21,25h1v1h-1zM22,25h1v1h-1zM27,25h1v1h-1zM28,25h1v1h-1zM4,26h1v1h-1zM6,26h1v1h-1zM7,26h1v1h-1zM8,26h1v1h-1zM10,26h1v1h-1zM13,26h1v1h-1zM16,26h1v1h-1zM19,26h1v1h-1zM25,26h1v1h-1zM26,26h1v1h-1zM28,26h1v1h-1zM4,27h1v1h-1zM10,27h1v1h-1zM14,27h1v1h-1zM16,27h1v1h-1zM18,27h1v1h-1zM19,27h1v1h-1zM20,27h1v1h-1zM21,27h1v1h-1zM23,27h1v1h-1zM24,27h1v1h-1zM28,27h1v1h-1zM4,28h1v1h-1zM5,28h1v1h-1zM6,28h1v1h-1zM7,28h1v1h-1zM8,28h1v1h-1zM9,28h1v1h-1zM10,28h1v1h-1zM12,28h1v1h-1zM14,28h1v1h-1zM15,28h1v1h-1zM18,28h1v1h-1zM20,28h1v1h-1zM22,28h1v1h-1zM25,28h1v1h-1zM28,28h1v1h-1z" fill="#000000"></path></svg></div><div class="p-page-break"></div><div class="p-page-number">Page <span class="pageNumber"></span> of <span class="totalPages"></span></div></div></body>
+</html>
+"
+`;
+
+exports[`samples > builds everyKind > paper 1`] = `
+{
+  "heightMm": 297,
+  "landscape": false,
+  "marginsMm": {
+    "bottom": 20,
+    "end": 15,
+    "start": 15,
+    "top": 20,
+  },
+  "widthMm": 210,
+}
+`;
+
+exports[`samples > builds headerFooter > footerHtml 1`] = `
+"<!doctype html>
+<html lang="en" dir="ltr">
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"></head>
+<body style="--accent: #0f766e; margin: 0; padding-block: 0; padding-inline: 15mm 15mm; inline-size: 100%; font-family: 'Noto Sans', 'Noto Sans Arabic', 'DejaVu Sans', sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; font-size: 9pt; -webkit-print-color-adjust: exact; print-color-adjust: exact"><div style="display: block"><hr style="border: 0; border-block-start: 0.3mm solid #d1d5db; margin-block: 3mm"><div style="margin-block-end: 3mm"><img style="max-inline-size: 100%; object-fit: contain; vertical-align: top; inline-size: 5mm" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" alt="Logo"></div><div style="font-size: 9pt; color: #4b5563; white-space: pre-wrap">Page <span class="pageNumber"></span> of <span class="totalPages"></span></div></div></body>
+</html>
+"
+`;
+
+exports[`samples > builds headerFooter > headerHtml 1`] = `
+"<!doctype html>
+<html lang="en" dir="ltr">
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"></head>
+<body style="--accent: #0f766e; margin: 0; padding-block: 0; padding-inline: 15mm 15mm; inline-size: 100%; font-family: 'Noto Sans', 'Noto Sans Arabic', 'DejaVu Sans', sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; font-size: 9pt; -webkit-print-color-adjust: exact; print-color-adjust: exact"><div style="display: flex; column-gap: 4mm; align-items: flex-start"><div style="flex: 1 1 0%; min-inline-size: 0"><p style="margin-block: 0 2mm; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 10pt; font-weight: 700">Acme Ltd</p></div><div style="flex: 1 1 0%; min-inline-size: 0"><div style="font-size: 9pt; color: #4b5563; white-space: pre-wrap"><span class="pageNumber"></span> / <span class="totalPages"></span></div></div></div></body>
+</html>
+"
+`;
+
+exports[`samples > builds headerFooter > html 1`] = `
+"<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">
+<title>Header and footer</title>
+<style>
+@page { size: 210mm 297mm; margin: 20mm 15mm 20mm 15mm; }
+*, *::before, *::after { box-sizing: border-box; }
+:root { --accent: #0f766e; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Noto Sans", "Noto Sans Arabic", "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; }
+.p-text { margin-block: 0 2mm; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-text-title { font-size: 18pt; font-weight: 700; color: var(--accent, #111827); margin-block-end: 4mm; }
+.p-text-heading { font-size: 13pt; font-weight: 700; color: var(--accent, #111827); margin-block-start: 3mm; }
+.p-text-body { font-size: 10pt; }
+.p-text-muted { font-size: 10pt; color: #6b7280; }
+.p-text-small { font-size: 8pt; color: #4b5563; }
+.p-field { display: flex; column-gap: 4mm; margin-block-end: 1.5mm; break-inside: avoid; }
+.p-field-label { flex: 0 0 35%; color: #4b5563; }
+.p-field-value { flex: 1 1 0%; min-inline-size: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table { inline-size: 100%; border-collapse: collapse; margin-block-end: 3mm; font-size: 9.5pt; }
+.p-table-row { break-inside: avoid; }
+.p-table-head { padding-block: 1.5mm; padding-inline: 2mm; border-block-end: 0.4mm solid var(--accent, #111827); font-weight: 700; text-align: start; vertical-align: bottom; }
+.p-table-cell { padding-block: 1mm; padding-inline: 2mm; border-block-end: 0.2mm solid #e5e7eb; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table-foot { padding-block: 1mm; padding-inline: 2mm; border-block-start: 0.4mm solid #111827; font-weight: 700; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-stack { display: block; }
+.p-row { display: flex; column-gap: 4mm; align-items: flex-start; }
+.p-row-item { flex: 1 1 0%; min-inline-size: 0; }
+.p-divider { border: 0; border-block-start: 0.3mm solid #d1d5db; margin-block: 3mm; }
+.p-columns { display: flex; column-gap: 6mm; align-items: flex-start; }
+.p-column { flex: 1 1 0%; min-inline-size: 0; }
+.p-kv-table { border-collapse: collapse; margin-block-end: 3mm; font-size: 10pt; }
+.p-kv-label { padding-block: 0.8mm; padding-inline: 0 6mm; color: #4b5563; font-weight: 400; text-align: start; vertical-align: top; }
+.p-kv-value { padding-block: 0.8mm; padding-inline: 0; text-align: end; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-kv-start { margin-inline: 0 auto; }
+.p-kv-center { margin-inline: auto; }
+.p-kv-end { margin-inline: auto 0; }
+.p-image { margin-block-end: 3mm; }
+.p-img { max-inline-size: 100%; object-fit: contain; vertical-align: top; }
+.p-image-alt { color: #6b7280; font-style: italic; }
+.p-svg { margin-block-end: 3mm; }
+.p-svg-drawing { display: inline-block; max-inline-size: 100%; vertical-align: top; }
+.p-spacer { display: block; }
+.p-page-break { break-after: page; block-size: 0; }
+.p-page-number { font-size: 9pt; color: #4b5563; white-space: pre-wrap; }
+.p-bold { font-weight: 700; }
+.p-kv-strong { font-weight: 700; color: #111827; }
+.p-align-start { text-align: start; }
+.p-align-center { text-align: center; }
+.p-align-end { text-align: end; }
+@media screen {
+  html { background: #e5e7eb; }
+  body { inline-size: 210mm; min-block-size: 297mm; margin-block: 8mm; margin-inline: auto; padding-block: 20mm 20mm; padding-inline: 15mm 15mm; background: #ffffff; box-shadow: 0 1mm 4mm rgba(0, 0, 0, 0.15); }
+  .p-page-break { block-size: 0; margin-block: 8mm; margin-inline: -15mm -15mm; border-block-start: 0.4mm dashed #9ca3af; }
+}
+</style>
+</head>
+<body><p class="p-text p-text-body">A document with a running header and footer.</p></body>
+</html>
+"
+`;
+
+exports[`samples > builds headerFooter > paper 1`] = `
+{
+  "heightMm": 297,
+  "landscape": false,
+  "marginsMm": {
+    "bottom": 20,
+    "end": 15,
+    "start": 15,
+    "top": 20,
+  },
+  "widthMm": 210,
+}
+`;
+
+exports[`samples > builds invoiceTable > footerHtml 1`] = `null`;
+
+exports[`samples > builds invoiceTable > headerHtml 1`] = `null`;
+
+exports[`samples > builds invoiceTable > html 1`] = `
+"<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">
+<title>Invoice lines</title>
+<style>
+@page { size: 210mm 297mm; margin: 20mm 15mm 20mm 15mm; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Noto Sans", "Noto Sans Arabic", "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; }
+.p-text { margin-block: 0 2mm; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-text-title { font-size: 18pt; font-weight: 700; color: var(--accent, #111827); margin-block-end: 4mm; }
+.p-text-heading { font-size: 13pt; font-weight: 700; color: var(--accent, #111827); margin-block-start: 3mm; }
+.p-text-body { font-size: 10pt; }
+.p-text-muted { font-size: 10pt; color: #6b7280; }
+.p-text-small { font-size: 8pt; color: #4b5563; }
+.p-field { display: flex; column-gap: 4mm; margin-block-end: 1.5mm; break-inside: avoid; }
+.p-field-label { flex: 0 0 35%; color: #4b5563; }
+.p-field-value { flex: 1 1 0%; min-inline-size: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table { inline-size: 100%; border-collapse: collapse; margin-block-end: 3mm; font-size: 9.5pt; }
+.p-table-row { break-inside: avoid; }
+.p-table-head { padding-block: 1.5mm; padding-inline: 2mm; border-block-end: 0.4mm solid var(--accent, #111827); font-weight: 700; text-align: start; vertical-align: bottom; }
+.p-table-cell { padding-block: 1mm; padding-inline: 2mm; border-block-end: 0.2mm solid #e5e7eb; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table-foot { padding-block: 1mm; padding-inline: 2mm; border-block-start: 0.4mm solid #111827; font-weight: 700; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-stack { display: block; }
+.p-row { display: flex; column-gap: 4mm; align-items: flex-start; }
+.p-row-item { flex: 1 1 0%; min-inline-size: 0; }
+.p-divider { border: 0; border-block-start: 0.3mm solid #d1d5db; margin-block: 3mm; }
+.p-columns { display: flex; column-gap: 6mm; align-items: flex-start; }
+.p-column { flex: 1 1 0%; min-inline-size: 0; }
+.p-kv-table { border-collapse: collapse; margin-block-end: 3mm; font-size: 10pt; }
+.p-kv-label { padding-block: 0.8mm; padding-inline: 0 6mm; color: #4b5563; font-weight: 400; text-align: start; vertical-align: top; }
+.p-kv-value { padding-block: 0.8mm; padding-inline: 0; text-align: end; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-kv-start { margin-inline: 0 auto; }
+.p-kv-center { margin-inline: auto; }
+.p-kv-end { margin-inline: auto 0; }
+.p-image { margin-block-end: 3mm; }
+.p-img { max-inline-size: 100%; object-fit: contain; vertical-align: top; }
+.p-image-alt { color: #6b7280; font-style: italic; }
+.p-svg { margin-block-end: 3mm; }
+.p-svg-drawing { display: inline-block; max-inline-size: 100%; vertical-align: top; }
+.p-spacer { display: block; }
+.p-page-break { break-after: page; block-size: 0; }
+.p-page-number { font-size: 9pt; color: #4b5563; white-space: pre-wrap; }
+.p-bold { font-weight: 700; }
+.p-kv-strong { font-weight: 700; color: #111827; }
+.p-align-start { text-align: start; }
+.p-align-center { text-align: center; }
+.p-align-end { text-align: end; }
+@media screen {
+  html { background: #e5e7eb; }
+  body { inline-size: 210mm; min-block-size: 297mm; margin-block: 8mm; margin-inline: auto; padding-block: 20mm 20mm; padding-inline: 15mm 15mm; background: #ffffff; box-shadow: 0 1mm 4mm rgba(0, 0, 0, 0.15); }
+  .p-page-break { block-size: 0; margin-block: 8mm; margin-inline: -15mm -15mm; border-block-start: 0.4mm dashed #9ca3af; }
+}
+</style>
+</head>
+<body><div class="p-stack"><h2 class="p-text p-text-heading">Invoice lines</h2><table class="p-table"><tbody><tr class="p-table-row"><td class="p-table-cell p-align-start">Line 1</td><td class="p-table-cell p-align-end">€12.34</td></tr><tr class="p-table-row"><td class="p-table-cell p-align-start">Line 2</td><td class="p-table-cell p-align-end">-€50.99</td></tr><tr class="p-table-row"><td class="p-table-cell p-align-start">Line 3</td><td class="p-table-cell p-align-end">¥5,000</td></tr><tr class="p-table-row"><td class="p-table-cell p-align-start">Line 4</td><td class="p-table-cell p-align-end">KWD 12.345</td></tr><tr class="p-table-row"><td class="p-table-cell p-align-start">Line 5</td><td class="p-table-cell p-align-end">—</td></tr></tbody><tfoot><tr class="p-table-row"><td class="p-table-foot p-align-start">Subtotal</td><td class="p-table-foot p-align-end">€12.34</td></tr><tr class="p-table-row"><td class="p-table-foot p-align-start">Tax</td><td class="p-table-foot p-align-end">€2.34</td></tr></tfoot></table><table class="p-kv-table p-kv-end"><tbody><tr class="p-table-row"><th class="p-kv-label" scope="row">Net</th><td class="p-kv-value">€12.34</td></tr><tr class="p-table-row"><th class="p-kv-label p-kv-strong" scope="row">Total</th><td class="p-kv-value p-kv-strong">€14.68</td></tr></tbody></table></div></body>
+</html>
+"
+`;
+
+exports[`samples > builds invoiceTable > paper 1`] = `
+{
+  "heightMm": 297,
+  "landscape": false,
+  "marginsMm": {
+    "bottom": 20,
+    "end": 15,
+    "start": 15,
+    "top": 20,
+  },
+  "widthMm": 210,
+}
+`;
+
+exports[`samples > builds landscapeLetter > footerHtml 1`] = `null`;
+
+exports[`samples > builds landscapeLetter > headerHtml 1`] = `null`;
+
+exports[`samples > builds landscapeLetter > html 1`] = `
+"<!doctype html>
+<html lang="en-US" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">
+<title>Quarterly report</title>
+<style>
+@page { size: 279.4mm 215.9mm; margin: 12.7mm 12.7mm 12.7mm 25.4mm; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Noto Sans", "Noto Sans Arabic", "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; }
+.p-text { margin-block: 0 2mm; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-text-title { font-size: 18pt; font-weight: 700; color: var(--accent, #111827); margin-block-end: 4mm; }
+.p-text-heading { font-size: 13pt; font-weight: 700; color: var(--accent, #111827); margin-block-start: 3mm; }
+.p-text-body { font-size: 10pt; }
+.p-text-muted { font-size: 10pt; color: #6b7280; }
+.p-text-small { font-size: 8pt; color: #4b5563; }
+.p-field { display: flex; column-gap: 4mm; margin-block-end: 1.5mm; break-inside: avoid; }
+.p-field-label { flex: 0 0 35%; color: #4b5563; }
+.p-field-value { flex: 1 1 0%; min-inline-size: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table { inline-size: 100%; border-collapse: collapse; margin-block-end: 3mm; font-size: 9.5pt; }
+.p-table-row { break-inside: avoid; }
+.p-table-head { padding-block: 1.5mm; padding-inline: 2mm; border-block-end: 0.4mm solid var(--accent, #111827); font-weight: 700; text-align: start; vertical-align: bottom; }
+.p-table-cell { padding-block: 1mm; padding-inline: 2mm; border-block-end: 0.2mm solid #e5e7eb; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table-foot { padding-block: 1mm; padding-inline: 2mm; border-block-start: 0.4mm solid #111827; font-weight: 700; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-stack { display: block; }
+.p-row { display: flex; column-gap: 4mm; align-items: flex-start; }
+.p-row-item { flex: 1 1 0%; min-inline-size: 0; }
+.p-divider { border: 0; border-block-start: 0.3mm solid #d1d5db; margin-block: 3mm; }
+.p-columns { display: flex; column-gap: 6mm; align-items: flex-start; }
+.p-column { flex: 1 1 0%; min-inline-size: 0; }
+.p-kv-table { border-collapse: collapse; margin-block-end: 3mm; font-size: 10pt; }
+.p-kv-label { padding-block: 0.8mm; padding-inline: 0 6mm; color: #4b5563; font-weight: 400; text-align: start; vertical-align: top; }
+.p-kv-value { padding-block: 0.8mm; padding-inline: 0; text-align: end; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-kv-start { margin-inline: 0 auto; }
+.p-kv-center { margin-inline: auto; }
+.p-kv-end { margin-inline: auto 0; }
+.p-image { margin-block-end: 3mm; }
+.p-img { max-inline-size: 100%; object-fit: contain; vertical-align: top; }
+.p-image-alt { color: #6b7280; font-style: italic; }
+.p-svg { margin-block-end: 3mm; }
+.p-svg-drawing { display: inline-block; max-inline-size: 100%; vertical-align: top; }
+.p-spacer { display: block; }
+.p-page-break { break-after: page; block-size: 0; }
+.p-page-number { font-size: 9pt; color: #4b5563; white-space: pre-wrap; }
+.p-bold { font-weight: 700; }
+.p-kv-strong { font-weight: 700; color: #111827; }
+.p-align-start { text-align: start; }
+.p-align-center { text-align: center; }
+.p-align-end { text-align: end; }
+@media screen {
+  html { background: #e5e7eb; }
+  body { inline-size: 279.4mm; min-block-size: 215.9mm; margin-block: 8mm; margin-inline: auto; padding-block: 12.7mm 12.7mm; padding-inline: 25.4mm 12.7mm; background: #ffffff; box-shadow: 0 1mm 4mm rgba(0, 0, 0, 0.15); }
+  .p-page-break { block-size: 0; margin-block: 8mm; margin-inline: -25.4mm -12.7mm; border-block-start: 0.4mm dashed #9ca3af; }
+}
+</style>
+</head>
+<body><div class="p-stack"><h1 class="p-text p-text-title">Quarterly report</h1><div class="p-svg"><svg role="img" aria-label="Sales by quarter" class="p-svg-drawing" viewBox="0 0 480 240" width="200mm" height="100mm" font-size="11"><title>Sales, Costs</title><g><rect x="8" y="8" width="10" height="10" rx="2" fill="var(--chart-1, #2563eb)"></rect><text x="22" y="17" font-size="11" fill="#374151" text-anchor="start">Sales</text><rect x="240" y="8" width="10" height="10" rx="2" fill="var(--chart-2, #16a34a)"></rect><text x="254" y="17" font-size="11" fill="#374151" text-anchor="start">Costs</text></g><g><line x1="35.8" y1="214" x2="472" y2="214" stroke="#9ca3af" stroke-width="1"></line><text x="31.8" y="217.667" font-size="11" fill="#374151" text-anchor="end">0</text><line x1="35.8" y1="177.5" x2="472" y2="177.5" stroke="#e5e7eb" stroke-width="1"></line><text x="31.8" y="181.167" font-size="11" fill="#374151" text-anchor="end">50</text><line x1="35.8" y1="141" x2="472" y2="141" stroke="#e5e7eb" stroke-width="1"></line><text x="31.8" y="144.667" font-size="11" fill="#374151" text-anchor="end">100</text><line x1="35.8" y1="104.5" x2="472" y2="104.5" stroke="#e5e7eb" stroke-width="1"></line><text x="31.8" y="108.167" font-size="11" fill="#374151" text-anchor="end">150</text><line x1="35.8" y1="68" x2="472" y2="68" stroke="#e5e7eb" stroke-width="1"></line><text x="31.8" y="71.667" font-size="11" fill="#374151" text-anchor="end">200</text><line x1="35.8" y1="31.5" x2="472" y2="31.5" stroke="#e5e7eb" stroke-width="1"></line><text x="31.8" y="35.167" font-size="11" fill="#374151" text-anchor="end">250</text><line x1="35.8" y1="31.5" x2="35.8" y2="214" stroke="#9ca3af" stroke-width="1"></line></g><g><text x="90.325" y="229" font-size="11" fill="#374151" text-anchor="middle">Q1</text><text x="199.375" y="229" font-size="11" fill="#374151" text-anchor="middle">Q2</text><text x="308.425" y="229" font-size="11" fill="#374151" text-anchor="middle">Q3</text><text x="417.475" y="229" font-size="11" fill="#374151" text-anchor="middle">Q4</text></g><g><rect x="46.705" y="126.4" width="43.62" height="87.6" fill="var(--chart-1, #2563eb)"><title>Sales, Q1: 120</title></rect><rect x="90.325" y="155.6" width="43.62" height="58.4" fill="var(--chart-2, #16a34a)"><title>Costs, Q1: 80</title></rect><rect x="155.755" y="82.6" width="43.62" height="131.4" fill="var(--chart-1, #2563eb)"><title>Sales, Q2: 180</title></rect><rect x="199.375" y="144.65" width="43.62" height="69.35" fill="var(--chart-2, #16a34a)"><title>Costs, Q2: 95</title></rect><rect x="264.805" y="148.3" width="43.62" height="65.7" fill="var(--chart-1, #2563eb)"><title>Sales, Q3: 90</title></rect><rect x="308.425" y="162.9" width="43.62" height="51.1" fill="var(--chart-2, #16a34a)"><title>Costs, Q3: 70</title></rect><rect x="373.855" y="60.7" width="43.62" height="153.3" fill="var(--chart-1, #2563eb)"><title>Sales, Q4: 210</title></rect><rect x="417.475" y="119.1" width="43.62" height="94.9" fill="var(--chart-2, #16a34a)"><title>Costs, Q4: 130</title></rect></g></svg></div><div class="p-svg"><svg role="img" aria-label="Report code" class="p-svg-drawing" viewBox="0 0 29 29" width="30mm" height="30mm" shape-rendering="crispEdges"><title>REPORT-2030-Q1</title><rect x="0" y="0" width="29" height="29" fill="#ffffff"></rect><path d="M4,4h1v1h-1zM5,4h1v1h-1zM6,4h1v1h-1zM7,4h1v1h-1zM8,4h1v1h-1zM9,4h1v1h-1zM10,4h1v1h-1zM14,4h1v1h-1zM18,4h1v1h-1zM19,4h1v1h-1zM20,4h1v1h-1zM21,4h1v1h-1zM22,4h1v1h-1zM23,4h1v1h-1zM24,4h1v1h-1zM4,5h1v1h-1zM10,5h1v1h-1zM12,5h1v1h-1zM14,5h1v1h-1zM18,5h1v1h-1zM24,5h1v1h-1zM4,6h1v1h-1zM6,6h1v1h-1zM7,6h1v1h-1zM8,6h1v1h-1zM10,6h1v1h-1zM12,6h1v1h-1zM13,6h1v1h-1zM18,6h1v1h-1zM20,6h1v1h-1zM21,6h1v1h-1zM22,6h1v1h-1zM24,6h1v1h-1zM4,7h1v1h-1zM6,7h1v1h-1zM7,7h1v1h-1zM8,7h1v1h-1zM10,7h1v1h-1zM12,7h1v1h-1zM15,7h1v1h-1zM18,7h1v1h-1zM20,7h1v1h-1zM21,7h1v1h-1zM22,7h1v1h-1zM24,7h1v1h-1zM4,8h1v1h-1zM6,8h1v1h-1zM7,8h1v1h-1zM8,8h1v1h-1zM10,8h1v1h-1zM13,8h1v1h-1zM14,8h1v1h-1zM16,8h1v1h-1zM18,8h1v1h-1zM20,8h1v1h-1zM21,8h1v1h-1zM22,8h1v1h-1zM24,8h1v1h-1zM4,9h1v1h-1zM10,9h1v1h-1zM16,9h1v1h-1zM18,9h1v1h-1zM24,9h1v1h-1zM4,10h1v1h-1zM5,10h1v1h-1zM6,10h1v1h-1zM7,10h1v1h-1zM8,10h1v1h-1zM9,10h1v1h-1zM10,10h1v1h-1zM12,10h1v1h-1zM14,10h1v1h-1zM16,10h1v1h-1zM18,10h1v1h-1zM19,10h1v1h-1zM20,10h1v1h-1zM21,10h1v1h-1zM22,10h1v1h-1zM23,10h1v1h-1zM24,10h1v1h-1zM12,11h1v1h-1zM13,11h1v1h-1zM15,11h1v1h-1zM16,11h1v1h-1zM4,12h1v1h-1zM10,12h1v1h-1zM12,12h1v1h-1zM13,12h1v1h-1zM14,12h1v1h-1zM16,12h1v1h-1zM17,12h1v1h-1zM18,12h1v1h-1zM21,12h1v1h-1zM22,12h1v1h-1zM23,12h1v1h-1zM7,13h1v1h-1zM9,13h1v1h-1zM13,13h1v1h-1zM15,13h1v1h-1zM18,13h1v1h-1zM19,13h1v1h-1zM21,13h1v1h-1zM22,13h1v1h-1zM24,13h1v1h-1zM6,14h1v1h-1zM7,14h1v1h-1zM10,14h1v1h-1zM11,14h1v1h-1zM16,14h1v1h-1zM18,14h1v1h-1zM19,14h1v1h-1zM21,14h1v1h-1zM22,14h1v1h-1zM23,14h1v1h-1zM4,15h1v1h-1zM5,15h1v1h-1zM9,15h1v1h-1zM13,15h1v1h-1zM15,15h1v1h-1zM16,15h1v1h-1zM19,15h1v1h-1zM21,15h1v1h-1zM22,15h1v1h-1zM24,15h1v1h-1zM5,16h1v1h-1zM7,16h1v1h-1zM9,16h1v1h-1zM10,16h1v1h-1zM12,16h1v1h-1zM13,16h1v1h-1zM15,16h1v1h-1zM16,16h1v1h-1zM22,16h1v1h-1zM23,16h1v1h-1zM24,16h1v1h-1zM12,17h1v1h-1zM13,17h1v1h-1zM14,17h1v1h-1zM15,17h1v1h-1zM16,17h1v1h-1zM20,17h1v1h-1zM22,17h1v1h-1zM23,17h1v1h-1zM4,18h1v1h-1zM5,18h1v1h-1zM6,18h1v1h-1zM7,18h1v1h-1zM8,18h1v1h-1zM9,18h1v1h-1zM10,18h1v1h-1zM13,18h1v1h-1zM15,18h1v1h-1zM16,18h1v1h-1zM19,18h1v1h-1zM22,18h1v1h-1zM23,18h1v1h-1zM4,19h1v1h-1zM10,19h1v1h-1zM13,19h1v1h-1zM15,19h1v1h-1zM16,19h1v1h-1zM18,19h1v1h-1zM20,19h1v1h-1zM21,19h1v1h-1zM22,19h1v1h-1zM4,20h1v1h-1zM6,20h1v1h-1zM7,20h1v1h-1zM8,20h1v1h-1zM10,20h1v1h-1zM15,20h1v1h-1zM17,20h1v1h-1zM18,20h1v1h-1zM22,20h1v1h-1zM23,20h1v1h-1zM24,20h1v1h-1zM4,21h1v1h-1zM6,21h1v1h-1zM7,21h1v1h-1zM8,21h1v1h-1zM10,21h1v1h-1zM13,21h1v1h-1zM14,21h1v1h-1zM19,21h1v1h-1zM21,21h1v1h-1zM4,22h1v1h-1zM6,22h1v1h-1zM7,22h1v1h-1zM8,22h1v1h-1zM10,22h1v1h-1zM14,22h1v1h-1zM15,22h1v1h-1zM16,22h1v1h-1zM20,22h1v1h-1zM23,22h1v1h-1zM24,22h1v1h-1zM4,23h1v1h-1zM10,23h1v1h-1zM16,23h1v1h-1zM20,23h1v1h-1zM21,23h1v1h-1zM22,23h1v1h-1zM4,24h1v1h-1zM5,24h1v1h-1zM6,24h1v1h-1zM7,24h1v1h-1zM8,24h1v1h-1zM9,24h1v1h-1zM10,24h1v1h-1zM12,24h1v1h-1zM14,24h1v1h-1zM16,24h1v1h-1zM17,24h1v1h-1zM18,24h1v1h-1zM19,24h1v1h-1zM21,24h1v1h-1zM22,24h1v1h-1zM23,24h1v1h-1z" fill="#000000"></path></svg></div></div></body>
+</html>
+"
+`;
+
+exports[`samples > builds landscapeLetter > paper 1`] = `
+{
+  "heightMm": 279.4,
+  "landscape": true,
+  "marginsMm": {
+    "bottom": 12.7,
+    "end": 12.7,
+    "start": 25.4,
+    "top": 12.7,
+  },
+  "widthMm": 215.9,
+}
+`;
+
+exports[`samples > builds mvpDetail > footerHtml 1`] = `null`;
+
+exports[`samples > builds mvpDetail > headerHtml 1`] = `null`;
+
+exports[`samples > builds mvpDetail > html 1`] = `
+"<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">
+<title>Item 3</title>
+<style>
+@page { size: 210mm 297mm; margin: 20mm 15mm 20mm 15mm; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Noto Sans", "Noto Sans Arabic", "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; }
+.p-text { margin-block: 0 2mm; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-text-title { font-size: 18pt; font-weight: 700; color: var(--accent, #111827); margin-block-end: 4mm; }
+.p-text-heading { font-size: 13pt; font-weight: 700; color: var(--accent, #111827); margin-block-start: 3mm; }
+.p-text-body { font-size: 10pt; }
+.p-text-muted { font-size: 10pt; color: #6b7280; }
+.p-text-small { font-size: 8pt; color: #4b5563; }
+.p-field { display: flex; column-gap: 4mm; margin-block-end: 1.5mm; break-inside: avoid; }
+.p-field-label { flex: 0 0 35%; color: #4b5563; }
+.p-field-value { flex: 1 1 0%; min-inline-size: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table { inline-size: 100%; border-collapse: collapse; margin-block-end: 3mm; font-size: 9.5pt; }
+.p-table-row { break-inside: avoid; }
+.p-table-head { padding-block: 1.5mm; padding-inline: 2mm; border-block-end: 0.4mm solid var(--accent, #111827); font-weight: 700; text-align: start; vertical-align: bottom; }
+.p-table-cell { padding-block: 1mm; padding-inline: 2mm; border-block-end: 0.2mm solid #e5e7eb; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table-foot { padding-block: 1mm; padding-inline: 2mm; border-block-start: 0.4mm solid #111827; font-weight: 700; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-stack { display: block; }
+.p-row { display: flex; column-gap: 4mm; align-items: flex-start; }
+.p-row-item { flex: 1 1 0%; min-inline-size: 0; }
+.p-divider { border: 0; border-block-start: 0.3mm solid #d1d5db; margin-block: 3mm; }
+.p-columns { display: flex; column-gap: 6mm; align-items: flex-start; }
+.p-column { flex: 1 1 0%; min-inline-size: 0; }
+.p-kv-table { border-collapse: collapse; margin-block-end: 3mm; font-size: 10pt; }
+.p-kv-label { padding-block: 0.8mm; padding-inline: 0 6mm; color: #4b5563; font-weight: 400; text-align: start; vertical-align: top; }
+.p-kv-value { padding-block: 0.8mm; padding-inline: 0; text-align: end; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-kv-start { margin-inline: 0 auto; }
+.p-kv-center { margin-inline: auto; }
+.p-kv-end { margin-inline: auto 0; }
+.p-image { margin-block-end: 3mm; }
+.p-img { max-inline-size: 100%; object-fit: contain; vertical-align: top; }
+.p-image-alt { color: #6b7280; font-style: italic; }
+.p-svg { margin-block-end: 3mm; }
+.p-svg-drawing { display: inline-block; max-inline-size: 100%; vertical-align: top; }
+.p-spacer { display: block; }
+.p-page-break { break-after: page; block-size: 0; }
+.p-page-number { font-size: 9pt; color: #4b5563; white-space: pre-wrap; }
+.p-bold { font-weight: 700; }
+.p-kv-strong { font-weight: 700; color: #111827; }
+.p-align-start { text-align: start; }
+.p-align-center { text-align: center; }
+.p-align-end { text-align: end; }
+@media screen {
+  html { background: #e5e7eb; }
+  body { inline-size: 210mm; min-block-size: 297mm; margin-block: 8mm; margin-inline: auto; padding-block: 20mm 20mm; padding-inline: 15mm 15mm; background: #ffffff; box-shadow: 0 1mm 4mm rgba(0, 0, 0, 0.15); }
+  .p-page-break { block-size: 0; margin-block: 8mm; margin-inline: -15mm -15mm; border-block-start: 0.4mm dashed #9ca3af; }
+}
+</style>
+</head>
+<body><div class="p-stack"><h2 class="p-text p-text-heading">Main</h2><div class="p-field"><div class="p-field-label">Title</div><div class="p-field-value">Item 3</div></div><div class="p-field"><div class="p-field-label">Quantity</div><div class="p-field-value">3</div></div><div class="p-field"><div class="p-field-label">Price</div><div class="p-field-value">€30.00</div></div><div class="p-field"><div class="p-field-label">Status</div><div class="p-field-value">Open</div></div><div class="p-field"><div class="p-field-label">Created</div><div class="p-field-value">Jan 1, 2030, 12:00 AM</div></div></div></body>
+</html>
+"
+`;
+
+exports[`samples > builds mvpDetail > paper 1`] = `
+{
+  "heightMm": 297,
+  "landscape": false,
+  "marginsMm": {
+    "bottom": 20,
+    "end": 15,
+    "start": 15,
+    "top": 20,
+  },
+  "widthMm": 210,
+}
+`;
+
+exports[`samples > builds tinyImage > footerHtml 1`] = `null`;
+
+exports[`samples > builds tinyImage > headerHtml 1`] = `null`;
+
+exports[`samples > builds tinyImage > html 1`] = `
+"<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">
+<title>Tiny image</title>
+<style>
+@page { size: 148mm 210mm; margin: 20mm 15mm 20mm 15mm; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Noto Sans", "Noto Sans Arabic", "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; }
+.p-text { margin-block: 0 2mm; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-text-title { font-size: 18pt; font-weight: 700; color: var(--accent, #111827); margin-block-end: 4mm; }
+.p-text-heading { font-size: 13pt; font-weight: 700; color: var(--accent, #111827); margin-block-start: 3mm; }
+.p-text-body { font-size: 10pt; }
+.p-text-muted { font-size: 10pt; color: #6b7280; }
+.p-text-small { font-size: 8pt; color: #4b5563; }
+.p-field { display: flex; column-gap: 4mm; margin-block-end: 1.5mm; break-inside: avoid; }
+.p-field-label { flex: 0 0 35%; color: #4b5563; }
+.p-field-value { flex: 1 1 0%; min-inline-size: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table { inline-size: 100%; border-collapse: collapse; margin-block-end: 3mm; font-size: 9.5pt; }
+.p-table-row { break-inside: avoid; }
+.p-table-head { padding-block: 1.5mm; padding-inline: 2mm; border-block-end: 0.4mm solid var(--accent, #111827); font-weight: 700; text-align: start; vertical-align: bottom; }
+.p-table-cell { padding-block: 1mm; padding-inline: 2mm; border-block-end: 0.2mm solid #e5e7eb; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table-foot { padding-block: 1mm; padding-inline: 2mm; border-block-start: 0.4mm solid #111827; font-weight: 700; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-stack { display: block; }
+.p-row { display: flex; column-gap: 4mm; align-items: flex-start; }
+.p-row-item { flex: 1 1 0%; min-inline-size: 0; }
+.p-divider { border: 0; border-block-start: 0.3mm solid #d1d5db; margin-block: 3mm; }
+.p-columns { display: flex; column-gap: 6mm; align-items: flex-start; }
+.p-column { flex: 1 1 0%; min-inline-size: 0; }
+.p-kv-table { border-collapse: collapse; margin-block-end: 3mm; font-size: 10pt; }
+.p-kv-label { padding-block: 0.8mm; padding-inline: 0 6mm; color: #4b5563; font-weight: 400; text-align: start; vertical-align: top; }
+.p-kv-value { padding-block: 0.8mm; padding-inline: 0; text-align: end; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-kv-start { margin-inline: 0 auto; }
+.p-kv-center { margin-inline: auto; }
+.p-kv-end { margin-inline: auto 0; }
+.p-image { margin-block-end: 3mm; }
+.p-img { max-inline-size: 100%; object-fit: contain; vertical-align: top; }
+.p-image-alt { color: #6b7280; font-style: italic; }
+.p-svg { margin-block-end: 3mm; }
+.p-svg-drawing { display: inline-block; max-inline-size: 100%; vertical-align: top; }
+.p-spacer { display: block; }
+.p-page-break { break-after: page; block-size: 0; }
+.p-page-number { font-size: 9pt; color: #4b5563; white-space: pre-wrap; }
+.p-bold { font-weight: 700; }
+.p-kv-strong { font-weight: 700; color: #111827; }
+.p-align-start { text-align: start; }
+.p-align-center { text-align: center; }
+.p-align-end { text-align: end; }
+@media screen {
+  html { background: #e5e7eb; }
+  body { inline-size: 148mm; min-block-size: 210mm; margin-block: 8mm; margin-inline: auto; padding-block: 20mm 20mm; padding-inline: 15mm 15mm; background: #ffffff; box-shadow: 0 1mm 4mm rgba(0, 0, 0, 0.15); }
+  .p-page-break { block-size: 0; margin-block: 8mm; margin-inline: -15mm -15mm; border-block-start: 0.4mm dashed #9ca3af; }
+}
+</style>
+</head>
+<body><div class="p-image"><img class="p-img" style="inline-size: 10mm; block-size: 10mm" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" alt="A single pixel"></div></body>
+</html>
+"
+`;
+
+exports[`samples > builds tinyImage > paper 1`] = `
+{
+  "heightMm": 210,
+  "landscape": false,
+  "marginsMm": {
+    "bottom": 20,
+    "end": 15,
+    "start": 15,
+    "top": 20,
+  },
+  "widthMm": 148,
+}
+`;
+
+exports[`samples > builds twoPage > footerHtml 1`] = `null`;
+
+exports[`samples > builds twoPage > headerHtml 1`] = `null`;
+
+exports[`samples > builds twoPage > html 1`] = `
+"<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">
+<title>Two pages</title>
+<style>
+@page { size: 210mm 297mm; margin: 20mm 15mm 20mm 15mm; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: "Noto Sans", "Noto Sans Arabic", "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; }
+.p-text { margin-block: 0 2mm; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-text-title { font-size: 18pt; font-weight: 700; color: var(--accent, #111827); margin-block-end: 4mm; }
+.p-text-heading { font-size: 13pt; font-weight: 700; color: var(--accent, #111827); margin-block-start: 3mm; }
+.p-text-body { font-size: 10pt; }
+.p-text-muted { font-size: 10pt; color: #6b7280; }
+.p-text-small { font-size: 8pt; color: #4b5563; }
+.p-field { display: flex; column-gap: 4mm; margin-block-end: 1.5mm; break-inside: avoid; }
+.p-field-label { flex: 0 0 35%; color: #4b5563; }
+.p-field-value { flex: 1 1 0%; min-inline-size: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table { inline-size: 100%; border-collapse: collapse; margin-block-end: 3mm; font-size: 9.5pt; }
+.p-table-row { break-inside: avoid; }
+.p-table-head { padding-block: 1.5mm; padding-inline: 2mm; border-block-end: 0.4mm solid var(--accent, #111827); font-weight: 700; text-align: start; vertical-align: bottom; }
+.p-table-cell { padding-block: 1mm; padding-inline: 2mm; border-block-end: 0.2mm solid #e5e7eb; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-table-foot { padding-block: 1mm; padding-inline: 2mm; border-block-start: 0.4mm solid #111827; font-weight: 700; text-align: start; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-stack { display: block; }
+.p-row { display: flex; column-gap: 4mm; align-items: flex-start; }
+.p-row-item { flex: 1 1 0%; min-inline-size: 0; }
+.p-divider { border: 0; border-block-start: 0.3mm solid #d1d5db; margin-block: 3mm; }
+.p-columns { display: flex; column-gap: 6mm; align-items: flex-start; }
+.p-column { flex: 1 1 0%; min-inline-size: 0; }
+.p-kv-table { border-collapse: collapse; margin-block-end: 3mm; font-size: 10pt; }
+.p-kv-label { padding-block: 0.8mm; padding-inline: 0 6mm; color: #4b5563; font-weight: 400; text-align: start; vertical-align: top; }
+.p-kv-value { padding-block: 0.8mm; padding-inline: 0; text-align: end; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-kv-start { margin-inline: 0 auto; }
+.p-kv-center { margin-inline: auto; }
+.p-kv-end { margin-inline: auto 0; }
+.p-image { margin-block-end: 3mm; }
+.p-img { max-inline-size: 100%; object-fit: contain; vertical-align: top; }
+.p-image-alt { color: #6b7280; font-style: italic; }
+.p-svg { margin-block-end: 3mm; }
+.p-svg-drawing { display: inline-block; max-inline-size: 100%; vertical-align: top; }
+.p-spacer { display: block; }
+.p-page-break { break-after: page; block-size: 0; }
+.p-page-number { font-size: 9pt; color: #4b5563; white-space: pre-wrap; }
+.p-bold { font-weight: 700; }
+.p-kv-strong { font-weight: 700; color: #111827; }
+.p-align-start { text-align: start; }
+.p-align-center { text-align: center; }
+.p-align-end { text-align: end; }
+@media screen {
+  html { background: #e5e7eb; }
+  body { inline-size: 210mm; min-block-size: 297mm; margin-block: 8mm; margin-inline: auto; padding-block: 20mm 20mm; padding-inline: 15mm 15mm; background: #ffffff; box-shadow: 0 1mm 4mm rgba(0, 0, 0, 0.15); }
+  .p-page-break { block-size: 0; margin-block: 8mm; margin-inline: -15mm -15mm; border-block-start: 0.4mm dashed #9ca3af; }
+}
+</style>
+</head>
+<body><div class="p-stack"><h2 class="p-text p-text-heading">First page</h2><p class="p-text p-text-body">This section fits on the first page.</p><div class="p-page-break"></div><h2 class="p-text p-text-heading">Second page</h2><p class="p-text p-text-body">This section fits on the second page.</p></div></body>
+</html>
+"
+`;
+
+exports[`samples > builds twoPage > paper 1`] = `
+{
+  "heightMm": 297,
+  "landscape": false,
+  "marginsMm": {
+    "bottom": 20,
+    "end": 15,
+    "start": 15,
+    "top": 20,
+  },
+  "widthMm": 210,
+}
+`;

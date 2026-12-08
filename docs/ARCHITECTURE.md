@@ -13,10 +13,12 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/records` | expression format, field types, record store (list, get, totals, write), field-to-SQL resolver | server; `@erp/records/expr` and `@erp/records/model` also in the browser |
 | `packages/permissions` | access policy computed from roles and rules; role assignments and their cache | pure; `@erp/permissions/server` on the server |
 | `packages/config` | configuration formats, migrations, `resolveConfig`, `planUpgrade` (change lists); the tenant version store and the loader | pure; `@erp/config/server` on the server |
+| `packages/workflow` | the workflow format: types, the strict shape, the step registry, tree checks, scope, templates, walking, schedules, canonical JSON (`docs/WORKFLOWS.md`) | pure (browser and server) |
 | `packages/api-contract` | oRPC contract of the tenant API, feature keys, error codes | both |
 | `packages/server` | Hono app of the tenant API: sign-in, request path, procedures, adapters, billing, provisioning, scheduled jobs | server |
 | `packages/api-contract-admin`, `packages/server-admin` | staff API contract and handlers, staff sign-in, support sign-in, the template library store and rollouts (`src/config/`), export, deletion | server (admin only) |
 | `packages/ui`, `packages/i18n` | design system with logical (start/end) layout; text catalogs and the test language | browser |
+| `packages/print` | document model (`DocNode`), HTML and e-mail builders, charts and barcodes, value formatting, spreadsheet writer, print walk | both (pure) |
 | `packages/blocks` | block contract, registry, field widgets, the nine standard blocks | browser |
 | `packages/blocks-staff` | empty registry of staff-only blocks, with its marker | browser (admin only) |
 | `packages/runtime` | data hooks and cache, navigation, page renderer, actions | browser |
@@ -33,14 +35,17 @@ listed is forbidden and `pnpm check:imports` (dependency-cruiser) fails on it.
 ```
 db            -> (none)
 i18n          -> (none)            ui -> i18n
+money         -> (none)
+workflow      -> (none)
 records       -> db
 permissions   -> records (only /expr and /model), db (only from permissions/server)
-config        -> records (/expr, /model), permissions, db (only from config/server)
+config        -> records (/expr, /model), permissions, db (only from config/server), workflow
+print         -> records (/expr, /model), config
 api-contract  -> records (/expr, /model), permissions, config
-blocks        -> ui, i18n, records (/expr, /model), config, db (/id only)
-runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only)
-builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only)
-server        -> db, records, permissions, config, api-contract
+blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
+runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
+builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
+server        -> db, records, permissions, config, api-contract, workflow, print
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
 blocks-staff  -> blocks
@@ -75,6 +80,12 @@ Further rules, each enforced by a check in `pnpm verify`:
 - Record data is read only through the record store (§6). A copy of record data outside
   `tenant.records` and typed tables is keyed by tenant, type and record id and returned only
   after the store has re-checked the ids and removed hidden fields.
+- `packages/formula` imports no workspace package. `records`, `server` and `server-admin` may
+  import it; `blocks`, `runtime` and `builder` only its `index`, `eval` and `print` entries;
+  `config` none (`.dependency-cruiser.cjs`, track T07B).
+- `packages/money` imports nothing and has no dependency; `records`, `config`, `blocks`,
+  `runtime`, `builder` and `server` may import it (any part of it), no other package
+  (`.dependency-cruiser.cjs`, track T14P); no package imports it yet (track T14E is the first).
 
 ## 3. Databases, schemas and roles
 
@@ -431,6 +442,155 @@ Inside the store (`packages/records/src/store/`):
 - `FieldDef.indexed` changes nothing yet: no index table exists and no frozen K3 field is
   `indexed`. The `indexed` run of the frozen suites (`pnpm test:contract:indexed`) therefore
   exercises the same SQL.
+  Since track T01B that bullet no longer holds: see "Record index" below.
+
+### Record index (track T01B)
+
+A shared index of field values lets `list` find the page of a large type without scanning all of
+its records. It is a derived copy of record data, keyed by tenant, type and record id: a reader
+takes only ids from it and gets the rows, the filter, the read conditions and the sort from
+`tenant.records`.
+
+- Tables (migration `0111_launch_record_index.sql`, both protected with `tenant_fn.protect`).
+  `tenant.record_index` has one row per record and indexed field with a value: `tenant_id`,
+  `type_id`, `record_id`, `field_id` (the primary key, in that order) and the value columns
+  `v_num` (numeric), `v_date`, `v_time` (timestamptz), `v_text` (text, collation "C") and `v_id`
+  (uuid); one of them is set. Five partial indexes, one per value column, on
+  `(tenant_id, type_id, field_id, <column>, record_id) where <column> is not null`.
+  `tenant.record_index_fields` is the state row of a field the index keeps: `tenant_id`,
+  `type_id`, `field_id` (primary key), `ready` (default false), `fill_after` (the cursor of the
+  fill), `created_at`, `ready_at`. Grants: both app roles may read and write both tables
+  (`packages/db/test/client-role.extras.json`); the staff role (`erp_admin`) may only read them.
+  Neither table is in the tenant export or its manifest (`DERIVED_TABLES` in
+  `packages/server-admin/src/procedures/export.ts`); the deletion of a tenant removes them with
+  every other tenant row.
+- Field types and columns: number `v_num`; date `v_date`; date-time `v_time`; choice `v_text`
+  (the option id); relation (`reference`) and user `v_id`. For every other type the `indexed`
+  flag has no effect (`INDEX_FIELD_TYPES`, `indexColumnOf` in
+  `packages/records/src/store/index-entries.ts`).
+- Write path. Create, update, remove, restore and CSV import call `maintainIndex`
+  (`index-entries.ts`) in the write's own transaction, after the row is written. For every
+  supported field of the type that is flagged `indexed` or has a state row it keeps one entry when
+  the field has a value and none when it has no value or the record is soft-deleted; a flagged
+  field without a state row gets one (`ready` false). The value comes from `indexValueSql`, the
+  expression that filters and sorting read, so the fill, the agreement test and the perf seed
+  agree with it. A type without a supported field costs no query; otherwise at most two statements.
+- Fill. `ensureRecordIndexFields` (pass 1) gives every flagged, supported field of the view a
+  state row; `fillRecordIndex` (pass 2, `packages/records/src/index-fill.ts`) fills one not-ready
+  field at a time, no sooner than 60 seconds after its state row was created (so every write that
+  began before the row has finished; later writes keep the entries themselves), in pages of
+  1,000 live records locked `FOR SHARE`, one `commitChange` per page that saves `fill_after`, and
+  sets `ready` when no record is left. A not-ready state row whose field is gone or of an
+  unsupported type cannot be filled and is deleted. A stopped fill continues at `fill_after`.
+- Who fills. The scheduled job `record-index-fill` (`packages/server/src/record-index-fill.ts`)
+  runs pass 1 once a UTC day per tenant (so a field flagged on a type nobody writes is picked up
+  without a release) and, when a not-ready state row exists, a fill capped per call at 5 seconds
+  and at most a third of the route's remaining budget. The online step
+  `0101_launch_record_index_fill` (`packages/db/online`, work in `tools/records/index-fill.ts`)
+  does both passes for every tenant with no cap, for the first release, and can be stopped and
+  run again.
+- Reads. `planList` (`packages/records/src/store/index-plan.ts`) chooses the plan of one `list`
+  call from the filter, the sort, the cursor and the set of ready fields; only a field that is
+  flagged in the current configuration and has a ready state row counts. `lookup`: the first
+  top-level `and` part (or the root) is `eq`, or `in` with literal values, on such a field and
+  the index holds at most 20,000 entries for those values; they are the candidates. `walk`: the
+  first sort key is such a number, date or date-time field; the candidates are the whole groups of
+  equal values from the cursor up to the 2,000th entry, then up to the 20,000th; more than four
+  times that many candidates, fewer than a page, or a cursor with an empty first sort value fall
+  back to `scan`. `scan` is the plan of `list` without the index. Each attempt is one SQL
+  statement (the boundary, the candidates and the rows share one snapshot); the lookup is tried
+  first, then the walk, then the scan. `list` reads the state rows only when a flagged field of a
+  kept type could be used. Entries only supply candidate ids, so a plan never changes a result.
+- `RECORD_INDEX=off` forces the scan on the process that reads it; the writes still keep the
+  entries.
+
+## 6a. Formulas (track T07B)
+
+The language is described in `docs/FORMULAS.md`; the design is `docs/design/part-07.md`.
+
+- `packages/formula` has seven entries: `.` (types, constants, limits), `./parse` (the only
+  entry that loads Chevrotain), `./check`, `./eval`, `./print`, `./expr` (`toExpr`,
+  `whereToExpr`) and `./functions` (the registry). A test (`imports.test.ts`) fixes the entries
+  and fails when an entry other than `/parse` reaches Chevrotain, so the browser bundle of
+  `./eval` stays small (KF3).
+- Numbers are decimals from `big.js` (MIT), division has 20 places, and a result of 10^30 or
+  more is `bad_number`. `@erp/formula/eval` re-exports the value helpers (`dec`, `toText`,
+  `dateDiff` and their kin) that `@erp/records/formula` needs; this adds to design 4.3.
+- Text is parsed once, by `/parse`, into a node tree; `/check` turns it into a plan. A plan is
+  JSON data (`version: 1`) that `evaluatePlan` walks. A plan is never turned into code: no
+  `eval`, `new Function` or generated function, and `evaluatePlan` throws a `TypeError` for an
+  edited plan (unknown node, operator or function) before it evaluates anything. Only the
+  formula text is stored; plans are derived from it and rebuilt when needed.
+- Limits (`FORMULA_LIMITS`): text 4,000 characters, 500 nodes, depth 32, relation depth 2,
+  10,000 evaluation steps, lists of 200 elements, texts of 10,000 characters, a deadline of
+  50 ms on the server and 20 ms in the browser checked every 256 steps.
+- `toExpr(plan)` turns a boolean plan in the filterable subset into the version 1 condition
+  format of §6 (`{ v: 1, root }`); there is no version 2. `compileExpr` and `evaluate` of
+  `@erp/records/expr` run the result, so a formula used as a filter reaches SQL only through
+  `fieldSql`.
+- `@erp/records/formula` (browser safe): `formulaEnv(schema, typeId, options)` (the type
+  environment: names, reverse names, option labels, `filterOps`), `toFValue`, `fromFValue`,
+  `currencyDigits` and `rowContext` (the evaluation context of one record).
+- `@erp/records/formula/server`: `planFormula(text, env, purpose, { vars, expect })` with the
+  six purposes `computed`, `default`, `showWhen`, `rule`, `condition` and `value`, and the
+  option `moneyRound` (a stored money field is checked for rounding at save only with it);
+  `loadNeeds` reads what a plan needs through the record store; `evalOnRecords` evaluates under
+  the caller's store, so permissions and hidden fields apply. Store-call rule: the only reads
+  are `get`, `list` and `totals` of the caller's store (MIN and MAX rollups read through `list`,
+  up to 2,000 records). A restricted rollup answers empty and the result is marked `partial`.
+- Correction (review of T07BS18) to the bullet above: the signature is
+  `planFormula(schema, typeId, text, purpose, { vars, hidden, optionLabels, expect })`; it
+  builds the environment with `formulaEnv` itself. `moneyRound` is not a caller's option: the
+  purpose fixes it (`PURPOSE_RULES`), and only `computed` and `default` check a stored money
+  result for rounding. `loadNeeds` takes `{ schema, policy?, scope? }`; `evalOnRecords` takes
+  `{ schema, policy? }` and uses the context's `today` as the rollup filters' scope.
+
+## 6b. Money library (track T14P)
+
+The design is `docs/design/part-14.md` (D2: a package of its own with no workspace dependency;
+D6: digits are a table in code; D8: which rate applies; D10: exact arithmetic; section 4.1: the
+names). The package is not used by the app yet.
+
+- `packages/money` (`@erp/money`) has `"sideEffects": false`, one entry (`exports` has only `"."`,
+  file `src/index.ts`) and no dependency. A test (`imports.test.ts`) proves that `src` imports
+  only relative files. Every number is a JS number in whole minor units; rates are decimal
+  strings; all rate and conversion arithmetic is in `BigInt`.
+- `currencies.ts`: `CURRENCY_CODES` (ISO 4217 list one, edition 2026-09-17, sorted, unique, 176
+  codes; `XTS` and `XXX` left out), `isCurrency(code)`, `currencyDigits(code)` (a map of the 42
+  codes whose digits are not 2; 2 for any other code, also an unknown one). The digits equal Node
+  22's `Intl` for every code; `currencies.test.ts` compares them and its exception list is empty.
+- `rates.ts`: `Rate` (a string), `RATE_DIGITS` (12), `isRate(text)` (true only for a string of
+  1 to 12 digits, optionally a point and 1 to 12 digits, above zero; no sign, exponent or empty
+  text), `normalizeRate(text)` (no leading or trailing zeros; `RangeError` when `isRate` refuses),
+  `invertRate(rate)` and `crossRate(basePerFrom, basePerTo)` (rounded half away from zero to 12
+  digits; `RangeError` when the result is 0 or has 13 integer digits), `roundHalfAway(n, d)`
+  (BigInt division rounded half away from zero; `RangeError` for `d = 0n`; defined here and
+  re-exported by `convert.ts`).
+- `convert.ts`: `convertAmount(amount, from, to, rate)` converts exactly in `BigInt`, scaling by
+  the digits of both currencies, rounded half away from zero; it returns 0, never -0; it throws
+  `RangeError` when `isRate` refuses the rate, when `amount` is not a safe integer and when the
+  result is not one.
+- `pick.ts`: `RateCandidate`, `pickRate(candidates, day)` (latest day not after the asked day; on
+  one day manual before `ecb`, then direct before reversed; array order breaks a full tie; `null`
+  without a candidate), `isStale(rateDay, askedDay)` (more than 7 days; `RangeError` for a text
+  that is not a real `YYYY-MM-DD` day).
+- `totals.ts`: `MoneyEntry`, `convertEntries(fn, entries, target, rateOf)` for `sum` and `avg`:
+  the target entry first, then the entries without a rate unchanged in code order; `used` and
+  `missing` by code; an entry already in the target needs no rate and `rateOf` is asked at most
+  once per other currency; no converted entry when no entry is in the target and none has a
+  rate; `avg` is the converted sums over the summed counts, rounded half away from zero (0 when
+  the counts add to 0), and throws `TypeError` for an entry that enters it without a safe-integer
+  `count` and `sum`; `RangeError` when a total is not a safe integer.
+- `fiscal.ts`: `fiscalYearOf(startMonth, day)` (`RangeError` for a start month outside 1 to 12 or
+  a day that is not a real `YYYY-MM-DD`), `localDay(instant, timeZone)` (the calendar day in that
+  zone, `YYYY-MM-DD`), `isTimeZone(name)` (an IANA name that `Intl` accepts; offsets and
+  non-strings answer false).
+- Tests: `convert.test.ts` (the `browser` project, happy-dom) and `convert.node.test.ts`
+  (`// @vitest-environment node`) run the same fixed table of 195 rows (`convert-cases.ts`) in
+  both environments (KM1); `table.test.ts` checks every expected value of that table against the
+  reference without importing the code; `generated.test.ts` runs 2,000 generated cases (seed 140202) against
+  the slow decimal-string reference in `reference.ts`; `rates`, `pick`, `totals`, `fiscal`,
+  `currencies` and `imports` have their own test files.
 
 ## 7. Permissions
 
@@ -584,6 +744,7 @@ interface BlockDefinition<S> {
   settings: z.ZodType<S>                              // forms are generated from it
   migrate(settings: unknown, fromVersion: number): S
   data?(settings: S, scope: Scope): DataNeed[]        // each need names source: 'records'
+  // also: data?(settings: S, scope: Scope, recordTypes?: readonly ResolvedRecordType[]): DataNeed[]
   events?: readonly string[]
   slots?: 'children' | readonly string[]
   print?(props: BlockProps<S>): PrintNode
@@ -596,6 +757,7 @@ type Action =
   | { do: 'updateRecord'; typeId: string; id: Operand; values: Record<string, Operand> }
   | { do: 'setVariable'; name: string; value: Operand }
 createRegistry(): BlockRegistry        // register(def), get(type), list()
+// PrintContext.list?(query: RecordsQuery): readonly RecordRow[]   // filled by the print path from a printing block's list needs
 ```
 
 - `@erp/blocks` exports the hooks `useRecords` (pages, `hasMore`, `loadMore`), `useRecord`,
@@ -619,9 +781,17 @@ createRegistry(): BlockRegistry        // register(def), get(type), list()
   has a `text` root; `tabs` takes one named slot per tab, named by the tab ids of its
   settings (its definition lists no static slots). The active tab is a page variable that the
   tabs block also writes to the address (`?<variable>=<tab id>`), so a reload keeps the tab.
+- The standard set also holds `calendar` (feature `calendar.view`, off): month, week and agenda
+  views of up to three record types, each placed by a date or date-time field; a move goes
+  through `updateRecord` with the record's version; the views are a `role="grid"` with a keyboard
+  model; in print it is an agenda table. Block `form` takes `defaults` (applied on create to
+  fields without a value; `{ value }`, `{ var }` or `{ field }`; a value of the wrong type is
+  ignored). `BlockDefinition.data` takes the optional `recordTypes`, and `PrintContext` the
+  optional `list(query)`, which the print path fills from a printing block's list needs.
 - Settings schemas label every property for the generated settings form: `title`,
   `x-label` (a catalog key `records:<type>.settings.<key>`) and, where the type alone is not
   enough, `x-widget`: `recordType`, `field`, `expression`, `operand` or `markdown`.
+- The block `calendar` is registered with `registerStandardBlocks` (`packages/blocks/src/blocks/calendar/`); its component loads on demand, so the shell grows only by its definition.
 - An unknown block type, a failed `migrate`, a failed lazy load or a render error shows a
   placeholder block; the rest of the page keeps working. A block whose feature the tenant
   lacks renders nothing.
@@ -636,6 +806,7 @@ createRegistry(): BlockRegistry        // register(def), get(type), list()
 `platform.features`; a key is on for a tenant only through its plan or an override. Keys
 today: `core`, `builder`; extras add their own, all off by default. Admin procedures use
 `admin.core` and also name a staff permission.
+`calendar.view` (block `calendar`, off unless granted).
 
 Track T01C adds the key `staff` last in `FEATURES`: it is off, in no plan, and no code reads it
 yet; tenant number one gets it by an override (`docs/HUMAN_TODO.md` item 8.2). Plan `standard`
@@ -834,6 +1005,14 @@ field, or adds a required input, relative to any export of the last 30 days.
     /v1/customers/:id/balance_transactions` (the `Idempotency-Key` replays the first answer for
     the same parameters and answers 400 `idempotency_error` for others) and a `balance` on
     customers that a renewal uses.
+- Two more meters in `usage_daily`: `api_errors` (one per tenant request answered 500 or more,
+  or whose handler chain rejects, written in the same batch as `api_calls` by the usage stage) and
+  `emails_sent` (`sendEmail` of `@erp/server` adds one after a successful send when
+  `EmailMessage.tenantId` is set; a failed usage write is logged as `usage.write_failed` and never
+  fails the send; the sign-in code email on a tenant host and the invitation email pass their
+  tenant, the code email on `app.<domain>` passes none). `usage.daily` returns every metric of a
+  day in `metrics`, beside `apiCalls`, `seats` and `records`, so a meter added later shows without
+  a change to the procedure. Design: `docs/design/part-11.md`.
 
 ## 13. Admin boundary
 
@@ -888,6 +1067,38 @@ button only to a role holding `credits.manage`; its components live in the admin
 `api-contract-admin/test/contract.test.ts`, `server/test/isolation/staff.test.ts` (the K2 staff
 rows) and the browser test `e2e/admin/credits.spec.ts` (support reads and sees no write button).
 
+- **Tenant list** (`tenants.list`): keyset paging. The input takes `limit` (default 50, at most
+  200), `cursor`, the filters `status`, `planKey`, `region` and `databaseId`, `search` and
+  `sort` (`created_desc`, the default, or `name_asc`); `offset` is kept and ignored when a cursor
+  is given. The answer holds `tenants`, `total` and `nextCursor` (`null` on the last page). A
+  cursor is the base64url of `<sort>|<key>|<id>`: the key is `created_at` as PostgreSQL prints it
+  (microseconds kept) for `created_desc` and `lower(name)` for `name_asc`. A cursor that is not
+  canonical base64url, has a key or id of the wrong shape, or belongs to the other sort is 422
+  with the issue `invalid_cursor` on the path `cursor`. Each sort is served by an index of
+  migrations 1100 and 1101, built `concurrently`: `tenants_created_idx` on
+  `(created_at desc, id desc)` and `tenants_name_idx` on `(lower(name), id)`. Search is a
+  case-insensitive contains match on the name, the subdomain and every hostname of
+  `tenant_domains` (`%`, `_` and `\` match literally), and an exact match on the id when the text
+  is a UUID. `total` is the exact count of the rows of the filters and the search, without the
+  cursor. Each row also carries `createdAt`, `region`, `databaseId` and `lastActiveDay` (the
+  latest day with `api_calls` in `usage_daily`, absent when there is none; looked up for the rows
+  of the page only). The page at `/tenants` of the admin app keeps its state in the address
+  (`search`, `status`, `plan`, `region`, `database`, `sort`, `cursor`), so a reload and Back return
+  to the same page.
+- **Isolation probe** (`probeIsolation` of `@erp/db`, `packages/db/src/isolation-probe.ts`):
+  reads the catalog of each tenant database and probes it with live reads, and reports which
+  rule of `docs/contracts/tenancy.md` is broken where. Options: `role` (default `admin`),
+  `databaseIds` (default every tenant database configured for the role), `schemas` (default every
+  schema whose name starts with `tenant` except `tenant_fn`), `env`, `appRoles` (default every
+  `erp_` role except `erp_migrator`) and `clientRole` (default `erp_client`). The report is
+  `{ ok, checkedAt, durationMs, databases: [{ id, relations, defects }] }`; a defect has a `code`,
+  a `detail` and a `relation` or `role`. The ten codes are `not_table`, `rls_off`,
+  `rls_not_forced`, `policy_count`, `policy_text`, `first_key`, `role_attribute`, `role_owns`,
+  `client_privilege` and `rows_visible`. It only reads: every transaction is `read only`, the
+  tenant setting is set only with `set_config(…, true)` inside a transaction, and a live read
+  asks `select exists (…)` with no tenant and with a random one, never for a row. No tenant is
+  left on a pooled connection (the test asserts it after every probe). `pnpm isolation:probe`
+  (section 16) runs it, and track T11D runs it hourly as `erp_admin`.
 - **Tenants**: platform tables on the admin role; members through `@erp/server/auth`. `create`
   is a paid signup made by staff (`signup_create_staff`, then `provision`). `export` streams a
   `.tar.gz` of every row of the tenant (tenant tables through `getTenantDb(id, 'admin')`,
@@ -1121,6 +1332,9 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 | `pnpm accept:run [--extras] [--only <ids>] [--strict]` | runs every suite (with `--only`, the named ones, comma-separated, merged into the existing file) and records one of five results in `docs/acceptance/suites.json`: `pass`, `fail`, `missed` (a KPI measured and short of its target), `not built` or `skipped`; exits 0 when it reached the end, with `--strict` 1 when a suite it ran is `fail`, `missed` or `not built` |
 | `node tools/accept/run.mjs --floor`, `--floor --raise` | runs nothing: fails when a browser suite with `minPassed` in `tools/accept/suites.json` has no passing entry with at least that many passed tests, or has a failed, skipped, flaky or not-run test; `--raise` lifts `minPassed` to the passed count of a passing entry and never lowers it |
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals (section 15) |
+| `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | runs `probeIsolation` (section 13) on every tenant database configured for the role (default `admin`) and prints one line per database and one per defect, or with `--json` only the report; exits 1 on any defect or error, else 0; read-only |
+| `pnpm perf:fleet-seed --tenants <level>` | tops `platform.tenants` of `erp_perf` up to the level with fleet tenants `fleet-<n>` (platform and usage rows only) for KF1; `pnpm kpi:fleet` removes them again |
+| `pnpm kpi:fleet [--gate]` | the fleet reading KF1 (section 17); `--gate` exits 1 when its target is missed |
 | `pnpm contract:record` | rebuilds the frozen-contract manifest `tools/contract-frozen.json` from the files on disk (also from a missing or conflicted one) and prints the record line, or after a real merge the merge line, for each changed frozen file; it never writes `docs/DECISIONS.md` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export (section 14); gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check (`packages/*/test/live/<name>.live.test.ts`) with the variables of the environment |
@@ -1131,6 +1345,11 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 | `pnpm rehearse:recovery [--log]` | the written recovery procedure on one machine, against a second local database, within 300 seconds |
 | `pnpm rehearse:hosted-restore --url <restored> --started <time> [--log]` | checks a restored hosted database and prints the minutes since `--started` |
 | `pnpm credits:run [--month YYYY-MM] [--apply] [--staff <id>] [--target <t>]` | service credits (track T11C): without flags the monthly run (`runMonthlyCredits`); `--month` computes that month page by page until `done`; with `--apply` it then applies it (needs `--staff`, the staff id of the audit row); `--apply` alone is last month; `--target` runs against that local database, otherwise the environment is used as it is (the admin one: `ADMIN_*_DATABASE_URL`, `STRIPE_SECRET_KEY`); prints one JSON line, exit 1 on a bad argument or any failed tenant |
+| `pnpm print:renderer` | starts the PDF renderer stand-in (`tools/print/renderer.mjs`, port 3120): Gotenberg's HTML route printed with the local Chromium, scripts off, every outgoing request stopped; `/__blocked` lists the attempts |
+| `pnpm print:samples` | writes the sample documents as HTML and PDF to `.tmp/print-samples/` (English and Arabic), starting the stand-in itself if none runs |
+| `pnpm test:live pdf` | the hostile document and a sample against the real renderer at `PDF_RENDERER_URL`; prints what to check; set `LIVE_PDF_CANARY_URL` to an address you watch |
+
+`pnpm dev:stack` also starts the renderer stand-in on port 3120 and gives the APIs `PDF_RENDERER_URL` (`http://127.0.0.1:3120`); it stops with the stack.
 
 The browser suites (`test:e2e`, `test:a11y`, `test:pwa`, `test:perf`) and `pnpm kpi:k5` and
 `pnpm kpi:k6` each drop, migrate and seed database `erp_e2e`, free the stack's ports first
@@ -1211,9 +1430,17 @@ built", and `pnpm accept:run` uses the same rule.
 | K6 | `pnpm kpi:k6` | `{ navP95Ms, shellKb }`: the slower of the p95 to visited and to hovered pages (`pnpm test:perf`, production build), and the gzipped shell from `pnpm bundle:report` |
 | K7 | `pnpm kpi:k7` | share of configuration fixtures that open |
 | K8 | none in the build | funnel events in `platform.funnel_events`; a test proves they are written |
+| KF1 | `pnpm kpi:fleet` | the p95 of the first page, of a search and of a filtered next page of `tenants.list` at 5,000 and at 50,000 tenants on `erp_perf`; the value is the largest of the three at 5,000 (target 200 ms); at 50,000 it is only recorded, with the plan of each sort (index used, no sort of all tenants); the fleet rows are removed afterwards, also on SIGTERM |
 
 Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
 `K6_STEP` set it (each has a default), `K4_NOTE` adds a note to the K4 row.
+`KF1_STEP` does the same for KF1. KF1 is recorded with its own target (`record` is given it) and is
+not one of the seven of `targets` in `tools/kpi/lib.mjs`, so `pnpm kpi`, `kpiIds` and the report
+check do not count it.
+
+The step tag of `pnpm kpi:k3` is `K3_STEP`, else the current step of `autobuild/state.json`, else
+`manual`; a failed run adds the row "no reading: <reason>" and exits 1. Its data set is marked
+`k3-volume-v2` (three indexed fields: `status`, `amount`, `day`).
 
 ## 18. Environment variables
 
@@ -1230,6 +1457,7 @@ Application: `APP_DOMAIN`, `APP_ENV`, `PORT`, `BUILD_ID` (empty: the build makes
 `SAMPLE_FORCE_INDEXED`, `ERP_TEST_ENV`, `ERP_CONTRACT`, `LOAD_RATE`, `REHEARSAL_PORT`,
 `K3_STEP` … `K6_STEP`, `K4_NOTE`. The browser suites read `.env.e2e`, the split tests
 `.env.test.split`. Secrets exist only in the environment; none is needed by `pnpm verify`.
+`RECORD_INDEX` (both client and server-admin; `off` forces the plan without the record index).
 
 Track T11C adds three variables for the admin project only: `UPTIME_SOURCE` (`file:<path>` to a
 JSON file `{ "YYYY-MM": <percent> }`, which wins over Better Stack; empty with no token: staff type
@@ -1244,3 +1472,35 @@ database), `BACKUP_HEARTBEAT_URL`, `BACKUP_VERIFY_HEARTBEAT_URL` (the two uptime
 `RECOVERY_STEP` (the step name written into the `KPI_LOG.md` row by `pnpm rehearse:recovery
 --log`). Each is marked "none" in `.env.example`. The job's AWS credentials come from its role,
 not from a variable of this repository.
+
+The PDF renderer settings: `PDF_RENDERER_URL` (an http or https address of the renderer, `fake`, or empty), `PDF_RENDERER_AUTH` (secret; basic authentication as `user:password`), `FAKE_PDF_DIR` (where the fake keeps documents; tests) and `LIVE_PDF_CANARY_URL` (only `pnpm test:live pdf`).
+
+## 19. Print engine and PDF renderer
+
+Track T10P (design: `docs/design/part-10.md`). It adds server-side PDF without changing the browser PDF of the MVP (`records.pdf`).
+
+**`@erp/print`** (`packages/print`, pure, no I/O) has these entries; each may be imported by `blocks`, `runtime`, `builder` and `server`, and it imports only `records` (`/expr`, `/model`) and `config`:
+
+| Entry | Holds |
+| --- | --- |
+| `@erp/print` | `DocNode`, `ImageData`, `SvgNode`, `BuiltDocument`, `PAPER_SIZES`, `PRINT_LIMITS`, `PrintLimitError` (types and constants only) |
+| `@erp/print/html` | `buildDocument`: one self-contained HTML text with doctype, `lang`, `dir`, the Content-Security-Policy `<meta>`, `@page`, header and footer documents |
+| `@erp/print/svg` | `chartSvg`, `barcodeSvg` (Code 128, QR), `svgToString` |
+| `@erp/print/format` | `formatValue` and helpers; the same output as `packages/blocks/src/fields/format.ts` |
+| `@erp/print/email` | `buildEmail`: table-based HTML with inline styles and a plain-text version |
+| `@erp/print/xlsx` | `buildXlsx`: a spreadsheet written with `fflate`; no cell is a formula |
+| `@erp/print/walk` | `definePrint`, `createPrintRegistry`, `collectNeeds`, `buildTree` |
+
+**Renderer path.** A `BuiltDocument` from `buildDocument` goes to `renderPdf` (`packages/server/src/adapters/pdf.ts`). `pdfRendererMode()` reads `PDF_RENDERER_URL` on every call: an http(s) address is `gotenberg` (basic authentication from `PDF_RENDERER_AUTH`, form fields of Gotenberg's `/forms/chromium/convert/html`; locally the address is the stand-in), empty or `fake` is the fake (local environments only; it keeps the HTML in `FAKE_PDF_DIR`, readable by `readFakePdfs`, and answers a small valid PDF), and anything else in a hosted environment is none and gives `renderer_missing`. Errors are `PdfRendererError` with the codes `renderer_missing`, `renderer_refused` (answer 4xx), `renderer_failed` and `renderer_timeout` (`docs/RUNBOOK.md`, "Run the PDF renderer").
+
+**Three walls** keep a hostile document from reaching anything:
+
+| Wall | What it is | Proof |
+| --- | --- | --- |
+| The document | every text escaped; the only address ever written is `data:`; colours only `#rrggbb`; CSP `default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:` | `packages/print/test/escape.test.ts` (200 hostile strings in every text member, parsed with `happy-dom`), `html.test.ts` |
+| The renderer's settings | scripts disabled, a dead proxy (`127.0.0.1:9`) for every request, only Gotenberg's own temporary files allowed, no downloads or webhooks | `e2e/print/lockdown.spec.ts` through the stand-in: a canary server receives no connection and `/__blocked` lists the attempts; `pnpm test:live pdf` against the real renderer |
+| The container | no outbound network; no public address | the owner's setting (`tools/print/Dockerfile`, `docs/RUNBOOK.md`); not provable in the build |
+
+Other tests: `packages/server/test/adapters/pdf.test.ts` (against a local server that imitates Gotenberg), `e2e/print/render.spec.ts` (text, page count and an Arabic line read back with `pdfjs-dist`).
+
+**KPIs of the track** (read in `e2e/print`, written to `.tmp/print-kpi/`, not to `autobuild/kpi.json`): KP1, a two-page sample renders through the stand-in in at most 3000 ms at p95 of 10 runs (`KP1.json`); KP2, requests that left the renderer, target 0, with the count of blocked attempts (`KP2.json`).

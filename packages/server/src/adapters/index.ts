@@ -1,4 +1,10 @@
-export { type EmailMessage, readFakeInbox, type StoredEmail, sendEmail } from './email.ts';
+export {
+  type EmailMessage,
+  readFakeInbox,
+  type SendEmailOptions,
+  type StoredEmail,
+  sendEmail,
+} from './email.ts';
 export {
   FILE_TYPES,
   MAX_FILE_BYTES,
@@ -32,4 +38,15 @@ export {
   type ModelTurn,
   setMockFixtures,
 } from './model.ts';
+export {
+  type FakePdf,
+  PdfRendererError,
+  type PdfRendererErrorCode,
+  type PdfRendererMode,
+  pdfRendererMode,
+  type RenderPdfInput,
+  type RenderPdfResult,
+  readFakePdfs,
+  renderPdf,
+} from './pdf.ts';
 export { scrubSecrets } from './scrub.ts';

@@ -1,7 +1,7 @@
 // Vitest global setup: database check, then migrations of the test target (`split` under pnpm test:split).
 import { spawnSync } from 'node:child_process';
 import { readdirSync, rmSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { root } from './lib.mjs';
 import { pruneTestTenants, testPlatformDatabase } from './prune-test-tenants.mjs';
 
@@ -30,8 +30,29 @@ function pruneFakeInbox(olderThanMinutes = 5) {
   }
 }
 
+/** Removes documents the fake PDF renderer kept in earlier runs, so the folder does not grow. */
+function pruneFakePdfs(olderThanMinutes = 5) {
+  const dir = resolve(root, process.env.FAKE_PDF_DIR || '.tmp/fake-pdf');
+  const cutoff = Date.now() - olderThanMinutes * 60_000;
+  let names = [];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    const file = join(dir, name);
+    try {
+      if (/\.json(\.part)?$/.test(name) && statSync(file).mtimeMs < cutoff) rmSync(file);
+    } catch {
+      // another run removed it first
+    }
+  }
+}
+
 export default function setup(project) {
   pruneFakeInbox();
+  pruneFakePdfs();
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
   run('pnpm', ['db:migrate', '--target', target]);

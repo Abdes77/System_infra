@@ -11,7 +11,9 @@ export const BIG_TENANT_RECORDS = 2_000_000;
 /** Rows of one transaction for the big tenant (at least 10,000). */
 export const BATCH_ROWS = 100_000;
 export const USER_COUNT = 50;
-export const MARKER_ID = 'k3-volume-v1';
+/** The fields the index keeps (flagged `indexed` in `schemaOf`), by key. */
+export const INDEXED_KEYS = ['status', 'amount', 'day'] as const;
+export const MARKER_ID = 'k3-volume-v2';
 
 /** The `perf` target: database `erp_perf`, one database for platform and tenant tables. */
 export const perfEnv = localDbEnv('perf');
@@ -64,16 +66,22 @@ export function schemaOf(state: PerfState): SchemaView {
         storage: 'json',
         labelFieldId: f.title,
         fields: [
-          { id: f.status, key: 'status', type: 'choice', options: options(state.statusOptions) },
+          {
+            id: f.status,
+            key: 'status',
+            type: 'choice',
+            options: options(state.statusOptions),
+            indexed: true,
+          },
           {
             id: f.category,
             key: 'category',
             type: 'choice',
             options: options([...state.categoryOptions, state.unusedCategory]),
           },
-          { id: f.amount, key: 'amount', type: 'number' },
+          { id: f.amount, key: 'amount', type: 'number', indexed: true },
           { id: f.price, key: 'price', type: 'money' },
-          { id: f.day, key: 'day', type: 'date' },
+          { id: f.day, key: 'day', type: 'date', indexed: true },
           { id: f.moment, key: 'moment', type: 'dateTime' },
           { id: f.title, key: 'title', type: 'text' },
           { id: f.assignee, key: 'assignee', type: 'user' },

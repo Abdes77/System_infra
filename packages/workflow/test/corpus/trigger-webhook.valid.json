@@ -1,0 +1,23 @@
+{
+  "about": "An incoming call that declares two inputs; formulas name them as input.<name>.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "webhook",
+      "inputs": [{ "name": "email", "type": "text" }, { "name": "amount", "type": "number" }]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "email",
+        "to": [{ "formula": "input.email" }],
+        "subject": { "en": "Your payment of {{ input.amount }}" },
+        "body": { "en": "Thank you." }
+      }
+    ]
+  },
+  "issues": []
+}

@@ -1,0 +1,19 @@
+{
+  "about": "An hourly schedule has a minute and no hour: it fires at minute 15 of every hour.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": { "kind": "schedule", "every": "hour", "minute": 15, "timeZone": "UTC" },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "notify",
+        "to": { "roles": ["30000000-0000-4000-8000-000000000001"] },
+        "title": { "en": "Something happened, {actor}" }
+      }
+    ]
+  },
+  "issues": []
+}

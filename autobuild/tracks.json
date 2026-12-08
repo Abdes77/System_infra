@@ -51,10 +51,10 @@
     "T00"
    ],
    "steps_estimate": 7,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t01b",
    "session": "session_016VpDmp3MxjSUAjy2HZUv2g",
-   "pr": null
+   "pr": 8
   },
   {
    "id": "T01C",
@@ -217,7 +217,7 @@
    "groups": "F4: the formula language as a package of its own, and its record adapter",
    "needs": [],
    "steps_estimate": 14,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t07b",
    "session": "session_016VpDmoRrHNvCxSyTS3Zmef",
    "pr": 7
@@ -274,10 +274,10 @@
    "groups": "F5, F8 connector registry",
    "needs": [],
    "steps_estimate": 8,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t08b",
    "session": "session_016VpDmpSevVqP8RKqhiP91h",
-   "pr": null
+   "pr": 10
   },
   {
    "id": "T08C",
@@ -518,10 +518,10 @@
    "groups": "S8",
    "needs": [],
    "steps_estimate": 6,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t11b",
    "session": "session_016VpDmkYL7m4QPmftzNjaGy",
-   "pr": null
+   "pr": 9
   },
   {
    "id": "T11C",
@@ -530,9 +530,9 @@
    "groups": "S8",
    "needs": [],
    "steps_estimate": 6,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t11c",
-   "session": null,
+   "session": "session_016VpDmngGR5RW5Vuf2tC3Kv",
    "pr": null
   },
   {
@@ -588,9 +588,9 @@
    "groups": "F12",
    "needs": [],
    "steps_estimate": 11,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t12a",
-   "session": null,
+   "session": "session_016VpDmof7VeTw7BsSPL2b4u",
    "pr": null
   },
   {
@@ -600,9 +600,9 @@
    "groups": "F10",
    "needs": [],
    "steps_estimate": 10,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t12b",
-   "session": null,
+   "session": "session_016VpDmoZTAz4iecFRDUjMh1",
    "pr": null
   },
   {
@@ -1069,16 +1069,119 @@
    "pr": null
   },
   {
-   "id": "T17",
+   "id": "T17P",
    "part": 17,
-   "name": "Purchasing",
+   "name": "Purchasing package (quantities, three-way matching)",
+   "groups": "M4",
+   "needs": [],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t17p",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17O",
+   "part": 17,
+   "name": "Purchase orders and goods receipts",
    "groups": "M4",
    "needs": [
+    "T15I",
+    "T17P"
+   ],
+   "steps_estimate": 24,
+   "state": "prepared",
+   "branch": "claude/final-build-t17o",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17I",
+   "part": 17,
+   "name": "Supplier invoices and payments",
+   "groups": "M4",
+   "needs": [
+    "T17O"
+   ],
+   "steps_estimate": 26,
+   "state": "prepared",
+   "branch": "claude/final-build-t17i",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17S",
+   "part": 17,
+   "name": "Purchasing and stock",
+   "groups": "M4",
+   "needs": [
+    "T17O",
     "T16C"
    ],
-   "steps_estimate": 11,
-   "state": "waiting",
-   "branch": "claude/final-build-t17",
+   "steps_estimate": 12,
+   "state": "prepared",
+   "branch": "claude/final-build-t17s",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17L",
+   "part": 17,
+   "name": "Purchases in the general ledger",
+   "groups": "M4",
+   "needs": [
+    "T17I",
+    "T18A"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t17l",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17V",
+   "part": 17,
+   "name": "Purchase boxes of the Swedish VAT return",
+   "groups": "M4",
+   "needs": [
+    "T17I",
+    "T18V"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t17v",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17W",
+   "part": 17,
+   "name": "Purchasing in workflows",
+   "groups": "M4",
+   "needs": [
+    "T17I",
+    "T08E"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t17w",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T17E",
+   "part": 17,
+   "name": "Purchase orders printed and sent by e-mail",
+   "groups": "M4",
+   "needs": [
+    "T17O",
+    "T10A",
+    "T09C"
+   ],
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-t17e",
    "session": null,
    "pr": null
   },
@@ -1394,31 +1497,99 @@
    "pr": null
   },
   {
-   "id": "TS9",
+   "id": "TS9A",
    "part": 32,
-   "name": "Pre-computed totals and a reporting copy",
+   "name": "Reporting copy for heavy reads",
    "groups": "S9",
-   "needs": [
-    "T02B",
-    "T10B"
-   ],
-   "steps_estimate": 6,
-   "state": "waiting",
-   "branch": "claude/final-build-ts9",
+   "needs": [],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-ts9a",
    "session": null,
    "pr": null
   },
   {
-   "id": "TS10",
+   "id": "TS9M",
+   "part": 32,
+   "name": "Totals matcher and planner",
+   "groups": "S9",
+   "needs": [],
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-ts9m",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS9B",
+   "part": 32,
+   "name": "Stored totals in the record store",
+   "groups": "S9",
+   "needs": [
+    "TS9M",
+    "T02B",
+    "T06A"
+   ],
+   "steps_estimate": 18,
+   "state": "prepared",
+   "branch": "claude/final-build-ts9b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS9C",
+   "part": 32,
+   "name": "Report pages on stored totals, exports from the reporting copy",
+   "groups": "S9",
+   "needs": [
+    "TS9A",
+    "TS9B",
+    "T10B"
+   ],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-ts9c",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS10A",
    "part": 33,
-   "name": "Very large record types move to their own table",
+   "name": "Generated tables for large record types",
+   "groups": "S10",
+   "needs": [],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-ts10a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS10S",
+   "part": 33,
+   "name": "Staff page for record type moves",
    "groups": "S10",
    "needs": [
-    "T02B"
+    "TS10A"
    ],
    "steps_estimate": 6,
-   "state": "waiting",
-   "branch": "claude/final-build-ts10",
+   "state": "prepared",
+   "branch": "claude/final-build-ts10s",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS10B",
+   "part": 33,
+   "name": "Moving a large record type to its own table",
+   "groups": "S10",
+   "needs": [
+    "T02B",
+    "TS10S"
+   ],
+   "steps_estimate": 19,
+   "state": "prepared",
+   "branch": "claude/final-build-ts10b",
    "session": null,
    "pr": null
   },
@@ -1501,33 +1672,91 @@
   {
    "id": "TS7A",
    "part": 31,
-   "name": "Standby copy in a second region",
+   "name": "Standby engine, switch-over, rehearsal",
+   "groups": "S7, standby part",
+   "needs": [],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS7D",
+   "part": 31,
+   "name": "Signed messages between control plane and regions",
+   "groups": "S7, North American part",
+   "needs": [],
+   "steps_estimate": 4,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7d",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS7C",
+   "part": 31,
+   "name": "Standby for every registry database; worker and files join the switch-over",
    "groups": "S7, standby part",
    "needs": [
-    "T02A",
-    "T01C",
+    "TS7A",
     "TS6A",
-    "TS6B"
+    "TS6B",
+    "T02A",
+    "T03"
    ],
-   "steps_estimate": 3,
-   "state": "waiting",
-   "branch": "claude/final-build-ts7a",
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7c",
    "session": null,
    "pr": null
   },
   {
    "id": "TS7B",
    "part": 31,
-   "name": "Second region: North America",
+   "name": "North America: regions, signup choice, region guard",
    "groups": "S7, North American part",
    "needs": [
     "TS6A",
     "TS6B",
-    "TS6D"
+    "T01A",
+    "TS7A"
    ],
-   "steps_estimate": 8,
-   "state": "waiting",
+   "steps_estimate": 11,
+   "state": "prepared",
    "branch": "claude/final-build-ts7b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS7E",
+   "part": 31,
+   "name": "Control plane split from the regions",
+   "groups": "S7, North American part",
+   "needs": [
+    "TS7B",
+    "TS7D"
+   ],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7e",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TS7F",
+   "part": 31,
+   "name": "Moving a tenant between regions; export and deletion per region",
+   "groups": "S7, North American part",
+   "needs": [
+    "TS7E",
+    "TS6D",
+    "T03",
+    "T11F"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7f",
    "session": null,
    "pr": null
   },

@@ -102,6 +102,9 @@ function readTar(buffer) {
   return entries;
 }
 
+/** Derived index tables: the export leaves them out (they are rebuilt by the fill). */
+const DERIVED = ['record_index', 'record_index_fields'];
+
 const PLATFORM_COLUMN = {
   tenants: 'id',
   tenant_domains: 'tenant_id',
@@ -111,7 +114,7 @@ const PLATFORM_COLUMN = {
 };
 
 /** Live row counts of one tenant, by the keys of the export manifest (tenant.* and platform.*). */
-function liveCounts(tenantId) {
+function liveCounts(tenantId, { all = false } = {}) {
   const out = {};
   const tables = psql(
     `select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -121,6 +124,7 @@ function liveCounts(tenantId) {
     .split('\n')
     .filter(Boolean);
   for (const t of tables) {
+    if (!all && DERIVED.includes(t)) continue;
     out[`tenant.${t}`] = Number(
       psql(`select count(*) from tenant."${t}" where tenant_id = '${tenantId}'`, { db: SOURCE }),
     );
@@ -178,7 +182,8 @@ async function main() {
   finishOnFailure();
 
   const beforeAcme = liveCounts(acme);
-  const beforeGlobex = liveCounts(globex);
+  // Globex is compared on every table, the index tables included: deleting acme touches none.
+  const beforeGlobex = liveCounts(globex, { all: true });
   const chunks = [];
   const sink = new PassThrough();
   sink.on('data', (c) => chunks.push(c));
@@ -193,6 +198,13 @@ async function main() {
   );
   const listed = Object.fromEntries(
     Object.entries(manifest.counts ?? {}).filter(([k]) => k in beforeAcme),
+  );
+  check(
+    'neither index table is in the archive or its manifest',
+    DERIVED.every(
+      (t) => !entries.has(`tenant/${t}.jsonl`) && !(`tenant.${t}` in (manifest.counts ?? {})),
+    ),
+    DERIVED.join(', '),
   );
   check(
     'manifest matches the live counts',
@@ -218,12 +230,12 @@ async function main() {
   });
   const deleted = await deleteTenant(acme);
   check('acme deleted', typeof deleted === 'object');
-  const afterAcme = liveCounts(acme);
+  const afterAcme = liveCounts(acme, { all: true });
   const left = Object.entries(afterAcme)
     .filter(([, n]) => n > 0)
     .map(([k]) => k);
   check('no row of acme is left', left.length === 0, left.join(', '));
-  check('globex is unchanged', same(liveCounts(globex), beforeGlobex));
+  check('globex is unchanged', same(liveCounts(globex, { all: true }), beforeGlobex));
   finishOnFailure();
 
   psql(`drop database if exists ${COPY} with (force)`);
