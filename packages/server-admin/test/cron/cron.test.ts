@@ -206,4 +206,73 @@ describe('the cron route of the admin API', () => {
     expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 } });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
   }, 30_000);
+
+  // T02AS14 (second look): the route is no way around the gate. The secret is taken on this one
+  // path with GET and POST; on every other path it is no sign-in, and nothing is drained.
+  it('the secret opens this one path only: other methods and paths answer 404, the gate still asks for a session', async () => {
+    ran.length = 0;
+    const waitingId = await send(staffJob);
+    const reader = vi.fn(async () => null);
+    const app = createAdminApp({ getStaffSession: reader, cronDrainSeams: seams() });
+    const secret = { 'x-cron-secret': SECRET, authorization: `Bearer ${SECRET}` };
+    const answer = async (method: string, path: string) => {
+      const res = await app.fetch(
+        new Request(`https://${ADMIN_TEST_HOST}${path}`, { method, headers: secret }),
+      );
+      const body = (await res.json()) as Unauthenticated & { drain?: unknown };
+      return { status: res.status, code: body.json?.code, drain: body.drain };
+    };
+
+    for (const [method, path] of [
+      ['PUT', PATH],
+      ['PATCH', PATH],
+      ['DELETE', PATH],
+      ['OPTIONS', PATH],
+      ['GET', `${PATH}/`],
+      ['POST', `${PATH}/`],
+      ['GET', `${PATH}/x`],
+      ['POST', `${PATH}/rpc/staff/me`],
+      ['GET', '/api/internal'],
+      ['GET', '/api/internal/'],
+      ['GET', '/api/internal/CRON'],
+      ['GET', '/api/internal%2Fcron'],
+      ['GET', `/${PATH}`],
+    ] as const) {
+      expect(await answer(method, path), `${method} ${path}`).toEqual({
+        status: 404,
+        code: 'NOT_FOUND',
+        drain: undefined,
+      });
+    }
+    // None of those asked for a session either.
+    expect(reader).not.toHaveBeenCalled();
+
+    // Procedures: the gate reads the staff session, finds none and refuses, secret or not.
+    const procedures = ['staff/me', 'jobs/overview', 'jobs/retry', 'tenants/list'];
+    for (const procedure of procedures) {
+      expect(await answer('POST', `/api/rpc/${procedure}`), procedure).toEqual({
+        status: 401,
+        code: 'UNAUTHENTICATED',
+        drain: undefined,
+      });
+    }
+    expect(reader).toHaveBeenCalledTimes(procedures.length);
+
+    // Nothing was drained by any of them: the staff job still waits.
+    expect(ran).toEqual([]);
+    const state = () =>
+      withConn('dispatch', 'tenant', (c) =>
+        c.query<{ state: string }>(`select state::text from ${scratch.schema}.job where id = $1`, [
+          waitingId,
+        ]),
+      );
+    expect(await state()).toEqual([{ state: 'created' }]);
+
+    // Control: the same headers on the path itself run it.
+    const res = await app.fetch(cronRequest(secret, 'GET'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 } });
+    expect(ran).toEqual([`staff:${t.tenantId}`]);
+    expect(await state()).toEqual([{ state: 'completed' }]);
+  }, 30_000);
 });
