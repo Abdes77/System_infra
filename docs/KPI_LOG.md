@@ -48,3 +48,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T08AS09 | K6 | navigation p95 89.4 ms; shell 267.91 kB gzip | target met; visited p95 37.2 ms, hovered p95 89.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T08AS09 | K6 | navigation p95 97.4 ms; shell 267.91 kB gzip | target met; visited p95 37.9 ms, hovered p95 97.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T08AS09 | K6 | navigation p95 105.1 ms; shell 267.91 kB gzip | target met; visited p95 44.4 ms, hovered p95 105.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T08AS14 | K4 | 0 failed of 6432; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T08AS14 | K6 | navigation p95 87.7 ms; shell 267.91 kB gzip | target met; visited p95 49 ms, hovered p95 87.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T08AS14 | K3 | list p95 564.5 ms; total 750.2 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T08AS14 | K5 | signup 3.38 s; provisioning 0.73 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T08AS14 | K4 | 0 failed of 6252; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T08AS14 | K6 | navigation p95 85.6 ms; shell 267.92 kB gzip | target met; visited p95 42.9 ms, hovered p95 85.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T08AS14 | K3 | list p95 622.6 ms; total 988.9 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T08AS14 | K5 | signup 3.8 s; provisioning 0.8 s | target met; mock payment; browser test e2e/signup.spec.ts |
