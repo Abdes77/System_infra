@@ -207,4 +207,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T02A | KJ3 | p95 1.13 s | target met; pnpm kpi:jobs (whole run 415.2 s) |
 | 2026-12-08 | T02A | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
 | 2026-12-08 | manual | K3 | list p95 30.9 ms; total 813.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S083 | K4 | 0 failed of 5101; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 1 failed of 5110; old session worked | target missed; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 5108; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | S081 | K6 | navigation p95 77.8 ms; shell 270.88 kB gzip | target met; visited p95 36.6 ms, hovered p95 77.8 ms; browser test e2e/perf/navigation.spec.ts |

@@ -1644,6 +1644,31 @@ The PDF renderer settings: `PDF_RENDERER_URL` (an http or https address of the r
 
 Track T02A adds `DISPATCH_TENANT_DATABASE_URL` (the pooled URL of role `erp_dispatch`; the workers use its direct URL; `DISPATCH_TENANT_DATABASE_URL_<ID>` for each further tenant database; client and admin projects and the workers) and `TENANT_TX_LIMIT_MS` (optional: the tenant transaction limit in milliseconds, `0` off; section 20.10). Both are in `.env.example`; the job workers and the drain pass are described in section 20.
 
+### Staff roles are rows (track T12A)
+
+`STAFF_PERMISSIONS` (`packages/api-contract-admin/src/roles.ts`) is the vocabulary: the names above (with `credits.read` and `credits.manage` of track T11C and `jobs.read` and `jobs.manage` of track T02A) and `staff.manage`. Roles are rows of `staff.roles` (`key`, `name`, `description`, `permissions`, `version`, `updated_at`, `updated_by`; migration `1200_staff_roles_data.sql`). This replaces the sentence above that says the gate reads `STAFF_ROLES`: `STAFF_ROLES` now only lists the roles as first inserted (`owner` with every name, `support`), and `pnpm seed:platform` inserts the roles that are missing and never changes a row, so an edited role survives the seed.
+
+The gate reads the rows with `tableRolePermissions()` (`packages/server-admin/src/staff-roles.ts`): only names of `STAFF_PERMISSIONS` count, an unknown role gets nothing, and `owner` gets every name whatever its row holds. The answer is cached for `STAFF_ROLE_CACHE_MS` (30 seconds); `clearStaffRoleCache()` empties the cache. A role change therefore reaches a signed-in staff member within 30 seconds.
+
+| Procedures | Permission |
+| --- | --- |
+| `staffRoles.list`, `save`, `remove` | `staff.manage` |
+| `staffUsers.list`, `add`, `setRole`, `setDisabled` | `staff.manage` |
+
+Refusals (the `staffRoles.save`, `staffRoles.remove`, `staffUsers.add`, `staffUsers.setRole` and `staffUsers.setDisabled` handlers): `exceeds_own_rights` (a staff member may only give, take or touch what they hold themselves, also for the person's current role), `owner_fixed` (`owner` is never edited or removed), `own_account` (nobody changes their own role or disabled state), `last_manager` (the change would leave no active user with `staff.manage`), `in_use` (a role that users hold is not removed), `key_taken`, `invalid_key`, `unknown_permission`, `unknown_role` and `email_taken`.
+
+Every staff change takes one advisory lock first (`lockStaffChanges`, `auth/managers.ts`) and reads the editor's rights fresh from the table (`editorRights`), not from the gate's cache, so two changes made at the same moment are decided one after the other. `pnpm staff:owner` takes the same lock and waits while a staff change is in progress. In the same transaction: a `setRole` ends the person's staff sessions, and also their support access (tenant sessions they opened, support hand-offs nobody redeemed yet) when the new role lacks `support.signin`; a disable ends both; a role edit that takes `support.signin` away ends the support access of every holder of the role (their staff sessions stay, and the gate sees the new permissions within 30 seconds).
+
+The lock serialises only inside a read committed transaction, which is what `authDb(...).transaction` opens. `lockStaffChanges` throws when it is called outside a transaction (the lock would be gone when its statement ends) or under repeatable read or serializable (the reads after the wait would not see the change it waited for).
+
+Code: `packages/server-admin/src/staff-roles.ts` (gate reader), `staff-rules.ts` (pure rules), `auth/managers.ts` (lock, editor rights, manager count), `auth/role-store.ts` and `auth/user-store.ts` (the SQL of the role and user procedures; the gate's query is in `auth/role-rows.ts`), `procedures/staff-roles.ts` and `procedures/staff-users.ts`. Screens of the admin app: `/staff/roles` and `/staff/users`.
+
+The first staff owner on a database is made with `pnpm staff:owner -- --email … --name …` (`tools/staff/owner.mjs`): its transaction takes `lockStaffChanges`, counts the active owners, has `ensureStaffUser` write the user on that same transaction (its optional third argument; without it `ensureStaffUser` opens a transaction of its own, as the seed and tests use it) and then writes one `staff:owner` row of `platform.staff_audit`. The user row, the end of the person's sessions and the audit row are therefore one commit: nothing of a run shows before all of it does, and a run that fails leaves nothing. It refuses when an owner exists unless `--another` is given (`docs/RUNBOOK.md`).
+
+For an address that is a staff user already (the recovery of `docs/RUNBOOK.md`), the same transaction ends that person's staff sessions after `ensureStaffUser` returned, as a `setRole` does: a session opened under the earlier role does not go on as an owner's, not even between the write of the user and the end of the sessions, because both commit together (`packages/server-admin/test/staff-integration/owner-commit.test.ts`). The command works on one database only: it refuses an environment that names another platform database or secret than the one `ensureStaffUser` writes with, and an `ADMIN_PLATFORM_DATABASE_URL` that the fallback to the dev databases would replace (`PLATFORM_DATABASE_URL` not set).
+
+Since the merge of `main` into the track: migration `1201_staff_roles_main_permissions.sql` adds `credits.read`, `credits.manage`, `jobs.read` and `jobs.manage` to the `owner` row and `credits.read` and `jobs.read` to the `support` row of a database made before them (only added, only where missing, an edited `support` keeps its edit and gets the two names, a custom role is never touched). The sidebar of the admin app (`apps/admin/src/views/shell.tsx`) offers Operations only with `jobs.read`, Service credits only with `credits.read` and Staff only with `staff.manage`, because a role is now any mix of names; the pages themselves still answer "not allowed" to a direct address.
+
 ## 19. Print engine and PDF renderer
 
 Track T10P (design: `docs/design/part-10.md`). It adds server-side PDF without changing the browser PDF of the MVP (`records.pdf`).

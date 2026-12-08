@@ -1,7 +1,9 @@
 // The staff sign-in instance, contained (docs/ARCHITECTURE.md sections 11 and 13, R21).
 // createStaffAuth builds it; staffAuthRouter is the only way an outside request reaches it;
-// getStaffSession reads the session the admin API accepts; ensureStaffUser makes staff users.
+// getStaffSession reads the session the admin API accepts; ensureStaffUser makes staff users;
+// `user-store.ts` holds the rows the staff-user procedures read and write.
 
+import type { SqlRunner } from '@erp/db';
 import type { StaffSession } from '../gate.ts';
 import { createStaffAuthInstance } from './instance.ts';
 import { staffRouterOver } from './router.ts';
@@ -22,10 +24,40 @@ export {
   secondFactorKey,
   staffInstanceOf,
 } from './instance.ts';
+export {
+  editorRights,
+  lastManagerLeft,
+  lockStaffChanges,
+  type ManagerChange,
+  STAFF_CHANGE_LOCK_KEY,
+} from './managers.ts';
 export { staffNames } from './names.ts';
+export { readStaffRolePermissions } from './role-rows.ts';
+export {
+  deleteStaffRoleRow,
+  insertStaffRoleRow,
+  listStaffRoleRows,
+  readStaffRoleRow,
+  type StaffRoleRow,
+  type StaffRoleWrite,
+  updateStaffRoleRow,
+} from './role-store.ts';
 export { adminAuthSecret, adminKeysProblem, adminSecretProblem } from './secret.ts';
 export { base32Bytes, base32Text, newTotpSecret, totpCode, totpSecretOf } from './totp.ts';
 export type { StaffAuth, StaffAuthDeps, StaffAuthEndpoint, StaffAuthRouter } from './types.ts';
+export {
+  endStaffSessions,
+  endSupportAccess,
+  listStaffUserRows,
+  readStaffUserRow,
+  type StaffUserRow,
+  type StaffUserWrite,
+  type SupportHolders,
+  setStaffUserDisabled,
+  setStaffUserRole,
+  staffEmailTaken,
+  writeStaffUserRow,
+} from './user-store.ts';
 export { SEEDED_STAFF, type StaffUserInput } from './users.ts';
 
 let shared: StaffAuth | undefined;
@@ -51,7 +83,14 @@ export function getStaffSession(request: Request, auth?: StaffAuth): Promise<Sta
   return readStaffSession(request, auth ?? sharedStaffAuth());
 }
 
-/** Creates or updates a staff user (server code only: the seed and tests); returns its id. */
-export function ensureStaffUser(input: StaffUserInput, auth?: StaffAuth): Promise<string> {
-  return ensureUser(input, auth ?? sharedStaffAuth());
+/**
+ * Creates or updates a staff user (server code only: the seed, the owner command and tests);
+ * returns its id. `tx`: write on this transaction of the caller instead of one of its own.
+ */
+export function ensureStaffUser(
+  input: StaffUserInput,
+  auth?: StaffAuth,
+  tx?: SqlRunner,
+): Promise<string> {
+  return ensureUser(input, auth ?? sharedStaffAuth(), tx);
 }

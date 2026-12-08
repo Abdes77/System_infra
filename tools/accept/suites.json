@@ -28,7 +28,7 @@
       "command": "pnpm test:a11y",
       "step": "S080",
       "timeout": 600,
-      "minPassed": 14
+      "minPassed": 17
     },
     {
       "id": "test:pwa",
@@ -59,6 +59,12 @@
       "command": "pnpm rehearse:recovery",
       "step": "T01CS04",
       "timeout": 150
+    },
+    {
+      "id": "staff-roles",
+      "command": "pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test",
+      "step": "T12AS06",
+      "timeout": 30
     },
     {
       "id": "kpi:k1",
@@ -106,7 +112,7 @@
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 240,
+      "timeout": 210,
       "kpi": "K7"
     },
     {
