@@ -28,15 +28,24 @@ export const STANDARD_PLAN = {
 };
 
 /**
- * Inserts the roles that are missing from `staff.roles` (`roles` maps a key to its permissions) and
- * touches no row that exists: an edit made by staff is never undone. `tx` is a postgres.js
- * transaction or client.
+ * The display names migration `platform/1200` gives the two seeded roles. A role the seed inserts
+ * (after 1200 that is only a `support` that staff removed) gets the same name, never an empty one.
  */
-export async function seedStaffRoles(tx, roles = STAFF_ROLES) {
+export const STAFF_ROLE_NAMES = { owner: 'Owner', support: 'Support' };
+
+/**
+ * Inserts the roles that are missing from `staff.roles` (`roles` maps a key to its permissions) and
+ * touches no row that exists: an edit made by staff is never undone. An inserted role is named
+ * from `names`, or by its key when `names` does not hold it. `tx` is a postgres.js transaction or
+ * client.
+ */
+export async function seedStaffRoles(tx, roles = STAFF_ROLES, names = STAFF_ROLE_NAMES) {
   for (const [key, permissions] of Object.entries(roles)) {
+    const name = Object.hasOwn(names, key) ? names[key] : key;
     await tx.unsafe(
-      `insert into staff.roles (key, permissions) values ($1, $2) on conflict (key) do nothing`,
-      [key, permissions],
+      `insert into staff.roles (key, name, permissions) values ($1, $2, $3)
+       on conflict (key) do nothing`,
+      [key, name, permissions],
     );
   }
 }

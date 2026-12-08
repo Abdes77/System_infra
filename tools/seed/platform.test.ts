@@ -8,7 +8,7 @@ import { FEATURES } from '../../packages/config/src/features.ts';
 import { loadDbEnv } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import { withConn } from '../../packages/db/src/testing.ts';
-import { STANDARD_PLAN, seedPlatform, seedStaffRoles } from './platform.mjs';
+import { STAFF_ROLE_NAMES, STANDARD_PLAN, seedPlatform, seedStaffRoles } from './platform.mjs';
 
 const EIGHT = [
   'core',
@@ -169,6 +169,40 @@ describe('seed:platform', () => {
       expect(rows[0]?.permissions).toEqual(['audit.read']);
     } finally {
       await sql.unsafe('delete from staff.roles where key = $1', [key]);
+      await sql.end({ timeout: 5 });
+    }
+  });
+
+  // After migration 1200 the seed only ever inserts a role that staff removed (`support`; `owner`
+  // cannot be removed). Such a row must not come back without a name: the role procedures refuse
+  // an empty name, and the users of `staff.roles` show it.
+  it('seedStaffRoles names the role it inserts: the seeded name, else the key, and never renames', async () => {
+    const sql = connect(loadDbEnv('admin', process.env).platformUrl);
+    const named = `seedtest_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    const plain = `seedtest_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    try {
+      // The names the seed gives are the ones migration 1200 gave the committed rows.
+      expect(Object.keys(STAFF_ROLE_NAMES).sort()).toEqual(Object.keys(STAFF_ROLES).sort());
+      const seeded = await sql.unsafe(
+        'select key, name from staff.roles where key = any($1) order by key',
+        [Object.keys(STAFF_ROLES)],
+      );
+      expect(Object.fromEntries(seeded.map((r) => [r.key, r.name]))).toEqual(STAFF_ROLE_NAMES);
+
+      const roles = { [named]: ['tenants.read'], [plain]: ['usage.read'] };
+      await seedStaffRoles(sql, roles, { [named]: 'Seed test' });
+      const nameOf = async (key: string) =>
+        (await sql.unsafe('select name from staff.roles where key = $1', [key]))[0]?.name;
+      expect(await nameOf(named)).toBe('Seed test');
+      expect(await nameOf(plain)).toBe(plain);
+
+      // A second call with another name changes nothing: the row exists.
+      await sql.unsafe(`update staff.roles set name = 'Renamed by staff' where key = $1`, [named]);
+      await seedStaffRoles(sql, roles, { [named]: 'Seed test', [plain]: 'Late name' });
+      expect(await nameOf(named)).toBe('Renamed by staff');
+      expect(await nameOf(plain)).toBe(plain);
+    } finally {
+      await sql.unsafe('delete from staff.roles where key = any($1)', [[named, plain]]);
       await sql.end({ timeout: 5 });
     }
   });

@@ -76,4 +76,51 @@ describe('staff.roles as data (migration 1200)', () => {
     expect(role('owner')?.manage).toBe(1);
     expect(sorted(role('owner')?.permissions as string[])).toEqual(sorted(STAFF_PERMISSIONS));
   });
+
+  // The state the old seed left on a database made before this migration: `owner` with the eleven
+  // names of that time and no display names. The committed rows of the test database already hold
+  // `staff.manage` and their names, so only this case reaches the two updates of the file.
+  it('gives an owner seeded before staff.manage that one name more, and names the unnamed rows', async () => {
+    const eleven = STAFF_PERMISSIONS.filter((p) => p !== 'staff.manage');
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        // First, as in the case above: its first statement takes the table's exclusive lock.
+        await c.query(MIGRATION);
+        const [support] = await c.query(
+          `select permissions from staff.roles where key = 'support'`,
+        );
+        await c.query(
+          `update staff.roles set permissions = $1::text[], name = '' where key = 'owner'`,
+          [eleven],
+        );
+        await c.query(`update staff.roles set name = '' where key = 'support'`);
+        await c.query(MIGRATION);
+        const once = await c.query(
+          `select key, name, permissions from staff.roles where key in ('owner', 'support')`,
+        );
+        await c.query(MIGRATION);
+        const twice = await c.query(
+          `select key, name, permissions from staff.roles where key in ('owner', 'support')`,
+        );
+        return { support: support?.permissions as string[], once, twice };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(eleven).toHaveLength(STAFF_PERMISSIONS.length - 1);
+    for (const rows of [result.once, result.twice]) {
+      const role = (key: string) => rows.find((r) => r.key === key);
+      const owner = role('owner')?.permissions as string[];
+      // Every name the row held stays, `staff.manage` is there once, nothing else is added.
+      expect(sorted(owner)).toEqual(sorted(STAFF_PERMISSIONS));
+      expect(owner.filter((p) => p === 'staff.manage')).toHaveLength(1);
+      expect(role('owner')?.name).toBe('Owner');
+      expect(role('support')?.name).toBe('Support');
+      // `support` never gains `staff.manage`: its list is what it was.
+      expect(role('support')?.permissions).toEqual(result.support);
+      expect(role('support')?.permissions).not.toContain('staff.manage');
+    }
+  });
 });
