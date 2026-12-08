@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-08T03:54:57Z",
+  "runner": "016VpDmoLHQcFNdrHPA3aRHz",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TCIS01",
+    "TCIS02",
+    "TCIS03"
+  ],
+  "watchdog": null
+}
