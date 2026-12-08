@@ -552,3 +552,14 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 ## Final build, track TCI
 
 - TCIS01: GitHub starts the workflow `ci` on pull requests (into any branch) and on pushes to `main` only; a push to a track's branch starts nothing, and check `ci-workflow` refuses a `push` trigger that is not limited to `main` alone. Reason: from 7 December 2026 to the early hours of 8 December 2026, 255 workflow runs were made on this private repository (each gate of each track pushes, and each push ran `verify` and `e2e`), and GitHub then stopped starting jobs ("recent account payments have failed or your spending limit needs to be increased"). A track already proves each step on its own machine, and its pull request proves the whole.
+
+## Final build, track T08B
+
+- T08BS01: `Step` is written by hand in `packages/workflow/src/types.ts` as in 4.2a; each `src/steps/<type>.ts` types its schema `StepSchema<'<type>'>` (= `z.ZodType<Extract<Step, { type: '<type>' }>>` and zod's discriminable marker, which `z.discriminatedUnion` needs), so a schema that drifts from its member fails the typecheck.
+- T08BS01: `StepTypeDef` takes a parameter `S extends { type: string; id: string } = Step` (a type's own member) and `schema: z.ZodType<S>`; two additions to 4.2a: `refs` returns `WorkflowRef` with a `path` (the member that names it), and `refs` and `formulas` take an optional `ctx: StepCtx` (`{ trigger, scope }`). `WorkflowRef` and `StepCtx` are exported from `types.ts` for the package's own modules but not from the entry.
+- T08BS01: `condition` and `approval` have no `next` member and refuse it (strict object, issue at the step's path): branches never join again (2.18).
+- T08BS01: texts of a `LocalizedText` are 1 to N characters counted in code points (as `@erp/config`): N = 200 for the workflow `name` and a step `name`, 1,000 for `description`, 10,000 for a `Template` or `AuthorText`; at most 20 languages, `en` required (issue at the text's own path), a bad tag reported at `<path>.<tag>`.
+- T08BS01: an empty formula and empty recipient lists (`users`, `roles`, `userFields`, `email.to`) pass the shape (drafting); the formula checker and the publish checks refuse what cannot run.
+- T08BS01: `wait` holds exactly one of `hours` and `until`; neither or both is one issue at the step's own path (`steps.<i>`).
+- T08BS01: bounds the design leaves open: `trigger.fields` at most 100 and unique, keys of `values` at most 200, keys of `callConnector.input` at most 50, `button.roles` at most 20 and unique, an output `pointer` a JSON pointer of at most 200 characters; uniqueness and count issues are reported at the list or record itself.
+- T08BS01: a schedule's `timeZone` is an IANA name: at most 64 characters, `^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}$` (so offsets such as `+01:00` or `UTC+01:00` are refused even where `Intl` would take them) and accepted by `new Intl.DateTimeFormat('en-US', { timeZone })`.

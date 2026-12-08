@@ -19,6 +19,7 @@ const folders = [
   'packages/server',
   'packages/server-admin',
   'packages/ui',
+  'packages/workflow',
 ];
 
 const short = (f) => f.split('/')[1];
@@ -46,6 +47,7 @@ const allowed = {
     T('records', { subs: exprModel }),
     T('permissions'),
     T('db', { fromSub: 'server' }),
+    T('workflow'),
   ],
   'packages/api-contract': [T('records', { subs: exprModel }), T('permissions'), T('config')],
   'packages/blocks': [
@@ -73,8 +75,16 @@ const allowed = {
     T('api-contract'),
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
+    T('workflow'),
   ],
-  'packages/server': [T('db'), T('records'), T('permissions'), T('config'), T('api-contract')],
+  'packages/server': [
+    T('db'),
+    T('records'),
+    T('permissions'),
+    T('config'),
+    T('api-contract'),
+    T('workflow'),
+  ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
     T('server'),
@@ -86,6 +96,7 @@ const allowed = {
     T('api-contract-admin'),
   ],
   'packages/blocks-staff': [T('blocks')],
+  'packages/workflow': [],
   'apps/client': [], // filled below
   'apps/admin': [], // filled below
 };
