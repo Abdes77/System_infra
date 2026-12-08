@@ -189,3 +189,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T02A | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 469.8 s) |
 | 2026-12-08 | T02A | KJ2 | p95 1.34 s | target met; pnpm kpi:jobs (whole run 469.8 s) |
 | 2026-12-08 | T02A | KJ3 | p95 1.04 s | target met; pnpm kpi:jobs (whole run 469.8 s) |
+| 2026-12-08 | T02A | K4 | 0 failed of 5652; old session worked; jobs 1696 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T02A | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 415.2 s) |
+| 2026-12-08 | T02A | KJ2 | p95 1.33 s | target met; pnpm kpi:jobs (whole run 415.2 s) |
+| 2026-12-08 | T02A | KJ3 | p95 1.13 s | target met; pnpm kpi:jobs (whole run 415.2 s) |
+| 2026-12-08 | T02A | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
