@@ -62,16 +62,21 @@ test('organisation, groups and the units-and-groups dialog', async ({ page }) =>
     await scanBoth(page, 'groups');
     await groupRow.getByRole('button', { name: 'Members' }).click();
     await dialogHasFocus(page);
+    // The member list loads after the dialog opens; scan it, not the loading line.
+    await expect(dialog.getByRole('checkbox').first()).toBeVisible();
     await scanBoth(page, 'groups, members dialog');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
 
     await page.goto(`http://${GLOBEX}/settings/members`);
     await expect(page.getByRole('heading', { name: 'Members', level: 1 })).toBeVisible();
-    await page
+    const unitsButton = page
       .locator('[data-member="sales@globex.test"]')
-      .getByRole('button', { name: /Units and groups/ })
-      .click();
+      .getByRole('button', { name: /Units and groups/ });
+    await expect(unitsButton).toBeVisible();
+    // The members page with `org.units` on carries the extra "Units and groups" buttons.
+    await scanBoth(page, 'members, with units and groups');
+    await unitsButton.click();
     await dialogHasFocus(page);
     await expect(dialog.locator(`[data-unit="${child}"]`)).toBeVisible();
     await scanBoth(page, 'members, units and groups dialog');
