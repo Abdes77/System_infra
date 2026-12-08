@@ -212,6 +212,25 @@ describe('the resolved-configuration cache', () => {
     });
     expect(nobody.config.heldRoleIds).toEqual([]);
     expect(loaderStats().resolved).toBe(2);
+    // It shares the entry of a user who holds no live role, and that entry holds what such a
+    // user gets computed alone: nothing of the roles the others hold.
+    const before = loaderStats().hits;
+    const roleless = await loadAccess({
+      tenantId: t.tenantId,
+      user: { id: newId() },
+      features: FEATURES,
+      roles: rolesOf({}),
+    });
+    expect(loaderStats()).toEqual({ resolved: 2, hits: before + 1 });
+    expect(roleless.config).toBe(nobody.config);
+    expect(roleless.config.recordTypes).toEqual([]);
+    expect(roleless.config.grants).not.toEqual(one.config.grants);
+    const loaded = await loadConfigInput(t.tenantId);
+    expect(roleless.config).toEqual(
+      resolveConfig({ layers: loaded.layers, doc: loaded.doc, features: FEATURES }, [], {
+        id: newId(),
+      }),
+    );
   });
 
   it('resolveConfig gives deep-equal results for two user ids with the same roles', async () => {
@@ -224,6 +243,11 @@ describe('the resolved-configuration cache', () => {
       expect(y).toEqual(x);
     }
     expect(resolveConfig(input, [ADMIN], { id: newId() }).heldRoleIds).toEqual([ADMIN]);
+    // The key holds no mark for a user without an id: such a user and a user who holds no live
+    // role share one entry, so their results must be equal, whatever roles the first is given.
+    const nobody = resolveConfig(input, [ADMIN, SALES], { id: null });
+    expect(nobody).toEqual(resolveConfig(input, [], { id: newId() }));
+    expect(nobody).toEqual(resolveConfig(input, [newId()], { id: newId() }));
   });
 
   it('entry 501 pushes out the least recently used', async () => {
