@@ -685,16 +685,71 @@
    "pr": null
   },
   {
-   "id": "T14",
+   "id": "T14P",
    "part": 14,
-   "name": "Money foundations",
+   "name": "Money package (digits, conversion, fiscal years)",
+   "groups": "L1",
+   "needs": [],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t14p",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T14R",
+   "part": 14,
+   "name": "Exchange rates",
+   "groups": "L1",
+   "needs": [],
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-t14r",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T14E",
+   "part": 14,
+   "name": "Legal entities and currencies",
    "groups": "L1",
    "needs": [
-    "T03"
+    "T14P",
+    "T14R"
    ],
-   "steps_estimate": 6,
-   "state": "waiting",
-   "branch": "claude/final-build-t14",
+   "steps_estimate": 16,
+   "state": "prepared",
+   "branch": "claude/final-build-t14e",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T14F",
+   "part": 14,
+   "name": "Records point at a legal entity",
+   "groups": "L1",
+   "needs": [
+    "T03",
+    "T14E"
+   ],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-t14f",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T14N",
+   "part": 14,
+   "name": "Numbering per entity and year",
+   "groups": "L1",
+   "needs": [
+    "T07D",
+    "T14F"
+   ],
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-t14n",
    "session": null,
    "pr": null
   },
@@ -704,7 +759,7 @@
    "name": "Invoicing",
    "groups": "L2, M2",
    "needs": [
-    "T14",
+    "T14N",
     "T08E",
     "T10A",
     "T09A",
