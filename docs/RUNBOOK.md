@@ -99,6 +99,40 @@ rerun fails on the existing name. Recover: `drop index concurrently platform.ten
 (or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
 list still works, only slower.
 
+## Switch the record index off, and fill it
+
+The record index (`tenant.record_index`, `docs/ARCHITECTURE.md` section 6) makes large filtered,
+sorted lists fast. It never changes what a list returns, so it can be switched off at any time.
+
+**Switch it off.** Set `RECORD_INDEX=off` in the environment of the client project and of the
+admin project (both build a record store), then restart or redeploy the projects so the
+variable is read; no release of code and no migration is needed. People notice only that large
+lists are slower (a list of a type with millions of records can take over half a second); the
+results are the same. Writes still keep the index up to date, so nothing is lost. Switch it on
+again by removing the variable (or setting it to anything but `off`) in both projects.
+
+**How a field gets filled.** A field of type number, date, date-time, choice, relation or user
+that a type flags `indexed` gets a state row and is filled in the background; it is used by lists
+only once it is `ready`. At the first release, run `pnpm db:online` after `pnpm db:migrate`: the
+online step `0101_launch_record_index_fill` fills every tenant and can be stopped and run again,
+it continues at the saved cursor. For a field flagged later, the scheduled job `record-index-fill`
+does it: once a day it gives each flagged field a state row, and every minute it fills for at
+most 5 seconds per tenant (and at most a third of the call's time), starting no sooner than 60
+seconds after the state row was made. The fill can be stopped at any moment (a stopped job, a
+stopped `pnpm db:online`) and continues where it stopped.
+
+**See progress.** In the tenant database:
+
+```
+select type_id, field_id, ready, fill_after, created_at, ready_at
+  from tenant.record_index_fields where tenant_id = '<tenant id>';
+```
+
+`ready` is false while the field is being filled; `fill_after` is the id of the last record
+visited and moves up on every page; `ready_at` is set when the field is done. A field that stays
+not ready and whose `fill_after` does not move: check that the scheduled job runs (the section
+"When the scheduled job stops") and that the row is older than 60 seconds.
+
 ## Release a new build and require clients to refresh
 
 1. Run the migrations first (above).

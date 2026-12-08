@@ -173,6 +173,12 @@
       "needs": ["STRIPE_SECRET_KEY"]
     },
     {
+      "id": "records:index-plan",
+      "command": "pnpm test packages/records/test/index-plan.test.ts",
+      "step": "T01BS05",
+      "timeout": 80
+    },
+    {
       "id": "S093:test-packages/builder/test/puck",
       "command": "pnpm test packages/builder/test/puck",
       "step": "S093",
@@ -347,7 +353,7 @@
       "id": "S099:kpi:k2",
       "command": "pnpm kpi:k2",
       "step": "S099",
-      "timeout": 300,
+      "timeout": 220,
       "extras": true,
       "kpi": "K2"
     },
