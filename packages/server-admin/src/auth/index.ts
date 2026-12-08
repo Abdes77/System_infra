@@ -22,6 +22,13 @@ export {
   secondFactorKey,
   staffInstanceOf,
 } from './instance.ts';
+export {
+  editorRights,
+  lastManagerLeft,
+  lockStaffChanges,
+  type ManagerChange,
+  STAFF_CHANGE_LOCK_KEY,
+} from './managers.ts';
 export { staffNames } from './names.ts';
 export { readStaffRolePermissions } from './role-rows.ts';
 export { adminAuthSecret, adminSecretProblem } from './secret.ts';

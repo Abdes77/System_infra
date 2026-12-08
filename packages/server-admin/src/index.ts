@@ -39,3 +39,9 @@ export {
   STAFF_ROLE_CACHE_MS,
   tableRolePermissions,
 } from './staff-roles.ts';
+export {
+  isStaffRoleKey,
+  STAFF_ROLE_KEY,
+  type StaffChangeRefusal,
+  staffCovers,
+} from './staff-rules.ts';
