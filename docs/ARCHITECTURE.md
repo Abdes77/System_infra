@@ -500,15 +500,19 @@ names). The package is not used by the app yet.
   that is not a real `YYYY-MM-DD` day).
 - `totals.ts`: `MoneyEntry`, `convertEntries(fn, entries, target, rateOf)` for `sum` and `avg`:
   the target entry first, then the entries without a rate unchanged in code order; `used` and
-  `missing`; an entry already in the target needs no rate; no converted entry when no entry has
-  a rate; `RangeError` when a total is not a safe integer.
+  `missing` by code; an entry already in the target needs no rate and `rateOf` is asked at most
+  once per other currency; no converted entry when no entry is in the target and none has a
+  rate; `avg` is the converted sums over the summed counts, rounded half away from zero (0 when
+  the counts add to 0), and throws `TypeError` for an entry that enters it without a safe-integer
+  `count` and `sum`; `RangeError` when a total is not a safe integer.
 - `fiscal.ts`: `fiscalYearOf(startMonth, day)` (`RangeError` for a start month outside 1 to 12 or
   a day that is not a real `YYYY-MM-DD`), `localDay(instant, timeZone)` (the calendar day in that
   zone, `YYYY-MM-DD`), `isTimeZone(name)` (an IANA name that `Intl` accepts; offsets and
   non-strings answer false).
-- Tests: `table.test.ts` with `convert.test.ts` (the `browser` project, happy-dom) and
-  `convert.node.test.ts` (`// @vitest-environment node`) run the same fixed table of 195 rows in
-  both environments (KM1); `generated.test.ts` runs 2,000 generated cases (seed 140202) against
+- Tests: `convert.test.ts` (the `browser` project, happy-dom) and `convert.node.test.ts`
+  (`// @vitest-environment node`) run the same fixed table of 195 rows (`convert-cases.ts`) in
+  both environments (KM1); `table.test.ts` checks every expected value of that table against the
+  reference without importing the code; `generated.test.ts` runs 2,000 generated cases (seed 140202) against
   the slow decimal-string reference in `reference.ts`; `rates`, `pick`, `totals`, `fiscal`,
   `currencies` and `imports` have their own test files.
 
