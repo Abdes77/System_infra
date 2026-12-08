@@ -43,7 +43,8 @@
     },
     "T09CS05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T09CS06": {
       "status": "todo",
@@ -88,6 +89,11 @@
     "T09CS15": {
       "status": "todo",
       "attempts": 0
+    },
+    "T09CS05a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -95,7 +101,7 @@
     "T09CS02",
     "T09CS03",
     "T09CS04",
-    "T09CS05",
+    "T09CS05a",
     "T09CS06",
     "T09CS07",
     "T09CS16",
@@ -109,5 +115,13 @@
     "T09CS15"
   ],
   "watchdog": "trig_018DTWDufbDTE7gvUFRf2ynM",
-  "runner_started_at": "2026-12-08T16:07:19Z"
+  "runner_started_at": "2026-12-08T16:07:19Z",
+  "last_failure": {
+    "id": "T09CS05",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T09CS05.md) says:\nThe tenant path is built and every one of its tests passes. `pnpm verify` still fails, and only\non two tests in `packages/server/test/email/union.test.ts`. That file is protected for this step,\nand those two tests check the behaviour this step is meant to replace.\n\n## What blocks: `packages/server/test/email/union.test.ts`, lines 148 to 193\n\nThe block is `describe('tenant mail before the tenant path', ...)`. It was written by T09CS04 for\nthe stand-in that this step removes, and it is in this step's `protect` list. Its two tests:\n\n1. **\"goes the same way and answers sent\"**\n   - It sends `tenant: { id: 'tenant-1', audience: 'member', kind: 'invitation' }`.\n   - It expects `messageId: null`, `from` equal to `EMAIL_FROM` (`Platform <platform@example.test>`) and an inbox `tenantId` of `null` (no `erp_tenant` tag).\n   - The brief and design 2.23, 2.24, 2.25 and 4.4 require the opposite for tenant mail: a log row (so a message id), the tenant's sender or the fallback `\"<name> via ERP\"`, and the `erp_tenant` and `erp_message` tags.\n   - The tenant id `'tenant-1'` is not a tenant either. The path has to read the tenant's database and `email_tenant_info` (which gives `TENANT_NOT_FOUND`), so",
+    "log": null,
+    "at": "2026-12-08T19:21:11Z"
+  }
 }

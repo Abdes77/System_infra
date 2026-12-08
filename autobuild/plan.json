@@ -67,7 +67,7 @@
    "name": "Tenant mail without a log row, from another tenant's domain, or to an outsider in a trial",
    "target": "0",
    "how": "pnpm test packages/server/test/email/tenant-mail.test.ts packages/server/test/email/trial.test.ts packages/server/test/email/sender.test.ts",
-   "step": "T09CS05"
+   "step": "T09CS05a"
   },
   {
    "id": "KA",
@@ -428,13 +428,13 @@
    }
   },
   {
-   "id": "T09CS05",
+   "id": "T09CS05a",
    "title": "The tenant path: log row, sender choice, refusals",
    "milestone": "M2",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "The core of the track: one read, a send outside any transaction, one commitChange, the sender order and five refusals, with crash and repeat cases; opus at high against design 2.24, 2.25, 2.29; Fable reviews independently because the sender and the log are per tenant (KC5).",
+   "why": "The core of the track: one read, a send outside any transaction, one commitChange, the sender order and five refusals, with crash and repeat cases; opus at high against design 2.24, 2.25, 2.29; Fable reviews independently because the sender and the log are per tenant (KC5). Replaces T09CS05, whose brief wrongly protected union.test.ts, whose block \"tenant mail before the tenant path\" pins the stand-in this step removes.",
    "depends_on": [
     "T09CS01",
     "T09CS02",
@@ -503,7 +503,6 @@
     "packages/server/src/adapters/email-provider.ts",
     "packages/server/test/email/provider-resend.test.ts",
     "packages/server/test/email/provider-fake.test.ts",
-    "packages/server/test/email/union.test.ts",
     "packages/api-contract",
     "packages/api-contract-admin",
     "packages/server-admin",
@@ -524,7 +523,7 @@
    "effort": "high",
    "why": "An open route that finds a tenant from a provider id and must refuse forged or replayed calls, plus a rate rule that pauses one tenant; opus at high; Fable reviews independently because the route crosses into a tenant from outside (isolation).",
    "depends_on": [
-    "T09CS05"
+    "T09CS05a"
    ],
    "covers": [
     "Q9.61",
@@ -606,7 +605,7 @@
    "effort": "high",
    "why": "The exemplar procedure group over a platform row, a provider and DNS, with a compensating removal on provider failure, a reserved-domain rule and a rate limit, so opus at high; an opus review at high checks codes, grant, the ARCHITECTURE table and the isolation inputs before K1 runs them.",
    "depends_on": [
-    "T09CS05"
+    "T09CS05a"
    ],
    "covers": [
     "Q9.58"
@@ -1012,7 +1011,7 @@
    "depends_on": [
     "T09CS01",
     "T09CS03",
-    "T09CS05"
+    "T09CS05a"
    ],
    "covers": [
     "Q9.52",
