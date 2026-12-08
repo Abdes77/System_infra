@@ -5,6 +5,7 @@
 import { configureJobs, registerOutboxHandlers } from '@erp/jobs';
 import { scrubSecrets } from '../adapters/scrub.ts';
 import { outboxHandlers } from '../cron.ts';
+import { registerInvitationEmailJob } from './invitation-email.ts';
 
 /**
  * Registers the product's jobs in this process and sets the scrubber of failure messages. Safe to
@@ -14,5 +15,6 @@ import { outboxHandlers } from '../cron.ts';
  */
 export function registerServerJobs(): void {
   configureJobs({ scrub: scrubSecrets });
+  registerInvitationEmailJob();
   registerOutboxHandlers(outboxHandlers);
 }

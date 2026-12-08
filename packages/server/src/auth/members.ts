@@ -313,7 +313,8 @@ export async function userTenants(headers: Headers, auth?: ClientAuth): Promise<
   return found.map((o) => ({ tenantId: o.id, name: o.name, host: hostOfMetadata(o.metadata) }));
 }
 
-function hostOfMetadata(metadata: unknown): string | null {
+/** The hostname provisioning stored in an organization's `metadata`, or null. */
+export function hostOfMetadata(metadata: unknown): string | null {
   let value = metadata;
   if (typeof value === 'string') {
     try {
