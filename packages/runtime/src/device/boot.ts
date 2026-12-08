@@ -7,6 +7,7 @@
 // `changed`, each marked with the time it was stored so that a visible query is read again at
 // once. `attach` starts writing the copy and records the last screen. A boot shows the copy only
 // at the start: `BOOT_HYDRATE_MS` after the answer, `hydrate` puts nothing into a client any more.
+// `follow` applies the wipe rules of design 2.9 that a `me` answer brings while the app runs.
 // `bootWithoutCopy` is the start of a browser that holds no copy yet.
 import type { TenantContract } from '@erp/api-contract';
 import type { RecordRow } from '@erp/records/model';
@@ -41,6 +42,8 @@ export const BOOT_DEADLINE_MS = 2500;
  * period (`POLL_MS`).
  */
 export const BOOT_HYDRATE_MS = 30_000;
+/** How long the confirmed `me` a boot hydrates counts as fresh (the runtime's poll period). */
+const ME_FRESH_MS = 30_000;
 /** A page has settled when no query has been fetching for this long (design 2.12). */
 export const LAST_SCREEN_SETTLE_MS = 1000;
 /** Without `requestIdleCallback`, the other entries are restored after this long. */
@@ -90,6 +93,22 @@ export interface DeviceBoot {
   hydrate(client: QueryClient): void;
   /** Starts writing `client`'s answers and the last screen; returns the function that stops both. */
   attach(client: QueryClient): () => void;
+  /**
+   * Resolves once the first screen from the copy is drawn: a component reads a key `hydrate` set
+   * from the last screen. At once when `hydrate` set no such key; at the latest `BOOT_DEADLINE_MS`
+   * after `hydrate` (or after this call, before any `hydrate`). The app's background re-reads wait
+   * for it, so that nothing is asked before the stored rows are on screen. Never rejects.
+   */
+  drawn(): Promise<void>;
+  /**
+   * Applies a new `me` answer of the profile's user while the app runs (design 2.9): without
+   * `device.copy`, or in a support session, the profile is wiped and nothing is written any more;
+   * under a new `permissionsVersion` or `configVersion` the entries stored under the old ones are
+   * dropped and the index is written again. From then on only clients whose `me` carries the new
+   * versions write. A `me` of another user or tenant changes nothing (the next start decides).
+   * Never rejects.
+   */
+  follow(me: DeviceMe): Promise<void>;
   /** Stops every `attach` and deletes the profile and its entries. */
   wipe(): Promise<void>;
 }
@@ -108,9 +127,10 @@ const SERVER_CODES = new Set([
 /**
  * True when a failed `device.open` leaves the profile for the next start: a network error (no
  * API code), a 5xx answer, or `TENANT_LOCKED`. Any other refusal (`UNAUTHENTICATED`, `FORBIDDEN`,
- * `NOT_FOUND`, `VALIDATION` such as `index_too_large`, …) wipes it.
+ * `NOT_FOUND`, `VALIDATION` such as `index_too_large`, …) wipes it. The app's re-check of the
+ * tenant's mode while it is open follows the same rule.
  */
-function keepsProfile(error: unknown): boolean {
+export function keepsProfile(error: unknown): boolean {
   if (error === TIMED_OUT) return true;
   const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
   if (typeof status === 'number' && status >= 500) return true;
@@ -146,6 +166,15 @@ const versionsOf = (me: DeviceMe) => ({
   permissionsVersion: me.permissionsVersion,
   configVersion: me.configVersion,
 });
+
+type Versions = ReturnType<typeof versionsOf>;
+
+const sameVersions = (a: Versions, b: Versions) =>
+  a.permissionsVersion === b.permissionsVersion && a.configVersion === b.configVersion;
+
+/** False for a `me` under which nothing is kept: without `device.copy`, or a support session. */
+const keepsCopy = (me: DeviceMe) =>
+  Array.isArray(me.features) && me.features.includes(DEVICE_FEATURE) && me.support == null;
 
 const sameFeatures = (a: readonly string[], b: readonly string[]) =>
   JSON.stringify([...new Set(a)].sort()) === JSON.stringify([...new Set(b)].sort());
@@ -373,6 +402,10 @@ function makeBoot(parts: BootParts): DeviceBoot {
   const hydrated = new WeakSet<QueryClient>();
   const stops = new Set<() => void>();
   let wiped = false;
+  /** The versions of the last `me` followed: only clients under them write. */
+  let followed: Versions = versionsOf(me);
+  /** The drops of old versions, one after another. */
+  let following: Promise<void> = Promise.resolve();
   /** The unsealed entries of the last screen, held only while they may still be shown. */
   let screen = parts.screen;
   const confirmedAt = Date.now();
@@ -460,8 +493,12 @@ function makeBoot(parts: BootParts): DeviceBoot {
     }
   };
 
-  /** Sets the confirmed part of each entry into `client`, keys that hold data left alone. */
-  const apply = (client: QueryClient, entries: LoadedEntry[]) => {
+  /**
+   * Sets the confirmed part of each entry into `client`, keys that hold data left alone; returns
+   * the hashes of the keys it set.
+   */
+  const apply = (client: QueryClient, entries: LoadedEntry[]): Set<string> => {
+    const set = new Set<string>();
     const gone: unknown[][] = [];
     for (const entry of entries) {
       // `me` comes from the answer; the configuration is the app's (`config`).
@@ -477,16 +514,49 @@ function makeBoot(parts: BootParts): DeviceBoot {
       const storedAt = Date.parse(entry.storedAt);
       const updatedAt = Number.isFinite(storedAt) ? Math.min(storedAt, Date.now()) : 0;
       client.setQueryData(entry.queryKey, data, { updatedAt });
+      const hash = client
+        .getQueryCache()
+        .find({ queryKey: entry.queryKey, exact: true })?.queryHash;
+      if (hash) set.add(hash);
     }
     // An entry that shows nothing would only be sent and dropped again at the next start.
     if (gone.length > 0) void store.drop(gone).catch(() => undefined);
+    return set;
+  };
+
+  let drawnDone: () => void = () => undefined;
+  const drawnOnce = new Promise<void>((resolve) => {
+    drawnDone = resolve;
+  });
+  let drawnTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Resolves `drawn` at the latest `BOOT_DEADLINE_MS` from now (once). */
+  const drawnAtLatest = () => {
+    if (drawnTimer === null) drawnTimer = setTimeout(drawnDone, BOOT_DEADLINE_MS);
+  };
+  /** Resolves `drawn` when a component of `client` reads one of `keys`. */
+  const watchDrawn = (client: QueryClient, keys: Set<string>) => {
+    if (keys.size === 0) {
+      drawnDone();
+      return;
+    }
+    drawnAtLatest();
+    const unsubscribe = client.getQueryCache().subscribe((event) => {
+      if (event.type !== 'observerAdded' || !keys.has(event.query.queryHash)) return;
+      unsubscribe();
+      drawnDone();
+    });
+    void drawnOnce.then(unsubscribe);
   };
 
   const rules = (client: QueryClient): PersistRules => ({
     preview: false,
     versions: () => {
       const now = currentMe(client);
-      return now ? versionsOf(now) : null;
+      if (!now) return null;
+      // A client whose `me` is behind (or ahead of) the followed one writes nothing: its entries
+      // would outlive the drop of the old versions.
+      const versions = versionsOf(now);
+      return sameVersions(versions, followed) ? versions : null;
     },
     type: (typeId) => {
       const type = types.get(typeId);
@@ -509,8 +579,7 @@ function makeBoot(parts: BootParts): DeviceBoot {
       const now = currentMe(client);
       // Like the answers themselves: nothing is written once the feature went away.
       if (!now?.features?.includes(DEVICE_FEATURE)) return;
-      if (now.permissionsVersion !== me.permissionsVersion) return;
-      if (now.configVersion !== me.configVersion) return;
+      if (!sameVersions(versionsOf(now), followed)) return;
       const keys: unknown[][] = [[...ME_KEY], [...CONFIG_KEY]];
       for (const query of cache.findAll({ type: 'active' })) {
         if (isRecordsKey(query.queryKey, null)) keys.push([...query.queryKey]);
@@ -547,6 +616,31 @@ function makeBoot(parts: BootParts): DeviceBoot {
     };
   };
 
+  const wipe = async () => {
+    wiped = true;
+    screen = [];
+    for (const stop of [...stops]) stop();
+    await store.wipe();
+  };
+
+  const follow = (next: DeviceMe): Promise<void> => {
+    if (wiped || typeof next !== 'object' || next === null) return Promise.resolve();
+    // Another user or tenant: that is the next start's to decide; nothing of theirs is written.
+    if (next.tenant?.id !== me.tenant.id || next.user?.id !== me.user.id) return Promise.resolve();
+    if (!keepsCopy(next)) return wipe().catch(() => undefined);
+    const versions = versionsOf(next);
+    if (sameVersions(versions, followed)) return following;
+    followed = versions;
+    following = following
+      .then(async () => {
+        if (wiped) return;
+        await store.dropVersions(versions);
+        await store.writeIndex();
+      })
+      .catch(() => undefined);
+    return following;
+  };
+
   return {
     me,
     config: parts.config,
@@ -554,6 +648,8 @@ function makeBoot(parts: BootParts): DeviceBoot {
     answer,
     store,
     rules,
+    follow,
+    wipe,
 
     hydrate(client) {
       if (wiped || hydrated.has(client)) return;
@@ -562,10 +658,14 @@ function makeBoot(parts: BootParts): DeviceBoot {
       // nothing has checked since, perhaps to another user of this tenant.
       if (expired()) {
         screen = [];
+        drawnDone();
         return;
       }
       client.setQueryData(ME_KEY, me);
-      apply(client, screen);
+      // The `me` of the answer was confirmed a moment ago: it is read again at the client's next
+      // poll, not by each component that mounts before the first screen is drawn.
+      client.setQueryDefaults(ME_KEY, { staleTime: ME_FRESH_MS });
+      watchDrawn(client, apply(client, screen));
       if (!parts.rest) return;
       whenIdle(() => {
         if (wiped || expired()) return;
@@ -582,6 +682,11 @@ function makeBoot(parts: BootParts): DeviceBoot {
       });
     },
 
+    drawn() {
+      drawnAtLatest();
+      return drawnOnce;
+    },
+
     attach(client) {
       if (wiped) return () => {};
       const stopWriting = persistQueries(client, store, rules(client));
@@ -593,13 +698,6 @@ function makeBoot(parts: BootParts): DeviceBoot {
       };
       stops.add(stop);
       return stop;
-    },
-
-    async wipe() {
-      wiped = true;
-      screen = [];
-      for (const stop of [...stops]) stop();
-      await store.wipe();
     },
   };
 }

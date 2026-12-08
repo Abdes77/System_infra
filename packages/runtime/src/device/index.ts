@@ -10,6 +10,7 @@ export {
   type DeviceBoot,
   type DeviceMe,
   type DeviceOpenAnswer,
+  keepsProfile,
   LAST_SCREEN_SETTLE_MS,
 } from './boot.ts';
 export { DEVICE_ENTRY_AAD, importDeviceKey, seal, unseal } from './crypto.ts';

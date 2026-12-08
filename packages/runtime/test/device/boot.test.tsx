@@ -30,6 +30,7 @@ import {
   LAST_SCREEN_SETTLE_MS,
   openDeviceStore,
   PERSIST_INTERVAL_MS,
+  POLL_MS,
   RuntimeDataProvider,
   unseal,
   wipeAllDeviceCopies,
@@ -1042,5 +1043,71 @@ describe('a start without a stored copy', () => {
     expect(await bootWithoutCopy(answer(raw, { fresh: true }))).toBeNull();
     vi.unstubAllGlobals();
     expect(await rawRows()).toEqual({ profiles: [], entries: [] });
+  });
+});
+
+describe('the first screen from the copy (T13AS08)', () => {
+  const a = row('a', { title: 'A' });
+  const LIST = listKey(TENANT, { typeId: TASK });
+
+  async function bootScreen(screen: QueryKey[]): Promise<DeviceBoot> {
+    const { raw } = await seed(
+      [{ key: LIST, kind: 'list', typeId: TASK, value: listValue([a]), items: itemsOf([a]) }],
+      screen,
+    );
+    const boot = await bootDevice({
+      open: async () => answer(raw, { same: [{ typeId: TASK, ids: ['a'] }] }),
+    });
+    if (!boot) throw new Error('no boot');
+    return boot;
+  }
+
+  it('is drawn once a component reads a hydrated key of the last screen', async () => {
+    const boot = await bootScreen([LIST]);
+    const drawn = follow(boot.drawn());
+    const client = createRuntimeQueryClient();
+    boot.hydrate(client);
+    await turns();
+    expect(drawn.done).toBe(false);
+    const fake = fakeApi([a]);
+    fake.me.mockImplementation(async () => ({ ...meOf(), features: ME.features }));
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    mounted = { root, host };
+    await act(async () =>
+      root.render(
+        <RuntimeDataProvider api={fake.api} queryClient={client} device={boot}>
+          <Probe />
+        </RuntimeDataProvider>,
+      ),
+    );
+    await turns();
+    expect(drawn.done).toBe(true);
+    expect(titles()).toEqual(['A']);
+    // The confirmed `me` is not read again on mount, but at the next poll.
+    expect(fake.me).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+    });
+    expect(fake.me).toHaveBeenCalled();
+  });
+
+  it('is drawn at once when nothing was hydrated, and at the latest after the deadline', async () => {
+    const empty = await bootScreen([]);
+    const now = follow(empty.drawn());
+    empty.hydrate(createRuntimeQueryClient());
+    await turns();
+    expect(now.done).toBe(true);
+
+    await wipeAllDeviceCopies();
+    const never = await bootScreen([LIST]);
+    never.hydrate(createRuntimeQueryClient());
+    const late = follow(never.drawn());
+    await turns();
+    expect(late.done).toBe(false);
+    await vi.advanceTimersByTimeAsync(BOOT_DEADLINE_MS);
+    await turns();
+    expect(late.done).toBe(true);
   });
 });
