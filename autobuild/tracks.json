@@ -771,9 +771,9 @@
    "groups": "F17",
    "needs": [],
    "steps_estimate": 12,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t13a",
-   "session": null,
+   "session": "session_016VpDmmd4Qbg34NjQkarVNS",
    "pr": null,
    "priority": 3
   },
