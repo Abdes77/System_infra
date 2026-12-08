@@ -48,3 +48,15 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T01AS15 | K4 | 0 failed of 6848; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T01AS15 | K4 | 0 failed of 7265; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T01AS15 | K4 | 0 failed of 6663; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01AS16 | K4 | 0 failed of 6548; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01AS16 | K5 | signup 3.66 s; provisioning 0.83 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T01AS16 | K6 | navigation p95 95.6 ms; shell 272.45 kB gzip | target met; visited p95 34 ms, hovered p95 95.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T01AS16 | K4 | 0 failed of 5833; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01AS16 | K5 | signup 3.32 s; provisioning 0.78 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T01AS16 | K6 | navigation p95 96.4 ms; shell 272.45 kB gzip | target met; visited p95 43.6 ms, hovered p95 96.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T01AS16 | K4 | 0 failed of 6311; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01AS16 | K5 | signup 3.4 s; provisioning 0.79 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T01AS16 | K6 | navigation p95 100.5 ms; shell 272.45 kB gzip | target met; visited p95 42 ms, hovered p95 100.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T01AS16 | K4 | 0 failed of 6962; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T01AS16 | K5 | signup 4.27 s; provisioning 0.87 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T01AS16 | K6 | navigation p95 101.6 ms; shell 272.45 kB gzip | target met; visited p95 40.2 ms, hovered p95 101.6 ms; browser test e2e/perf/navigation.spec.ts |

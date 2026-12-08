@@ -21,14 +21,14 @@
       "command": "pnpm test:e2e",
       "step": "S044",
       "timeout": 1500,
-      "minPassed": 96
+      "minPassed": 105
     },
     {
       "id": "test:a11y",
       "command": "pnpm test:a11y",
       "step": "S080",
       "timeout": 600,
-      "minPassed": 13
+      "minPassed": 14
     },
     {
       "id": "test:pwa",
@@ -358,6 +358,24 @@
       "step": "S099",
       "timeout": 200,
       "extras": true
+    },
+    {
+      "id": "findings:closed:T01AS01",
+      "command": "node tools/checks/findings.mjs --closed T01AS01",
+      "step": "T01AS01",
+      "timeout": 30
+    },
+    {
+      "id": "findings:closed:T01AS04",
+      "command": "node tools/checks/findings.mjs --closed T01AS04",
+      "step": "T01AS04",
+      "timeout": 30
+    },
+    {
+      "id": "billing-stage:matrix",
+      "command": "pnpm test packages/server/test/billing-stage/matrix.test.ts",
+      "step": "T01AS05",
+      "timeout": 150
     }
   ]
 }

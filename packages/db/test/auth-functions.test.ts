@@ -68,6 +68,18 @@ const array = (values: readonly string[]): string => `{${values.join(',')}}`;
 const sql = (text: string, params: unknown[] = [], role: DbRole = 'migrator') =>
   withConn(role, 'platform', (c) => c.query(text, params));
 
+/** Serialises the tests that delete expired verification rows of every identifier. */
+const SWEEP_LOCK = 7_301_016;
+const withSweepLock = <T>(fn: () => Promise<T>): Promise<T> =>
+  withConn('migrator', 'platform', async (c) => {
+    await c.query('select pg_advisory_lock($1::bigint)', [SWEEP_LOCK]);
+    try {
+      return await fn();
+    } finally {
+      await c.query('select pg_advisory_unlock($1::bigint)', [SWEEP_LOCK]);
+    }
+  });
+
 /** `platform_api.<name>(...)` as erp_client: the rows, jsonb rows unwrapped. */
 async function call(name: string, casts: string[], args: unknown[]): Promise<Row[]> {
   const params = casts.map((t, i) => `$${i + 1}::${t}`).join(', ');
@@ -685,31 +697,34 @@ describe('the keyed functions of the sign-in tables (F-01, part 1a)', () => {
     });
 
     it('auth_verification_delete_expired deletes the expired rows of its identifier only', async () => {
-      const mine = `af-exp:${RUN}`;
-      const other = `af-exp-other:${RUN}`;
-      const [expired, live, otherExpired] = ids(3) as [string, string, string];
-      await insertCode(expired, mine, '-1 minute');
-      await insertCode(live, mine, '1 hour');
-      await insertCode(otherExpired, other, '-1 minute');
-      const present = async (): Promise<string[]> =>
-        (
-          await sql(
-            'select id::text from auth.verification where id = any($1::uuid[]) order by id',
-            [array([expired, live, otherExpired])],
-          )
-        ).map((r) => String(r.id));
-      for (const key of ['', '%', 'af-exp%']) {
-        expect(await call('auth_verification_delete_expired', ['text'], [key]), key).toEqual([
-          { auth_verification_delete_expired: 0 },
-        ]);
-      }
-      expect(await present()).toHaveLength(3);
-      const [count] = await call('auth_verification_delete_expired', ['text'], [mine]);
-      expect(count).toEqual({ auth_verification_delete_expired: 1 });
-      expect(await present()).toEqual([live, otherExpired].sort());
-      // A null identifier deletes every expired row; rows still valid stay.
-      await call('auth_verification_delete_expired', ['text'], [null]);
-      expect(await present()).toEqual([live]);
+      // Other test files sweep every expired verification row; hold the shared lock meanwhile.
+      await withSweepLock(async () => {
+        const mine = `af-exp:${RUN}`;
+        const other = `af-exp-other:${RUN}`;
+        const [expired, live, otherExpired] = ids(3) as [string, string, string];
+        await insertCode(expired, mine, '-1 minute');
+        await insertCode(live, mine, '1 hour');
+        await insertCode(otherExpired, other, '-1 minute');
+        const present = async (): Promise<string[]> =>
+          (
+            await sql(
+              'select id::text from auth.verification where id = any($1::uuid[]) order by id',
+              [array([expired, live, otherExpired])],
+            )
+          ).map((r) => String(r.id));
+        for (const key of ['', '%', 'af-exp%']) {
+          expect(await call('auth_verification_delete_expired', ['text'], [key]), key).toEqual([
+            { auth_verification_delete_expired: 0 },
+          ]);
+        }
+        expect(await present()).toHaveLength(3);
+        const [count] = await call('auth_verification_delete_expired', ['text'], [mine]);
+        expect(count).toEqual({ auth_verification_delete_expired: 1 });
+        expect(await present()).toEqual([live, otherExpired].sort());
+        // A null identifier deletes every expired row; rows still valid stay.
+        await call('auth_verification_delete_expired', ['text'], [null]);
+        expect(await present()).toEqual([live]);
+      });
     });
   });
 
