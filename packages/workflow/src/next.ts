@@ -13,7 +13,7 @@ const OUTCOMES: Readonly<Record<string, readonly StepOutcome[]>> = {
 
 /** The outcomes a step of `type` can have. */
 export const outcomesOf = (type: Step['type']): readonly StepOutcome[] =>
-  OUTCOMES[type] ?? ['next'];
+  (Object.hasOwn(OUTCOMES, type) ? OUTCOMES[type] : undefined) ?? ['next'];
 
 /**
  * The step that follows the first step with id `stepId` for `outcome`: its member of that name.

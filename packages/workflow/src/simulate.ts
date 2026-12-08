@@ -35,7 +35,10 @@ export function simulate(
     if (path.length >= WORKFLOW_LIMITS.stepsPerRun) return { path, end: 'limit' };
     path.push(id);
     const drawn = Object.hasOwn(outcomes, id) ? outcomes[id] : undefined;
-    const outcome = drawn ?? DEFAULT_OUTCOME[step.type] ?? 'next';
+    const fallback = Object.hasOwn(DEFAULT_OUTCOME, step.type)
+      ? DEFAULT_OUTCOME[step.type]
+      : undefined;
+    const outcome = drawn ?? fallback ?? 'next';
     if (outcome === 'fail') return { path, end: 'failed' };
     id = nextStep(body, id, outcome);
   }

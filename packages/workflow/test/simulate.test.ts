@@ -170,6 +170,22 @@ describe('simulate', () => {
     expect(over.path).toEqual(ids.slice(0, 200));
   });
 
+  it('never throws for a step type that is a name of Object.prototype', () => {
+    // Not a valid body (an unknown type), but the walk must still not throw: such a type has `next`.
+    for (const type of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      const body = bodyOf(
+        [
+          { id: A, type, next: B },
+          { id: B, type: 'wait', hours: 1 },
+        ],
+        A,
+      );
+      expect(nextStep(body, A, 'next')).toBe(B);
+      expect(nextStep(body, A, 'then')).toBeNull();
+      expect(simulate(body, {})).toEqual({ path: [A, B], end: 'done' });
+    }
+  });
+
   it('takes the outcome of an id that is a name of Object.prototype as not given', () => {
     const body = bodyOf([{ id: 'constructor', type: 'wait', hours: 1 }], 'constructor');
     expect(simulate(body, {})).toEqual({ path: ['constructor'], end: 'done' });
