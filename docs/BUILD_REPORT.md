@@ -318,3 +318,42 @@ Each is on the launch checklist in `docs/HUMAN_TODO.md` with its command.
 - The accessibility scans of four client screens fail after the extras (R27, see "In short"), and
   `pnpm kpi:k3` stops on a statement timeout instead of recording a reading. Neither was examined
   by S100; both are fixed by Claude Code before launch. Checklist items 1.3 and 1.4.
+
+## Final build, track T01C
+
+Track T01C closed the gaps the first build left in plans, tax, backups and recovery: the `staff` key and the plan's extras, tax in Checkout, the nightly copy to write-once storage with its restore check, the written and rehearsed recovery procedure, the health routes that ask the database, and the outside monitors. Everything is read from `autobuild/state.json` and from the report of T01CS07; nothing was run again for this section.
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T01CS01 | The `staff` key and the plan's extras | done | applied |
+| T01CS02 | Tax in Checkout | done | applied |
+| T01CS03 | Nightly copy: store and run | done | applied |
+| T01CS04 | Restore check and the recovery rehearsal | done | applied |
+| T01CS05 | Hosted restore command, monitors, health | done | applied |
+| T01CS06 | Integrate | done | none |
+| T01CS07 | Acceptance: run and record | done | none |
+| T01CS08 | The documents | this step, written after the reading of T01CS07 | none |
+| T01CS09 | Nightly copy: s3 driver, live check, job files | done | applied |
+
+T01CS03 was split after the plan review; its second half is T01CS09. Every step finished on attempt 1.
+
+Readings of T01CS07 (`autobuild/reports/T01CS07.md`):
+
+| Suite or KPI | Result | Seconds | Note |
+| --- | --- | --- | --- |
+| `pnpm verify` | pass | 209 | `verify: ok` |
+| `rehearse:recovery` | pass | 11.4 | `KF:` line: recovered in 4.2 s of 11.4 s for the whole rehearsal; 42 tables equal; sign-in ok; row in `docs/KPI_LOG.md` |
+| KF | pass | 11.4 | the recovery rehearsal against a second local database, limit 300 s |
+| KH | pass | 12 | `pnpm test tools/backup/test tools/accept`: 9 files, 90 tests passed |
+| restore rehearsal | pass | 10 | `pnpm rehearse:restore`: `rehearse:restore done` |
+| browser suite | pass | 717 | `pnpm test:e2e e2e/admin e2e/extras 'e2e/[a-z-]+\.spec\.ts'`: 83 passed, 0 failed |
+| accessibility scans | fail | 61 | `pnpm test:a11y`: 6 passed, 4 failed, the four known tests only: `e2e/a11y/client.spec.ts` CRM dashboard, companies list and deals board; a record form in a drawer and a record detail page; billing and members; the builder's page editor, roles editor and version history (the search box `aria-expanded`, track T00) |
+| K5 (track T01C) | pass | 22 | `K5_STEP=T01CS07 pnpm kpi:k5`: signup 5.49 s end to end, provisioning 1.13 s, before 3.42 s and 0.72 s; a later measurement wrote 3.57 s and 0.61 s into `autobuild/kpi.json` and `docs/KPI_LOG.md`; target met |
+
+- K1 to K4, K6 and K7 were not measured: the track touches no tenant table, no sign-in, no permission, no migration, no list query and no client shell, and the reports of its steps show no change to them. The reading of `docs/BUILD_REPORT.md` above ("KPIs") is still the last one.
+- The whole `pnpm test:e2e` and `node tools/checks/frozen.mjs --reviewed` were not run: track T00 is not merged here (`tools/checks/frozen.mjs` does not exist).
+- CI: the newest run for `origin/claude/final-build-t01c`, commit `d91fa74b1b6edb3359b3a13a1c4b3de857abef4b`, job `verify`: status in_progress, no conclusion yet when T01CS07 read it. T01CS06 read commit `301d557` as completed, success.
+- Live checks skipped (no account or key): `pnpm test:live stripe` (it now expects a tax amount; `docs/HUMAN_TODO.md` item 9.2) and `pnpm backup:live` against S3 (item 2.7).
+- Not verified against a vendor: Stripe (the tax parameters match the documentation, but Stripe's own error text for a customer without an address is not documented, so the stand-in's message is its own, and nothing ran against Stripe Tax); Amazon S3 (Object Lock, the conditional write, the lifecycle rules, the job's policy and the CloudFormation property names; the Dockerfile and the template were never built or deployed); Neon (whether `erp_backup` may have `BYPASSRLS`); Better Stack (the 30 s interval and expected status of the monitors; the heartbeat behaviour is documented).
+- Flaky checks recorded in `autobuild/state.json` for this track: none.
+- Deviation of the acceptance: the second suite `backup:test` of the spec was not added to `tools/accept/suites.json` (the time limits would not fit; `pnpm test tools/backup/test` runs inside the suite `verify`), see `docs/DECISIONS.md`.

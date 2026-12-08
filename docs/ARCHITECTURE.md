@@ -104,6 +104,16 @@ or (client only) holds any privilege on a table of `platform` or `staff`. The ch
 short-lived connections to the platform URL and every tenant URL of the role, reports the most
 serious reason found, and shares a check that is already running for the same URLs.
 
+Both health routes (client `/api/health`, admin `/api/health`) also ask the database on every
+call (track T01C): `pingDb(role, env, limitMs = 5000)` of `@erp/db` runs `select 1` on the
+pooled connection and rejects, cancelling the query, when the answer takes longer than the
+limit. The role check above stays cached; calls that overlap share one ping; a failed ping is
+never cached, so the next call asks again. The answers: 200 `{ ok: true }`; 503 with the role
+reason (`healthRouteWith(ping)` in `packages/server/src/routes/health.ts`, `AdminDeps.ping` in
+`packages/server-admin/src/app.ts`; an unsafe role answers its reason and makes no ping); and
+503 `{ ok: false, reason: 'database-unavailable' }` when the database does not answer. The
+uptime monitors read this route (section 15, "Nightly copies and recovery").
+
 Grants: the first migration of each kind revokes the default `EXECUTE` on functions from
 `PUBLIC`; functions are granted by name. Default privileges give both app roles
 `SELECT, INSERT, UPDATE, DELETE` on new tables of `tenant` and `erp_admin` the same on new
@@ -616,6 +626,15 @@ createRegistry(): BlockRegistry        // register(def), get(type), list()
 today: `core`, `builder`; extras add their own, all off by default. Admin procedures use
 `admin.core` and also name a staff permission.
 
+Track T01C adds the key `staff` last in `FEATURES`: it is off, in no plan, and no code reads it
+yet; tenant number one gets it by an override (`docs/HUMAN_TODO.md` item 8.2). Plan `standard`
+is seeded by `tools/seed/platform.mjs` (`STANDARD_PLAN`, passed to `seedPlatform(sql, plan)`) and
+holds eight keys: `core`, `builder`, `editor.visual`, `records.csv`, `ai.chat`, `domains.custom`,
+`records.pdf` and `records.search`. A tenant of that plan has the six extras without an override
+(`ai.chat` and `domains.custom` still need their variables). Neither `staff` nor `admin.core`
+is in it. A test that needs an extra to be off does not change `standard`: it uses a plan of its
+own (`seedPlan([...])` in the server tests, `withPlan` of `e2e/plan.ts` in the browser tests).
+
 Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
@@ -696,6 +715,17 @@ field, or adds a required input, relative to any export of the last 30 days.
   with "Pay" and "Fail", a fake billing portal, and webhooks built from recorded fixtures and
   signed with the public secret `whsec_erp_local_stripe_mock`). A hosted environment without a key
   fails every Stripe call and refuses every webhook.
+- Tax (track T01C): `checkoutParams` gives every Checkout session `automatic_tax: { enabled:
+  true }`, `tax_id_collection: { enabled: true }` and `billing_address_collection: 'required'`;
+  there is no switch. With a Stripe customer it sends `customer` instead of `customer_email` and
+  `customer_update: { address: 'auto', name: 'auto' }` (Stripe allows `customer_update` only with
+  `customer`). Stripe Tax and the price's tax behaviour ("exclusive") are settings at Stripe
+  (`docs/HUMAN_TODO.md` items 5.3 and 12.2). The stand-in keeps the three fields on the session,
+  refuses an unknown customer, `customer` together with `customer_email`, `customer_update`
+  without `customer`, and automatic tax for a customer with no address unless
+  `customer_update[address]=auto`; it adds a tax of `MOCK_TAX_RATE` (25%) to `amount_tax` and
+  `amount_total` and shows it on the fake page; "Pay" enters a Swedish address. `pnpm test:live
+  stripe` expects a tax line.
 - Webhook: `POST /api/auth/stripe/webhook`, the one plugin route on the allow-list, answered by a
   `before` hook of the client instance (`receiveWebhook`): the `stripe-signature` header is
   always verified (`STRIPE_WEBHOOK_SECRET`; no secret, no webhook), then `onBillingEvent`
@@ -864,6 +894,107 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
   and restores it into `erp_rehearsal_copy` as the local superuser, compares every table's row
   count, then exports, closes and deletes tenant `acme` and checks that `globex` is unchanged.
   Both rehearsals use `erp_rehearsal`: run them one after the other, never together.
+- `pnpm rehearse:recovery [--log]` (`tools/rehearse/recovery.mjs`, track T01C) runs the written
+  procedure of `docs/RUNBOOK.md` ("Come back at another host from the nightly copy") on one
+  machine: it rebuilds `erp_rehearsal`, copies it with `backupDatabase` into a store under
+  `.tmp/rehearse-recovery`, restores the copy with `restoreCopy` into the empty database
+  `erp_recovery` (the stand-in for the other host), compares every table's row count and the
+  tables of the sidecar, starts the client API against it, checks `/api/health` (200),
+  signs in as `admin@acme.test` and reads `config.resolved` and `records.list`, then drops
+  `erp_recovery` under the running API and requires 503 `database-unavailable`. It must finish
+  within 300 seconds; `--log` appends a `KF` row to `docs/KPI_LOG.md` (the step is named by
+  `RECOVERY_STEP`). It removes `erp_recovery` and the store, also after a failure.
+- `pnpm rehearse:hosted-restore --url <restored> --started <time> [--log]`
+  (`tools/rehearse/hosted-restore.mjs`, track T01C) checks a restored copy of the hosted database
+  with read-only transactions (every migration file has its row in `meta.schema_migrations`, an
+  active tenant exists, every table can be counted) and prints the minutes since `--started`
+  against the 240 minute target of `docs/REQUIREMENTS.md` section 8. It never prints the URL.
+- The three rehearsals that rebuild a database (`rehearse:upgrade`, `rehearse:restore`,
+  `rehearse:recovery`) all use `erp_rehearsal`: run them one after the other, never together.
+  `rehearse:hosted-restore` only reads the database it is given.
+
+### Nightly copies and recovery
+
+Added by track T01C (SPEC question Q1.10, `docs/design/part-01.md` section 2.9). Nothing here
+runs at a host yet: the bucket and the job are created by Claude Code from the files below
+(`docs/HUMAN_TODO.md` items 1.12 and 2.7).
+
+- **The store** (`tools/backup/store.mjs`): `openStore(spec)` picks a driver by the scheme of
+  the spec from the map `drivers`. The key rules, the retain-until date and the errors
+  (`StoreError`: `KEY_EXISTS`, `RETAINED`, `DELETE_REFUSED`, `S3_FAILED`, ...) live in the
+  store; a driver only moves bytes. Two drivers: `file:<folder>` (the local stand-in: writes to
+  a hidden file and links it into place, refuses an existing key, keeps the retain-until date
+  in `<key>.retain`, copies are mode 0400) and `s3://<bucket>` (`tools/backup/s3.mjs`, Amazon S3
+  in Stockholm with `@aws-sdk/client-s3` and `@aws-sdk/lib-storage`: Object Lock mode
+  `COMPLIANCE` until the retain-until date, `STANDARD_IA`, `IfNoneMatch: '*'` and the tag
+  `copy=daily` or `copy=monthly`).
+- **Keys and sidecar**: `<name>/daily/<YYYY-MM-DD>.dump`, and on the first day of a month (UTC)
+  also `<name>/monthly/<YYYY-MM>.dump`; the name is the database's name in `BACKUP_DATABASES`.
+  Each dump has a sidecar `<key>.json` with its size, sha256, the server version and the row
+  count of every table, taken in the same snapshot. A copy is complete only with its sidecar;
+  `latestCopy` returns the newest complete daily copy, or the newest monthly one when no daily
+  copy is left.
+- **Retention and who deletes**: 30 days for a daily copy, 93 for a monthly one
+  (`RETENTION_DAYS`). The job sets the date itself; the bucket removes old copies by lifecycle
+  rules filtered on the tag `copy` (and cleans old versions, delete markers and unfinished
+  uploads in a third, unfiltered rule). The job never deletes: `remove` of the `s3` driver
+  rejects with `DELETE_REFUSED` and sends nothing, the `file` driver refuses before the date
+  (`RETAINED`), and the job's IAM policy holds six actions and no delete action.
+- **The role and the snapshot** (`tools/backup/run.mjs`, `pnpm backup:run`): each database of
+  `BACKUP_DATABASES` (`name=url`, comma separated, direct addresses) is read as role
+  `erp_backup` (login, `BYPASSRLS`, member of `pg_read_all_data`); a role that is neither a
+  superuser nor `BYPASSRLS` stops the run with `BackupRoleError` before anything is written,
+  because forced row-level security would give a copy without tenant rows. One connection opens
+  a `repeatable read read only` transaction with `row_security = off`, exports its snapshot,
+  counts every table, and `pg_dump --format=custom --snapshot=<id>` runs while that transaction
+  is open, so dump and counts agree. Not a database branch, so it works at every PostgreSQL
+  host. The connection reaches `pg_dump`, `pg_restore` and `psql` only through `PG*` variables
+  (`tools/backup/pg.mjs`), never an argument; the temporary dump is mode 0600 in its own folder
+  and removed; every error text is cleaned of URLs, passwords and heartbeat addresses.
+- **Heartbeats**: `BACKUP_HEARTBEAT_URL` is requested (GET) once after every database was
+  copied, never after a failure (a missed night raises the alert at the uptime service);
+  `BACKUP_VERIFY_HEARTBEAT_URL` is requested after the restore check passed. A heartbeat that
+  answers an error counts as a failure (exit 1).
+- **The restore check** (`tools/backup/verify.mjs`, `pnpm backup:verify [--log]`): restores the
+  latest copy of each database, one after another, into the scratch database
+  `BACKUP_SCRATCH_URL` without owners and privileges, compares size, sha256 and every row
+  count with the sidecar, and empties the scratch database at the end. It empties only a
+  database that holds no table or the marker `backup_scratch.marker` it wrote itself
+  (`SCRATCH_NOT_EMPTY` otherwise), refuses a scratch URL equal to a source before sending
+  anything, and needs a role that can read past row-level security. The job runs it on the 2nd
+  of each month at 05:00 UTC; `--log` appends a `restore-check` row to `docs/KPI_LOG.md`.
+- **The restore command** (`tools/backup/restore.mjs`, `pnpm backup:restore --to <url>
+  [--date YYYY-MM-DD|YYYY-MM] [--name <name>]`): refuses, before any statement changes the
+  target, a target that is being copied (`TARGET_IS_SOURCE`), a target role that neither is a
+  superuser nor has `BYPASSRLS` (`TARGET_ROLE`), a dump that differs from its sidecar
+  (`BAD_COPY`), a target with a table (`TARGET_NOT_EMPTY`) and roles the copy names that do not
+  exist at the target (`ROLES_MISSING`). Then `pg_restore --exit-on-error --single-transaction`
+  and a count of every table against the sidecar (`ROW_COUNT`). The runbook procedure around it
+  is `docs/RUNBOOK.md`, "Come back at another host from the nightly copy" and "Timed restore on
+  the hosted database".
+- **The live check** (`tools/backup/live.mjs`, `pnpm backup:live`; not a file under
+  `packages/*/test/live/`, because the tool lives outside the packages): writes a small copy and
+  its sidecar under the name `live-check-<time>`, reads it back, and must be refused when it
+  deletes it. For `s3://` the check sends the two deletes itself with the job's credentials (one
+  without a version id, one with it) and passes only when both are denied; for `file:` the
+  store's `remove` must reject with `RETAINED`. It needs the real bucket and is skipped in the
+  build (item 2.7).
+- **The job files, which nothing builds or runs yet**: `tools/backup/Dockerfile` (Node 22, the
+  PostgreSQL 16 client tools, a frozen install, default command `pnpm backup:run`) and
+  `tools/backup/aws/backup.yml` (an AWS CloudFormation template for `eu-north-1`: the bucket with
+  versioning, Object Lock, encryption and no public access; the lifecycle rules; the job's role
+  with the six actions; a container task; the schedules `cron(30 1 * * ? *)` for
+  `backup:run` and `cron(0 5 2 * ? *)` for `backup:verify`; secrets as Secrets Manager
+  parameters, never values in the file).
+- **Uptime** (`tools/uptime/monitors.json`, Better Stack): two monitors (`client-api-health`,
+  `admin-api-health`: `https://app.<domain>/api/health` and `https://admin.<domain>/api/health`,
+  every 30 seconds, status 200), two heartbeats (`nightly-copy`: period 86400 s, grace 10800 s,
+  variable `BACKUP_HEARTBEAT_URL`; `restore-check`: period 2,764,800 s, variable
+  `BACKUP_VERIFY_HEARTBEAT_URL`) and the status page at `status.<domain>`. The file is read by a
+  test and by the owner creating the monitors (`docs/RUNBOOK.md`, "Uptime from outside").
+- The commands `backup:run`, `backup:verify`, `backup:live` and `rehearse:recovery` take only
+  the flags they list: an unknown option prints the usage line and exits 2
+  (`tools/backup/args.mjs`).
 
 ## 16. Commands
 
@@ -886,6 +1017,12 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals (section 15) |
 | `pnpm contract:export`, `pnpm bundle:report` | API export (section 14); gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check (`packages/*/test/live/<name>.live.test.ts`) with the variables of the environment |
+| `pnpm backup:run` | the nightly copy (track T01C): every database of `BACKUP_DATABASES` into `BACKUP_STORE`, then the heartbeat (section 15) |
+| `pnpm backup:verify [--log]` | the restore check: the latest copy of each database into `BACKUP_SCRATCH_URL`, compared with its sidecar |
+| `pnpm backup:restore --to <url> [--date] [--name]` | puts the latest copy of a database into an empty database at another host |
+| `pnpm backup:live` | the live check of `BACKUP_STORE`: write, read back, and be refused the delete |
+| `pnpm rehearse:recovery [--log]` | the written recovery procedure on one machine, against a second local database, within 300 seconds |
+| `pnpm rehearse:hosted-restore --url <restored> --started <time> [--log]` | checks a restored hosted database and prints the minutes since `--started` |
 
 The browser suites (`test:e2e`, `test:a11y`, `test:pwa`, `test:perf`) and `pnpm kpi:k5` and
 `pnpm kpi:k6` each drop, migrate and seed database `erp_e2e`, free the stack's ports first
@@ -950,3 +1087,12 @@ Application: `APP_DOMAIN`, `APP_ENV`, `PORT`, `BUILD_ID` (empty: the build makes
 `SAMPLE_FORCE_INDEXED`, `ERP_TEST_ENV`, `ERP_CONTRACT`, `LOAD_RATE`, `REHEARSAL_PORT`,
 `K3_STEP` … `K6_STEP`, `K4_NOTE`. The browser suites read `.env.e2e`, the split tests
 `.env.test.split`. Secrets exist only in the environment; none is needed by `pnpm verify`.
+
+Track T01C adds these variables, for tools only and set on the copy job, never on a hosting
+project: `BACKUP_DATABASES` (`name=url`, comma separated: the direct address of role
+`erp_backup` for each database), `BACKUP_STORE` (`file:<folder>` or `s3://<bucket>`),
+`BACKUP_REGION` (default `eu-north-1`), `BACKUP_SCRATCH_URL` (the restore check's empty
+database), `BACKUP_HEARTBEAT_URL`, `BACKUP_VERIFY_HEARTBEAT_URL` (the two uptime heartbeats) and
+`RECOVERY_STEP` (the step name written into the `KPI_LOG.md` row by `pnpm rehearse:recovery
+--log`). Each is marked "none" in `.env.example`. The job's AWS credentials come from its role,
+not from a variable of this repository.
