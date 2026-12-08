@@ -1025,18 +1025,44 @@
    "pr": null
   },
   {
-   "id": "T21",
+   "id": "T21A",
    "part": 21,
-   "name": "Offline use",
+   "name": "Offline queue engine",
+   "groups": "V1",
+   "needs": [],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-t21a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T21B",
+   "part": 21,
+   "name": "Offline settings and device grants",
+   "groups": "V1",
+   "needs": [],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-t21b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T21C",
+   "part": 21,
+   "name": "Offline use in the app",
    "groups": "V1",
    "needs": [
     "T13A",
     "T03",
-    "T06A"
+    "T06A",
+    "T21A",
+    "T21B"
    ],
-   "steps_estimate": 15,
-   "state": "waiting",
-   "branch": "claude/final-build-t21",
+   "steps_estimate": 17,
+   "state": "prepared",
+   "branch": "claude/final-build-t21c",
    "session": null,
    "pr": null
   },
