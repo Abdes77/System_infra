@@ -62,6 +62,14 @@ describe('secret box', () => {
     expect(openSecrets(tenant, owner, sealSecrets(tenant, owner, {}))).toEqual({});
   });
 
+  it('keeps a secret whose name is __proto__', () => {
+    const odd = JSON.parse('{"__proto__":"proto-value","token":"t"}') as Record<string, string>;
+    const opened = openSecrets(tenant, owner, sealSecrets(tenant, owner, odd));
+    expect(Object.keys(opened).sort()).toEqual(['__proto__', 'token']);
+    expect(Object.getOwnPropertyDescriptor(opened, '__proto__')?.value).toBe('proto-value');
+    expect(Object.getPrototypeOf(opened)).toBe(Object.prototype);
+  });
+
   it('opens with the key of .env.test', () => {
     process.env.TENANT_SECRETS_KEYS = original;
     const box = sealSecrets(tenant, owner, values);

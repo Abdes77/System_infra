@@ -123,10 +123,10 @@ export function openSecrets(
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new SecretsUnavailableError(CANNOT_OPEN);
   }
-  const values: Record<string, string> = {};
-  for (const [name, value] of Object.entries(parsed)) {
-    if (typeof value !== 'string') throw new SecretsUnavailableError(CANNOT_OPEN);
-    values[name] = value;
+  const entries = Object.entries(parsed);
+  if (entries.some(([, value]) => typeof value !== 'string')) {
+    throw new SecretsUnavailableError(CANNOT_OPEN);
   }
-  return values;
+  // fromEntries defines own properties, so a secret named `__proto__` is kept, not dropped.
+  return Object.fromEntries(entries) as Record<string, string>;
 }
