@@ -15,6 +15,7 @@ import {
 import { addDomain, checkDomain, type DnsRecord, removeDomain } from './adapters/hosting.ts';
 import { scrubError } from './adapters/scrub.ts';
 import type { CronJob } from './cron.ts';
+import { appDomain, tenantDomain } from './domain.ts';
 
 /** A domain as the API shows it. */
 export interface DomainView {
@@ -92,6 +93,14 @@ export async function requestDomain(
   // The client app takes a host whose first label is `app` for the shared address
   // (apps/client/src/host.ts) and would show the tenant picker there, so such a name is refused.
   if (name.split('.')[0] === 'app') throw new PlatformApiError('RESERVED_HOSTNAME');
+  // No custom name at or under either of the platform's domains (item 1.11). `domain_request`
+  // compares with one of the tenant's subdomain rows only, which is not enough once a tenant has
+  // a row under each domain.
+  for (const domain of [appDomain(), tenantDomain()]) {
+    if (domain !== '' && (name === domain || name.endsWith(`.${domain}`))) {
+      throw new PlatformApiError('RESERVED_HOSTNAME');
+    }
+  }
   const created = await platformApi().domain_request(tenantId, name);
   try {
     const { record } = await addDomain(created.hostname);

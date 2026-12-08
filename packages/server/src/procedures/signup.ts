@@ -7,7 +7,7 @@ import { isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { isMember } from '../auth/index.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
-import { appDomain } from '../domain.ts';
+import { tenantDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { provisionDone, resumeProvision } from '../provision.ts';
 import { impl } from './base.ts';
@@ -139,7 +139,8 @@ export const signup = {
     }
     if (!found.tenantId) return waiting(found.status);
     provisionDone(found.id);
-    const host = `${found.subdomain}.${appDomain(context.host.replace(/^app\./, ''))}`;
+    // The workspace lives under TENANT_DOMAIN; without any domain setting, under the request's.
+    const host = `${found.subdomain}.${tenantDomain(context.host.replace(/^app\./, ''))}`;
     const ticket = await platform.handoff_create(user.id, found.tenantId);
     return {
       status: 'provisioned' as const,

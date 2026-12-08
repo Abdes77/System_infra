@@ -11,6 +11,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { authRouter, type ClientAuth } from './auth/index.ts';
 import { billingChanges } from './billing/index.ts';
+import { domainSettingsProblem, domainSettingsResponse } from './domain.ts';
 import { buildCheck } from './middleware/build-check.ts';
 import type { AppEnv, RequestContext } from './middleware/context.ts';
 import { errorResponse, fail, internalError, tooLarge } from './middleware/errors.ts';
@@ -80,6 +81,15 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     for (const [name, value] of SECURITY_HEADERS) {
       if (!c.res.headers.has(name)) c.res.headers.set(name, value);
     }
+  });
+  // Domain settings unfit for production (`domainSettingsProblem`, item 1.11): the API serves
+  // nothing, every route answers 503 and `/api/health` gives the reason. Read per request, so the
+  // first request after a start with a bad setting is already refused.
+  const problem = domainSettingsProblem();
+  if (problem) console.error(`api: refusing to serve: ${problem}`);
+  app.use('*', async (c, next) => {
+    if (domainSettingsProblem() !== null) return domainSettingsResponse(c.get('requestId'));
+    return next();
   });
   // State-changing calls started from another hostname are refused before anything runs (F-08);
   // a request without `origin` (Stripe, cron, tests) passes. Ports are ignored.

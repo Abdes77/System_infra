@@ -7,6 +7,13 @@ export {
   type StageInput,
   stageOf,
 } from './billing/grace.ts';
+export {
+  appDomain,
+  domainSettingsProblem,
+  domainSettingsResponse,
+  TENANT_DOMAIN_INVALID,
+  tenantDomain,
+} from './domain.ts';
 export type {
   AppEnv,
   HostInfo,

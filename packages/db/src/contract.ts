@@ -374,7 +374,7 @@ export interface TestTenantOptions {
 export interface TestTenant {
   tenantId: string;
   subdomain: string;
-  /** `<subdomain>.<APP_DOMAIN>`, registered as an active `tenant_domains` row. */
+  /** `<subdomain>.<TENANT_DOMAIN or APP_DOMAIN>`, registered as an active `tenant_domains` row. */
   host: string;
   databaseId: string;
   target: DbTarget;

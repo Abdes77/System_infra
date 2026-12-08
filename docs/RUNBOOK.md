@@ -84,6 +84,7 @@ pnpm db:online
 db:online` runs the online steps (work done tenant by tenant, such as filling a new column); it
 can be stopped and run again, it continues where it stopped. Do the migration before you release
 the build that needs it. Never run `pnpm seed` against the hosted database.
+The online step `0100_launch_tenant_domain_hosts` needs both `APP_DOMAIN` and `TENANT_DOMAIN` set in the operator's shell (`export APP_DOMAIN=<the app domain>` and `export TENANT_DOMAIN=<the workspace domain>`, the values the hosts have): on a hosted database it stops with `TENANT_DOMAIN is not set` and stays not done until they are.
 
 On a database where an earlier build ran the former example step, `pnpm db:online` prints one
 line such as `online: 1 recorded step(s) without a file, left as they are: 0001_example`. That

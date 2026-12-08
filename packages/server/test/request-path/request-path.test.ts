@@ -98,6 +98,9 @@ describe('host (item 3)', () => {
   it('the preview tenant parameter is ignored when APP_ENV is production', async () => {
     const { tenant } = await oneTenant();
     const app = testApp();
+    // A production API needs its own workspace domain (item 1.11); without it every route would
+    // answer 503. The app host stays `app.<APP_DOMAIN>`.
+    vi.stubEnv('TENANT_DOMAIN', 'workspaces.example');
     for (const value of ['production', ' Production ', '']) {
       vi.stubEnv('APP_ENV', value);
       const byQuery = await app.fetch(

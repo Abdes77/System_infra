@@ -14,6 +14,7 @@ import type {
 import { currentDbRole } from './db-role.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
 import { newId } from './id.ts';
+import { configuredDomains } from './resolve-tenant.ts';
 import { tenantPool } from './tenant-db.ts';
 
 /** The connection URL of one role to one target, from the environment of the run. */
@@ -95,7 +96,8 @@ export async function createTestTenant(opts: TestTenantOptions = {}): Promise<Te
   const subdomain = opts.subdomain ?? `t${tenantId.replaceAll('-', '').slice(-14)}`;
   const planKey = opts.planKey ?? TEST_PLAN;
   const status = opts.status ?? 'active';
-  const host = `${subdomain}.${process.env.APP_DOMAIN ?? 'erp.test'}`;
+  // The workspace domain of the run: TENANT_DOMAIN, else APP_DOMAIN, else `erp.test`.
+  const host = `${subdomain}.${configuredDomains().tenant || 'erp.test'}`;
   await withConn('migrator', 'platform', async (conn) => {
     await conn.query('begin');
     try {

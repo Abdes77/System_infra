@@ -1,11 +1,14 @@
 // createAdminApp(deps): the staff API, one Hono app mounted at /api of the admin host. Order:
-//   1 request id and error mapping    2 health (the database role is safe)
+//   1 request id and error mapping; with domain settings unfit for production
+//     (`domainSettingsProblem`, item 1.11) every route answers 503 and nothing else runs
+//   2 health (the domain settings, the database role is safe)
 //   3 staff sign-in at /api/auth (auth/, allow-listed routes only)
 //   4 the staff session (getStaffSession) and the permission gate (gate.ts)
 //   5 the oRPC router (procedures/), with the staff audit of every procedure that changes
 //     something (audit.ts)
 import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { domainSettingsProblem, domainSettingsResponse, TENANT_DOMAIN_INVALID } from '@erp/server';
 import { scrubSecrets } from '@erp/server/adapters';
 import type { Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
@@ -123,6 +126,13 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       if (!c.res.headers.has(name)) c.res.headers.set(name, value);
     }
   });
+  // Domain settings unfit for production: the staff API serves nothing (503), read per request.
+  const problem = domainSettingsProblem();
+  if (problem) console.error(`admin api: refusing to serve: ${problem}`);
+  app.use('*', async (c, next) => {
+    if (domainSettingsProblem() !== null) return domainSettingsResponse(c.get('requestId'));
+    return next();
+  });
   // State-changing calls started from another hostname are refused before anything runs (F-08);
   // a request without `origin` passes. Ports are ignored.
   app.use('/api/*', async (c, next) => {
@@ -153,6 +163,9 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   // 2. health: the admin role must not see across tenants (assertSafeDbRole), cached for 60 s.
   let cached: { key: string; at: number; outcome: Outcome } | undefined;
   app.get('/api/health', async (c) => {
+    if (domainSettingsProblem() !== null) {
+      return c.json({ ok: false, reason: TENANT_DOMAIN_INVALID }, 503);
+    }
     const key = connectionKey();
     if (!cached || cached.key !== key || Date.now() - cached.at >= HEALTH_TTL_MS) {
       try {

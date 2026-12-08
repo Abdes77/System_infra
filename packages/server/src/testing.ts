@@ -25,7 +25,7 @@ export interface SeedTenantInput {
 export interface SeededTenant {
   tenantId: string;
   subdomain: string;
-  /** `<subdomain>.<APP_DOMAIN>`. */
+  /** `<subdomain>.<TENANT_DOMAIN>` (else `APP_DOMAIN`). */
   host: string;
   /** User id by email address. */
   users: Record<string, string>;
