@@ -18,6 +18,10 @@ export const domainSchema = z.object({
   /** `pending` until its DNS record verifies; only an `active` domain resolves. */
   status: z.enum(['pending', 'active']),
   verifiedAt: z.string().nullable(),
+  /** Since when the DNS check of an active domain fails (ISO time); null when it does not. */
+  failingSince: z.string().nullable(),
+  /** When a pending request expires (7 days after it was made); null for an active domain. */
+  expiresAt: z.string().nullable(),
   /** The record to create; null for an active domain, or when the host could not be asked. */
   record: dnsRecordSchema.nullable(),
 });

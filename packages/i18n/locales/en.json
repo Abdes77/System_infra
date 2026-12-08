@@ -147,6 +147,9 @@
       "verified": "{{hostname}} is verified and now answers for this workspace.",
       "notYet": "The DNS record is not visible yet. Changes can take a while to spread; try again later. We also check by ourselves.",
       "removed": "{{hostname}} was removed.",
+      "expiresAt": "This request expires on {{date}}. Create the DNS record and verify before then.",
+      "failingTitle": "The DNS check fails",
+      "failing": "The DNS record has not been found since {{since}}. If it is still missing, this domain is disconnected on {{until}}.",
       "errors": {
         "invalid": "That is not a valid domain name.",
         "reserved": "That domain belongs to the platform. Use your own domain.",

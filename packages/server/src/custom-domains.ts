@@ -13,6 +13,7 @@ import {
   commitChange,
   type DueDomain,
   getTenantDb,
+  type ListedDomain,
   type PlatformApi,
   PlatformApiError,
   platformApi,
@@ -27,6 +28,7 @@ import {
   type DomainAction,
   deactivatesAt,
   domainAction,
+  pendingExpiresAt,
 } from './domain-rules.ts';
 
 /** A domain as the API shows it. */
@@ -34,6 +36,8 @@ export interface DomainView {
   hostname: string;
   status: 'pending' | 'active';
   verifiedAt: string | null;
+  failingSince: string | null;
+  expiresAt: string | null;
   record: DnsRecord | null;
 }
 
@@ -62,12 +66,23 @@ async function audit(
   });
 }
 
-const viewOf = (d: CustomDomain, record: DnsRecord | null): DomainView => ({
+const viewOf = (d: ListedDomain, record: DnsRecord | null): DomainView => ({
   hostname: d.hostname,
   status: d.status,
   verifiedAt: d.verifiedAt ? d.verifiedAt.toISOString() : null,
+  failingSince: d.status === 'active' && d.failingSince ? d.failingSince.toISOString() : null,
+  expiresAt: d.status === 'pending' ? pendingExpiresAt(d.requestedAt).toISOString() : null,
   record: d.status === 'pending' ? record : null,
 });
+
+/** The tenant's custom domains with their clocks (`platform_api.domain_list`). */
+const listedOf = (tenantId: string): Promise<ListedDomain[]> => platformApi().domain_list(tenantId);
+
+/** `d` with its clocks; the row is read again, as `domain_request` and `domain_activate` give none. */
+async function withClocks(tenantId: string, d: CustomDomain): Promise<ListedDomain> {
+  const found = (await listedOf(tenantId)).find((x) => x.hostname === d.hostname);
+  return found ?? { ...d, requestedAt: new Date(), checkedAt: null, failingSince: null };
+}
 
 /** The record of a pending domain; null when the hosting cannot be asked right now. */
 async function recordOf(hostname: string): Promise<DnsRecord | null> {
@@ -86,7 +101,7 @@ export async function domainsOf(tenantId: string): Promise<CustomDomain[]> {
 
 /** The tenant's custom domains, each pending one with the record to create. */
 export async function listDomains(tenantId: string): Promise<DomainView[]> {
-  const all = await domainsOf(tenantId);
+  const all = await listedOf(tenantId);
   return Promise.all(
     all.map(async (d) => viewOf(d, d.status === 'pending' ? await recordOf(d.hostname) : null)),
   );
@@ -117,7 +132,7 @@ export async function requestDomain(
   try {
     const { record } = await addDomain(created.hostname);
     await audit(tenantId, actor, 'domain.request', created.hostname);
-    return viewOf(created, record);
+    return viewOf(await withClocks(tenantId, created), record);
   } catch (error) {
     // Nothing is left half done: the pending row goes again when the hosting refused it.
     await platformApi().domain_activate(tenantId, created.hostname, true);
@@ -137,15 +152,15 @@ export async function verifyDomain(
   const name = normaliseHostname(hostname);
   const found = (await domainsOf(tenantId)).find((d) => d.hostname === name);
   if (!found) return null;
-  if (found.status === 'active') return viewOf(found, null);
+  if (found.status === 'active') return viewOf(await withClocks(tenantId, found), null);
   const check = await checkDomain(name);
-  if (!check.verified) return viewOf(found, check.record);
+  if (!check.verified) return viewOf(await withClocks(tenantId, found), check.record);
   const after = (await platformApi().domain_activate(tenantId, name)).find(
     (d) => d.hostname === name,
   );
   if (!after) return null;
   if (after.status === 'active') await audit(tenantId, actor, 'domain.activate', name);
-  return viewOf(after, check.record);
+  return viewOf(await withClocks(tenantId, after), check.record);
 }
 
 /**
