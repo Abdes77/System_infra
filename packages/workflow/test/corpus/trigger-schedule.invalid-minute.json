@@ -1,0 +1,11 @@
+{
+  "about": "The minute is 0 to 59.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": { "kind": "schedule", "every": "day", "hour": 8, "minute": 75, "timeZone": "UTC" },
+    "runAs": { "kind": "trigger" },
+    "steps": []
+  },
+  "issues": [{ "path": "trigger.minute", "code": "invalid_schedule" }]
+}

@@ -1,0 +1,26 @@
+{
+  "about": "A monthly schedule: the first of the month at 06:00 (monthDay 1 to 28).",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "schedule",
+      "every": "month",
+      "monthDay": 1,
+      "hour": 6,
+      "minute": 0,
+      "timeZone": "America/New_York"
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "notify",
+        "to": { "roles": ["30000000-0000-4000-8000-000000000001"] },
+        "title": { "en": "Something happened, {actor}" }
+      }
+    ]
+  },
+  "issues": []
+}

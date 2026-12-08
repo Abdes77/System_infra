@@ -1,0 +1,31 @@
+{
+  "about": "updateRecord on a record that a createRecord above saved as task.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "createRecord",
+        "typeId": "10000000-0000-4000-8000-000000000002",
+        "values": { "20000000-0000-4000-8000-00000000000b": { "formula": "number" } },
+        "saveAs": "task",
+        "next": "00000000-0000-4000-8000-000000000002"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "type": "updateRecord",
+        "target": { "kind": "var", "name": "task" },
+        "values": { "20000000-0000-4000-8000-00000000000c": { "formula": "\"Started\"" } }
+      }
+    ]
+  },
+  "issues": []
+}
