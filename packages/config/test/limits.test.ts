@@ -438,22 +438,46 @@ describe('a tenant in storage 2 with 300 roles', () => {
     ).toEqual([]);
   });
 
-  it('the stores pass the limits of the request to applyOps', async () => {
-    const t = await tenantWith(docOf(roleObject(1)), [], 2);
-    const ops = [add(uuid(951), 'page', 'x_p', pageBody(3))];
-    await expect(
-      applyDraftOps(t.db, userActor, {
-        expectedRev: 0,
-        ops,
-        limits: { ...DEFAULT_CONFIG_LIMITS, pageNodes: 2 },
-      }),
-    ).rejects.toMatchObject({
-      code: 'VALIDATION',
-      issues: [
-        { path: 'ops.0', code: 'too_large', message: expect.stringContaining('config.pageNodes') },
-      ],
+  for (const storage of [1, 2] as const) {
+    it(`the store of storage ${storage} passes the limits of the request to applyOps`, async () => {
+      const t = await tenantWith(docOf(roleObject(1)), [], storage);
+      const ops = [add(uuid(951), 'page', 'x_p', pageBody(3))];
+      const small = { ...DEFAULT_CONFIG_LIMITS, pageNodes: 2 };
+      await expect(
+        applyDraftOps(t.db, userActor, { expectedRev: 0, ops, limits: small }),
+      ).rejects.toMatchObject({
+        code: 'VALIDATION',
+        issues: [
+          {
+            path: 'ops.0',
+            code: 'too_large',
+            message: expect.stringContaining('config.pageNodes'),
+          },
+        ],
+      });
+      // The caller's check (the grants and features of `builder.draftApply`) runs before the
+      // limits: what it throws is what the caller gets, even for an operation over a limit.
+      const refused = new Error('the check refused');
+      await expect(
+        applyDraftOps(t.db, userActor, { expectedRev: 0, ops, limits: small }, () => {
+          throw refused;
+        }),
+      ).rejects.toBe(refused);
+      const view = await applyDraftOps(t.db, userActor, { expectedRev: 0, ops });
+      expect(view.doc.objects).toHaveLength(2);
     });
-    const view = await applyDraftOps(t.db, userActor, { expectedRev: 0, ops });
-    expect(view.doc.objects).toHaveLength(2);
+  }
+});
+
+describe('navigation depth among many siblings', () => {
+  it('judges a write among 5000 items under one parent in time', () => {
+    const doc = docOf(navObject(0), ...Array.from({ length: 4998 }, (_, i) => navObject(i + 1, 0)));
+    const ops = Array.from({ length: 200 }, (_, i) =>
+      update(uuid(200_001 + i), navBody({ parentId: uuid(200_000), order: i })),
+    );
+    const started = performance.now();
+    expect(run({ doc }, ...ops).objects).toHaveLength(4999);
+    // Each of the 200 writes walks the whole navigation once; it must not grow with siblings².
+    expect(performance.now() - started).toBeLessThan(4000);
   });
 });

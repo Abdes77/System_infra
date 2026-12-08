@@ -136,7 +136,10 @@ function navLevels(parents: Map<string, string | undefined>, id: string): number
   const children = new Map<string, string[]>();
   for (const [child, parent] of parents) {
     if (parent === undefined) continue;
-    children.set(parent, [...(children.get(parent) ?? []), child]);
+    // Appended in place: copying the list per child would make many siblings cost n².
+    const list = children.get(parent);
+    if (list) list.push(child);
+    else children.set(parent, [child]);
   }
   let height = 1;
   let level = [id];
