@@ -39,6 +39,9 @@ const def = (type: string) => {
 const recordTrigger: Trigger = { kind: 'record', typeId: TYPE, on: ['created', 'updated'] };
 const ctx = (trigger: Trigger, scope: ScopeEntry[] = []) => ({ trigger, scope });
 
+// Every sample step of this file, checked against the shape of its own definition at the end.
+const samples: Step[] = [];
+
 describe('the registry', () => {
   it('lists the eight step types in the order of src/steps/index.ts', () => {
     expect(stepTypes().map((t) => t.type)).toEqual([
@@ -85,6 +88,7 @@ describe('condition', () => {
     else: OTHER,
   };
   const d = def('condition');
+  samples.push(step);
 
   it('reads the step exactly', () => {
     expect(d.branches(step)).toStrictEqual([NEXT, OTHER]);
@@ -115,6 +119,7 @@ describe('createRecord', () => {
     next: NEXT,
   };
   const d = def('createRecord');
+  samples.push(step);
 
   it('reads the step exactly', () => {
     expect(d.branches(step)).toStrictEqual([NEXT]);
@@ -164,6 +169,11 @@ describe('updateRecord', () => {
     values,
     next: NEXT,
   });
+  samples.push(
+    update({ kind: 'trigger' }),
+    update({ kind: 'var', name: 'invoice' }),
+    update({ kind: 'formula', typeId: TYPE2, id: f('invoice_id') }),
+  );
   const known = (typeId: string) => ({
     refs: [{ kind: 'field', id: FIELD, typeId, path: at(`values.${FIELD}`) }],
     formulas: [
@@ -267,6 +277,7 @@ describe('email', () => {
     next: NEXT,
   };
   const d = def('email');
+  samples.push(step);
 
   it('reads the step exactly', () => {
     expect(d.branches(step)).toStrictEqual([NEXT]);
@@ -295,6 +306,7 @@ describe('notify', () => {
     next: NEXT,
   };
   const d = def('notify');
+  samples.push(step);
 
   it('reads the step exactly', () => {
     expect(d.branches(step)).toStrictEqual([NEXT]);
@@ -339,6 +351,7 @@ describe('approval', () => {
     rejected: OTHER,
   };
   const d = def('approval');
+  samples.push(step);
 
   it('reads the step exactly', () => {
     expect(d.branches(step)).toStrictEqual([NEXT, OTHER]);
@@ -381,6 +394,7 @@ describe('approval', () => {
 
 describe('wait', () => {
   const d = def('wait');
+  samples.push({ id: STEP, type: 'wait', until: f('due_date'), next: NEXT });
 
   it('reads the step exactly', () => {
     const step: Step = { id: STEP, type: 'wait', until: f('due_date'), next: NEXT };
@@ -419,6 +433,7 @@ describe('callConnector', () => {
     next: NEXT,
   };
   const d = def('callConnector');
+  samples.push(step);
 
   it('reads the step exactly', () => {
     expect(d.branches(step)).toStrictEqual([NEXT]);
@@ -469,11 +484,13 @@ describe('callConnector', () => {
 
 describe('every sample step', () => {
   it('passes the shape of its own definition', () => {
-    const samples: Step[] = [
+    const all: Step[] = [
+      ...samples,
       { id: STEP, type: 'condition', when: f('x') },
       { id: STEP, type: 'wait', hours: 1 },
     ];
-    for (const s of samples) expect(def(s.type).schema.safeParse(s).success).toBe(true);
+    expect(new Set(all.map((s) => s.type)).size).toBe(8);
+    for (const s of all) expect(def(s.type).schema.safeParse(s).success, s.type).toBe(true);
   });
 });
 
