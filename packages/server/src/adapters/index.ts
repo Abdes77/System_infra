@@ -6,6 +6,24 @@ export {
   sendEmail,
 } from './email.ts';
 export {
+  type EmailAttachment,
+  type EmailProvider,
+  EmailProviderError,
+  emailProvider,
+  emailRegion,
+  FAKE_WEBHOOK_SECRET,
+  type FakeProviderOptions,
+  fakeEmailProvider,
+  type ProviderDomainRecord,
+  type ProviderDomainStatus,
+  type ProviderEventStatus,
+  type ProviderMessage,
+  type ResendProviderOptions,
+  resendEmailProvider,
+  signFakeEvent,
+  verifySvixSignature,
+} from './email-provider.ts';
+export {
   FILE_TYPES,
   MAX_FILE_BYTES,
   readFile,
