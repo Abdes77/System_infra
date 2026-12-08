@@ -131,6 +131,15 @@ describe('ci-workflow: the triggers', () => {
   });
 
   it.each([
+    ['inline', [...pushWith('    branches: [main]'), 'on: push']],
+    ['quoted', [...pushWith('    branches: [main]'), '"on":', '  push:', '  pull_request:']],
+  ])('refuses a second top-level on key after the accepted section: %s', (_name, section) => {
+    const r = check(section);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('more than one top-level "on" key');
+  });
+
+  it.each([
     ['branches', '    branches: [main]'],
     ['branches-ignore', '    branches-ignore: [x]'],
   ])('refuses a branch filter under pull_request: %s', (_name, line) => {

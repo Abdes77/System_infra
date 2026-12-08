@@ -4,20 +4,15 @@
   "started_at": "2026-12-08T03:54:57Z",
   "runner": "016VpDmoLHQcFNdrHPA3aRHz",
   "lean": true,
-  "current": {
-    "id": "TCIS01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "403ec55f83b99faf835448aa33a06eceba218276",
-    "issued": false,
-    "issued_at": "2026-12-08T03:55:03Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TCIS01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T04:15:29Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
     },
     "TCIS02": {
       "status": "todo",

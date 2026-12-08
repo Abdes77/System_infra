@@ -68,6 +68,11 @@ if (!found) {
   const indent = (l) => /^ */.exec(l)[0].length;
   const onAt = header.findIndex((l) => /^on:\s*$/.test(l));
   const triggers = {};
+  // A second top-level `on` key (also quoted) is a shape the check cannot read: a parser that
+  // keeps the last key would see triggers the check never looked at.
+  if (header.filter((l) => /^(on|'on'|"on")\s*:/.test(l)).length > 1) {
+    errors.push(`${found}: the workflow has more than one top-level "on" key`);
+  }
   if (onAt >= 0) {
     const section = [];
     for (const l of header.slice(onAt + 1)) {
