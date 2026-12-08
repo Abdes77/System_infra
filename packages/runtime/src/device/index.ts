@@ -2,9 +2,11 @@
 // the store of one profile, writing it and starting from it.
 export {
   BOOT_DEADLINE_MS,
+  BOOT_HYDRATE_MS,
   BOOT_OPEN_TIMEOUT_MS,
   type BootDeviceOptions,
   bootDevice,
+  bootWithoutCopy,
   type DeviceBoot,
   type DeviceMe,
   type DeviceOpenAnswer,

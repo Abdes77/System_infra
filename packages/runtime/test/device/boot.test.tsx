@@ -12,10 +12,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { labelsKey, listKey, ME_KEY, recordKey } from '../../src/data/keys.ts';
 import {
   BOOT_DEADLINE_MS,
+  BOOT_HYDRATE_MS,
   BOOT_OPEN_TIMEOUT_MS,
   type BootDeviceOptions,
   bootDevice,
+  bootWithoutCopy,
   createRuntimeQueryClient,
+  DEVICE_INDEX_AAD,
   type DeviceBoot,
   type DeviceMe,
   type DeviceOpenAnswer,
@@ -26,7 +29,9 @@ import {
   importDeviceKey,
   LAST_SCREEN_SETTLE_MS,
   openDeviceStore,
+  PERSIST_INTERVAL_MS,
   RuntimeDataProvider,
+  unseal,
   wipeAllDeviceCopies,
 } from '../../src/index.ts';
 import { deferred, FakeApiError, fakeApi, meOf, Probe, row, titles } from '../data/helpers.tsx';
@@ -648,6 +653,41 @@ describe('hydrate', () => {
     expect(order).toEqual([k(ME_KEY), k(LIST), k(LABELS)]);
     expect((client.getQueryData(REC_A) as RecordRow).values.title).toBe('live');
   });
+
+  it('shows the copy at the start only: a client made later gets nothing of it', async () => {
+    const { boot, client, order } = await scenario();
+    // A second client within the start (React's strict mode makes two) is served too.
+    const twin = new QueryClient();
+    vi.setSystemTime(Date.now() + BOOT_HYDRATE_MS);
+    boot.hydrate(twin);
+    expect(twin.getQueryData(LIST)).toBeDefined();
+    idleQueue.length = 0;
+
+    // Later (the provider mounted again, perhaps after another sign-in): neither `me` nor a row.
+    vi.setSystemTime(Date.now() + 1);
+    boot.hydrate(client);
+    expect(order).toEqual([]);
+    expect(client.getQueryCache().getAll()).toEqual([]);
+    expect(idleQueue).toHaveLength(0);
+    await turns();
+    expect(client.getQueryCache().getAll()).toEqual([]);
+  });
+
+  it('restores nothing more once the start is over, nor after the clock was set back', async () => {
+    const { boot, client } = await scenario();
+    boot.hydrate(client);
+    expect(client.getQueryData(LIST)).toBeDefined();
+    // The browser was never idle within the start: the other entries stay where they are.
+    vi.setSystemTime(Date.now() + BOOT_HYDRATE_MS + 1);
+    for (const run of idleQueue.splice(0)) run();
+    await turns();
+    for (const key of restKeys) expect(client.getQueryData(key)).toBeUndefined();
+
+    const again = await scenario();
+    vi.setSystemTime(Date.now() - 1000);
+    again.boot.hydrate(again.client);
+    expect(again.client.getQueryCache().getAll()).toEqual([]);
+  });
 });
 
 describe('the configuration', () => {
@@ -810,5 +850,197 @@ describe('RuntimeDataProvider with a boot', () => {
     expect(attach).toHaveBeenCalledWith(client);
     // Hydrating happens only before the first render.
     expect(hydrate).not.toHaveBeenCalled();
+  });
+
+  /** `device.open` as the server answers it when nothing changed: every id of the index is same. */
+  const unchanged =
+    (raw: string, over: Partial<DeviceOpenAnswer> = {}): BootDeviceOptions['open'] =>
+    async ({ index }) => {
+      if (!index) return answer(raw, { fresh: true, ...over });
+      const opened = (await unseal(await importDeviceKey(raw), index, DEVICE_INDEX_AAD)) as {
+        items: IndexItem[];
+      };
+      const ids = opened.items.filter((item) => item.t === TASK).map((item) => item.i);
+      return answer(raw, { same: [{ typeId: TASK, ids }], ...over });
+    };
+
+  it('writes what the page fetched, and the next start shows that screen first', async () => {
+    window.history.pushState(null, '', '/p/tasks');
+    const { raw } = await seed(
+      [{ key: LIST, kind: 'list', typeId: TASK, value: listValue([a, b]), items: itemsOf([a, b]) }],
+      [LIST],
+    );
+    const boot = await bootDevice({ open: unchanged(raw) });
+    if (!boot) throw new Error('no boot');
+    // Since the last visit `b` changed and `c` came.
+    const b2 = row('b', { title: 'B2' }, 2);
+    const c = row('c', { title: 'C' });
+    const fake = fakeApi([a, b2, c]);
+    fake.me.mockImplementation(async () => ({ ...meOf(), features: ME.features }));
+    await mount(
+      <RuntimeDataProvider api={fake.api} device={boot} fallback={<p>loading me</p>}>
+        <Probe />
+      </RuntimeDataProvider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LAST_SCREEN_SETTLE_MS);
+    });
+    expect(titles()).toEqual(['A', 'B2', 'C']);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PERSIST_INTERVAL_MS);
+    });
+    // The answers are in the copy, and the index names them at their versions.
+    const versions = async () => {
+      const profile = await boot.store.profile();
+      if (!profile?.index) return [];
+      const opened = (await unseal(
+        await importDeviceKey(raw),
+        profile.index,
+        DEVICE_INDEX_AAD,
+      )) as { items: IndexItem[] };
+      return opened.items.map((item) => `${item.i}@${item.v}`).sort();
+    };
+    await eventually(async () => (await versions()).join() === 'a@1,b@2,c@1');
+    expect(await versions()).toEqual(['a@1', 'b@2', 'c@1']);
+    await eventually(async () => (await boot.store.lastScreen())?.path === '/p/tasks');
+
+    const { root, host } = mounted as { root: Root; host: HTMLElement };
+    await act(async () => root.unmount());
+    host.remove();
+    mounted = null;
+    await turns();
+
+    // The next start: the stored `me` and that list come with the last screen, before idle.
+    vi.setSystemTime(Date.now() + 60_000);
+    const next = await bootDevice({ open: unchanged(raw) });
+    if (!next) throw new Error('no boot');
+    const client = new QueryClient();
+    next.hydrate(client);
+    const shown = client.getQueryData(LIST) as { pages: { rows: RecordRow[] }[] } | undefined;
+    expect(shown?.pages[0]?.rows.map((r) => [r.id, r.version, r.values.title])).toEqual([
+      ['a', 1, 'A'],
+      ['b', 2, 'B2'],
+      ['c', 1, 'C'],
+    ]);
+  });
+
+  it('writes nothing while the client holds another user or lacks the feature', async () => {
+    window.history.pushState(null, '', '/p/other');
+    const boot = await bootList();
+    const before = await rawRows();
+    const fetched = listKey(TENANT, { typeId: TASK, limit: 5 });
+    for (const me of [
+      { ...ME, user: { ...ME.user, id: 'u2' } },
+      { ...ME, features: ['core'] },
+    ]) {
+      const client = createRuntimeQueryClient();
+      client.setQueryData(ME_KEY, me);
+      const stop = boot.attach(client);
+      await client.fetchQuery({ queryKey: fetched, queryFn: async () => listValue([a]) });
+      await vi.advanceTimersByTimeAsync(PERSIST_INTERVAL_MS + LAST_SCREEN_SETTLE_MS);
+      await turns();
+      stop();
+      client.clear();
+    }
+    expect((await rawRows()).entries).toEqual(before.entries);
+    // The other user's page is not recorded as this profile's last screen either.
+    expect((await boot.store.lastScreen())?.path).toBe('/p/home');
+  });
+});
+
+describe('a start without a stored copy', () => {
+  const a = row('a', { title: 'A' });
+  const LIST = listKey(TENANT, { typeId: TASK });
+
+  it('opens the profile of the answer with nothing to hydrate, and attach writes into it', async () => {
+    const { raw } = rawKey();
+    const boot = await bootWithoutCopy(answer(raw, { fresh: true }));
+    if (!boot) throw new Error('no boot');
+    expect(boot.me).toEqual(ME);
+    expect(boot.config).toBeNull();
+    expect(boot.branding).toBeNull();
+    const { profiles, entries } = await rawRows();
+    expect(entries).toEqual([]);
+    expect((profiles as DeviceProfileRow[]).map((p) => [p.profile, p.storeId, p.index])).toEqual([
+      [PROFILE, STORE_ID, null],
+    ]);
+
+    const client = createRuntimeQueryClient();
+    boot.hydrate(client);
+    expect(idleQueue).toHaveLength(0);
+    expect(
+      client
+        .getQueryCache()
+        .getAll()
+        .map((q) => q.queryKey),
+    ).toEqual([[...ME_KEY]]);
+    const stop = boot.attach(client);
+    await client.fetchQuery({ queryKey: LIST, queryFn: async () => listValue([a]) });
+    await vi.advanceTimersByTimeAsync(PERSIST_INTERVAL_MS);
+    await eventually(async () => (await rawRows()).entries.length === 1);
+    expect((await boot.store.load()).map((e) => e.queryKey)).toEqual([[...LIST]]);
+    stop();
+    client.clear();
+  });
+
+  it('keeps what the same store id holds, empties another store id, drops other profiles', async () => {
+    await putRaw('profiles', [
+      {
+        profile: 't1:u9',
+        storeId: NEW_STORE_ID,
+        format: 1,
+        createdAt: '2000-01-01T00:00:00.000Z',
+        usedAt: '2000-01-01T00:00:00.000Z',
+        bytes: 0,
+        index: null,
+        lastScreen: null,
+        branding: null,
+      } satisfies DeviceProfileRow,
+    ]);
+    const { raw } = await seed([
+      { key: LIST, kind: 'list', typeId: TASK, value: listValue([a]), items: itemsOf([a]) },
+    ]);
+    // A start that timed out left the profile for the next one: this session's own copy stays.
+    const boot = await bootWithoutCopy(answer(raw, { fresh: true }));
+    expect(boot?.branding).toEqual(BRANDING);
+    let stored = await rawRows();
+    expect((stored.profiles as DeviceProfileRow[]).map((p) => p.profile)).toEqual([PROFILE]);
+    expect(stored.entries).toHaveLength(1);
+    // Nothing of it is shown before a start re-checked it.
+    const client = new QueryClient();
+    boot?.hydrate(client);
+    for (const run of idleQueue.splice(0)) run();
+    await turns();
+    expect(client.getQueryData(LIST)).toBeUndefined();
+
+    // Another session's store id: its entries go.
+    const other = await bootWithoutCopy(answer(raw, { fresh: true, storeId: NEW_STORE_ID }));
+    expect(other).not.toBeNull();
+    stored = await rawRows();
+    expect((stored.profiles as DeviceProfileRow[]).map((p) => [p.profile, p.storeId])).toEqual([
+      [PROFILE, NEW_STORE_ID],
+    ]);
+    expect(stored.entries).toEqual([]);
+  });
+
+  it('wipes every copy and gives null in mode memory', async () => {
+    await seed([
+      { key: LIST, kind: 'list', typeId: TASK, value: listValue([a]), items: itemsOf([a]) },
+    ]);
+    const memory = answer(null, { mode: 'memory', storeId: null, fresh: true, types: [] });
+    expect(await bootWithoutCopy(memory)).toBeNull();
+    expect(await rawRows()).toEqual({ profiles: [], entries: [] });
+  });
+
+  it('gives null, and never throws, when Web Crypto is missing or refuses the key', async () => {
+    const { raw } = rawKey();
+    vi.spyOn(crypto.subtle, 'importKey').mockRejectedValue(new Error('no'));
+    expect(await bootWithoutCopy(answer(raw, { fresh: true }))).toBeNull();
+    expect(await bootWithoutCopy(answer('not-a-key', { fresh: true }))).toBeNull();
+    const real = globalThis.crypto;
+    vi.stubGlobal('crypto', { getRandomValues: real.getRandomValues.bind(real) });
+    expect(await bootWithoutCopy(answer(raw, { fresh: true }))).toBeNull();
+    vi.unstubAllGlobals();
+    expect(await rawRows()).toEqual({ profiles: [], entries: [] });
   });
 });

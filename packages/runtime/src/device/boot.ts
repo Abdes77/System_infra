@@ -5,7 +5,9 @@
 // answered: the boot exists only after that answer, and `hydrate` puts into a query client only
 // rows whose id came back `same` at the version the index carried, or the rows that came back
 // `changed`, each marked with the time it was stored so that a visible query is read again at
-// once. `attach` starts writing the copy and records the last screen.
+// once. `attach` starts writing the copy and records the last screen. A boot shows the copy only
+// at the start: `BOOT_HYDRATE_MS` after the answer, `hydrate` puts nothing into a client any more.
+// `bootWithoutCopy` is the start of a browser that holds no copy yet.
 import type { TenantContract } from '@erp/api-contract';
 import type { RecordRow } from '@erp/records/model';
 import type { ContractRouterClient } from '@orpc/contract';
@@ -32,6 +34,13 @@ import {
 export const BOOT_OPEN_TIMEOUT_MS = 2000;
 /** The limit of the whole start from the copy: past it the start is today's. */
 export const BOOT_DEADLINE_MS = 2500;
+/**
+ * How long after the answer of `device.open` a boot still shows the copy. The answer confirmed
+ * the rows at that moment only: a client made later (the provider mounted again, perhaps after
+ * another sign-in) gets nothing of it and starts as today. As long as the cache's own refresh
+ * period (`POLL_MS`).
+ */
+export const BOOT_HYDRATE_MS = 30_000;
 /** A page has settled when no query has been fetching for this long (design 2.12). */
 export const LAST_SCREEN_SETTLE_MS = 1000;
 /** Without `requestIdleCallback`, the other entries are restored after this long. */
@@ -75,7 +84,8 @@ export interface DeviceBoot {
   rules(client: QueryClient): PersistRules;
   /**
    * Sets `ME_KEY` and the confirmed rows of the last screen into `client` now, the other entries
-   * when the browser is idle. Once per client.
+   * when the browser is idle. Once per client, and only within `BOOT_HYDRATE_MS` of the answer:
+   * later it sets nothing at all.
    */
   hydrate(client: QueryClient): void;
   /** Starts writing `client`'s answers and the last screen; returns the function that stops both. */
@@ -231,10 +241,7 @@ async function startFromCopy(
   if (profile !== row.profile) {
     // Another user or tenant: that profile goes, this one starts empty.
     await store.wipe();
-    const own = await openDeviceStore(profile, await importDeviceKey(rawKey));
-    await own.setProfile({ storeId, branding: null });
-    await own.dropOtherProfiles();
-    return makeBoot(emptyParts(confirmed, own, null));
+    return startProfile(confirmed);
   }
 
   const key = await importDeviceKey(rawKey);
@@ -259,6 +266,50 @@ async function startFromCopy(
     sent,
     rest: true,
   });
+}
+
+/**
+ * The boot of the profile of `answer`'s user with nothing to hydrate. The one profile of the
+ * address is this one from now on; a row it already has under another store id is emptied
+ * (`setProfile`), one under the same store id keeps its entries, which are shown to nobody before
+ * the next start re-checked them.
+ */
+async function startProfile(answer: BootParts['answer']): Promise<DeviceBoot> {
+  const me = answer.me;
+  const store = await openDeviceStore(
+    `${me.tenant.id}:${me.user.id}`,
+    await importDeviceKey(answer.key),
+  );
+  const branding = (await store.profile())?.branding ?? null;
+  await store.setProfile({ storeId: answer.storeId, branding });
+  await store.dropOtherProfiles();
+  return makeBoot(emptyParts(answer, store, branding));
+}
+
+/**
+ * The start of a browser that holds no copy to show (design 2.11, "Without a profile"): the boot
+ * of the profile `<tenant id>:<user id>` of `answer`, which the caller got from
+ * `open({ storeId: null, index: null })` once `me` listed `device.copy`. Nothing is hydrated;
+ * `attach` starts writing, and `store` and `rules` serve the app's own client. Null for today's
+ * way of working: in mode `memory` (every copy is wiped), and when IndexedDB or Web Crypto are
+ * missing or fail. It never throws; the caller runs it in the background and sets its own limit.
+ */
+export async function bootWithoutCopy(answer: DeviceOpenAnswer): Promise<DeviceBoot | null> {
+  if (typeof indexedDB === 'undefined' || typeof crypto === 'undefined' || !crypto.subtle) {
+    return null;
+  }
+  try {
+    if (!isAnswer(answer)) return null;
+    if (answer.mode === 'memory') {
+      await wipeAllDeviceCopies();
+      return null;
+    }
+    const { key, storeId } = answer;
+    if (!key || !storeId) return null;
+    return await startProfile({ ...answer, key, storeId });
+  } catch {
+    return null;
+  }
 }
 
 function emptyParts(
@@ -322,6 +373,14 @@ function makeBoot(parts: BootParts): DeviceBoot {
   const hydrated = new WeakSet<QueryClient>();
   const stops = new Set<() => void>();
   let wiped = false;
+  /** The unsealed entries of the last screen, held only while they may still be shown. */
+  let screen = parts.screen;
+  const confirmedAt = Date.now();
+  /** True once the answer is too old to show anything by (or the clock was set back). */
+  const expired = () => {
+    const age = Date.now() - confirmedAt;
+    return age < 0 || age > BOOT_HYDRATE_MS;
+  };
 
   /** The `me` `client` holds now, when it is this profile's user in this tenant. */
   const currentMe = (client: QueryClient): DeviceMe | null => {
@@ -448,7 +507,9 @@ function makeBoot(parts: BootParts): DeviceBoot {
       const path = currentPath();
       if (wiped || path === null || path === written || client.isFetching() > 0) return;
       const now = currentMe(client);
-      if (!now || now.permissionsVersion !== me.permissionsVersion) return;
+      // Like the answers themselves: nothing is written once the feature went away.
+      if (!now?.features?.includes(DEVICE_FEATURE)) return;
+      if (now.permissionsVersion !== me.permissionsVersion) return;
       if (now.configVersion !== me.configVersion) return;
       const keys: unknown[][] = [[...ME_KEY], [...CONFIG_KEY]];
       for (const query of cache.findAll({ type: 'active' })) {
@@ -497,16 +558,23 @@ function makeBoot(parts: BootParts): DeviceBoot {
     hydrate(client) {
       if (wiped || hydrated.has(client)) return;
       hydrated.add(client);
+      // Confirmed for the start only: a client made later would be shown rows (and a `me`) that
+      // nothing has checked since, perhaps to another user of this tenant.
+      if (expired()) {
+        screen = [];
+        return;
+      }
       client.setQueryData(ME_KEY, me);
-      apply(client, parts.screen);
+      apply(client, screen);
       if (!parts.rest) return;
       whenIdle(() => {
-        if (wiped) return;
+        if (wiped || expired()) return;
         store
           .load('rest')
           .then((rest) => {
             const now = currentMe(client);
-            if (wiped || !now || now.permissionsVersion !== me.permissionsVersion) return;
+            if (wiped || expired() || !now) return;
+            if (now.permissionsVersion !== me.permissionsVersion) return;
             if (now.configVersion !== me.configVersion) return;
             apply(client, rest);
           })
@@ -529,6 +597,7 @@ function makeBoot(parts: BootParts): DeviceBoot {
 
     async wipe() {
       wiped = true;
+      screen = [];
       for (const stop of [...stops]) stop();
       await store.wipe();
     },
