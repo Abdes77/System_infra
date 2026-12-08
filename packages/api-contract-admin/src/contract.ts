@@ -15,6 +15,12 @@ export const tenantSummarySchema = z.object({
   subdomain: z.string(),
   status: z.enum(['active', 'closed']),
   planKey: z.string(),
+  /** ISO time the tenant was created (the list sets it). */
+  createdAt: z.string().optional(),
+  region: z.string().optional(),
+  databaseId: z.string().optional(),
+  /** `YYYY-MM-DD`: the latest day with `api_calls`; absent when there is none. */
+  lastActiveDay: z.string().optional(),
 });
 
 /** What the tenant page shows: the summary plus plan, hostnames, billing state, members and template. */
@@ -66,12 +72,29 @@ const tenants = {
   list: adminProcedure('tenants.read')
     .input(
       z.object({
+        /** Name, subdomain, any hostname or the exact id; `%`, `_` and `\` match literally. */
         search: z.string().optional(),
         limit: z.number().int().min(1).max(200).optional(),
+        /** Ignored when `cursor` is given. */
         offset: z.number().int().min(0).optional(),
+        /** The `nextCursor` of the page before, for the same `sort`. */
+        cursor: z.string().optional(),
+        status: z.enum(['active', 'closed']).optional(),
+        planKey: z.string().optional(),
+        region: z.string().optional(),
+        databaseId: z.string().optional(),
+        sort: z.enum(['created_desc', 'name_asc']).optional(),
       }),
     )
-    .output(z.object({ tenants: z.array(tenantSummarySchema), total: z.number().int() })),
+    .output(
+      z.object({
+        tenants: z.array(tenantSummarySchema),
+        /** The rows of the filter and search, without the cursor. */
+        total: z.number().int(),
+        /** `null` when no row follows the page. */
+        nextCursor: z.string().nullable(),
+      }),
+    ),
   get: adminProcedure('tenants.read').input(tenantId).output(tenantDetailSchema),
   /** The plans a new tenant can be given. */
   plans: adminProcedure('tenants.read').output(

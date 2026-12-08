@@ -552,3 +552,9 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 ## Final build, track TCI
 
 - TCIS01: GitHub starts the workflow `ci` on pull requests (into any branch) and on pushes to `main` only; a push to a track's branch starts nothing, and check `ci-workflow` refuses a `push` trigger that is not limited to `main` alone. Reason: from 7 December 2026 to the early hours of 8 December 2026, 255 workflow runs were made on this private repository (each gate of each track pushes, and each push ran `verify` and `e2e`), and GitHub then stopped starting jobs ("recent account payments have failed or your spending limit needs to be increased"). A track already proves each step on its own machine, and its pull request proves the whole.
+
+## Final build, track T11B
+
+- T11BS01: `tenants.list` cuts the page (filters, cursor, order, `limit + 1`, offset) in an inner query and looks up `lastActiveDay` (`max(day)` of `api_calls` on the primary key of `usage_daily`) in the outer one, so the lookup runs for the rows of the page only and the inner order stays on `tenants_created_idx` / `tenants_name_idx`.
+- T11BS01: a list cursor is refused as `invalid_cursor` unless it is canonical base64url (the decoded bytes encode back to the same text), its time key has the shape PostgreSQL's `created_at::text` gives with a real calendar date (checked in code so a bad time never reaches SQL as a 500), and its id is a UUID; the `name_asc` key is taken as any text.
+- T11BS01: `list.test.ts` gives no tenant a name with `%`, because `tenants.test.ts` asserts that a search for `%` finds nothing in the whole shared test database; "`100%` does not find `1000`" is proven by the search for `<token>100%` finding nothing while `<token>1000` exists.
