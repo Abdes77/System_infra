@@ -14,6 +14,7 @@ import {
   readSchedule,
   setManualUptime,
   waiveCredit,
+  withMonthLock,
   writeSchedule,
 } from '../../src/credits/index.ts';
 import {
@@ -183,6 +184,63 @@ describe('one month at a time', () => {
         );
         expect(await readSchedule()).toEqual(bands);
         expect(await writeSchedule(DEFAULT_BANDS)).toEqual(DEFAULT_BANDS);
+      });
+    },
+    SLOW,
+  );
+
+  it(
+    'writeSchedule also takes the lock of a month that opened while it waited',
+    async () => {
+      const first = '2019-06';
+      const later = '2019-07';
+      await clearMonths(first, later);
+      const tenants = await payers(later, 1);
+      await creditsLock(async () => {
+        await setManualUptime(first, 98, 'test');
+        // Holds a month lock until `release` (a transaction of its own).
+        const hold = async (month: string) => {
+          let release!: () => void;
+          const gate = new Promise<void>((done) => {
+            release = done;
+          });
+          let held!: () => void;
+          const taken = new Promise<void>((done) => {
+            held = done;
+          });
+          const ended = withMonthLock(month, async () => {
+            held();
+            await gate;
+          });
+          await taken;
+          return { release, ended };
+        };
+        const a = await hold(first);
+        let b: Awaited<ReturnType<typeof hold>> | undefined;
+        const write = writeSchedule([
+          { belowPct: 99.95, creditPct: 5 },
+          { belowPct: 98.5, creditPct: 30 },
+        ]);
+        try {
+          // It read the open months and waits for the lock of the first.
+          expect(await settled(write)).toBe(false);
+          // Another month opens and is computed under the bands still in place.
+          await setManualUptime(later, 98, 'test');
+          expect((await computeCredits(later, {}, deps(tenants))).done).toBe(true);
+          b = await hold(later);
+          a.release();
+          await a.ended;
+          // It must not touch the new month without its lock.
+          expect(await settled(write)).toBe(false);
+          expect((await readCreditMonth(later))?.computedAt).not.toBeNull();
+        } finally {
+          a.release();
+          b?.release();
+          await Promise.allSettled([a.ended, b?.ended, write]);
+        }
+        await write;
+        expect((await readCreditMonth(later))?.computedAt).toBeNull();
+        expect((await readCreditMonth(first))?.computedAt).toBeNull();
       });
     },
     SLOW,

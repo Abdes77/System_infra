@@ -3,6 +3,7 @@
 // scale of the numeric(7,4) columns) and credits are worked out with integers only, so no float
 // ever decides an amount. Numeric columns arrive as strings.
 import { authDb, type SqlRunner } from '@erp/db';
+import { monthDate } from './calendar.ts';
 import { lockSchedule, withMonthLocks } from './lock.ts';
 import { type BandIssue, type CreditBand, CreditsError } from './types.ts';
 
@@ -79,27 +80,51 @@ export async function readSchedule(conn?: SqlRunner): Promise<CreditBand[]> {
 export async function writeSchedule(bands: readonly CreditBand[]): Promise<CreditBand[]> {
   const issues = validateBands(bands);
   if (issues.length > 0) throw new CreditsError('invalid_bands', issues);
-  const open = await authDb('admin').query<{ month: string }>(
-    `select to_char(month, 'YYYY-MM') as month from platform.uptime_months
-      where applied_at is null order by month`,
-  );
-  return withMonthLocks(
-    open.map((r) => r.month),
-    async (tx) => {
-      await lockSchedule(tx, 'exclusive');
-      await tx.query('delete from platform.credit_schedule');
-      for (const band of bands) {
-        await tx.query(
-          'insert into platform.credit_schedule (below_pct, credit_pct) values ($1::numeric, $2::int)',
-          [band.belowPct.toFixed(4), band.creditPct],
-        );
-      }
+  // The open months are read before their locks can be taken; a month that opened in between
+  // (a first computation or a typed figure) would be changed without its lock, so the locks are
+  // taken again with it. A month opens at most once, so this ends.
+  for (let attempt = 1; ; attempt++) {
+    const open = await openMonths(authDb('admin'));
+    const written = await replaceSchedule(bands, open);
+    if (written) return written;
+    if (attempt >= 5) throw new Error('writeSchedule: the open months kept changing');
+  }
+}
+
+const openMonths = async (conn: SqlRunner): Promise<string[]> =>
+  (
+    await conn.query<{ month: string }>(
+      `select to_char(month, 'YYYY-MM') as month from platform.uptime_months
+        where applied_at is null order by month`,
+    )
+  ).map((r) => r.month);
+
+/** Replaces the schedule holding the locks of `locked`; null when another month is open now. */
+async function replaceSchedule(
+  bands: readonly CreditBand[],
+  locked: readonly string[],
+): Promise<CreditBand[] | null> {
+  return withMonthLocks(locked, async (tx) => {
+    await lockSchedule(tx, 'exclusive');
+    // With the schedule lock held no computation can finish; a month that opened since the
+    // months were read is locked on the next attempt.
+    if ((await openMonths(tx)).some((m) => !locked.includes(m))) return null;
+    await tx.query('delete from platform.credit_schedule');
+    for (const band of bands) {
       await tx.query(
-        'update platform.uptime_months set computed_at = null where applied_at is null',
+        'insert into platform.credit_schedule (below_pct, credit_pct) values ($1::numeric, $2::int)',
+        [band.belowPct.toFixed(4), band.creditPct],
       );
-      return readSchedule(tx);
-    },
-  );
+    }
+    // Only the months whose locks are held: one typed after the check has no `computed_at`, and
+    // a computation waits for the schedule lock and so follows the new bands.
+    await tx.query(
+      `update platform.uptime_months set computed_at = null
+        where applied_at is null and month = any($1::date[])`,
+      [locked.map(monthDate)],
+    );
+    return readSchedule(tx);
+  });
 }
 
 /** The largest credit of the bands whose `belowPct` is above `availability`, else 0. */

@@ -4,16 +4,7 @@
   "started_at": "2026-12-08T08:04:38Z",
   "runner": "016VpDmngGR5RW5Vuf2tC3Kv",
   "lean": true,
-  "current": {
-    "id": "T11CS03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "9abb8efc619c583e4425acd7be7fb20351539ad9",
-    "issued": false,
-    "issued_at": "2026-12-08T08:47:00Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T11CS01": {
       "status": "done",
@@ -32,7 +23,7 @@
       "review": "applied"
     },
     "T11CS03": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "skipped_checks": [
         {
@@ -41,7 +32,11 @@
             "STRIPE_SECRET_KEY"
           ]
         }
-      ]
+      ],
+      "done_at": "2026-12-08T09:27:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T11CS04": {
       "status": "todo",
