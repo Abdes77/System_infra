@@ -194,6 +194,12 @@ catalog and fails on any table in `tenant` that differs.
 `config_state` are added by the records and configuration steps, each protected in its own
 migration file.
 
+`packages/db/migrations/tenant/1200_org_units.sql` (track T12B) adds `org_units`, `org_unit_closure`,
+`user_org_units`, `user_groups` and `user_group_members`. The closure holds a row for every unit
+and itself (`depth` 0) and one for each unit and each of its ancestors (`depth` 1 and more). These
+five tables have no foreign keys: the code checks the ids, so a kind or a table can change without
+a migration.
+
 | Table | Columns after `tenant_id` |
 | --- | --- |
 | `records` | `id`, `type_id`, `owner_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version int`, `deleted_at`, `data jsonb` |
@@ -202,6 +208,11 @@ migration file.
 | `config_state` | `published_version`, `draft jsonb`, `draft_pins jsonb`, `draft_base_version`, `draft_rev int`, `draft_updated_by`, `draft_updated_at` |
 | `search_index` | `type_id`, `record_id`, `tsv tsvector` (`simple`; extra `records.search`, kept by the record store in the record's own change; a copy of record data, read only through `getMany`, permissions.md §5.2) |
 | `user_roles` | `user_id`, `role_id` |
+| `org_units` | `id`, `parent_id`, `kind`, `code` (unique per tenant when set), `name jsonb`, `archived_at`, `version int`, `created_at`, `updated_at` |
+| `org_unit_closure` | `ancestor_id`, `descendant_id`, `depth int` (primary key `tenant_id`, `ancestor_id`, `descendant_id`) |
+| `user_org_units` | `user_id`, `org_unit_id`, `is_primary bool` (at most one per user), `include_below bool` (default true) |
+| `user_groups` | `id`, `key` (unique per tenant), `name jsonb`, `archived_at`, `version int`, `created_at`, `updated_at` |
+| `user_group_members` | `group_id`, `user_id` |
 | `audit_log` | `id`, `at`, `actor_user_id`, `actor_staff_id`, `action`, `object_kind`, `object_id`, `detail jsonb`, `request_id` |
 | `outbox` | `id`, `topic`, `payload jsonb`, `created_at`, `available_at`, `attempts`, `processed_at` |
 | `files` | `id`, `kind`, `content_type`, `size`, `bytes bytea` (at most 524288 bytes, a check constraint), `created_at` |
@@ -463,6 +474,19 @@ Pinned by `docs/contracts/permissions.md`.
   package that imports `@erp/db`). `setUserRoles` clears no cache; a role change therefore
   reaches every answer within 30 s and a signed-in user's screen within 60 s. `me.get` returns
   a `permissionsVersion` hash; when it changes the client clears its data cache.
+- Org units and groups (track T12B): the browser-safe `@erp/permissions`
+  (`packages/permissions/src/org.ts`: `ORG_UNIT_KINDS` and the types) and `@erp/permissions/server`
+  (`listOrgUnits`, `saveOrgUnit`, `getMembership`, `setMembership`, `listGroups`, `saveGroup`,
+  `setGroupMembers`, `removeOrgMember`; `setMembership` may save the user's groups in the same
+  change; `listGroups` gives member ids only on request). Each write is one `commitChange` with its
+  event `org_unit.changed`, `org_membership.changed` or `user_group.changed`; the closure is kept
+  under a per-tenant advisory lock. `getUserAttributes(db, userId)` gives a user's units, units
+  below, groups, colleagues and primary unit, each list stopping at 10,001 entries;
+  `createAttributeCache` caches it like the role cache (30 s, at most 10 000 entries). Nothing in
+  a policy reads these attributes until T12C. The procedures `org.*`
+  (`packages/api-contract/src/contract/org.ts`) sit behind the feature key `org.units`: the lists
+  answer any member, the rest need the grant `manageMembers`. The pages are
+  `/settings/organisation` and `/settings/groups`.
 
 ## 8. Configuration
 
