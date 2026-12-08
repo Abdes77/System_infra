@@ -531,3 +531,7 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 ## Final build, track T01C
 
 - T01CS03: the nightly copy dumps directly inside one exported snapshot, not from a database branch as `docs/plan/STACK.md` names, because it must work at every PostgreSQL host, which the recovery procedure needs.
+- T01CS04: `verifyCopies` takes an extra option `kpi` (the `--log` flag) next to `env, fetch, log, root`, because `log` is the line logger; the row goes to `<root>/docs/KPI_LOG.md`.
+- T01CS04: `restoreCopy` runs `pg_restore --single-transaction --exit-on-error`, so a failed restore leaves the target as it was; the database name goes as a `dbname='...'` connection string (no password in any argument). Extra options `owners` (false: `--no-owner --no-privileges`), `ignoreTables` (the scratch marker) and `tmpDir` serve verify and the tests.
+- T01CS04: when `BACKUP_DATABASES` is not set, `backup:restore` still runs with `--name` (at a new host nothing is being copied yet); the TARGET_IS_SOURCE check then has nothing to compare. localhost, 127.0.0.1 and ::1 count as one host.
+- T01CS04: `rehearse:recovery` loads `packages/server/src/testing.ts` with `tsImport` and `tools/dev/tsconfig.json`, since plain `tsx` from the root has no `react-jsx` setting and the sign-in email templates fail without it.

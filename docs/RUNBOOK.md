@@ -200,3 +200,81 @@ before, so history is kept. Rehearse with `pnpm rehearse:upgrade`.
 The steps are in "Export one tenant" and "Delete one tenant" above; both are done in the staff
 application under Tenants, need the permission to write tenants, and are recorded in the audit
 log. Export before every delete.
+
+## Come back at another host from the nightly copy
+
+Use this when the database host, its account or the Frankfurt region is lost and the database
+cannot be restored there (the section "Restore a backup or a point in time" needs the host). It
+puts the latest nightly copy (written by `pnpm backup:run` to the bucket outside that host) into a
+new PostgreSQL 16 database at another host. You lose at most one day: the changes made after the
+`takenAt` time of the copy. Practise it first on your own computer with `pnpm rehearse:recovery`;
+it uses a second local database as the other host, restores the copy into it, starts the client API
+against it, signs in and reads a record, and prints how long that took.
+
+1. At another host (another account, if the account is lost), create a PostgreSQL 16 database in
+   an EU region. Note its direct address (no `-pooler` in the host name). Call it `DIRECT_URL`
+   below. The database must be empty.
+2. Create the three roles there, as `docs/HUMAN_TODO.md` section 3 says: `erp_migrator`,
+   `erp_client`, `erp_admin`, none a superuser and none with `BYPASSRLS`, each with a new
+   password (the old ones may be known to whoever caused the loss). `--to` connects as a role that
+   bypasses row-level security (a superuser or a role with `BYPASSRLS`; otherwise the tenant tables
+   would restore with no rows, and the command stops, naming the role) and that may set the three
+   roles as owners and grantees (a superuser, or a member of all three). Use the host's own admin
+   role if it can do both. If it cannot (some hosts give no `BYPASSRLS` to their admin
+   role), create a role for the restore with `CREATE ROLE erp_restore LOGIN BYPASSRLS PASSWORD '<new>'`
+   (or ask the host's support to set `BYPASSRLS`) and run `GRANT erp_migrator, erp_client, erp_admin
+   TO erp_restore`, and use its direct address as `DIRECT_URL`. Drop that role (`DROP OWNED BY
+   erp_restore; DROP ROLE erp_restore`) when you are done.
+3. Set credentials that can read the bucket (read access is enough) and the region of the bucket:
+
+   ```
+   export AWS_ACCESS_KEY_ID="<key that can read the bucket>"
+   export AWS_SECRET_ACCESS_KEY="<its secret>"
+   export BACKUP_REGION="eu-north-1"
+   ```
+4. Restore. `<name>` is the name of the database in the copy job's `BACKUP_DATABASES` (for example
+   `main`); give `--date YYYY-MM-DD` (or `YYYY-MM`, the monthly copy) to take another copy than
+   the newest. Run it once for each database of `BACKUP_DATABASES`, each into its own empty
+   database at the new host:
+
+   ```
+   BACKUP_STORE=s3://<bucket> pnpm backup:restore --name <name> --to "<DIRECT_URL>" [--date YYYY-MM-DD]
+   ```
+
+   It refuses, and changes nothing, when the target is not empty, when it is a database the copy
+   job reads (`BACKUP_DATABASES` set to the old hosts), when the role is wrong, when the dump does
+   not match its checksum, or when a role named by the copy does not exist (it names the role).
+   Its last line must say `restore <name>: ok, <key> (taken <time>): <n> tables and <n> rows, all
+   equal to the copy, in <s> s`. Any other last line means the restore failed: fix what it says and
+   run it again into a new, empty database. Write down the `taken` time: that is what you lost.
+5. Bring the structure up to date (a copy can be older than the code you deploy). Use the direct
+   address of `erp_migrator` at the new host:
+
+   ```
+   export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, erp_migrator, new host>"
+   export MIGRATOR_TENANT_DATABASE_URL="<direct address, erp_migrator, new host>"
+   pnpm db:migrate
+   pnpm db:online
+   ```
+6. Check the restored database, with the time you started step 1 as `--started`:
+
+   ```
+   pnpm rehearse:hosted-restore --url "<DIRECT_URL>" --started "<time, UTC, as 2026-12-07T09:30:00Z>" --log
+   ```
+7. Replace the database variables in both hosting projects (Settings, then Environment
+   Variables) with the pooled addresses of `erp_client` (client project) and `erp_admin` (admin
+   project) at the new host: `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and every
+   `TENANT_DATABASE_URL_<ID>`. In GitHub, replace the migrator secret (the direct address of
+   `erp_migrator`) that the migration workflow reads. In the copy job, change `BACKUP_DATABASES`
+   to the addresses of the new host (the direct address of the backup role there; create that
+   role the way `docs/HUMAN_TODO.md` item 1.12 says), so the nightly copy carries on.
+8. Redeploy both projects in the region next to the new database: set `regions` in
+   `apps/client/vercel.json` and `apps/admin/vercel.json` to the Vercel region nearest to it, commit,
+   and deploy. The scheduled call (`/api/internal/cron`) belongs to the client project, so it moves
+   with that deployment; check in the client project, under Cron Jobs, that it runs.
+9. Do not change DNS: the names point at the hosting projects, which stay where they are.
+10. Open `https://app.<domain>/api/health` and `https://admin.<domain>/api/health` (both `200`), sign
+    in to one customer's workspace and open a record you know.
+11. Tell the customers what was lost: everything changed after the copy's `takenAt` time (data
+    entered, files uploaded, sign-ups and payments since then). Tell them once the system is back,
+    with the time of the copy, and check payments at the payment provider for the same hours.
