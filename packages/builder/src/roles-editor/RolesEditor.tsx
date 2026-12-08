@@ -19,6 +19,7 @@ import { selectClass } from '../forms/parts.tsx';
 import { lookupsOf } from '../page-editor/lookups.ts';
 import { textValid } from '../schema-editor/model.ts';
 import { CopyRole } from './CopyRole.tsx';
+import { batchOps } from './copy.ts';
 import {
   type ActionMode,
   actionMode,
@@ -283,7 +284,13 @@ function RoleApp({
   );
   const home = body.homePageId;
   const homeTitle = home === undefined ? undefined : pages.find((p) => p.id === home)?.title;
-  const move = (delta: -1 | 1) => void store.applyOps(moveRoleOps(roles, role.id, delta));
+  // A renumbering writes every role whose place changes, which can be more than one call takes
+  // (`DRAFT_OPS_MAX`): it goes in batches, and a refused batch stops the rest.
+  const move = async (delta: -1 | 1) => {
+    for (const batch of batchOps(moveRoleOps(roles, role.id, delta))) {
+      if (!(await store.applyOps(batch))) return;
+    }
+  };
   return (
     <section
       data-slot="role-app"
@@ -302,7 +309,7 @@ function RoleApp({
               size="sm"
               variant="outline"
               disabled={position <= 0}
-              onClick={() => move(-1)}
+              onClick={() => void move(-1)}
             >
               {t('roles.app.earlierShort')}
             </Button>
@@ -311,7 +318,7 @@ function RoleApp({
               size="sm"
               variant="outline"
               disabled={position < 0 || position >= roles.length - 1}
-              onClick={() => move(1)}
+              onClick={() => void move(1)}
             >
               {t('roles.app.laterShort')}
             </Button>

@@ -173,6 +173,36 @@ describe('order and home page', () => {
     );
   });
 
+  it('renumbers more roles than one call takes in batches of at most 200', async () => {
+    const source = memorySource();
+    const key = (n: number) => `x_team_${String(n).padStart(3, '0')}`;
+    for (let from = 0; from < 250; from += 100) {
+      const ops: DraftOp[] = Array.from({ length: Math.min(100, 250 - from) }, (_, i) => ({
+        op: 'add',
+        object: {
+          id: `0190f600-0000-7000-8000-${String(from + i).padStart(12, '0')}`,
+          kind: 'role',
+          key: key(from + i),
+          body: { name: { en: `Team ${from + i}` }, grants: {}, rules: {} },
+        },
+      }));
+      await source.apply(source.state(), ops);
+    }
+    const opened = await openSection('Roles', source, APPS);
+    view = opened.view;
+    const { host } = opened;
+    expect(roleKeys(host).slice(-2)).toEqual([key(248), key(249)]);
+    await click(roleButton(host, key(249)));
+    const before = source.calls.length;
+    await click(named(host, 'Move earlier'));
+    await settle();
+    // No order was set: all 252 roles are numbered anew, 251 of them change.
+    expect(source.calls.slice(before).map((ops) => ops.length)).toEqual([200, 51]);
+    expect(roleKeys(host)).toHaveLength(252);
+    expect(roleKeys(host).slice(-2)).toEqual([key(249), key(248)]);
+    expect(host.querySelector('[data-slot="builder-error"]')).toBeNull();
+  });
+
   it('sets the home page from the pages of the draft, and clears it', async () => {
     const opened = await openSection('Roles', memorySource(), APPS);
     view = opened.view;
