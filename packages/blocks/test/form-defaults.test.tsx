@@ -41,6 +41,8 @@ const HIDDEN = '0190a2c4-0000-7000-8000-000000000026';
 const OFF = '0190a2c4-0000-7000-8000-000000000027';
 const PEOPLE = '0190a2c4-0000-7000-8000-000000000028';
 const TAGS = '0190a2c4-0000-7000-8000-000000000029';
+const MAIL = '0190a2c4-0000-7000-8000-00000000002a';
+const LINK = '0190a2c4-0000-7000-8000-00000000002b';
 const OTHER = '0190a2c4-0000-7000-8000-0000000000e1';
 
 const field = (
@@ -74,6 +76,8 @@ function type(): ResolvedRecordType {
       field(OFF, 'text'),
       field(PEOPLE, 'user'),
       field(TAGS, 'multiChoice', { options: [{ id: 'a', label: { en: 'A' } }] }),
+      field(MAIL, 'email'),
+      field(LINK, 'url'),
     ],
   } as ResolvedRecordType;
 }
@@ -158,6 +162,16 @@ describe('resolveDefaults: values that do not fit', () => {
     expect(one(REF, 'not-a-uuid')).toEqual({});
     expect(one(REF, OTHER)).toEqual({ [REF]: OTHER });
     expect(one(TITLE, 4)).toEqual({});
+  });
+  it('leaves out a text the record store would refuse and stores the accepted form', () => {
+    expect(one(TITLE, 'two\nlines')).toEqual({});
+    expect(one(TITLE, 'x'.repeat(501))).toEqual({});
+    expect(one(TITLE, '   ')).toEqual({});
+    expect(one(TITLE, '  Call  ')).toEqual({ [TITLE]: 'Call' });
+    expect(one(MAIL, 'not an address')).toEqual({});
+    expect(one(MAIL, 'Ana@Example.com')).toEqual({ [MAIL]: 'ana@example.com' });
+    expect(one(LINK, 'javascript:alert(1)')).toEqual({});
+    expect(one(LINK, 'https://example.com/a')).toEqual({ [LINK]: 'https://example.com/a' });
   });
   it('gives no default to money, multiChoice, null and empty values, system, unknown, hidden and read-only fields', () => {
     expect(resolve([dflt(TAGS, { value: 'a' })])).toEqual({});

@@ -2,7 +2,13 @@
 // block is about, what a save sends. No React here.
 import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import type { Scope, ScopeValue } from '@erp/records/expr';
-import type { RecordRow, FieldValue as StoredValue, Values, ValuesPatch } from '@erp/records/model';
+import {
+  normalizeValue,
+  type RecordRow,
+  type FieldValue as StoredValue,
+  type Values,
+  type ValuesPatch,
+} from '@erp/records/model';
 import type { DataNeed, EventPayload } from '../../contract.ts';
 import { sameValue } from '../../fields/format.ts';
 import { fieldOf, type ListField } from '../list/query.ts';
@@ -115,7 +121,8 @@ function defaultOperand(
 /**
  * The starting values of a create form, by field id. A field the user does not see (not in the
  * resolved type), a read-only field, an unknown or system field, a `money` or `multiChoice`
- * field and a value that does not fit the field's type give no default. A default applies
+ * field and a value that does not fit the field's type (or that the record store would refuse)
+ * give no default. A default applies
  * whether or not a section shows the field.
  */
 export function resolveDefaults(
@@ -129,7 +136,12 @@ export function resolveDefaults(
     const field = type.fields.find((f) => f.id === entry.field);
     if (!field || field.readonly) continue;
     const value = fitted(field, defaultOperand(entry.from, scope, payload));
-    if (value !== undefined) out[field.id] = value;
+    if (value === undefined) continue;
+    // The stored form the record store accepts: a value it would refuse (a text with a line
+    // break or over its length, a malformed e-mail, phone or URL) gives no default, so a save
+    // never fails on a value the person did not type.
+    const stored = normalizeValue(field, value);
+    if (stored.ok && stored.value !== null) out[field.id] = stored.value;
   }
   return out;
 }
