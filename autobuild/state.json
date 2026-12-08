@@ -4,16 +4,7 @@
   "started_at": "2026-12-07T21:27:36Z",
   "runner": "016VpDmmjxQ6JeqrQG57m2JP",
   "lean": true,
-  "current": {
-    "id": "T02AS09",
-    "phase": "review",
-    "attempt": 1,
-    "base": "10fc889470a4498a8c33d6f43b3df0aff17c8c2c",
-    "issued": false,
-    "issued_at": "2026-12-08T00:56:26Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T02AS01": {
       "status": "done",
@@ -86,8 +77,16 @@
       "review": "applied"
     },
     "T02AS09": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify",
+        "if grep -q -e '--only' tools/accept/run.mjs; then pnpm test:e2e; else pnpm test:e2e e2e/*.spec.ts e2e/admin e2e/extras; fi"
+      ],
+      "done_at": "2026-12-08T02:15:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T02AS10": {
       "status": "todo",
