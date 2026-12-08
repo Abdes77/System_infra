@@ -1,6 +1,6 @@
 # Prompt for the designer of a part
 
-Start the designer as one background subagent on `fable` at `high`, with this prompt and the
+Start the designer as one background subagent on `opus` at `high` (owner, 8 December 2026), with this prompt and the
 blanks filled in from `autobuild/tracks.json`, `docs/plan/BUILD_ORDER.md` and the designs
 already written.
 
@@ -48,5 +48,10 @@ Notes from the chain session:
 6. Where you write a vendor detail from memory, the spec tells the step's builder to check the
    vendor's documentation if it can be reached, and otherwise to keep the stand-in and add the
    line to `docs/HUMAN_TODO.md`.
+
+7. Cut out, as tracks of their own, every piece of your part that needs nothing that is not
+   yet merged into main (today main holds the MVP and track T00): a package that stands alone,
+   a tool, a staff page, a check, a stand-in. Such a track starts today. Say for every track
+   exactly what it needs; never write a need that is only convenient.
 
 Return the summary the brief asks for (at most 15 lines).

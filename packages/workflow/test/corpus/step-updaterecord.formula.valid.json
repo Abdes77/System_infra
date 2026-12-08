@@ -1,0 +1,27 @@
+{
+  "about": "updateRecord on a record found by a formula: its type and a formula for its id.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "record",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "on": ["created", "updated"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "updateRecord",
+        "target": {
+          "kind": "formula",
+          "typeId": "10000000-0000-4000-8000-000000000002",
+          "id": { "formula": "parent_task" }
+        },
+        "values": { "20000000-0000-4000-8000-00000000000c": { "formula": "\"Done\"" } }
+      }
+    ]
+  },
+  "issues": []
+}

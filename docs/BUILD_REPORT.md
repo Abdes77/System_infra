@@ -497,3 +497,48 @@ Left to the chain session: `autobuild/RULES.md` (Environment section, the senten
 the workflow on …") and the two files generated from it, `.claude/agents/autobuild-builder.md`
 and `.claude/agents/autobuild-reviewer.md` (`node autobuild/ab.mjs agents` writes them), still
 say the old trigger. A track may not edit build tooling.
+
+## Final build, track T08B
+
+Track T08B adds the workflow format as the package `packages/workflow`: the types, the strict
+shape, the step registry with the eight step types, tree checks, scope, templates, the formula
+checker, walking (`nextStep`, `simulate`), schedules and canonical JSON, with the format document
+`docs/WORKFLOWS.md` pinned by a corpus test. It is pure code that nothing in the app imports yet;
+nothing changes for people using the app.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T08BS01 | Package wiring, types, limits and the strict shape | done |
+| T08BS02 | Step registry and the eight step definitions | done |
+| T08BS03 | Tree checks, references and feature units | done |
+| T08BS04 | Scope, templates and the formula checker | done |
+| T08BS05 | Walking the tree: nextStep, simulate and the generated trees | done |
+| T08BS06 | Schedules and canonical JSON | done |
+| T08BS07 | Corpus, export list and the format document | done |
+| T08BS08 | Acceptance: run and record the track's suites and readings | done |
+| T08BS09 | Documents: architecture, how-to, map of documents and build report | done |
+
+| Suite | Command | Result | Seconds | Reading |
+| --- | --- | --- | --- | --- |
+| verify | `pnpm verify` | pass | 173.7 | 4532 tests passed, 4 skipped |
+| test:e2e | `pnpm test:e2e` | pass | 580.8 | 96 passed |
+| kpi:k1 | `pnpm kpi:k1` | pass | 12.6 | 0 leaks (343 cases, 0 failed) |
+| kpi:k2 | `pnpm kpi:k2` | pass | 6 | 100% (737 of 737 matrix cases pass, 0 fail) |
+| kpi:k6 | `pnpm kpi:k6` | pass | 34.6 | navigation p95 96.4 ms; shell 266.11 kB gzip |
+| workflow-format | `pnpm test packages/workflow` | pass | 7.2 | 407 tests in 12 files passed |
+
+Track KPIs against their targets:
+
+| Measure | Target | Before (HEAD) | After |
+| --- | --- | --- | --- |
+| Format tests (`pnpm test packages/workflow`) | all pass | none (package new) | 407 passed in 12 files |
+| K1 | 0 leaks over >= 40 cases | 0 leaks, 343 cases | 0 leaks, 343 cases |
+| K2 | 100% of >= 500 cases | 100%, 737 of 737 | 100%, 737 of 737 |
+| K6 navigation p95 | <= 150 ms | 95.3 ms | 96.4 ms |
+| K6 shell | <= 350 kB gzip | 266.11 kB | 266.11 kB |
+| Browser suite (`pnpm test:e2e`) | none failed, flaky or skipped | 96 passed | 96 passed, 0 failed, 0 flaky, 0 skipped |
+
+Not verified: the checks `verify` and `e2e` of the track's pull request (GitHub starts no job
+until the owner has settled the billing, `docs/HUMAN_TODO.md`, item 10.3). The format has no
+reader yet: the editor (T08D) and the engine (T08E) are not built, so no step type has run
+against a real tenant. K3, K4, K5, K7 and K8 were not measured by this track.
