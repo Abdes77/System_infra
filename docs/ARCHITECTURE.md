@@ -563,6 +563,7 @@ interface BlockDefinition<S> {
   settings: z.ZodType<S>                              // forms are generated from it
   migrate(settings: unknown, fromVersion: number): S
   data?(settings: S, scope: Scope): DataNeed[]        // each need names source: 'records'
+  // also: data?(settings: S, scope: Scope, recordTypes?: readonly ResolvedRecordType[]): DataNeed[]
   events?: readonly string[]
   slots?: 'children' | readonly string[]
   print?(props: BlockProps<S>): PrintNode
@@ -575,6 +576,7 @@ type Action =
   | { do: 'updateRecord'; typeId: string; id: Operand; values: Record<string, Operand> }
   | { do: 'setVariable'; name: string; value: Operand }
 createRegistry(): BlockRegistry        // register(def), get(type), list()
+// PrintContext.list?(query: RecordsQuery): readonly RecordRow[]   // filled by the print path from a printing block's list needs
 ```
 
 - `@erp/blocks` exports the hooks `useRecords` (pages, `hasMore`, `loadMore`), `useRecord`,
@@ -598,9 +600,17 @@ createRegistry(): BlockRegistry        // register(def), get(type), list()
   has a `text` root; `tabs` takes one named slot per tab, named by the tab ids of its
   settings (its definition lists no static slots). The active tab is a page variable that the
   tabs block also writes to the address (`?<variable>=<tab id>`), so a reload keeps the tab.
+- The standard set also holds `calendar` (feature `calendar.view`, off): month, week and agenda
+  views of up to three record types, each placed by a date or date-time field; a move goes
+  through `updateRecord` with the record's version; the views are a `role="grid"` with a keyboard
+  model; in print it is an agenda table. Block `form` takes `defaults` (applied on create to
+  fields without a value; `{ value }`, `{ var }` or `{ field }`; a value of the wrong type is
+  ignored). `BlockDefinition.data` takes the optional `recordTypes`, and `PrintContext` the
+  optional `list(query)`, which the print path fills from a printing block's list needs.
 - Settings schemas label every property for the generated settings form: `title`,
   `x-label` (a catalog key `records:<type>.settings.<key>`) and, where the type alone is not
   enough, `x-widget`: `recordType`, `field`, `expression`, `operand` or `markdown`.
+- The block `calendar` is registered with `registerStandardBlocks` (`packages/blocks/src/blocks/calendar/`); its component loads on demand, so the shell grows only by its definition.
 - An unknown block type, a failed `migrate`, a failed lazy load or a render error shows a
   placeholder block; the rest of the page keeps working. A block whose feature the tenant
   lacks renders nothing.
@@ -615,6 +625,7 @@ createRegistry(): BlockRegistry        // register(def), get(type), list()
 `platform.features`; a key is on for a tenant only through its plan or an override. Keys
 today: `core`, `builder`; extras add their own, all off by default. Admin procedures use
 `admin.core` and also name a staff permission.
+`calendar.view` (block `calendar`, off unless granted).
 
 Tenant procedures (oRPC, all under `/api/rpc`):
 

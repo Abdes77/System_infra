@@ -394,3 +394,41 @@ Left to the chain session: `autobuild/RULES.md` (Environment section, the senten
 the workflow on …") and the two files generated from it, `.claude/agents/autobuild-builder.md`
 and `.claude/agents/autobuild-reviewer.md` (`node autobuild/ab.mjs agents` writes them), still
 say the old trigger. A track may not edit build tooling.
+
+## Final build, track T10C
+
+Track T10C adds the standard block `calendar` (feature `calendar.view`, off) and the setting
+`defaults` of block `form`. For people using the app: with `calendar.view` on and a `calendar`
+block on a page, records show by date in month, week or agenda view, open on a click and move by
+dragging or by keyboard; forms opened from a page can start with values from that page. Nothing
+changes otherwise. No migration, no online step; K1 and K2 are unchanged.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T10CS01 | Form defaults | done |
+| T10CS02 | Calendar model | done |
+| T10CS03 | Calendar block | done |
+| T10CS04 | Moving entries | done |
+| T10CS05 | Keyboard, texts, print | done |
+| T10CS06 | Browser suites | done |
+| T10CS07 | Acceptance | done |
+| T10CS08 | Documents | done |
+| T10CS09 | Print of lists in the print path | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k6 --strict` | exit 0, 106 browser tests passed (14 accessibility tests), 8 December 2026 |
+| `pnpm accept:run --only kpi:k1,kpi:k2` | exit 0, 8 December 2026 |
+| `node tools/accept/run.mjs --floor` | exit 0, 8 December 2026 |
+| `KC1_STRICT=1 pnpm test packages/blocks/test/calendar/component.test.tsx` | exit 0, 21 tests passed, 8 December 2026 |
+
+- KC1 (month view, 500 entries, first render): 58.6 ms, target at most 200 ms.
+- K6: navigation p95 101.7 ms; shell 269.02 kB gzip, 2.91 kB above 266.11 kB (limit 269.11 kB; the calendar component loads on demand).
+- K1: 0 failed of 343 cases, unchanged. K2: 737 of 737 cases pass, unchanged.
+
+Not verified: the checks `verify` and `e2e` of the track's pull request. `GITHUB_E2E:` of T10CS07
+says GitHub did not start the job (run 48040580915: "recent account payments have failed or your
+spending limit needs to be increased"); `docs/HUMAN_TODO.md` item 10.3 holds the billing step. The
+browser test `e2e/blocks-board.spec.ts:88` failed once in a full run and passed 20 of 20 alone and
+in the later runs; it belongs to the board block. To give customers the calendar, grant
+`calendar.view` (`docs/HUMAN_TODO.md`, item 12.13).
