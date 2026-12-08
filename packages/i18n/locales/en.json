@@ -311,7 +311,13 @@
         "sections": "Sections",
         "sectionTitle": "Section title",
         "fields": "Fields",
-        "field": "Field"
+        "field": "Field",
+        "defaults": "Starting values",
+        "defaultField": "Field",
+        "defaultFrom": "Value from",
+        "defaultValue": "Value",
+        "defaultVar": "Page variable",
+        "defaultPayload": "Member of the payload"
       }
     },
     "detail": {
@@ -405,6 +411,28 @@
         "groupField": "Group by",
         "period": "Period",
         "kind": "Chart kind"
+      }
+    },
+    "calendar": {
+      "settings": {
+        "sources": "Sources",
+        "typeId": "Record type",
+        "startFieldId": "Start (date or date-time field)",
+        "endFieldId": "End (date or date-time field)",
+        "titleFieldId": "Title",
+        "colorFieldId": "Colour (single choice field)",
+        "filter": "Filter",
+        "view": "View",
+        "weekStart": "First day of the week",
+        "allowMove": "Entries may be moved",
+        "label": "Label"
+      },
+      "print": {
+        "date": "Date",
+        "time": "Time",
+        "allDay": "All day",
+        "title": "Title",
+        "type": "Record type"
       }
     }
   },
@@ -569,7 +597,8 @@
         "text": "Text",
         "tabs": "Tabs",
         "button": "Button",
-        "chat": "Chat"
+        "chat": "Chat",
+        "calendar": "Calendar"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {
@@ -1169,6 +1198,52 @@
     "invite": {
       "subject": "You are invited to {{workspace}}"
     }
+  },
+  "calendar": {
+    "unavailable": "This calendar is not available.",
+    "truncated": "Not all entries are shown: there are too many in this range.",
+    "loadFailed": "Some entries could not be loaded.",
+    "untitled": "Untitled",
+    "navigation": "Calendar navigation",
+    "previous": "Previous",
+    "today": "Today",
+    "next": "Next",
+    "views": {
+      "label": "View",
+      "month": "Month",
+      "week": "Week",
+      "agenda": "Agenda"
+    },
+    "allDay": "All day",
+    "more": "+{{count}} more",
+    "less": "Show fewer",
+    "empty": "No entries in this range.",
+    "hour": "Hour",
+    "instructions": "Press Enter for a menu to open this entry or move it to another day, or drag it with the pointer onto another day or hour.",
+    "menu": {
+      "label": "Entry {{title}}",
+      "open": "Open",
+      "moveTo": "Move to…"
+    },
+    "dialog": {
+      "title": "Move entry",
+      "description": "Choose where {{title}} starts. Its length stays the same.",
+      "date": "New date",
+      "dateTime": "New date and time",
+      "move": "Move",
+      "cancel": "Cancel"
+    },
+    "conflict": "{{title}} was changed by someone else in the meantime and was not moved. It is shown as it is now; move it again if needed.",
+    "moveFailed": "{{title}} could not be moved.",
+    "moved": "{{title}} moved to {{date}}.",
+    "movedTime": "{{title}} moved to {{date}}, {{time}}.",
+    "drag": {
+      "start": "Picked up {{title}}.",
+      "over": "{{title}} is over {{date}}.",
+      "overTime": "{{title}} is over {{date}}, {{time}}.",
+      "cancel": "Moving {{title}} was cancelled."
+    },
+    "pdf": "Download PDF"
   },
   "formula": {
     "issue": {

@@ -59,6 +59,36 @@ const label = labelOf('form');
 
 export const FORM_MODES = ['create', 'edit'] as const;
 
+/**
+ * The value a form starts a new record with, as an operand: a literal, a variable of the page
+ * (`page.<name>`, `vars.<name>`, `user.id`, `today`, `now`) or a member of the payload that opened
+ * the page. Each branch is an object with one property, so the generated settings form offers
+ * the three kinds.
+ */
+const defaultFrom = z
+  .union([
+    z.strictObject({
+      value: z.union([z.string(), z.number(), z.boolean()]).meta(label('defaultValue', 'Value')),
+    }),
+    z.strictObject({
+      var: z.string().min(1).max(100).meta(label('defaultVar', 'Page variable')),
+    }),
+    z.strictObject({
+      field: z.string().min(1).max(100).meta(label('defaultPayload', 'Member of the payload')),
+    }),
+  ])
+  .meta(label('defaultFrom', 'Value from', { 'x-widget': 'operand' }));
+
+/** One default: a list, not a record by field id, so the settings form can edit it. */
+const defaultEntry = z.object({
+  field: z
+    .string()
+    .regex(UUID)
+    .meta(label('defaultField', 'Field', { 'x-widget': 'field' })),
+  from: defaultFrom,
+});
+export type FormDefault = z.infer<typeof defaultEntry>;
+
 export const formSettings = z
   .object({
     typeId: z
@@ -70,6 +100,14 @@ export const formSettings = z
       .optional()
       .meta(label('recordId', 'Record id', { 'x-widget': 'operand' })),
     sections: sectionsSchema(label),
+    defaults: z
+      .array(defaultEntry)
+      .max(60)
+      .refine((list) => new Set(list.map((d) => d.field)).size === list.length, {
+        message: 'a field has two defaults',
+      })
+      .optional()
+      .meta(label('defaults', 'Starting values')),
   })
   .refine((s) => s.mode === 'create' || s.recordId !== undefined, {
     message: 'a form in edit mode names the record id',

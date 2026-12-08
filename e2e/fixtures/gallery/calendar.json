@@ -1,0 +1,53 @@
+{
+  "title": {
+    "en": "Calendar"
+  },
+  "params": [],
+  "vars": [],
+  "root": {
+    "id": "01a25498-8189-70a2-bae4-47f42925c96c",
+    "type": "calendar",
+    "v": 1,
+    "settings": {
+      "sources": [
+        {
+          "typeId": "$id:x_item",
+          "startFieldId": "$id:x_due",
+          "titleFieldId": "$id:x_title",
+          "colorFieldId": "$id:x_status"
+        },
+        {
+          "typeId": "$id:x_item",
+          "startFieldId": "$id:x_seen",
+          "titleFieldId": "$id:x_title"
+        }
+      ],
+      "view": "month",
+      "weekStart": "locale",
+      "allowMove": true,
+      "label": {
+        "en": "Items by date"
+      }
+    },
+    "on": {
+      "open": {
+        "do": "openDrawer",
+        "pageId": "$id:x_detail",
+        "params": {
+          "item": {
+            "field": "id"
+          }
+        }
+      },
+      "create": {
+        "do": "openDrawer",
+        "pageId": "$id:x_calendar_new",
+        "params": {
+          "date": {
+            "field": "date"
+          }
+        }
+      }
+    }
+  }
+}
