@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-07T21:27:36Z",
   "runner": "016VpDmmjxQ6JeqrQG57m2JP",
   "lean": true,
@@ -232,5 +232,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T02AS20b.md) says:\nForm: the runner has no `--only` (`grep -c -e \"--only\" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running).\n\n## Command table\n\n| Command | Exit | Seconds | Reading |\n|---|---|---|---|\n| `pnpm verify` | 0 | 254 | - |\n| `pnpm test:e2e e2e/*.spec.ts e2e/admin e2e/extras` | 0 | 563 | - |\n| `pnpm check:selftest` | 0 | 8 | - |\n| `pnpm kpi:k1` | 0 | 17 | K1 0 leaks, detail \"367 cases, 0 failed; tenant tables covered 10 of 10; tenant procedures covered 35 of 35; tenant jobs covered 1 of 1\" |\n| `pnpm kpi:k2` | 0 | 6 | K2 100 %, \"737 of 737 matrix cases pass, 0 fail\" |\n| `K4_STEP=T02AS20b pnpm kpi:k4` | 0 | 145 | K4 0 failed of 6365 requests; 0 jobs lost or run twice |\n| `KJ_STEP=T02AS20b pnpm kpi:jobs --gate` | 0 | 420 | KJ1 true (0 lost, 0 twice), KJ2 p95 1.38 s true, KJ3 p95 1.02 s true |\n| `node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4` | 0 | 0 | \"autobuild/kpi.json ok\" |\n| `pnpm test:a11y` (first run) | 1 | 59 | 7 passed, 4 failed: `client.spec.ts` lines 49, 66, 86, 106 (the four client scans) |\n| `pnpm test:a11y` (",
     "log": null,
     "at": "2026-12-08T13:07:05Z"
-  }
+  },
+  "finished_at": "2026-12-08T13:07:11Z"
 }
