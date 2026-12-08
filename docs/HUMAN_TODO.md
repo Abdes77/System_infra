@@ -232,6 +232,14 @@ explains each one in one line. Make each secret fresh, for example with
    `ADMIN_AUTH_SECRET` in the admin project's environment only. The seeded users
    `owner@staff.test` and `support@staff.test` and their known test secrets are for local and
    test databases only: never run `pnpm seed` against a hosted database.
+   - (from T11C) Also set `BETTERSTACK_API_TOKEN` (a secret: the Better Stack API token of item
+     12.12) and `BETTERSTACK_MONITOR_IDS` (the ids of the customer-facing monitors of
+     `tools/uptime/monitors.json`, comma-separated) in the admin project: the service credits read
+     each month's availability from them. Not verified in the build: check Better Stack's SLA
+     endpoint, its field names and the time zone of its dates (the code sends `from` and `to` as
+     UTC dates, and reads `data.attributes.availability` and `total_downtime`; the path version,
+     `/api/v2` or `/api/v4`, is also unconfirmed) against
+     `packages/server-admin/src/credits/uptime.ts`. Until then staff type each month's figure.
 5.3 (from S068) **Stripe for signup and billing.** Signup, payment, provisioning, seat limits and
    non-payment run end to end against the local stand-in (`tools/stripe-mock`). To take real
    payments, do these in test mode first, then again in live mode (item 12.1):
@@ -347,6 +355,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the command passes.
    - (from T01C) `pnpm test:live stripe` now expects a tax line: it creates a Swedish customer and
      needs the settings of item 5.3 first.
+   - (from T11C) `pnpm test:live stripe` now also makes a balance transaction in test mode
+     (`packages/server-admin/test/live/stripe.live.test.ts`): a credit on a test customer, as the
+     service credits make it.
 9.3 (from S039) **Error reports reach Sentry.** Set `SENTRY_DSN` in both projects. Claude Code can
    check it locally: start a server with `SENTRY_DSN=<dsn>` and make a route throw, as described
    in the S039 report.
@@ -432,6 +443,10 @@ Each needs an account from item 2. The commands run from a computer with the rep
    measured (from outside, item 12.12), the credit for each shortfall, and a cap of one month's
    fee on the credit for a month. The providers underneath promise less, so the credits are your
    own cost.
+   - (from T11C) The terms state the bands of `platform.credit_schedule`: below 99.9 % the credit
+     is 10 % of the month's fee, below 99.0 % 25 %, below 95.0 % 50 %, never more than the month's
+     fee; and that only monthly prices are credited. If the terms differ, change the table on the
+     page Service credits (`/credits` in the admin app).
 12.4 **Privacy notice**, drafted by Claude, published (data hosted in the EU, Frankfurt;
    sub-processors: Vercel, Neon, Stripe, Resend, Sentry, the backup storage provider (item 2.7),
    the uptime-monitoring service (item 12.12), and the AI provider once AI chat is on;
@@ -476,4 +491,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - (from T01C) Create the monitors of `tools/uptime/monitors.json` (`docs/RUNBOOK.md`, "Uptime from
      outside") and put the two heartbeat addresses (`BACKUP_HEARTBEAT_URL` and
      `BACKUP_VERIFY_HEARTBEAT_URL`) into the nightly job.
-- [ ] Autobuild could not build step T11CS07a "Acceptance with a like-for-like K3 start reading": its builder reported BLOCKED again after a rescue. K1: 0 leaks over 361 cases (start 0); pass. Left out because they depend on it: T11CS08. Brief: autobuild/steps/T11CS07a.md. Its partial work is saved as autobuild/failed/T11CS07a.patch (apply with "git apply").
+   - (from T11C) Once the monitors exist, set their ids as `BETTERSTACK_MONITOR_IDS` with the API
+     token as `BETTERSTACK_API_TOKEN` in the admin project (item 5.2); until then staff type each
+     month's figure on the page Service credits.
+- [x] Autobuild could not build step T11CS07a "Acceptance with a like-for-like K3 start reading": its builder reported BLOCKED again after a rescue. K1: 0 leaks over 361 cases (start 0); pass. Left out because they depend on it: T11CS08. Brief: autobuild/steps/T11CS07a.md. Its partial work is saved as autobuild/failed/T11CS07a.patch (apply with "git apply"). Resolved: rerun as T11CS07b with the corrected check.

@@ -148,10 +148,21 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 | `templates`, `template_versions` | `id`, `key` unique, `name`; (`template_id`, `version`), `status` (`draft`, `published`), `doc jsonb`, `published_at`, `published_by`. A trigger refuses any change to a published row. |
 | `staff_audit` | `id`, `at`, `staff_id`, `action`, `target`, `detail jsonb`; append-only |
 | `job_cursors` | `name`, `cursor`, `updated_at` |
+| `uptime_months` | `month date` (the first of the month), `availability_pct numeric(7,4)`, `downtime_seconds`, `source` (`betterstack`, `file`, `manual`), `note`, `held`, `fetched_at`, `computed_at`, `applied_at` |
+| `credit_schedule` | `below_pct numeric(7,4)`, `credit_pct int`; three rows from the migration: 99.9 → 10, 99.0 → 25, 95.0 → 50 |
+| `service_credits` | (`tenant_id`, `month`), `availability_pct`, `fee_minor`, `currency`, `credit_pct`, `credit_minor`, `state` (`none`, `computed`, `applied`, `waived`), `stripe_customer_id`, `stripe_txn_id`, `reason`, `computed_at`, `applied_at`, `applied_by` |
 
 Foreign keys tie `tenants` to `databases` and `plans`, and the tenant-owned platform tables to
 `tenants`. Migrations: `packages/db/migrations/platform/0001` to `0003` (schemas and grants,
 these tables, the functions below); Drizzle definitions in `packages/db/src/schema/platform.ts`.
+
+Service credits (track T11C): `platform.uptime_months`, `platform.credit_schedule` (with its three
+default bands) and `platform.service_credits` come with the platform migration
+`1105_service_credits.sql`. `service_credits` is the owner's financial record of what each tenant
+was credited: it has no foreign key, `erp_admin` has no `delete` on it (`revoke delete`, so a
+statement of the app is refused with 42501), and it outlives a deleted tenant: `tenants.delete`
+removes the tenant's other platform rows and leaves its credit rows. Section 12, "Service
+credits", says how the tables are used.
 
 ### Narrow functions (`platform_api`, `SECURITY DEFINER`, fixed `search_path`)
 
@@ -764,6 +775,65 @@ field, or adds a required input, relative to any export of the last 30 days.
   plugin's `membershipLimit` uses the same limit.
 - Usage metrics in `usage_daily`: `api_calls` (one batch per request, §4), `seats` and
   `records` (daily sweep).
+- Service credits (track T11C; `packages/server-admin/src/credits/`): a month that falls below a
+  band of `platform.credit_schedule` earns each paying tenant a credit, applied as a negative
+  Stripe customer balance that Stripe takes off the next invoice.
+  - The figure: one availability for the month for all tenants (the platform is one deployment).
+    `uptimeSource()` reads it from `UPTIME_SOURCE=file:<path>` (JSON `{ "YYYY-MM": <percent> }`),
+    else from Better Stack (`BETTERSTACK_API_TOKEN`, `BETTERSTACK_MONITOR_IDS`: the lowest
+    availability of the listed monitors, the largest downtime), else it is typed by staff
+    (`credits.setUptime`, source `manual`). A typed figure is kept as it is; the others are read on
+    the first page of a computation and stored in `platform.uptime_months`. No error message holds
+    the token or a response body.
+  - The fee: the sum, excluding tax, of the tenant's Stripe invoices of the month that are `paid`
+    (created in the month, UTC); the customers come from `tenantCustomers()`
+    (`server-admin/src/auth/customers.ts`: the organization's customer first, else the newest
+    subscription's; a tenant without one gets no row). Only monthly prices are credited: an
+    invoice line longer than 31 days fails the tenant (`period_over_month`); invoices in two
+    currencies count the currency with the largest fee and the row's reason is `mixed_currency`.
+    The credit is `floor(fee × pct / 100)`, never more than the fee, with `pct` the largest
+    `credit_pct` of the bands whose `below_pct` is above the availability (99.9 exactly earns
+    nothing).
+  - States: `none` (no fee or no band), `computed` (a credit to apply), `applied`, `waived`. A
+    recompute changes only `none` and `computed` rows: an `applied` or `waived` row is never
+    touched. Computing a month that is already applied (for example after a late invoice) can
+    leave a `computed` credit in an applied month; the automatic run never applies it, and staff
+    apply it with `credits.apply`, the page's Apply button or `pnpm credits:run --month <m>
+    --apply --staff <id>`.
+  - Locks and pages: every write of a month takes `pg_advisory_xact_lock(1105, hashtext(month))`
+    for the whole transaction, Stripe calls included, so two calls at once go one after the
+    other; a schedule lock keeps the bands fixed during a page. `computeCredits(month, { after,
+    budgetMs })` and `applyCredits(month, { after, budgetMs })` work on groups of four tenants in
+    id order within the budget (at least one group) and answer `done` and `next` (the last tenant
+    done, passed back as `after`); `runMonthlyCredits(now, { budgetMs, resume })` answers `done`
+    and `resume`, an opaque string of month, phase, cursor and counts (an unreadable one starts
+    afresh: every step is idempotent). A failure is `{ tenantId, code }` only, never a Stripe
+    message.
+  - The balance transaction: for each `computed` row with a credit, `applyCredits` first lists the
+    customer's balance transactions and reuses one whose metadata names the tenant and month
+    (its amount must be minus the credit, else the tenant fails `amount_mismatch`; Stripe forgets
+    idempotency keys after 24 hours); otherwise it creates one of minus the credit with the key
+    `credit:<tenant id>:<YYYY-MM>`, the description "Service credit <YYYY-MM>" (catalog text
+    `serviceCredit.description`) and metadata `tenant_id` and `month`. Only ids, the month and
+    amounts go to Stripe. The row becomes `applied` (transaction id, `applied_at`, `applied_by`)
+    only while it is still `computed` with the amount sent, else it fails `row_changed` and the
+    next call finds the transaction. The month's `applied_at` is set once no credit is left
+    `computed`.
+  - The run: `pendingCreditMonths(now)` is the last three complete months not yet applied, oldest
+    first. `runMonthlyCredits` leaves a month alone on day 1 of the next month, computes it on
+    every run from day 2 until it is applied (so a tenant that failed one day is credited a later
+    one), and from day 5 applies it in the same run unless staff hold it (`skipped: 'held'`; a
+    held month is still recomputed). A month without a figure (`no_uptime`, `uptime_failed`) is
+    skipped and the run goes on. A missed day is made up by the next run (catch-up).
+    `computeCredits`, `applyCredits`, `runMonthlyCredits` and `pendingCreditMonths` are exported
+    from `@erp/server-admin`; no cron calls them yet: track T11D's fleet tick will. Until then
+    staff use the page or `pnpm credits:run` (section 16).
+  - The stand-in (`tools/stripe-mock`) answers `GET /v1/invoices` (customer, status, `created`
+    bounds, paging; every invoice of "Pay" and renewals is kept, with `total_excluding_tax` and
+    `total_taxes`), `POST /mock/invoices` (to plant an invoice), `POST` and `GET
+    /v1/customers/:id/balance_transactions` (the `Idempotency-Key` replays the first answer for
+    the same parameters and answers 400 `idempotency_error` for others) and a `balance` on
+    customers that a renewal uses.
 
 ## 13. Admin boundary
 
@@ -790,6 +860,8 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `support.start` | `support.signin` |
 | `audit.list` (one tenant's `audit_log`, keyset paging, record values removed) | `audit.read` |
 | `usage.daily` (`platform.usage_daily` of one tenant) | `usage.read` |
+| `credits.months`, `month`, `schedule` (service credits, track T11C) | `credits.read` |
+| `credits.setSchedule`, `setUptime`, `compute`, `apply`, `hold`, `waive` (track T11C) | `credits.manage` |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,
@@ -798,6 +870,23 @@ answers 401 without a staff session with its second factor and 403 when the role
 procedure's permission. Every procedure not in `READ_ONLY_PROCEDURES` (`server-admin/src/audit.ts`)
 leaves one `platform.staff_audit` row, written in the handler's own transaction or by the app
 after a successful answer; a refused or failed call leaves none.
+
+Service credits (track T11C): `STAFF_PERMISSIONS` now has thirteen entries; `owner` holds
+`credits.read` and `credits.manage`, and `support` also holds `credits.read` (it sees the months,
+a month's tenants and the schedule, and is refused the six writes at the gate before any handler
+runs). `credits.months`, `month` and `schedule` are in `READ_ONLY_PROCEDURES`, so the six writes
+leave a staff audit row each (`waive` targets `tenant:<id>`; the month is in the input summary).
+The automatic run and `pnpm credits:run` leave a row of their own for each computation or
+application that wrote something: action `credits.compute` or `credits.apply`, target the month,
+`detail.source` `auto` or `cli` and the counts, `staff_id` null for the run and the `--staff` id
+for the command, written in the same transaction as the work. The page `/credits` of
+`apps/admin` (`src/routes/credits/`: months, one month's tenants, the schedule) shows a write
+button only to a role holding `credits.manage`; its components live in the admin app and not in
+`packages/blocks-staff`, because that package may import only `@erp/blocks` and the page needs
+`@erp/ui` and the catalog. Permissions are proved by `server-admin/test/credits/permissions.test.ts`,
+`server-admin/test/coverage.test.ts`, `server-admin/test/gate/gate.test.ts`,
+`api-contract-admin/test/contract.test.ts`, `server/test/isolation/staff.test.ts` (the K2 staff
+rows) and the browser test `e2e/admin/credits.spec.ts` (support reads and sees no write button).
 
 - **Tenants**: platform tables on the admin role; members through `@erp/server/auth`. `create`
   is a paid signup made by staff (`signup_create_staff`, then `provision`). `export` streams a
@@ -1041,6 +1130,7 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 | `pnpm backup:live` | the live check of `BACKUP_STORE`: write, read back, and be refused the delete |
 | `pnpm rehearse:recovery [--log]` | the written recovery procedure on one machine, against a second local database, within 300 seconds |
 | `pnpm rehearse:hosted-restore --url <restored> --started <time> [--log]` | checks a restored hosted database and prints the minutes since `--started` |
+| `pnpm credits:run [--month YYYY-MM] [--apply] [--staff <id>] [--target <t>]` | service credits (track T11C): without flags the monthly run (`runMonthlyCredits`); `--month` computes that month page by page until `done`; with `--apply` it then applies it (needs `--staff`, the staff id of the audit row); `--apply` alone is last month; `--target` runs against that local database, otherwise the environment is used as it is (the admin one: `ADMIN_*_DATABASE_URL`, `STRIPE_SECRET_KEY`); prints one JSON line, exit 1 on a bad argument or any failed tenant |
 
 The browser suites (`test:e2e`, `test:a11y`, `test:pwa`, `test:perf`) and `pnpm kpi:k5` and
 `pnpm kpi:k6` each drop, migrate and seed database `erp_e2e`, free the stack's ports first
@@ -1140,6 +1230,11 @@ Application: `APP_DOMAIN`, `APP_ENV`, `PORT`, `BUILD_ID` (empty: the build makes
 `SAMPLE_FORCE_INDEXED`, `ERP_TEST_ENV`, `ERP_CONTRACT`, `LOAD_RATE`, `REHEARSAL_PORT`,
 `K3_STEP` … `K6_STEP`, `K4_NOTE`. The browser suites read `.env.e2e`, the split tests
 `.env.test.split`. Secrets exist only in the environment; none is needed by `pnpm verify`.
+
+Track T11C adds three variables for the admin project only: `UPTIME_SOURCE` (`file:<path>` to a
+JSON file `{ "YYYY-MM": <percent> }`, which wins over Better Stack; empty with no token: staff type
+the figure), `BETTERSTACK_API_TOKEN` (a secret) and `BETTERSTACK_MONITOR_IDS` (comma-separated
+ids of the customer-facing monitors; the month reads the lowest availability).
 
 Track T01C adds these variables, for tools only and set on the copy job, never on a hosting
 project: `BACKUP_DATABASES` (`name=url`, comma separated: the direct address of role

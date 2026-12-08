@@ -108,8 +108,12 @@
       "review": "none"
     },
     "T11CS08b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-08T16:22:02Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     }
   },
   "known": [
@@ -125,13 +129,5 @@
     "T11CS08b"
   ],
   "watchdog": "trig_01NfuJmJa2JGAjySPVQ5YLYM",
-  "runner_started_at": "2026-12-08T08:04:46Z",
-  "last_failure": {
-    "id": "T11CS07a",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11CS07a.md) says:\nK1: 0 leaks over 361 cases (start 0); pass.\nK2: 100 % (737 of 737 matrix cases) (start 100 %); pass.\nK2 (staff rows, T11C): 108 passing tests of the fourth command (5 files, `.tmp/t11c-accept-a4.log`, and the gate's own run in `autobuild/logs/T11CS07a.build.1.log`); pass.\nK4: 0 failed of 7149 requests (start 0), migration `1105` in the tree; pass.\nK3: like-for-like (`autobuild/reports/T11CS07a-k3.json`, measured alternately base/head/base/head/base/head on the same machine, worktree of `5316634` against head `095471c`): base 696.7, 673.1, 667.5 ms (median 673.1 ms); head 672.8, 681.7, 603.2 ms (median 672.8 ms); limit 1.25 x 673.1 = 841.4 ms; head_median <= 1.25 x base_median: pass. `autobuild/kpi.json` holds the last head run (603.2 ms; K3 target still missed, as at the start, 542.3 ms in another session). Load: before 0.66/1.35/1.40, after 3.00/2.86/2.35.\nK5: 4.01 s signup, 0.74 s provisioning (start 3.73 s); pass.\nK6: navigation p95 100.7 ms, shell 266.17 kB gzip (start 95.3 ms, 266.11 kB); pass.\nK7: 13 of 13 fixture cases (start 100 %); pass.\nE2E: 97 passed; minPassed old 96, new 97 (`--floor --raise`, `tools/accept/suites.json`).\nSkipped: `pnpm test:live stripe` (no `STRIPE_SE",
-    "log": null,
-    "at": "2026-12-08T12:46:48Z"
-  }
+  "runner_started_at": "2026-12-08T08:04:46Z"
 }
