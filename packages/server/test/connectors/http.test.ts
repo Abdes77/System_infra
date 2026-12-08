@@ -182,6 +182,25 @@ describe('http connector: requests through the gate', () => {
       a: null,
     });
   });
+
+  it('keeps a declared output named __proto__ as an own value, never as the prototype', () => {
+    const res = {
+      status: 200,
+      headers: {},
+      body: new TextEncoder().encode('{"p":{"polluted":true},"s":"x"}'),
+      address: '127.0.0.1',
+      ms: 1,
+      call: { method: 'GET' as const, host: HOST, path: '/v1' },
+    };
+    const out = readDeclared(res, [
+      { name: '__proto__', pointer: '/p', type: 'text' },
+      { name: 's', pointer: '/s', type: 'text' },
+    ]);
+    expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+    expect(Object.hasOwn(out, '__proto__')).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(out, '__proto__')?.value).toBe('{"polluted":true}');
+    expect(Object.keys(out)).toEqual(['status', '__proto__', 's']);
+  });
 });
 
 describe('http connector: paths it refuses', () => {

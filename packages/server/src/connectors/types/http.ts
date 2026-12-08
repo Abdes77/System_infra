@@ -215,10 +215,14 @@ export function readDeclared(
         doc = undefined;
       }
     }
-    out[d.name] = convertOutput(
-      doc === undefined ? undefined : readPointer(doc, d.pointer),
-      d.type,
-    );
+    // An own data property even for a name like `__proto__`, which plain assignment would turn
+    // into a change of the object's prototype.
+    Object.defineProperty(out, d.name, {
+      value: convertOutput(doc === undefined ? undefined : readPointer(doc, d.pointer), d.type),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
   return out;
 }

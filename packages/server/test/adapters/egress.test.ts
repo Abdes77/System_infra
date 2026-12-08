@@ -86,6 +86,20 @@ describe('egress fake', () => {
     expect(call?.request.body).toBe('{"leak":"[secret]"}');
   });
 
+  it('records every header the request sends, also one named __proto__', async () => {
+    await egress().request(
+      {
+        method: 'GET',
+        url: 'https://hooks.slack.com/x',
+        headers: JSON.parse('{"__proto__":"a","x-b":"c"}') as Record<string, string>,
+      },
+      policy,
+    );
+    const [call] = await readFakeEgress();
+    expect(call?.request.headers).toEqual(JSON.parse('{"__proto__":"a","x-b":"c"}'));
+    expect(Object.keys(call?.request.headers ?? {})).toEqual(['__proto__', 'x-b']);
+  });
+
   it('answers from responses.json by host and path, then by host', async () => {
     await writeFile(
       join(dir, 'responses.json'),

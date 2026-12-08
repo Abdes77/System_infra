@@ -127,7 +127,7 @@ function fakeEgress(dir: string): Egress {
       if (call === null) throw new EgressError('host_not_allowed');
       const checked = checker.check(req.url, policy);
       if (!checked.ok) throw new EgressError(checked.code, call);
-      const headers: Record<string, string> = {};
+      const headers = new Map<string, string>();
       for (const [name, value] of Object.entries(req.headers ?? {})) {
         const lower = name.toLowerCase();
         if (
@@ -138,11 +138,11 @@ function fakeEgress(dir: string): Egress {
         ) {
           throw new EgressError('header_not_allowed', call);
         }
-        headers[lower] = value;
+        headers.set(lower, value);
       }
       if (bodySize(req.body) > MAX_BODY) throw new EgressError('body_too_large', call);
       const secrets = req.secrets ?? {};
-      for (const name of [req.url, ...Object.values(headers)].flatMap(placeholderNames)) {
+      for (const name of [req.url, ...headers.values()].flatMap(placeholderNames)) {
         const value = Object.hasOwn(secrets, name) ? secrets[name] : undefined;
         if (typeof value !== 'string' || value === '')
           throw new EgressError('secret_unknown', call);
@@ -155,9 +155,7 @@ function fakeEgress(dir: string): Egress {
         request: {
           method: req.method,
           url: redact(req.url),
-          headers: Object.fromEntries(
-            Object.entries(headers).map(([name, value]) => [name, redact(value)]),
-          ),
+          headers: Object.fromEntries([...headers].map(([name, value]) => [name, redact(value)])),
           ...(body === undefined ? {} : { body: redact(body) }),
           secretNames: Object.keys(secrets).sort(),
         },
