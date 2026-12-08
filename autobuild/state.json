@@ -3,9 +3,31 @@
   "status": "running",
   "started_at": "2026-12-08T03:54:57Z",
   "runner": "016VpDmoLHQcFNdrHPA3aRHz",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TCIS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "403ec55f83b99faf835448aa33a06eceba218276",
+    "issued": false,
+    "issued_at": "2026-12-08T03:55:03Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TCIS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TCIS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TCIS03": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TCIS01",
     "TCIS02",
