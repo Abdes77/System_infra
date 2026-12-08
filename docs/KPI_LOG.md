@@ -128,3 +128,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T14RS05 | K4 | 0 failed of 5113; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T14RS05 | K4 | 0 failed of 5106; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T14RS05 | K4 | 0 failed of 5102; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS06 | K4 | 0 failed of 5284; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS06 | K3 | list p95 20.7 ms; total 671.9 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T14RS06 | K5 | signup 3.08 s; provisioning 0.57 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T14RS06 | K6 | navigation p95 69.6 ms; shell 266.18 kB gzip | target met; visited p95 36 ms, hovered p95 69.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T14RS06 | K4 | 0 failed of 5114; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | T14RS06 | K3 | list p95 22.8 ms; total 760.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | T14RS06 | K5 | signup 3.24 s; provisioning 0.53 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | T14RS06 | K6 | navigation p95 82 ms; shell 266.18 kB gzip | target met; visited p95 41.5 ms, hovered p95 82 ms; browser test e2e/perf/navigation.spec.ts |
