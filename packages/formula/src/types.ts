@@ -90,8 +90,10 @@ export type Node = { at?: NodeAt } & (
   | { k: 'option'; fieldId: string; id: string }
   | { k: 'un'; op: UnOp; a: Node }
   | { k: 'bin'; op: BinOp; l: Node; r: Node }
-  /** `where` is the parser output of `COUNT(task WHERE ...)`; the checker turns it into `rollup`. */
-  | { k: 'call'; fn: string; args: Node[]; where?: Node }
+  /** `where` is the parser output of `COUNT(task WHERE ...)`; the checker turns it into `rollup`.
+   * On a plan the checker sets `argTypes` (one per argument, appended ones included) and `type`
+   * (the result), which the interpreter passes to the function as `FnRuntime`. */
+  | { k: 'call'; fn: string; args: Node[]; where?: Node; argTypes?: FType[]; type?: FType }
   | { k: 'rollup'; fn: string; typeId: string; fieldId: string; measure?: string; where?: Node }
   /** Unresolved name before checking: `customer.country` is `['customer', 'country']`. */
   | { k: 'name'; path: string[] }
@@ -192,6 +194,9 @@ export type CheckOptions = {
   allow?: { volatile?: boolean; cross?: boolean; rollup?: boolean };
   /** True applies the money rounding rule of design 2.26; default false. */
   moneyRound?: boolean;
+  /** The length of the formula text, so that an issue covering the whole text (`result_type`)
+   * starts at 0 and ends at the text's end; without it such an issue covers the root node. */
+  textLength?: number;
 };
 
 /** What a function sees while it runs. */
