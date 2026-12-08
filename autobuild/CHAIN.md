@@ -315,7 +315,8 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
   `autobuild/specs/<track id>/SPEC.md`. Its prompt is `autobuild/kit/designer-prompt.md` with
   the blanks filled in. At most four designers run at a time. Order: parts 8, 10, 11, 12, 14;
   then 9, 13, 19, 20, 15; then 16, 18, 21; then 17; then the groups 30 (S6), 31 (both parts of
-  S7), 32 (S9), 33 (S10). A designer writes files and commits nothing: commit and push them
+  S7), 32 (S9), 33 (S10); last, part 36 (track TCH, channels and lead bot, ported from
+  Abdes77/Customer-Support), designed only when every other track is merged. A designer writes files and commits nothing: commit and push them
   when it reports. Its report ends with corrections: apply them to `autobuild/tracks.json` (the
   `needs`, the sizes, new tracks where it cut its part into several: id, part, name, groups,
   needs, steps_estimate, state `prepared`, branch in lower case). A track is `prepared` when
