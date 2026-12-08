@@ -933,9 +933,13 @@ built", and `pnpm accept:run` uses the same rule.
 | K6 | `pnpm kpi:k6` | `{ navP95Ms, shellKb }`: the slower of the p95 to visited and to hovered pages (`pnpm test:perf`, production build), and the gzipped shell from `pnpm bundle:report` |
 | K7 | `pnpm kpi:k7` | share of configuration fixtures that open |
 | K8 | none in the build | funnel events in `platform.funnel_events`; a test proves they are written |
+| KJ1 to KJ3 | `pnpm kpi:jobs` (`tools/kpi/jobs.mjs`, T02AS18) | on database `erp_jobs_kpi` (target `jobs`) with real worker processes (`tools/kpi/jobs-worker.ts`): KJ1 `{ lost, twice }` over 2,000 events of 20 tenants with two probe jobs each and five SIGKILLs of the working worker; KJ2 p95 seconds from commit to handler start over 500 events; KJ3 p95 seconds of another tenant's 100 `automation` jobs while one tenant has 2,000 queued. Explicit targets, not in `targets` of `tools/kpi/lib.mjs`; `--gate` exits 1 on a miss |
 
 Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
 `K6_STEP` set it (each has a default), `K4_NOTE` adds a note to the K4 row.
+`KJ_STEP` labels the three rows of `pnpm kpi:jobs` (default T02AS18); `KJ_PROBE=unsafe` makes its
+probe write the effect outside `ctx.commit`, which must show as double effects (no reading is
+recorded in that run).
 
 ## 18. Environment variables
 

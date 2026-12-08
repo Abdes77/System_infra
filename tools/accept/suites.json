@@ -102,6 +102,12 @@
       "kpi": "K7"
     },
     {
+      "id": "kpi:jobs",
+      "command": "pnpm kpi:jobs --gate",
+      "step": "T02AS18",
+      "timeout": 900
+    },
+    {
       "id": "kpi:k1:selftest",
       "command": "pnpm kpi:k1:selftest",
       "step": "S087",

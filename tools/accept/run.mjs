@@ -10,7 +10,8 @@ import { dirname, join } from 'node:path';
 import { isBuilt, isMain, readKpi, repoRoot, writeReading } from '../kpi/lib.mjs';
 
 export const MAX_TOTAL_SECONDS = 12600;
-export const MAX_EXTRAS_TOTAL_SECONDS = 16200;
+// 16200, plus 900 for suite kpi:jobs (T02AS18), which also counts in MAX_TOTAL_SECONDS.
+export const MAX_EXTRAS_TOTAL_SECONDS = 17100;
 export const RESULTS = ['pass', 'fail', 'not built', 'skipped'];
 export const SUITES_FILE = 'tools/accept/suites.json';
 export const OUT_FILE = 'docs/acceptance/suites.json';

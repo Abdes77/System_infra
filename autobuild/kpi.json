@@ -49,5 +49,26 @@
     "pass": false,
     "detail": "step S065 is not built or did not measure",
     "notBuilt": "S065"
+  },
+  "KJ1": {
+    "value": {
+      "lost": 0,
+      "twice": 0
+    },
+    "target": "0 lost, 0 effects twice: 2000 events x 2 jobs, worker killed 5 times",
+    "pass": true,
+    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 21104 (32 effects), 21153 (32 effects), 21193 (53 effects), 21233 (16 effects), 21274 (16 effects); 0 lost, 0 database effects twice; all in after 252 s"
+  },
+  "KJ2": {
+    "value": 1.33,
+    "target": "p95 commit to handler start <= 3 s over 500 events",
+    "pass": true,
+    "detail": "p95 1.33 s, p50 0.93 s, max 1.54 s from commit to handler start over 500 events (100 ms apart, one worker)"
+  },
+  "KJ3": {
+    "value": 1.16,
+    "target": "p95 wait <= 5 s for another tenant's 100 events beside 2000 queued automation jobs",
+    "pass": true,
+    "detail": "p95 1.16 s, p50 0.64 s, max 1.54 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1798 not yet started at the end)"
   }
 }

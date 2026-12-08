@@ -16,7 +16,7 @@ export class DbEnvError extends Error {
   }
 }
 
-export const dbTargets = ['dev', 'test', 'split', 'e2e', 'perf', 'rehearsal'] as const;
+export const dbTargets = ['dev', 'test', 'split', 'e2e', 'perf', 'rehearsal', 'jobs'] as const;
 export type MigrateTarget = (typeof dbTargets)[number];
 
 const rolePrefix: Record<DbRole, string> = {
@@ -94,6 +94,8 @@ export function localDbEnv(target: MigrateTarget): Env {
     perf: { platform: 'erp_perf', main: 'erp_perf' },
     // `pnpm rehearse:upgrade` (tools/rehearse/upgrade.mjs) drops and rebuilds it on every run.
     rehearsal: { platform: 'erp_rehearsal', main: 'erp_rehearsal' },
+    // `pnpm kpi:jobs` (tools/kpi/jobs.mjs) drops and rebuilds it on every run.
+    jobs: { platform: 'erp_jobs_kpi', main: 'erp_jobs_kpi' },
   };
   const db = names[target];
   const out: Env = {};
