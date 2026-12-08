@@ -518,10 +518,10 @@
    "groups": "S8",
    "needs": [],
    "steps_estimate": 6,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t11b",
    "session": "session_016VpDmkYL7m4QPmftzNjaGy",
-   "pr": null
+   "pr": 9
   },
   {
    "id": "T11C",
