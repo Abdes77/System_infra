@@ -24,6 +24,12 @@ export const POINTER_PATTERN = /^(\/([^~/]|~[01])*)*$/;
 /** An IANA time-zone name; offsets such as `+01:00` are not names. */
 export const TIME_ZONE_PATTERN = /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/;
 
+/**
+ * The `params` of a refinement that checks a limit: `treeIssues` reports its issue as
+ * `too_large` (zod's own `too_big` issues are mapped by their code).
+ */
+export const TOO_LARGE = { code: 'too_large' } as const;
+
 /** Characters (code points) of a text. */
 const chars = (s: string): number => [...s].length;
 const unique = (l: readonly unknown[]): boolean => new Set(l).size === l.length;
@@ -48,7 +54,10 @@ export const localizedText = (max: number): z.ZodType<LocalizedText> =>
       z
         .string()
         .min(1)
-        .refine((t) => chars(t) <= max, { message: `At most ${max} characters.` }),
+        .refine((t) => chars(t) <= max, {
+          message: `At most ${max} characters.`,
+          params: TOO_LARGE,
+        }),
     )
     .superRefine((t, ctx) => {
       if (!Object.hasOwn(t, 'en')) {
@@ -59,6 +68,7 @@ export const localizedText = (max: number): z.ZodType<LocalizedText> =>
           code: 'custom',
           message: `At most ${LANGUAGES_MAX} languages.`,
           input: t,
+          params: TOO_LARGE,
         });
       }
     });
@@ -73,6 +83,7 @@ export const authorTextSchema = localizedText(MESSAGE_TEXT_MAX);
 export const formulaSchema: z.ZodType<Formula> = z.strictObject({
   formula: z.string().refine((f) => chars(f) <= WORKFLOW_LIMITS.formulaChars, {
     message: `At most ${WORKFLOW_LIMITS.formulaChars} characters.`,
+    params: TOO_LARGE,
   }),
 });
 
@@ -81,6 +92,7 @@ export const valuesSchema = z
   .record(idSchema, formulaSchema)
   .refine((v) => Object.keys(v).length <= VALUES_MAX, {
     message: `At most ${VALUES_MAX} fields.`,
+    params: TOO_LARGE,
   });
 
 /** Input key to formula or template: what a connector call sends. */
@@ -88,6 +100,7 @@ export const connectorInputSchema = z
   .record(varNameSchema, z.union([formulaSchema, templateSchema]))
   .refine((v) => Object.keys(v).length <= CONNECTOR_INPUT_KEYS_MAX, {
     message: `At most ${CONNECTOR_INPUT_KEYS_MAX} keys.`,
+    params: TOO_LARGE,
   });
 
 /** Users, roles and user formulas; at most 200 entries together, reported at the object. */
@@ -101,7 +114,7 @@ export const recipientsSchema: z.ZodType<Recipients> = z
     (r) =>
       (r.users?.length ?? 0) + (r.roles?.length ?? 0) + (r.userFields?.length ?? 0) <=
       WORKFLOW_LIMITS.recipients,
-    { message: `At most ${WORKFLOW_LIMITS.recipients} recipients.` },
+    { message: `At most ${WORKFLOW_LIMITS.recipients} recipients.`, params: TOO_LARGE },
   );
 
 /** An IANA time-zone name that `Intl` knows. */
