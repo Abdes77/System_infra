@@ -1205,6 +1205,7 @@
       "hold": "⟦Ĥöļð ɱöñţĥ⟧",
       "release": "⟦Ŕéļéášé ɱöñţĥ⟧",
       "waive": "⟦Ŵáíṽé⟧",
+      "waiveName": "⟦Ŵáíṽé {{name}}⟧",
       "progressCompute_one": "⟦Çöɱþüţíñĝ: {{count}} þáĝé ðöñé⟧",
       "progressCompute_other": "⟦Çöɱþüţíñĝ: {{count}} þáĝéš ðöñé⟧",
       "progressApply_one": "⟦Åþþļýíñĝ: {{count}} þáĝé ðöñé, {{applied}} çŕéðíţéð⟧",

@@ -306,7 +306,7 @@ function WaiveButton({
         type="button"
         variant="outline"
         disabled={disabled}
-        aria-label={`${t('creditsPage.waive')} ${name}`}
+        aria-label={t('creditsPage.waiveName', { name })}
         onClick={() => {
           waive.reset();
           setOpen(true);

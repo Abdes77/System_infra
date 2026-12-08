@@ -1,6 +1,6 @@
 // The queries and small helpers of the service credit screens (`credits.*` of the staff API).
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
-import { api, issuesOf } from '../../api';
+import { api, errorCode, issuesOf } from '../../api';
 
 export const MONTHS_PAGE = 24;
 export const ROWS_PAGE = 100;
@@ -44,9 +44,12 @@ export const monthRowsQuery = (month: string) =>
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 
-/** The catalog key of the first issue code of a refused call, or `unknown`. */
+/**
+ * The catalog key of the first issue code of a refused call; `not_found` for a `NOT_FOUND` answer
+ * (which carries no issues), else `unknown`.
+ */
 export function issueKey(error: unknown): string {
-  const code = issuesOf(error)[0]?.code;
+  const code = issuesOf(error)[0]?.code ?? (errorCode(error) === 'NOT_FOUND' ? 'not_found' : null);
   return `creditsPage.issue.${code ?? 'unknown'}`;
 }
 

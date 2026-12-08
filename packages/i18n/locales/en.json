@@ -1205,6 +1205,7 @@
       "hold": "Hold month",
       "release": "Release month",
       "waive": "Waive",
+      "waiveName": "Waive {{name}}",
       "progressCompute_one": "Computing: {{count}} page done",
       "progressCompute_other": "Computing: {{count}} pages done",
       "progressApply_one": "Applying: {{count}} page done, {{applied}} credited",
