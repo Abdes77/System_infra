@@ -136,6 +136,9 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
 | `pnpm accept:run --only <ids> --strict` | runs the named suites (comma-separated ids), merges their entries into `docs/acceptance/suites.json`, and exits 1 when one is fail, missed or not built |
 | `node tools/accept/run.mjs --floor [--raise]` | runs nothing: checks that every browser suite has a passing entry with at least `minPassed` passed tests and none failed, skipped, flaky or not run; `--raise` lifts `minPassed` in `tools/accept/suites.json` to the count that passed. A track that adds browser tests raises `minPassed` this way; no number is ever lowered |
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals |
+| `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | reads the catalog and probes every tenant database for the tenant-isolation rules; read-only; exits 1 on a defect (`docs/RUNBOOK.md`, "Check tenant isolation on a running database") |
+| `pnpm perf:fleet-seed --tenants <level>` | seeds `fleet-<n>` tenants into `erp_perf` for KF1; `pnpm kpi:fleet` removes them |
+| `pnpm kpi:fleet [--gate]` | the fleet reading KF1: p95 of the staff tenant list at 5,000 and 50,000 tenants on `erp_perf`; `--gate` exits 1 when it misses 200 ms |
 | `pnpm contract:record` | rebuilds the frozen-contract manifest and prints the record lines (after a real merge, the merge lines) to append to `docs/DECISIONS.md` |
 | `node tools/checks/frozen.mjs --reviewed` | the frozen check, plus the review report of every record line and the merge commit of every merge line |
 | `node tools/checks/e2e-gate.mjs --reviewed` | the review report of every entry of `tools/e2e-gate-allow.json` |

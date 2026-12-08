@@ -55,8 +55,12 @@
       "review": "none"
     },
     "T11BS07": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T09:40:48Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     }
   },
   "known": [
