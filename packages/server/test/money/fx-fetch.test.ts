@@ -83,6 +83,31 @@ describe('money-rates-fetch: the guards', () => {
     expect(feed.calls.latest + feed.calls.recent).toBe(1);
   });
 
+  it('a start at the end of an hour holds the next hour back for five minutes', async () => {
+    const feed = twoDays();
+    const job = fxFetchJob({
+      now: clock.now,
+      adapter: feed.adapter,
+      platform: platform.api,
+      memory,
+    });
+    clock.set('2026-12-09T10:58:00Z');
+    await job.run(TENANT, enough);
+    expect(feed.calls.recent).toBe(1);
+    expect(platform.cursors.get(FX_FETCH_CURSOR)).toBe(HOUR);
+    // 11:01 is a new hour, but only three minutes after the start: no call at all.
+    clock.set('2026-12-09T11:01:00Z');
+    const callsBefore = platform.calls.length;
+    await job.run(TENANT, enough);
+    expect(platform.calls.length).toBe(callsBefore);
+    expect(feed.calls.latest + feed.calls.recent).toBe(1);
+    // Five minutes after the start: the new hour is fetched.
+    clock.set('2026-12-09T11:03:00Z');
+    await job.run(TENANT, enough);
+    expect(feed.calls.latest + feed.calls.recent).toBe(2);
+    expect(platform.cursors.get(FX_FETCH_CURSOR)).toBe('2026-12-09T11');
+  });
+
   it('fetches nothing within the hour stored in the cursor', async () => {
     platform.cursors.set(FX_FETCH_CURSOR, HOUR);
     const feed = twoDays();
