@@ -6,6 +6,7 @@ import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
 import { config } from './config.ts';
+import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
@@ -24,6 +25,7 @@ export const contract = {
   builder,
   ai,
   domains,
+  device,
   billing,
 };
 export type TenantContract = typeof contract;

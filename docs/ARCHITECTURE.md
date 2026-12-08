@@ -809,6 +809,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` (feature `records.search`) | `search` (`query`, `typeIds?`, `limit?`; at most 50 rows, each through `getMany`, matches tested again on the visible fields) |
 | `ai` (feature `ai.chat`) | `ask` |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
+| `device` (feature `device.copy`, grant `customize`) | `settingsGet`, `settingsSet` (the tenant's own switch of the device copy, `{ mode: 'device' \| 'memory' }`; docs/design/part-13.md §4.1) |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `builder` (feature `builder`, grant `customize`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
 | `billing` (lock-exempt) | `status`, `portal` |

@@ -52,6 +52,11 @@ export const FEATURES = [
       'Search across all record types from the app shell; shows only the records and fields a user may see; off unless granted',
   },
   {
+    key: 'device.copy',
+    description:
+      'Keep a sealed copy of what a user has seen on their device, so the next start shows the last screen at once; off unless granted',
+  },
+  {
     key: 'staff',
     description:
       "Tenant entitlement for the platform owner's own workspace; no plan has it, it is switched on by an override only",

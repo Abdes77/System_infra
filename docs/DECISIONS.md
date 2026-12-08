@@ -819,3 +819,8 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 - T14PS02: the spec's step "Rates and exact conversion" was split into tests (T14PS02) and code (T14PS03), so the step ids after it are one higher than in the spec (spec T14PS03 to T14PS06 are T14PS04 to T14PS07).
 - T14PS03: `roundHalfAway` is defined in `rates.ts` and re-exported from `convert.ts` (`invertRate` and `crossRate` need it and `rates.ts` must not import `convert.ts`); the helper `rateToScaled` is exported from `rates.ts` for `convert.ts` but not from `index.ts`.
 - T14PS04: `isStale` reads the years 0 to 99 as written (`setUTCFullYear`), so `0050-01-01` is a real day (review fix).
+
+## Final build, track T13A
+
+- T13AS01: the device procedures carry no `effect`: `ProcedureMeta` has none on this branch; the track that merges second adds it (design 10.4).
+- T13AS01: `device.copy` is excluded from the test helper plans (`packages/server/src/testing.ts`, `packages/server/test/billing/support.ts`) like the other extras, so it stays in no plan; tests give it through `platform.tenant_overrides`. The group `device` sits before `billing` in the contract so `billing` stays its last group.

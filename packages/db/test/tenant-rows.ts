@@ -70,4 +70,5 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   config_state: (tenantId) => ({ row: { tenant_id: tenantId, published_version: 1 } }),
+  device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
 };

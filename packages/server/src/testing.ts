@@ -65,6 +65,7 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'ai.chat' &&
     key !== 'domains.custom' &&
     key !== 'records.search' &&
+    key !== 'device.copy' &&
     key !== 'staff',
 );
 

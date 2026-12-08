@@ -43,6 +43,7 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'ai.chat' &&
         k !== 'domains.custom' &&
         k !== 'records.search' &&
+        k !== 'device.copy' &&
         k !== 'staff',
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
