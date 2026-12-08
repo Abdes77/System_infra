@@ -791,3 +791,8 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 
 - T10PS11: `docs/BUILD_REPORT.md` gives KP1 as 121 ms (the value in `.tmp/print-kpi/KP1.json`), not the 114 ms of the T10PS10 report: a later browser run rewrote the file; both pass.
 - OWNER (8 December 2026): MIT-0 is added to the allowed licences (it is MIT without the notice requirement): `docs/SPEC.md` section 4, `CLAUDE.md` and `tools/checks/licences.mjs`. Needed by the email code to be ported from the owner's Customer-Support repository (nodemailer, postal-mime).
+
+## Final build, track T09C
+
+- T09CS01: `platform_api.email_tenant_pause` returns `boolean` (true only when this call paused the tenant), not the `void` of design 3.3, so the events route of T09CS06 alerts once per pause; a missing reason is refused like a bad one (SQLSTATE 23514).
+- T09CS01: `email_domain_add` raises `DOMAIN_TAKEN` also when the same tenant holds the domain already (design 3.3 names only another tenant), like `domain_request`'s `HOSTNAME_TAKEN`; it needs an active tenant (`TENANT_NOT_FOUND` otherwise) and does not lower-case the name (the app normalizes it first).

@@ -1,7 +1,8 @@
 // The world of the isolation suite: two tenants, A (the attacker's) and B (the target), built
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
-// records, an invitation, a subscription, a signup and a logo of its own. Every name, value and
+// records, an invitation, a subscription, a signup, a logo, a sending domain and a noted email
+// send of its own. Every name, value and
 // address of B carries B's subdomain, so any answer that holds B's data shows it.
 import { FEATURE_KEYS } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
@@ -295,6 +296,18 @@ async function buildTenant(
       'select id::text from auth.member where organization_id = $1::uuid and user_id = $2::uuid',
       [seeded.tenantId, user(email('member'))],
     );
+    // Tenant mail's platform rows (T09CS01), derived from ids the registry knows: a verified
+    // sending domain named after the subdomain and a noted send of the tenant's own record.
+    await c.query(
+      `insert into platform.email_domains (domain, tenant_id, status, provider, verified_at)
+       values ($1, $2::uuid, 'verified', 'resend', now())`,
+      [`k1-${sentinel}.example.test`, seeded.tenantId],
+    );
+    await c.query(
+      `insert into platform.email_sends (provider_id, tenant_id, message_id)
+       values ($1, $2::uuid, $3::uuid)`,
+      [`k1-send-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
     return String(row?.id);
   });
 
@@ -453,6 +466,12 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.signups x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',
     ],
     'platform.handoffs': ['x::text', 'platform.handoffs x where x.tenant_id = $1::uuid'],
+    'platform.email_domains': ['x::text', 'platform.email_domains x where x.tenant_id = $1::uuid'],
+    'platform.email_sends': ['x::text', 'platform.email_sends x where x.tenant_id = $1::uuid'],
+    'platform.email_tenant_state': [
+      'x::text',
+      'platform.email_tenant_state x where x.tenant_id = $1::uuid',
+    ],
   };
   await withConn('migrator', 'platform', async (c) => {
     for (const [name, [expr, from]] of Object.entries(platform)) {
