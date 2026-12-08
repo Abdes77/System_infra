@@ -4,8 +4,8 @@
 // the threat-model row that admits or narrows it), proves that no function runs a temporary
 // object of the caller with its owner's rights (migration 0121), runs the chain from no id at all
 // and asserts exactly what it reaches: each admitted link is a case named after its row, each
-// narrowed link (migration 0122) a refusal, and what stays closed a 42501. Every write of the
-// chain runs in a transaction that is rolled back; tenant B is unchanged at the end.
+// narrowed link (migrations 0122 and 0123) a refusal, and what stays closed a 42501. Every write
+// of the chain runs in a transaction that is rolled back; tenant B is unchanged at the end.
 // Fixtures are written as erp_migrator; every id comes from newId().
 import './faults.ts';
 import { createHash, randomBytes } from 'node:crypto';
@@ -379,6 +379,45 @@ describe('the client role’s function surface (CF-1)', () => {
       expect(differs).toEqual([]);
     });
   });
+
+  it('CF-1: no rule of a function weakens under the caller’s standard_conforming_strings (migration 0124)', async () => {
+    // PL/pgSQL reads the strings of a body when it runs, with the caller's setting: a backslash
+    // in a pattern is then an escape. The one body that still holds one, `usage_add`, only
+    // refuses under the other setting (checked below); a new one must be looked at here.
+    const withBackslash = catalog
+      .filter((f) => f.schema === 'platform_api' && f.client && f.body.includes('\\'))
+      .map((f) => f.name);
+    expect(withBackslash).toEqual(['usage_add']);
+    const hostname = `cf-${newId().slice(-12)}.example.test`;
+    const day = [{ tenantId: w.a.ids.tenantId, day: '2026-12-08', metric: 'cf.probe', value: 1 }];
+    await rolledBack(async (q) => {
+      expect((await q('set local standard_conforming_strings = off')).code).toBeNull();
+      expect((await q('set local escape_string_warning = off')).code).toBeNull();
+      // Before 0124 the dot of the hostname rule became "any character" and these were stored.
+      for (const junk of ['x?team=y/z w', 'a/b', 'evil_example_test', 'a b']) {
+        expect(
+          await refusalOf(q, 'domain_request', ['uuid', 'text'], [w.a.ids.tenantId, junk]),
+          junk,
+        ).toBe('INVALID_HOSTNAME');
+      }
+      // Control: a hostname is still taken in that session.
+      const [taken] = await rowsOf(
+        q,
+        'domain_request',
+        ['uuid', 'text'],
+        [w.a.ids.tenantId, hostname],
+      );
+      expect([taken?.hostname, taken?.status]).toEqual([hostname, 'pending']);
+      // `usage_add` refuses a valid day under the setting: it never admits more.
+      expect(await refusalOf(q, 'usage_add', ['jsonb'], [JSON.stringify(day)])).toBe(
+        'INVALID_BATCH',
+      );
+    });
+    // The same day is taken under the default setting.
+    await rolledBack(async (q) => {
+      expect((await q(callText('usage_add', ['jsonb']), [JSON.stringify(day)])).code).toBeNull();
+    });
+  });
 });
 
 describe('the chain, as erp_client, from no id at all', () => {
@@ -658,6 +697,108 @@ describe('the chain, as erp_client, from no id at all', () => {
     await withConn('migrator', 'platform', (c) =>
       c.query('delete from platform.handoffs where id = $1::uuid', [handoff]),
     );
+  });
+
+  it('CF-6 narrowed: a support hand-off whose session was ended opens no second one, inside its two minutes (migration 0123)', async () => {
+    // The attack 0122 left open: right after a real support sign-in, read the session's hand-off
+    // and staff member, end the session, and insert one with a token and an expiry of one's own.
+    const staffId = newId();
+    const handoff = await handoffRow({
+      userId: w.b.ids.ownerId,
+      tenantId: w.b.ids.tenantId,
+      staffId,
+      usedMinutesAgo: 0,
+    });
+    const link = { support_staff_id: staffId, handoff_id: handoff };
+    const attack = rolledBack(async (q) => {
+      // The session the redeem route writes.
+      await rowsOf(
+        q,
+        'auth_session_insert',
+        ['jsonb'],
+        [sessionRow(w.b.ids.ownerId, w.b.ids.tenantId, link)],
+      );
+      const listed = await rowsOf(
+        q,
+        'auth_session_by_user',
+        ['uuid', 'int4', 'int4'],
+        [w.b.ids.ownerId, 200, 0],
+      );
+      const real = listed.find((s) => s.handoff_id === handoff);
+      expect([real?.support_staff_id, real?.handoff_id]).toEqual([staffId, handoff]);
+      const ended = await q(callText('auth_session_delete_by_user', ['uuid', 'uuid[]']), [
+        w.b.ids.ownerId,
+        array([String(real?.id)]),
+      ]);
+      expect(ended.code, String(ended.message)).toBeNull();
+      const after = await rowsOf(
+        q,
+        'auth_session_by_user',
+        ['uuid', 'int4', 'int4'],
+        [w.b.ids.ownerId, 200, 0],
+      );
+      expect(after.map((s) => s.handoff_id)).not.toContain(handoff);
+      // No session holds the hand-off now, and it was redeemed seconds ago: still refused.
+      expect(
+        await refusalOf(
+          q,
+          'auth_session_insert',
+          ['jsonb'],
+          [
+            sessionRow(w.b.ids.ownerId, w.b.ids.tenantId, {
+              ...link,
+              expires_at: later(24 * 365 * HOUR),
+            }),
+          ],
+        ),
+      ).toBe('AUTH_HANDOFF_MISMATCH');
+    });
+    // The fixture goes whatever the outcome, so tenant B stays as it was for the last case.
+    await attack.finally(() =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.handoffs where id = $1::uuid', [handoff]),
+      ),
+    );
+  });
+
+  it('CF-6 narrowed: a transaction that began before the hand-off’s session was stored opens no second one (migration 0123)', async () => {
+    // Under repeatable read the second caller does not see the first session; the mark on the
+    // hand-off refuses it (a serialization failure, or AUTH_HANDOFF_MISMATCH).
+    const handoff = await handoffRow({
+      userId: w.a.ids.ownerId,
+      tenantId: w.a.ids.tenantId,
+      usedMinutesAgo: 0,
+    });
+    const insert = callText('auth_session_insert', ['jsonb']);
+    const row = () => sessionRow(w.a.ids.ownerId, w.a.ids.tenantId, { handoff_id: handoff });
+    try {
+      const second = await withConn('client', 'platform', async (late) => {
+        await late.query('begin isolation level repeatable read');
+        await late.query('select 1');
+        // The first session, committed by another connection after that snapshot.
+        const first = await withConn('client', 'platform', (c) => c.query(insert, [row()]));
+        expect(first).toHaveLength(1);
+        try {
+          await late.query(insert, [row()]);
+          return 'resolved';
+        } catch (error) {
+          const e = error as { code?: unknown; message?: unknown };
+          return e.code === '40001' ? '40001' : String(e.message);
+        } finally {
+          await late.query('rollback');
+        }
+      });
+      expect(['40001', 'AUTH_HANDOFF_MISMATCH']).toContain(second);
+      const stored = await withConn('migrator', 'platform', (c) =>
+        c.query('select id from auth.session where handoff_id = $1::uuid', [handoff]),
+      );
+      expect(stored).toHaveLength(1);
+    } finally {
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('delete from auth.session where handoff_id = $1::uuid', [handoff]);
+        await c.query('delete from platform.handoffs where id = $1::uuid', [handoff]);
+      });
+    }
   });
 
   it('CF-7 recommended: B’s past-due clock and a signup marked paid without a payment (rolled back)', async () => {
