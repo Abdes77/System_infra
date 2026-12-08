@@ -274,10 +274,10 @@
    "groups": "F5, F8 connector registry",
    "needs": [],
    "steps_estimate": 8,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t08b",
    "session": "session_016VpDmpSevVqP8RKqhiP91h",
-   "pr": null
+   "pr": 10
   },
   {
    "id": "T08C",
