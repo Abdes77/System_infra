@@ -48,3 +48,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T10CS07 | K6 | navigation p95 100.4 ms; shell 269.03 kB gzip | target met; visited p95 43.6 ms, hovered p95 100.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T10CS07 | K6 | navigation p95 101.7 ms; shell 269.02 kB gzip | target met; visited p95 49.8 ms, hovered p95 101.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T10CS07 | K6 | navigation p95 115.9 ms; shell 269.02 kB gzip | target met; visited p95 39.4 ms, hovered p95 115.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 91.6 ms; shell 269.03 kB gzip | target met; visited p95 47.1 ms, hovered p95 91.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T10CS07 | K6 | navigation p95 108.9 ms; shell 269.03 kB gzip | target met; visited p95 46.6 ms, hovered p95 108.9 ms; browser test e2e/perf/navigation.spec.ts |

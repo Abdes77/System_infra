@@ -455,6 +455,8 @@ function Body(props: BodyProps) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   // The pointer of the drag in progress, kept from the native events as they arrive.
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  // The calendar the drag started in: a cell of another calendar on the page is not a drop target.
+  const dragScopeRef = useRef<Element | null>(null);
   const stopTrackingRef = useRef<(() => void) | null>(null);
   const stopTracking = () => {
     stopTrackingRef.current?.();
@@ -546,6 +548,9 @@ function Body(props: BodyProps) {
     setMenu(null);
     setDragging(parseDragId(e.active.id)?.key ?? null);
     trackPointer(e.activatorEvent);
+    const from = e.activatorEvent?.target;
+    dragScopeRef.current =
+      from instanceof Element ? from.closest('[data-slot="calendar-block"]') : null;
   };
   const onDragEnd = (e: DragEndEvent) => {
     setDragging(null);
@@ -555,7 +560,9 @@ function Body(props: BodyProps) {
     const drag = parseDragId(e.active.id);
     const entry = drag ? byKey.get(drag.key) : undefined;
     if (!drag || !entry) return;
-    const under = dropIdAt(point);
+    const scope = dragScopeRef.current;
+    dragScopeRef.current = null;
+    const under = dropIdAt(point, scope);
     const over = under === undefined ? (e.over?.id ?? null) : under;
     const target = dropMove(entry, drag.origin, over, fmt.timeZone);
     if (target) save(entry, target);
@@ -626,6 +633,7 @@ function Body(props: BodyProps) {
         onDragEnd={onDragEnd}
         onDragCancel={() => {
           stopTracking();
+          dragScopeRef.current = null;
           pointerRef.current = null;
           setDragging(null);
         }}
@@ -781,13 +789,18 @@ function pointOf(ev: Event | null | undefined): { x: number; y: number } | null 
 /**
  * The droppable id of the cell under a point (`data-drop-id`, set on the cells that take drops),
  * `null` when the point is over no such cell, `undefined` when it is not known (no point, or a
- * document without `elementsFromPoint`): the drag context's `over` decides then.
+ * document without `elementsFromPoint`): the drag context's `over` decides then. A cell outside
+ * `scope` (the calendar the drag started in, when known) belongs to another calendar: `null`.
  */
-function dropIdAt(point: { x: number; y: number } | null): string | null | undefined {
+function dropIdAt(
+  point: { x: number; y: number } | null,
+  scope: Element | null,
+): string | null | undefined {
   if (!point || typeof document.elementsFromPoint !== 'function') return undefined;
   for (const el of document.elementsFromPoint(point.x, point.y)) {
-    const id = el.closest('[data-drop-id]')?.getAttribute('data-drop-id');
-    if (id) return id;
+    const cell = el.closest('[data-drop-id]');
+    const id = cell?.getAttribute('data-drop-id');
+    if (cell && id) return scope && !scope.contains(cell) ? null : id;
   }
   return null;
 }

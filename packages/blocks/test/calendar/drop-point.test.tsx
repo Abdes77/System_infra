@@ -173,6 +173,35 @@ describe('calendar move: the drop is where the pointer is released', () => {
     expect(rt.updateRecord).toHaveBeenLastCalledWith(ITEM, item.id, 2, { [DUE]: '2030-02-07' });
   });
 
+  it('moves nothing when released over a day of another calendar on the page', async () => {
+    const item = record(ITEM, { [DUE]: '2030-02-05', [TITLE]: 'Report' });
+    await show([item]);
+    const other = document.createElement('div');
+    other.setAttribute('data-slot', 'calendar-block');
+    other.innerHTML =
+      '<table><tr><td data-drop-id="day:2030-02-21"><span>x</span></td></tr></table>';
+    document.body.append(other);
+    try {
+      under.set('60,70', [other.querySelector('span') as Element]);
+      const active = { id: `0:${item.id}|day:2030-02-05` };
+      // The drag starts on an element of this calendar.
+      const down = pointer('pointerdown', 1, 1);
+      cell('2030-02-05').dispatchEvent(down);
+      await act(async () => {
+        context().onDragStart({ active, activatorEvent: down } as never);
+      });
+      window.dispatchEvent(pointer('pointerup', 60, 70));
+      await act(async () => {
+        context().onDragEnd({ active, over: { id: 'day:2030-02-09' } } as dnd.DragEndEvent);
+      });
+      await wait(0);
+      expect(asked).toEqual(['60,70']);
+      expect(rt.updateRecord).not.toHaveBeenCalled();
+    } finally {
+      other.remove();
+    }
+  });
+
   it('stops following the pointer once the drag ends or is cancelled', async () => {
     const item = record(ITEM, { [DUE]: '2030-02-05', [TITLE]: 'Report' });
     await show([item]);

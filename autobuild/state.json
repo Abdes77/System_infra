@@ -4,16 +4,7 @@
   "started_at": "2026-12-08T05:51:40Z",
   "runner": "016VpDmmNZHBT3nXKzv2hjs1",
   "lean": true,
-  "current": {
-    "id": "T10CS07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "6c28950fe74cbac0558b853cfc588217966277d2",
-    "issued": false,
-    "issued_at": "2026-12-08T10:36:12Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T10CS01": {
       "status": "done",
@@ -72,8 +63,15 @@
       "review": "applied"
     },
     "T10CS07": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "K6_STEP=T10CS07 pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k6 --strict"
+      ],
+      "done_at": "2026-12-08T12:41:36Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
     },
     "T10CS08": {
       "status": "todo",
