@@ -59,3 +59,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T04S24 | K3 | list p95 559.1 ms; total 764.2 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | T04S24 | K5 | signup 3.27 s; provisioning 0.7 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | T04S24 | K6 | navigation p95 39.6 ms; shell 272.49 kB gzip | target met; visited p95 34.3 ms, hovered p95 39.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T04S25 | K1 | 373 cases, 0 failed; tenant tables covered 11 of 11; tenant procedures covered 36 of 36 | target met; `pnpm kpi:k1` (acceptance of track T04) |
+| 2026-12-08 | T04S25 | K2 | 6627 of 6627 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890) | target met; `pnpm kpi:k2` (acceptance of track T04) |
+| 2026-12-08 | T04S25 | K7 | 65 of 65 fixture cases open, 0 fail | target met; `pnpm kpi:k7` (acceptance of track T04) |
+| 2026-12-08 | T04S25 | KF9a | 6 kinds, 2000 cases each, laws L1 to L5 hold | target met; `KF9_FULL=1 pnpm test packages/config/test/merge-laws.test.ts packages/config/test/server` |
+| 2026-12-08 | T04S25 | KF9b | 12 fixtures, 11 overrides converted, 0 differing objects | target met; `KF9_FULL=1 pnpm test packages/config/test/merge-laws.test.ts packages/config/test/server` |
+| 2026-12-08 | T04S25 | KF9c | 1 revs, 1 versions, doc 38 bytes, 5000 objects | target met; `KF9_FULL=1 pnpm test packages/config/test/merge-laws.test.ts packages/config/test/server --silent=false` |
+| 2026-12-08 | T04S25 | KF9d | cold 132.4 ms, warm 2.6 ms, resolveConfig calls 1, 5000 objects, 300 roles | target met; `KF9_FULL=1 pnpm test packages/config/test/merge-laws.test.ts packages/config/test/server --silent=false` |
+| 2026-12-08 | T04S25 | K4 | 0 failed of 5402; old session worked | target met; pnpm rehearse:upgrade |

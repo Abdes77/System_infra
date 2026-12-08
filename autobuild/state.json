@@ -223,8 +223,12 @@
       "review": "applied"
     },
     "T04S25": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T20:56:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "T04S26": {
       "status": "todo",
