@@ -152,7 +152,8 @@ describe('platform_api (§3, R30)', () => {
       const rows = (await sql(CATALOG)).filter((r) => FUNCTIONS.includes(String(r.name)));
       const grantees = (n: string) =>
         n === 'signup_create_staff' || n === 'branding_set' ? 'erp_admin' : 'erp_admin,erp_client';
-      const config = 'search_path=pg_catalog,platform';
+      // pg_temp last (migration 0121, T01AS23): a temporary type of the caller shadows nothing.
+      const config = 'search_path=pg_catalog,platform,pg_temp';
       const want = (name: string) => ({ name, definer: true, owner: 'erp_migrator', config });
       expect(rows).toEqual(FUNCTIONS.map((name) => ({ ...want(name), grantees: grantees(name) })));
     });
