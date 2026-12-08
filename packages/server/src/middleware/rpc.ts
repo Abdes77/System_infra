@@ -1,10 +1,10 @@
 // Items 5 to 8 of the request path for `/api/rpc/*`, driven by each procedure's `meta`:
-// scope, session and membership, tenant state (closed, locked), feature key, the access of the
+// scope, session and membership, tenant state (closed, the non-payment stage), feature key, the access of the
 // member (configuration, policy, record store) and grant, then the
 // oRPC router with the base context. Every procedure of the contract passes through here whether
 // or not a handler exists yet, so a handler written later cannot skip a step.
-import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
-import { getTenantDb, type TenantRuntime } from '@erp/db';
+import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
+import { type BillingStageName, getTenantDb } from '@erp/db';
 import type { RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
@@ -12,7 +12,7 @@ import type { MiddlewareHandler } from 'hono';
 import type { ClientAuth } from '../auth/index.ts';
 import { holdsGrant, withAccess } from '../context.ts';
 import { usageOf } from '../usage.ts';
-import type { AppEnv, RequestContext } from './context.ts';
+import type { AppEnv, RequestContext, TenantState } from './context.ts';
 import { fail } from './errors.ts';
 import { authenticate } from './session.ts';
 import type { RuntimeReader } from './tenant-state.ts';
@@ -35,6 +35,22 @@ export interface RpcDeps {
   holdsGrant?: ((ctx: RequestContext, grant: string) => Promise<boolean>) | undefined;
   /** The cache of role assignments; default the loader's shared one (30 s). */
   roles?: RoleCache | undefined;
+}
+
+/**
+ * The one decision of the non-payment stage (docs/design/part-01.md 2.5): `shut` refuses every
+ * procedure that is not `lockExempt` with `TENANT_LOCKED`; `restricted` (read-only) refuses every
+ * procedure that is neither `lockExempt` nor `effect: 'read'` with `TENANT_READ_ONLY`. A procedure
+ * without `effect` counts as `change`. `null`: the stage allows the call.
+ */
+export function stageRefusal(
+  meta: Pick<ProcedureMeta, 'lockExempt' | 'effect'>,
+  stage: BillingStageName,
+): Extract<ErrorCode, 'TENANT_LOCKED' | 'TENANT_READ_ONLY'> | null {
+  if (meta.lockExempt) return null;
+  if (stage === 'shut') return 'TENANT_LOCKED';
+  if (stage === 'restricted' && (meta.effect ?? 'change') !== 'read') return 'TENANT_READ_ONLY';
+  return null;
 }
 
 /** The procedure path of a request: `/api/rpc/records/list` is `records/list`. */
@@ -84,9 +100,11 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     }
 
     if (host.tenant) {
-      const runtime: TenantRuntime | null = await deps.runtime.get(host.tenant.id);
+      const runtime: TenantState | null = await deps.runtime.get(host.tenant.id);
       if (runtime?.status !== 'active') return fail(c, 'NOT_FOUND');
-      if (runtime.locked && !meta.lockExempt) return fail(c, 'TENANT_LOCKED');
+      // The non-payment stage, never `runtime.locked` (the frozen column of `tenant_runtime`).
+      const refused = stageRefusal(meta, runtime.billing.stage);
+      if (refused) return fail(c, refused);
       if (!runtime.features.includes(meta.feature)) return fail(c, 'NOT_FOUND');
       ctx = {
         ...ctx,

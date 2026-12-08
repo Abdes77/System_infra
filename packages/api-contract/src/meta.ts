@@ -5,6 +5,14 @@ import type { GrantKey } from '@erp/permissions';
 import { oc } from '@orpc/contract';
 import { ERRORS } from './errors.ts';
 
+/**
+ * What a procedure does (docs/design/part-01.md 2.5): `read` only reads, `change` changes data of
+ * the workspace, `spend` costs money per call (the AI). A workspace in the read-only stage
+ * (`restricted`) answers only `read` procedures and the lock-exempt ones.
+ */
+export const EFFECTS = ['read', 'change', 'spend'] as const;
+export type ProcedureEffect = (typeof EFFECTS)[number];
+
 /** `tenant`: on a tenant host, signed in. `app`: on `app.<domain>`, no tenant. `public`: no session. */
 export const SCOPES = ['tenant', 'app', 'public'] as const;
 export type ProcedureScope = (typeof SCOPES)[number];
@@ -13,8 +21,18 @@ export interface ProcedureMeta {
   /** A key of `FEATURES`; a tenant without it gets `NOT_FOUND`, like an unknown path. */
   feature: FeatureKey;
   scope: ProcedureScope;
-  /** Answers while the tenant is locked for non-payment; every other procedure gets `TENANT_LOCKED`. */
+  /**
+   * Answers whatever the tenant's non-payment stage: while the workspace is shut, every other
+   * procedure gets `TENANT_LOCKED`; while it is read-only, every other procedure that is not
+   * `read` gets `TENANT_READ_ONLY`.
+   */
   lockExempt?: boolean;
+  /**
+   * What the procedure does. In the read-only stage only `read` (and lock-exempt) procedures
+   * answer; a procedure without `effect` counts as `change`, so a procedure nobody classified is
+   * refused there. Every procedure of the contract sets it (packages/server/test/billing-stage).
+   */
+  effect?: ProcedureEffect;
   /** A grant the user must hold (permissions.md); without it the answer is `FORBIDDEN`. */
   grant?: GrantKey;
 }

@@ -116,11 +116,11 @@ interface InvitationLookup {
 /**
  * An invitation is accepted on the host of the workspace it invites to. A session is bound to the
  * tenant of its host (tenancy.md §6), so a session of another tenant's host (or of app.<domain>)
- * must not change this workspace's members: refused before the library accepts anything.
+ * must not change this workspace's members: refused before the library accepts anything. A
+ * workspace in the read-only or shut stage (`billing_stage`, docs/design/part-01.md 4.2) takes no
+ * new member either: a new member changes the bill.
  */
 async function refuseForeignInvitation(ctx: HookContext & InvitationLookup): Promise<void> {
-  const host = hostOf(ctx);
-  if (host === null) return;
   const invitationId = (ctx.body as { invitationId?: unknown } | undefined)?.invitationId;
   if (typeof invitationId !== 'string' || !UUID.test(invitationId)) return;
   const invitation = await ctx.context.adapter.findOne<{ organizationId: string }>({
@@ -128,9 +128,16 @@ async function refuseForeignInvitation(ctx: HookContext & InvitationLookup): Pro
     where: [{ field: 'id', value: invitationId }],
   });
   if (!invitation) return;
-  if (invitation.organizationId !== (await tenantOfHost(host))) {
+  const host = hostOf(ctx);
+  if (host !== null && invitation.organizationId !== (await tenantOfHost(host))) {
     throw new APIError('FORBIDDEN', {
       message: 'an invitation is accepted on the host of its workspace',
+    });
+  }
+  const { stage } = await platformApi().billing_stage(invitation.organizationId);
+  if (stage === 'restricted' || stage === 'shut') {
+    throw new APIError('PAYMENT_REQUIRED', {
+      message: 'the workspace takes no new member until its payment is made',
     });
   }
 }

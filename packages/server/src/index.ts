@@ -1,5 +1,12 @@
 export { type AppDeps, createApp } from './app.ts';
-export { DEFAULT_GRACE_DAYS, daysLeft, lockAtOf } from './billing/grace.ts';
+export {
+  DEFAULT_GRACE_DAYS,
+  DEFAULT_SHUT_DAYS,
+  daysLeft,
+  lockAtOf,
+  type StageInput,
+  stageOf,
+} from './billing/grace.ts';
 export type {
   AppEnv,
   HostInfo,

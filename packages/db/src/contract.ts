@@ -60,6 +60,20 @@ export interface TenantRuntime {
   billingUserId: string | null;
   locked: boolean;
 }
+/**
+ * The non-payment stage of a tenant (`platform_api.billing_stage`, docs/design/part-01.md 2.5):
+ * `ok` while nothing is overdue, `past_due` before `restrictedAt`, `restricted` (read-only) before
+ * `shutAt`, then `shut`.
+ */
+export const BILLING_STAGES = ['ok', 'past_due', 'restricted', 'shut'] as const;
+export type BillingStageName = (typeof BILLING_STAGES)[number];
+export interface BillingStage {
+  stage: BillingStageName;
+  /** When the workspace becomes read-only; null while nothing is overdue. */
+  restrictedAt: Date | null;
+  /** When the workspace shuts; null while nothing is overdue. */
+  shutAt: Date | null;
+}
 export interface TemplateVersion {
   templateId: string;
   key: string;
@@ -111,6 +125,8 @@ export type FunnelEvent = 'signup_started' | 'payment_completed' | 'workspace_fi
 export interface PlatformApi {
   resolve_host(host: string): Promise<TenantRef | null>;
   tenant_runtime(tenantId: string): Promise<TenantRuntime | null>;
+  /** The tenant's non-payment stage and its two dates; `TENANT_NOT_FOUND` for an unknown tenant. */
+  billing_stage(tenantId: string): Promise<BillingStage>;
   template_version(templateId: string, version: number): Promise<TemplateVersion | null>;
   latest_template(key: string): Promise<TemplateVersion | null>;
   signup_create(input: SignupInput): Promise<Signup>;

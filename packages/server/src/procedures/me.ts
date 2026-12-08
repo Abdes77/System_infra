@@ -1,6 +1,6 @@
 // `me.get`: who is signed in, where, with what.
 import { platformApi } from '@erp/db';
-import { daysLeft, lockAtOf } from '../billing/index.ts';
+import { daysLeft } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -26,14 +26,15 @@ export const me = {
     const { tenant, user, session, runtime, features, config, configVersion } =
       tenantContext(context);
     await trackFirstOpen(tenant.id);
+    const { stage, restrictedAt, shutAt } = runtime.billing;
+    // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut.
     let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null =
       null;
-    const lockAt = lockAtOf(runtime);
-    if (runtime.pastDueSince && lockAt && runtime.billingUserId === user.id) {
+    if (runtime.pastDueSince && restrictedAt && runtime.billingUserId === user.id) {
       billingAlert = {
         pastDueSince: iso(runtime.pastDueSince),
-        lockAt: iso(lockAt),
-        daysLeft: runtime.locked ? 0 : daysLeft(lockAt),
+        lockAt: iso(restrictedAt),
+        daysLeft: stage === 'restricted' || stage === 'shut' ? 0 : daysLeft(restrictedAt),
       };
     }
     return {
@@ -45,7 +46,10 @@ export const me = {
       permissionsVersion: permissionsVersion(config.heldRoleIds, configVersion),
       configVersion,
       billingAlert,
-      locked: runtime.locked,
+      locked: stage === 'shut',
+      stage,
+      readOnlyAt: restrictedAt ? iso(restrictedAt) : null,
+      shutAt: shutAt ? iso(shutAt) : null,
       support: session.supportStaffId
         ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
         : null,

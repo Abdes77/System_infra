@@ -23,6 +23,15 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The read-only stage (migration 0103): B's own id answers B's stage and its two dates, which is
+  // all the function reveals (docs/design/part-01.md section 5); B's ids of another kind name no
+  // tenant and are refused with TENANT_NOT_FOUND. It changes nothing.
+  billing_stage: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
   template_version: {
     args: [
       {

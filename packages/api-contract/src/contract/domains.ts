@@ -25,15 +25,23 @@ export const domainSchema = z.object({
 const hostnameInput = z.object({ hostname: z.string() });
 
 export const domains = {
-  list: procedure(manage).output(z.object({ domains: z.array(domainSchema) })),
+  list: procedure({ ...manage, effect: 'read' }).output(
+    z.object({ domains: z.array(domainSchema) }),
+  ),
   /**
    * Adds a pending domain. `VALIDATION` (path `hostname`, code `invalid`, `reserved` or
    * `too_many`) for a name that is not allowed; `CONFLICT` (reason `hostname_taken`) when any
    * workspace has it or the hosting already holds it.
    */
-  request: procedure(manage).input(hostnameInput).output(domainSchema),
+  request: procedure({ ...manage, effect: 'change' })
+    .input(hostnameInput)
+    .output(domainSchema),
   /** Checks the DNS record and activates the domain when it verifies; `NOT_FOUND` for an unknown one. */
-  verify: procedure(manage).input(hostnameInput).output(domainSchema),
+  verify: procedure({ ...manage, effect: 'change' })
+    .input(hostnameInput)
+    .output(domainSchema),
   /** Removes the domain, active or not; the workspace stops answering on it. */
-  remove: procedure(manage).input(hostnameInput).output(hostnameInput),
+  remove: procedure({ ...manage, effect: 'change' })
+    .input(hostnameInput)
+    .output(hostnameInput),
 };

@@ -3,6 +3,7 @@
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
 import type {
+  BillingStage,
   Branding,
   CustomDomain,
   DbRole,
@@ -154,6 +155,17 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         locked: r.locked as boolean,
       };
       return runtime;
+    },
+    async billing_stage(tenantId) {
+      const r = (await first('select * from platform_api.billing_stage($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      const stage: BillingStage = {
+        stage: r.stage as BillingStage['stage'],
+        restrictedAt: r.restricted_at as Date | null,
+        shutAt: r.shut_at as Date | null,
+      };
+      return stage;
     },
     async template_version(templateId, version) {
       const r = await first('select * from platform_api.template_version($1::uuid, $2::int)', [

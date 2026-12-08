@@ -1,10 +1,10 @@
 // `billing`: the subscription of the workspace. Both procedures are lock-exempt (contract), so a
-// locked workspace can still see why and pay. `portal` is only for the tenant's billing user, signed
+// read-only or shut workspace can still see why and pay. `portal` is only for the tenant's billing user, signed
 // in by themselves: changes made in the Stripe portal never reach the audit, so a support session
 // (R22: every change audited with both identities) cannot open it (finding F-05).
 
 import { countSeats, findMember } from '../auth/index.ts';
-import { BillingError, createPortalLink, lockAtOf } from '../billing/index.ts';
+import { BillingError, createPortalLink } from '../billing/index.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
@@ -21,7 +21,7 @@ export const billing = {
   status: impl.billing.status.handler(async ({ context }) => {
     const t = tenantContext(context);
     const { runtime } = t;
-    const lockAt = lockAtOf(runtime);
+    const { stage, restrictedAt, shutAt } = runtime.billing;
     const billingUser = runtime.billingUserId === t.user.id;
     let payer: { name: string; email: string } | null = null;
     if (!billingUser && runtime.billingUserId) {
@@ -38,8 +38,12 @@ export const billing = {
       plan: { key: runtime.planKey, name: runtime.planKey },
       seats: { used: await countSeats(t.tenant.id, t.auth), limit: t.limits.seats ?? null },
       pastDueSince: runtime.pastDueSince ? iso(runtime.pastDueSince) : null,
-      lockAt: lockAt ? iso(lockAt) : null,
-      locked: runtime.locked,
+      // `lockAt` is the shut date and `locked` the shut stage (docs/design/part-01.md 4.2).
+      lockAt: shutAt ? iso(shutAt) : null,
+      locked: stage === 'shut',
+      stage,
+      readOnlyAt: restrictedAt ? iso(restrictedAt) : null,
+      shutAt: shutAt ? iso(shutAt) : null,
       billingUser,
       ...(billingUser ? {} : { payer }),
     };

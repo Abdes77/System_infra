@@ -3,7 +3,7 @@
 // (`config`, `schema`, `policy`, `store`) that `../context.ts` adds for a member of a tenant.
 import type { ProcedureScope } from '@erp/api-contract';
 import type { ResolvedConfig } from '@erp/config';
-import type { Actor, Branding, TenantDb, TenantRuntime } from '@erp/db';
+import type { Actor, BillingStage, Branding, TenantDb, TenantRuntime } from '@erp/db';
 import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
 import type { AuthSession, ClientAuth } from '../auth/index.ts';
 import type { UsageCounters } from '../usage.ts';
@@ -33,6 +33,13 @@ export interface HostInfo {
   tenant: TenantInfo | null;
 }
 
+/**
+ * The state of a tenant the request path reads (item 6): `tenant_runtime` and the non-payment
+ * stage of `billing_stage` (docs/design/part-01.md 2.5), under one 30 s cache. `locked` is the
+ * frozen column of `tenant_runtime`; the API enforces `billing.stage`, never `locked`.
+ */
+export type TenantState = TenantRuntime & { billing: BillingStage };
+
 /** The base context of a handler: `{ tenant, user, actor, features, limits, db }` and the rest. */
 export interface RequestContext {
   requestId: string;
@@ -51,7 +58,7 @@ export interface RequestContext {
   limits: Readonly<Record<string, number>>;
   db: TenantDb | null;
   session: AuthSession | null;
-  runtime: TenantRuntime | null;
+  runtime: TenantState | null;
   /** What the signed-in member sees (configuration.md §5); null outside a tenant procedure. */
   config: ResolvedConfig | null;
   /** Every record type and field, as the record store takes them. */
@@ -72,7 +79,7 @@ export type TenantContext = RequestContext & {
   user: UserInfo;
   db: TenantDb;
   session: AuthSession;
-  runtime: TenantRuntime;
+  runtime: TenantState;
   config: ResolvedConfig;
   schema: SchemaView;
   policy: AccessPolicy;

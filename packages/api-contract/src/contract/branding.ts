@@ -9,5 +9,5 @@ export const brandingSchema = z.object({
 });
 
 export const branding = {
-  get: procedure({ feature: 'core', scope: 'public' }).output(brandingSchema),
+  get: procedure({ feature: 'core', scope: 'public', effect: 'read' }).output(brandingSchema),
 };

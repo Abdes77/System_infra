@@ -2,5 +2,6 @@
   "EXECUTE on platform_api.billing_event_once",
   "EXECUTE on platform_api.domain_request",
   "EXECUTE on platform_api.domain_activate",
+  "EXECUTE on platform_api.billing_stage",
   "SELECT, INSERT, UPDATE, DELETE on tenant.search_index"
 ]
