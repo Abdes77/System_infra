@@ -38,7 +38,8 @@
 //   `{ ok: true, code, reason }` or `{ ok: false, issue }`; the input is never changed.
 //
 // In a case, `chosen` and `expected.code` are ids of `TAX_CODES`; the test passes the catalog
-// row itself as `chosen` and builds `find` with `findIn(TAX_CODES)`.
+// row itself as `chosen` and builds `find` with `findIn(TAX_CODES)`. A `no_code_for_category`
+// case names in `expected.lookup` the category of its one `find` call on the seller's country.
 
 export type CaseCategory = 'S' | 'Z' | 'E' | 'AE' | 'K' | 'G' | 'O' | 'L' | 'M';
 export type CaseRateClass =
@@ -85,7 +86,8 @@ export type CaseIssue =
   | 'no_code_for_category';
 export type CaseExpected =
   | { ok: true; code: string; reason: CaseReason }
-  | { ok: false; issue: CaseIssue }
+  | { ok: false; issue: Exclude<CaseIssue, 'no_code_for_category'> }
+  | { ok: false; issue: 'no_code_for_category'; lookup: 'K' | 'AE' | 'G' | 'O' }
   | { error: 'RangeError' };
 export type CaseFindBy = { category: CaseCategory } | { rateClass: CaseRateClass };
 
@@ -189,7 +191,16 @@ function business(country: string | null, vatNumber: string, vatValid: boolean |
 }
 
 const ok = (code: string, reason: CaseReason): CaseExpected => ({ ok: true, code, reason });
-const no = (issue: CaseIssue): CaseExpected => ({ ok: false, issue });
+const no = (issue: Exclude<CaseIssue, 'no_code_for_category'>): CaseExpected => ({
+  ok: false,
+  issue,
+});
+/** `no_code_for_category` after the one lookup of `category` on the seller's country. */
+const noCode = (lookup: 'K' | 'AE' | 'G' | 'O'): CaseExpected => ({
+  ok: false,
+  issue: 'no_code_for_category',
+  lookup,
+});
 const RANGE: CaseExpected = { error: 'RangeError' };
 
 function c(
@@ -519,6 +530,14 @@ export const DETERMINE_CASES: readonly DetermineCase[] = [
     ok('SE-K', 'intra_eu_goods'),
   ),
   c(
+    '3: goods to a GB buyer with a lower-case spaced xi number',
+    seller('SE'),
+    business('GB', ' xi 123 4567 89', true),
+    'goods',
+    'SE-S25',
+    ok('SE-K', 'intra_eu_goods'),
+  ),
+  c(
     '3: an oss registration does not matter for a business',
     seller('SE', oss('SE')),
     business('DE', DE_NO, true),
@@ -547,6 +566,14 @@ export const DETERMINE_CASES: readonly DetermineCase[] = [
     seller('SE'),
     business('DE', 'se-556.677.889901', true),
     'services',
+    'SE-S25',
+    no('vat_number_invalid'),
+  ),
+  c(
+    "3: the seller's own prefix after a leading space",
+    seller('SE'),
+    business('DE', ' se 556677889901', true),
+    'goods',
     'SE-S25',
     no('vat_number_invalid'),
   ),
@@ -612,7 +639,7 @@ export const DETERMINE_CASES: readonly DetermineCase[] = [
     business('DE', DE_NO, true),
     'goods',
     'PL-S23',
-    no('no_code_for_category'),
+    noCode('K'),
   ),
   c(
     '3: services, the seller has no AE code',
@@ -620,7 +647,7 @@ export const DETERMINE_CASES: readonly DetermineCase[] = [
     business('DE', DE_NO, true),
     'services',
     'PL-S23',
-    no('no_code_for_category'),
+    noCode('AE'),
   ),
 
   // Rule 4: an EU consumer in another member state.
@@ -872,7 +899,7 @@ export const DETERMINE_CASES: readonly DetermineCase[] = [
     consumer('US'),
     'goods',
     'PL-S23',
-    no('no_code_for_category'),
+    noCode('G'),
   ),
   c(
     '5: services to a business, the seller has no O code',
@@ -880,7 +907,7 @@ export const DETERMINE_CASES: readonly DetermineCase[] = [
     business('US', US_NO, true),
     'services',
     'PL-S23',
-    no('no_code_for_category'),
+    noCode('O'),
   ),
   c(
     '5: a non-EU seller without an O code',
@@ -888,7 +915,7 @@ export const DETERMINE_CASES: readonly DetermineCase[] = [
     business('US', US_NO, true),
     'services',
     'NO-S25',
-    no('no_code_for_category'),
+    noCode('O'),
   ),
 
   // Rule 6: a seller outside the EU selling to an EU buyer.

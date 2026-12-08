@@ -44,7 +44,7 @@ function dataOf(input: ReturnType<typeof inputOf>): string {
 }
 
 /** The calls a case must make, from the rule its expected answer names. */
-function expectedCalls(c: DetermineCase): Call[] | 'one lookup by category' {
+function expectedCalls(c: DetermineCase): Call[] {
   const e = c.expected;
   const chosen = codeById(TAX_CODES, c.chosen);
   if ('error' in e) return [];
@@ -67,7 +67,7 @@ function expectedCalls(c: DetermineCase): Call[] | 'one lookup by category' {
   if (e.issue === 'no_code_for_country') {
     return [[c.buyer.country as string, { rateClass: chosen.rateClass }]];
   }
-  if (e.issue === 'no_code_for_category') return 'one lookup by category';
+  if (e.issue === 'no_code_for_category') return [[c.seller.country, { category: e.lookup }]];
   return [];
 }
 
@@ -76,6 +76,16 @@ describe('DETERMINE_CASES', () => {
     expect(DETERMINE_CASES.length).toBeGreaterThanOrEqual(60);
     for (const c of DETERMINE_CASES) expect(c.why.length).toBeGreaterThan(0);
     expect(new Set(DETERMINE_CASES.map((c) => c.why)).size).toBe(DETERMINE_CASES.length);
+  });
+
+  it('names the lookup of every no_code_for_category case', () => {
+    for (const c of DETERMINE_CASES) {
+      const e = c.expected;
+      if ('ok' in e && !e.ok && e.issue === 'no_code_for_category') {
+        expect(['K', 'AE', 'G', 'O']).toContain(e.lookup);
+        expect(findIn(TAX_CODES)(c.seller.country, { category: e.lookup })).toBeNull();
+      }
+    }
   });
 
   it('names only codes of the catalog, whose ids are unique', () => {
@@ -104,17 +114,7 @@ describe('determineTax', () => {
     } else {
       expect(determineTax(input)).toEqual({ ok: false, issue: c.expected.issue });
     }
-    const calls0 = expectedCalls(c);
-    if (calls0 === 'one lookup by category') {
-      expect(calls).toHaveLength(1);
-      const [country, by] = calls[0] as Call;
-      expect(country).toBe(c.seller.country);
-      expect(Object.keys(by)).toEqual(['category']);
-      const allowed = c.supply === 'goods' ? ['K', 'G'] : ['AE', 'O'];
-      expect(allowed).toContain((by as { category: string }).category);
-    } else {
-      expect(calls).toEqual(calls0);
-    }
+    expect(calls).toEqual(expectedCalls(c));
     expect(dataOf(input)).toBe(before);
   });
 
