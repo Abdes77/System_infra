@@ -119,10 +119,58 @@ describe('the coverage rules', () => {
   it('shows too_many_steps with 101 steps and both invalid_template cases', () => {
     const many = examples.get('tree-too-many-steps.json') as Example;
     expect(many.body.steps).toHaveLength(101);
-    const templateTexts = refused.filter(([, e]) =>
-      e.issues.some((i) => i.code === 'invalid_template'),
+    expect(many.issues).toContainEqual({ path: 'steps', code: 'too_many_steps' });
+
+    // Each `invalid_template` issue, with the text it points into and the kind of that text.
+    const shown = refused.flatMap(([, e]) =>
+      e.issues
+        .filter((i) => i.code === 'invalid_template')
+        .flatMap((i) =>
+          e.body.steps.flatMap((s) =>
+            (
+              stepTypes()
+                .find((d) => d.type === s.type)
+                ?.templates(s) ?? []
+            ).flatMap((t) =>
+              Object.entries(t.text)
+                .filter(([lang]) => `${t.path}.${lang}` === i.path)
+                .map(([, text]) => ({ issue: i, kind: t.kind, text })),
+            ),
+          ),
+        ),
     );
-    expect(templateTexts.length).toBeGreaterThanOrEqual(2);
+    // An unclosed placeholder in a template: from the `{{` to the end, no `}}` after it.
+    expect(
+      shown.some(
+        ({ issue, kind, text }) =>
+          kind === 'template' &&
+          issue.from !== undefined &&
+          text.startsWith('{{', issue.from) &&
+          !text.slice(issue.from).includes('}}') &&
+          issue.to === text.length,
+      ),
+    ).toBe(true);
+    // In author text, a `{word}` other than `{record}`, `{actor}`, `{count}`.
+    expect(
+      shown.some(({ issue, kind, text }) => {
+        if (kind !== 'author' || issue.from === undefined || issue.to === undefined) return false;
+        const m = /^\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(text.slice(issue.from, issue.to));
+        return m !== null && !['record', 'actor', 'count'].includes(m[1] as string);
+      }),
+    ).toBe(true);
+  });
+
+  it('shows unknown_name for a variable saved in another branch', () => {
+    const fromOtherBranch = refused.some(([, e]) =>
+      e.issues.some((i) => {
+        if (i.code !== 'unknown_name') return false;
+        const step = e.body.steps.find((s) => i.path === `steps.${s.id}.target`);
+        if (step?.type !== 'updateRecord' || step.target.kind !== 'var') return false;
+        const name = step.target.name;
+        return e.body.steps.some((s) => s.type === 'createRecord' && s.saveAs === name);
+      }),
+    );
+    expect(fromOtherBranch).toBe(true);
   });
 });
 
