@@ -31,6 +31,19 @@
    "pr": null
   },
   {
+   "id": "TK4",
+   "part": 0,
+   "name": "An upgrade loses no queued job (K4 on main)",
+   "groups": "repair: K4 jobs lost on main, found by T14R (8 December 2026)",
+   "needs": [],
+   "steps_estimate": 3,
+   "state": "prepared",
+   "priority": 1,
+   "branch": "claude/final-build-tk4",
+   "session": null,
+   "pr": null
+  },
+  {
    "id": "T00",
    "part": 0,
    "name": "Checks every later part depends on",
@@ -887,10 +900,10 @@
    "groups": "L1",
    "needs": [],
    "steps_estimate": 7,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t14r",
    "session": "session_016VpDmot9pGmYcxncEmzGPW",
-   "pr": null,
+   "pr": 18,
    "priority": 2
   },
   {
@@ -2053,7 +2066,8 @@
     "TS7E",
     "TS7F",
     "TF14",
-    "TSEC1"
+    "TSEC1",
+    "TK4"
    ],
    "steps_estimate": 0,
    "state": "waiting",
