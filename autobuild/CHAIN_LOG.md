@@ -2,6 +2,14 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 07:15 UTC
+
+The account's five-hour usage limit stopped all work from about 06:05 to 06:30 UTC (ten
+tracks and four designers). The tracks resume through their hourly check-ins; the four
+designs (parts 16, 18, S7, S9) were restarted. Parts 8 to 15 and 19 to 21 and S6 are
+designed; 17 tracks are ready to start as places free. If the limit stops the build again,
+the number of tracks running at once is lowered by one.
+
 ## 8 December 2026, 05:55 UTC
 
 T01C is in main: plan extras, tax at checkout, nightly copies of every database to a second
