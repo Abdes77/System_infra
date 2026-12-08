@@ -47,6 +47,8 @@ describe('the cron route drains before the sweep', () => {
   let scratch: ScratchQueue;
   let t: TestTenant;
   let job: JobDef;
+  // This file's own cursor of the sweep: the shared `cron.sweep` is left to nobody's tests.
+  const sweepCursor = `${CRON_CURSOR}.test-drain-${suffix}`;
   let cursor: string | null = null;
   const marks: string[] = [];
   const heartbeats: string[] = [];
@@ -85,7 +87,9 @@ describe('the cron route drains before the sweep', () => {
   });
 
   const call = async (options: CronRouteOptions): Promise<{ status: number; body: Answer }> => {
-    const res = await testApp({ routes: [cronRoute({ now: () => clock.t, ...options })] }).fetch(
+    const res = await testApp({
+      routes: [cronRoute({ now: () => clock.t, cursor: sweepCursor, ...options })],
+    }).fetch(
       new Request(`https://${APP_HOST}/api/internal/cron`, {
         method: 'POST',
         headers: { 'x-cron-secret': SECRET },
@@ -112,7 +116,7 @@ describe('the cron route drains before the sweep', () => {
 
   beforeAll(async () => {
     vi.stubEnv('CRON_SECRET', SECRET);
-    cursor = await platformApi().job_cursor_get(CRON_CURSOR);
+    cursor = await platformApi().job_cursor_get(sweepCursor);
     scratch = await scratchQueue({ retryDelay: 0 });
     const plan = `crondrainplan${suffix}`;
     await withConn('migrator', 'platform', async (c) => {
@@ -136,7 +140,7 @@ describe('the cron route drains before the sweep', () => {
 
   afterAll(async () => {
     vi.unstubAllEnvs();
-    await platformApi().job_cursor_set(CRON_CURSOR, cursor ?? '');
+    await platformApi().job_cursor_set(sweepCursor, cursor ?? '');
     if (t) {
       await withConn('dispatch', 'tenant', async (c) => {
         await c.query('delete from jobs.failures where tenant_id = $1::uuid', [t.tenantId]);

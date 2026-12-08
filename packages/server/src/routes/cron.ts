@@ -47,6 +47,11 @@ export interface CronRouteOptions {
   now?: () => number;
   /** The drain before the sweep; `false` switches it off (tests). Default: the client drain. */
   drain?: false | CronDrain;
+  /**
+   * The name of the sweep's cursor; default `cron.sweep`. Tests give each file its own, since the
+   * files run in parallel on one test database and a shared cursor would move under them.
+   */
+  cursor?: string;
 }
 
 /** The secret from `x-cron-secret`, or from the host's own `Authorization: Bearer <secret>`. */
@@ -99,7 +104,8 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
           }
         }
         const api = platformApi();
-        let after = (await api.job_cursor_get(CRON_CURSOR)) || null;
+        const cursorName = options.cursor ?? CRON_CURSOR;
+        let after = (await api.job_cursor_get(cursorName)) || null;
         let tenants = 0;
         let failures = 0;
         let done = false;
@@ -126,7 +132,7 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
             }
           }
         } finally {
-          await api.job_cursor_set(CRON_CURSOR, done ? '' : (after ?? ''));
+          await api.job_cursor_set(cursorName, done ? '' : (after ?? ''));
         }
         return c.json({ done, tenants, failures, drain });
       });
