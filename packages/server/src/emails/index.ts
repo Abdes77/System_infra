@@ -3,10 +3,15 @@ import { createElement, type ReactElement } from 'react';
 import { render, toPlainText } from 'react-email';
 import type { EmailContent } from '../adapters/email.ts';
 import { InvitationEmail, type InvitationEmailProps, invitationSubject } from './invitation.tsx';
+import {
+  SendingPausedEmail,
+  type SendingPausedEmailProps,
+  sendingPausedSubject,
+} from './sending-paused.tsx';
 import { SignInCodeEmail, type SignInCodeEmailProps, signInCodeSubject } from './sign-in-code.tsx';
 
 export { emailText } from './text.ts';
-export type { InvitationEmailProps, SignInCodeEmailProps };
+export type { InvitationEmailProps, SendingPausedEmailProps, SignInCodeEmailProps };
 
 async function message(to: string, subject: string, element: ReactElement): Promise<EmailContent> {
   const html = await render(element);
@@ -28,5 +33,17 @@ export function invitationMessage(to: string, props: InvitationEmailProps): Prom
     to,
     invitationSubject(props.inviter, props.organization, props.lang),
     createElement(InvitationEmail, props),
+  );
+}
+
+/** The alert that a tenant's mail to outside addresses was paused, ready for `sendEmail`. */
+export function sendingPausedMessage(
+  to: string,
+  props: SendingPausedEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    sendingPausedSubject(props.tenant, props.lang),
+    createElement(SendingPausedEmail, props),
   );
 }
