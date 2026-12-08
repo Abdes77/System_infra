@@ -3,14 +3,15 @@
 // until its audit row commits, so two runs at once (or a run and a staff procedure) are decided
 // one after the other and a second run without `--another` sees the owner the first one made. The
 // command runs as a child process with this run's environment; `PGAPPNAME` names its connections,
-// so the test sees exactly that child wait in `pg_locks`. Other test files create owners in the
-// same database, so an active owner always exists here.
+// so the test sees exactly that child wait in `pg_locks`. The file makes its own active owner
+// first, so the refusal does not depend on other test files having made one (a fresh database).
 import { type ChildProcess, spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { authDb } from '@erp/db';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { lockStaffChanges, STAFF_CHANGE_LOCK_KEY } from '../../src/staff-rules.ts';
+import { createStaffUser } from '../../src/testing.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const suffix = Math.random().toString(36).slice(2, 10);
@@ -104,6 +105,11 @@ async function runWhileLocked(args: string[], app: string, email: string): Promi
   if (!started) throw new Error('the command did not start');
   return started.done;
 }
+
+beforeAll(async () => {
+  // An active owner, so a run without --another must refuse even on a fresh database.
+  created.push((await createStaffUser('owner', { enrolled: false })).staffId);
+});
 
 afterAll(async () => {
   // Every user of this run's addresses, also one a failed check left behind.
