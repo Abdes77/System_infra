@@ -295,6 +295,22 @@ async function main() {
     const tenantId = await ensureTenant('gallery', ownerId);
     await server.provisionOrganization(tenantId, 'Gallery', ownerId, undefined, hostOf('gallery'));
     await ensureConfig(tenantId, ownerId);
+    // The gallery shows the calendar block by override: no plan has `calendar.view`.
+    {
+      const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+      try {
+        await sql.unsafe(
+          `insert into platform.tenant_overrides (tenant_id, features)
+           values ($1::uuid, '{"calendar.view": true}'::jsonb)
+           on conflict (tenant_id) do update
+             set features = platform.tenant_overrides.features || '{"calendar.view": true}'::jsonb`,
+          [tenantId],
+        );
+        console.log('seed: gallery has calendar.view');
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
+    }
     const tdb = db.getTenantDb(tenantId);
     const actor = actorOf(ownerId);
     const published = await cfg.getPublished(tdb);

@@ -412,6 +412,21 @@
         "period": "Period",
         "kind": "Chart kind"
       }
+    },
+    "calendar": {
+      "settings": {
+        "sources": "Sources",
+        "typeId": "Record type",
+        "startFieldId": "Start (date or date-time field)",
+        "endFieldId": "End (date or date-time field)",
+        "titleFieldId": "Title",
+        "colorFieldId": "Colour (single choice field)",
+        "filter": "Filter",
+        "view": "View",
+        "weekStart": "First day of the week",
+        "allowMove": "Entries may be moved",
+        "label": "Label"
+      }
     }
   },
   "builder": {
@@ -575,7 +590,8 @@
         "text": "Text",
         "tabs": "Tabs",
         "button": "Button",
-        "chat": "Chat"
+        "chat": "Chat",
+        "calendar": "Calendar"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {
@@ -1150,5 +1166,26 @@
     "invite": {
       "subject": "You are invited to {{workspace}}"
     }
+  },
+  "calendar": {
+    "unavailable": "This calendar is not available.",
+    "truncated": "Not all entries are shown: there are too many in this range.",
+    "loadFailed": "Some entries could not be loaded.",
+    "untitled": "Untitled",
+    "navigation": "Calendar navigation",
+    "previous": "Previous",
+    "today": "Today",
+    "next": "Next",
+    "views": {
+      "label": "View",
+      "month": "Month",
+      "week": "Week",
+      "agenda": "Agenda"
+    },
+    "allDay": "All day",
+    "more": "+{{count}} more",
+    "less": "Show fewer",
+    "empty": "No entries in this range.",
+    "hour": "Hour"
   }
 }

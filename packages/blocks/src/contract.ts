@@ -113,8 +113,12 @@ export interface BlockDefinition<S> {
   settings: z.ZodType<S>;
   /** Upgrades settings written for `fromVersion` (older than `version`) to the current form. */
   migrate(settings: unknown, fromVersion: number): S;
-  /** The data the block reads; each need names `source: 'records'`. */
-  data?(settings: S, scope: Scope): DataNeed[];
+  /**
+   * The data the block reads; each need names `source: 'records'`. `recordTypes`, when the
+   * caller has them, are the record types the user sees (a block that types a range by its
+   * field needs them); a block that needs them declares nothing without them.
+   */
+  data?(settings: S, scope: Scope, recordTypes?: readonly ResolvedRecordType[]): DataNeed[];
   /** The events a node may bind to an `Action` (`on`); unique names. */
   events?: readonly string[];
   /** Child blocks: one list (`'children'`) or named slots. */
