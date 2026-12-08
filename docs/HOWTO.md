@@ -80,6 +80,11 @@ time, never while `pnpm dev:stack --target e2e` runs. Stop every server you star
    `pnpm i18n:test-language`.
 4. Add corpus examples under `packages/formula/test/corpus/` and add the name to
    `FUNCTION_NAMES`; `pnpm test packages/formula` shows what is missing.
+5. What the flags mean (`FunctionDef` in `packages/formula/src/types.ts`; this corrects step 2):
+   `money: 'rounds' | 'keeps'` says how a money result feeds the rounding rule;
+   `options: 'in' | 'switch'` makes the arguments after the first options of the first
+   argument's choice field; `label: true` makes the checker append that field's option id and
+   label pairs (as `LABEL` uses). `FUNCTION_NAMES` is in `packages/formula/test/corpus-format.ts`.
 
 ## How to use a formula in a new place
 
@@ -93,3 +98,8 @@ time, never while `pnpm dev:stack --target e2e` runs. Stop every server you star
 4. Store the formula text only, never the plan.
 5. Run the strict measurements with `FORMULA_KPI=1` (`pnpm test packages/formula`, then
    `node tools/checks/kpi-log.mjs KF1`).
+6. Correction to step 1: the call is `planFormula(schema, typeId, text, purpose, { vars,
+   expect })`; it builds `formulaEnv(schema, typeId, ...)` itself, and the purpose decides
+   whether money rounding is checked. `tools/checks/kpi-log.mjs KF1` measures nothing: it only
+   checks that docs/KPI_LOG.md has a KF1 row; the readings come from the tests run with
+   `FORMULA_KPI=1`.

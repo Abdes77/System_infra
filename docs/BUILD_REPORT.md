@@ -341,6 +341,14 @@ at T07BS18):
 | K6 | navigation p95 68.2 ms, shell 265.98 kB; met | navigation p95 109.1 ms, shell 265.98 kB; met | not worse: the shell is the same size to the byte; the hovered reading varied from 68.2 to 109.1 ms between runs of the same code on 2026-12-08 (108.7 and 109.1), both far under 150 ms |
 | K7 | 13 of 13 fixtures open; met | 13 of 13 fixtures open; met | not worse: the same |
 
+Correction to the K6 verdict (review of T07BS18): 68.2 ms is main's reading of 2026-12-07;
+108.7 and 109.1 ms are the track's two runs of 2026-12-08, so they are not "runs of the same
+code". Main's earlier rows since S082 round 2 span 68.2 to 82 ms, and the track's reading is
+above that spread: by the brief's rule K6 is worse in reading, with the target (150 ms) still
+met and the shell the same size to the byte. The track's only browser-side change is the
+`formula` namespace of the i18n catalog (`packages/i18n/src/init.ts`, `locales/*.json`), which
+loads at start, not on navigation; the cause of the rise was not measured.
+
 Steps not reviewed: T07BS17 (acceptance, measurements only) and this step. Every other step of
 the track, T07BS01 to T07BS16 and T07BS17a, has a review file.
 

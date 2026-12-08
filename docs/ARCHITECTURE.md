@@ -448,6 +448,12 @@ The language is described in `docs/FORMULAS.md`; the design is `docs/design/part
   the caller's store, so permissions and hidden fields apply. Store-call rule: the only reads
   are `get`, `list` and `totals` of the caller's store (MIN and MAX rollups read through `list`,
   up to 2,000 records). A restricted rollup answers empty and the result is marked `partial`.
+- Correction (review of T07BS18) to the bullet above: the signature is
+  `planFormula(schema, typeId, text, purpose, { vars, hidden, optionLabels, expect })`; it
+  builds the environment with `formulaEnv` itself. `moneyRound` is not a caller's option: the
+  purpose fixes it (`PURPOSE_RULES`), and only `computed` and `default` check a stored money
+  result for rounding. `loadNeeds` takes `{ schema, policy?, scope? }`; `evalOnRecords` takes
+  `{ schema, policy? }` and uses the context's `today` as the rollup filters' scope.
 
 ## 7. Permissions
 

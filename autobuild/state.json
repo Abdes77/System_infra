@@ -4,16 +4,7 @@
   "started_at": "2026-12-07T21:37:59Z",
   "runner": "016VpDmoRrHNvCxSyTS3Zmef",
   "lean": true,
-  "current": {
-    "id": "T07BS18",
-    "phase": "review",
-    "attempt": 1,
-    "base": "45271ea1a110207d7b0185fe8c6723f3946da06c",
-    "issued": false,
-    "issued_at": "2026-12-08T06:02:38Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T07BS01": {
       "status": "done",
@@ -155,8 +146,12 @@
       "rescued": true
     },
     "T07BS18": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T07:07:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "T07BS17a": {
       "status": "done",
@@ -189,13 +184,5 @@
     "T07BS18"
   ],
   "watchdog": "trig_01AsAyt2RLUnuP8P53zG2JP5",
-  "runner_started_at": "2026-12-07T21:38:06Z",
-  "last_failure": {
-    "id": "T07BS17",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T07BS17.md) says:\nThis step's own work is done. The gate's browser suite (`pnpm test:e2e`) fails, and the failure is in code this step may not change.\n\n## Main's readings, copied from autobuild/kpi.json before anything else ran\n- K3: value 569.8, target \"list p95 <= 300 ms, grouped total <= 1000 ms\", pass=false. Detail: list p95 569.8 ms, grouped total 851.4 ms (2000000 records, page 50; with the read condition; page 1 p95 542.5 ms; page 21 p95 569.8 ms; count and money sum by status 851.4 ms; count by month 752.2 ms).\n- K6: value {navP95Ms 68.2, shellKb 265.98}, target \"navigation p95 <= 150 ms, shell <= 350 kB gzip\", pass=true. Detail: navigation p95 68.2 ms (visited 32 ms over 60, hovered 68.2 ms over 20, 7 pages); shell 265.98 kB gzip (production build).\n- K7: value 100, target \"100% of fixtures\", pass=true. Detail: 13 of 13 fixture cases open, 0 fail.\n\n## Track measurements (FORMULA_KPI=1, strict bounds), rows added to docs/KPI_LOG.md\n- KF1: 1086/1086 server and browser, target met, 0 corrections.\n- KF2: 10000 generated cases, 0 differences; 500 formulas x 30 rows, 0 differences (json and table storage), target met.\n- KF3: 15.47 kB gzip, no Chevrotain, target met (limit 25 kB).\n- KF4: 60.6 ms f",
-    "log": null,
-    "at": "2026-12-08T05:34:51Z"
-  }
+  "runner_started_at": "2026-12-07T21:38:06Z"
 }
