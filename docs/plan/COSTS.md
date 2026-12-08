@@ -151,9 +151,10 @@ Above 150 million requests a month the flat-rate tiers stop and everything is bi
   - 30 units: $4,928;
   - storage of 1.5 TB and history: $658;
   - public transfer: $702.
+- **Month length.** Compute is priced per hour. The 100-tenant figure uses a 730-hour month; the figures at 1,000 and 5,000 tenants were worked out with slightly longer months (about 750 and 740 hours), so they are up to 3 % high.
 - **The cheaper Launch plan** ($0.106 per unit-hour) would cut the compute part by about half. It has no uptime commitment and only 7 days of restore history, so it is used only before launch (see "What the reliability targets cost").
 
-**Standby copy, when it is built** (outside the totals: a later improvement, `docs/REQUIREMENTS.md` section 8, D10; priced on Neon Scale in London, `aws-eu-west-2`, the nearest Neon region outside Frankfurt; where it lives stays open question D10):
+**Standby copy, when it is switched on** (outside the totals: a later improvement, `docs/REQUIREMENTS.md` section 8, D10; priced on Neon Scale in London, `aws-eu-west-2`, the nearest Neon region outside Frankfurt; where it lives stays open question D10):
 
 - **Compute:** applying the stream of changes needs far less than serving users, so the standby runs at about half the average of the databases it copies and grows to full size on a switch-over (Neon scales compute automatically). Half of 1.75, 6.5 and 26 units (read-only copies are not copied): $142, $527 and $2,107.
 - **Storage:** a full copy at $0.35/GB, without a long restore history of its own: $14, $105 and $525.
@@ -288,10 +289,10 @@ The owner decided (`docs/REQUIREMENTS.md` section 8; section 14, B3, B7, D4 and 
 
 | Item | Unit cost | Who should pay |
 | --- | --- | --- |
-| **The standby copy in a second region**, when it is built (S7; a later improvement, `docs/REQUIREMENTS.md` section 8; where it lives is open question D10) | About $160, $650 and $2,750 a month at 100, 1,000 and 5,000 tenants; likely $90–300, $400–1,200 and $1,700–4,900 (see "Standby copy, when it is built" above) | The platform. It brings recovery from the loss of the Frankfurt region from about a day to 4 hours |
+| **The standby copy in a second region**, when it is switched on (S7; a later improvement, `docs/REQUIREMENTS.md` section 8; where it lives is open question D10) | About $160, $650 and $2,750 a month at 100, 1,000 and 5,000 tenants; likely $90–300, $400–1,200 and $1,700–4,900 (see "Standby copy, when it is built" above) | The platform. It brings recovery from the loss of the Frankfurt region from about a day to 4 hours |
 | **Service credits** (`docs/REQUIREMENTS.md` section 8, B3 and B7) | For a month below 99.9 %, the share of the tenant's monthly fee set in the terms of service (checklist item 12.3), never more than that month's fee | The platform's own margin; no vendor backs them |
-| **Dedicated databases** (S6) | About $40–700 a month each on Neon Scale. A small one awake only in working hours costs about $40. A large, always-busy one with 200 GB costs $400–700 | Enterprise add-on, priced at three times cost or more (C1) |
-| **Company single sign-on and user provisioning** (F12) | Through Better Auth: no fee per connection. Through WorkOS, only if Better Auth falls short (E1): $125 per connection for the first 15, $100 for 16–30, $80 for 31–50, $65 for 51–100, custom above. For example, 15 connections cost about $1,900 a month; 90 cost about $7,600 | Higher plans (C1) |
+| **Dedicated databases** (S6) | About $40–700 a month each on Neon Scale. A small one awake only in working hours costs about $40. A large, always-busy one with 200 GB costs $400–700 | Enterprise add-on; its price is set by staff (plans and features are data, C6) |
+| **Company single sign-on and user provisioning** (F12) | Through Better Auth: no fee per connection. Through WorkOS, only if Better Auth falls short (E1): $125 per connection for the first 15, $100 for 16–30, $80 for 31–50, $65 for 51–100, custom above. For example, 15 connections cost about $1,900 a month; 90 cost about $7,600 | Higher plans (`docs/REQUIREMENTS.md` section 9; which plans, C6) |
 | **More tenant sending domains** (F15) | Resend: $20 a month per 100 domains above the 1,000 included in Scale | The plan with custom domains |
 | **Vercel Enterprise** (99.99 % uptime commitment, functions that move to another region by themselves, EU-only handling of traffic) | Price not published; quote needed | Only if a customer requires it |
 | **An e-invoicing provider** (M2) | From about €500 a month plus usage (read 5 December, not re-read) | The invoicing module's price |
@@ -315,7 +316,7 @@ The owner decided (`docs/REQUIREMENTS.md` section 8; section 14, B3, B7, D4 and 
 
 - **The owner's own tools,** including the Claude Code subscription used to build.
 - **Taxes** on the vendors' invoices.
-- **Lines that grow with use or come later** and are listed above: the standby copy in a second region (when it is built), service credits, dedicated databases, WorkOS, Vercel Enterprise.
+- **Lines that grow with use or come later** and are listed above: the standby copy in a second region (when it is switched on), service credits, dedicated databases, WorkOS, Vercel Enterprise.
 
 ---
 

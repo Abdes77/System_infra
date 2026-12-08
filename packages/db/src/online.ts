@@ -1,6 +1,8 @@
 // pnpm db:online [--target dev|test|split|e2e|perf]: runs the steps of packages/db/online in
 // order. A step saves its progress with ctx.saveState; progress lives in meta.online_steps of
 // the platform database, so a step that stops halfway continues from its saved state.
+// A row of meta.online_steps whose step has no file any more (the old example 0001_example)
+// is never changed or removed; the run logs one line naming such rows and goes on.
 import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -122,6 +124,17 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
           step.id,
         ]);
         result.ran.push(step.id);
+      }
+      const known = new Set(steps.map((x) => x.id));
+      const recorded = (await sql.unsafe(`select id from ${table}`)) as unknown as { id: string }[];
+      const orphans = recorded
+        .map((r) => r.id)
+        .filter((id) => !known.has(id))
+        .sort();
+      if (orphans.length > 0) {
+        log(
+          `online: ${orphans.length} recorded step(s) without a file, left as they are: ${orphans.join(', ')}`,
+        );
       }
     });
   } finally {

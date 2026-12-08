@@ -85,6 +85,11 @@ db:online` runs the online steps (work done tenant by tenant, such as filling a 
 can be stopped and run again, it continues where it stopped. Do the migration before you release
 the build that needs it. Never run `pnpm seed` against the hosted database.
 
+On a database where an earlier build ran the former example step, `pnpm db:online` prints one
+line such as `online: 1 recorded step(s) without a file, left as they are: 0001_example`. That
+step's file is gone on purpose; its row in `meta.online_steps` is left as it is. Nothing is to
+be done.
+
 ## Release a new build and require clients to refresh
 
 1. Run the migrations first (above).
@@ -106,9 +111,10 @@ unlocks at once if the new date is in the future. The change is recorded in the 
 ## When the scheduled job stops
 
 The scheduled job calls `GET /api/internal/cron` on the client project every minute (the route
-also accepts `POST`). Each call sends queued email; once a day it also counts seats and records
-for usage. Signs of a
-stop: emails are not sent, usage numbers stop at an old date.
+also accepts `POST`). Each call works through the outbox (it has no handlers yet: emails are
+sent inside the request) and checks pending custom domains; once a day it also counts seats and
+records for usage. Signs of a stop: usage numbers stop at an old date, and custom domains stay
+pending after their DNS records are in place.
 
 1. In Vercel, open the client project, then Settings, then Cron Jobs, and look at the last run
    and its log.

@@ -39,11 +39,13 @@ order. Several items change frozen contract files: the owner gave standing conse
      (local) still sets the acme logo.
 1.3 **K3: add the shared index table for filtered fields** that SPEC section 3 names, so a
    filtered, sorted list of one record type with 2,000,000 records answers within 300 ms at p95
-   (it was 570 ms). Also find why `pnpm kpi:k3` now stops on a statement timeout.
+   (it was 570 ms). Also make `pnpm kpi:k3` record a reading on every run (it did three times on
+   7 December 2026; `docs/plan/BUILD_ORDER.md`).
    - Confirm: `pnpm kpi:k3` prints a list p95 at or below 300 ms.
 1.4 **Accessibility scans fail after the extras (R27).** Four scans of the client app fail
    `pnpm test:a11y`; WCAG 2.2 AA is a requirement (`docs/REQUIREMENTS.md` section 8).
    - Confirm: `pnpm test:a11y` passes.
+   - Done in track T00 (P00S05): the search box was the cause; `pnpm test:a11y` passes.
 1.5 **The `staff` entitlement of tenant number one.** Add the feature key `staff` (off by
    default); it is switched on for tenant number one only in item 8.2.
    - Confirm: `pnpm check` passes (it runs the feature-key check).
@@ -81,9 +83,11 @@ order. Several items change frozen contract files: the owner gave standing conse
 1.11 **Customer workspaces on their own domain** (`docs/REQUIREMENTS.md` section 3, D6). Today
    every address lives under one domain. Move tenant subdomains to `<tenant-domain>`
    (`acme.vanyreapp.com`), with a setting of its own beside `APP_DOMAIN`, and keep the platform's
-   own addresses (`app.`, `admin.`) on `<domain>`. Update `docs/plan/decisions/015-hostnames-custom-domains-tls.md`,
-   `docs/ARCHITECTURE.md`, `.env.example` and items 4.2, 5.1 and 8 of this list with the
-   setting's name.
+   own addresses (`app.`, `admin.`) on `<domain>`, and replace the five reserved names of R31 by
+   the long list of reserved subdomains of decision 015. Update `docs/plan/decisions/015-hostnames-custom-domains-tls.md`,
+   `docs/ARCHITECTURE.md`, `.env.example` and items 4.2, 5.1, 5.2 and 8 of this list with the
+   setting's name (the admin project needs it too: support sign-in links point at the tenant's
+   address).
    - Confirm: `pnpm test:e2e` passes with tenants on the second domain, and the sign-in on
      `app.<domain>` hands the user to `<name>.<tenant-domain>`.
 1.12 **Nightly copies of every database to a second provider** (`docs/REQUIREMENTS.md` section 8,
@@ -92,8 +96,12 @@ order. Several items change frozen contract files: the owner gave standing conse
    daily and 3 monthly copies are kept; a monthly job restores the latest copy and checks it.
    Until the standby region exists, this is how the platform comes back if the whole Frankfurt
    region, the database host or its account is lost: within about a day, losing at most one day.
-   - Confirm: a copy appears every night, and one restore from it is timed and written into
-     `docs/KPI_LOG.md`.
+   A missed or failed night raises an alert (a heartbeat at the uptime service of item 12.12). A
+   written procedure in `docs/RUNBOOK.md` restores the latest copy at another PostgreSQL host in
+   an EU region and redeploys the functions and the scheduled call next to it, with no DNS
+   change; it is rehearsed once on a small database and timed.
+   - Confirm: a copy appears every night, one restore from it is timed and written into
+     `docs/KPI_LOG.md`, and so is the rehearsal of the whole procedure.
 1.13 **Tenants see staff access to their data** (`docs/REQUIREMENTS.md` section 9, B5). When a
    support sign-in starts, the tenant's admins get an email naming the staff member, the user
    entered and the time; in the client app they can read the list of every staff access to their
@@ -133,6 +141,9 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    in Stockholm (`eu-north-1`) with write-once storage (Object Lock) and the nightly copy job.
    You create the account and turn on two-factor sign-in for its root user.
    - Confirm: the bucket exists in Stockholm and refuses to delete a test file.
+2.8 **Uptime monitoring: Better Stack** (betterstack.com), for item 12.12: free to start, the
+   phone-alert licence from the first paying customer (`docs/plan/COSTS.md`).
+   - Confirm: the dashboard opens.
 
 ## 3. Database roles and the direct URL for migrations
 
@@ -340,7 +351,8 @@ Each needs an account from item 2. The commands run from a computer with the rep
 10.2 (from S085) Put the direct `erp_migrator` URL (item 3.2) into the GitHub secret
    `MIGRATOR_PLATFORM_DATABASE_URL` (Repository, Settings, Secrets and variables, Actions). The
    `migrate` job then migrates the hosted database after each push to `main`, and is skipped
-   while the secret is missing.
+   while the secret is missing. Claude Code makes the deployment wait for this job, so new code
+   never runs before the migration it needs (`docs/plan/BUILD_ORDER.md`, part 1).
    - Confirm: the Actions tab shows the `ci` workflow green on `main`, including the job that
      migrates the hosted database. The workflow has never run on a hosted runner, so watch the
      first run.

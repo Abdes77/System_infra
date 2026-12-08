@@ -1,4 +1,5 @@
 // K1: leaks found by the isolation suite (packages/server/test/isolation). Runs the suite with
+// With `--gate` the command exits 1 when the target is missed; without it, it exits 0 once measured.
 // `runSuite` (at least 40 cases) and records the failed cases as the value; `detail` names the
 // total, and how many tenant tables (from the catalog of the test database) and tenant
 // procedures (from the contract) have cases. It passes only with no failed case, no test file
@@ -7,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { currentContracts } from '../contract/current.mjs';
 import { psql } from '../db/lib.mjs';
-import { isMain, repoRoot, writeReading } from './lib.mjs';
+import { isMain, record, repoRoot, writeReading } from './lib.mjs';
 import { runSuite } from './suite.mjs';
 
 export const K1_SUITE = 'packages/server/test/isolation';
@@ -109,8 +110,9 @@ export async function measureK1({ exec, expected } = {}) {
 
 if (isMain(import.meta.url)) {
   try {
-    const entry = writeReading('K1', await measureK1());
+    const { entry, exitCode } = record('K1', await measureK1());
     console.log(`K1: ${entry.value} leaks (${entry.detail})`);
+    process.exitCode = exitCode;
   } catch (e) {
     // No reading could be taken (no report, or too few cases): record that and fail.
     writeReading('K1', { value: null, pass: false, detail: String(e?.message ?? e) });

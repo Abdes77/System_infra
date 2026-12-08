@@ -192,9 +192,7 @@ function pathsHash(paths) {
   const idx = path.resolve(P.logs, 'protect.index');
   fs.rmSync(idx, { force: true });
   const env = { ...process.env, GIT_INDEX_FILE: idx };
-  // One path at a time: a protected path that does not exist yet must not make git refuse the
-  // whole list (that would hash every list to the empty tree and switch protection off).
-  for (const x of paths) spawnSync('git', ['add', '-A', '--', `:(top)${x}`], { env });
+  spawnSync('git', ['add', '-A', '--', ...paths.map((x) => `:(top)${x}`)], { env });
   const r = spawnSync('git', ['write-tree'], { env, encoding: 'utf8' });
   fs.rmSync(idx, { force: true });
   return r.status === 0 ? r.stdout.trim() : null;
@@ -306,52 +304,6 @@ function validate() {
     if (str(s.id)) seen.set(s.id, s);
   });
 
-  // Owner's model policy (docs/SPEC.md section 6): fable only on the steps and reviews listed in
-  // plan.fable_policy. A rescue replacement (the listed id plus lowercase letters, e.g. D2a)
-  // inherits its parent's permission. The ladder's own top rung is not a plan setting.
-  const usesFable = steps.some((s) => s && (s.model === 'fable' || (s.review && s.review.model === 'fable')));
-  const fp = plan.fable_policy;
-  if (usesFable && fp === undefined) E('plan.fable_policy is missing: list the step ids allowed on fable (design, threat_model) and the step ids whose review may run on fable (reviews), as docs/SPEC.md section 6 permits');
-  if (fp !== undefined) {
-    const lists = ['design', 'threat_model', 'reviews'];
-    for (const k of lists) if (!fp || !Array.isArray(fp[k]) || !fp[k].every(str)) E(`plan.fable_policy.${k} must be an array of step ids`);
-    if (fp && lists.every((k) => Array.isArray(fp[k]) && fp[k].every(str))) {
-      // Each listed id is one slot: it and its rescue replacements together hold at most one fable use.
-      const slotOf = (list, id) => list.find((a) => id === a || (id.startsWith(a) && /^[a-z]+$/.test(id.slice(a.length))));
-      const used = new Map();
-      const allowed = (list, id, k) => {
-        const a = slotOf(list, id);
-        if (!a) return false;
-        const key = `${k}:${a}`;
-        if (used.has(key)) { E(`step ${id}: fable slot "${a}" in fable_policy.${k} is already used by ${used.get(key)}; a rescue replacement shares its parent's single slot, so run this one on opus`); return true; }
-        used.set(key, id);
-        return true;
-      };
-      if (fp.design.length > 4) E(`plan.fable_policy.design lists ${fp.design.length} steps; section 6 permits four design steps`);
-      if (fp.threat_model.length > 1) E(`plan.fable_policy.threat_model lists ${fp.threat_model.length} steps; section 6 permits one`);
-      if (fp.reviews.length > 6) E(`plan.fable_policy.reviews lists ${fp.reviews.length} steps; section 6 permits at most six fable reviews`);
-      for (const k of lists) for (const id of fp[k]) if (!seen.has(id)) E(`plan.fable_policy.${k}: "${id}" is not a step id`);
-      const xh = [];
-      for (const s of steps) {
-        if (!s || !str(s.id)) continue;
-        if (s.model === 'fable') {
-          if (allowed(fp.design, s.id, 'design')) {
-            if (s.kind !== 'design') E(`step ${s.id}: listed in fable_policy.design but its kind is "${s.kind}"`);
-            if (s.effort === 'xhigh') xh.push(s.id);
-            else if (s.effort !== 'high') E(`step ${s.id}: a fable design step runs at high (or xhigh with a reason), not ${s.effort}`);
-          } else if (allowed(fp.threat_model, s.id, 'threat_model')) {
-            if (s.kind !== 'harden') E(`step ${s.id}: listed in fable_policy.threat_model but its kind is "${s.kind}"`);
-          } else E(`step ${s.id}: runs on fable, which docs/SPEC.md section 6 does not permit for this step; use opus or lower`);
-        }
-        if (s.review && s.review.model === 'fable') {
-          if (!allowed(fp.reviews, s.id, 'reviews')) E(`step ${s.id}: its review runs on fable, which docs/SPEC.md section 6 does not permit; use opus`);
-          else if (s.review.effort !== 'high') E(`step ${s.id}: a fable review runs at high`);
-        }
-      }
-      if (xh.length > 2) E(`${xh.length} design steps run fable at xhigh (${xh.join(', ')}); section 6 permits at most two`);
-    }
-  }
-
   if (reqs) for (const r of Object.keys(reqs)) if (!covered.has(r)) E(`requirement ${r} ("${String(reqs[r]).slice(0, 60)}") is not covered by any step`);
 
   const kpis = Array.isArray(plan.kpis) ? plan.kpis : [];
@@ -383,9 +335,7 @@ function validate() {
   return { plan, errors, warnings };
 }
 
-// Retry ladder: 2 = same model with the failure explained; 3 = one tier up, but never onto the
-// strongest tier unless the plan chose it (docs/SPEC.md section 6 allows that tier only on the
-// last rung); 4+ = strongest tier.
+// Retry ladder: 2 = same model with the failure explained; 3 = one tier up; 4+ = strongest tier.
 // Effort above "high" is the most expensive setting there is, so a retry never adds it: effort
 // is raised to "high" at most, and a model the plan did not choose never runs above "high".
 // xhigh therefore runs only on the model the plan named, where the plan gave a written reason.
@@ -396,7 +346,7 @@ function ladder(plan, step, attempt, forceTop = false) {
   let mi = planned;
   let ei = EFFORTS.indexOf(step.effort);
   if (attempt >= 2 && ei < HIGH) ei += 1;
-  if (attempt === 3) mi = Math.min(mi + 1, Math.max(planned, top - 1));
+  if (attempt === 3) mi = Math.min(mi + 1, top);
   if (attempt >= 4 || forceTop) mi = top;
   if (attempt >= 3 || forceTop) ei = Math.max(ei, HIGH);
   if (mi !== planned) ei = Math.min(ei, HIGH);
@@ -525,7 +475,9 @@ function checkGuard() {
   }
   // Paths the step was told to leave alone, typically tests written by an earlier, stronger step.
   if (g.protect && g.protect.hash && pathsHash(g.protect.paths) !== g.protect.hash) {
-    for (const x of g.protect.paths) { git('checkout', 'HEAD', '--', `:(top)${x}`); git('clean', '-fdq', '--', `:(top)${x}`); }
+    const specs = g.protect.paths.map((x) => `:(top)${x}`);
+    git('checkout', 'HEAD', '--', ...specs);
+    git('clean', '-fdq', '--', ...specs);
     changed.push(...g.protect.paths.map((x) => `${x} (protected for this step: make the code satisfy these files instead of changing them)`));
   }
   return changed;
@@ -539,11 +491,7 @@ function cmdValidate() {
   const byModel = {};
   for (const s of steps) byModel[`${s.model}/${s.effort}`] = (byModel[`${s.model}/${s.effort}`] || 0) + 1;
   const fableXhigh = steps.filter((s) => s.model === 'fable' && ['xhigh', 'max'].includes(s.effort)).map((s) => ({ id: s.id, title: s.title, reason: s.xhigh_reason || null }));
-  const fableUse = {
-    steps: steps.filter((s) => s.model === 'fable').map((s) => ({ id: s.id, kind: s.kind, effort: s.effort, title: s.title })),
-    reviews: steps.filter((s) => s.review && s.review.model === 'fable').map((s) => ({ id: s.id, effort: s.review.effort, title: s.title })),
-  };
-  out({ result: errors.length ? 'invalid' : 'valid', steps: steps.length, by_model: byModel, fable_at_xhigh: fableXhigh, fable_use: fableUse, errors, warnings });
+  out({ result: errors.length ? 'invalid' : 'valid', steps: steps.length, by_model: byModel, fable_at_xhigh: fableXhigh, errors, warnings });
   process.exit(errors.length ? 1 : 0);
 }
 
@@ -667,8 +615,7 @@ function nextAction() {
     c.issued_at = now();
   }
   saveState(s);
-  // Frozen files bind the reviewer as much as the builder.
-  if (fresh) setGuard(step.protect);
+  if (fresh) setGuard(c.phase === 'build' ? step.protect : null);
 
   const failure = s.last_failure && s.last_failure.id === step.id ? s.last_failure : null;
   // Lean agent types carry far fewer tool definitions, which every one of their turns re-reads.

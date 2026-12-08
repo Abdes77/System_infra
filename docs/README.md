@@ -19,7 +19,7 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | `BUILD_REPORT.md` | What the MVP build delivered and measured. |
 | `RUNBOOK.md` | Day-to-day operations after launch: deploy, roll back, restore. |
 | `plan/ROADMAP.md` | What is left to build after the MVP, in groups, with sizes. |
-| `plan/BUILD_ORDER.md` | The order of that work, in parts that each leave a usable app; what each part interrupts for people using the app; what the audit of 7 December 2026 found. |
+| `plan/BUILD_ORDER.md` | The order of that work, in parts that each leave a usable app, as the owner adopted it; what each part interrupts for people using the app; what the audit of 7 December 2026 found. |
 | `plan/COSTS.md` | Monthly running cost at 100, 1,000 and 5,000 tenants. |
 | `plan/RISKS.md` | The largest risks and their mitigations. |
 
@@ -34,6 +34,7 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | `contracts/` | The exact rules of tenancy, records, permissions and configuration, pinned by frozen tests. |
 | `BLOCKS.md` | The block types and their settings. |
 | `DECISIONS.md` | Choices made while building, one line each; the owner's launch decisions at the end. |
+| `../autobuild/CHAIN.md` | How the unattended build from the MVP to the final version runs: one run per part of `plan/BUILD_ORDER.md`, what is measured, how a part is merged, and where the chain is. |
 | `THREAT_MODEL.md`, `security/` | Security findings and the inventory they were checked against. |
 | `KPI_LOG.md`, `acceptance/` | Measured readings of the build. |
 | `research/` | Background research kept for its sources. |

@@ -56,7 +56,7 @@ Two consequences worth stating plainly:
 
 Moving a tenant to a dedicated database, to another shared database or to another region is a scripted operation run under `platform_ops`:
 
-1. **Small tenants (up to roughly 20 GB):** a scheduled read-only window, a copy of the tenant's rows table by table filtered on `tenant_id`, verification by counts and checksums, a switch of the directory entry, release. Minutes to a couple of hours, announced in advance.
+1. **Small tenants (up to roughly 20 GB):** a copy of the tenant's rows table by table filtered on `tenant_id`, verification by counts and checksums, a switch of the directory entry, release. The copy takes minutes to a couple of hours; the tenant is read-only only for the final catch-up, a window of minutes, announced in advance (`docs/plan/ROADMAP.md` S6). This record first made the whole copy a read-only window.
 2. **Larger tenants:** the bulk copy runs while the tenant keeps working; changes made meanwhile are found through the change feed and copied again; only the final catch-up needs a read-only window of minutes.
 3. **Pending work moves with the tenant** because waits, approvals and schedules are rows in tenant tables (decision 016); the job queue itself is treated as disposable and is re-armed from those rows after the move.
 4. **Files** stay where they are when the move is within a region (storage is per region, decision 021) and are copied when the region changes.

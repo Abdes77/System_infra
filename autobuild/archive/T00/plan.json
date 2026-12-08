@@ -1,0 +1,863 @@
+{
+  "version": 1,
+  "project": "erp-final-T00",
+  "branch": "claude/final-build-t00",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 900,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "requirements": {
+    "Q0.1": "A check in pnpm verify fails on any change, removal or addition of a frozen contract file without a manifest entry and a record line in docs/DECISIONS.md; a git merge of two recorded changes has a merge line that the check verifies in git; the review reports are checked at acceptance and on pull requests into main",
+    "Q0.2": "pnpm test:a11y exits 0: the search box is fixed, not excluded, and every scan visits and reports every one of its screens",
+    "Q0.3": "pnpm test:e2e exits 0 with at least the recorded number of tests passed (minPassed, raised with --floor --raise, never lowered) and none skipped, flaky or missing; a skip or exclusion needs a recorded, reviewed exception",
+    "Q0.4": "GitHub runs pnpm test:e2e on every push and pull request with PostgreSQL 16 and its own Chromium, without a secret or a retry, and a run of the job on the track branch is read at acceptance",
+    "Q0.5": "A measured KPI miss is recorded as missed, never as pass, in one rule of tools/kpi/lib.mjs, and each pnpm kpi:k<n> exits 1 on a miss with --gate",
+    "Q0.6": "The example online step is a test fixture, and pnpm db:online accepts a recorded step whose file is gone",
+    "Q0.7": "The build report, its findings table and docs/security/findings.json agree that F-01 and F-02 are open; a check fails when they disagree, --report --write regenerates the lines, and a later track can close a finding",
+    "Q0.8": "pnpm verify finishes within 900 s and starts no browser; the browser suite is a gate of its own"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0, every tenant table and every tenant procedure covered",
+      "how": "pnpm kpi:k1 writes autobuild/kpi.json; the acceptance run records suite kpi:k1 in docs/acceptance/suites.json",
+      "step": "P00S11"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 writes autobuild/kpi.json; the acceptance run records suite kpi:k2",
+      "step": "P00S11"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % of tests pass, none skipped, flaky or missing; at least the count recorded as minPassed",
+      "how": "pnpm test:e2e, recorded as suite test:e2e with its counts; node tools/accept/run.mjs --floor compares them; the check e2e-gate in pnpm verify refuses a skipped test and a retry",
+      "step": "P00S11"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings on every scanned screen, every screen scanned",
+      "how": "pnpm test:a11y, recorded as suite test:a11y; a scan goes on after a finding, so a passing test scanned all its screens",
+      "step": "P00S11"
+    },
+    {
+      "id": "KC",
+      "name": "The guard catches a silent change",
+      "target": "the check fails on each of its twelve fixtures (changed, removed, added, unrecorded, wrongly recorded, unreadable manifest)",
+      "how": "pnpm check:selftest runs tools/checks/frozen.mjs on tools/checks/fixtures/frozen, recorded as suite check:selftest",
+      "step": "P00S11"
+    },
+    {
+      "id": "K3",
+      "name": "Speed at volume",
+      "target": "reported, not judged in this track: the suite entry reads missed, or fail when the run ended without a reading, and never pass unless the reading itself passes; the 300 ms target is track T01",
+      "how": "pnpm accept:run --only kpi:k3 (the runner of the online steps, which K3 calls, changed); the build report compares a reading with 700 ms (570 to 627 ms were measured before) and says when there is none",
+      "step": "P00S11"
+    },
+    {
+      "id": "K6",
+      "name": "Feel: navigation and shell size",
+      "target": "navigation p95 at most 150 ms, shell at most 350 kB gzip",
+      "how": "pnpm accept:run --only kpi:k6 (the search box is part of the shell)",
+      "step": "P00S11"
+    },
+    {
+      "id": "K4-K5-K7",
+      "name": "Upgrade, signup, saved configuration",
+      "target": "not worse than the readings in autobuild/kpi.json at the start",
+      "how": "K4 and K5 are not measured again: the track adds no migration and no online step and does not touch signup; node tools/kpi/validate.mjs confirms the readings are still there and pass; K7 is measured by the check pnpm kpi:k7 --gate of P00S09",
+      "step": "P00S11"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The frozen-contract guard, and the online steps cleaned up"
+    },
+    {
+      "id": "M2",
+      "title": "Accessibility: every screen scanned, the search box fixed"
+    },
+    {
+      "id": "M3",
+      "title": "The browser suite is a gate of its own"
+    },
+    {
+      "id": "M4",
+      "title": "Readings and reports that tell the truth"
+    },
+    {
+      "id": "M5",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "P00S01",
+      "title": "Frozen-contract guard: the tests and fixtures (tests only)",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The tests are the contract of a check every later track is measured with, including the merge of two tracks that change one file, so the stronger model writes them first and proves them against a scratch implementation; no review, because the next step must pass them unchanged and its reviewer reads them.",
+      "depends_on": [],
+      "covers": [
+        "Q0.1"
+      ],
+      "checks": [
+        "pnpm test:collect tools/checks/test/frozen",
+        "pnpm exec biome check tools/checks/test/frozen",
+        "for c in changed removed added added-nested added-package unrecorded record-wrong-hash record-incomplete merge-parent-unrecorded no-manifest manifest-not-json baseline-wrong-shape; do test -s tools/checks/fixtures/frozen/$c/expect.txt || exit 1; done",
+        "test ! -e tools/checks/frozen.mjs && test ! -e tools/contract/record.mjs && test ! -e tools/contract-frozen.json && test ! -e tools/contract-baseline.json",
+        "! find tools/checks/fixtures/frozen -name '*.test.ts*' | grep -q ."
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "autobuild/archive",
+        "tools/contract",
+        "tools/checks/index.json",
+        "package.json",
+        "docs/HOWTO.md",
+        "docs/DECISIONS.md"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "P00S02",
+      "title": "Frozen-contract guard: the check, pnpm contract:record, manifest and baseline",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The behaviour is pinned by the protected tests and fixtures of P00S01, so sonnet builds it; high effort for the edge cases (re-recorded, removed, merged files); an opus review hunts for a silent change that would still pass, because the tests cannot prove what they did not think of.",
+      "depends_on": [
+        "P00S01"
+      ],
+      "covers": [
+        "Q0.1"
+      ],
+      "checks": [
+        "pnpm test tools/checks/test/frozen",
+        "pnpm check:frozen",
+        "pnpm check:selftest",
+        "node tools/checks/frozen.mjs --reviewed",
+        "test -f tools/checks/frozen.mjs && test -f tools/contract/record.mjs && test -f tools/contract-frozen.json && test -f tools/contract-baseline.json",
+        "grep -q \"^## How to change a frozen contract\" docs/HOWTO.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "autobuild/archive",
+        "tools/checks/fixtures/frozen",
+        "tools/checks/test/frozen",
+        "tools/contract/export.mjs",
+        "tools/contract/current.mjs",
+        "tools/contract-pending.json",
+        "tools/checks/pending.mjs",
+        "tools/accept",
+        ".github"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "P00S03",
+      "title": "Online steps: the example becomes a test fixture",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A file move and one log line in a small runner; the four new tests named in the brief and the existing resume tests run as this step's check, so no review.",
+      "depends_on": [
+        "P00S02"
+      ],
+      "covers": [
+        "Q0.6"
+      ],
+      "checks": [
+        "pnpm test packages/db/test/migrate/online.test.ts packages/db/test/tenant/for-each-tenant.test.ts packages/server/test/search",
+        "test ! -e packages/db/online/0001_example.ts && test -f packages/db/test/fixtures/online/0001_example.ts",
+        "grep -q \"without a file\" packages/db/test/migrate/online.test.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "autobuild/archive",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/checks/fixtures/frozen",
+        "tools/checks/test/frozen",
+        "packages/db/online/0002_search_index.ts",
+        "tools/search/backfill.ts",
+        "packages/db/migrations",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md"
+      ],
+      "review": null
+    },
+    {
+      "id": "P00S04",
+      "title": "Accessibility tests: scans that report every screen, and the spec of the search box (tests only)",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "What counts as accessible, and which ARIA pattern the search box must follow, is the judgment of this track; opus writes it as browser tests and proves the spec against a scratch fix, so the fix itself can run on a cheaper model against protected tests.",
+      "depends_on": [
+        "P00S02"
+      ],
+      "covers": [
+        "Q0.2",
+        "Q0.3"
+      ],
+      "checks": [
+        "pnpm exec playwright test e2e/a11y/scan.spec.ts --trace off",
+        "node -e \"const {execSync}=require('child_process');const s=require('./tools/accept/suites.json').suites;const n=(a)=>+/Total: (\\d+) tests?/.exec(execSync('pnpm exec playwright test '+a+' --list',{env:{...process.env,E2E_RESET_DONE:'1'}}).toString())[1];const m=(id)=>s.find(x=>x.id===id).minPassed;const e=n(''),a=n('e2e/a11y');if(m('test:e2e')!==e||e<96||m('test:a11y')!==a||a<13){console.error(e,a,m('test:e2e'),m('test:a11y'));process.exit(1)}\"",
+        "! grep -rnE \"\\.exclude\\(|\\.include\\(|disableRules|withRules|withTags|\\.options\\(\" e2e",
+        "grep -q \"expect.soft\" e2e/a11y/scan.ts && test -s e2e/a11y/search.spec.ts",
+        "pnpm test tools/accept"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "autobuild/archive",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/checks/fixtures/frozen",
+        "tools/checks/test/frozen",
+        "apps",
+        "packages",
+        "playwright.config.ts",
+        ".github",
+        "tools/checks"
+      ],
+      "review": null
+    },
+    {
+      "id": "P00S05",
+      "title": "Accessibility fix: the search box announces itself correctly",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The pattern is decided and asserted by the protected spec and scans of P00S04; the whole browser suite and the no-exclusion grep run as checks, so a wrong or evasive fix cannot pass and no review is needed.",
+      "depends_on": [
+        "P00S04"
+      ],
+      "covers": [
+        "Q0.2",
+        "Q0.3"
+      ],
+      "checks": [
+        "pnpm test:a11y",
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 1800
+        },
+        "! grep -rnE \"\\.exclude\\(|\\.include\\(|disableRules|withRules|withTags|\\.options\\(\" e2e"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "autobuild/archive",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/checks/fixtures/frozen",
+        "tools/checks/test/frozen",
+        "e2e",
+        "playwright.config.ts",
+        ".github",
+        "tools"
+      ],
+      "review": null
+    },
+    {
+      "id": "P00S06",
+      "title": "GitHub runs the browser suite: the browser choice, job e2e, the workflow check",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The job and the rules of the workflow check are given line by line in the brief; the check, its fixtures, a YAML parse and a real browser run on this machine are this step's checks, and the next step reads the job's first run on GitHub.",
+      "depends_on": [
+        "P00S02",
+        "P00S05"
+      ],
+      "covers": [
+        "Q0.4",
+        "Q0.8",
+        "Q0.1"
+      ],
+      "checks": [
+        "node tools/checks/ci-workflow.mjs",
+        "python3 -c \"import yaml;yaml.safe_load(open('.github/workflows/ci.yml'))\"",
+        "pnpm check:selftest",
+        "pnpm test tools/test/e2e-browser.test.ts",
+        "pnpm test:a11y",
+        "! grep -n \"pw-browsers\" playwright.config.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "autobuild/archive",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/checks/fixtures/frozen",
+        "tools/checks/test/frozen",
+        "e2e",
+        "tools/verify.mjs",
+        "tools/rehearse",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts"
+      ],
+      "review": null
+    },
+    {
+      "id": "P00S07",
+      "title": "The e2e-gate check: no skipped test, no retry, no exclusion without a record",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A check with many refused forms and an allow-list that every later track meets; sonnet at high effort with one unit test per form, and an opus review that looks for a form the check lets through, because a hole here silently weakens KA for the whole chain.",
+      "depends_on": [
+        "P00S04",
+        "P00S06"
+      ],
+      "covers": [
+        "Q0.3",
+        "Q0.8",
+        "Q0.4"
+      ],
+      "checks": [
+        "node tools/checks/e2e-gate.mjs",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        "pnpm check:selftest",
+        "pnpm test tools/checks/test/e2e-gate tools/test",
+        "node tools/checks/ci-workflow.mjs",
+        "python3 -c \"import yaml;yaml.safe_load(open('.github/workflows/ci.yml'))\"",
+        "grep -q \"^## Skip or exclude a browser test\" docs/HOWTO.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "autobuild/archive",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/checks/fixtures/frozen",
+        "tools/checks/test/frozen",
+        "e2e",
+        "tools/verify.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "P00S08",
+      "title": "A missed KPI is recorded as missed: the result rules, --only, --strict, --floor",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The acceptance runner decides what every later track may call a pass; the rules are spelled out and unit-tested on temporary roots, and an opus review checks the merge of entries and the cases where a miss or a short browser run could still read as pass.",
+      "depends_on": [
+        "P00S02",
+        "P00S04",
+        "P00S07"
+      ],
+      "covers": [
+        "Q0.5",
+        "Q0.3"
+      ],
+      "checks": [
+        "pnpm test tools/accept tools/kpi",
+        "pnpm accept:run --only frozen:reviewed,e2e-gate:reviewed --strict",
+        "node tools/accept/run.mjs --check --extras",
+        "node tools/checks/report.mjs --extras"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "autobuild/archive",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/checks/fixtures/frozen",
+        "tools/checks/test/frozen",
+        "e2e/a11y/scan.ts",
+        "e2e/a11y/scan.spec.ts",
+        "e2e/a11y/search.spec.ts",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "tools/kpi/k3.mjs",
+        "tools/kpi/k4.mjs",
+        "tools/kpi/k5.mjs",
+        "tools/kpi/k6.mjs",
+        "tools/kpi/k7.mjs",
+        "tools/checks/findings.mjs",
+        "tools/checks/e2e-gate.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "P00S09",
+      "title": "--gate on the seven KPI commands",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "low",
+      "why": "The same three-line change in seven files against a function that already exists and is tested; a test and a grep per file and two real runs prove it, so low effort and no review.",
+      "depends_on": [
+        "P00S08"
+      ],
+      "covers": [
+        "Q0.5"
+      ],
+      "checks": [
+        "pnpm test tools/kpi",
+        "for n in 1 2 3 4 5 6 7; do grep -q \"record('K$n'\" tools/kpi/k$n.mjs || exit 1; done",
+        "pnpm kpi:k7 --gate",
+        "pnpm kpi:k2 --gate"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "autobuild/archive",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/checks/fixtures/frozen",
+        "tools/checks/test/frozen",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/validate.mjs",
+        "tools/accept",
+        "tools/checks",
+        "e2e",
+        "apps",
+        "packages",
+        ".github"
+      ],
+      "review": null
+    },
+    {
+      "id": "P00S10",
+      "title": "Security findings: F-01 and F-02 open, the report check, --write, and how a later track closes a finding",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Rules, texts and the closing edit are fixed in the brief and fixtures pin each failure, so sonnet builds it; high effort and an opus review because --write rewrites a document every track shares and track T01 closes F-01 through exactly these rules.",
+      "depends_on": [
+        "P00S02",
+        "P00S04"
+      ],
+      "covers": [
+        "Q0.7"
+      ],
+      "checks": [
+        "node tools/checks/findings.mjs --report",
+        "node tools/checks/findings.mjs --schema",
+        "pnpm check:selftest",
+        "pnpm test tools/checks/test/findings",
+        "a=$(sha256sum docs/BUILD_REPORT.md); node tools/checks/findings.mjs --report --write >/dev/null && test \"$a\" = \"$(sha256sum docs/BUILD_REPORT.md)\"",
+        "node tools/checks/report.mjs --extras",
+        "! grep -n \"None is open\\|none open\" docs/BUILD_REPORT.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "autobuild/archive",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/checks/fixtures/frozen",
+        "tools/checks/test/frozen",
+        "e2e/a11y/scan.ts",
+        "e2e/a11y/scan.spec.ts",
+        "e2e/a11y/search.spec.ts",
+        "packages",
+        "docs/THREAT_MODEL.md",
+        "docs/HUMAN_TODO.md",
+        "tools/checks/report.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "P00S11",
+      "title": "Acceptance: run the suites, measure K1, K2, K3 and K6, and read the GitHub job",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Running and recording is mechanical and the gate repeats every command, so sonnet; the opus review verifies what no gate check can see in the same attempt: the GitHub run, the repeated flaky tests, and that a repair did not weaken a test, the workflow or the browser choice.",
+      "depends_on": [
+        "P00S01",
+        "P00S02",
+        "P00S03",
+        "P00S04",
+        "P00S05",
+        "P00S06",
+        "P00S07",
+        "P00S08",
+        "P00S09",
+        "P00S10"
+      ],
+      "covers": [
+        "Q0.3",
+        "Q0.4",
+        "Q0.5",
+        "Q0.8"
+      ],
+      "checks": [
+        {
+          "cmd": "K6_STEP=P00S11 pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "K3_STEP=P00S11 pnpm accept:run --only kpi:k3 && node -e \"const fs=require('fs');const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8')).find(x=>x.id==='kpi:k3');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K3;if(!e||!['missed','fail','pass'].includes(e.result)||!(Date.now()-Date.parse(e.at)<3600000)||(e.result==='pass'&&!(k&&k.pass===true&&typeof k.value==='number'))){console.error(JSON.stringify([e,k]));process.exit(1)}\"",
+          "timeout_s": 1500
+        },
+        "node tools/accept/run.mjs --floor",
+        "node tools/accept/run.mjs --check --extras",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --pass K5 --pass K6 --pass K7",
+        "node tools/checks/ci-workflow.mjs",
+        "python3 -c \"import yaml;yaml.safe_load(open('.github/workflows/ci.yml'))\"",
+        "test \"$(grep -Ec '^GITHUB_E2E: (green [0-9]+|red [0-9]+, repaired: .+|not seen \\(.+\\))$' autobuild/reports/P00S11.md)\" = 1 && test \"$(grep -c '^GITHUB_E2E:' autobuild/reports/P00S11.md)\" = 1"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "autobuild/archive",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/checks/fixtures/frozen",
+        "tools/checks/test/frozen",
+        "e2e/a11y/scan.ts",
+        "e2e/a11y/scan.spec.ts",
+        "e2e/a11y/search.spec.ts",
+        "tools/accept",
+        "tools/build",
+        "tools/bundle",
+        "tools/checks",
+        "tools/contract-pending.json",
+        "tools/db",
+        "tools/dev",
+        "tools/kpi",
+        "tools/perf",
+        "tools/rehearse",
+        "tools/research",
+        "tools/search",
+        "tools/seed",
+        "tools/stripe-mock",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/e2e/reset.mjs",
+        "tools/e2e/run-existing.mjs",
+        "tools/e2e-gate-allow.json",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        "docs/BUILD_REPORT.md",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "P00S12",
+      "title": "The build report and the checklist follow the readings",
+      "milestone": "M5",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Copying readings into named rows of one document; three checks compare every row, verdict, second and the security line with the files, and the code is protected, so sonnet without a review.",
+      "depends_on": [
+        "P00S11"
+      ],
+      "covers": [
+        "Q0.5",
+        "Q0.7"
+      ],
+      "checks": [
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/findings.mjs --report",
+        "node tools/accept/run.mjs --check --extras",
+        "node -e \"const fs=require('fs');const e=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8'));const t=fs.readFileSync('docs/BUILD_REPORT.md','utf8').split('\\n');let bad=0;for(const id of ['verify','test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k3','kpi:k6']){const s=e.find(x=>x.id===id);const r=t.find(l=>l.startsWith('| '+id+' |'));if(!s||!r||!r.split('|').map(c=>c.trim()).includes(String(s.seconds))){console.error('seconds differ: '+id);bad=1}}process.exit(bad)\"",
+        "node -e \"const fs=require('fs');const green=/^GITHUB_E2E: green \\d+$/m.test(fs.readFileSync('autobuild/reports/P00S11.md','utf8'));const has=/^10\\.3 /m.test(fs.readFileSync('docs/HUMAN_TODO.md','utf8'));if(green===has){console.error('line 10.3 must exist exactly when no green run was recorded',green,has);process.exit(1)}\"",
+        "! grep -nE \"now fails|reported as failing|All pass except R27\" docs/BUILD_REPORT.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "autobuild/archive",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/checks/fixtures/frozen",
+        "tools/checks/test/frozen",
+        "e2e/a11y/scan.ts",
+        "e2e/a11y/scan.spec.ts",
+        "e2e/a11y/search.spec.ts",
+        "apps",
+        "packages",
+        "e2e",
+        "tools",
+        ".github",
+        "templates",
+        "docs/acceptance",
+        "docs/security",
+        "docs/design",
+        "autobuild/kpi.json",
+        "docs/THREAT_MODEL.md",
+        "docs/SPEC.md",
+        "docs/BLOCKS.md",
+        "docs/KPI_LOG.md",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md"
+      ],
+      "review": null
+    },
+    {
+      "id": "P00S13",
+      "title": "Architecture, runbook and how-to describe what is built",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Reading thirteen steps of code and stating it exactly in documents every later planner starts from is judgment no command verifies beyond a few greps, so opus; medium effort because the places and the facts are listed in the brief.",
+      "depends_on": [
+        "P00S12"
+      ],
+      "covers": [
+        "Q0.1",
+        "Q0.4",
+        "Q0.6"
+      ],
+      "checks": [
+        "! grep -Pzoq 'never\\s+edited' docs/ARCHITECTURE.md",
+        "for w in frozen e2e-gate E2E_BROWSER missed; do grep -q -e \"$w\" docs/ARCHITECTURE.md || exit 1; done; grep -q -e \"--strict\" docs/ARCHITECTURE.md && grep -q -e \"--gate\" docs/ARCHITECTURE.md",
+        "for h in \"How to change a frozen contract\" \"Skip or exclude a browser test\" \"Close a security finding\" \"After merging main\"; do grep -q \"^## $h\" docs/HOWTO.md || exit 1; done",
+        "grep -q \"without a file\" docs/RUNBOOK.md",
+        "node tools/checks/report.mjs --extras"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "autobuild/archive",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/checks/fixtures/frozen",
+        "tools/checks/test/frozen",
+        "e2e/a11y/scan.ts",
+        "e2e/a11y/scan.spec.ts",
+        "e2e/a11y/search.spec.ts",
+        "apps",
+        "packages",
+        "e2e",
+        "tools",
+        ".github",
+        "templates",
+        "docs/acceptance",
+        "docs/security",
+        "docs/design",
+        "autobuild/kpi.json",
+        "docs/THREAT_MODEL.md",
+        "docs/SPEC.md",
+        "docs/BLOCKS.md",
+        "docs/KPI_LOG.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": null
+    }
+  ]
+}

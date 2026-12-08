@@ -1,6 +1,6 @@
 // Shared helpers of the KPI commands. Every function that touches a file takes the repository
 // root as an optional last argument (the tests of `tools/kpi/test` pass a temporary folder).
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -40,27 +40,58 @@ export function writeReading(id, { value, target, pass, detail, notBuilt }, root
   return entry;
 }
 
+// The verdict of a reading: "pass" (a value that meets the target), "missed" (a value that does
+// not) or "none" (no value, or no reading at all). A missed KPI is never a pass.
+export function kpiVerdict(entry) {
+  if (!entry || entry.value === null || entry.value === undefined) return 'none';
+  return entry.pass === true ? 'pass' : 'missed';
+}
+
+// 1 when the arguments hold `--gate` and the reading is not a pass, else 0.
+export function gateExit(entry, argv = process.argv) {
+  return argv.includes('--gate') && kpiVerdict(entry) !== 'pass' ? 1 : 0;
+}
+
+// Writes the reading and says what the command should exit with; it does not touch `process`.
+export function record(kpi, reading, argv = process.argv, root = repoRoot) {
+  const entry = writeReading(kpi, reading, root);
+  return { entry, verdict: kpiVerdict(entry), exitCode: gateExit(entry, argv) };
+}
+
 // The reading of a KPI whose measurement is not written yet.
 export function notMeasured(id, root = repoRoot) {
   return writeReading(id, { value: null, pass: false, detail: 'not measured yet' }, root);
 }
 
-// True when the step, or a rescue replacement (the id followed by lowercase letters, such as
-// S025a for S025), is done in autobuild/state.json. A missing or unreadable file is not built.
-export function isBuilt(stepId, root = repoRoot) {
-  const file = join(root, 'autobuild', 'state.json');
-  if (!existsSync(file)) return false;
-  let state;
-  try {
-    state = JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
-    return false;
+// The state files of every run: the run in progress (autobuild/state.json) and each finished
+// run, which is kept under autobuild/archive/<run>/state.json.
+function stateFiles(root) {
+  const dir = join(root, 'autobuild');
+  const files = [join(dir, 'state.json')];
+  const archive = join(dir, 'archive');
+  if (existsSync(archive)) {
+    for (const run of readdirSync(archive).sort()) files.push(join(archive, run, 'state.json'));
   }
-  return Object.entries(state?.steps ?? {}).some(
-    ([id, step]) =>
-      step?.status === 'done' &&
-      (id === stepId || (id.startsWith(stepId) && /^[a-z]+$/.test(id.slice(stepId.length)))),
-  );
+  return files.filter((file) => existsSync(file));
+}
+
+// True when the step, or a rescue replacement (the id followed by lowercase letters, such as
+// S025a for S025), is done in the state of the run in progress or of a finished run. A missing
+// or unreadable file is not built.
+export function isBuilt(stepId, root = repoRoot) {
+  return stateFiles(root).some((file) => {
+    let state;
+    try {
+      state = JSON.parse(readFileSync(file, 'utf8'));
+    } catch {
+      return false;
+    }
+    return Object.entries(state?.steps ?? {}).some(
+      ([id, step]) =>
+        step?.status === 'done' &&
+        (id === stepId || (id.startsWith(stepId) && /^[a-z]+$/.test(id.slice(stepId.length)))),
+    );
+  });
 }
 
 // True when this file is the entry point of the process (not an import).
