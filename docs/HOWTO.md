@@ -67,3 +67,29 @@ with `finish(name, errors, summary)` from `tools/checks/lib.mjs`. Add its name t
 
 Browser suites share ports, the `erp_e2e` database and `apps/client/dist`: run them one at a
 time, never while `pnpm dev:stack --target e2e` runs. Stop every server you start.
+
+## How to add a formula function
+
+1. Create `defineFunction({...})` in `packages/formula/src/functions/` (the file of its group)
+   and add one line to `packages/formula/src/functions/all.ts`. The function is pure, or
+   `volatile: true` when it reads the clock or the user; it never reads data (rollups are
+   plan nodes, not functions).
+2. Set the flags it needs: `money` (accepts money), `options` (names an option field), `label`
+   (takes `LABEL` pairs), `volatile`, `lazy` (arguments are evaluated only when needed).
+3. Add its text `formula:fn.<NAME>` to `packages/i18n/locales/en.json` and run
+   `pnpm i18n:test-language`.
+4. Add corpus examples under `packages/formula/test/corpus/` and add the name to
+   `FUNCTION_NAMES`; `pnpm test packages/formula` shows what is missing.
+
+## How to use a formula in a new place
+
+1. Call `planFormula(text, formulaEnv(schema, typeId, ...), purpose, { vars, expect })` from
+   `@erp/records/formula/server` with the purpose that fits the place and the `vars` it offers.
+   Show the issues it returns; a refused formula is never saved.
+2. Evaluate with `evalOnRecords` under the caller's record store, never a raw connection. In the
+   browser use `rowContext` with `evaluatePlan` from `@erp/formula/eval`.
+3. For a list filter use `toExpr(plan)` and give the result to the store as a condition; a
+   formula that is not filterable (`not_filterable`) is evaluated on records instead.
+4. Store the formula text only, never the plan.
+5. Run the strict measurements with `FORMULA_KPI=1` (`pnpm test packages/formula`, then
+   `node tools/checks/kpi-log.mjs KF1`).

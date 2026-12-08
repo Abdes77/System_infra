@@ -318,3 +318,34 @@ Each is on the launch checklist in `docs/HUMAN_TODO.md` with its command.
 - The accessibility scans of four client screens fail after the extras (R27, see "In short"), and
   `pnpm kpi:k3` stops on a statement timeout instead of recording a reading. Neither was examined
   by S100; both are fixed by Claude Code before launch. Checklist items 1.3 and 1.4.
+
+## Track T07B: the formula language
+
+Readings are from `docs/KPI_LOG.md` (rows of T07BS17 and T07BS17a) with `FORMULA_KPI=1`.
+
+| KPI | Target | Reading |
+| --- | --- | --- |
+| KF1 corpus examples, server and browser | 100 %, at least 300 examples | met: 1086 of 1086, 0 corrections (`corpus-corrections.json` is `[]`) |
+| KF2 generated cases | 10,000, 0 differences | met: 10,000 cases, 0 differences; 500 SQL formulas x 30 rows, 0 differences (json and table storage) |
+| KF3 bundle of `@erp/formula/eval`, gzip | at most 25 kB, no Chevrotain | met: 15.47 kB |
+| KF4 10,000 evaluations of the reference plan | at most 250 ms | met: 57.6 ms (60.6 ms in the first attempt) |
+| K1 tenant isolation | 0 leaks | met: 343 cases, 0 failed (`autobuild/kpi.json`) |
+| K2 permission matrix | 100 % | met: 737 of 737 |
+
+K3, K6 and K7 before (main's readings copied in the T07BS17 report) and after (`autobuild/kpi.json`
+at T07BS18):
+
+| KPI | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- |
+| K3 | list p95 569.8 ms, grouped total 851.4 ms; target missed | list p95 645.4 ms, total 897 ms; target missed | not worse: main's own rows span list p95 569.8 to 780.2 ms and total 848.5 to 989.4 ms with the read condition; the track changes no list code. The target is missed on main too (the MVP acceptance run also failed it) |
+| K6 | navigation p95 68.2 ms, shell 265.98 kB; met | navigation p95 109.1 ms, shell 265.98 kB; met | not worse: the shell is the same size to the byte; the hovered reading varied from 68.2 to 109.1 ms between runs of the same code on 2026-12-08 (108.7 and 109.1), both far under 150 ms |
+| K7 | 13 of 13 fixtures open; met | 13 of 13 fixtures open; met | not worse: the same |
+
+Steps not reviewed: T07BS17 (acceptance, measurements only) and this step. Every other step of
+the track, T07BS01 to T07BS16 and T07BS17a, has a review file.
+
+Flaky checks: T07BS01's first `pnpm verify` run failed once in
+`packages/server/test/csv/csv.test.ts` (seeding the CRM template under load); it passed alone and
+on the second run. The browser suite `pnpm test:e2e` fails on main and on the track in the same
+four tests of `e2e/a11y/client.spec.ts` (`aria-expanded` without `role="combobox"` in
+`apps/client/src/views/search.tsx`); it is not caused by T07B and is fixed outside the track.
