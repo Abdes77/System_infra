@@ -2,6 +2,7 @@
 // 4.1; Q13.7, Q13.10, Q13.13), over an in-memory IndexedDB (fake-indexeddb).
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openDb, req, transact } from '../../src/device/idb.ts';
 import {
   DEVICE_DB,
   DEVICE_DB_VERSION,
@@ -83,6 +84,29 @@ describe('the database', () => {
       const entries = tx.objectStore('entries');
       expect(entries.keyPath).toEqual(['profile', 'key']);
       expect(entries.index('byUse').keyPath).toEqual(['profile', 'usedAt']);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('rejects a transaction with the error of the request that failed', async () => {
+    const db = await openDb('erp-device-test-transact', 1, (d) => {
+      d.createObjectStore('rows', { keyPath: 'id' });
+    });
+    try {
+      const add = () =>
+        transact(db, ['rows'], 'readwrite', (tx) => req(tx.objectStore('rows').add({ id: 1 })));
+      await add();
+      const error = await add().then(
+        () => 'no error',
+        (e: unknown) => e,
+      );
+      expect((error as DOMException | null)?.name).toBe('ConstraintError');
+      // The transaction was aborted: nothing of it stays.
+      const rows = await transact(db, ['rows'], 'readonly', (tx) =>
+        req(tx.objectStore('rows').getAll()),
+      );
+      expect(rows).toEqual([{ id: 1 }]);
     } finally {
       db.close();
     }
@@ -310,6 +334,39 @@ describe('put and load', () => {
     });
   });
 
+  it('adds an entry stored after its last screen was written to that screen', async () => {
+    await putList(store, 'type-a', ['r1'], 'before');
+    // The page settles before its answers are stored: two of its keys have no entry yet.
+    await store.writeLastScreen({
+      path: '/p/home',
+      keys: [
+        ['list', 'type-a', 'after'],
+        ['list', 'type-a', 'before'],
+        ['record', 'type-b', 'r3'],
+      ],
+    });
+    await putList(store, 'type-a', ['r2'], 'after');
+    await store.put(['record', 'type-b', 'r3'], 'record', 'type-b', { id: 'r3' }, versions());
+    await putList(store, 'type-a', ['r4'], 'elsewhere');
+    const later = await openDeviceStore(PROFILE, key);
+    const decrypt = vi.spyOn(crypto.subtle, 'decrypt');
+    expect((await later.load('lastScreen')).map((e) => e.queryKey)).toEqual([
+      ['list', 'type-a', 'after'],
+      ['list', 'type-a', 'before'],
+      ['record', 'type-b', 'r3'],
+    ]);
+    expect(decrypt).toHaveBeenCalledTimes(4);
+    expect((await later.load('rest')).map((e) => e.queryKey)).toEqual([
+      ['list', 'type-a', 'elsewhere'],
+    ]);
+    // A dropped entry that is stored again has a new handle: the screen follows it.
+    await later.drop([['record', 'type-b', 'r3']]);
+    await later.put(['record', 'type-b', 'r3'], 'record', 'type-b', { id: 'r3' }, versions());
+    const last = await openDeviceStore(PROFILE, key);
+    expect(await last.load('lastScreen')).toHaveLength(3);
+    expect(await last.lastScreen()).toMatchObject({ path: '/p/home' });
+  });
+
   it('answers no last screen when none was written or it does not open', async () => {
     expect(await store.lastScreen()).toBeNull();
     expect(await store.load('lastScreen')).toEqual([]);
@@ -317,6 +374,75 @@ describe('put and load', () => {
     const other = await openDeviceStore(PROFILE, await newKey());
     expect(await other.lastScreen()).toBeNull();
     expect((await store.profile())?.lastScreen).toBeNull();
+  });
+});
+
+describe('operations called without waiting for the one before', () => {
+  it('keep one row for a query key stored twice at once, with the later value', async () => {
+    const queryKey = ['record', 'type-a', 'r1'];
+    // The first seals for longer than the second.
+    const results = await Promise.all([
+      store.put(queryKey, 'record', 'type-a', 'a'.repeat(50_000), versions()),
+      store.put(queryKey, 'record', 'type-a', 'second', versions()),
+    ]);
+    expect(results).toEqual([true, true]);
+    const rows = await entryRows();
+    expect(rows).toHaveLength(1);
+    expect((await store.profile())?.bytes).toBe(rows[0]?.bytes);
+    const loaded = await (await openDeviceStore(PROFILE, key)).load();
+    expect(loaded.map((e) => e.value)).toEqual(['second']);
+  });
+
+  it('run in the order they were called', async () => {
+    const put = store.put(['a'], 'record', 'type-a', 'a'.repeat(50_000), versions());
+    const drop = store.drop([['a']]);
+    const putB = putList(store, 'type-b', ['r1']);
+    const dropType = store.dropType('type-b');
+    const putC = store.put(['c'], 'record', 'type-c', 'c', { ...versions(), configVersion: 1 });
+    const dropVersions = store.dropVersions(V);
+    const putD = store.put(['d'], 'record', 'type-d', 'd', versions());
+    const screen = store.writeLastScreen({ path: '/p/d', keys: [['d']] });
+    const touch = store.touch([['d']]);
+    expect(await Promise.all([put, drop, putB, dropType, putC, dropVersions, putD])).toEqual([
+      true,
+      undefined,
+      true,
+      undefined,
+      true,
+      undefined,
+      true,
+    ]);
+    await Promise.all([screen, touch]);
+    const rows = await entryRows();
+    expect(rows.map((r) => r.typeId)).toEqual(['type-d']);
+    expect((rows[0]?.usedAt ?? '') > (rows[0]?.storedAt ?? 'none')).toBe(true);
+    expect((await store.profile())?.bytes).toBe(rows[0]?.bytes);
+    const later = await openDeviceStore(PROFILE, key);
+    expect((await later.load('lastScreen')).map((e) => e.queryKey)).toEqual([['d']]);
+  });
+
+  it('go on after one that failed, and a wipe called before a put wins', async () => {
+    const bad = store.put(['x'], 'list', 't', [], { ...V, digest: null, items: [{}] as never });
+    const good = store.put(['y'], 'record', 't', 'y', versions());
+    await expect(bad).rejects.toThrow(TypeError);
+    expect(await good).toBe(true);
+    const wipe = store.wipe();
+    const late = store.put(['z'], 'record', 't', 'z', versions());
+    await wipe;
+    expect(await late).toBe(false);
+    expect(await rawRows()).toEqual({ profiles: [], entries: [] });
+  });
+
+  it('change the key in their turn', async () => {
+    const other = await newKey();
+    const before = store.put(['a'], 'record', 't', 'a', versions());
+    store.setKey(other);
+    const after = store.put(['b'], 'record', 't', 'b', versions());
+    expect(await Promise.all([before, after])).toEqual([true, true]);
+    // The entry sealed under the old key did not open when the second put learnt the keys.
+    expect(await entryRows()).toHaveLength(1);
+    const loaded = await (await openDeviceStore(PROFILE, other)).load();
+    expect(loaded.map((e) => e.queryKey)).toEqual([['b']]);
   });
 });
 
@@ -573,7 +699,10 @@ describe('the device code', () => {
   it('uses no localStorage, sessionStorage or console', () => {
     const dir = 'packages/runtime/src/device/';
     const names = readdirSync(dir);
-    expect(names.sort()).toEqual(['crypto.ts', 'format.ts', 'idb.ts', 'index.ts', 'store.ts']);
+    // Every file of the folder is read, also those later steps add (persist.ts, boot.ts).
+    expect(names).toEqual(
+      expect.arrayContaining(['crypto.ts', 'format.ts', 'idb.ts', 'index.ts', 'store.ts']),
+    );
     for (const name of names) {
       const code = readFileSync(dir + name, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')

@@ -3,7 +3,8 @@
 // is sealed with the page's in-memory key under an opaque random handle; the query key, the index
 // items, the type digest and the value are only inside the sealed payload `{ k, items, d, value }`.
 // The store keeps in memory which handle holds which query key, learnt from what it sealed or
-// unsealed. Nothing here logs and nothing is written outside IndexedDB.
+// unsealed, and runs its operations one after another in the order they were called, because each
+// writes by that memory. Nothing here logs and nothing is written outside IndexedDB.
 import { hashKey } from '@tanstack/react-query';
 import { DEVICE_ENTRY_AAD, seal, toBase64url, unseal } from './crypto.ts';
 import {
@@ -242,6 +243,23 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
   let key = initialKey;
   const known = new Map<string, Known>();
   const byHash = new Map<string, string>();
+  /** The hashes of the last screen's query keys, as this page last wrote or read it. */
+  let screenHashes = new Set<string>();
+
+  // One operation at a time, in the order of the calls. Each reads what the store learnt and
+  // writes by it, with awaits (sealing) in between: two that overlap would write two rows for one
+  // query key, and a `drop` would miss the `put` called just before it.
+  let tail: Promise<unknown> = Promise.resolve();
+  const inTurn =
+    <A extends unknown[], T>(op: (...args: A) => Promise<T>) =>
+    (...args: A): Promise<T> => {
+      const run = tail.then(() => op(...args));
+      tail = run.then(
+        () => undefined,
+        () => undefined,
+      );
+      return run;
+    };
 
   const needKey = (): CryptoKey => {
     if (!key) throw new Error('DeviceStore: no device key is set.');
@@ -255,6 +273,7 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
   const forgetAll = () => {
     known.clear();
     byHash.clear();
+    screenHashes = new Set();
   };
 
   /** Runs `work` over both stores and adds `delta` (what it returns) to the profile's bytes. */
@@ -420,7 +439,10 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
   const readScreen = async (): Promise<ScreenPayload | null> => {
     const sealedWith = needKey();
     const row = await readProfile();
-    if (!row?.lastScreen) return null;
+    if (!row?.lastScreen) {
+      screenHashes = new Set();
+      return null;
+    }
     const sealed: Sealed = row.lastScreen;
     const screen = asScreen(await unseal(sealedWith, sealed, screenContext));
     if (!screen) {
@@ -428,23 +450,29 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
         if (p.lastScreen?.iv === sealed.iv) p.lastScreen = null;
       });
     }
+    screenHashes = new Set((screen?.keys ?? []).map((k) => hashKey(k)));
     return screen;
+  };
+
+  /** Seals the last screen with the handles its query keys have now. */
+  const sealScreen = async (screen: LastScreen) => {
+    const sealWith = needKey();
+    const payload: ScreenPayload = {
+      path: screen.path,
+      keys: screen.keys,
+      handles: handlesOf(screen.keys),
+    };
+    const sealed = await seal(sealWith, payload, screenContext);
+    await updateProfile((row) => {
+      row.lastScreen = sealed;
+    });
+    screenHashes = new Set(screen.keys.map((k) => hashKey(k)));
   };
 
   const byUseNewestFirst = (entries: LoadedEntry[]): LoadedEntry[] =>
     entries.sort((a, b) => (a.usedAt < b.usedAt ? 1 : a.usedAt > b.usedAt ? -1 : 0));
 
-  return {
-    name,
-
-    setKey(next) {
-      key = next;
-      // What was learnt under another key is learnt again: an entry that does not open is deleted.
-      forgetAll();
-    },
-
-    profile: readProfile,
-
+  const ops: Omit<DeviceStore, 'name' | 'setKey' | 'profile'> = {
     async setProfile({ storeId, branding }) {
       const at = stamp();
       let emptied = false;
@@ -502,7 +530,8 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
       const items = cleanItems(versions.items);
       await learnAll();
       const hash = hashKey(queryKey);
-      const handle = byHash.get(hash) ?? newHandle();
+      const stored = byHash.get(hash);
+      const handle = stored ?? newHandle();
       const at = stamp();
       const payload: Payload = { k: [...queryKey], items, d: versions.digest, value };
       const row: DeviceEntryRow = {
@@ -545,6 +574,13 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
         byHash.set(hash, handle);
       } else {
         forget(handle);
+      }
+      // The last screen is written when its page has settled, which may be before its answers
+      // are stored: an entry of it that got its handle only now is added to the sealed screen,
+      // so that `load('lastScreen')` finds it at the next start.
+      if (wrote && !stored && screenHashes.has(hash)) {
+        const screen = await readScreen();
+        if (screen) await sealScreen({ path: screen.path, keys: screen.keys });
       }
       return wrote;
     },
@@ -687,19 +723,43 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
     },
 
     async writeLastScreen(screen) {
-      const sealWith = needKey();
+      needKey();
       await learnAll();
-      const keys = screen.keys.map((k) => [...k]);
-      const payload: ScreenPayload = { path: screen.path, keys, handles: handlesOf(keys) };
-      const sealed = await seal(sealWith, payload, screenContext);
-      await updateProfile((row) => {
-        row.lastScreen = sealed;
-      });
+      await sealScreen({ path: screen.path, keys: screen.keys.map((k) => [...k]) });
     },
 
     async lastScreen() {
       const screen = await readScreen();
       return screen ? { path: screen.path, keys: screen.keys } : null;
     },
+  };
+
+  return {
+    name,
+
+    setKey(next) {
+      // In its turn, like every operation: what was called before it still runs under the old key.
+      tail = tail.then(() => {
+        key = next;
+        // What was learnt under another key is learnt again: an entry that does not open is deleted.
+        forgetAll();
+      });
+    },
+
+    profile: readProfile,
+    setProfile: inTurn(ops.setProfile),
+    setBranding: inTurn(ops.setBranding),
+    load: inTurn(ops.load),
+    put: inTurn(ops.put),
+    drop: inTurn(ops.drop),
+    dropType: inTurn(ops.dropType),
+    dropVersions: inTurn(ops.dropVersions),
+    touch: inTurn(ops.touch),
+    dropOtherProfiles: inTurn(ops.dropOtherProfiles),
+    wipe: inTurn(ops.wipe),
+    evict: inTurn(ops.evict),
+    writeIndex: inTurn(ops.writeIndex),
+    writeLastScreen: inTurn(ops.writeLastScreen),
+    lastScreen: inTurn(ops.lastScreen),
   };
 }

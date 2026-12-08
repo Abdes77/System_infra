@@ -54,9 +54,12 @@ export function transact<T>(
       completed = true;
       finish();
     };
-    tx.onerror = () => {
+    tx.onerror = (event) => {
       failed = true;
-      reject(tx.error);
+      // `tx.error` is set only once the transaction has aborted: until then the failed request
+      // (the event's target) holds the error.
+      const source = event.target as { error?: DOMException | null } | null;
+      reject(tx.error ?? source?.error ?? new Error('transact: a request failed.'));
     };
     tx.onabort = () => {
       if (!failed) reject(tx.error ?? new Error('transact: the transaction was aborted.'));
