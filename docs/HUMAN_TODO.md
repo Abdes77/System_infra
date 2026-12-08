@@ -415,6 +415,18 @@ Each needs an account from item 2. The commands run from a computer with the rep
    fields of `packages/server/src/adapters/pdf.ts` must match the Gotenberg documentation of that
    version (the flags were written from memory and compared only with the 8.x configuration page).
    - Confirm: the image builds, and `pnpm test:live pdf` passes.
+9.13 (from T15TS03) **Starter tax rates.** Compare the starter rates in `packages/tax/src/starter.ts`
+   (read on `STARTER_CHECKED_ON`, 2026-12-08) with Skatteverket and the European Commission's VAT
+   rates table; add a dated rate where a change applies. Sweden's rates were read on
+   skatteverket.se; every other state's rate and start day were written from memory.
+   - Confirm: each rate and start day matches, or the differences are corrected in `starter.ts`.
+9.14 (from T15TS02) **VAT-number shapes.** Compare the shapes in `packages/tax/src/vat-number.ts` with
+   the VIES page on VAT number formats.
+   - Confirm: every state's shape matches the page, or the differences are corrected in `vat-number.ts`.
+9.15 (from T15TS03) **Exemption identifiers.** Compare the `VATEX-EU-...` identifiers of
+   `EXEMPTION_CODES` in `packages/tax/src/categories.ts` with the EN 16931 VATEX code list of the
+   European Commission (CEF eInvoicing); they were written from memory.
+   - Confirm: every identifier is on the list, or the differences are corrected in `categories.ts`.
 
 ## 10. CI workflow
 

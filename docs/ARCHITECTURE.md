@@ -36,6 +36,7 @@ listed is forbidden and `pnpm check:imports` (dependency-cruiser) fails on it.
 db            -> (none)
 i18n          -> (none)            ui -> i18n
 money         -> (none)
+tax           -> (none)
 workflow      -> (none)
 records       -> db
 permissions   -> records (only /expr and /model), db (only from permissions/server)
@@ -86,6 +87,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/money` imports nothing and has no dependency; `records`, `config`, `blocks`,
   `runtime`, `builder` and `server` may import it (any part of it), no other package
   (`.dependency-cruiser.cjs`, track T14P); no package imports it yet (track T14E is the first).
+- `packages/tax` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
+  import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T15T); no package
+  imports it yet (tracks T15K and T15I are the first).
 
 ## 3. Databases, schemas and roles
 
@@ -591,6 +595,78 @@ names). The package is not used by the app yet.
   reference without importing the code; `generated.test.ts` runs 2,000 generated cases (seed 140202) against
   the slow decimal-string reference in `reference.ts`; `rates`, `pick`, `totals`, `fiscal`,
   `currencies` and `imports` have their own test files.
+
+## 6c. Tax library (track T15T)
+
+The design is `docs/design/part-15.md` (D11: rules are code, rates are tenant data; D14: exact
+arithmetic and EN 16931 rounding; section 4.1: the names). The package is not used by the app yet.
+`packages/tax` (`@erp/tax`) is pure and browser-safe (no clock, no I/O, no Node module), has
+`"sideEffects": false`, one entry (`exports` has only `"."`, file `src/index.ts`) and no
+dependency. All money is whole minor units of one currency; all arithmetic is in `BigInt`; VAT is
+computed per category and rate on the sum of the lines' nets (EN 16931 rule BR-CO-17). `src/index.ts`
+exports by name, never `export *`, seventeen values and ten types: the values are `EU_COUNTRIES`,
+`EXEMPTION_CODES`, `STARTER_CHECKED_ON`, `TAX_CATEGORIES`, `TaxCalcError`, `calculateDocument`,
+`categoryNeedsExemption`, `countryOfVatPrefix`, `determineTax`, `isEuCountry`, `lineNet`,
+`normalizeVatNumber`, `starterCodes`, `swedishOrgNumberOk`, `toDecimalString`, `vatNumberShapeOk` and
+`vatPrefixOf`; the types are `TaxCategory`, `RateClass`, `LanguageMap`, `VatNumberResult`,
+`StarterCode`, `TaxCodeInfo`, `DetermineInput`, `DetermineResult`, `CalcLine` and `Calculation`.
+
+- `types.ts`: `TaxCategory` (`S Z E AE K G O L M`), `RateClass` (`standard`, `reduced`, `reduced2`,
+  `super_reduced`, `parking`, `zero`, `none`) and `LanguageMap` (language tag to text, `en` always
+  present); types only.
+- `countries.ts`: `EU_COUNTRIES` (the 27 member states, ISO codes, sorted, frozen; Greece is `GR`),
+  `isEuCountry(code)` (true only for an upper-case member state; `XI` is false), `vatPrefixOf(country)`
+  (`GR` gives `EL`, `XI` gives `XI`, else the code for a member state, else `null`) and
+  `countryOfVatPrefix(prefix)` (`EL` gives `GR`, `XI` gives `XI`; `GR` and unknown prefixes `null`).
+- `vat-number.ts`: `vatNumberShapeOk(country, number)` (one regular expression per member state and
+  `XI`, for the number without its prefix; false for anything else), `normalizeVatNumber(text,
+  country?)` (white space, dots and hyphens removed, ASCII upper case, prefix split off, shape
+  checked; `GR` is accepted and stored as `EL`; a given country wins over leading letters; answers
+  `{ ok: true, country, number, full }` or `{ ok: false, code }` with `invalid_format` or
+  `unknown_country`; a given lower-case, `EL` or `null` country is `unknown_country`) and
+  `swedishOrgNumberOk(text)` (ten digits, spaces and one hyphen allowed, Luhn check digit).
+  `VatNumberResult` is the answer type. The helper `asciiUpper` stays inside the file.
+- `categories.ts`: `TAX_CATEGORIES` (nine, in the order `S Z E AE K G O L M`), `EXEMPTION_CODES` (61
+  `VATEX-EU-...` identifiers of the EN 16931 list, written from memory, no text copied) and
+  `categoryNeedsExemption(category)` (true for `E AE K G O`).
+- `starter.ts`: `StarterCode` (`code`, `name: LanguageMap`, `category`, `rateClass`, optional
+  `exemptionCode` and `exemptionText`, `rates: { validFrom, rate }[]`), `STARTER_CHECKED_ON` (the day
+  the rates were read) and `starterCodes(country)` (a new array of new objects on every call; `[]`
+  for anything but a member state). Sweden has `S25`, `S12`, `S6`, `Z`, `E`, `AE`, `K`, `G`, `O` with
+  Swedish and English names and legal texts; every other state has its standard rate (`S<rate>`, a
+  point written `_`, so `S25_5`) and `AE`, `K`, `G`, `O`, with English names only. A rate unchanged
+  since before 2000 starts on `2000-01-01`. Sources (`Sources:` of the T15TS09 report): Sweden's
+  rates were read on skatteverket.se on 2026-12-08; every other state's rate and start day, the
+  VAT-number shapes and the exemption identifiers are written from memory (the VIES page, the
+  Commission's rates page and the CEF list could not be read), so `docs/HUMAN_TODO.md` items 9.13
+  to 9.15 ask for a comparison. For T15K: starter code names repeat across states (`S21`, `AE`,
+  `K`, `G`, `O`) while codes are unique per tenant, so installing a second state's set qualifies a
+  taken code with the country (for example `DE_S19`).
+- `determine.ts`: `TaxCodeInfo`, `DetermineInput`, `DetermineResult` (design 4.1) and
+  `determineTax(input)`, the rules of D11 in order: a chosen non-`S` code is kept (`AE` and `K`
+  need a buyer number that `vatValid` says is valid: `buyer_vat_required`, `vat_number_unchecked`,
+  `vat_number_invalid`); a missing or same buyer country is domestic; two different member states
+  with a buyer number give `K` (goods) or `AE` (services) from `find` on the seller's country, else
+  `no_code_for_category`; without a number the seller's code, or with an `oss` registration the
+  buyer country's code of the same rate class (`no_code_for_country`); a buyer outside the EU gets
+  `G` (goods), `O` (services with any VAT number text) or the seller's code. Northern Ireland (`XI`)
+  is EU for goods only; only `vatValid === true` counts as valid; a malformed country throws
+  `RangeError`, a missing part of the input `TypeError`; the input is never changed.
+- `calculate.ts`: `CalcLine`, `Calculation`, `TaxCalcError` (`code` `too_precise`, `out_of_range` or
+  `empty`, and `line`, the index or `null`), `toDecimalString(n, maxDigits)` (plain decimal text of a
+  finite number, `null` when it has more digits than `maxDigits` or `maxDigits` is not a whole
+  number of zero or more), `lineNet(line)` (quantity x unit price x (100 - discount) / 100 rounded
+  half away from zero; at most six decimals in a quantity, four in a discount and a rate) and
+  `calculateDocument(lines)` (line nets, breakdown ordered by category in code-unit order then
+  rate as a number, `netTotal`, `taxTotal`, `total`; rates are normalized, so `'25'` and `'25.00'`
+  are one row; never `-0`). The type `TaxCalcErrorCode` stays out of `index.ts`.
+- Tests (KT1): `calc.test.ts` (the `browser` project, happy-dom) and `calc.node.test.ts`
+  (`// @vitest-environment node`) run the same 210 fixed cases of `calc-cases.ts` in both
+  environments; `calc-table.test.ts` checks the table against the reference without importing the
+  code; `calc-generated.test.ts` runs 5,000 generated documents (seed 150401) against the slow
+  decimal-string reference `calc-reference.ts`; `determine.test.ts` runs the rule table
+  `determine-cases.ts` (94 cases); `vat-number`, `countries`, `categories`, `starter`, `edge` and
+  `imports` have their own test files.
 
 ## 7. Permissions
 

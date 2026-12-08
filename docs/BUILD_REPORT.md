@@ -821,3 +821,63 @@ Readings of T11CS07b (`autobuild/reports/T11CS07b.md`; start readings from the p
   default until they are.
 - Flaky checks recorded in `autobuild/state.json` for this track: `pnpm verify` (step T11CS07a), and the one `kpi:k1` run of T11CS07b that missed and passed on a
   second run (above).
+
+## Final build, track T15T
+
+Track T15T added `packages/tax` (`@erp/tax`): the pure code for EU VAT. It holds the list of member
+states and their VAT-number shapes, the tax categories and exemption codes, Sweden's starter tax
+codes and every other member state's standard rate, the rules that decide which tax code a line
+gets (`determineTax`), and the exact arithmetic of a document (`calculateDocument`, with the VAT per
+category and rate of EN 16931 rule BR-CO-17). It has no dependency, and the import rules allow four
+packages to use it. Nothing changes for people using the app, because no package imports it yet;
+tracks T15K (tax setup) and T15I (invoices) will use it. Starter code names repeat across states
+(`S21`, `AE`, `K`, `G`, `O`) while codes are unique per tenant, so when T15K installs a second
+state's set it qualifies a taken code with the country (for example `DE_S19`).
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T15TS01 | Package skeleton | done |
+| T15TS02 | Countries and VAT numbers | done |
+| T15TS03 | Categories and starter codes | done |
+| T15TS04 | Exact calculation: the tests (the fixed cases in both environments, the generated cases with the reference) | done |
+| T15TS05 | Exact calculation: the code | done |
+| T15TS06 | VAT rules: the tests (the table of cases) | done |
+| T15TS07 | VAT rules: the code | done |
+| T15TS08 | Harden | done |
+| T15TS09 | Acceptance | done |
+| T15TS10 | Documents describe the tax library as built | done |
+
+T15TS04 and T15TS06 are the tests-only steps split from the spec's "Exact calculation" and "VAT
+rules", so the spec's T15TS04 is T15TS04 and T15TS05 here, its T15TS05 is T15TS06 and T15TS07, and
+its T15TS06 to T15TS08 are T15TS08 to T15TS10.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 8 December 2026 |
+| `pnpm test:e2e` | exit 0, 115 passed, none failed, flaky or skipped, 8 December 2026 |
+| `pnpm check:selftest` | exit 0, 110 fixtures of 23 checks, 8 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `node tools/accept/run.mjs --floor` | the gate passed it (T15TS09) |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 65.4 ms, shell 269.09 kB gzip |
+| `pnpm test packages/tax` | exit 0, 12 test files and 6023 tests passed: 210 fixed cases in happy-dom and in node, 5,000 of 5,000 generated cases (seed 150401), 94 rule cases |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KT1 tax arithmetic and rules | 100 % of the fixed, rule and generated cases | not applicable (the package is new) | 210 fixed cases pass in happy-dom and in node; 5,000 of 5,000 generated cases pass; 94 of 94 rule cases pass (`pnpm test packages/tax`: 6023 tests passed) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 117.4 ms, shell 269.09 kB | navigation p95 65.4 ms, shell 269.09 kB | not worse: the shell is the same size to the byte and the navigation reading is 52.0 ms below main's; target met |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 369 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/tax`; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 737 of 737 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/tax`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 26 ms, grouped total 674.3 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/tax`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 6606 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/tax`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 3.25 s, provisioning 0.56 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/tax`; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 13 of 13 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/tax`; main's reading stands |
+
+Not verified: the GitHub checks of the track's pull request (run at the track's closing). The
+VAT-number shapes were written from memory and compared only with two npm packages (the VIES page gave
+no formats); the starter rates of every state but Sweden and the 61 exemption identifiers were
+written from memory too (Sweden's rates were read on skatteverket.se on 2026-12-08), so
+`docs/HUMAN_TODO.md` items 9.13 to 9.15 ask for the comparison. The rule choices that change invoices
+need the accountant's reading (design section 8): Northern Ireland (`XI`) is EU for goods only, a
+`vat` registration changes nothing (only `oss` counts), and any VAT number text makes a non-EU buyer
+a business. The track adds no security finding.
