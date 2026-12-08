@@ -2,7 +2,7 @@
 // functions (the real ones are T11CS03's).
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error a .mjs tool without types
-import { lastMonth, main } from '../run.mjs';
+import { checkHostedEnv, lastMonth, main } from '../run.mjs';
 
 const STAFF = '0190f300-0000-7000-8000-00000000a001';
 const NOW = new Date('2026-12-08T10:00:00Z');
@@ -154,5 +154,36 @@ describe('credits:run', () => {
     });
     expect(await main(['--month', '2026-10'], deps)).toBe(1);
     expect(summary(lines)).toEqual({ ok: false, error: 'credits_no_progress' });
+  });
+
+  it('without --target refuses an environment that would fall back to the local dev database', async () => {
+    const local = 'postgres://erp_admin:erp_admin_local@localhost:5432/erp_dev';
+    for (const env of [
+      {},
+      // Only the admin URLs: the database package would still take the `dev` target.
+      { ADMIN_PLATFORM_DATABASE_URL: local, ADMIN_TENANT_DATABASE_URL: local },
+      // A platform URL but no tenant URL.
+      { PLATFORM_DATABASE_URL: local },
+    ]) {
+      expect(() => checkHostedEnv(env), JSON.stringify(Object.keys(env))).toThrow(/DATABASE_URL/);
+    }
+    expect(() =>
+      checkHostedEnv({ PLATFORM_DATABASE_URL: local, TENANT_DATABASE_URL: local }),
+    ).not.toThrow();
+  });
+
+  it('without --target and without database URLs exits 1 before loading anything', async () => {
+    const saved = { ...process.env };
+    for (const k of Object.keys(process.env)) if (k.includes('DATABASE_URL')) delete process.env[k];
+    try {
+      const lines: string[] = [];
+      expect(
+        await main(['--month', '2026-10'], { now: () => NOW, log: (l: string) => lines.push(l) }),
+      ).toBe(1);
+      expect(summary(lines)).toMatchObject({ ok: false, error: 'db_env_missing' });
+      expect(lines.join('')).not.toMatch(/postgres:/);
+    } finally {
+      Object.assign(process.env, saved);
+    }
   });
 });

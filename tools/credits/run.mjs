@@ -10,7 +10,7 @@
 // function (only its `code` is printed, never a message or a stack) and on any `failed` entry.
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { commandEnv, DbEnvError, localDbEnv } from '../../packages/db/src/env.ts';
+import { commandEnv, DbEnvError, loadDbEnv, localDbEnv } from '../../packages/db/src/env.ts';
 
 /** The time one call may take, in milliseconds. */
 export const BUDGET_MS = 20_000;
@@ -69,11 +69,28 @@ const failedOf = (answer) =>
     code: typeof f?.code === 'string' ? f.code : 'error',
   }));
 
+/**
+ * Without --target the environment must name the databases itself: the database package falls
+ * back to the local `dev` database when PLATFORM_DATABASE_URL and MIGRATOR_PLATFORM_DATABASE_URL
+ * are both unset, and the command must never reach a local database by accident. A DbEnvError
+ * names the missing variable (never a value).
+ */
+export function checkHostedEnv(env = process.env) {
+  if (commandEnv(undefined, env) !== env) {
+    throw new DbEnvError(
+      'PLATFORM_DATABASE_URL (or MIGRATOR_PLATFORM_DATABASE_URL) is not set; use --target <t> for a local database',
+    );
+  }
+  loadDbEnv('admin', env);
+}
+
 /** The functions of packages/server-admin/src/credits, loaded when `main` is given none. */
 async function defaultDeps(target) {
   if (target !== undefined) {
     Object.assign(process.env, localDbEnv(target));
     process.env.APP_ENV ??= 'development';
+  } else {
+    checkHostedEnv(process.env);
   }
   const { setDbRole } = await import('../../packages/db/src/index.ts');
   setDbRole('admin');
