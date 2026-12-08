@@ -1,6 +1,7 @@
 // The staff sign-in instance, contained (docs/ARCHITECTURE.md sections 11 and 13, R21).
 // createStaffAuth builds it; staffAuthRouter is the only way an outside request reaches it;
-// getStaffSession reads the session the admin API accepts; ensureStaffUser makes staff users.
+// getStaffSession reads the session the admin API accepts; ensureStaffUser makes staff users;
+// `user-store.ts` holds the rows the staff-user procedures read and write.
 
 import type { StaffSession } from '../gate.ts';
 import { createStaffAuthInstance } from './instance.ts';
@@ -43,6 +44,19 @@ export {
 export { adminAuthSecret, adminSecretProblem } from './secret.ts';
 export { base32Bytes, base32Text, newTotpSecret, totpCode, totpSecretOf } from './totp.ts';
 export type { StaffAuth, StaffAuthDeps, StaffAuthEndpoint, StaffAuthRouter } from './types.ts';
+export {
+  endStaffSessions,
+  endSupportAccess,
+  listStaffUserRows,
+  readStaffUserRow,
+  type StaffUserRow,
+  type StaffUserWrite,
+  type SupportHolders,
+  setStaffUserDisabled,
+  setStaffUserRole,
+  staffEmailTaken,
+  writeStaffUserRow,
+} from './user-store.ts';
 export { SEEDED_STAFF, type StaffUserInput } from './users.ts';
 
 let shared: StaffAuth | undefined;

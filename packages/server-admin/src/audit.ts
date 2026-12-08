@@ -17,6 +17,7 @@ import { newId } from '@erp/db/id';
 export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
   'staffRoles.list',
+  'staffUsers.list',
   'tenants.list',
   'tenants.get',
   'tenants.plans',
@@ -106,7 +107,10 @@ export function summarizeInput(input: unknown): Record<string, unknown> | null {
   return out;
 }
 
-/** What a procedure acts on, from its input: `tenant:<id>`, `template:<id>`, `tenants:<a,b>`. */
+/**
+ * What a procedure acts on, from its input: `tenant:<id>`, `template:<id>`, `tenants:<a,b>`,
+ * `staff:<id>`.
+ */
 export function targetOf(input: unknown): string | null {
   if (input === null || typeof input !== 'object') return null;
   const i = input as Record<string, unknown>;
@@ -114,6 +118,7 @@ export function targetOf(input: unknown): string | null {
   if (typeof i.templateId === 'string') return `template:${i.templateId}`;
   if (Array.isArray(i.tenantIds)) return `tenants:${i.tenantIds.map(String).join(',')}`;
   if (typeof i.subdomain === 'string') return `subdomain:${i.subdomain}`;
+  if (typeof i.staffId === 'string') return `staff:${i.staffId}`;
   if (typeof i.key === 'string') return `key:${i.key}`;
   return null;
 }

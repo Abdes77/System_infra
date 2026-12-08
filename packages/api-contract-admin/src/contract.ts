@@ -437,9 +437,64 @@ const staffRoles = {
     .output(z.object({ key: z.string() })),
 };
 
+/**
+ * One staff user as the user screens show it: `disabled` is the sign-in library's `banned`,
+ * `twoFactor` whether an authenticator is enrolled, `createdAt` ISO in UTC. `roleKey` is null for a
+ * user without a role (who cannot use the staff API).
+ */
+export const staffUserSchema = z.object({
+  staffId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  roleKey: z.string().nullable(),
+  disabled: z.boolean(),
+  twoFactor: z.boolean(),
+  createdAt: z.string(),
+});
+export type StaffUser = z.infer<typeof staffUserSchema>;
+
+/** `staffUsers.add`: a new staff user without an authenticator (enrolled at first sign-in). */
+export const staffUserAddInputSchema = z.object({
+  email: z.string(),
+  name: z.string(),
+  roleKey: z.string(),
+});
+export type StaffUserAddInput = z.infer<typeof staffUserAddInputSchema>;
+
+/** `staffUsers.setRole`: gives a staff user another role; ends that person's staff sessions. */
+export const staffUserSetRoleInputSchema = z.object({ staffId: z.string(), roleKey: z.string() });
+export type StaffUserSetRoleInput = z.infer<typeof staffUserSetRoleInputSchema>;
+
+/** `staffUsers.setDisabled`: disables (ends sessions) or enables a staff user. */
+export const staffUserSetDisabledInputSchema = z.object({
+  staffId: z.string(),
+  disabled: z.boolean(),
+});
+export type StaffUserSetDisabledInput = z.infer<typeof staffUserSetDisabledInputSchema>;
+
+/**
+ * The staff users (docs/design/part-12.md 2.3 and 4.2): never on the editor's own account, only
+ * with roles the editor covers, never leaving no active manager; refusals answer `VALIDATION`
+ * with issues.
+ */
+const staffUsers = {
+  /** Every staff user, disabled ones included. */
+  list: adminProcedure('staff.manage').output(z.object({ users: z.array(staffUserSchema) })),
+  add: adminProcedure('staff.manage')
+    .input(staffUserAddInputSchema)
+    .output(z.object({ staffId: z.string() })),
+  setRole: adminProcedure('staff.manage')
+    .input(staffUserSetRoleInputSchema)
+    .output(z.object({ staffId: z.string(), roleKey: z.string() })),
+  setDisabled: adminProcedure('staff.manage')
+    .input(staffUserSetDisabledInputSchema)
+    .output(z.object({ staffId: z.string(), disabled: z.boolean() })),
+};
+
 export const adminContract = {
   staff,
   staffRoles,
+  staffUsers,
   tenants,
   templates,
   upgrades,

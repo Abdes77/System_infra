@@ -16,6 +16,12 @@ import {
 } from './overrides.ts';
 import { staffMe } from './staff-me.ts';
 import { staffRolesList, staffRolesRemove, staffRolesSave } from './staff-roles.ts';
+import {
+  staffUsersAdd,
+  staffUsersList,
+  staffUsersSetDisabled,
+  staffUsersSetRole,
+} from './staff-users.ts';
 import { supportStart } from './support.ts';
 import {
   templatesCreate,
@@ -44,6 +50,12 @@ type Tree = { [key: string]: Tree | unknown };
 export const implemented: Tree = {
   staff: { me: staffMe },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },
+  staffUsers: {
+    list: staffUsersList,
+    add: staffUsersAdd,
+    setRole: staffUsersSetRole,
+    setDisabled: staffUsersSetDisabled,
+  },
   tenants: {
     list: tenantsList,
     get: tenantsGet,

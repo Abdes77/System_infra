@@ -13,13 +13,14 @@ import {
 } from '../src/index.ts';
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, tenants, templates, upgrades, tenantConfig, overrides, support, audit and usage', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit and usage', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'audit',
         'overrides',
         'staff',
         'staffRoles',
+        'staffUsers',
         'support',
         'templates',
         'tenantConfig',
@@ -32,6 +33,14 @@ describe('staff contract', () => {
     expect(procedurePaths(adminContract)).toEqual(
       expect.arrayContaining(['staffRoles.list', 'staffRoles.save', 'staffRoles.remove']),
     );
+    expect(procedurePaths(adminContract)).toEqual(
+      expect.arrayContaining([
+        'staffUsers.list',
+        'staffUsers.add',
+        'staffUsers.setRole',
+        'staffUsers.setDisabled',
+      ]),
+    );
   });
 
   it('contractToJson describes every procedure with its meta, and is stable', () => {
@@ -42,6 +51,18 @@ describe('staff contract', () => {
       expect(p.meta).toEqual({ feature: 'admin.core', permission: expect.any(String) });
     }
     expect(JSON.stringify(contractToJson(adminContract))).toBe(JSON.stringify(json));
+  });
+
+  it('the staffUsers procedures all need staff.manage', () => {
+    const json = contractToJson(adminContract);
+    const users = json.procedures.filter((p) => p.path.startsWith('staffUsers.'));
+    expect(users.map((p) => p.path).sort()).toEqual([
+      'staffUsers.add',
+      'staffUsers.list',
+      'staffUsers.setDisabled',
+      'staffUsers.setRole',
+    ]);
+    for (const p of users) expect(p.meta, p.path).toMatchObject({ permission: 'staff.manage' });
   });
 
   it('every procedure names admin.core and a permission of the seeded roles', () => {

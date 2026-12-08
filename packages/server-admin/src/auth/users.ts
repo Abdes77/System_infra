@@ -8,6 +8,7 @@ import { symmetricEncrypt } from 'better-auth/crypto';
 import { staffInstanceOf } from './instance.ts';
 import { isTotpSecret } from './totp.ts';
 import type { StaffAuth } from './types.ts';
+import { writeStaffUserRow } from './user-store.ts';
 
 export interface StaffUserInput {
   email: string;
@@ -58,18 +59,19 @@ export async function ensureStaffUser(input: StaffUserInput, auth: StaffAuth): P
         [input.roleKey, [...seeded]],
       );
     }
-    const [row] = await tx.query<{ id: string }>(
-      `insert into staff."user"
-         (id, name, email, email_verified, two_factor_enabled, role_key, created_at, updated_at)
-       values ($1, $2, $3, true, $4, $5, now(), now())
-       on conflict (email) do update set
-         name = excluded.name, email_verified = true, banned = false,
-         two_factor_enabled = excluded.two_factor_enabled, role_key = excluded.role_key,
-         updated_at = now()
-       returning id::text as id`,
-      [newId(), input.name, email, secret !== null, input.roleKey],
+    const id = String(
+      await writeStaffUserRow(
+        tx,
+        {
+          id: newId(),
+          name: input.name,
+          email,
+          roleKey: input.roleKey,
+          twoFactor: secret !== null,
+        },
+        'update',
+      ),
     );
-    const id = String(row?.id);
     await tx.query(`delete from staff.two_factor where user_id = $1`, [id]);
     if (secret !== null) {
       await tx.query(

@@ -10,7 +10,8 @@
 //      `exceeds_own_rights` (the new list, and on update and remove the list the role holds now),
 //      `last_manager`, `in_use`; a stale `version` is `CONFLICT`, an unknown key `NOT_FOUND`;
 //   4. the write (`version` + 1, `updated_at`, `updated_by`) and the audit row with the full lists
-//      before and after, in the same transaction;
+//      before and after, in the same transaction; an update that takes `support.signin` away ends
+//      the support access of every holder of the role there too (`endSupportAccess`);
 //   5. after the commit, the gate's role cache is cleared.
 // `saveStaffRole` and `removeStaffRole` are steps 1 to 4 on a transaction the caller opened, so the
 // rules can be tested on a database of their own. The SQL is in `../auth/role-store.ts`.
@@ -23,6 +24,7 @@ import {
 import { authDb, type SqlRunner } from '@erp/db';
 import {
   deleteStaffRoleRow,
+  endSupportAccess,
   insertStaffRoleRow,
   listStaffRoleRows,
   readStaffRoleRow,
@@ -44,6 +46,8 @@ import { impl } from './base.ts';
 
 /** The permission an editor of staff roles must hold, read fresh inside the transaction. */
 const MANAGE: StaffPermission = 'staff.manage';
+/** The permission whose loss ends a person's support sessions and unused support hand-offs. */
+const SUPPORT_SIGNIN: StaffPermission = 'support.signin';
 
 /** One refusal of a role change: the input field and the code. */
 export interface RoleIssue {
@@ -83,8 +87,11 @@ const refuse = (path: string, code: RoleIssue['code']): Refused => ({
   issues: [{ path, code }],
 });
 
-/** The names of a stored list that grant something, in the order of `STAFF_PERMISSIONS`. */
-function grantedBy(key: string, stored: readonly string[]): StaffPermission[] {
+/**
+ * The names of a stored list that grant something, in the order of `STAFF_PERMISSIONS`; every
+ * name for `owner`.
+ */
+export function grantedBy(key: string, stored: readonly string[]): StaffPermission[] {
   if (ownerFixed(key)) return [...STAFF_PERMISSIONS];
   const held = new Set(stored);
   return STAFF_PERMISSIONS.filter((p) => held.has(p));
@@ -134,7 +141,7 @@ export function parseRoleRemove(input: { key: string }): Parsed<{ key: string }>
 }
 
 /** Step 2: the lock of staff changes, then the editor's fresh rights; null when not a manager. */
-async function lockedRights(
+export async function lockedRights(
   tx: SqlRunner,
   editorStaffId: string,
 ): Promise<readonly StaffPermission[] | null> {
@@ -200,6 +207,13 @@ export async function saveStaffRole(
     return refuse('permissions', 'last_manager');
   }
   if (!(await updateStaffRoleRow(tx, write, version))) return { ok: false, error: 'CONFLICT' };
+  // Taking `support.signin` away ends what its holders opened with it.
+  if (
+    grantedBy(key, current.permissions).includes(SUPPORT_SIGNIN) &&
+    !permissions.includes(SUPPORT_SIGNIN)
+  ) {
+    await endSupportAccess(tx, { roleKey: key });
+  }
   return {
     ok: true,
     value: {
