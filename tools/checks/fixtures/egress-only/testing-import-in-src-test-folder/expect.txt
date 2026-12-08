@@ -1,0 +1,1 @@
+packages/server/src/connectors/test/gate.ts:1: import of @erp/egress/testing outside a test folder

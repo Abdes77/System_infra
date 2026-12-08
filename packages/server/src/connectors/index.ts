@@ -12,6 +12,7 @@ export {
 export * from './registry.ts';
 export * from './secret-box.ts';
 export {
+  boxOwner,
   ConnectionConflictError,
   ConnectionInputError,
   type ConnectionIssue,

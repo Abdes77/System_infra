@@ -218,7 +218,8 @@ one fails with `secrets_unavailable`.
    key first and keep the old one listed after it, comma-separated
    (`k2:<new>,k1:<old>`): the first key seals, every listed key opens, so old boxes still open.
    Redeploy. Keep the old key listed while any box may still be sealed with it.
-3. Never set it on the admin project: the admin API refuses to start with it set.
+3. Never set it on the admin project: the admin API refuses to start with it set, and the hosted
+   admin function answers every call with 503 and that reason until the variable is removed.
 4. Keep a copy of every key in the password manager. A lost key means every secret sealed with it
    must be entered again.
 

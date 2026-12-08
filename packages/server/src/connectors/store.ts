@@ -101,6 +101,36 @@ export async function readConnection(db: TenantDb, id: string): Promise<Connecti
   });
 }
 
+/** JSON text of a value with the members of every object in the order of their names. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (typeof value !== 'object' || value === null) return JSON.stringify(value ?? null);
+  const members = Object.entries(value)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([name, v]) => `${JSON.stringify(name)}:${canonicalJson(v)}`);
+  return `{${members.join(',')}}`;
+}
+
+/**
+ * The owner id a connection's box is sealed for (the additional data of design 2.14): the row,
+ * and where and how its secrets are sent, which is its connector, its host and its settings (the
+ * base URL with its path, `auth`, `authHeader`). The box is the one part of a row that a writer
+ * of the table who holds no key cannot make: the staff side, the migrator, a restored copy. With
+ * the id alone as owner such a writer could point the row at another host and have the next call
+ * carry the secrets there. `createConnection` and `updateConnection` seal for the host they store
+ * (the one `connections.list` shows); `callConnector` opens for the host the request is built
+ * for. A row changed by anything else keeps a box that opens nowhere.
+ */
+export function boxOwner(c: {
+  id: string;
+  connector: string;
+  host: string;
+  settings: JsonObject;
+}): string {
+  return `[${[c.id, c.connector, c.host].map((part) => JSON.stringify(part)).join(',')},${canonicalJson(c.settings)}]`;
+}
+
 // ---------- Changes and listings (docs/design/part-08.md 2.15 and 4.2) ----------
 // Every change goes through `commitChange`; audit details and event payloads name settings and
 // secrets, never a value. A secret value is held only between the input and `sealSecrets`.
@@ -267,11 +297,11 @@ async function hostIssues(def: ConnectorDef, settings: JsonObject): Promise<Conn
   return [];
 }
 
-/** Seals the values for the connection row, or null for none; a missing key refuses the input. */
-function seal(tenantId: string, id: string, values: Record<string, string>): SecretBox | null {
+/** Seals the values for the box owner of a connection, or null for none; a missing key refuses the input. */
+function seal(tenantId: string, owner: string, values: Record<string, string>): SecretBox | null {
   if (Object.keys(values).length === 0) return null;
   try {
-    return sealSecrets(tenantId, id, values);
+    return sealSecrets(tenantId, owner, values);
   } catch (error) {
     if (error instanceof SecretsUnavailableError) {
       return refuse([{ path: 'secrets', code: 'secrets_unavailable' }]);
@@ -291,7 +321,7 @@ export interface CreateConnectionInput {
   secrets?: Record<string, string>;
 }
 
-/** Adds a connection; the secret box is sealed for the tenant and the connection id. */
+/** Adds a connection; the secret box is sealed for the tenant and the connection (`boxOwner`). */
 export async function createConnection(
   db: TenantDb,
   actor: Actor,
@@ -315,7 +345,8 @@ export async function createConnection(
   if (issues.length > 0) refuse(issues);
   const id = input.id.toLowerCase();
   const host = hostOf(connector, input.settings);
-  const box = seal(db.tenantId, id, { ...secrets });
+  const owner = boxOwner({ id, connector: connector.key, host, settings: input.settings });
+  const box = seal(db.tenantId, owner, { ...secrets });
   const names = sortedKeys(secrets);
   return commitChange(db, {
     actor,
@@ -394,7 +425,8 @@ function changedSettings(before: JsonObject, after: JsonObject): string[] {
 /**
  * Changes a connection at its expected version. When the host, `auth` or `authHeader` changes,
  * every secret that is set must be given again or cleared in the same call (`secrets_required`):
- * a kept secret never follows a connection to another host or another way of sending it.
+ * a kept secret never follows a connection to another host or another way of sending it. A kept
+ * secret is kept only when the box opens for the row as it stands (`secrets_unavailable`).
  */
 export async function updateConnection(
   db: TenantDb,
@@ -436,12 +468,17 @@ export async function updateConnection(
     .map(([n]) => n);
   let box = row.secretBox;
   let names = row.secretNames;
-  if (set.length > 0 || cleared.length > 0) {
+  // The box is sealed for the row as it stands (`boxOwner`): a change of the settings that keeps
+  // the secrets (the path of the base URL) opens it and seals it again for the row as it will be.
+  const ownerBefore = boxOwner(row);
+  const owner = boxOwner({ id: row.id, connector: row.connector, host, settings });
+  if (set.length > 0 || cleared.length > 0 || (row.secretBox !== null && owner !== ownerBefore)) {
     const kept = row.secretNames.filter((n) => !Object.hasOwn(secrets, n));
     let values: Record<string, string> = {};
     if (kept.length > 0 && row.secretBox !== null) {
       try {
-        const opened = openSecrets(row.tenantId, row.id, row.secretBox);
+        // As this store sealed it: for the host and the settings the row holds.
+        const opened = openSecrets(row.tenantId, ownerBefore, row.secretBox);
         values = Object.fromEntries(
           kept.filter((n) => Object.hasOwn(opened, n)).map((n) => [n, opened[n] as string]),
         );
@@ -455,7 +492,7 @@ export async function updateConnection(
     for (const [name, value] of given) if (value !== null) values[name] = value;
     const derived = derivedIssues(def, values);
     if (derived.length > 0) refuse(derived);
-    box = seal(row.tenantId, row.id, values);
+    box = seal(row.tenantId, owner, values);
     names = sortedKeys(values);
   }
 

@@ -85,8 +85,7 @@ describe('egress-only passes', () => {
       'packages/ui/src/a.ts': call,
       'apps/client/src/a.ts': call,
       'packages/server/test/a.test.ts': call,
-      'packages/server/src/a.test.ts': call,
-      'packages/server/src/test/helper.ts': `import { setEgressForTests } from '../adapters/egress.ts';\nsetEgressForTests({});\n`,
+      'packages/server/test/deep/helper.ts': `import { setEgressForTests } from '../../src/adapters/egress.ts';\nsetEgressForTests({});\n`,
       'packages/egress/src/request.ts': `import https from 'node:https';\nexport const r = https;\n`,
       'packages/server/test/a.ts': `import { createTestEgress } from '@erp/egress/testing';\nexport const e = createTestEgress;\n`,
       'apps/client/e2e/a.spec.ts': `import { startTestServer } from '@erp/egress/testing';\nexport const s = startTestServer;\n`,
@@ -111,6 +110,84 @@ describe('egress-only passes', () => {
       'packages/server/src/adapters/egress.ts':
         'export function setEgressForTests(_e: unknown): void {}\n',
     });
+    expect(r.ok).toBe(true);
+  });
+});
+
+// Second look (T08AS13): a folder or a file named like a test inside the source of a package or
+// an app is source. Production code beside it can import it, so it would carry the test factory,
+// the seam or a socket into production under a name the check used to skip.
+describe('egress-only reads test-named files inside source as source', () => {
+  const testing = `import { createTestEgress } from '@erp/egress/testing';\nexport const e = createTestEgress;\n`;
+  it.each([
+    [
+      'the test factory in src/test/',
+      'packages/server/src/test/helper.ts',
+      testing,
+      'helper.ts:1: import of @erp/egress/testing outside a test folder',
+    ],
+    [
+      'the test factory in a nested __tests__ folder of src',
+      'packages/server/src/connectors/__tests__/gate.ts',
+      testing,
+      'gate.ts:1: import of @erp/egress/testing outside a test folder',
+    ],
+    [
+      'the test factory in src/a.test.ts',
+      'packages/server/src/a.test.ts',
+      testing,
+      'a.test.ts:1: import of @erp/egress/testing outside a test folder',
+    ],
+    [
+      'the test factory in a browser package, in src/e2e/',
+      'packages/runtime/src/e2e/gate.ts',
+      testing,
+      'gate.ts:1: import of @erp/egress/testing outside a test folder',
+    ],
+    [
+      'the test factory at the root of a package',
+      'packages/server/setup.test.ts',
+      testing,
+      'setup.test.ts:1: import of @erp/egress/testing outside a test folder',
+    ],
+    [
+      'the seam in src/test/',
+      'packages/server/src/test/helper.ts',
+      `import { setEgressForTests } from '../adapters/egress.ts';\nsetEgressForTests({});\n`,
+      'helper.ts:1: setEgressForTests outside a test folder',
+    ],
+    [
+      'a call in src/a.test.ts',
+      'packages/server/src/a.test.ts',
+      `export const go = () => ${F}('https://x.test');\n`,
+      `a.test.ts:1: call of the global ${F}(`,
+    ],
+    [
+      'a socket module in a test folder of an app server',
+      'apps/client/server/test/raw.ts',
+      `import https from 'node:https';\nexport const h = https;\n`,
+      'raw.ts:1: import of node:https',
+    ],
+    [
+      'a socket module in a spec file of the worker',
+      'apps/worker/jobs/send.spec.ts',
+      `import net from 'node:net';\nexport const n = net;\n`,
+      'send.spec.ts:1: import of node:net',
+    ],
+  ])('%s', (_name, file, text, message) => {
+    const r = run({ [file]: text });
+    expect(r.ok).toBe(false);
+    expect(r.out).toContain(message);
+  });
+
+  it('still leaves the test folder of a package or an app alone, at any depth', () => {
+    const r = run({
+      'packages/server/test/deep/down/gate.ts': testing,
+      'packages/server/tests/gate.ts': testing,
+      'apps/worker/test/gate.test.ts': `${testing}import net from 'node:net';\nexport const n = net;\n`,
+      'apps/client/e2e/fixtures/gate.ts': testing,
+    });
+    expect(r.out).toContain('egress-only ok');
     expect(r.ok).toBe(true);
   });
 });

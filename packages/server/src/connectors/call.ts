@@ -1,10 +1,10 @@
 // The one call function (docs/design/part-08.md 2.17 and 4.2): every call to an outside system
 // made from tenant configuration goes through `callConnector`. It reads the connection in one
-// read transaction and closes it, refuses what is missing, off or disabled, opens the secrets,
-// builds the request, refuses the platform's own hosts, calls the gate with no transaction open
-// and writes one call record through `commitChange`. The record holds method, host, the path
-// with its placeholders, status, error code, duration and sizes: never a body, a query, a header
-// or a secret.
+// read transaction and closes it, refuses what is missing, off or disabled, opens the secrets
+// (only for the host and the way of sending they were sealed for), builds the request, refuses
+// the platform's own hosts, calls the gate with no transaction open and writes one call record
+// through `commitChange`. The record holds method, host, the path with its placeholders, status,
+// error code, duration and sizes: never a body, a query, a header or a secret.
 import { randomUUID } from 'node:crypto';
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, resolveTenant, type TenantDb } from '@erp/db';
@@ -25,10 +25,11 @@ import {
   type ConnectorOperation,
   type DeclaredOutput,
   getConnector,
+  hostOf,
   policyFor,
 } from './registry.ts';
 import { openSecrets, SecretsUnavailableError } from './secret-box.ts';
-import { type ConnectionRow, readConnection } from './store.ts';
+import { boxOwner, type ConnectionRow, readConnection } from './store.ts';
 
 /** Who caused a call; later tracks widen it with an additive migration (design 10.1). */
 export type ConnectorCallSource = 'test' | 'workflow';
@@ -223,7 +224,12 @@ async function prepare(
   return { connection, def, op };
 }
 
-/** Step 2: the opened and derived secrets, or the refusal (no call record). */
+/**
+ * Step 2: the opened and derived secrets, or the refusal (no call record). The box opens only for
+ * the host this call goes to and the way of sending the settings name (`boxOwner`): a row whose
+ * base URL, connector or `auth` was changed by anything but `updateConnection` keeps a box that
+ * was sealed for another place, and its secrets go nowhere (`secrets_unavailable`).
+ */
 function secretsOf(
   connection: ConnectionRow,
   def: ConnectorDef,
@@ -231,10 +237,18 @@ function secretsOf(
   let values: Record<string, string> = {};
   try {
     if (connection.secretBox !== null) {
-      values = openSecrets(connection.tenantId, connection.id, connection.secretBox);
+      const owner = boxOwner({
+        id: connection.id,
+        connector: connection.connector,
+        host: hostOf(def, connection.settings),
+        settings: connection.settings,
+      });
+      values = openSecrets(connection.tenantId, owner, connection.secretBox);
     }
   } catch (error) {
     if (error instanceof SecretsUnavailableError) return { refusal: 'secrets_unavailable' };
+    // A stored base URL that names no host at all: the answer `build` gives for it.
+    if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
   }
   try {

@@ -15,9 +15,12 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
+  boxOwner,
   type ConnectorCallInput,
   callConnector,
   defineConnector,
+  getConnector,
+  hostOf,
   readConnection,
   sealSecrets,
 } from '../../src/connectors/index.ts';
@@ -176,15 +179,23 @@ interface NewConnection {
   foreignBox?: boolean;
 }
 
-/** Inserts a connection through commitChange with a box made by sealSecrets. */
+/**
+ * Inserts a connection through commitChange with a box made by sealSecrets, for the owner the
+ * store seals for: the row and the host its calls go to (`boxOwner`).
+ */
 function addConnection(input: NewConnection): Promise<string> {
   const id = newId();
   const secrets = input.secrets ?? {};
   const names = Object.keys(secrets);
-  const box =
-    names.length === 0
-      ? null
-      : sealSecrets(tenant.tenantId, input.foreignBox ? newId() : id, secrets);
+  const settings = input.settings ?? {};
+  const def = getConnector(input.connector);
+  const owner = boxOwner({
+    id: input.foreignBox ? newId() : id,
+    connector: input.connector,
+    host: def ? hostOf(def, settings) : input.host,
+    settings,
+  });
+  const box = names.length === 0 ? null : sealSecrets(tenant.tenantId, owner, secrets);
   return commitChange(db, {
     actor,
     action: 'connection.create',

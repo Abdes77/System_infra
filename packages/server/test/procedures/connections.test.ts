@@ -590,6 +590,43 @@ describe('connections.update', () => {
     expect(setNames(await listed(made.id))).toEqual(['token', 'username']);
   });
 
+  it('keeps the token when only the path of the base URL changes, sealed again for the new settings', async () => {
+    const made = await create({}, API, '/v1');
+    const boxOf = async () => JSON.stringify((await rowsOf(made.id)).conn?.secret_box);
+    const sealed = await boxOf();
+    const path = { baseUrl: `https://${API}/v2`, auth: 'bearer' };
+    // Without the key the box cannot be sealed for the new settings: nothing changes.
+    const saved = process.env.TENANT_SECRETS_KEYS;
+    delete process.env.TENANT_SECRETS_KEYS;
+    let noKey: Awaited<ReturnType<typeof update>>;
+    try {
+      noKey = await update({ id: made.id, expectedVersion: 1, settings: path });
+    } finally {
+      process.env.TENANT_SECRETS_KEYS = saved;
+    }
+    expect(issuesOf(noKey.data)).toEqual([{ path: 'secrets', code: 'secrets_unavailable' }]);
+    expect(await listed(made.id)).toMatchObject({ version: 1 });
+    expect(await boxOf()).toBe(sealed);
+
+    const res = await update({ id: made.id, expectedVersion: 1, settings: path });
+    expect(res).toMatchObject({ status: 200, data: { version: 2 } });
+    expect(setNames(await listed(made.id))).toEqual(['token']);
+    // A box of its own for the row as it is now, and it opens there: the call carries the token.
+    expect(await boxOf()).not.toBe(sealed);
+    expect(await authSeen(made.id)).toBe(`Bearer ${TOKEN}`);
+    expect(server.requests.map((r) => [r.headers.host, r.path])).toEqual([[API, '/v2']]);
+    // The settings stated again as they are: the box stays as it is.
+    const same = await boxOf();
+    const again = await update({ id: made.id, expectedVersion: 2, settings: path });
+    expect(again).toMatchObject({ status: 200, data: { version: 3 } });
+    expect(await boxOf()).toBe(same);
+    const detail = (await trailOf(made.id)).audit.filter((r) => r.action === 'connection.update');
+    expect(detail.map((r) => r.detail)).toEqual([
+      { changed: [], settings: ['baseUrl'], secretsSet: [], secretsCleared: [] },
+      { changed: [], settings: [], secretsSet: [], secretsCleared: [] },
+    ]);
+  });
+
   it('never lets a kept token follow the connection to a new host (secrets_required)', async () => {
     const made = await create({}, API, '/v1');
     // A new base URL on another host, with the token kept: refused.

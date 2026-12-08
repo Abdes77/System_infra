@@ -1064,7 +1064,10 @@ Check `egress-only` (`tools/checks/egress-only.mjs`) fails on a global `fetch`, 
 `axios` and the like in server code, on an import of `@erp/egress/testing` outside test code, on any
 import into `packages/egress/src`, and on `setEgressForTests` outside test code, except in the files
 of `tools/checks/egress-allow.json` (each with a reason and an existing file: today the Resend,
-Vercel domains and Sentry adapters and the two in-process test clients).
+Vercel domains and Sentry adapters and the two in-process test clients). Test code is what stands
+in the test folder of a package or an app (`packages/<name>/test/`, `apps/<name>/e2e/`); a folder or
+a file named like a test inside `src`, `server` or `api` is read as source, because production code
+beside it can import it.
 
 ### The adapter and the fake
 
@@ -1112,7 +1115,18 @@ all open), additional data `<tenant>:<owner>` so a box copied to another tenant 
 open. A box that does not open gives one message and no content. Without the variable nothing is
 sealed or opened (`secrets_unavailable`). The key is set on the client API and the worker only: the
 admin API refuses to start with it set (`packages/server-admin/src/auth/secret.ts`), and
-`tools/dev/stack.mjs` gives it to the client API alone.
+`tools/dev/stack.mjs` gives it to the client API alone. The hosted admin function never runs that
+start: `hostedFetch` (`apps/admin/server/index.ts`, served by `apps/admin/api/index.ts`) answers
+every call with 503 and the reason while the variable is set.
+
+The owner of a connection's box is `boxOwner` (`store.ts`): the connection id, its connector, its
+host and its settings in a fixed order. `createConnection` and `updateConnection` seal for the host
+they store; `callConnector` opens for the host the request is built for. A row whose base URL, host,
+connector or way of sending was changed by anything else (a writer of the table who holds no key:
+the staff side, the migrator, a restored copy) keeps a box that opens nowhere, so the call answers
+`secrets_unavailable` and its secrets are sent to no other place. An update that changes the
+settings and keeps the secrets (the path of the base URL) opens the box and seals it again; a box
+that does not open for the row as it stands refuses that update (`secrets_unavailable`).
 
 ### Procedures and pages
 

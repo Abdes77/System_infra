@@ -35,6 +35,21 @@ export async function start(port: number): Promise<void> {
   console.log(`admin API listening on ${port}`);
 }
 
+/**
+ * What the hosted function serves (`api/index.ts`). `start()` never runs there, so its refusal of
+ * the tenant secrets key is made at each call: while TENANT_SECRETS_KEYS is set on the staff
+ * project every call answers 503 with the reason (never the value) and nothing of the staff API
+ * runs. The staff side must not be able to open a tenant's secret box (design part 8, 2.14).
+ */
+export const hostedFetch: typeof app.fetch = (request, ...rest) => {
+  const keysProblem = adminKeysProblem();
+  if (keysProblem) {
+    console.error(`admin API refuses to serve: ${keysProblem}`);
+    return Response.json({ ok: false, reason: keysProblem }, { status: 503 });
+  }
+  return app.fetch(request, ...rest);
+};
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await start(Number(process.env.PORT ?? 3101));
 }

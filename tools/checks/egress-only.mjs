@@ -4,7 +4,8 @@
 // a network or process module, a relative import into packages/egress/src/ and a use of the
 // egress test seam, outside packages/egress/src and the files of tools/checks/egress-allow.json.
 // In every package and app it fails on an import of @erp/egress/testing outside test code, and
-// it fails on an allow entry without a reason or whose file does not exist.
+// it fails on an allow entry without a reason or whose file does not exist. Test code is what
+// stands in the test folder of a package or an app, never a file inside its source.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { codeExtensions, finish, lineOf, read, rootFromArgs, sourceFiles } from './lib.mjs';
@@ -57,12 +58,15 @@ function readAllow() {
 
 // ---- which file is what ----
 
-/** Test code: a file under a test folder, or a *.test.* / *.spec.* file. */
+/**
+ * Test code: a file under the test folder of its package or app (`packages/<name>/test/`,
+ * `apps/<name>/e2e/`). A folder or a file named like a test anywhere else (`src/test/helper.ts`,
+ * `src/a.test.ts`) is source: production code beside it can import it, so every rule reads it.
+ */
 function isTestPath(rel) {
-  const parts = rel.split('/');
-  const name = parts.at(-1) ?? '';
-  if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(name)) return true;
-  return parts.slice(0, -1).some((p) => ['test', 'tests', '__tests__', 'e2e'].includes(p));
+  const [top, , folder, ...rest] = rel.split('/');
+  if (top !== 'packages' && top !== 'apps') return false;
+  return rest.length > 0 && ['test', 'tests', '__tests__', 'e2e'].includes(folder);
 }
 
 /** Server code the network rules read. */

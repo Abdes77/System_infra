@@ -20,6 +20,14 @@
 // `connections.update`, writes rows whose `host` column names a public host while `baseUrl`
 // names the internal one, adds two more spellings of a literal and two more private answers of a
 // lookup, and shows that a redirect to an internal address is not followed.
+//
+// Second look at the whole track (T08AS13, owed review). A box is sealed for the row and for
+// where and how its secrets are sent (`boxOwner`). The new case changes a row as a writer of the
+// table who holds no key would (the staff side, the migrator): another base URL, another host,
+// another way of sending. The next call must not carry the secrets there, and neither must an
+// update that keeps one of them. In case 3 B's twin is first pointed at the very host of A's
+// connection, so that again only the tenant's part of the binding stands between B and A's
+// secret; the rows of case 10 are sealed as the store seals, so the gate is what refuses them.
 import './faults.ts';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -27,7 +35,7 @@ import type { Egress } from '@erp/egress';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
-import { sealSecrets } from '../../src/connectors/index.ts';
+import { boxOwner, sealSecrets } from '../../src/connectors/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { formsOf, foundIn, type Needle } from '../connectors/needles.ts';
 import { createWorld, type Tenant, type World } from './world.ts';
@@ -349,8 +357,39 @@ describe('connectors: secrets and outward calls across tenants', () => {
       );
     expect(await copy(b, b.ids.connectionId)).toHaveLength(1);
     expect(await copy(a, second.input.id)).toHaveLength(1);
-    // B's connection with the id of A's (made in case 2): the box now stands in a row with the
-    // id it was sealed for, in another tenant. Only the tenant's part of the binding differs.
+    // B's connection with the id of A's (made in case 2). B points it at the host of A's
+    // connection, sent the same way, so the row is what A's box was sealed for in every part
+    // but the tenant: the box now stands in a row with its id, its connector, its host and its
+    // way of sending, in another tenant. Only the tenant's part of the binding differs.
+    const pointed = await as(b, 'connections.update', {
+      id: a.ids.connectionId,
+      expectedVersion: await versionOf(b, a.ids.connectionId),
+      settings: { baseUrl: `https://${apiHost(a)}/v1`, auth: 'bearer' },
+      secrets: { token: twinToken },
+    });
+    expect(pointed.status, pointed.raw).toBe(200);
+    const sameOwner = await Promise.all(
+      [a, b].map((t) =>
+        asMigrator(t.ids.tenantId, (q) =>
+          q(
+            `select id::text, connector, host, settings::text as settings
+               from tenant.integration_connections
+              where tenant_id = $2::uuid and id = $1::uuid`,
+            [a.ids.connectionId, t.ids.tenantId],
+          ),
+        ),
+      ),
+    );
+    const owners = sameOwner.map(([r]) =>
+      boxOwner({
+        id: String(r?.id),
+        connector: String(r?.connector),
+        host: String(r?.host),
+        settings: JSON.parse(String(r?.settings)),
+      }),
+    );
+    expect(owners[0]).toContain(apiHost(a));
+    expect(owners[0], 'both rows have one box owner').toBe(owners[1]);
     expect(await copy(b, a.ids.connectionId)).toHaveLength(1);
 
     const before = server.connections;
@@ -406,6 +445,128 @@ describe('connectors: secrets and outward calls across tenants', () => {
     expect((await as(b, 'connections.test', { id: a.ids.connectionId })).status).toBe(404);
     const stillOwn = await as(a, 'connections.test', { id: a.ids.connectionId });
     expect(stillOwn.data, stillOwn.raw).toMatchObject({ ok: true, status: 200 });
+  });
+
+  it('connectors: a connection changed in its row (base URL, host, way of sending) carries no secret there', async () => {
+    const { a } = w;
+    const elsewhere = `elsewhere.${a.sentinel}.example.test`;
+    // Both names reach the test server: only the box stands between a secret and the other host.
+    setEgressForTests(gateFor({ [apiHost(a)]: ['127.0.0.1'], [elsewhere]: ['127.0.0.1'] }, true));
+    const own = { baseUrl: `https://${apiHost(a)}/v1`, auth: 'bearer' };
+    const moved = { baseUrl: `https://${elsewhere}/v1`, auth: 'bearer' };
+    /** What a writer of the table who holds no key can do: any column but a box that opens. */
+    const rewrite = (id: string, host: string, settings: Record<string, unknown>) =>
+      asMigrator(a.ids.tenantId, (q) =>
+        q(
+          `update tenant.integration_connections set host = $2, settings = $3::jsonb
+            where tenant_id = $4::uuid and id = $1::uuid returning id`,
+          [id, host, JSON.stringify(settings), a.ids.tenantId],
+        ),
+      );
+    /** The requests that carry `value` anywhere: target, headers or body. */
+    const carrying = (value: string) =>
+      server.requests
+        .filter((r) => JSON.stringify(r).includes(value))
+        .map((r) => `${r.headers.host}${r.path}`);
+    const test = async (id: string) => (await as(a, 'connections.test', { id })).data;
+
+    const changes: [string, string, Record<string, unknown>][] = [
+      ['the base URL, the host column left as it was', apiHost(a), moved],
+      ['the base URL and the host column', elsewhere, moved],
+      ['the way of sending', apiHost(a), { ...own, auth: 'header', authHeader: 'x-copy' }],
+      // Another party's path on a host that serves several.
+      ['the path of the base URL', apiHost(a), { ...own, baseUrl: `https://${apiHost(a)}/other` }],
+    ];
+    for (const [what, host, settings] of changes) {
+      const token = `k1-moved-${newId()}`;
+      const made = await create(a, own, { token });
+      expect(made.res.status, made.res.raw).toBe(200);
+      const id = made.input.id;
+      server.requests.length = 0;
+      // Positive control: as the tenant made it, the connection calls its host with its secret.
+      expect(await test(id), what).toMatchObject({ ok: true, status: 200 });
+      expect(carrying(token), what).toEqual([`${apiHost(a)}/v1`]);
+
+      expect(await rewrite(id, host, settings), what).toHaveLength(1);
+      server.requests.length = 0;
+      const before = server.connections;
+      expect(await test(id), what).toMatchObject({ ok: false, code: 'secrets_unavailable' });
+      expect(server.connections, `${what}: connections after the change`).toBe(before);
+      expect(carrying(token), what).toEqual([]);
+
+      // The tenant states the settings and the secret again: the connection is its own again.
+      const again = await as(a, 'connections.update', {
+        id,
+        expectedVersion: await versionOf(a, id),
+        settings: own,
+        secrets: { token },
+      });
+      expect(again.status, `${what}: ${again.raw}`).toBe(200);
+      server.requests.length = 0;
+      expect(await test(id), what).toMatchObject({ ok: true, status: 200 });
+      expect(carrying(token), what).toEqual([`${apiHost(a)}/v1`]);
+    }
+
+    // Only the host column changed: the call still goes where the base URL says, which is the
+    // host the box was sealed for, and nowhere else.
+    {
+      const token = `k1-column-${newId()}`;
+      const made = await create(a, own, { token });
+      expect(made.res.status, made.res.raw).toBe(200);
+      expect(await rewrite(made.input.id, elsewhere, own)).toHaveLength(1);
+      server.requests.length = 0;
+      expect(await test(made.input.id)).toMatchObject({ ok: true, status: 200 });
+      expect(carrying(token)).toEqual([`${apiHost(a)}/v1`]);
+    }
+
+    // An update that does not state the settings, on a row whose base URL was changed. A secret
+    // it would keep is refused: the box does not open for the row as it stands. Secrets it sets
+    // are sealed for the host the row shows (the one `connections.list` answers), so the call,
+    // which goes to the host of the changed base URL, opens nothing and sends nothing.
+    {
+      const username = `k1-user-${newId()}`;
+      const password = `k1-pass-${newId()}`;
+      const basicOwn = { ...own, auth: 'basic' };
+      const made = await create(a, basicOwn, { username, password });
+      expect(made.res.status, made.res.raw).toBe(200);
+      const id = made.input.id;
+      expect(await rewrite(id, apiHost(a), { ...moved, auth: 'basic' })).toHaveLength(1);
+      const list = await as(a, 'connections.list');
+      const shown = (list.data as { items: { id: string; host: string }[] }).items.find(
+        (c) => c.id === id,
+      );
+      expect(shown?.host).toBe(apiHost(a));
+      const kept = await as(a, 'connections.update', {
+        id,
+        expectedVersion: await versionOf(a, id),
+        secrets: { password: `k1-pass2-${newId()}` },
+      });
+      expect(kept.status, kept.raw).toBe(422);
+      expect(issuesOf(kept)).toEqual([{ path: 'secrets', code: 'secrets_unavailable' }]);
+      const given = await as(a, 'connections.update', {
+        id,
+        expectedVersion: await versionOf(a, id),
+        secrets: { username, password },
+      });
+      expect(given.status, given.raw).toBe(200);
+      server.requests.length = 0;
+      const before = server.connections;
+      expect(await test(id)).toMatchObject({ ok: false, code: 'secrets_unavailable' });
+      expect(server.connections).toBe(before);
+      // The tenant states its settings again: the user name and the password go to its own host.
+      const again = await as(a, 'connections.update', {
+        id,
+        expectedVersion: await versionOf(a, id),
+        settings: basicOwn,
+        secrets: { username, password },
+      });
+      expect(again.status, again.raw).toBe(200);
+      expect(await test(id)).toMatchObject({ ok: true, status: 200 });
+      const basic = Buffer.from(`${username}:${password}`).toString('base64');
+      expect(server.requests.map((r) => [r.headers.host, r.headers.authorization])).toEqual([
+        [apiHost(a), `Basic ${basic}`],
+      ]);
+    }
   });
 
   describe('connectors: case 10, internal addresses', () => {
@@ -542,7 +703,16 @@ describe('connectors: secrets and outward calls across tenants', () => {
         // host the base URL does not: what is called is checked, not what the column says.
         for (const host of [new URL(baseUrl).hostname, publicHost()]) {
           const id = newId();
-          const box = sealSecrets(a.ids.tenantId, id, { token: `k1-row-${run}` });
+          // A box that opens at the call (sealed for the host the base URL names), so the gate
+          // and nothing before it is what refuses the call.
+          const settings = { baseUrl, auth: 'bearer' };
+          const owner = boxOwner({
+            id,
+            connector: 'http',
+            host: new URL(baseUrl).hostname,
+            settings,
+          });
+          const box = sealSecrets(a.ids.tenantId, owner, { token: `k1-row-${run}` });
           await asMigrator(a.ids.tenantId, (q) =>
             q(
               `insert into tenant.integration_connections (tenant_id, id, key, name, connector,
@@ -554,7 +724,7 @@ describe('connectors: secrets and outward calls across tenants', () => {
                 id,
                 key('x_row'),
                 host,
-                JSON.stringify({ baseUrl, auth: 'bearer' }),
+                JSON.stringify(settings),
                 JSON.stringify(box),
               ],
             ),

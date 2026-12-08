@@ -32,6 +32,7 @@ import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeEgress, setEgressForTests } from '../../src/adapters/egress.ts';
 import {
+  boxOwner,
   callConnector,
   createConnection,
   openSecrets,
@@ -726,19 +727,24 @@ describe('KW2 secret leakage', () => {
     const row = await readConnection(ws.db, ids.bearer);
     if (!row?.secretBox) throw new Error('the bearer connection has no box');
     const box = row.secretBox;
+    // The owner the store sealed for: the row and where its secrets go (`boxOwner`).
+    const owner = boxOwner(row);
+    const elsewhere = boxOwner({ ...row, host: `elsewhere.${row.host}` });
     await thrown('openSecrets (another owner)', () => openSecrets(ws.tenantId, newId(), box));
-    await thrown('openSecrets (another tenant)', () => openSecrets(newId(), ids.bearer, box));
+    await thrown('openSecrets (the row id alone)', () => openSecrets(ws.tenantId, row.id, box));
+    await thrown('openSecrets (another host)', () => openSecrets(ws.tenantId, elsewhere, box));
+    await thrown('openSecrets (another tenant)', () => openSecrets(newId(), owner, box));
     vi.stubEnv('TENANT_SECRETS_KEYS', '');
     try {
       await thrown('sealSecrets (no key)', () =>
-        sealSecrets(ws.tenantId, ids.bearer, { token: PLANTED.createToken }),
+        sealSecrets(ws.tenantId, owner, { token: PLANTED.createToken }),
       );
-      await thrown('openSecrets (no key)', () => openSecrets(ws.tenantId, ids.bearer, box));
+      await thrown('openSecrets (no key)', () => openSecrets(ws.tenantId, owner, box));
     } finally {
       vi.unstubAllEnvs();
     }
     // Positive control: the box does open for its own tenant and row.
-    expect(openSecrets(ws.tenantId, ids.bearer, box)).toEqual({ token: PLANTED.updateToken });
+    expect(openSecrets(ws.tenantId, owner, box)).toEqual({ token: PLANTED.updateToken });
   });
 
   it('a 500 thrown inside the handlers answers, logs and reports no secret', async () => {
@@ -1024,7 +1030,7 @@ describe('KW2 secret leakage', () => {
   it('0 occurrences in every sink, each encoded form included', async () => {
     // Procedure answers (body and headers), VALIDATION data, thrown messages.
     expect(sinks.some((s) => s.where.startsWith('answer of connections.'))).toBe(true);
-    expect(sinks.filter((s) => s.where.startsWith('thrown by')).length).toBe(7);
+    expect(sinks.filter((s) => s.where.startsWith('thrown by')).length).toBe(9);
     expect(sinks.filter((s) => s.where.startsWith('result of callConnector')).length).toBe(8);
     expect(leaksIn(sinks), 'answers, thrown messages and results of calls').toEqual([]);
 
