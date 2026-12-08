@@ -4,16 +4,7 @@
   "started_at": "2026-12-08T10:51:51Z",
   "runner": "016VpDmnE3LgmkieTwqstkY3",
   "lean": true,
-  "current": {
-    "id": "T14PS03",
-    "phase": "review",
-    "attempt": 2,
-    "base": "8a79f1ef3a6fb49e832dfa5aa0305b4ea01fffc9",
-    "issued": false,
-    "issued_at": "2026-12-08T11:26:24Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T14PS01": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "T14PS03": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-08T11:42:52Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T14PS04": {
       "status": "todo",
@@ -62,13 +57,5 @@
     "T14PS07"
   ],
   "watchdog": "trig_01XTALjU4Kfu5HUk8cYpcCfD",
-  "runner_started_at": "2026-12-08T10:51:58Z",
-  "last_failure": {
-    "id": "T14PS03",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/T14PS03.md; autobuild/steps/T14PS04.md; autobuild/steps/T14PS05.md. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-08T11:26:24Z"
-  }
+  "runner_started_at": "2026-12-08T10:51:58Z"
 }
