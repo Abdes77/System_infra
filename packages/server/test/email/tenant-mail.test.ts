@@ -469,6 +469,169 @@ describe('a provider failure', () => {
   });
 });
 
+describe('the provider request', () => {
+  it('carries the key behind the tenant id, the message id as header and tag, and no other tag', async () => {
+    process.env.RESEND_API_KEY = 're_test_key';
+    const calls: { headers: Record<string, string>; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: { headers: Record<string, string>; body: string }) => {
+        calls.push({ headers: init.headers, body: JSON.parse(init.body) });
+        return new Response(JSON.stringify({ id: `re_${newId()}` }), { status: 200 });
+      }),
+    );
+    const to = address();
+    const idempotencyKey = `job:${newId()}`;
+    const result = await sendEmail(
+      {
+        ...content(to),
+        replyTo: 'reply@example.test',
+        tenant: external(a.tenantId),
+        idempotencyKey,
+      },
+      { usage: usageSpy() },
+    );
+    expect(result.status).toBe('sent');
+    expect(calls).toHaveLength(1);
+    const [call] = calls;
+    expect(call?.headers['Idempotency-Key']).toBe(`${a.tenantId}:${idempotencyKey}`);
+    expect(call?.body).toMatchObject({
+      from: `"Test ${a.subdomain} via ERP" <platform@example.test>`,
+      to: [to],
+      reply_to: 'reply@example.test',
+      headers: { 'x-erp-message': result.messageId },
+    });
+    expect(call?.body.tags).toEqual([
+      { name: 'erp_tenant', value: a.tenantId },
+      { name: 'erp_message', value: result.messageId },
+    ]);
+    // The subject and the bodies travel in their own members only.
+    const { subject: _s, html: _h, text: _t, ...rest } = call?.body ?? {};
+    expect(JSON.stringify([rest, call?.headers])).not.toContain('secret-');
+  });
+});
+
+describe('one key in two tenants', () => {
+  it("is two messages: one tenant's key never answers for another tenant's message", async () => {
+    const idempotencyKey = `job:shared-${newId()}`;
+    const toA = address('a');
+    const toB = address('b');
+    const first = await sendEmail({
+      ...content(toA),
+      tenant: member(a.tenantId),
+      idempotencyKey,
+    });
+    const second = await sendEmail({
+      ...content(toB),
+      tenant: member(paused.tenantId),
+      idempotencyKey,
+    });
+    expect([first.status, second.status]).toEqual(['sent', 'sent']);
+    const [inA, inB] = [await readFakeInbox(toA), await readFakeInbox(toB)];
+    expect(inA.map((m) => m.tenantId)).toEqual([a.tenantId]);
+    expect(inB.map((m) => m.tenantId)).toEqual([paused.tenantId]);
+    const rowB = (await messageRows(paused.tenantId)).find((r) => r.id === second.messageId);
+    expect(rowB).toMatchObject({ status: 'sent', provider_id: inB[0]?.id, recipient: toB });
+    expect(rowB?.provider_id).not.toBe(inA[0]?.id);
+    expect(await sendsOf(second.messageId as string)).toEqual([
+      { tenant_id: paused.tenantId, provider_id: inB[0]?.id },
+    ]);
+  });
+});
+
+describe('two sends of one key at once', () => {
+  it('one provider message, one row, the same answer, emails_sent once', async () => {
+    const to = address();
+    const usage = usageSpy();
+    const idempotencyKey = `job:${newId()}`;
+    const message = { ...content(to), tenant: external(a.tenantId), idempotencyKey };
+    const [first, second] = await Promise.all([
+      sendEmail(message, { usage }),
+      sendEmail(message, { usage }),
+    ]);
+    expect(first.status).toBe('sent');
+    expect(second).toEqual(first);
+    expect(await readFakeInbox(to)).toHaveLength(1);
+    const rows = (await messageRows(a.tenantId)).filter(
+      (r) => r.idempotency_key === idempotencyKey,
+    );
+    expect(rows).toEqual([expect.objectContaining({ id: first.messageId, status: 'sent' })]);
+    expect(await outboxOf(a.tenantId, first.messageId as string)).toHaveLength(1);
+    expect(usage).toHaveBeenCalledTimes(1);
+  });
+
+  it('a key the provider already holds (409) is retried, never logged as failed', async () => {
+    // Resend answers 409 while another request of the key is in flight: that call sends and
+    // writes the row, so this one must leave no `failed` row in its way.
+    process.env.RESEND_API_KEY = 're_test_key';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"name":"concurrent_idempotent_requests"}', { status: 409 })),
+    );
+    const to = address();
+    const usage = usageSpy();
+    const idempotencyKey = `job:${newId()}`;
+    const message = { ...content(to), tenant: external(a.tenantId), idempotencyKey };
+    const lost = await sendEmail(message, { usage }).catch((e: unknown) => e);
+    expect(lost).toBeInstanceOf(EmailSendError);
+    expect(lost).toMatchObject({ transient: true, code: 'provider_409' });
+    expect(
+      (await messageRows(a.tenantId)).filter((r) => r.idempotency_key === idempotencyKey),
+    ).toEqual([]);
+    expect(usage).not.toHaveBeenCalled();
+    // The call that held the key finishes; the retry answers its row.
+    vi.unstubAllGlobals();
+    delete process.env.RESEND_API_KEY;
+    const winner = await sendEmail(message, { usage });
+    const retry = await sendEmail(message, { usage });
+    expect(winner.status).toBe('sent');
+    expect(retry).toEqual(winner);
+    expect(await readFakeInbox(to)).toHaveLength(1);
+    expect(usage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('text the row or the provider request cannot hold', () => {
+  it('an address with a control character or that is not text is invalid, with its row', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const to = address();
+    for (const [bad, stored] of [
+      [`x\u0000${to}`, `x${to}`],
+      [`x\u0007${to}`, `x\u0007${to}`],
+      [undefined as unknown as string, ''],
+    ] as const) {
+      const result = await sendEmail({ ...content(bad), tenant: member(a.tenantId) });
+      expect(result.status).toBe('invalid');
+      const row = (await messageRows(a.tenantId)).find((r) => r.id === result.messageId);
+      expect(row).toMatchObject({ status: 'invalid', recipient: stored, sender: null });
+    }
+    expect(await readFakeInbox(to)).toEqual([]);
+    expect(await readFakeInbox(`x${to}`)).toEqual([]);
+  });
+
+  it('a reference with a control character or a key that is no header value is refused unsent', async () => {
+    const to = address();
+    for (const message of [
+      {
+        ...content(to),
+        tenant: { ...member(a.tenantId), ref: { kind: 'invoice', id: 'a\u0000b' } },
+      },
+      { ...content(to), tenant: { ...member(a.tenantId), ref: { kind: 'in\nvoice', id: 'ab' } } },
+      { ...content(to), tenant: member(a.tenantId), idempotencyKey: 'job:\u65e5\u672c' },
+      { ...content(to), tenant: member(a.tenantId), idempotencyKey: 'job:1\r\nx-evil: 1' },
+      { ...content(to), tenant: member(a.tenantId), idempotencyKey: 'job:\u0000' },
+    ]) {
+      await expect(sendEmail(message)).rejects.toMatchObject({
+        name: 'EmailSendError',
+        transient: false,
+        code: 'invalid_message',
+      });
+    }
+    expect(await readFakeInbox(to)).toEqual([]);
+    expect((await messageRows(a.tenantId)).filter((r) => r.recipient === to)).toEqual([]);
+  });
+});
+
 describe('a crash between the send and the row', () => {
   it('the retry with the same key: one provider message, one row, emails_sent once', async () => {
     const to = address();

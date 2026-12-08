@@ -27,7 +27,7 @@ import {
   sendError,
   type TenantMail,
 } from '../adapters/email.ts';
-import { emailProvider } from '../adapters/email-provider.ts';
+import { EmailProviderError, emailProvider } from '../adapters/email-provider.ts';
 import { scrubError } from '../adapters/scrub.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
 import { addressHash } from './hash.ts';
@@ -53,6 +53,16 @@ const ACTOR: Actor = { userId: null, staffId: null, requestId: 'email-send' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KIND = /^[a-z][a-z0-9_.]{0,39}$/;
 const MAX_KEY = 200;
+/**
+ * A caller's key travels in the provider's `Idempotency-Key` header and is stored in the row:
+ * printable ASCII only. Any other character would fail the header locally at every retry.
+ */
+const KEY = /^[\x20-\x7e]+$/;
+/** A control character: the row's text columns cannot hold U+0000, and a reference has none. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are refused
+const CONTROL = /[\u0000-\u001f\u007f]/;
+/** The provider's answer to a key it already holds: in flight, or used with another payload. */
+const KEY_IN_USE = 409;
 
 /** A row of `tenant.email_messages` as the tenant path reads it back. */
 interface KeyRow {
@@ -103,11 +113,16 @@ function checkShape(message: TenantMessage): void {
   if (typeof tenant.kind !== 'string' || !KIND.test(tenant.kind)) throw bad('kind');
   if (tenant.ref) {
     const { kind, id } = tenant.ref;
-    if (typeof kind !== 'string' || kind.length === 0 || kind.length > 40) throw bad('ref kind');
-    if (typeof id !== 'string' || id.length === 0 || id.length > 100) throw bad('ref id');
+    if (typeof kind !== 'string' || kind.length === 0 || kind.length > 40 || CONTROL.test(kind))
+      throw bad('ref kind');
+    if (typeof id !== 'string' || id.length === 0 || id.length > 100 || CONTROL.test(id))
+      throw bad('ref id');
   }
   const key = message.idempotencyKey;
-  if (key !== undefined && (typeof key !== 'string' || key.length === 0 || key.length > MAX_KEY)) {
+  if (
+    key !== undefined &&
+    (typeof key !== 'string' || key.length === 0 || key.length > MAX_KEY || !KEY.test(key))
+  ) {
     throw bad('idempotency key');
   }
 }
@@ -354,7 +369,9 @@ export async function sendTenantMail(
   // crash sends the provider the same `x-erp-message` header and tag as the first attempt.
   let messageId = callerKey && UUID.test(callerKey) ? callerKey : newId();
   const key = callerKey ?? messageId;
-  const hash = addressHash(tenant.id, message.to);
+  // An address that is not text is `invalid` like any other that is not an address.
+  const to: string = typeof message.to === 'string' ? message.to : '';
+  const hash = addressHash(tenant.id, to);
   const senderId = tenant.senderId && UUID.test(tenant.senderId) ? tenant.senderId : null;
   const db = getTenantDb(tenant.id);
   const platform = await platformState(tenant.id);
@@ -367,7 +384,8 @@ export async function sendTenantMail(
     id: messageId,
     key,
     tenant,
-    recipient: message.to,
+    // The column cannot hold U+0000; such an address is `invalid` and never sent.
+    recipient: to.replaceAll('\u0000', ''),
     hash,
     attachments: size.count,
     bytes: size.bytes,
@@ -381,7 +399,7 @@ export async function sendTenantMail(
   };
 
   const replyOk = message.replyTo === undefined || plausibleAddress(message.replyTo);
-  if (!plausibleAddress(message.to) || !size.ok || !replyOk) return refuse('invalid');
+  if (!plausibleAddress(to) || !size.ok || !replyOk) return refuse('invalid');
   if (state.suppressed) return refuse('suppressed');
   if (tenant.audience === 'external') {
     if (emailLimit(platform.limits, 'email.external') === 0) return refuse('held');
@@ -405,20 +423,28 @@ export async function sendTenantMail(
   try {
     ({ providerId } = await emailProvider().send({
       from: sender.from,
-      to: message.to,
+      to,
       ...(sender.replyTo ? { replyTo: sender.replyTo } : {}),
       subject: message.subject,
       html: message.html,
       text: message.text,
       ...(message.attachments?.length ? { attachments: message.attachments } : {}),
       headers: { 'x-erp-message': messageId },
-      idempotencyKey: key,
+      // The provider keeps keys for the whole account and the row's key is unique per tenant
+      // only: the tenant id in front keeps one tenant's key from answering for another's message.
+      idempotencyKey: `${tenant.id}:${key}`,
       tags: { erp_tenant: tenant.id, erp_message: messageId },
     }));
   } catch (error) {
     const failure = sendError(error);
     // Transient: no row, so the retry sends again with the same key.
     if (failure.transient) throw failure;
+    // The provider already holds this key: another call of it is in flight and writes the row,
+    // or an earlier attempt was accepted. Not a refusal of the message, so no `failed` row
+    // (it would win over the `sent` row of the call that did send); the retry answers the row.
+    if (error instanceof EmailProviderError && error.status === KEY_IN_USE) {
+      throw new EmailSendError(failure.message, true, failure.code, { cause: error });
+    }
     const done = await record(db, input, { status: 'failed', errorCode: failure.code });
     if (!done.inserted && done.row.status !== 'failed') return answer(tenant.id, done.row);
     throw failure;

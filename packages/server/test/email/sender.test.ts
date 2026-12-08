@@ -211,6 +211,15 @@ describe('the reply address', () => {
   });
 });
 
+describe('plausibleAddress and control characters', () => {
+  it('refuses an address with any control character', () => {
+    for (const bad of ['a\u0000@b.test', 'a@b\u0007.test', 'a@b.test\u007f', 'a\t@b.test']) {
+      expect(plausibleAddress(bad), JSON.stringify(bad)).toBe(false);
+    }
+    expect(plausibleAddress('Ann.O+tag@b-c.test')).toBe(true);
+  });
+});
+
 describe('through sendEmail, per tenant', () => {
   let a: { tenantId: string; subdomain: string };
   let b: { tenantId: string; subdomain: string };

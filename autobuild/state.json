@@ -4,16 +4,7 @@
   "started_at": "2026-12-08T16:07:14Z",
   "runner": "016VpDmojoXGBGzkT5c6jvvU",
   "lean": true,
-  "current": {
-    "id": "T09CS05a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "720e7dd007499079fe773acc5a5b447ce8b53800",
-    "issued": false,
-    "issued_at": "2026-12-08T19:30:07Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T09CS01": {
       "status": "done",
@@ -100,9 +91,13 @@
       "attempts": 0
     },
     "T09CS05a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-08T20:03:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -124,13 +119,5 @@
     "T09CS15"
   ],
   "watchdog": "trig_018DTWDufbDTE7gvUFRf2ynM",
-  "runner_started_at": "2026-12-08T16:07:19Z",
-  "last_failure": {
-    "id": "T09CS05a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/T09CS05a.md. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-08T19:30:07Z"
-  }
+  "runner_started_at": "2026-12-08T16:07:19Z"
 }
