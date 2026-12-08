@@ -341,6 +341,14 @@ describe('KW2 secret leakage', () => {
     const res = await rpc('connections.test', { id: ids.refused });
     expect(res.status).toBe(200);
     expect(res.data).toMatchObject({ ok: false, code: 'address_not_public' });
+    // The hourly limit of tests: each refusal is a call record, so the tenth more is refused.
+    for (let i = 1; i < 10; i += 1) {
+      const again = await rpc('connections.test', { id: ids.refused });
+      expect(again.data).toMatchObject({ ok: false, code: 'address_not_public' });
+    }
+    const limited = await rpc('connections.test', { id: ids.refused });
+    expect(codeOf(limited)).toBe('VALIDATION');
+    expect(issuesOf(limited)).toEqual([{ path: 'id', code: 'rate_limited' }]);
     expect(server.connections).toBe(before);
   });
 
@@ -380,6 +388,12 @@ describe('KW2 secret leakage', () => {
       expect(calls.status).toBe(200);
       expect((calls.data as { items: unknown[] }).items.length).toBeGreaterThan(0);
     }
+    // A second page through the cursor of the first.
+    const first = await rpc('connections.calls', { id: ids.bearer, limit: 1 });
+    const cursor = (first.data as { nextCursor: string | null }).nextCursor;
+    expect(cursor).toEqual(expect.any(String));
+    const second = await rpc('connections.calls', { id: ids.bearer, limit: 1, cursor });
+    expect((second.data as { items: unknown[] }).items).toHaveLength(1);
     const badCursor = await rpc('connections.calls', { id: ids.bearer, cursor: 'zz' });
     expect(issuesOf(badCursor)).toEqual([{ path: 'cursor', code: 'invalid_cursor' }]);
     expect((await rpc('connections.calls', { id: newId() })).status).toBe(404);
