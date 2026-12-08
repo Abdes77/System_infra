@@ -330,7 +330,11 @@ async function rowsVisible(sql: Sql, r: Relation): Promise<IsolationDefect | nul
         [newId(), 'a random tenant set'],
       ] as const) {
         await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenant]);
-        const [row] = await tx.unsafe(`select exists (select 1 from ${r.quoted}) as found`);
+        // Never the simple protocol (as tenant-db.ts): one statement per text, even if a quoted
+        // name were ever wrong.
+        const [row] = await tx.unsafe(`select exists (select 1 from ${r.quoted}) as found`, [], {
+          simple: false,
+        });
         if (row?.found === true) found.push(label);
       }
       return found;

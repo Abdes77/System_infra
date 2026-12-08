@@ -126,6 +126,20 @@ async function probe(opts: IsolationProbeOptions = {}): Promise<IsolationReport>
   return report;
 }
 
+// The defects planted in `tenant_selftest`, as `pairs` lists them.
+const r = (code: string, t: string) => `${code} ${SCHEMA}.${t} -`;
+const RELATION_DEFECTS = [
+  r('not_table', 'a_view'),
+  r('rls_off', 'rls_off'),
+  r('rls_not_forced', 'not_forced'),
+  r('policy_count', 'two_policies'),
+  r('policy_text', 'bad_name'),
+  r('policy_text', 'bad_using'),
+  r('first_key', 'bad_key'),
+  r('policy_text', 'leaky'),
+  r('rows_visible', 'leaky'),
+].sort();
+
 const pairs = (report: IsolationReport, id: string): string[] =>
   (report.databases.find((d) => d.id === id)?.defects ?? [])
     .map((d) => `${d.code} ${d.relation ?? '-'} ${d.role ?? '-'}`)
@@ -227,20 +241,7 @@ describe('probeIsolation reports each planted defect', () => {
     expect(report.ok).toBe(false);
     const db = report.databases.find((d) => d.id === planted.id);
     expect(db?.relations).toBe(10);
-    const r = (code: string, t: string) => `${code} ${SCHEMA}.${t} -`;
-    expect(pairs(report, planted.id)).toEqual(
-      [
-        r('not_table', 'a_view'),
-        r('rls_off', 'rls_off'),
-        r('rls_not_forced', 'not_forced'),
-        r('policy_count', 'two_policies'),
-        r('policy_text', 'bad_name'),
-        r('policy_text', 'bad_using'),
-        r('first_key', 'bad_key'),
-        r('policy_text', 'leaky'),
-        r('rows_visible', 'leaky'),
-      ].sort(),
-    );
+    expect(pairs(report, planted.id)).toEqual(RELATION_DEFECTS);
     for (const d of db?.defects ?? []) expect(d.detail).toMatch(/^\S.*\.$/);
     for (const other of others) {
       expect(report.databases.find((d) => d.id === other.id)).toEqual({
@@ -248,6 +249,19 @@ describe('probeIsolation reports each planted defect', () => {
         relations: 0,
         defects: [],
       });
+    }
+  });
+
+  it('examines every tenant* schema by default, so the scratch schema is found without naming it', async () => {
+    const scoped = await probe({ role: 'migrator', schemas: [SCHEMA] });
+    const report = await probe({ role: 'migrator' });
+    expect(pairs(report, planted.id)).toEqual(RELATION_DEFECTS);
+    const db = report.databases.find((d) => d.id === planted.id);
+    const scratchOnly = scoped.databases.find((d) => d.id === planted.id);
+    // The scratch relations come on top of those of tenant, tenant_part, tenant_time, ...
+    expect(db?.relations).toBeGreaterThan(scratchOnly?.relations ?? 0);
+    for (const other of others) {
+      expect(report.databases.find((d) => d.id === other.id)?.defects).toEqual([]);
     }
   });
 
