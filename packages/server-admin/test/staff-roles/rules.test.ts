@@ -100,6 +100,15 @@ describe('the pure rules', () => {
     expect(ownAccount(me, me)).toBe(true);
     expect(ownAccount(me, newId())).toBe(false);
   });
+
+  it('knows the own account whatever the letter case of either id', () => {
+    // A uuid names the same row in upper and in lower case (`$1::uuid`), so the rule must too.
+    const me = newId();
+    expect(me.toUpperCase()).not.toBe(me);
+    expect(ownAccount(me.toUpperCase(), me)).toBe(true);
+    expect(ownAccount(me, me.toUpperCase())).toBe(true);
+    expect(ownAccount(me.toUpperCase(), newId())).toBe(false);
+  });
 });
 
 // ---------- the database side, in a scratch platform database ----------
@@ -175,6 +184,47 @@ async function rolledBack<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> {
     });
   return out as T;
 }
+
+describe('lockStaffChanges', () => {
+  /** How many backends hold the lock of staff changes in this database now. */
+  async function holders(): Promise<number> {
+    const rows = await query<{ n: number }>(
+      `select count(*)::int as n from pg_locks
+        where locktype = 'advisory' and granted
+          and database = (select oid from pg_database where datname = current_database())
+          and ((classid::bigint << 32) | objid::bigint) = $1::bigint`,
+      [STAFF_CHANGE_LOCK_KEY.toString()],
+    );
+    return rows[0]?.n ?? 0;
+  }
+
+  it('holds the lock until the transaction ends', async () => {
+    await db().admin.transaction(async (tx) => {
+      await lockStaffChanges(tx);
+      expect(await holders()).toBe(1);
+      // A second call in the same transaction is harmless.
+      await lockStaffChanges(tx);
+    });
+    expect(await holders()).toBe(0);
+  });
+
+  it('refuses a runner that is not a transaction, where the lock would be gone at once', async () => {
+    await expect(lockStaffChanges(db().admin)).rejects.toThrow(/inside a transaction/);
+    expect(await holders()).toBe(0);
+  });
+
+  it.each(['repeatable read', 'serializable'])(
+    'refuses a %s transaction, whose reads would not see what the lock waited for',
+    async (level) => {
+      const attempt = db().admin.transaction(async (tx) => {
+        await tx.query(`set transaction isolation level ${level}`);
+        await lockStaffChanges(tx);
+      });
+      await expect(attempt).rejects.toThrow(/read committed/);
+      expect(await holders()).toBe(0);
+    },
+  );
+});
 
 describe('editorRights', () => {
   it('gives null for a missing editor, a banned one and an id that is not a uuid', async () => {
@@ -366,6 +416,50 @@ describe('two owners demoting each other at the same time', () => {
       expect(await t1).toBe(false);
       // T2 decides after T1's commit: demoting A would leave no manager.
       expect(await t2).toBe(true);
+    } finally {
+      release.resolve();
+      await t1.catch(() => {});
+    }
+    expect(await activeManagers()).toEqual([a]);
+  }, 30_000);
+
+  it('stops a second demotion that reads from a snapshot taken before it waited', async () => {
+    const a = await staffUser('owner');
+    const b = await staffUser('owner');
+
+    const applied = deferred<void>();
+    const release = deferred<void>();
+    const t1 = db().admin.transaction(async (tx) => {
+      await lockStaffChanges(tx);
+      const refused = await demote(tx, b);
+      applied.resolve();
+      await release.promise;
+      return refused;
+    });
+    try {
+      await Promise.race([
+        applied.promise,
+        t1.then(() => {
+          throw new Error('T1 ended before it was released');
+        }),
+      ]);
+
+      // T2 fixes its snapshot (repeatable read) before it waits: after the wait it would still
+      // read A and B as owners, find a manager left and demote A too.
+      const pid = deferred<number>();
+      const t2 = db().admin.transaction(async (tx) => {
+        await tx.query('set transaction isolation level repeatable read');
+        const [row] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
+        pid.resolve(Number(row?.pid));
+        await lockStaffChanges(tx);
+        return demote(tx, a);
+      });
+      t2.catch(() => {});
+      await waitUntilWaiting(await pid.promise);
+
+      release.resolve();
+      expect(await t1).toBe(false);
+      await expect(t2).rejects.toThrow(/read committed/);
     } finally {
       release.resolve();
       await t1.catch(() => {});

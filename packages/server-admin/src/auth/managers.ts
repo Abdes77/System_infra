@@ -22,9 +22,36 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * changes a staff role or a staff user calls it first, before any read, so staff changes are
  * decided one after the other and no ordering of row locks can deadlock. Released at commit or
  * rollback.
+ *
+ * It throws where the lock would not serialise, instead of letting the change go on unprotected:
+ * - `tx` is not a transaction (a pool's runner): the lock would be released when its statement
+ *   ends, before anything is decided;
+ * - the transaction is not read committed: under repeatable read or serializable its snapshot is
+ *   taken before the wait for the lock, so the reads after it would miss the change the lock
+ *   waited for (two owners could then demote each other).
  */
 export async function lockStaffChanges(tx: SqlRunner): Promise<void> {
-  await tx.query('select pg_advisory_xact_lock($1::bigint)', [STAFF_CHANGE_LOCK_KEY.toString()]);
+  const key = STAFF_CHANGE_LOCK_KEY.toString();
+  await tx.query('select pg_advisory_xact_lock($1::bigint)', [key]);
+  const rows = await tx.query<{ isolation: string; held: boolean }>(
+    `select current_setting('transaction_isolation') as isolation,
+            exists (
+              select 1 from pg_locks
+               where pid = pg_backend_pid() and locktype = 'advisory' and granted
+                 and objsubid = 1
+                 and ((classid::bigint << 32) | objid::bigint) = $1::bigint
+            ) as held`,
+    [key],
+  );
+  const state = rows[0];
+  if (state?.held !== true) {
+    throw new Error('lockStaffChanges must be called inside a transaction: the lock is not held');
+  }
+  if (state.isolation !== 'read committed' && state.isolation !== 'read uncommitted') {
+    throw new Error(
+      `lockStaffChanges needs a read committed transaction, not ${state.isolation}: its reads would not see the staff change it waited for`,
+    );
+  }
 }
 
 /**

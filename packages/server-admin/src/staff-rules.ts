@@ -57,7 +57,10 @@ export function ownerFixed(key: string): boolean {
   return key === 'owner';
 }
 
-/** True when a change targets the editor's own account (`own_account`). */
+/**
+ * True when a change targets the editor's own account (`own_account`). Letter case does not
+ * count: a staff id is a uuid, and the database reads both cases as the same row.
+ */
 export function ownAccount(editorStaffId: string, staffId: string): boolean {
-  return editorStaffId === staffId;
+  return editorStaffId.toLowerCase() === staffId.toLowerCase();
 }
