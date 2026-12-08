@@ -1,0 +1,21 @@
+{
+  "about": "A schedule has no trigger record, so the trigger target names nothing.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": { "kind": "schedule", "every": "day", "hour": 6, "minute": 0, "timeZone": "UTC" },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "updateRecord",
+        "target": { "kind": "trigger" },
+        "values": {}
+      }
+    ]
+  },
+  "issues": [
+    { "path": "steps.00000000-0000-4000-8000-000000000001.target", "code": "unknown_name" }
+  ]
+}

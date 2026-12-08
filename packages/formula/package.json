@@ -1,0 +1,28 @@
+{
+  "name": "@erp/formula",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./parse": "./src/parse/index.ts",
+    "./check": "./src/check/index.ts",
+    "./eval": "./src/eval/index.ts",
+    "./print": "./src/print.ts",
+    "./expr": "./src/expr.ts",
+    "./functions": "./src/functions/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "big.js": "catalog:",
+    "chevrotain": "catalog:"
+  },
+  "devDependencies": {
+    "@types/big.js": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

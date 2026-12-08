@@ -1,0 +1,1 @@
+packages/demo/test/contract/rules.json is listed in the manifest but does not exist

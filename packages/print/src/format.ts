@@ -1,0 +1,140 @@
+// Values formatted for paper exactly as the screen formats them (the rules of
+// `packages/blocks/src/fields/format.ts` and `printValue.ts`, written again: print may not import
+// blocks). No React, no DOM.
+
+export interface FormatOptions {
+  lang: string;
+  /** IANA zone of the reader, for date-times. */
+  timeZone: string;
+  /** Catalog texts: the empty value and the two booleans. */
+  empty: string;
+  yes: string;
+  no: string;
+  /** Label of a referenced record. */
+  label?(typeId: string, id: string): string | undefined;
+  /** Name of a person. */
+  person?(userId: string): string | undefined;
+}
+
+export interface FormatField {
+  type: string;
+  options?: { id: string; label?: Record<string, string> }[];
+  targetTypeId?: string;
+}
+
+function intl<T>(make: () => T, fallback: () => T): T {
+  try {
+    return make();
+  } catch {
+    return fallback();
+  }
+}
+
+/** Digits after the decimal point of a currency's minor unit (2 for EUR, 0 for JPY, 3 for KWD). */
+export function minorDigits(currency: string): number {
+  try {
+    return (
+      new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
+        .maximumFractionDigits ?? 2
+    );
+  } catch {
+    return 2;
+  }
+}
+
+function minorToMajor(amount: number, currency: string): string {
+  const digits = minorDigits(currency);
+  const sign = amount < 0 ? '-' : '';
+  const s = String(Math.abs(amount)).padStart(digits + 1, '0');
+  if (digits === 0) return sign + s;
+  return `${sign}${s.slice(0, -digits)}.${s.slice(-digits)}`;
+}
+
+export function formatNumber(n: number, lang: string): string {
+  return intl(
+    () => new Intl.NumberFormat(lang, { maximumFractionDigits: 20 }).format(n),
+    () => String(n),
+  );
+}
+
+export function formatMoney(m: { amount: number; currency: string }, lang: string): string {
+  const digits = minorDigits(m.currency);
+  const major = m.amount / 10 ** digits;
+  return intl(
+    () => new Intl.NumberFormat(lang, { style: 'currency', currency: m.currency }).format(major),
+    () => `${minorToMajor(m.amount, m.currency)} ${m.currency}`,
+  );
+}
+
+/** A date has no zone: it is the same calendar day everywhere. */
+export function formatDate(d: string, lang: string): string {
+  const at = new Date(`${d}T00:00:00Z`);
+  if (Number.isNaN(at.getTime())) return d;
+  return intl(
+    () => new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(at),
+    () => d,
+  );
+}
+
+/** An instant in the given zone. */
+export function formatDateTime(iso: string, lang: string, timeZone: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return iso;
+  return intl(
+    () =>
+      new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(
+        at,
+      ),
+    () => iso,
+  );
+}
+
+function pickText(label: Record<string, string>, lang: string): string {
+  const own = label[lang];
+  if (own !== undefined) return own;
+  const en = label.en;
+  if (en !== undefined) return en;
+  return Object.values(label)[0] ?? '';
+}
+
+function isMoney(v: unknown): v is { amount: number; currency: string } {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) && 'amount' in v;
+}
+
+/** The value as printed text; an empty value is `opts.empty`. */
+export function formatValue(field: FormatField, value: unknown, opts: FormatOptions): string {
+  if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) {
+    return opts.empty;
+  }
+  const lang = opts.lang;
+  const option = (id: string) => {
+    const o = field.options?.find((x) => x.id === id);
+    return o?.label ? pickText(o.label, lang) || id : id;
+  };
+  switch (field.type) {
+    case 'number':
+      return formatNumber(Number(value), lang);
+    case 'money':
+      return isMoney(value) ? formatMoney(value, lang) : opts.empty;
+    case 'date':
+      return formatDate(String(value), lang);
+    case 'dateTime':
+      return formatDateTime(String(value), lang, opts.timeZone);
+    case 'boolean':
+      return value === true ? opts.yes : opts.no;
+    case 'choice':
+      return option(String(value));
+    case 'multiChoice':
+      return (Array.isArray(value) ? value : []).map((id) => option(String(id))).join(', ');
+    case 'reference': {
+      const id = String(value);
+      return (field.targetTypeId && opts.label?.(field.targetTypeId, id)) || id;
+    }
+    case 'user': {
+      const id = String(value);
+      return opts.person?.(id) || id;
+    }
+    default:
+      return String(value);
+  }
+}

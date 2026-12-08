@@ -1,4 +1,4 @@
-// Fails when one of the eighteen fixed folders is missing or an extra app or package exists.
+// Fails when one of the fixed folders is missing or an extra app or package exists.
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,14 +14,17 @@ const expected = {
     'records',
     'permissions',
     'config',
+    'workflow',
     'blocks',
     'blocks-staff',
     'runtime',
     'builder',
+    'print',
     'api-contract',
     'api-contract-admin',
     'server',
     'server-admin',
+    'formula',
   ],
 };
 
@@ -43,4 +46,4 @@ if (errors.length) {
   console.error(`layout check failed:\n${errors.map((e) => `  ${e}`).join('\n')}`);
   process.exit(1);
 }
-console.log('layout ok: 3 apps, 15 packages');
+console.log(`layout ok: ${expected.apps.length} apps, ${expected.packages.length} packages`);

@@ -1,5 +1,5 @@
 // `pnpm kpi:jobs`: KJ1 to KJ3, the delivery promises of the background jobs (docs/design/part-02.md
-// section 9; docs/ARCHITECTURE.md section 19), measured with real worker processes and the real
+// section 9; docs/ARCHITECTURE.md section 20), measured with real worker processes and the real
 // queue.
 //
 //  1. Database `erp_jobs_kpi` (target `jobs` of @erp/db) is dropped, created and migrated; 20

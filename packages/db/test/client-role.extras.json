@@ -3,6 +3,8 @@
   "EXECUTE on platform_api.domain_request",
   "EXECUTE on platform_api.domain_activate",
   "SELECT, INSERT, UPDATE, DELETE on tenant.search_index",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_index",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_index_fields",
   "USAGE on schema jobs",
   "INSERT on jobs.due",
   "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done"

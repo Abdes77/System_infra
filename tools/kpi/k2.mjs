@@ -1,7 +1,8 @@
 // K2: the permission matrix (docs/contracts/permissions.md §8). Runs every case of the matrix
+// With `--gate` the command exits 1 when the target is missed; without it, it exits 0 once measured.
 // through the record store on both storage settings and records the share of passing cases; the
 // target is 100% of at least 500 cases.
-import { isMain, writeReading } from './lib.mjs';
+import { isMain, record, writeReading } from './lib.mjs';
 import { runSuite } from './suite.mjs';
 
 export const K2_SUITE = 'packages/permissions/test/contract/matrix.test.ts';
@@ -24,8 +25,9 @@ export function measureK2({ run } = {}) {
 
 if (isMain(import.meta.url)) {
   try {
-    const entry = writeReading('K2', measureK2());
+    const { entry, exitCode } = record('K2', measureK2());
     console.log(`K2: ${entry.value}% (${entry.detail})`);
+    process.exitCode = exitCode;
   } catch (e) {
     // No reading could be taken (no report, or too few cases): record that and fail.
     writeReading('K2', { value: null, pass: false, detail: String(e?.message ?? e) });

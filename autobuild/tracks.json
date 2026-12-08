@@ -1,8 +1,21 @@
 {
  "about": "The tracks of the unattended build (autobuild/CHAIN.md). 'part' is the part of docs/plan/BUILD_ORDER.md (30 and up: groups that wait for a trigger) and also the block of migration numbers. 'needs' lists the tracks that must be merged first; the design of a part may correct it. States: waiting, prepared (its spec is in autobuild/specs/<id>/), running, ready (pull request open and green), merged.",
- "chain_session": "session_016VpDmoj9LKrAA4t9znidnm",
- "max_running": 6,
+ "chain_session": "session_016VpDmofqeEMTHahKnhzyj4",
+ "owner_session": "session_016VpDmoj9LKrAA4t9znidnm",
+ "max_running": 10,
  "tracks": [
+  {
+   "id": "TCI",
+   "part": 0,
+   "name": "GitHub checks on pull requests and main only",
+   "groups": "repair: CI cost (owner's conversation, 8 December 2026)",
+   "needs": [],
+   "steps_estimate": 3,
+   "state": "merged",
+   "branch": "claude/final-build-tci",
+   "session": "session_016VpDmoLHQcFNdrHPA3aRHz",
+   "pr": 6
+  },
   {
    "id": "T00",
    "part": 0,
@@ -10,10 +23,10 @@
    "groups": "GitHub checks, frozen-contract guard, KPI verdicts",
    "needs": [],
    "steps_estimate": 13,
-   "state": "waiting",
+   "state": "merged",
    "branch": "claude/final-build-t00",
-   "session": null,
-   "pr": null
+   "session": "session_016VpDmnpaytmWTaCv9btUtN",
+   "pr": 4
   },
   {
    "id": "T01A",
@@ -24,9 +37,9 @@
     "T00"
    ],
    "steps_estimate": 17,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t01a",
-   "session": null,
+   "session": "session_016VpDmo1Y3kTKAGCpJynDpz",
    "pr": null
   },
   {
@@ -38,9 +51,9 @@
     "T00"
    ],
    "steps_estimate": 7,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t01b",
-   "session": null,
+   "session": "session_016VpDmp3MxjSUAjy2HZUv2g",
    "pr": null
   },
   {
@@ -50,10 +63,10 @@
    "groups": "docs/HUMAN_TODO.md items 1.5, 1.7, 1.10, 1.11, 1.13 (uptime from outside)",
    "needs": [],
    "steps_estimate": 8,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t01c",
    "session": "session_016VpDmkHWPj5cc48GyDobLS",
-   "pr": null
+   "pr": 5
   },
   {
    "id": "T02A",
@@ -62,9 +75,9 @@
    "groups": "S2",
    "needs": [],
    "steps_estimate": 16,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t02a",
-   "session": null,
+   "session": "session_016VpDmmjxQ6JeqrQG57m2JP",
    "pr": null
   },
   {
@@ -125,13 +138,14 @@
   {
    "id": "T06A",
    "part": 6,
-   "name": "Live updates and tenant limits",
-   "groups": "S3, S4",
+   "name": "Live updates",
+   "groups": "S3",
    "needs": [
+    "T01A",
     "T02A"
    ],
-   "steps_estimate": 10,
-   "state": "waiting",
+   "steps_estimate": 12,
+   "state": "prepared",
    "branch": "claude/final-build-t06a",
    "session": null,
    "pr": null
@@ -140,27 +154,58 @@
    "id": "T06B",
    "part": 6,
    "name": "Plans, trials and billing stages",
-   "groups": "F16",
+   "groups": "F16, without usage billing",
    "needs": [
     "T01A",
-    "T01C"
+    "T01C",
+    "T02A"
    ],
-   "steps_estimate": 6,
-   "state": "waiting",
+   "steps_estimate": 16,
+   "state": "prepared",
    "branch": "claude/final-build-t06b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T06C",
+   "part": 6,
+   "name": "Tenant limits",
+   "groups": "S4",
+   "needs": [
+    "T01A",
+    "T02A"
+   ],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-t06c",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T06D",
+   "part": 6,
+   "name": "AI use beyond the allowance, billed through a meter",
+   "groups": "F16",
+   "needs": [
+    "T06B",
+    "T06C"
+   ],
+   "steps_estimate": 5,
+   "state": "prepared",
+   "branch": "claude/final-build-t06d",
    "session": null,
    "pr": null
   },
   {
    "id": "T07A",
    "part": 7,
-   "name": "Inbox, notifications, comments",
-   "groups": "F3",
+   "name": "Notifications and inbox",
+   "groups": "F3: notifications, inbox, push",
    "needs": [
     "T02A"
    ],
-   "steps_estimate": 9,
-   "state": "waiting",
+   "steps_estimate": 17,
+   "state": "prepared",
    "branch": "claude/final-build-t07a",
    "session": null,
    "pr": null
@@ -168,30 +213,120 @@
   {
    "id": "T07B",
    "part": 7,
-   "name": "Formulas, computed fields, validation",
-   "groups": "F4",
-   "needs": [
-    "T02A",
-    "T02B"
-   ],
-   "steps_estimate": 10,
-   "state": "waiting",
+   "name": "The formula language",
+   "groups": "F4: the formula language as a package of its own, and its record adapter",
+   "needs": [],
+   "steps_estimate": 14,
+   "state": "running",
    "branch": "claude/final-build-t07b",
+   "session": "session_016VpDmoRrHNvCxSyTS3Zmef",
+   "pr": null
+  },
+  {
+   "id": "T07C",
+   "part": 7,
+   "name": "Comments, mentions, timeline",
+   "groups": "F3: comments, mentions, the timeline of a record",
+   "needs": [
+    "T07A",
+    "T03"
+   ],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-t07c",
    "session": null,
    "pr": null
   },
   {
-   "id": "T08",
-   "part": 8,
-   "name": "Workflows, the gate for outgoing calls, connectors",
-   "groups": "F5 with the connector registry of F8",
+   "id": "T07D",
+   "part": 7,
+   "name": "Computed fields, rules, defaults, recalculation",
+   "groups": "F4: computed fields, validation rules, defaults, show-when, number patterns, the formula editor",
    "needs": [
-    "T07A",
-    "T07B"
+    "T07B",
+    "T02A",
+    "T02B",
+    "T03",
+    "T04"
    ],
    "steps_estimate": 22,
-   "state": "waiting",
-   "branch": "claude/final-build-t08",
+   "state": "prepared",
+   "branch": "claude/final-build-t07d",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T08A",
+   "part": 8,
+   "name": "Gate for outgoing calls and connectors",
+   "groups": "F5, F8 connector registry",
+   "needs": [],
+   "steps_estimate": 15,
+   "state": "running",
+   "branch": "claude/final-build-t08a",
+   "session": "session_016VpDmnGB5xtZ8zUvsap7un",
+   "pr": null
+  },
+  {
+   "id": "T08B",
+   "part": 8,
+   "name": "Workflow format",
+   "groups": "F5, F8 connector registry",
+   "needs": [],
+   "steps_estimate": 8,
+   "state": "running",
+   "branch": "claude/final-build-t08b",
+   "session": "session_016VpDmpSevVqP8RKqhiP91h",
+   "pr": null
+  },
+  {
+   "id": "T08C",
+   "part": 8,
+   "name": "Workflows in the configuration",
+   "groups": "F5, F8 connector registry",
+   "needs": [
+    "T04",
+    "T07B",
+    "T08B"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t08c",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T08D",
+   "part": 8,
+   "name": "Workflow editor",
+   "groups": "F5, F8 connector registry",
+   "needs": [
+    "T08C",
+    "T08A",
+    "T07A"
+   ],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-t08d",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T08E",
+   "part": 8,
+   "name": "Workflow engine",
+   "groups": "F5, F8 connector registry",
+   "needs": [
+    "T02A",
+    "T03",
+    "T07A",
+    "T08A",
+    "T08C",
+    "T08D"
+   ],
+   "steps_estimate": 20,
+   "state": "prepared",
+   "branch": "claude/final-build-t08e",
    "session": null,
    "pr": null
   },
@@ -202,7 +337,8 @@
    "groups": "F6, F15",
    "needs": [
     "T02A",
-    "T06A"
+    "T06C",
+    "T08A"
    ],
    "steps_estimate": 10,
    "state": "waiting",
@@ -216,7 +352,8 @@
    "name": "Query builder and scheduled imports",
    "groups": "the rest of F8",
    "needs": [
-    "T08"
+    "T08A",
+    "T08B"
    ],
    "steps_estimate": 5,
    "state": "waiting",
@@ -225,32 +362,161 @@
    "pr": null
   },
   {
-   "id": "T10",
+   "id": "T10P",
    "part": 10,
-   "name": "Reports, print and CRM depth",
-   "groups": "F7, M1",
+   "name": "Print engine and renderer",
+   "groups": "F7",
+   "needs": [],
+   "steps_estimate": 11,
+   "state": "running",
+   "branch": "claude/final-build-t10p",
+   "session": "session_016VpDmjh8vd6wnTLqAEjYZf",
+   "pr": null
+  },
+  {
+   "id": "T10A",
+   "part": 10,
+   "name": "Print templates and server PDFs",
+   "groups": "F7",
    "needs": [
+    "T10P",
     "T02A",
-    "T07A"
+    "T03",
+    "T04",
+    "T07A",
+    "T07B"
    ],
-   "steps_estimate": 17,
-   "state": "waiting",
-   "branch": "claude/final-build-t10",
+   "steps_estimate": 19,
+   "state": "prepared",
+   "branch": "claude/final-build-t10a",
    "session": null,
    "pr": null
   },
   {
-   "id": "T11",
-   "part": 11,
-   "name": "Running hundreds of tenants",
-   "groups": "S5, S8",
+   "id": "T10B",
+   "part": 10,
+   "name": "Report pages and exports",
+   "groups": "F7",
    "needs": [
-    "T02A",
-    "T03"
+    "T10A",
+    "T02B"
+   ],
+   "steps_estimate": 15,
+   "state": "prepared",
+   "branch": "claude/final-build-t10b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T10C",
+   "part": 10,
+   "name": "Calendar block and form defaults",
+   "groups": "M1",
+   "needs": [],
+   "steps_estimate": 8,
+   "state": "running",
+   "branch": "claude/final-build-t10c",
+   "session": "session_016VpDmmNZHBT3nXKzv2hjs1",
+   "pr": null
+  },
+  {
+   "id": "T10D",
+   "part": 10,
+   "name": "CRM depth",
+   "groups": "M1",
+   "needs": [
+    "T10A",
+    "T10C",
+    "T07C",
+    "T07D"
+   ],
+   "steps_estimate": 12,
+   "state": "prepared",
+   "branch": "claude/final-build-t10d",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T11A",
+   "part": 11,
+   "name": "Dated audit log and outbox",
+   "groups": "S5",
+   "needs": [
+    "T02A"
    ],
    "steps_estimate": 10,
-   "state": "waiting",
-   "branch": "claude/final-build-t11",
+   "state": "prepared",
+   "branch": "claude/final-build-t11a",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T11B",
+   "part": 11,
+   "name": "Tenant list, meters, isolation probe",
+   "groups": "S8",
+   "needs": [],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t11b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T11C",
+   "part": 11,
+   "name": "Service credits",
+   "groups": "S8",
+   "needs": [],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t11c",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T11D",
+   "part": 11,
+   "name": "Health, alerts, hourly isolation check",
+   "groups": "S8",
+   "needs": [
+    "T02A",
+    "T11B",
+    "T11C"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t11d",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T11E",
+   "part": 11,
+   "name": "Rollouts in waves and change sets",
+   "groups": "S8",
+   "needs": [
+    "T11D"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t11e",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T11F",
+   "part": 11,
+   "name": "Deletion, export, archive, retention",
+   "groups": "S5",
+   "needs": [
+    "T03",
+    "T11A",
+    "T11D"
+   ],
+   "steps_estimate": 15,
+   "state": "prepared",
+   "branch": "claude/final-build-t11f",
    "session": null,
    "pr": null
   },
@@ -292,7 +558,7 @@
    "groups": "F13",
    "needs": [
     "T03",
-    "T08"
+    "T08E"
    ],
    "steps_estimate": 7,
    "state": "waiting",
@@ -321,9 +587,10 @@
    "groups": "L2, M2",
    "needs": [
     "T14",
-    "T08",
-    "T10",
-    "T09A"
+    "T08E",
+    "T10A",
+    "T09A",
+    "T07D"
    ],
    "steps_estimate": 30,
    "state": "waiting",
@@ -380,10 +647,15 @@
    "name": "Staff scripts and the staff workspace",
    "groups": "F18",
    "needs": [
-    "T08",
     "T09A",
     "T09B",
-    "T12"
+    "T12",
+    "T08A",
+    "T08E",
+    "T11C",
+    "T11D",
+    "T11E",
+    "T11F"
    ],
    "steps_estimate": 11,
    "state": "waiting",
@@ -398,7 +670,7 @@
    "groups": "V2",
    "needs": [
     "T12",
-    "T06A"
+    "T06C"
    ],
    "steps_estimate": 11,
    "state": "waiting",
@@ -426,7 +698,8 @@
    "name": "Pre-computed totals and a reporting copy",
    "groups": "S9",
    "needs": [
-    "T02B"
+    "T02B",
+    "T10B"
    ],
    "steps_estimate": 6,
    "state": "waiting",
@@ -454,7 +727,9 @@
    "name": "Several databases and dedicated databases",
    "groups": "S6",
    "needs": [
-    "T06A"
+    "T06A",
+    "T11A",
+    "T11F"
    ],
    "steps_estimate": 10,
    "state": "waiting",
@@ -497,10 +772,17 @@
    "name": "Languages and a translation editor",
    "groups": "F14",
    "needs": [
-    "T04"
+    "T04",
+    "T05",
+    "T07A",
+    "T12",
+    "T13B",
+    "T19",
+    "T07C",
+    "T07D"
    ],
-   "steps_estimate": 4,
-   "state": "waiting",
+   "steps_estimate": 20,
+   "state": "prepared",
    "branch": "claude/final-build-tf14",
    "session": null,
    "pr": null

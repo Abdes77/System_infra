@@ -174,8 +174,12 @@ function build(deps: AuthDeps) {
 
   const sendCode =
     deps.sendCode ??
-    (async ({ email, code }: { email: string; code: string }) =>
-      sendEmail(await signInCodeMessage(email, { code, minutes: CODE_SECONDS / 60 })));
+    (async ({ email, code, tenantId }: { email: string; code: string; tenantId: string | null }) =>
+      sendEmail({
+        ...(await signInCodeMessage(email, { code, minutes: CODE_SECONDS / 60 })),
+        // Counted as `emails_sent` of the host's tenant; none on app.<domain>.
+        ...(tenantId ? { tenantId } : {}),
+      }));
   // The member limit is the tenant's seat limit: the subscription's quantity, capped by
   // `limits.seats` of its plan and overrides.
   const seatLimit =

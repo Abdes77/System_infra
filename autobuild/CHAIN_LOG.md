@@ -1,0 +1,59 @@
+# Reports of the build chain to the owner
+
+Newest first. Each entry is what was sent to the owner's conversation.
+
+## 8 December 2026, 05:20 UTC
+
+The first tracks freed by the owner's "more builds at the same time" have started: T10P (the
+print engine that turns pages into PDFs) and T10C (a calendar block and default values in
+forms), both cut out of part 10 (reports, print and CRM depth), which is now designed as five
+tracks. Seven tracks are building; three designers (parts 8, 11, 12) and a fourth (part 14)
+are writing the next parts.
+
+## 8 December 2026, 05:10 UTC
+
+The repair track TCI is in main: GitHub now checks only pull requests and main, so the GitHub
+allowance is not used up by every push again. Nothing changes for people using the app. The
+owner decided the build goes on alone: the owner's conversation merges after the chain
+session's check on a clean copy. Up to ten tracks may now run; four designers (Opus) are
+writing parts 8, 10, 11 and 12. T01C (pull request #5) is being checked on a clean copy.
+
+## 8 December 2026, 04:45 UTC
+
+Repair track TCI is finished, pull request #6: GitHub will run its checks only on pull
+requests and on pushes to main, no longer on every push of every track, which is what used
+up the GitHub allowance. Everything passes on the track's own machine. Like #5 (T01C), it
+can only show green on GitHub once the owner has fixed the GitHub billing. Then: merge #6
+first, then #5.
+
+## 8 December 2026, 03:30 UTC
+
+GitHub stopped running the build's checks (since about 03:00 UTC): "recent account payments
+have failed or your spending limit needs to be increased". The owner must fix the payment or
+raise the Actions spending limit; until then no pull request can be green. Track T01C (plan
+extras, tax, nightly copies, recovery) is finished, pull request #5: everything passes on the
+track's own machine, restore to sign-in in 4.3 s; red on GitHub only for the billing reason.
+Not verified: live Stripe and live backup checks (no keys; docs/HUMAN_TODO.md).
+
+## 8 December 2026, 01:15 UTC
+
+Track T00 is in main (you merged pull request #4). Two tracks that were waiting for it have
+started: T01A (launch items: sign-in and tenancy) and T01B (launch items: record index and
+list speed). Six tracks are now running. From now on the chain session does not merge: it
+reports each ready pull request to your conversation, and you decide how it is merged.
+
+## 8 December 2026, 01:10 UTC
+
+Track T00 (the checks every other track is measured with) is finished: 13 of 13 steps, all
+checks green, pull request #4 ready. Isolation 0 leaks, permissions 737/737, browser suite
+96/96. The list-speed target is still missed (542 ms against 300 ms); track T01B fixes that.
+The merge into main was refused by the chain session's safety check: the owner must merge
+pull request #4 (merge commit, not squash) or allow the chain session to merge. Until then
+no track is merged and the tracks waiting for T00 cannot start.
+
+## 7 December 2026, 21:15 UTC
+
+Five tracks are running: T00 (the checks every other track is measured with), T02A (job
+worker), T04 (one app per role), T01C (launch items: plan extras, tax, nightly copies,
+recovery) and T07B (the formula language). Nothing is merged yet. The coordination of the
+build moved from the owner's conversation to a session of its own on Opus.

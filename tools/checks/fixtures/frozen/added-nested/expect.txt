@@ -1,0 +1,1 @@
+packages/demo/test/contract/sub/nested.json is not listed in the manifest

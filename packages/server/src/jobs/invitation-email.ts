@@ -108,7 +108,8 @@ export async function sendInvitationEmail(ctx: JobContext, auth?: ClientAuth): P
     organization: organization.name,
     link,
   });
-  await sendEmail(message, { idempotencyKey: ctx.idempotencyKey });
+  // The organization id is the tenant id; the message is counted as its `emails_sent`.
+  await sendEmail({ ...message, tenantId: ctx.tenantId }, { idempotencyKey: ctx.idempotencyKey });
 }
 
 /** Defines `auth.invitation.email` on `invitation.create`, unless this process knows it already. */

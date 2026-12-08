@@ -20,13 +20,15 @@
       "id": "test:e2e",
       "command": "pnpm test:e2e",
       "step": "S044",
-      "timeout": 1500
+      "timeout": 1500,
+      "minPassed": 104
     },
     {
       "id": "test:a11y",
       "command": "pnpm test:a11y",
       "step": "S080",
-      "timeout": 600
+      "timeout": 600,
+      "minPassed": 13
     },
     {
       "id": "test:pwa",
@@ -53,6 +55,12 @@
       "timeout": 600
     },
     {
+      "id": "rehearse:recovery",
+      "command": "pnpm rehearse:recovery",
+      "step": "T01CS04",
+      "timeout": 150
+    },
+    {
       "id": "kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S087",
@@ -70,14 +78,14 @@
       "id": "kpi:k3",
       "command": "pnpm kpi:k3",
       "step": "S025",
-      "timeout": 1200,
+      "timeout": 900,
       "kpi": "K3"
     },
     {
       "id": "kpi:k4",
       "command": "pnpm kpi:k4",
       "step": "S083",
-      "timeout": 1200,
+      "timeout": 900,
       "kpi": "K4"
     },
     {
@@ -98,14 +106,21 @@
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 300,
+      "timeout": 240,
       "kpi": "K7"
     },
     {
       "id": "kpi:jobs",
       "command": "pnpm kpi:jobs --gate",
       "step": "T02AS18",
-      "timeout": 900
+      "timeout": 600
+    },
+    {
+      "id": "kpi:fleet",
+      "command": "pnpm kpi:fleet",
+      "step": "T11BS05",
+      "timeout": 70,
+      "kpi": "KF1"
     },
     {
       "id": "kpi:k1:selftest",
@@ -117,6 +132,18 @@
       "id": "pending:none",
       "command": "node tools/checks/pending.mjs --none",
       "step": "S002",
+      "timeout": 60
+    },
+    {
+      "id": "frozen:reviewed",
+      "command": "node tools/checks/frozen.mjs --reviewed",
+      "step": "P00S02",
+      "timeout": 60
+    },
+    {
+      "id": "e2e-gate:reviewed",
+      "command": "node tools/checks/e2e-gate.mjs --reviewed",
+      "step": "P00S07",
       "timeout": 60
     },
     {
@@ -150,6 +177,12 @@
       "step": "S064",
       "timeout": 60,
       "needs": ["STRIPE_SECRET_KEY"]
+    },
+    {
+      "id": "records:index-plan",
+      "command": "pnpm test packages/records/test/index-plan.test.ts",
+      "step": "T01BS05",
+      "timeout": 80
     },
     {
       "id": "S093:test-packages/builder/test/puck",
@@ -255,7 +288,8 @@
       "command": "pnpm kpi:k1",
       "step": "S097",
       "timeout": 300,
-      "extras": true
+      "extras": true,
+      "kpi": "K1"
     },
     {
       "id": "S097:tools/kpi/validate.mjs---pass-K1",
@@ -311,7 +345,8 @@
       "command": "pnpm kpi:k1",
       "step": "S099",
       "timeout": 300,
-      "extras": true
+      "extras": true,
+      "kpi": "K1"
     },
     {
       "id": "S099:tools/kpi/validate.mjs---pass-K1",
@@ -324,8 +359,9 @@
       "id": "S099:kpi:k2",
       "command": "pnpm kpi:k2",
       "step": "S099",
-      "timeout": 300,
-      "extras": true
+      "timeout": 220,
+      "extras": true,
+      "kpi": "K2"
     },
     {
       "id": "S099:tools/kpi/validate.mjs---pass-K2",
@@ -347,6 +383,12 @@
       "step": "S099",
       "timeout": 200,
       "extras": true
+    },
+    {
+      "id": "workflow-format",
+      "command": "pnpm test packages/workflow",
+      "step": "T08BS07",
+      "timeout": 60
     }
   ]
 }

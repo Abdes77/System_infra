@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "project": "erp-final-TCI",
+  "branch": "claude/final-build-tci",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 900,
+  "max_attempts": 3,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "requirements": {
+    "QCI.1": "GitHub runs the workflow on pull requests and on pushes to main only; nothing else in the workflow changes",
+    "QCI.2": "The check ci-workflow requires the new triggers and refuses a push trigger that runs on other branches than main, proved by new fixtures and its own tests",
+    "QCI.3": "The texts that describe when GitHub runs say the same, and the decision is recorded in docs/DECISIONS.md under Final build, track TCI; except autobuild/RULES.md (Environment) and the two agent files generated from it, which a track may not edit (ab.mjs guardFiles, RULES rule 11, CHAIN Folders); handed to the chain session"
+  },
+  "kpis": [
+    {
+      "id": "KCI",
+      "name": "Workflow runs started by a push to a track branch",
+      "target": "0",
+      "how": "read from the trigger of .github/workflows/ci.yml with a YAML parser (on.push.branches is exactly [main]); pnpm verify runs the check ci-workflow on the workflow and proves by pnpm check:selftest that it refuses the fixtures push-no-branch-filter, push-all-branches and pull-request-branch-filter. The reading lives in docs/BUILD_REPORT.md only (section Final build, track TCI); autobuild/kpi.json is not written, and K1 to K7 keep main's readings",
+      "step": "TCIS03"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "GitHub runs its checks on pull requests and on main only"
+    },
+    {
+      "id": "M2",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TCIS01",
+      "title": "The workflow starts on pull requests and on pushes to main only, and the check holds it there",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A small rule, but it is the gate that keeps a cost from coming back and it reads YAML without a parser, so the refused and accepted shapes need judgment; opus at medium as the spec's outline says, and an opus review because the tests and the rule come from the same agent.",
+      "depends_on": [],
+      "covers": [
+        "QCI.1",
+        "QCI.2"
+      ],
+      "checks": [
+        "pnpm test tools/checks/test/ci-workflow",
+        "for c in push-no-branch-filter push-all-branches pull-request-branch-filter; do d=tools/checks/fixtures/ci-workflow/$c; test -s $d/expect.txt || exit 1; out=$(node tools/checks/ci-workflow.mjs $d 2>&1) && exit 1; test \"$(printf '%s\\n' \"$out\" | grep -c '^  ')\" = 1 || exit 1; printf '%s\\n' \"$out\" | grep '^  ' | grep -qF \"$(cat $d/expect.txt)\" || exit 1; done",
+        "python3 - <<'PY'\nimport glob, hashlib, json, yaml\nwant = {'push': {'branches': ['main']}, 'pull_request': None}\njobs = '388c510090fc7e72bf7edc3ea4910d1a9def9caa66cee6e271c15d16758667da'\nh = lambda d: hashlib.sha256(json.dumps(d['jobs'], sort_keys=True).encode()).hexdigest()\nload = lambda f: yaml.safe_load(open(f))\nbase = 'tools/checks/fixtures/ci-workflow/'\nwf = '/.github/workflows/ci.yml'\nd = load('.github/workflows/ci.yml')\nassert set(d) == {'name', True, 'jobs'} and d['name'] == 'ci', list(d)\nassert d[True] == want, d[True]\nassert h(d) == jobs, 'the jobs of the workflow changed'\nnew = {\n    'push-no-branch-filter': ({'push': None, 'pull_request': None}, 'has no \"branches\" filter'),\n    'push-all-branches': ({'push': {'branches': ['**']}, 'pull_request': None}, 'must be limited to main'),\n    'pull-request-branch-filter': ({'push': {'branches': ['main']}, 'pull_request': {'branches': ['main']}}, 'the pull_request trigger must have no branch filter'),\n}\nfor name, (on, expect) in new.items():\n    f = load(base + name + wf)\n    assert f[True] == on, (name, f[True])\n    assert h(f) == jobs, name + ': differs from the workflow in more than its trigger'\n    assert open(base + name + '/expect.txt').read().strip() == expect, name + ': expect.txt'\nold = {\n    'e2e-conditional': ('246c40da1f8074ebda587d8058c30a482d99ad7fd766bb282b8a328a83159339', 'job e2e must not have an \"if:\" line'),\n    'e2e-continue-on-error': ('b3c4f81131153543b961115559a0fbcb81497fde96b4692db72e71622b2b03ae', 'must not use continue-on-error'),\n    'e2e-needs-secret': ('c09b143299294b9623495e81d1285d3222a735822c5ecc3b54b89c44b1f8f795', 'job e2e must use no secret'),\n    'e2e-no-concurrency': ('4fbe8aace86bb9028b2837f556d3ab9f713a8ed8177542566c52926efba7af4b', 'needs a \"concurrency\" block'),\n    'e2e-retries': ('6d38a5ae75ae5bc6642b471809630f4ed14f0a59678f446a1199d0c9b90852fa', 'must not retry tests'),\n    'missing-e2e-job': ('ab15b14b71e91f98d6ed7020de421c689d04f3ea600771b7aa217454dde25535', 'has no job \"e2e\"'),\n    'missing-gate-reviewed-step': ('437ff28e1b2ab3462ceab3a0dba59f17cf8943368608cc4e4d9278910af146ff', 'has no step that runs \"node tools/checks/e2e-gate.mjs --reviewed\"'),\n    'missing-reviewed-step': ('21dbc628fbefdf00b19c643cc812ba9d49550c738584be3ea56a5ac169cbd2ee', 'has no step that runs'),\n    'missing-verify': ('7987b40344746a4d16137d36d7ca5e98aa3be2b676072ede72bfb4e66718dd34', 'does not run \"pnpm verify\"'),\n    'reviewed-step-unconditional': ('43c2a0a584e7c160d20e23b7bc47f8f4b5a8b5ac6724750dc360383c0505dbc7', 'names pull_request and main'),\n    'verify-runs-browser': ('98c28b56cb4740e48b33aa2da46bc87a1002ce8bd6afcc11eb306560ba496699', 'job verify must not run the browser suite'),\n    'verify-shallow-checkout': ('b8766aeac3358a246bcbabecb2f23f1b554683a1a0dd7cf285cc46f323019e7d', 'fetch-depth: 0'),\n}\nfor name, (sha, expect) in old.items():\n    f = load(base + name + wf)\n    assert f[True] == want, (name, f[True])\n    assert h(f) == sha, name + ': its jobs changed'\n    assert open(base + name + '/expect.txt').read().strip() == expect, name + ': expect.txt changed'\nfound = sorted(p.split('/')[4] for p in glob.glob(base + '*' + wf))\nassert found == sorted([*new, *old]), found\nprint('triggers ok')\nPY",
+        "git diff --quiet HEAD -- 'tools/checks/fixtures/ci-workflow/*/expect.txt'",
+        "! git grep -n -I -i --untracked \"every push\" -- tools .github docs/DECISIONS.md",
+        "grep -qF '# A newer push to a pull request replaces the run of an older one; runs on main are not cancelled.' .github/workflows/ci.yml && ! git grep -n -I --untracked \"Every gate of every track pushes\" -- .github tools"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TCIS02",
+      "title": "The documents say when GitHub runs, and the decision is recorded",
+      "milestone": "M1",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Three text edits given word for word in the brief, each proved by a search in the gate and with the code paths protected, so sonnet at medium is safe without a review of its own; documents only, so pnpm check stands in for pnpm verify; TCIS03 reads the diff against the code.",
+      "depends_on": [
+        "TCIS01"
+      ],
+      "covers": [
+        "QCI.3"
+      ],
+      "checks": [
+        "pnpm check",
+        "! git grep -n -I -i --untracked -e \"every push\" -e \"each push and pull request\" -- docs CLAUDE.md ':!docs/design' ':!docs/plan/decisions'",
+        "tr '\\n' ' ' < docs/ARCHITECTURE.md | tr -s ' ' | grep -qF 'starts on pull requests and on pushes to `main` only'",
+        "tr '\\n' ' ' < docs/ARCHITECTURE.md | tr -s ' ' | grep -qF 'one run per pull request, and one on `main`, at a time'",
+        "tr '\\n' ' ' < docs/ARCHITECTURE.md | tr -s ' ' | grep -qF 'limited to `main` alone'",
+        "! grep -q \"one run per branch at a time\" docs/ARCHITECTURE.md",
+        "tr '\\n' ' ' < docs/HUMAN_TODO.md | tr -s ' ' | grep -qF 'on pull requests and on pushes to `main`'",
+        "test \"$(grep '^## ' docs/DECISIONS.md | tail -n 1)\" = \"## Final build, track TCI\" && test \"$(awk '/^## Final build, track TCI$/{s=1} s' docs/DECISIONS.md | grep -c '^- TCIS01: GitHub starts the workflow .*255 workflow runs')\" = 1"
+      ],
+      "protect": [
+        ".github/workflows/ci.yml",
+        "tools/checks/ci-workflow.mjs",
+        "tools/checks/fixtures/ci-workflow",
+        "tools/checks/test/ci-workflow",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TCIS03",
+      "title": "Acceptance of track TCI, and the documents that describe what is built",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Runs the acceptance commands and writes the track's section of the build report from what it measured; opus at medium because it also judges the texts of TCIS02 against the code, and no review because its checks are the acceptance commands themselves and the check's files are protected.",
+      "depends_on": [
+        "TCIS01",
+        "TCIS02"
+      ],
+      "covers": [
+        "QCI.1",
+        "QCI.2",
+        "QCI.3"
+      ],
+      "checks": [
+        "grep -qx 'exit=0' .tmp/tci-e2e.log && test \"$(sed -n 's/^ *\\([0-9][0-9]*\\) passed.*/\\1/p' .tmp/tci-e2e.log | tail -n 1)\" -ge 96 && ! grep -Eq '^ *[0-9]+ (failed|flaky|skipped|did not run)' .tmp/tci-e2e.log",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        "node tools/checks/ci-workflow.mjs",
+        "test \"$(ls .github/workflows)\" = ci.yml && test ! -e docs/ci/ci.yml",
+        "python3 -c \"import yaml,json,hashlib;d=yaml.safe_load(open('.github/workflows/ci.yml'));assert d[True]=={'push':{'branches':['main']},'pull_request':None},d[True];assert hashlib.sha256(json.dumps(d['jobs'],sort_keys=True).encode()).hexdigest()=='388c510090fc7e72bf7edc3ea4910d1a9def9caa66cee6e271c15d16758667da','the jobs of the workflow changed'\"",
+        "! git grep -n -I -i --untracked \"every push\" -- . ':!docs/design' ':!docs/plan/decisions' ':!autobuild/archive' ':!autobuild/specs' ':!autobuild/SPEC.md' ':!autobuild/plan.json' ':!autobuild/state.json' ':!autobuild/PLAN_REVIEW.md' ':!autobuild/steps' ':!autobuild/reports' ':!autobuild/failed' ':!autobuild/RULES.md' ':!.claude/agents'",
+        "node tools/checks/report.mjs --extras",
+        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = \"## Final build, track TCI\" && for w in 'Not verified' '.claude/agents/autobuild-builder.md' 'autobuild/RULES.md' 'push-no-branch-filter' 'TCIS03'; do awk '/^## Final build, track TCI$/{s=1} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || exit 1; done",
+        "test \"$(awk '/^## 10\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -c '^10\\.3 (from TCIS03)')\" = 1 && awk '/^## 10\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -q 'spending limit' && awk '/^## 10\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | tr '\\n' ' ' | tr -s ' ' | grep -qF 'first run that migrates the hosted database' && ! grep -q 'has never run on a hosted runner' docs/HUMAN_TODO.md"
+      ],
+      "protect": [
+        "tools/checks/ci-workflow.mjs",
+        "tools/checks/fixtures/ci-workflow",
+        "tools/checks/test/ci-workflow",
+        "autobuild/kpi.json",
+        "docs/acceptance"
+      ],
+      "review": null
+    }
+  ]
+}

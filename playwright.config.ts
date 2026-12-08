@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { defineConfig, devices } from '@playwright/test';
+import { browserUse } from './tools/e2e/browser.mjs';
 
 // Every run starts from a freshly built `erp_e2e`. Playwright starts the web server before its
 // globalSetup runs and refuses a busy port, so the reset (tools/e2e/reset.mjs, also the
@@ -26,9 +27,8 @@ export default defineConfig({
   use: {
     trace: 'off',
     baseURL: 'http://acme.localhost:3000',
-    launchOptions: { executablePath: '/opt/pw-browsers/chromium' },
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], ...browserUse() } }],
   webServer: {
     command: 'node tools/dev/stack.mjs --target e2e --no-seed',
     url: 'http://127.0.0.1:3000/api/health',

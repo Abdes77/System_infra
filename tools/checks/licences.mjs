@@ -11,6 +11,8 @@ const require = createRequire(import.meta.url);
 
 const allowed = new Set([
   'MIT',
+  // MIT without the notice requirement; allowed by the owner on 8 December 2026 (docs/DECISIONS.md).
+  'MIT-0',
   'Apache-2.0',
   'ISC',
   'Unlicense',

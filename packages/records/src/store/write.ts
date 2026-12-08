@@ -44,6 +44,7 @@ import {
   typeOf,
   UUID,
 } from './get.ts';
+import { maintainIndex } from './index-entries.ts';
 import { removeSearchIndex, syncSearchIndex } from './search.ts';
 
 const VERSION_MAX = 2_147_483_647;
@@ -256,8 +257,9 @@ export async function create(
       const allowed = access as WriteAccess;
       // The condition holds on the row as it is stored, or the insert is rolled back.
       if (!(await holdsOn(tx, type, id, allowed.condition))) throw new ForbiddenError();
-      // The search index follows the stored row in the same transaction.
+      // The search index and the record index follow the stored row in the same transaction.
       await syncSearchIndex(tx, type, id, raw.vals);
+      await maintainIndex(tx, type, id);
       const changes: Changes = {};
       for (const [field, value] of Object.entries(values)) changes[field] = [null, value];
       const row = toRow(type, raw, allowed);
@@ -370,6 +372,7 @@ export async function update(
       const condition = (step.state.access as WriteAccess).condition;
       if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
       await syncSearchIndex(tx, type, id, raw.vals);
+      await maintainIndex(tx, type, id);
       const old: Values = before.vals ?? {};
       const changes: Changes = {};
       for (const [field, value] of Object.entries(values)) {
@@ -424,6 +427,8 @@ export async function remove(
         [ctx.actor.userId],
       );
       await removeSearchIndex(tx, type.id, id);
+      // A soft-deleted record has no index entries.
+      await maintainIndex(tx, type, id);
       return { row: step.row(raw), changes: {} };
     },
     audit: (w) => ({ typeId: type.id, version: w.row.version, changes: {} }),

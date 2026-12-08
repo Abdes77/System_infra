@@ -1,7 +1,9 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { run as runExample, total } from '../../online/0001_example.ts';
 import type { Json, OnlineStep, OnlineStepContext } from '../../src/contract.ts';
 import { loadSteps, runOnline } from '../../src/online.ts';
+import { run as runExample, total } from '../fixtures/online/0001_example.ts';
 import { scratch } from './support.ts';
 
 let current: ReturnType<typeof scratch> | undefined;
@@ -106,6 +108,66 @@ describe('db:online', () => {
     const steps = await loadSteps();
     expect(steps.length).toBeGreaterThanOrEqual(1);
     expect(steps.map((x) => x.id)).toEqual([...steps.map((x) => x.id)].sort());
-    expect(steps[0]?.id).toBe('0001_example');
+    expect(steps[0]?.id).toBe('0002_search_index');
+    expect(steps.map((x) => x.id)).not.toContain('0001_example');
+  });
+
+  it('loads the example from the fixture folder', async () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'online');
+    expect((await loadSteps(dir)).map((x) => x.id)).toEqual(['0001_example']);
+  });
+
+  const other = (): OnlineStep => ({ id: '0005_other', async run() {} });
+  const line = 'online: 1 recorded step(s) without a file, left as they are: 0001_example';
+
+  it('leaves a finished recorded step without a file as it is and says so', async () => {
+    current = scratch();
+    const s = current;
+    await runOnline(options(s, [{ id: '0001_example', run: runExample }]));
+    const lines: string[] = [];
+    const result = await runOnline({ ...options(s, [other()]), log: (l) => lines.push(l) });
+    expect(result).toEqual({ ran: ['0005_other'], skipped: [] });
+    expect(await savedState(s, '0001_example')).toMatchObject({
+      status: 'done',
+      state: { next: total },
+    });
+    expect(lines).toContain(line);
+  });
+
+  it('leaves a half-finished recorded step without a file as it is', async () => {
+    current = scratch();
+    const s = current;
+    let saves = 0;
+    const crashing: OnlineStep = {
+      id: '0001_example',
+      run(ctx) {
+        const original = ctx.saveState;
+        ctx.saveState = async (state) => {
+          if (++saves === 3) throw new Error('process died');
+          await original(state);
+        };
+        return runExample(ctx);
+      },
+    };
+    await expect(runOnline(options(s, [crashing]))).rejects.toThrow('process died');
+    const lines: string[] = [];
+    await expect(
+      runOnline({ ...options(s, [other()]), log: (l) => lines.push(l) }),
+    ).resolves.toEqual({ ran: ['0005_other'], skipped: [] });
+    expect(await savedState(s, '0001_example')).toMatchObject({
+      status: 'running',
+      state: { next: 200 },
+    });
+    expect(lines).toContain(line);
+  });
+
+  it('logs no such line when every recorded step is among the steps of the run', async () => {
+    current = scratch();
+    const s = current;
+    const lines: string[] = [];
+    const steps = [{ id: '0001_example', run: runExample }, other()];
+    await runOnline({ ...options(s, steps), log: (l) => lines.push(l) });
+    await runOnline({ ...options(s, steps), log: (l) => lines.push(l) });
+    expect(lines.filter((l) => l.includes('without a file'))).toEqual([]);
   });
 });

@@ -23,6 +23,7 @@
     "@erp/db": "workspace:*",
     "@erp/jobs": "workspace:*",
     "@erp/permissions": "workspace:*",
+    "@erp/print": "workspace:*",
     "@erp/records": "workspace:*",
     "@orpc/server": "catalog:",
     "ai": "catalog:",

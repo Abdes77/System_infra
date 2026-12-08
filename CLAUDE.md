@@ -42,7 +42,7 @@ Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it 
 ## Licences
 
 - Copy nothing from Twenty, NocoBase, ERPNext, Odoo, Budibase, ToolJet, Plane, Midday, IDURAR, Directus, HyperFormula, Teable, Baserow, Dub or Medusa (SPEC section 4 is the rule and the full list).
-- Use only MIT, Apache-2.0, BSD, ISC, Unlicense and PostgreSQL code; MPL-2.0 is for development tools only.
+- Use only MIT, MIT-0, Apache-2.0, BSD, ISC, Unlicense and PostgreSQL code; MPL-2.0 is for development tools only.
 - Record every copied file in `THIRD_PARTY.md`.
 
 ## More
