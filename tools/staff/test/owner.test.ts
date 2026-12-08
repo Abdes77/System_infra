@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { authDb } from '../../../packages/db/src/index.ts';
 import { ensureStaffUser } from '../../../packages/server-admin/src/auth/index.ts';
-import { adminAddress, runStaffOwner, USAGE } from '../owner.mjs';
+import { adminAddress, databaseOf, runStaffOwner, USAGE } from '../owner.mjs';
 
 const unique = (prefix: string) =>
   `${prefix}-${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}@owner-cmd.test`;
@@ -41,9 +41,14 @@ const auditOf = (target: string) =>
     [target],
   );
 
+// Only the rows of this command: other test files write staff_audit rows at the same time.
 const auditCount = async () =>
   Number(
-    (await authDb('admin').query(`select count(*)::int as n from platform.staff_audit`))[0]?.n,
+    (
+      await authDb('admin').query(
+        `select count(*)::int as n from platform.staff_audit where action = 'staff:owner'`,
+      )
+    )[0]?.n,
   );
 
 describe('staff:owner', () => {
@@ -77,7 +82,9 @@ describe('staff:owner', () => {
     expect(text).toContain(adminAddress(process.env));
     expect(text).toContain('https://admin.erp.test');
     expect(text).toContain('authenticator app is set up at the first sign-in');
-    expect(text).toContain('localhost');
+    const db = databaseOf(process.env);
+    expect(r.out).toContain(`database: ${db.host}/${db.name}`);
+    expect(db.host).toContain('localhost');
     expect(text).not.toContain('erp_admin_local');
     const rows = await auditOf(`staff:${user?.id}`);
     expect(rows).toHaveLength(1);
