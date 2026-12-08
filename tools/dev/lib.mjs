@@ -24,6 +24,13 @@ export const PORTS = {
  */
 export const LOCAL_ADMIN_AUTH_SECRET = 'local-only-admin-auth-secret-for-dev-0123456789abcdef';
 
+/**
+ * The master key for the secrets of connections (TENANT_SECRETS_KEYS) of a local stack when it is
+ * unset: `<kid>:<base64 of 32 bytes>`. Local only, not a secret. Only the client API gets it; the
+ * admin API refuses to start when it is set (docs/design/part-08.md 2.14).
+ */
+export const LOCAL_TENANT_SECRETS_KEYS = 'k1:bG9jYWwtb25seS1ub3QtYS1zZWNyZXQtMDEyMzQ1Njc=';
+
 /** The variables of `.env.e2e` (the e2e target) or none (dev uses the local database defaults). */
 export function envFile(target) {
   const file = join(root, `.env.${target}`);

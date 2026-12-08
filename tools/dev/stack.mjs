@@ -8,7 +8,15 @@
 // arrives in the fake inbox, .tmp/inbox). Stops every process on Ctrl-C.
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { dbEnv, envFile, LOCAL_ADMIN_AUTH_SECRET, PORTS, root, sleep } from './lib.mjs';
+import {
+  dbEnv,
+  envFile,
+  LOCAL_ADMIN_AUTH_SECRET,
+  LOCAL_TENANT_SECRETS_KEYS,
+  PORTS,
+  root,
+  sleep,
+} from './lib.mjs';
 
 const argv = process.argv.slice(2);
 const at = argv.indexOf('--target');
@@ -28,6 +36,9 @@ const env = {
   STRIPE_MOCK_URL: `http://127.0.0.1:${PORTS.stripeMock}`,
   // The admin API refuses to start without its own signing secret.
   ADMIN_AUTH_SECRET: process.env.ADMIN_AUTH_SECRET || LOCAL_ADMIN_AUTH_SECRET,
+  // Connector calls of a local stack never leave the machine: the file fake of the egress gate
+  // writes each call into this folder (relative to the repository root) and answers 200 {}.
+  FAKE_EGRESS_DIR: process.env.FAKE_EGRESS_DIR || `.tmp/egress-${target}`,
   ...envFile(target),
 };
 
@@ -104,13 +115,18 @@ try {
   // The client app comes last: whoever waits for port 3000 waits for the whole stack.
   start('admin API', tsx, ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/admin/server/index.ts'], {
     PORT: String(PORTS.adminApi),
+    // The staff side cannot open a box (design 2.14): the admin API refuses to start with a key.
+    TENANT_SECRETS_KEYS: '',
   });
   await ready(PORTS.adminApi, '/api/health');
   start(
     'client API',
     tsx,
     ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/client/server/index.ts'],
-    { PORT: String(PORTS.clientApi) },
+    {
+      PORT: String(PORTS.clientApi),
+      TENANT_SECRETS_KEYS: process.env.TENANT_SECRETS_KEYS || LOCAL_TENANT_SECRETS_KEYS,
+    },
   );
   await ready(PORTS.clientApi, '/api/health');
   start('admin app', 'node', [
