@@ -1,12 +1,14 @@
 // Email adapter (design part 9, 2.23 and 4.4): every send says whose mail it is. Platform mail
 // (`platform: true`: sign-in codes, staff mail, alerts) goes from EMAIL_FROM; tenant mail
-// (`tenant: {...}`: invitations, notifications, workflow emails) is the tenant's. Both go through
-// `emailProvider()`: Resend when RESEND_API_KEY is set, otherwise one JSON file per message in
-// FAKE_INBOX_DIR (default .tmp/inbox). A message sent for a tenant adds `emails_sent` 1 to that
-// tenant's UTC day (design part 11, 2.19); that write never fails a send.
+// (`tenant: {...}`: invitations, notifications, workflow emails) takes the tenant path of
+// `email/tenant-mail.ts` (its log row, sender and refusals). Both go through `emailProvider()`:
+// Resend when RESEND_API_KEY is set, otherwise one JSON file per message in FAKE_INBOX_DIR
+// (default .tmp/inbox). A message sent for a tenant adds `emails_sent` 1 to that tenant's UTC day
+// (design part 11, 2.19); that write never fails a send.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { newId } from '@erp/db/id';
+import { sendTenantMail } from '../email/tenant-mail.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
 import { type EmailAttachment, EmailProviderError, emailProvider } from './email-provider.ts';
 import { scrubError } from './scrub.ts';
@@ -89,16 +91,18 @@ export async function sendEmail(
   message: EmailMessage,
   options: SendEmailOptions = {},
 ): Promise<EmailResult> {
-  // Until the tenant path (T09CS05) replaces it, tenant mail goes as platform mail does and is
-  // counted for its tenant.
-  const tenantId = message.tenant ? message.tenant.id : message.tenantId;
+  // Tenant mail takes the tenant path: its row, its sender, its refusals, and its meter only
+  // for a message it sent (design 2.24, 2.25, 2.29).
+  if (message.tenant) {
+    return sendTenantMail(message, options.usage ? { usage: options.usage } : {});
+  }
   const providerId = await deliver(message);
-  if (tenantId) await countSent(tenantId, options.usage ?? defaultUsageWriter);
+  if (message.tenantId) await countSent(message.tenantId, options.usage ?? defaultUsageWriter);
   return { status: 'sent', messageId: null, providerId };
 }
 
 /** One `emails_sent` item for the tenant's UTC day; a failed write is logged and swallowed. */
-async function countSent(tenantId: string, write: UsageWriter): Promise<void> {
+export async function countSent(tenantId: string, write: UsageWriter): Promise<void> {
   const day = new Date().toISOString().slice(0, 10);
   try {
     await write([{ tenantId, day, metric: 'emails_sent', value: 1 }]);
@@ -129,7 +133,7 @@ async function deliver(message: EmailMessage): Promise<string | null> {
 }
 
 /** The provider's error as `EmailSendError`; its message names the status, never a body. */
-function sendError(error: unknown): EmailSendError {
+export function sendError(error: unknown): EmailSendError {
   if (error instanceof EmailProviderError) {
     const transient = error.status === 429 || error.status >= 500;
     return new EmailSendError(error.message, transient, `provider_${error.status}`, {

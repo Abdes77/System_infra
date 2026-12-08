@@ -1,0 +1,500 @@
+// The tenant path of `sendEmail` (T09CS05, design part 9, 2.24, 2.29, 2.33; KC5): every message
+// sent for a tenant leaves exactly one `email_messages` row, sent or refused; a repeat of a key
+// sends once and answers the first outcome; a crash between the send and the row is repaired by
+// the retry with the same key; only a sent message is counted as `emails_sent`; no row, audit
+// detail, outbox payload or tag holds the subject or a body.
+import { getTenantDb, platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EmailSendError, readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
+import { addressHash } from '../../src/email/hash.ts';
+import { emailMessage } from '../../src/email/tenant-mail.ts';
+import {
+  address,
+  content,
+  dropTenant,
+  freshEnv,
+  inTenant,
+  messageRows,
+  restoreEnv,
+  setLimits,
+  suppress,
+  tenant,
+  usageSpy,
+} from './tenant-support.ts';
+
+// A crash between the send and the row: the next `commitChange` rejects once.
+const crash = vi.hoisted(() => ({ next: false }));
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...real,
+    commitChange: ((db, change) => {
+      if (crash.next) {
+        crash.next = false;
+        return Promise.reject(new Error('injected crash after the send'));
+      }
+      return real.commitChange(db, change);
+    }) as typeof real.commitChange,
+  };
+});
+
+let a: { tenantId: string; subdomain: string };
+let held: { tenantId: string; subdomain: string };
+let paused: { tenantId: string; subdomain: string };
+let limited: { tenantId: string; subdomain: string };
+
+beforeAll(async () => {
+  [a, held, paused, limited] = await Promise.all([
+    tenant('a'),
+    tenant('held'),
+    tenant('paused'),
+    tenant('limited'),
+  ]);
+  await setLimits(held.tenantId, { 'email.external': 0 });
+  await setLimits(limited.tenantId, { 'email.perDay': 0 });
+  await platformApi().email_tenant_pause(paused.tenantId, 'staff');
+}, 60_000);
+afterAll(async () => {
+  for (const t of [a, held, paused, limited]) await dropTenant(t?.tenantId);
+});
+beforeEach(freshEnv);
+afterEach(() => {
+  crash.next = false;
+  restoreEnv();
+});
+
+const external = (id: string) => ({ id, audience: 'external' as const, kind: 'workflow' });
+const member = (id: string) => ({ id, audience: 'member' as const, kind: 'invitation' });
+
+const auditOf = (tenantId: string, messageId: string) =>
+  inTenant(tenantId, (q) =>
+    q(
+      `select action, object_kind, object_id, detail, actor_user_id from tenant.audit_log
+        where object_kind = 'email_message' and object_id = $1`,
+      [messageId],
+    ),
+  );
+const outboxOf = (tenantId: string, messageId: string) =>
+  inTenant(tenantId, (q) =>
+    q(`select topic, payload from tenant.outbox where payload->>'messageId' = $1`, [messageId]),
+  );
+const sendsOf = (messageId: string) =>
+  withConn('migrator', 'platform', (c) =>
+    c.query(`select tenant_id::text, provider_id from platform.email_sends where message_id = $1`, [
+      messageId,
+    ]),
+  );
+
+describe('a sent message', () => {
+  it('leaves one row, its audit, outbox and email_sends rows, and counts emails_sent once', async () => {
+    const to = address();
+    const usage = usageSpy();
+    const result = await sendEmail(
+      {
+        ...content(to),
+        tenant: { ...external(a.tenantId), ref: { kind: 'invoice', id: 'INV-1' } },
+        attachments: [
+          { filename: 'a.pdf', contentType: 'application/pdf', content: new Uint8Array(3) },
+          { filename: 'b.txt', contentType: 'text/plain', content: new Uint8Array(4) },
+        ],
+      },
+      { usage },
+    );
+    expect(result.status).toBe('sent');
+    if (result.status !== 'sent') return;
+    const messageId = result.messageId as string;
+    expect(messageId).toMatch(/^[0-9a-f-]{36}$/);
+
+    const rows = await messageRows(a.tenantId);
+    const row = rows.find((r) => r.id === messageId);
+    expect(row).toMatchObject({
+      idempotency_key: messageId,
+      kind: 'workflow',
+      audience: 'external',
+      ref_kind: 'invoice',
+      ref_id: 'INV-1',
+      recipient: to,
+      recipient_hash: addressHash(a.tenantId, to),
+      sender: 'platform@example.test',
+      via: 'fallback',
+      status: 'sent',
+      provider_id: result.providerId,
+      error_code: null,
+      attachments: 2,
+      bytes: 7,
+    });
+
+    const [mail, ...more] = await readFakeInbox(to);
+    expect(more).toEqual([]);
+    expect(mail).toMatchObject({
+      from: `"Test ${a.subdomain} via ERP" <platform@example.test>`,
+      tenantId: a.tenantId,
+      attachments: ['a.pdf', 'b.txt'],
+    });
+
+    expect(await auditOf(a.tenantId, messageId)).toEqual([
+      expect.objectContaining({ action: 'email.send', object_id: messageId, actor_user_id: null }),
+    ]);
+    expect((await outboxOf(a.tenantId, messageId)).map((r) => [r.topic, r.payload])).toEqual([
+      [
+        'email.status',
+        { messageId, status: 'sent', kind: 'workflow', ref: { kind: 'invoice', id: 'INV-1' } },
+      ],
+    ]);
+    expect(await sendsOf(messageId)).toEqual([
+      { tenant_id: a.tenantId, provider_id: result.providerId },
+    ]);
+    expect(usage.mock.calls.map(([batch]) => batch)).toEqual([
+      [
+        {
+          tenantId: a.tenantId,
+          day: new Date().toISOString().slice(0, 10),
+          metric: 'emails_sent',
+          value: 1,
+        },
+      ],
+    ]);
+    expect(await emailMessage(getTenantDb(a.tenantId), messageId)).toMatchObject({
+      status: 'sent',
+      sender: 'platform@example.test',
+      via: 'fallback',
+      recipient: to,
+    });
+  });
+
+  it('keeps no subject or body in any column, audit detail or outbox payload', async () => {
+    const to = address();
+    const message = content(to);
+    const result = await sendEmail({ ...message, tenant: member(a.tenantId) });
+    const id = result.messageId as string;
+    const stored = JSON.stringify([
+      (await messageRows(a.tenantId)).find((r) => r.id === id),
+      await auditOf(a.tenantId, id),
+      await outboxOf(a.tenantId, id),
+    ]);
+    expect(stored).toContain(to);
+    for (const secret of ['secret-subject', 'secret-html', 'secret-text', message.subject]) {
+      expect(stored).not.toContain(secret);
+    }
+  });
+
+  it('is counted for tenant.id even when the caller sets another tenantId', async () => {
+    const usage = usageSpy();
+    await sendEmail(
+      { ...content(address()), tenant: member(a.tenantId), tenantId: held.tenantId },
+      { usage },
+    );
+    expect(usage.mock.calls.map(([batch]) => batch.map((item) => item.tenantId))).toEqual([
+      [a.tenantId],
+    ]);
+  });
+
+  it('emailMessage answers null for an unknown or malformed id', async () => {
+    expect(await emailMessage(getTenantDb(a.tenantId), newId())).toBeNull();
+    expect(await emailMessage(getTenantDb(a.tenantId), 'not-an-id')).toBeNull();
+  });
+});
+
+describe('refusals', () => {
+  const cases: [string, () => string, (to: string) => Parameters<typeof sendEmail>[0], string][] = [
+    [
+      'held',
+      () => held.tenantId,
+      (to) => ({ ...content(to), tenant: external(held.tenantId) }),
+      'held',
+    ],
+    [
+      'paused',
+      () => paused.tenantId,
+      (to) => ({ ...content(to), tenant: external(paused.tenantId) }),
+      'paused',
+    ],
+    [
+      'limited',
+      () => limited.tenantId,
+      (to) => ({ ...content(to), tenant: external(limited.tenantId) }),
+      'limited',
+    ],
+    [
+      'an address with a space',
+      () => a.tenantId,
+      (to) => ({ ...content(`x ${to}`), tenant: member(a.tenantId) }),
+      'invalid',
+    ],
+    [
+      'an address with two @',
+      () => a.tenantId,
+      (to) => ({ ...content(`x@${to}`), tenant: member(a.tenantId) }),
+      'invalid',
+    ],
+    [
+      'an address over 254 characters',
+      () => a.tenantId,
+      (to) => ({ ...content(`${'x'.repeat(250)}${to}`), tenant: member(a.tenantId) }),
+      'invalid',
+    ],
+    [
+      'an address with a line break',
+      () => a.tenantId,
+      (to) => ({ ...content(`${to}\nBcc: y@example.test`), tenant: member(a.tenantId) }),
+      'invalid',
+    ],
+    [
+      'an address in angle brackets',
+      () => a.tenantId,
+      (to) => ({ ...content(`<${to}>`), tenant: member(a.tenantId) }),
+      'invalid',
+    ],
+    [
+      '11 attachments',
+      () => a.tenantId,
+      (to) => ({
+        ...content(to),
+        tenant: member(a.tenantId),
+        attachments: Array.from({ length: 11 }, (_, i) => ({
+          filename: `${i}.txt`,
+          contentType: 'text/plain',
+          content: new Uint8Array(1),
+        })),
+      }),
+      'invalid',
+    ],
+    [
+      'attachments over 10,485,760 bytes',
+      () => a.tenantId,
+      (to) => ({
+        ...content(to),
+        tenant: member(a.tenantId),
+        attachments: [
+          {
+            filename: 'a.bin',
+            contentType: 'application/octet-stream',
+            content: new Uint8Array(10_485_760),
+          },
+          {
+            filename: 'b.bin',
+            contentType: 'application/octet-stream',
+            content: new Uint8Array(1),
+          },
+        ],
+      }),
+      'invalid',
+    ],
+  ];
+
+  it.each(cases)(
+    '%s: one row with its status, nothing sent, no emails_sent',
+    async (_what, tenantOf, make, status) => {
+      const to = address();
+      const usage = usageSpy();
+      const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+      const message = make(to);
+      const result = await sendEmail(message, { usage });
+      expect(result.status).toBe(status);
+      const rows = (await messageRows(tenantOf())).filter((r) => r.id === result.messageId);
+      expect(rows).toEqual([
+        expect.objectContaining({
+          status,
+          sender: null,
+          via: null,
+          provider_id: null,
+          recipient: message.to,
+        }),
+      ]);
+      expect(await readFakeInbox(to)).toEqual([]);
+      expect(usage).not.toHaveBeenCalled();
+      expect(
+        (await outboxOf(tenantOf(), result.messageId as string)).map((r) => r.payload),
+      ).toEqual([{ messageId: result.messageId, status, kind: message.tenant?.kind, ref: null }]);
+      // One log line with the status, the tenant and the message id, never the address.
+      const lines = log.mock.calls.map((c) => c.join(' '));
+      expect(lines).toEqual([`email: ${status} tenant=${tenantOf()} message=${result.messageId}`]);
+      expect(lines.join('')).not.toContain(to);
+    },
+  );
+
+  it('a 10-attachment message of exactly 10,485,760 bytes is sent', async () => {
+    const to = address();
+    const result = await sendEmail({
+      ...content(to),
+      tenant: member(a.tenantId),
+      attachments: Array.from({ length: 10 }, (_, i) => ({
+        filename: `${i}.bin`,
+        contentType: 'application/octet-stream',
+        content: new Uint8Array(1_048_576),
+      })),
+    });
+    expect(result.status).toBe('sent');
+    const row = (await messageRows(a.tenantId)).find((r) => r.id === result.messageId);
+    expect(row).toMatchObject({ attachments: 10, bytes: 10_485_760 });
+  });
+
+  it('suppressed: one row, nothing sent, no emails_sent', async () => {
+    const to = address();
+    await suppress(a.tenantId, to);
+    const usage = usageSpy();
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const result = await sendEmail({ ...content(to), tenant: member(a.tenantId) }, { usage });
+    expect(result.status).toBe('suppressed');
+    expect((await messageRows(a.tenantId)).filter((r) => r.id === result.messageId)).toHaveLength(
+      1,
+    );
+    expect(await readFakeInbox(to)).toEqual([]);
+    expect(usage).not.toHaveBeenCalled();
+  });
+
+  it('a message the table cannot hold is refused before anything is read or sent', async () => {
+    const to = address();
+    for (const tenantMail of [
+      { ...member(a.tenantId), kind: 'Invoice' },
+      { ...member(a.tenantId), ref: { kind: 'invoice', id: 'x'.repeat(101) } },
+      { ...member('tenant-1') },
+    ]) {
+      await expect(sendEmail({ ...content(to), tenant: tenantMail })).rejects.toMatchObject({
+        name: 'EmailSendError',
+        transient: false,
+        code: 'invalid_message',
+      });
+    }
+    await expect(
+      sendEmail({ ...content(to), tenant: member(a.tenantId), idempotencyKey: 'k'.repeat(201) }),
+    ).rejects.toMatchObject({ code: 'invalid_message' });
+    expect(await readFakeInbox(to)).toEqual([]);
+  });
+});
+
+describe('a repeat of an idempotency key', () => {
+  it('sends once and answers the first outcome, counted once', async () => {
+    const to = address();
+    const usage = usageSpy();
+    const idempotencyKey = `job-${newId()}`;
+    const first = await sendEmail(
+      { ...content(to), tenant: member(a.tenantId), idempotencyKey },
+      { usage },
+    );
+    const second = await sendEmail(
+      { ...content(to), tenant: member(a.tenantId), idempotencyKey },
+      { usage },
+    );
+    expect(first.status).toBe('sent');
+    expect(second).toEqual(first);
+    expect(await readFakeInbox(to)).toHaveLength(1);
+    expect(
+      (await messageRows(a.tenantId)).filter((r) => r.idempotency_key === idempotencyKey),
+    ).toHaveLength(1);
+    expect(usage).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers a refusal again with the same message id and writes no second row', async () => {
+    const idempotencyKey = `job-${newId()}`;
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const message = { ...content('not an address'), tenant: member(a.tenantId), idempotencyKey };
+    const first = await sendEmail(message);
+    const second = await sendEmail(message);
+    expect(first.status).toBe('invalid');
+    expect(second).toEqual(first);
+    expect(
+      (await messageRows(a.tenantId)).filter((r) => r.idempotency_key === idempotencyKey),
+    ).toHaveLength(1);
+  });
+
+  it('a caller key that is an id is the message id', async () => {
+    const idempotencyKey = newId();
+    const result = await sendEmail({
+      ...content(address()),
+      tenant: member(a.tenantId),
+      idempotencyKey,
+    });
+    expect(result).toMatchObject({ status: 'sent', messageId: idempotencyKey });
+  });
+});
+
+describe('a provider failure', () => {
+  const failWith = (status: number) => {
+    process.env.RESEND_API_KEY = 're_test_key';
+    const fetchSpy = vi.fn(async () => new Response('{"message":"no"}', { status }));
+    vi.stubGlobal('fetch', fetchSpy);
+    return fetchSpy;
+  };
+
+  it('permanent: a failed row with its code, then a repeat rethrows without sending', async () => {
+    const fetchSpy = failWith(422);
+    const usage = usageSpy();
+    const idempotencyKey = `job-${newId()}`;
+    const message = { ...content(address()), tenant: external(a.tenantId), idempotencyKey };
+    const first = await sendEmail(message, { usage }).catch((e: unknown) => e);
+    expect(first).toBeInstanceOf(EmailSendError);
+    expect(first).toMatchObject({ transient: false, code: 'provider_422' });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const rows = (await messageRows(a.tenantId)).filter(
+      (r) => r.idempotency_key === idempotencyKey,
+    );
+    expect(rows).toEqual([
+      expect.objectContaining({
+        status: 'failed',
+        error_code: 'provider_422',
+        sender: null,
+        via: null,
+      }),
+    ]);
+    const again = await sendEmail(message, { usage }).catch((e: unknown) => e);
+    expect(again).toBeInstanceOf(EmailSendError);
+    expect(again).toMatchObject({ transient: false, code: 'provider_422' });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(usage).not.toHaveBeenCalled();
+    expect(await outboxOf(a.tenantId, rows[0]?.id as string)).toHaveLength(1);
+  });
+
+  it('transient: thrown with no row, and the retry with the same key sends and writes one', async () => {
+    failWith(503);
+    const to = address();
+    const idempotencyKey = `job-${newId()}`;
+    const message = { ...content(to), tenant: member(a.tenantId), idempotencyKey };
+    await expect(sendEmail(message)).rejects.toMatchObject({
+      transient: true,
+      code: 'provider_503',
+    });
+    expect(
+      (await messageRows(a.tenantId)).filter((r) => r.idempotency_key === idempotencyKey),
+    ).toEqual([]);
+    vi.unstubAllGlobals();
+    delete process.env.RESEND_API_KEY;
+    expect((await sendEmail(message)).status).toBe('sent');
+    expect(await readFakeInbox(to)).toHaveLength(1);
+    expect(
+      (await messageRows(a.tenantId)).filter((r) => r.idempotency_key === idempotencyKey),
+    ).toHaveLength(1);
+  });
+});
+
+describe('a crash between the send and the row', () => {
+  it('the retry with the same key: one provider message, one row, emails_sent once', async () => {
+    const to = address();
+    const usage = usageSpy();
+    const idempotencyKey = newId();
+    const message = { ...content(to), tenant: external(a.tenantId), idempotencyKey };
+    crash.next = true;
+    await expect(sendEmail(message, { usage })).rejects.toThrow('injected crash after the send');
+    expect(await readFakeInbox(to)).toHaveLength(1);
+    expect(
+      (await messageRows(a.tenantId)).filter((r) => r.idempotency_key === idempotencyKey),
+    ).toEqual([]);
+    expect(usage).not.toHaveBeenCalled();
+
+    const retry = await sendEmail(message, { usage });
+    expect(retry).toMatchObject({ status: 'sent', messageId: idempotencyKey });
+    const inbox = await readFakeInbox(to);
+    expect(inbox).toHaveLength(1);
+    expect(retry.status === 'sent' && retry.providerId).toBe(inbox[0]?.id);
+    const rows = (await messageRows(a.tenantId)).filter(
+      (r) => r.idempotency_key === idempotencyKey,
+    );
+    expect(rows).toEqual([expect.objectContaining({ status: 'sent', provider_id: inbox[0]?.id })]);
+    expect(await sendsOf(idempotencyKey)).toEqual([
+      { tenant_id: a.tenantId, provider_id: inbox[0]?.id },
+    ]);
+    expect(usage).toHaveBeenCalledTimes(1);
+  });
+});

@@ -8,13 +8,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newId } from '@erp/db/id';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EmailSendError,
   emailProvider,
   readFakeInbox,
   sendEmail,
 } from '../../src/adapters/index.ts';
+import { addSender, domainOf, dropTenant, messageRows, tenant } from './tenant-support.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const saved = {
@@ -145,25 +146,71 @@ describe('platform mail through Resend', () => {
   });
 });
 
-describe('tenant mail before the tenant path', () => {
+describe('tenant mail through the tenant path', () => {
+  // Real tenants (T09CS05a): the stand-in this block pinned sent tenant mail as platform mail.
   const today = () => new Date().toISOString().slice(0, 10);
+  let a: { tenantId: string; subdomain: string };
+  let b: { tenantId: string; subdomain: string };
 
-  it('goes the same way and answers sent', async () => {
+  beforeAll(async () => {
+    [a, b] = await Promise.all([tenant('ua'), tenant('ub')]);
+  }, 60_000);
+  afterAll(async () => {
+    for (const t of [a, b]) await dropTenant(t?.tenantId);
+  });
+
+  it('leaves a log row, answers its message id and goes from the fallback with the tags', async () => {
     const to = `${newId()}@example.test`;
     const day = today();
     const usage = vi.fn(async (_batch: unknown[]) => {});
     const result = await sendEmail(
-      { ...content(to), tenant: { id: 'tenant-1', audience: 'member', kind: 'invitation' } },
+      { ...content(to), tenant: { id: a.tenantId, audience: 'member', kind: 'invitation' } },
       { usage },
     );
-    expect(result).toMatchObject({ status: 'sent', messageId: null });
+    expect(result.status).toBe('sent');
+    const messageId = result.messageId as string;
+    expect(messageId).toMatch(/^[0-9a-f-]{36}$/);
+    const rows = await messageRows(a.tenantId);
+    expect(rows.filter((r) => r.recipient === to)).toEqual([
+      expect.objectContaining({
+        id: messageId,
+        status: 'sent',
+        kind: 'invitation',
+        audience: 'member',
+        via: 'fallback',
+      }),
+    ]);
     const box = await readFakeInbox(to);
     expect(box).toHaveLength(1);
-    expect(box[0]).toMatchObject({ from: 'Platform <platform@example.test>', tenantId: null });
+    expect(box[0]).toMatchObject({
+      from: `"Test ${a.subdomain} via ERP" <platform@example.test>`,
+      tenantId: a.tenantId,
+    });
     // Counted for the tenant the mail belongs to.
     expect(usage.mock.calls).toEqual([
-      [[{ tenantId: 'tenant-1', day, metric: 'emails_sent', value: 1 }]],
+      [[{ tenantId: a.tenantId, day, metric: 'emails_sent', value: 1 }]],
     ]);
+  });
+
+  it("goes from the tenant's own sender on its verified domain", async () => {
+    const domain = `mail-${b.subdomain}.example.test`;
+    await domainOf(b.tenantId, domain, 'verified');
+    await addSender(b.tenantId, {
+      localPart: 'hello',
+      domain,
+      displayName: 'Acme',
+      isDefault: true,
+    });
+    const to = `${newId()}@example.test`;
+    const result = await sendEmail(
+      { ...content(to), tenant: { id: b.tenantId, audience: 'external', kind: 'workflow' } },
+      { usage: vi.fn(async () => {}) },
+    );
+    expect(result.status).toBe('sent');
+    const [record] = await readFakeInbox(to);
+    expect(record).toMatchObject({ from: `"Acme" <hello@${domain}>`, tenantId: b.tenantId });
+    const row = (await messageRows(b.tenantId)).find((r) => r.id === result.messageId);
+    expect(row).toMatchObject({ sender: `hello@${domain}`, via: 'own' });
   });
 
   it('is counted once, for `tenant.id`, when the caller sets `tenantId` as well', async () => {
@@ -172,22 +219,22 @@ describe('tenant mail before the tenant path', () => {
     await sendEmail(
       {
         ...content(to),
-        tenant: { id: 'tenant-1', audience: 'member', kind: 'invitation' },
-        tenantId: 'tenant-1',
+        tenant: { id: a.tenantId, audience: 'member', kind: 'invitation' },
+        tenantId: a.tenantId,
       },
       { usage },
     );
     await sendEmail(
       {
         ...content(to),
-        tenant: { id: 'tenant-1', audience: 'external', kind: 'workflow' },
-        tenantId: 'tenant-2',
+        tenant: { id: a.tenantId, audience: 'external', kind: 'workflow' },
+        tenantId: b.tenantId,
       },
       { usage },
     );
     expect(usage.mock.calls.map(([batch]) => batch.map((item) => item.tenantId))).toEqual([
-      ['tenant-1'],
-      ['tenant-1'],
+      [a.tenantId],
+      [a.tenantId],
     ]);
   });
 });
