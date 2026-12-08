@@ -136,6 +136,13 @@ export const members = {
       }
       // A user of another workspace is not one of this workspace's members: not found.
       if (!(await removeMember(t.headers, t.tenant.id, input.userId, t.auth))) {
+        // Units and groups in the name of someone who is no member are what a removal left
+        // behind when it failed between the two databases; asking again removes them, or the
+        // person would get them back when invited again. An id that is no user id has no rows:
+        // the store's refusal of it changes nothing of the answer.
+        await removeOrgMember(t.db, t.actor, input.userId).catch((error: unknown) => {
+          if (!(error instanceof ValidationError)) throw error;
+        });
         throw errors.NOT_FOUND();
       }
       // The roles go with the membership, so a person invited again starts with none.

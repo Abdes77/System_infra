@@ -3,30 +3,50 @@
 // for all but the two lists, the grant `manageMembers` (else FORBIDDEN) from each procedure's
 // `meta`. The handlers call the store of `@erp/permissions/server`, check that the user ids they
 // are given are members of this tenant, and map what the store refuses to the contract's codes.
+//
+// Membership is in the platform database and units and groups are in the tenant's, so no one
+// transaction covers both. The two writes that name a user therefore check membership twice:
+// before the write (someone who is no member: NOT_FOUND, nothing written) and after it. Only the
+// second check closes the gap with `members.remove`, which ends the membership first and deletes
+// the user's units and groups second: a removal that ended before the write found nothing to
+// delete and is seen by the second check, which deletes what was just written; a removal the
+// second check does not see has not ended the membership yet, so it deletes the rows itself.
 import { ValidationError } from '@erp/db';
 import {
   getMembership,
   listGroups,
   listOrgUnits,
   OrgConflictError,
+  removeOrgMember,
   saveGroup,
   saveOrgUnit,
   setGroupMembers,
   setMembership,
 } from '@erp/permissions/server';
-import { findMember, listMembers } from '../auth/index.ts';
+import { findMember, listMembers, MemberError } from '../auth/index.ts';
 import { holdsGrant } from '../context.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
-/** Runs a store call and raises the contract error for what the store refused. */
+/**
+ * Runs a handler and raises the contract error for what the store refused, or for what the
+ * sign-in library refused when asked about members (the caller was removed while the request
+ * ran), as `members.*` does.
+ */
 async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   const raise = errors as Raise;
   try {
     return await run();
   } catch (error) {
+    if (error instanceof MemberError) {
+      if (error.reason === 'forbidden') throw raise.FORBIDDEN?.();
+      if (error.reason === 'not_found') throw raise.NOT_FOUND?.();
+      throw raise.VALIDATION?.({
+        data: { issues: [{ path: error.field, code: error.code }] },
+      });
+    }
     if (error instanceof OrgConflictError) {
       throw raise.CONFLICT?.({ data: { reason: error.reason } });
     }
@@ -70,6 +90,11 @@ export const org = {
         limits: t.limits,
         ...(input.groupIds !== undefined ? { groupIds: input.groupIds } : {}),
       });
+      // Removed while this request ran (see the head of this file): nothing of theirs stays.
+      if (!(await findMember(t.headers, t.tenant.id, input.userId, t.auth))) {
+        await removeOrgMember(t.db, t.actor, input.userId);
+        throw errors.NOT_FOUND();
+      }
       return { userId: input.userId, units: saved.units, groupIds: saved.groupIds };
     }),
   ),
@@ -93,14 +118,23 @@ export const org = {
   groupMembersSet: impl.org.groupMembersSet.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      if (input.userIds.length > 0) {
-        const members = new Set(
-          (await listMembers(t.headers, t.tenant.id, t.auth)).map((m) => m.userId),
-        );
-        if (input.userIds.some((id) => !members.has(id))) throw errors.NOT_FOUND();
+      if (input.userIds.length === 0) {
+        return {
+          groupId: input.groupId,
+          userIds: await setGroupMembers(t.db, t.actor, input.groupId, []),
+        };
       }
+      const memberIds = async () =>
+        new Set((await listMembers(t.headers, t.tenant.id, t.auth)).map((m) => m.userId));
+      const members = await memberIds();
+      if (input.userIds.some((id) => !members.has(id))) throw errors.NOT_FOUND();
       const userIds = await setGroupMembers(t.db, t.actor, input.groupId, input.userIds);
-      return { groupId: input.groupId, userIds };
+      // Removed while this request ran (see the head of this file): nothing of theirs stays, the
+      // other members of the group do, and the answer is the group as it now is.
+      const still = await memberIds();
+      const gone = userIds.filter((id) => !still.has(id));
+      for (const id of gone) await removeOrgMember(t.db, t.actor, id);
+      return { groupId: input.groupId, userIds: userIds.filter((id) => still.has(id)) };
     }),
   ),
 };

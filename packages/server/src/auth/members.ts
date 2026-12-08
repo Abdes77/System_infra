@@ -176,7 +176,10 @@ export async function findMember(
     },
   }).catch(refusal)) as { members?: LibraryMember[] };
   const first = found.members?.[0];
-  return first ? memberRow(first) : null;
+  // The library compares ids as the database does, which reads another spelling of an id (upper
+  // case) as the same id. A user id is the text the product gave out: any other spelling names
+  // nobody, so a caller never acts on a member under an id the tenant's own tables do not hold.
+  return first && first.userId === userId ? memberRow(first) : null;
 }
 
 /** The open (pending and not expired) invitations of the tenant, newest first. */
