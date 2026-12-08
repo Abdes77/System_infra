@@ -861,10 +861,10 @@
    "groups": "L1",
    "needs": [],
    "steps_estimate": 6,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t14p",
    "session": "session_016VpDmnE3LgmkieTwqstkY3",
-   "pr": null,
+   "pr": 13,
    "priority": 2
   },
   {
