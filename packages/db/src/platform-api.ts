@@ -7,6 +7,8 @@ import type {
   CustomDomain,
   DbRole,
   FunnelEvent,
+  FxRateItem,
+  FxRateRow,
   Handoff,
   HandoffTicket,
   Json,
@@ -42,6 +44,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'RESERVED_HOSTNAME',
   'HOSTNAME_TAKEN',
   'TOO_MANY_DOMAINS',
+  'UNKNOWN_PROVIDER',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -312,6 +315,27 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         [tenantId, hostname, remove],
       );
       return result.map(domainOf);
+    },
+    async fx_rates_put(provider, batch: FxRateItem[]) {
+      const r = await first(
+        'select platform_api.fx_rates_put($1::text, $2::text::jsonb) as added',
+        [provider, jsonText(batch)],
+      );
+      return Number((r as Row).added);
+    },
+    async fx_rates_on(provider, day): Promise<FxRateRow[]> {
+      // The day as text, so it never becomes a JavaScript Date; rates stay strings end to end.
+      const result = await rows(
+        `select f.day::text as day, f.base, f.currency, f.rate
+           from platform_api.fx_rates_on($1::text, $2::date) f`,
+        [provider, day],
+      );
+      return result.map((r) => ({
+        day: r.day as string,
+        base: r.base as string,
+        currency: r.currency as string,
+        rate: r.rate as string,
+      }));
     },
   };
 }

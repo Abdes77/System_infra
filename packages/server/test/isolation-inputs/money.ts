@@ -1,0 +1,111 @@
+// Isolation inputs of part 14 (docs/design/part-14.md section 5), used by
+// isolation/part-14.test.ts. Case 1: the batches platform_api.fx_rates_put must refuse whole
+// (INVALID_BATCH), as data over the days of the run. Each holds one valid item besides the bad
+// one, so a refusal also proves nothing of the batch was stored. Later steps of part 14 add their
+// procedures here; until then this file exports neither `procedures` nor `functions`.
+//
+// erp_test is shared and lasts across runs, and platform.fx_rates has no tenant column: case 1
+// owns the codes QB? and the weekdays 75 to 100 days back (UTC).
+
+/** The band of case 1, in days back from today. */
+export const FX_BAND = { from: 100, to: 75 } as const;
+
+const DAY_MS = 86_400_000;
+/** `day` moved by `days` (UTC dates, `YYYY-MM-DD`). */
+export const shiftDay = (day: string, days: number): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+/** 1 (Monday) to 7 (Sunday). */
+export const isoDow = (day: string): number => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
+const weekday = (day: string): boolean => isoDow(day) < 6;
+
+/** The days case 1 uses, from today (UTC). */
+export interface FxDays {
+  /** A weekday of the band, stored first. */
+  stored: string;
+  /** The next weekday after `stored`. */
+  next: string;
+  /** A weekday at least 3 days ahead. */
+  future: string;
+  /** A Saturday of the band. */
+  weekend: string;
+  /** The newest weekday at least 121 days back. */
+  tooOld: string;
+}
+
+export function fxDays(today: string): FxDays {
+  let stored = shiftDay(today, -90);
+  while (!weekday(stored)) stored = shiftDay(stored, -1);
+  let next = shiftDay(stored, 1);
+  while (!weekday(next)) next = shiftDay(next, 1);
+  let future = shiftDay(today, 3);
+  while (!weekday(future)) future = shiftDay(future, 1);
+  let weekend = shiftDay(today, -FX_BAND.from + 1);
+  while (isoDow(weekend) !== 6) weekend = shiftDay(weekend, 1);
+  let tooOld = shiftDay(today, -121);
+  while (!weekday(tooOld)) tooOld = shiftDay(tooOld, -1);
+  return { stored, next, future, weekend, tooOld };
+}
+
+/** The rate stored on `stored` for QBA; the 60 % case moves it on `next`. */
+export const FX_STORED = { currency: 'QBA', rate: '1.5' } as const;
+
+/** The valid item every refused batch carries besides its bad one. */
+export const fxValidItem = (d: FxDays) => ({ day: d.next, currency: 'QBB', rate: '1.25' });
+
+export interface FxRefusal {
+  name: string;
+  provider: string;
+  batch: (d: FxDays) => unknown[];
+}
+
+export const fxRefusals: FxRefusal[] = [
+  {
+    name: 'a future weekday',
+    provider: 'ecb',
+    batch: (d) => [fxValidItem(d), { day: d.future, currency: 'QBC', rate: '1' }],
+  },
+  {
+    name: 'a weekend day',
+    provider: 'ecb',
+    batch: (d) => [fxValidItem(d), { day: d.weekend, currency: 'QBC', rate: '1' }],
+  },
+  {
+    name: 'a day 121 days back',
+    provider: 'ecb',
+    batch: (d) => [fxValidItem(d), { day: d.tooOld, currency: 'QBC', rate: '1' }],
+  },
+  {
+    name: 'a rate of 0',
+    provider: 'ecb',
+    batch: (d) => [fxValidItem(d), { day: d.next, currency: 'QBC', rate: '0' }],
+  },
+  {
+    name: 'a rate 60 % off the day before',
+    provider: 'ecb',
+    batch: (d) => [fxValidItem(d), { day: d.next, currency: FX_STORED.currency, rate: '2.4' }],
+  },
+  {
+    name: 'an unknown provider',
+    provider: 'fed',
+    batch: (d) => [fxValidItem(d)],
+  },
+  {
+    name: 'an extra key',
+    provider: 'ecb',
+    batch: (d) => [fxValidItem(d), { day: d.next, currency: 'QBC', rate: '1', source: 'k1' }],
+  },
+  {
+    name: '5,001 items',
+    provider: 'ecb',
+    batch: (d) => Array.from({ length: 5001 }, () => fxValidItem(d)),
+  },
+];
+
+/** What the client role tries on the table itself: each is refused with 42501. */
+export const fxTableStatements: string[] = [
+  `select * from platform.fx_rates`,
+  `insert into platform.fx_rates (provider, day, base, currency, rate)
+     values ('ecb', '2026-01-05', 'EUR', 'QBD', 1)`,
+  `update platform.fx_rates set rate = 2 where currency = 'QBA'`,
+  `delete from platform.fx_rates where currency = 'QBA'`,
+];
