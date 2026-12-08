@@ -81,6 +81,9 @@ const allowedMajor = {
   'big.js': '7',
   // Types of big.js, which ships none (T07B; MIT, development only).
   '@types/big.js': '7',
+  // The s3 driver of the nightly copy, tools/backup/s3.mjs (T01CS09; Apache-2.0, development only).
+  '@aws-sdk/client-s3': '3',
+  '@aws-sdk/lib-storage': '3',
 };
 
 const errors = [];

@@ -8,6 +8,11 @@ of step S110 (the final acceptance run after the extras, 7 December 2026):
 so every suite of the extras has a reading. `node tools/checks/report.mjs`
 checks that this file matches the readings.
 
+Step P00S12 of track T00 refreshed this report from the readings of step P00S11 (entries dated
+8 December 2026): ten suites were run again (`verify`, `test:e2e`, `test:a11y`, `check:selftest`,
+`frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1`, `kpi:k2`, `kpi:k3`, `kpi:k6`). Every other row is
+the reading of the MVP's final run.
+
 Since 7 December 2026 the files of this finished run are kept under `autobuild/archive/mvp/`
 (`state.json`, `plan.json`, `steps/`, `reports/`, `failed/`); where this report says
 `autobuild/state.json` or `autobuild/reports/`, read that folder. `autobuild/kpi.json` stays where
@@ -20,23 +25,22 @@ it is.
   R57 to R63) are built: each is `done` in `autobuild/state.json` and each has a green test
   command in the final run (see "Extras").
 - Six of the seven measured KPIs meet their target. **K3 (speed at volume) misses its target**:
-  a list page at 2,000,000 records takes 569.8 ms at p95 against a target of 300 ms. The grouped
-  total meets its own target (851.4 ms against 1,000 ms). K8 is measured only after launch.
-- **Two readings got worse after the extras.** `pnpm test:a11y` passed at the core acceptance and
-  now fails: 4 of the 10 accessibility scans of the client app report findings
-  (`e2e/a11y/client.spec.ts`: CRM dashboard, companies list and deals board; record form and
-  record detail; billing and members; the builder's editors). `pnpm test:e2e` includes those
-  scans: 89 passed, the same 4 failed. This step ran nothing, so the findings were not examined;
-  R27 is reported as failing. And `pnpm kpi:k3` no longer finishes: in the final run it stopped
-  with "canceling statement due to statement timeout" and recorded no new reading, so the K3
-  figures are those of the core acceptance. Two further KPI readings moved the wrong way but
-  still meet their targets (K5 and the K6 shell size, see the table).
+  a list page at 2,000,000 records takes 542.3 ms at p95 against a target of 300 ms (the reading
+  of this run). The grouped total meets its own target (851.2 ms against 1,000 ms). K8 is measured only after launch.
+- **The two readings that got worse are repaired or recorded.** The accessibility findings had
+  one cause, the search box, repaired in track T00: `pnpm test:a11y` passes (13 passed, 0 failed)
+  and so does `pnpm test:e2e` (96 passed, 0 failed, 0 flaky). `pnpm kpi:k3` finished with a
+  reading this time: list p95 542.3 ms (page 21) at 2,000,000 records, grouped total 851.2 ms;
+  the entry `kpi:k3` reads `missed` against the 300 ms target. The list p95 is not worse than
+  before this track (at most 700 ms; 570 to 627 ms were measured with unchanged code). Reaching
+  300 ms is track T01. Two KPI readings moved the wrong way but still meet their targets (K5 and
+  the K6 shell size, see the table).
 - Every other suite passed. The live checks (email, Stripe, AI chat) were skipped because no
   account or key exists; the custom-domain live check has no suite and is on the checklist.
-- Every requirement R1 to R63 has a command that proves it. All pass except R27 (see above).
+- Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is "met with exception" (the sign-in library's own tables, see below); the owner must
   confirm that exception first in `docs/HUMAN_TODO.md`.
-- Security: 16 findings, 12 closed by a test, 4 accepted, none open.
+- Security: 16 findings, 12 closed by a test, 2 accepted, 2 open (F-01, F-02).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -48,12 +52,14 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 | --- | --- | --- | --- | --- | --- |
 | K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35 (the extras added a table and procedures) | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
 | K2 | Permission correctness | 100% of >= 500 cases | 100%: 737 of 737 matrix cases pass, 0 fail | pass | `pnpm kpi:k2` |
-| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 569.8 ms (missed by 269.8 ms; the figures are those of the core acceptance: the run after the extras stopped on a statement timeout and recorded no reading, which is worse than before); grouped total 851.4 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 542.5 ms, page 21 p95 569.8 ms; count and money sum by status 851.4 ms, count by month 752.2 ms | fail | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
+| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 542.3 ms (missed by 242.3 ms; the reading of this run, P00S11, not the core acceptance's); grouped total 851.2 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 465.4 ms, page 21 p95 542.3 ms; count and money sum by status 851.2 ms, count by month 676.7 ms | missed | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
 | K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5109 requests (60/s over 85 s; build A 798, build B 4311; latency p50 1828 ms, p95 3299 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1346 ms | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
 | K5 | Signup to usable workspace | signup <= 60 s, provisioning <= 5 s | signup 3.42 s end to end, provisioning 0.72 s (mock payment, `e2e/signup.spec.ts`); slower than at the core acceptance (2.99 s, 0.66 s), still within target | pass | `pnpm kpi:k5` |
-| K6 | Feel after first load | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 68.2 ms (visited 32 ms over 60, hovered 68.2 ms over 20, 7 pages); shell 265.98 kB gzip (production build); the shell grew from 259.49 kB at the core acceptance (worse), still within target | pass | `pnpm kpi:k6` |
+| K6 | Feel after first load | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 95.3 ms (visited 35.9 ms over 60, hovered 95.3 ms over 20, 7 pages); shell 266.11 kB gzip (production build); the shell grew from 259.49 kB at the core acceptance (worse), still within target | pass | `pnpm kpi:k6` |
 | K7 | Saved configuration still opens | 100% of fixtures | 100%: 13 of 13 fixture cases open, 0 fail | pass | `pnpm kpi:k7` |
 | K8 | Signup completion (live only) | >= 60% of started signups reach a first opened workspace | no reading: K8 can only be measured on real signups after launch; the build proves the three funnel events fire (R56, `pnpm test packages/server/test/signup`) | not built (S065) | after launch, from the three funnel events per tenant (R56); no build command |
+
+`missed` means the KPI was measured, it has a value, and the value does not meet the target; `fail` means no value was recorded (the measurement did not run or stopped before it could record one).
 
 ### K3: what was tried and what is left
 
@@ -70,27 +76,30 @@ only slower than the target at 2,000,000 records of one type.
 
 ## Suites
 
-From `docs/acceptance/suites.json` (the run of S110 after the extras; every suite of the extras has a reading, none is "not run"). Rerun all with
+From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest from the run of S110 after the extras; every suite of the extras has a reading, none is "not run"). Rerun all with
 `pnpm accept:run`, or one with its command.
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
-| verify | `pnpm verify` | pass | 174.9 | typecheck, lint, the 21 registered checks, every fast test (no test is pending) |
-| test:e2e | `pnpm test:e2e` | fail | 542.7 | the browser suite of the client and admin apps, extras included: 89 passed, 4 failed (the same four accessibility scans as `test:a11y`; worse than at the core acceptance) |
-| test:a11y | `pnpm test:a11y` | fail | 49.5 | accessibility scan of the main screens (R27): 6 scans passed, 4 of the client app report findings (worse than at the core acceptance) |
+| verify | `pnpm verify` | pass | 180.2 | typecheck, lint, the 24 registered checks, every fast test (no test is pending) |
+| test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
+| test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
 | test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
-| check:selftest | `pnpm check:selftest` | pass | 5.5 | every check goes red on a planted fault |
+| check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
-| kpi:k1 | `pnpm kpi:k1` | pass | 12.8 | K1 |
+| rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
+| kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
-| kpi:k3 | `pnpm kpi:k3` | fail | 41.8 | K3: exits 1; at the core acceptance because the list target is missed, now because the run stopped on a statement timeout and recorded no reading (worse, see K3 above) |
+| kpi:k3 | `pnpm kpi:k3` | missed | 114.3 | K3: exits 0 and records a reading (list p95 542.3 ms, grouped total 851.2 ms); the 300 ms list target is missed, repair is track T01 |
 | kpi:k4 | `pnpm kpi:k4` | pass | 91.9 | K4 (upgrade rehearsal, R51) |
 | kpi:k5 | `pnpm kpi:k5` | pass | 15.6 | K5 |
-| kpi:k6 | `pnpm kpi:k6` | pass | 33.3 | K6 |
+| kpi:k6 | `pnpm kpi:k6` | pass | 33.4 | K6 |
 | kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
+| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
+| e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 | every recorded browser-test exception has a review report |
 | findings:schema | `node tools/checks/findings.mjs --schema` | pass | 0 | findings, their lock file and the threat model agree |
 | findings:closed:S089 | `node tools/checks/findings.mjs --closed S089` | pass | 0 | every finding of S089 is closed by its test |
 | findings:closed:S090 | `node tools/checks/findings.mjs --closed S090` | pass | 0 | every finding of S090 is closed by its test |
@@ -127,7 +136,7 @@ From `docs/acceptance/suites.json` (the run of S110 after the extras; every suit
 
 ## Requirements
 
-"pass" means the command passed in the acceptance run (for R27, the final run is the one that counts): tests under `packages/` and `tools/` and
+"pass" means the command passed in the acceptance run (for R27, the run of P00S11 is the one that counts): tests under `packages/` and `tools/` and
 the `check:*` commands are part of `pnpm verify`; files under `e2e/` are part of
 `pnpm test:e2e`. Run one test file or folder with `pnpm test <path>` (start the database first
 with `pg_ctlcluster 16 main start`).
@@ -160,7 +169,7 @@ with `pg_ctlcluster 16 main start`).
 | R24 | Polling every 30 s and on focus, optimistic changes corrected | `pnpm test packages/runtime/test/data/polling.test.tsx packages/runtime/test/data/changes.test.tsx`; `pnpm test:e2e e2e/live-data.spec.ts` | pass |
 | R25 | Installable web app, offline shell | `pnpm test:pwa` | pass |
 | R26 | Catalogs, language maps, logical layout, right-to-left test language | `pnpm check:logical-css`; `pnpm check:literal-text`; `pnpm test packages/i18n/test`; `pnpm test:e2e e2e/rtl.spec.ts` | pass |
-| R27 | No serious or critical accessibility findings | `pnpm test:a11y` | fail in the final run: 4 of 10 automated scans report findings after the extras (it passed at the core acceptance); a person with a screen reader is still on the checklist |
+| R27 | No serious or critical accessibility findings | `pnpm test:a11y` | pass: `pnpm test:a11y` passes, 13 passed, 0 failed (the search box was the one cause of the findings, repaired in track T00); a person with a screen reader is still on the checklist |
 | R28 | `tenant_id` first in every primary key, row security forced | `pnpm test packages/db/test/contract/rls-catalog.test.ts` | pass |
 | R29 | Isolation through app, API and SQL | `pnpm kpi:k1`; `pnpm test packages/db/test/contract/sql-isolation.test.ts` | pass |
 | R30 | Separate schemas, `getTenantDb`, narrow functions for the client role, `SET LOCAL`, split databases | `pnpm test packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts packages/db/test/contract/tenant-context.test.ts packages/db/test/platform`; `pnpm check:db-access`; `pnpm check:auth-imports`; `pnpm test:split`; `pnpm kpi:k1` | met with exception (see below) |
@@ -268,7 +277,7 @@ steps had no review in the plan.
 
 ## Security findings
 
-From `docs/security/findings.json`. None is open.
+From `docs/security/findings.json`. Two are open, F-01 (high) and F-02: the owner decided on 7 December 2026 to fix both before launch (checklist items 1.1 and 1.2).
 
 | Finding | Severity | Title | State |
 | --- | --- | --- | --- |
@@ -357,3 +366,134 @@ Flaky checks: T07BS01's first `pnpm verify` run failed once in
 on the second run. The browser suite `pnpm test:e2e` fails on main and on the track in the same
 four tests of `e2e/a11y/client.spec.ts` (`aria-expanded` without `role="combobox"` in
 `apps/client/src/views/search.tsx`); it is not caused by T07B and is fixed outside the track.
+## Final build, track T01C
+
+Track T01C closed the gaps the first build left in plans, tax, backups and recovery: the `staff` key and the plan's extras, tax in Checkout, the nightly copy to write-once storage with its restore check, the written and rehearsed recovery procedure, the health routes that ask the database, and the outside monitors. Everything is read from `autobuild/state.json` and from the report of T01CS07; nothing was run again for this section.
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T01CS01 | The `staff` key and the plan's extras | done | applied |
+| T01CS02 | Tax in Checkout | done | applied |
+| T01CS03 | Nightly copy: store and run | done | applied |
+| T01CS04 | Restore check and the recovery rehearsal | done | applied |
+| T01CS05 | Hosted restore command, monitors, health | done | applied |
+| T01CS06 | Integrate | done | none |
+| T01CS07 | Acceptance: run and record | done | none |
+| T01CS08 | The documents | this step, written after the reading of T01CS07 | none |
+| T01CS09 | Nightly copy: s3 driver, live check, job files | done | applied |
+
+T01CS03 was split after the plan review; its second half is T01CS09. Every step finished on attempt 1.
+
+Readings of T01CS07 (`autobuild/reports/T01CS07.md`):
+
+| Suite or KPI | Result | Seconds | Note |
+| --- | --- | --- | --- |
+| `pnpm verify` | pass | 209 | `verify: ok` |
+| `rehearse:recovery` | pass | 11.4 | `KF:` line: recovered in 4.2 s of 11.4 s for the whole rehearsal; 42 tables equal; sign-in ok; row in `docs/KPI_LOG.md` |
+| KF | pass | 11.4 | the recovery rehearsal against a second local database, limit 300 s |
+| KH | pass | 12 | `pnpm test tools/backup/test tools/accept`: 9 files, 90 tests passed |
+| restore rehearsal | pass | 10 | `pnpm rehearse:restore`: `rehearse:restore done` |
+| browser suite | pass | 717 | `pnpm test:e2e e2e/admin e2e/extras 'e2e/[a-z-]+\.spec\.ts'`: 83 passed, 0 failed |
+| accessibility scans | fail | 61 | `pnpm test:a11y`: 6 passed, 4 failed, the four known tests only: `e2e/a11y/client.spec.ts` CRM dashboard, companies list and deals board; a record form in a drawer and a record detail page; billing and members; the builder's page editor, roles editor and version history (the search box `aria-expanded`, track T00) |
+| K5 (track T01C) | pass | 22 | `K5_STEP=T01CS07 pnpm kpi:k5`: signup 5.49 s end to end, provisioning 1.13 s, before 3.42 s and 0.72 s; a later measurement wrote 3.57 s and 0.61 s into `autobuild/kpi.json` and `docs/KPI_LOG.md`; target met |
+
+- K1 to K4, K6 and K7 were not measured: the track touches no tenant table, no sign-in, no permission, no migration, no list query and no client shell, and the reports of its steps show no change to them. The reading of `docs/BUILD_REPORT.md` above ("KPIs") is still the last one.
+- The whole `pnpm test:e2e` and `node tools/checks/frozen.mjs --reviewed` were not run: track T00 is not merged here (`tools/checks/frozen.mjs` does not exist).
+- CI: the newest run for `origin/claude/final-build-t01c`, commit `d91fa74b1b6edb3359b3a13a1c4b3de857abef4b`, job `verify`: status in_progress, no conclusion yet when T01CS07 read it. T01CS06 read commit `301d557` as completed, success.
+- Live checks skipped (no account or key): `pnpm test:live stripe` (it now expects a tax amount; `docs/HUMAN_TODO.md` item 9.2) and `pnpm backup:live` against S3 (item 2.7).
+- Not verified against a vendor: Stripe (the tax parameters match the documentation, but Stripe's own error text for a customer without an address is not documented, so the stand-in's message is its own, and nothing ran against Stripe Tax); Amazon S3 (Object Lock, the conditional write, the lifecycle rules, the job's policy and the CloudFormation property names; the Dockerfile and the template were never built or deployed); Neon (whether `erp_backup` may have `BYPASSRLS`); Better Stack (the 30 s interval and expected status of the monitors; the heartbeat behaviour is documented).
+- Flaky checks recorded in `autobuild/state.json` for this track: none.
+- Deviation of the acceptance: the second suite `backup:test` of the spec was not added to `tools/accept/suites.json` (the time limits would not fit; `pnpm test tools/backup/test` runs inside the suite `verify`), see `docs/DECISIONS.md`.
+- The accessibility scans passed again in track T00 (R27, see "In short"). `pnpm kpi:k3` records
+  a reading again and misses the 300 ms list target; the index that repairs it is track T01.
+  Checklist item 1.3 (and 1.4, done).
+
+### Track T01C after merging `main` (track T00)
+
+Read again on this branch after `main` with track T00 was merged into it (2026-12-08):
+
+| Command | Exit | Reading |
+| --- | --- | --- |
+| `pnpm contract:record` | 0 | nothing to record: the track changed no frozen contract file |
+| `node tools/checks/frozen.mjs --reviewed` | 0 | 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | 0 | the browser suite is whole; 0 recorded exceptions |
+| `pnpm accept:run --only rehearse:recovery --strict` | 0 | rehearse:recovery pass, 12.7 s (KF: 42 tables, 691 rows equal; restore to sign-in 4.3 s) |
+| `node tools/checks/findings.mjs --report --write` | 0 | the security line already told what `docs/security/findings.json` says; unchanged |
+| `K5_STEP=T01C pnpm kpi:k5 --gate` (twice) | 0 | signup 3.98 s and 3.73 s, provisioning 0.79 s and 0.67 s; target met; the last reading is in `autobuild/kpi.json` |
+| `pnpm verify` | 0 | `verify: ok` |
+| `pnpm test:e2e` | 0 | 96 passed, 0 failed, 0 flaky, 0 skipped (13.1 min), the 13 accessibility scans included |
+
+- Repaired: with T00's suites `frozen:reviewed` and `e2e-gate:reviewed` the time limits of
+  `tools/accept/suites.json` added up to 16,280 s, above the 16,200 s allowed; the limit of
+  `rehearse:recovery` went from 300 s to 150 s (`docs/DECISIONS.md`). Nothing else broke.
+- The four accessibility tests that failed in T01CS07 pass: the search box was repaired by T00.
+- K1 to K4, K6 and K7 were not measured again; the track touches none of them, and
+  `autobuild/kpi.json` keeps the readings of `main` for them.
+
+## Final build, track T00
+
+Track T00 made the finished MVP's checks honest: it repaired the search box that broke the
+accessibility scans, froze the contracts behind a guard, put the browser suite on GitHub, made a
+missed KPI a recorded reading, and tied the security findings to this report.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| P00S01 | Frozen-contract guard: the tests and fixtures | done |
+| P00S02 | Frozen-contract guard: the check, `pnpm contract:record`, manifest and baseline | done |
+| P00S03 | Online steps: the example becomes a test fixture | done |
+| P00S04 | Accessibility tests: scans that report every screen, and the search box's spec | done |
+| P00S05 | Accessibility fix: the search box announces itself correctly | done |
+| P00S06 | GitHub runs the browser suite: the browser choice, job `e2e`, the workflow check | done |
+| P00S07 | The `e2e-gate` check: no skipped test, no retry, no exclusion without a record | done |
+| P00S08 | A missed KPI is recorded as missed: the result rules, `--only`, `--strict`, `--floor` | done |
+| P00S09 | `--gate` on the seven KPI commands | done |
+| P00S10 | Security findings: F-01 and F-02 are open, and a check keeps the report in line | done |
+| P00S11 | Acceptance: run the suites, measure, and read the GitHub job | done |
+| P00S12 | The build report and the checklist follow the readings | the documents |
+| P00S13 | Architecture, runbook and how-to describe what is built | the documents |
+
+GitHub: the line `GITHUB_E2E: green 47943651661` of P00S11 means the workflow run 47943651661 on
+the branch of this track finished with success; its job `e2e` (the browser suite on GitHub's own
+Chromium) and job `verify` both passed, and job `migrate` was skipped.
+
+Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): P00S08, `pnpm verify`. The
+cause was `packages/server/test/signup/signup.test.ts` reading a fake-inbox file that another run
+had just removed from the shared `.tmp/inbox`; the test now uses a private folder, as the sign-in
+tests do, and passed five times in a row.
+
+## Final build, track TCI
+
+Track TCI changed when GitHub starts the workflow `ci`: on pull requests (into any branch) and on
+pushes to `main` only; a push to a track branch starts nothing. Before, each push to any branch
+ran `verify` and `e2e`: from 7 to 8 December 2026 this made 255 workflow runs on the private
+repository, after which GitHub stopped starting jobs ("recent account payments have failed or
+your spending limit needs to be increased"). Check `ci-workflow` now refuses a `push` trigger that
+is not limited to `main` and a branch filter on `pull_request`. Nothing in the app changed.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TCIS01 | The workflow starts on pull requests and on pushes to `main` only, and the check holds it there | done |
+| TCIS02 | The documents say when GitHub runs, and the decision is recorded | done |
+| TCIS03 | Acceptance of track TCI, and the documents that describe what is built | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 8 December 2026 |
+| `pnpm test:e2e` | exit 0, 96 passed, none failed, flaky or skipped, 8 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 8 December 2026 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 8 December 2026 |
+| `node tools/checks/ci-workflow.mjs` | exit 0, 8 December 2026 |
+
+Track measure, workflow runs started by a push to a track branch: 0, read from the trigger
+(`push: branches: [main]`, `pull_request` without a filter) and proved by the refused fixtures
+`push-no-branch-filter`, `push-all-branches` and `pull-request-branch-filter` of check
+`ci-workflow`. This line is the only place the reading is kept; K1 to K7 were not measured, and
+`main`'s readings stand.
+
+Not verified: the checks `verify` and `e2e` of the track's pull request. GitHub starts no job
+until the owner has settled the billing (`docs/HUMAN_TODO.md`, item 10.3).
+
+Left to the chain session: `autobuild/RULES.md` (Environment section, the sentence "GitHub runs
+the workflow on …") and the two files generated from it, `.claude/agents/autobuild-builder.md`
+and `.claude/agents/autobuild-reviewer.md` (`node autobuild/ab.mjs agents` writes them), still
+say the old trigger. A track may not edit build tooling.

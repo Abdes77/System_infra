@@ -1,0 +1,1 @@
+packages/demo/test/contract/extra.json is not listed in the manifest

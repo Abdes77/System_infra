@@ -107,6 +107,16 @@ or (client only) holds any privilege on a table of `platform` or `staff`. The ch
 short-lived connections to the platform URL and every tenant URL of the role, reports the most
 serious reason found, and shares a check that is already running for the same URLs.
 
+Both health routes (client `/api/health`, admin `/api/health`) also ask the database on every
+call (track T01C): `pingDb(role, env, limitMs = 5000)` of `@erp/db` runs `select 1` on the
+pooled connection and rejects, cancelling the query, when the answer takes longer than the
+limit. The role check above stays cached; calls that overlap share one ping; a failed ping is
+never cached, so the next call asks again. The answers: 200 `{ ok: true }`; 503 with the role
+reason (`healthRouteWith(ping)` in `packages/server/src/routes/health.ts`, `AdminDeps.ping` in
+`packages/server-admin/src/app.ts`; an unsafe role answers its reason and makes no ping); and
+503 `{ ok: false, reason: 'database-unavailable' }` when the database does not answer. The
+uptime monitors read this route (section 15, "Nightly copies and recovery").
+
 Grants: the first migration of each kind revokes the default `EXECUTE` on functions from
 `PUBLIC`; functions are granted by name. Default privileges give both app roles
 `SELECT, INSERT, UPDATE, DELETE` on new tables of `tenant` and `erp_admin` the same on new
@@ -660,6 +670,15 @@ createRegistry(): BlockRegistry        // register(def), get(type), list()
 today: `core`, `builder`; extras add their own, all off by default. Admin procedures use
 `admin.core` and also name a staff permission.
 
+Track T01C adds the key `staff` last in `FEATURES`: it is off, in no plan, and no code reads it
+yet; tenant number one gets it by an override (`docs/HUMAN_TODO.md` item 8.2). Plan `standard`
+is seeded by `tools/seed/platform.mjs` (`STANDARD_PLAN`, passed to `seedPlatform(sql, plan)`) and
+holds eight keys: `core`, `builder`, `editor.visual`, `records.csv`, `ai.chat`, `domains.custom`,
+`records.pdf` and `records.search`. A tenant of that plan has the six extras without an override
+(`ai.chat` and `domains.custom` still need their variables). Neither `staff` nor `admin.core`
+is in it. A test that needs an extra to be off does not change `standard`: it uses a plan of its
+own (`seedPlan([...])` in the server tests, `withPlan` of `e2e/plan.ts` in the browser tests).
+
 Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
@@ -740,6 +759,17 @@ field, or adds a required input, relative to any export of the last 30 days.
   with "Pay" and "Fail", a fake billing portal, and webhooks built from recorded fixtures and
   signed with the public secret `whsec_erp_local_stripe_mock`). A hosted environment without a key
   fails every Stripe call and refuses every webhook.
+- Tax (track T01C): `checkoutParams` gives every Checkout session `automatic_tax: { enabled:
+  true }`, `tax_id_collection: { enabled: true }` and `billing_address_collection: 'required'`;
+  there is no switch. With a Stripe customer it sends `customer` instead of `customer_email` and
+  `customer_update: { address: 'auto', name: 'auto' }` (Stripe allows `customer_update` only with
+  `customer`). Stripe Tax and the price's tax behaviour ("exclusive") are settings at Stripe
+  (`docs/HUMAN_TODO.md` items 5.3 and 12.2). The stand-in keeps the three fields on the session,
+  refuses an unknown customer, `customer` together with `customer_email`, `customer_update`
+  without `customer`, and automatic tax for a customer with no address unless
+  `customer_update[address]=auto`; it adds a tax of `MOCK_TAX_RATE` (25%) to `amount_tax` and
+  `amount_total` and shows it on the fake page; "Pay" enters a Swedish address. `pnpm test:live
+  stripe` expects a tax line.
 - Webhook: `POST /api/auth/stripe/webhook`, the one plugin route on the allow-list, answered by a
   `before` hook of the client instance (`receiveWebhook`): the `stripe-signature` header is
   always verified (`STRIPE_WEBHOOK_SECRET`; no secret, no webhook), then `onBillingEvent`
@@ -872,7 +902,15 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
   refuses JSX text and literal `title`, `placeholder`, `aria-label`, `alt` and `label` values in
   screens, and email-template keys missing from the catalog.
 - **Accessibility.** `e2e/a11y` scans the client and admin screens with axe
-  (`pnpm test:a11y`; `pnpm test:e2e` runs the same files).
+  (`pnpm test:a11y`; `pnpm test:e2e` runs the same files). `e2e/a11y/scan.ts` runs every rule on
+  the whole page and records a finding with `expect.soft`, so a test goes on to its next screen
+  and fails at its end with the findings of all of them: a passing test scanned every screen it
+  names. Nothing is left out of a scan unless an entry of `tools/e2e-gate-allow.json` records the
+  exception (check `e2e-gate`, section 16). The record search box
+  (`apps/client/src/views/search.tsx`) is a combobox (`aria-haspopup="dialog"`,
+  `aria-expanded`, `aria-controls`) whose results panel is a named dialog holding links; Arrow
+  Down moves to the first result, Escape closes the panel and returns to the box. The design of
+  these rules and of the checks of track T00 is `docs/design/part-00.md`.
 - **Theme.** Tenant colours are CSS variables set from `branding`.
 - **Hosting.** `apps/client/vercel.json` and `apps/admin/vercel.json` (region `fra1`, every
   other path rewritten to `index.html`, `index.html` and `sw.js` not cached, hashed assets
@@ -897,7 +935,14 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
   rejects table rewrites and blocking index builds.
 - Online steps live in `packages/db/online/NNNN_name.ts` and are resumable; their context
   offers `forEachTenant(fn)`, which runs `fn` inside each tenant's context; `pnpm db:online`
-  runs them and tracks them in `meta.online_steps` of the platform database.
+  runs them and tracks them in `meta.online_steps` of the platform database. The folder holds
+  real steps only; the example to copy is the test fixture
+  `packages/db/test/fixtures/online/0001_example.ts`. A step recorded in `meta.online_steps`
+  whose file is gone (`0001_example` on databases where the former example ran) is left as it
+  is, `done` or half-way, and named in one log line
+  (`online: 1 recorded step(s) without a file, left as they are: 0001_example`). A number is
+  never used twice: each part numbers its migrations and online steps in its own block `NN00`
+  to `NN99` (`autobuild/CHAIN.md`, rule 1).
 - `pnpm rehearse:upgrade` (`tools/rehearse/upgrade.mjs`) rebuilds `erp_rehearsal`, starts
   build A's client API behind the switch proxy (`REHEARSAL_PORT`, default 3400; the APIs take
   the port plus 10 and plus 11), puts load on it (`LOAD_RATE` per second, 30% writes), migrates
@@ -908,13 +953,114 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
   and restores it into `erp_rehearsal_copy` as the local superuser, compares every table's row
   count, then exports, closes and deletes tenant `acme` and checks that `globex` is unchanged.
   Both rehearsals use `erp_rehearsal`: run them one after the other, never together.
+- `pnpm rehearse:recovery [--log]` (`tools/rehearse/recovery.mjs`, track T01C) runs the written
+  procedure of `docs/RUNBOOK.md` ("Come back at another host from the nightly copy") on one
+  machine: it rebuilds `erp_rehearsal`, copies it with `backupDatabase` into a store under
+  `.tmp/rehearse-recovery`, restores the copy with `restoreCopy` into the empty database
+  `erp_recovery` (the stand-in for the other host), compares every table's row count and the
+  tables of the sidecar, starts the client API against it, checks `/api/health` (200),
+  signs in as `admin@acme.test` and reads `config.resolved` and `records.list`, then drops
+  `erp_recovery` under the running API and requires 503 `database-unavailable`. It must finish
+  within 300 seconds; `--log` appends a `KF` row to `docs/KPI_LOG.md` (the step is named by
+  `RECOVERY_STEP`). It removes `erp_recovery` and the store, also after a failure.
+- `pnpm rehearse:hosted-restore --url <restored> --started <time> [--log]`
+  (`tools/rehearse/hosted-restore.mjs`, track T01C) checks a restored copy of the hosted database
+  with read-only transactions (every migration file has its row in `meta.schema_migrations`, an
+  active tenant exists, every table can be counted) and prints the minutes since `--started`
+  against the 240 minute target of `docs/REQUIREMENTS.md` section 8. It never prints the URL.
+- The three rehearsals that rebuild a database (`rehearse:upgrade`, `rehearse:restore`,
+  `rehearse:recovery`) all use `erp_rehearsal`: run them one after the other, never together.
+  `rehearse:hosted-restore` only reads the database it is given.
+
+### Nightly copies and recovery
+
+Added by track T01C (SPEC question Q1.10, `docs/design/part-01.md` section 2.9). Nothing here
+runs at a host yet: the bucket and the job are created by Claude Code from the files below
+(`docs/HUMAN_TODO.md` items 1.12 and 2.7).
+
+- **The store** (`tools/backup/store.mjs`): `openStore(spec)` picks a driver by the scheme of
+  the spec from the map `drivers`. The key rules, the retain-until date and the errors
+  (`StoreError`: `KEY_EXISTS`, `RETAINED`, `DELETE_REFUSED`, `S3_FAILED`, ...) live in the
+  store; a driver only moves bytes. Two drivers: `file:<folder>` (the local stand-in: writes to
+  a hidden file and links it into place, refuses an existing key, keeps the retain-until date
+  in `<key>.retain`, copies are mode 0400) and `s3://<bucket>` (`tools/backup/s3.mjs`, Amazon S3
+  in Stockholm with `@aws-sdk/client-s3` and `@aws-sdk/lib-storage`: Object Lock mode
+  `COMPLIANCE` until the retain-until date, `STANDARD_IA`, `IfNoneMatch: '*'` and the tag
+  `copy=daily` or `copy=monthly`).
+- **Keys and sidecar**: `<name>/daily/<YYYY-MM-DD>.dump`, and on the first day of a month (UTC)
+  also `<name>/monthly/<YYYY-MM>.dump`; the name is the database's name in `BACKUP_DATABASES`.
+  Each dump has a sidecar `<key>.json` with its size, sha256, the server version and the row
+  count of every table, taken in the same snapshot. A copy is complete only with its sidecar;
+  `latestCopy` returns the newest complete daily copy, or the newest monthly one when no daily
+  copy is left.
+- **Retention and who deletes**: 30 days for a daily copy, 93 for a monthly one
+  (`RETENTION_DAYS`). The job sets the date itself; the bucket removes old copies by lifecycle
+  rules filtered on the tag `copy` (and cleans old versions, delete markers and unfinished
+  uploads in a third, unfiltered rule). The job never deletes: `remove` of the `s3` driver
+  rejects with `DELETE_REFUSED` and sends nothing, the `file` driver refuses before the date
+  (`RETAINED`), and the job's IAM policy holds six actions and no delete action.
+- **The role and the snapshot** (`tools/backup/run.mjs`, `pnpm backup:run`): each database of
+  `BACKUP_DATABASES` (`name=url`, comma separated, direct addresses) is read as role
+  `erp_backup` (login, `BYPASSRLS`, member of `pg_read_all_data`); a role that is neither a
+  superuser nor `BYPASSRLS` stops the run with `BackupRoleError` before anything is written,
+  because forced row-level security would give a copy without tenant rows. One connection opens
+  a `repeatable read read only` transaction with `row_security = off`, exports its snapshot,
+  counts every table, and `pg_dump --format=custom --snapshot=<id>` runs while that transaction
+  is open, so dump and counts agree. Not a database branch, so it works at every PostgreSQL
+  host. The connection reaches `pg_dump`, `pg_restore` and `psql` only through `PG*` variables
+  (`tools/backup/pg.mjs`), never an argument; the temporary dump is mode 0600 in its own folder
+  and removed; every error text is cleaned of URLs, passwords and heartbeat addresses.
+- **Heartbeats**: `BACKUP_HEARTBEAT_URL` is requested (GET) once after every database was
+  copied, never after a failure (a missed night raises the alert at the uptime service);
+  `BACKUP_VERIFY_HEARTBEAT_URL` is requested after the restore check passed. A heartbeat that
+  answers an error counts as a failure (exit 1).
+- **The restore check** (`tools/backup/verify.mjs`, `pnpm backup:verify [--log]`): restores the
+  latest copy of each database, one after another, into the scratch database
+  `BACKUP_SCRATCH_URL` without owners and privileges, compares size, sha256 and every row
+  count with the sidecar, and empties the scratch database at the end. It empties only a
+  database that holds no table or the marker `backup_scratch.marker` it wrote itself
+  (`SCRATCH_NOT_EMPTY` otherwise), refuses a scratch URL equal to a source before sending
+  anything, and needs a role that can read past row-level security. The job runs it on the 2nd
+  of each month at 05:00 UTC; `--log` appends a `restore-check` row to `docs/KPI_LOG.md`.
+- **The restore command** (`tools/backup/restore.mjs`, `pnpm backup:restore --to <url>
+  [--date YYYY-MM-DD|YYYY-MM] [--name <name>]`): refuses, before any statement changes the
+  target, a target that is being copied (`TARGET_IS_SOURCE`), a target role that neither is a
+  superuser nor has `BYPASSRLS` (`TARGET_ROLE`), a dump that differs from its sidecar
+  (`BAD_COPY`), a target with a table (`TARGET_NOT_EMPTY`) and roles the copy names that do not
+  exist at the target (`ROLES_MISSING`). Then `pg_restore --exit-on-error --single-transaction`
+  and a count of every table against the sidecar (`ROW_COUNT`). The runbook procedure around it
+  is `docs/RUNBOOK.md`, "Come back at another host from the nightly copy" and "Timed restore on
+  the hosted database".
+- **The live check** (`tools/backup/live.mjs`, `pnpm backup:live`; not a file under
+  `packages/*/test/live/`, because the tool lives outside the packages): writes a small copy and
+  its sidecar under the name `live-check-<time>`, reads it back, and must be refused when it
+  deletes it. For `s3://` the check sends the two deletes itself with the job's credentials (one
+  without a version id, one with it) and passes only when both are denied; for `file:` the
+  store's `remove` must reject with `RETAINED`. It needs the real bucket and is skipped in the
+  build (item 2.7).
+- **The job files, which nothing builds or runs yet**: `tools/backup/Dockerfile` (Node 22, the
+  PostgreSQL 16 client tools, a frozen install, default command `pnpm backup:run`) and
+  `tools/backup/aws/backup.yml` (an AWS CloudFormation template for `eu-north-1`: the bucket with
+  versioning, Object Lock, encryption and no public access; the lifecycle rules; the job's role
+  with the six actions; a container task; the schedules `cron(30 1 * * ? *)` for
+  `backup:run` and `cron(0 5 2 * ? *)` for `backup:verify`; secrets as Secrets Manager
+  parameters, never values in the file).
+- **Uptime** (`tools/uptime/monitors.json`, Better Stack): two monitors (`client-api-health`,
+  `admin-api-health`: `https://app.<domain>/api/health` and `https://admin.<domain>/api/health`,
+  every 30 seconds, status 200), two heartbeats (`nightly-copy`: period 86400 s, grace 10800 s,
+  variable `BACKUP_HEARTBEAT_URL`; `restore-check`: period 2,764,800 s, variable
+  `BACKUP_VERIFY_HEARTBEAT_URL`) and the status page at `status.<domain>`. The file is read by a
+  test and by the owner creating the monitors (`docs/RUNBOOK.md`, "Uptime from outside").
+- The commands `backup:run`, `backup:verify`, `backup:live` and `rehearse:recovery` take only
+  the flags they list: an unknown option prints the usage line and exits 2
+  (`tools/backup/args.mjs`).
 
 ## 16. Commands
 
 | Command | Does |
 | --- | --- |
-| `pnpm verify` | installs packages if `node_modules` is absent, database check (starts PostgreSQL, runs `pnpm db:setup` if the roles or databases are missing), typecheck, lint, `pnpm check`, fast tests; about two minutes |
-| `pnpm check` | every check of `tools/checks/index.json`: layout, pins, licences, imports, database access, auth imports, migrations, markers, no eval, logical CSS, literal text, no CRM code, CLAUDE.md, CI workflow, deploy config, runbook, `.env.example`, feature keys, API contract, pending contracts (`pending --none`), and the self-test of every check against its fixtures |
+| `pnpm verify` | installs packages if `node_modules` is absent, database check (starts PostgreSQL, runs `pnpm db:setup` if the roles or databases are missing), typecheck, lint, `pnpm check`, fast tests; about three minutes (180 s in the entry `verify` of `docs/acceptance/suites.json`); it starts no browser |
+| `pnpm check` | every check of `tools/checks/index.json`: layout, pins, licences, imports, database access, auth imports, migrations, markers, no eval, logical CSS, literal text, no CRM code, CLAUDE.md, CI workflow, deploy config, runbook, `.env.example`, feature keys, API contract, pending contracts (`pending --none`), frozen contracts (`frozen`), the browser-suite gate (`e2e-gate`), the security findings against the build report (`findings --report`), and the self-test of every check against its fixtures |
 | `pnpm test`, `pnpm test:contract <paths>`, `pnpm test:collect <paths>` | fast tests; frozen contract tests including pending ones; collection only |
 | `pnpm test:contract:indexed <paths>` | the same with every sample field marked `indexed` (`SAMPLE_FORCE_INDEXED=1`) |
 | `pnpm test:split` | the database tests with platform, tenant and one tenant in three databases |
@@ -925,11 +1071,20 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | client and admin apps with their APIs on `*.localhost` (ports 3000, 3001, 3100, 3101) and the Stripe stand-in (12111) |
 | `pnpm preview:client` | builds the client app for production and serves it with `/api` sent to the client API |
 | `pnpm kpi:k1` … `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them |
+| `pnpm kpi:k<n> --gate` | the same reading; exits 1 when the reading does not pass (section 17) |
 | `pnpm kpi:k1:selftest` | plants three leaks and requires the isolation suite to fail on each (S087) |
-| `pnpm accept:run [--extras]` | runs every suite, records pass, fail or "not built" in `docs/acceptance/suites.json`, exits 0 (S105) |
+| `pnpm accept:run [--extras] [--only <ids>] [--strict]` | runs every suite (with `--only`, the named ones, comma-separated, merged into the existing file) and records one of five results in `docs/acceptance/suites.json`: `pass`, `fail`, `missed` (a KPI measured and short of its target), `not built` or `skipped`; exits 0 when it reached the end, with `--strict` 1 when a suite it ran is `fail`, `missed` or `not built` |
+| `node tools/accept/run.mjs --floor`, `--floor --raise` | runs nothing: fails when a browser suite with `minPassed` in `tools/accept/suites.json` has no passing entry with at least that many passed tests, or has a failed, skipped, flaky or not-run test; `--raise` lifts `minPassed` to the passed count of a passing entry and never lowers it |
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals (section 15) |
+| `pnpm contract:record` | rebuilds the frozen-contract manifest `tools/contract-frozen.json` from the files on disk (also from a missing or conflicted one) and prints the record line, or after a real merge the merge line, for each changed frozen file; it never writes `docs/DECISIONS.md` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export (section 14); gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check (`packages/*/test/live/<name>.live.test.ts`) with the variables of the environment |
+| `pnpm backup:run` | the nightly copy (track T01C): every database of `BACKUP_DATABASES` into `BACKUP_STORE`, then the heartbeat (section 15) |
+| `pnpm backup:verify [--log]` | the restore check: the latest copy of each database into `BACKUP_SCRATCH_URL`, compared with its sidecar |
+| `pnpm backup:restore --to <url> [--date] [--name]` | puts the latest copy of a database into an empty database at another host |
+| `pnpm backup:live` | the live check of `BACKUP_STORE`: write, read back, and be refused the delete |
+| `pnpm rehearse:recovery [--log]` | the written recovery procedure on one machine, against a second local database, within 300 seconds |
+| `pnpm rehearse:hosted-restore --url <restored> --started <time> [--log]` | checks a restored hosted database and prints the minutes since `--started` |
 
 The browser suites (`test:e2e`, `test:a11y`, `test:pwa`, `test:perf`) and `pnpm kpi:k5` and
 `pnpm kpi:k6` each drop, migrate and seed database `erp_e2e`, free the stack's ports first
@@ -940,13 +1095,44 @@ while `pnpm dev:stack` runs with `--target e2e`. `pnpm test` and `pnpm test:spli
 
 Frozen contract tests are written by the design steps before the code exists. Their paths
 are listed in `tools/contract-pending.json` and skipped by `pnpm test` until the implementing
-step removes its entry; `pnpm test:contract` always runs them. They live in
-`packages/{db,records,permissions,config,server,server-admin}/test/contract/` and are never
-edited by a build step or its reviewer. What such a suite needs per table or procedure
+step removes its entry; `pnpm test:contract` always runs them. Frozen are every file under the
+seven folders `packages/{blocks,config,db,permissions,records,server,server-admin}/test/contract/`
+and every `docs/contracts/*.md`. Check `frozen` (`tools/checks/frozen.mjs`) compares their
+SHA-256 with the manifest `tools/contract-frozen.json`; the baseline
+`tools/contract-baseline.json` is written once by track T00 and guarded by its own hash in the
+check. A frozen file changes only with a record line at the end of `docs/DECISIONS.md`
+(`- CONTRACT <date> | file: … | sha256: … | clause: … | reason: … | review: <report>`) that
+carries the manifest's hash, and with an independent review whose report names the file. A
+merge line (`… | merge of: <hash A>, <hash B>`) needs no clause or review of its own; it is
+valid only for a real git merge whose two parents hold the file at two recorded hashes. The
+review report is written after a step's gate, so `node tools/checks/frozen.mjs --reviewed` asks
+for it (and for the merge commit of each merge line) at every track's acceptance (suite
+`frozen:reviewed`) and on every pull request into `main`. `docs/HOWTO.md`, "How to change a
+frozen contract", has the steps. What such a suite needs per table or procedure
 lives in registries outside the frozen folders: `packages/db/test/tenant-rows.ts` (one row
 factory per tenant table) and `packages/server/test/isolation-inputs/*.ts` (one valid call
 per procedure and platform function). A step that adds a tenant table, a procedure or a
 platform function adds its entry; the suites fail on a missing one.
+
+The browser suite runs in the Chromium that `tools/e2e/browser.mjs` chooses for
+`playwright.config.ts`: with `E2E_BROWSER` unset (or `preinstalled`) the pre-installed
+`/opt/pw-browsers/chromium` of the build machine, where nothing is installed; with
+`E2E_BROWSER=bundled` the Chromium that `pnpm exec playwright install --with-deps chromium`
+installed. The workflow `.github/workflows/ci.yml` has three jobs: `verify` (whole history,
+`pnpm db:setup`, `pnpm db:migrate`, `pnpm verify`, and on pull requests into `main`
+`node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`),
+`migrate` (pushes to `main` only, when the migrator secret is set) and `e2e` (PostgreSQL 16,
+`E2E_BROWSER=bundled`, `pnpm test:e2e`; no secret, no retry, one run per pull request, and one on `main`, at a time).
+The workflow starts on pull requests and on pushes to `main` only: a push to any other branch
+starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` refuses
+a `push` trigger that is not limited to `main` alone (`docs/DECISIONS.md`, "Final build, track
+TCI").
+`pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no
+skipped, `fixme`, `fail` or `only` test under `e2e/`, `retries: 0`, no `grep` or changed
+`testIgnore`, no retry or filter flag in a script, no axe scan that leaves something out. An
+exception is an entry of `tools/e2e-gate-allow.json` (file, test, form, reason, review report;
+empty today), whose reviews `node tools/checks/e2e-gate.mjs --reviewed` checks at acceptance
+(suite `e2e-gate:reviewed`) and on pull requests into `main`.
 
 Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
 `admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field
@@ -956,7 +1142,11 @@ and `support@staff.test`.
 ## 17. KPI measurement
 
 Each command merges its reading into `autobuild/kpi.json` as
-`{ "K1": { "value": 0, "target": "0", "pass": true } }` and exits 0 whenever it measured.
+`{ "K1": { "value": 0, "target": "0", "pass": true } }` and exits 0 when it measured; with
+`--gate` it exits 1 on a miss (`record` and `kpiVerdict` of `tools/kpi/lib.mjs` hold the rule).
+A measured miss is `missed` in `docs/acceptance/suites.json` and in `docs/BUILD_REPORT.md`,
+never `pass`; a command that fails is `fail`. A browser suite passes only with its `minPassed`
+count of passed tests and no failed, skipped, flaky or not-run test.
 `node tools/kpi/validate.mjs` has `--has <id>`, `--pass <id>` (the reading exists and
 passes), `--complete`, and `--reported [id]` (a null reading is allowed only when it carries
 `notBuilt: "<step id>"`). Whether a step is built is read from `autobuild/state.json` (the run in
@@ -994,3 +1184,12 @@ Application: `APP_DOMAIN`, `APP_ENV`, `PORT`, `BUILD_ID` (empty: the build makes
 `SAMPLE_FORCE_INDEXED`, `ERP_TEST_ENV`, `ERP_CONTRACT`, `LOAD_RATE`, `REHEARSAL_PORT`,
 `K3_STEP` … `K6_STEP`, `K4_NOTE`. The browser suites read `.env.e2e`, the split tests
 `.env.test.split`. Secrets exist only in the environment; none is needed by `pnpm verify`.
+
+Track T01C adds these variables, for tools only and set on the copy job, never on a hosting
+project: `BACKUP_DATABASES` (`name=url`, comma separated: the direct address of role
+`erp_backup` for each database), `BACKUP_STORE` (`file:<folder>` or `s3://<bucket>`),
+`BACKUP_REGION` (default `eu-north-1`), `BACKUP_SCRATCH_URL` (the restore check's empty
+database), `BACKUP_HEARTBEAT_URL`, `BACKUP_VERIFY_HEARTBEAT_URL` (the two uptime heartbeats) and
+`RECOVERY_STEP` (the step name written into the `KPI_LOG.md` row by `pnpm rehearse:recovery
+--log`). Each is marked "none" in `.env.example`. The job's AWS credentials come from its role,
+not from a variable of this repository.

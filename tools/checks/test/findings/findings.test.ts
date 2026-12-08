@@ -6,14 +6,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  BUILD_REPORT,
   checkClosed,
   checkInventory,
+  checkReport,
   checkSchema,
   FINDINGS,
+  HUMAN_TODO,
   INVENTORY,
   LOCK,
   parseArgs,
+  stateOf,
+  summaryLine,
   THREAT_MODEL,
+  writeReport,
 } from '../../findings.mjs';
 
 const valid = join(import.meta.dirname, 'samples', 'valid');
@@ -163,8 +169,279 @@ describe('findings --closed', () => {
     ]);
   });
 
-  it('takes only S089 and S090', () => {
-    expect(checkClosed(valid, 'accepted')).toEqual([expect.stringContaining('S089 or S090')]);
+  it('takes a step id of the MVP or of the chain, refuses the rest', () => {
+    for (const step of ['accepted', 'open', 'S091', 'T001S03', 'T01S3', 'p00S10', 'T01AS05A', '']) {
+      expect(checkClosed(valid, step), step).toEqual([
+        expect.stringContaining('--closed needs S089, S090 or a step id of the chain'),
+      ]);
+    }
+    expect(checkClosed(valid, null as unknown as string)).toHaveLength(1);
+    for (const step of [
+      'P00S10',
+      'T01S03',
+      'T02AS03',
+      'TS9S03',
+      'TF14S01',
+      'T01AS05a',
+      'T12BS07',
+    ]) {
+      expect(checkClosed(valid, step), step).toEqual([]);
+    }
+  });
+});
+
+const open =
+  (id: string, reason: string | undefined, extra: Finding = {}) =>
+  (r: string) => {
+    editJson(r, FINDINGS, (items) =>
+      items.map((f) => (f.id === id ? { ...f, step: 'open', reason, ...extra } : f)),
+    );
+    editJson(r, LOCK, (items) => items.map((f) => (f.id === id ? { ...f, step: 'open' } : f)));
+  };
+
+describe('an open finding and the step ids of the chain', () => {
+  const reason = 'the owner decided to fix it (docs/HUMAN_TODO.md item 1.1)';
+
+  it('is valid with a reason that cites a checklist item, at any severity', () => {
+    for (const id of ['F-02', 'F-03', 'F-04']) {
+      expect(checkSchema(sample(open(id, reason))), id).toEqual([]);
+    }
+  });
+
+  it('needs that reason and has no closedBy', () => {
+    for (const bad of [undefined, 'we will see', 'docs/HUMAN_TODO.md item one']) {
+      expect(checkSchema(sample(open('F-02', bad))), String(bad)).toEqual([
+        expect.stringContaining('an open finding needs a reason that contains'),
+      ]);
+    }
+    const closed = sample(open('F-02', reason, { closedBy: 'proofs/session.txt' }));
+    expect(checkSchema(closed)).toEqual([
+      expect.stringContaining('an open finding has no closedBy'),
+    ]);
+  });
+
+  it('is valid for step with every form of step id, and needs closedBy then', () => {
+    for (const step of ['P00S10', 'TS9S03', 'TF14S01', 'T01AS05a', 'T12BS07']) {
+      const root = sample((r) => editBoth(r, 'F-02', 'step', step));
+      expect(
+        checkSchema(root).filter((e) => e.includes('step must')),
+        step,
+      ).toEqual([]);
+      expect(checkSchema(root), step).toEqual([
+        expect.stringContaining(`a finding of step ${step} needs closedBy`),
+      ]);
+      const withTest = sample((r) => {
+        editBoth(r, 'F-02', 'step', step);
+        editJson(r, FINDINGS, (items) =>
+          items.map((f) => (f.id === 'F-02' ? { ...f, closedBy: 'proofs/handoff.txt' } : f)),
+        );
+      });
+      expect(checkSchema(withTest), step).toEqual([]);
+      expect(checkClosed(withTest, step), step).toEqual([]);
+    }
+    for (const step of ['T001S03', 'X01S03', 'T01S3', 'S091']) {
+      const root = sample((r) => editBoth(r, 'F-02', 'step', step));
+      expect(checkSchema(root), step).toEqual([expect.stringContaining('step must be one of')]);
+    }
+  });
+
+  it('states: closed with closedBy, else accepted, else open', () => {
+    expect(stateOf({ step: 'open' })).toBe('open');
+    expect(stateOf({ step: 'accepted' })).toBe('accepted');
+    expect(stateOf({ step: 'S090' })).toBe('open');
+    expect(stateOf({ step: 'T01S03', closedBy: 'x' })).toBe('closed');
+    expect(stateOf({ step: 'accepted', closedBy: 'x' })).toBe('closed');
+  });
+
+  it('is closed by the one edit: step, no reason, closedBy, the lock', () => {
+    const root = sample((r) => {
+      open('F-02', reason)(r);
+      writeFileSync(join(r, 'proofs', 'F-02.test.txt'), 'F-02 is closed\n');
+      editJson(r, FINDINGS, (items) =>
+        items.map((f) => {
+          if (f.id !== 'F-02') return f;
+          const { reason: _gone, ...rest } = f;
+          return { ...rest, step: 'T01S03', closedBy: 'proofs/F-02.test.txt' };
+        }),
+      );
+      editJson(r, LOCK, (items) =>
+        items.map((f) => (f.id === 'F-02' ? { ...f, step: 'T01S03' } : f)),
+      );
+    });
+    expect(checkClosed(root, 'T01S03')).toEqual([]);
+    expect(checkSchema(root)).toEqual([]);
+    expect(checkReport(root).length).toBeGreaterThan(0);
+    expect(writeReport(root)).toBe(true);
+    expect(checkReport(root)).toEqual([]);
+    expect(readFileSync(join(root, BUILD_REPORT), 'utf8')).toContain(
+      'closed by T01S03 (`proofs/F-02.test.txt`)',
+    );
+  });
+});
+
+describe('findings --report', () => {
+  const report = (root: string) => readFileSync(join(root, BUILD_REPORT), 'utf8');
+  const regenerate = 'to regenerate: node tools/checks/findings.mjs --report --write';
+  const findingsOf = (root: string) =>
+    JSON.parse(readFileSync(join(root, FINDINGS), 'utf8')) as Finding[];
+
+  it('passes on the sample and on this repository', () => {
+    expect(checkReport(valid)).toEqual([]);
+    expect(checkReport()).toEqual([]);
+    expect(summaryLine(findingsOf(valid) as never)).toBe(
+      '- Security: 4 findings, 1 closed by a test, 2 accepted, 1 open (F-02).',
+    );
+  });
+
+  it('says "none open" for a list without an open finding', () => {
+    expect(summaryLine([{ step: 'accepted' }, { step: 'S089', closedBy: 'x' }] as never)).toBe(
+      '- Security: 2 findings, 1 closed by a test, 1 accepted, none open.',
+    );
+  });
+
+  it('1: fails without the table', () => {
+    const root = sample((r) =>
+      editText(r, BUILD_REPORT, (t) => t.replace('| State |', '| Status |')),
+    );
+    expect(checkReport(root)[0]).toBe(
+      `${BUILD_REPORT} has no table with the columns finding, severity, title, state`,
+    );
+    expect(checkReport(root).at(-1)).toBe(regenerate);
+  });
+
+  it('2: fails on a missing row, a second row and a row of no finding', () => {
+    const missing = sample((r) =>
+      editText(r, BUILD_REPORT, (t) => t.replace(/^\| F-04 .*\n/m, '')),
+    );
+    expect(checkReport(missing)).toEqual(['F-04 has no row in the findings table', regenerate]);
+    const twice = sample((r) =>
+      editText(r, BUILD_REPORT, (t) => t.replace(/^(\| F-04 .*\n)/m, '$1$1')),
+    );
+    expect(checkReport(twice)).toEqual(['F-04 has more than one row', regenerate]);
+    const unknown = sample((r) =>
+      editText(r, BUILD_REPORT, (t) => t.replace(/^\| F-04 /m, '| F-09 ')),
+    );
+    expect(checkReport(unknown)).toEqual([
+      'row F-09 names no finding',
+      'F-04 has no row in the findings table',
+      regenerate,
+    ]);
+  });
+
+  it('3: fails on a wrong severity', () => {
+    const root = sample((r) =>
+      editText(r, BUILD_REPORT, (t) => t.replace(/^\| F-04 \| low/m, '| F-04 | high')),
+    );
+    expect(checkReport(root)).toEqual([
+      'F-04: the report says severity high, the findings file says low',
+      regenerate,
+    ]);
+  });
+
+  it("4: fails on a state that is not the finding's", () => {
+    const root = sample((r) =>
+      editText(r, BUILD_REPORT, (t) => t.replace('| closed by S089', '| accepted by S089')),
+    );
+    expect(checkReport(root)).toEqual([
+      'F-01: the report says "accepted", the findings file says closed',
+      regenerate,
+    ]);
+  });
+
+  it('5: fails when the summary line is wrong, missing or twice', () => {
+    const should =
+      'the summary line should read: - Security: 4 findings, 1 closed by a test, 2 accepted, 1 open (F-02).';
+    const wrong = sample((r) =>
+      editText(r, BUILD_REPORT, (t) => t.replace('2 accepted', '3 accepted')),
+    );
+    expect(checkReport(wrong)).toEqual([should, regenerate]);
+    const gone = sample((r) =>
+      editText(r, BUILD_REPORT, (t) => t.replace(/^- Security:.*\n/m, '')),
+    );
+    expect(checkReport(gone)).toEqual([should, regenerate]);
+    const twice = sample((r) =>
+      editText(r, BUILD_REPORT, (t) => t.replace(/^(- Security:.*\n)/m, '$1$1')),
+    );
+    expect(checkReport(twice)).toEqual([should, regenerate]);
+  });
+
+  it('6: fails on a line that says none is open while one is', () => {
+    const root = sample((r) =>
+      editText(r, BUILD_REPORT, (t) => t.replace('One is open, F-02.', 'None is open.')),
+    );
+    expect(checkReport(root)).toEqual(['line 9 says none is open, but F-02 are open', regenerate]);
+    const fine = sample((r) =>
+      editText(r, BUILD_REPORT, (t) => `${t}\nNone of these is wrong. Open questions: none.\n`),
+    );
+    expect(checkReport(fine)).toEqual([]);
+  });
+
+  it('7: fails when the checklist item an open finding cites is not an item', () => {
+    const cite = open('F-02', 'the owner decided (docs/HUMAN_TODO.md item 2.5)');
+    const root = sample((r) => {
+      cite(r);
+      editText(r, BUILD_REPORT, (t) =>
+        t.replace(
+          'open: not closed by S090',
+          'open: the owner decided (docs/HUMAN_TODO.md item 2.5)',
+        ),
+      );
+    });
+    expect(checkReport(root)).toEqual([`F-02: ${HUMAN_TODO} has no item 2.5`, regenerate]);
+    editText(root, HUMAN_TODO, (t) => `${t}2.5 **A new item.** Open.\n`);
+    expect(checkReport(root)).toEqual([]);
+    const noFile = sample((r) => {
+      cite(r);
+      rmSync(join(r, HUMAN_TODO));
+    });
+    expect(checkReport(noFile)).toContain(`F-02: ${HUMAN_TODO} is missing`);
+  });
+
+  it('reads the findings file as --schema does', () => {
+    const root = sample((r) => editBoth(r, 'F-02', 'severity', 'severe'));
+    expect(checkReport(root)).toEqual([
+      expect.stringContaining('severity must be one of'),
+      regenerate,
+    ]);
+    expect(checkReport(sample((r) => rmSync(join(r, FINDINGS))))).toContain(
+      `${FINDINGS} is missing`,
+    );
+    expect(checkReport(sample((r) => rmSync(join(r, BUILD_REPORT))))).toContain(
+      `${BUILD_REPORT} is missing`,
+    );
+  });
+
+  it('--write repairs a wrong summary, a wrong state cell, a wrong severity and a missing row, and is stable', () => {
+    const root = sample((r) =>
+      editText(r, BUILD_REPORT, (t) =>
+        t
+          .replace(/^- Security:.*$/m, '- Security: 4 findings, none open.')
+          .replace('| closed by S089 (`proofs/session.txt`) |', '| accepted: by hand |')
+          .replace(/^\| F-02 \| medium/m, '| F-02 | low')
+          .replace(/^\| F-04 .*\n/m, '')
+          .replace('Nothing else here.', 'Nothing else here.\n'),
+      ),
+    );
+    expect(checkReport(root).length).toBeGreaterThan(1);
+    expect(writeReport(root)).toBe(true);
+    expect(checkReport(root)).toEqual([]);
+    const text = report(root);
+    expect(text).toContain(
+      '| F-01 | high | A session of one host accepted on another | closed by S089 (`proofs/session.txt`) |',
+    );
+    expect(text).toContain('| F-04 | low | Verbose error text | accepted: low and cosmetic |');
+    expect(text).toContain('Nothing else here.');
+    expect(writeReport(root)).toBe(false);
+    expect(report(root)).toBe(text);
+    // the table keeps the ids in file order apart from the added row, which comes last of the table
+    expect(text.indexOf('| F-04 ')).toBeGreaterThan(text.indexOf('| F-03 '));
+    expect(text.indexOf('| F-04 ')).toBeLessThan(text.indexOf('## Later section'));
+  });
+
+  it('--write leaves a correct report alone', () => {
+    const root = sample();
+    expect(writeReport(root)).toBe(false);
+    expect(report(root)).toBe(report(valid));
   });
 });
 
@@ -202,6 +479,12 @@ describe('the command line', () => {
   it('reads an optional root and one mode', () => {
     expect(parseArgs(['--closed', 'S089'])).toMatchObject({ mode: 'closed', step: 'S089' });
     expect(parseArgs(['/x', '--inventory'])).toMatchObject({ root: '/x', mode: 'inventory' });
+    expect(parseArgs(['--report'])).toMatchObject({ mode: 'report', write: false });
+    expect(parseArgs(['--report', '--write', '--no-build', '--dist=x'])).toMatchObject({
+      mode: 'report',
+      write: true,
+    });
+    expect(parseArgs(['--closed', 'T01S03'])).toMatchObject({ mode: 'closed', step: 'T01S03' });
   });
 
   it('exits 0 on the valid sample and 1 with its report on a failure', () => {
@@ -213,5 +496,27 @@ describe('the command line', () => {
     expect(failed.stderr).toContain('findings check failed');
     const usage = spawnSync('node', [tool, valid], { encoding: 'utf8' });
     expect(usage.status).toBe(1);
+    const writeOnly = spawnSync('node', [tool, valid, '--schema', '--write'], { encoding: 'utf8' });
+    expect(writeOnly.status).toBe(1);
+    expect(writeOnly.stderr).toContain('usage');
+  });
+
+  it('runs --report and --report --write, which repairs and then passes', () => {
+    const tool = join(import.meta.dirname, '..', '..', 'findings.mjs');
+    const root = sample((r) =>
+      editText(r, BUILD_REPORT, (t) => t.replace('2 accepted', '3 accepted')),
+    );
+    const failed = spawnSync('node', [tool, root, '--report', '--no-build', '--dist=x'], {
+      encoding: 'utf8',
+    });
+    expect(failed.status).toBe(1);
+    expect(failed.stderr).toContain(
+      'to regenerate: node tools/checks/findings.mjs --report --write',
+    );
+    const written = spawnSync('node', [tool, root, '--report', '--write'], { encoding: 'utf8' });
+    expect(written.status, written.stderr).toBe(0);
+    const again = spawnSync('node', [tool, root, '--report', '--write'], { encoding: 'utf8' });
+    expect(again.status, again.stderr).toBe(0);
+    expect(again.stdout).not.toContain('rewritten');
   });
 });

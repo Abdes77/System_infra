@@ -1,0 +1,1 @@
+the file holds no "skip" (a stale entry)

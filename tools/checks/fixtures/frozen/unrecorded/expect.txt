@@ -1,0 +1,1 @@
+packages/demo/test/contract/rules.json changed since the baseline and has no record line in docs/DECISIONS.md

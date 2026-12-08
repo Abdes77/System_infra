@@ -50,7 +50,8 @@
       "placeholder": "Search records…",
       "loading": "Searching…",
       "none": "No records found.",
-      "failed": "The search failed. Try again."
+      "failed": "The search failed. Try again.",
+      "results": "Search results"
     },
     "members": {
       "menu": "Members",

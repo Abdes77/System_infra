@@ -1,8 +1,9 @@
 // K7: the configuration fixtures (docs/contracts/configuration.md §11.5, R39). Runs
+// With `--gate` the command exits 1 when the target is missed; without it, it exits 0 once measured.
 // `fixtures.test.ts`, whose cases open every fixture of every published format, and records the
 // share of cases that pass; the target is 100% of the fixtures, and at least the eight documents
 // of format 1 plus the folder check must be there.
-import { isMain, writeReading } from './lib.mjs';
+import { isMain, record, writeReading } from './lib.mjs';
 import { runSuite } from './suite.mjs';
 
 export const K7_SUITE = 'packages/config/test/contract/fixtures.test.ts';
@@ -26,8 +27,9 @@ export function measureK7({ run } = {}) {
 
 if (isMain(import.meta.url)) {
   try {
-    const entry = writeReading('K7', measureK7());
+    const { entry, exitCode } = record('K7', measureK7());
     console.log(`K7: ${entry.value}% (${entry.detail})`);
+    process.exitCode = exitCode;
   } catch (e) {
     // No reading could be taken (no report, or too few cases): record that and fail.
     writeReading('K7', { value: null, pass: false, detail: String(e?.message ?? e) });

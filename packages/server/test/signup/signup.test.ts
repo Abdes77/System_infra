@@ -1,6 +1,9 @@
 // signup.start and signup.status on app.<domain>, through the Stripe stand-in and the real
 // provisioning: a paid signup becomes a workspace the owner can open, and the three funnel
 // events of K8 exist once each with the tenant id filled in.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { platformApi } from '@erp/db';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { findOrCreateUser } from '../../src/auth/index.ts';
@@ -22,8 +25,12 @@ import {
 
 let rig: SignupRig;
 const app = () => testApp();
+const savedInbox = process.env.FAKE_INBOX_DIR;
 
 beforeAll(async () => {
+  // A private inbox: another run's pruning of the shared `.tmp/inbox` must not remove a code
+  // between its write and its read.
+  process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'erp-inbox-signup-'));
   await ensureStandardPlan();
   await ensureCrmTemplate();
   rig = await signupRig();
@@ -32,6 +39,8 @@ beforeAll(async () => {
   vi.stubEnv('STRIPE_MOCK_URL', rig.mock.url);
 });
 afterAll(async () => {
+  if (savedInbox === undefined) delete process.env.FAKE_INBOX_DIR;
+  else process.env.FAKE_INBOX_DIR = savedInbox;
   vi.unstubAllEnvs();
   await rig?.close();
 });

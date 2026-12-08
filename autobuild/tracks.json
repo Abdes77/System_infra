@@ -1,8 +1,21 @@
 {
  "about": "The tracks of the unattended build (autobuild/CHAIN.md). 'part' is the part of docs/plan/BUILD_ORDER.md (30 and up: groups that wait for a trigger) and also the block of migration numbers. 'needs' lists the tracks that must be merged first; the design of a part may correct it. States: waiting, prepared (its spec is in autobuild/specs/<id>/), running, ready (pull request open and green), merged.",
- "chain_session": "session_016VpDmoj9LKrAA4t9znidnm",
+ "chain_session": "session_016VpDmofqeEMTHahKnhzyj4",
+ "owner_session": "session_016VpDmoj9LKrAA4t9znidnm",
  "max_running": 6,
  "tracks": [
+  {
+   "id": "TCI",
+   "part": 0,
+   "name": "GitHub checks on pull requests and main only",
+   "groups": "repair: CI cost (owner's conversation, 8 December 2026)",
+   "needs": [],
+   "steps_estimate": 3,
+   "state": "prepared",
+   "branch": "claude/final-build-tci",
+   "session": null,
+   "pr": null
+  },
   {
    "id": "T00",
    "part": 0,
@@ -10,10 +23,10 @@
    "groups": "GitHub checks, frozen-contract guard, KPI verdicts",
    "needs": [],
    "steps_estimate": 13,
-   "state": "running",
+   "state": "merged",
    "branch": "claude/final-build-t00",
    "session": "session_016VpDmnpaytmWTaCv9btUtN",
-   "pr": null
+   "pr": 4
   },
   {
    "id": "T01A",
@@ -24,9 +37,9 @@
     "T00"
    ],
    "steps_estimate": 17,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t01a",
-   "session": null,
+   "session": "session_016VpDmo1Y3kTKAGCpJynDpz",
    "pr": null
   },
   {
@@ -38,9 +51,9 @@
     "T00"
    ],
    "steps_estimate": 7,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t01b",
-   "session": null,
+   "session": "session_016VpDmp3MxjSUAjy2HZUv2g",
    "pr": null
   },
   {
@@ -53,7 +66,7 @@
    "state": "running",
    "branch": "claude/final-build-t01c",
    "session": "session_016VpDmkHWPj5cc48GyDobLS",
-   "pr": null
+   "pr": 5
   },
   {
    "id": "T02A",
@@ -125,13 +138,14 @@
   {
    "id": "T06A",
    "part": 6,
-   "name": "Live updates and tenant limits",
-   "groups": "S3, S4",
+   "name": "Live updates",
+   "groups": "S3",
    "needs": [
+    "T01A",
     "T02A"
    ],
-   "steps_estimate": 10,
-   "state": "waiting",
+   "steps_estimate": 12,
+   "state": "prepared",
    "branch": "claude/final-build-t06a",
    "session": null,
    "pr": null
@@ -140,14 +154,45 @@
    "id": "T06B",
    "part": 6,
    "name": "Plans, trials and billing stages",
-   "groups": "F16",
+   "groups": "F16, without usage billing",
    "needs": [
     "T01A",
-    "T01C"
+    "T01C",
+    "T02A"
    ],
-   "steps_estimate": 6,
-   "state": "waiting",
+   "steps_estimate": 16,
+   "state": "prepared",
    "branch": "claude/final-build-t06b",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T06C",
+   "part": 6,
+   "name": "Tenant limits",
+   "groups": "S4",
+   "needs": [
+    "T01A",
+    "T02A"
+   ],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-t06c",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "T06D",
+   "part": 6,
+   "name": "AI use beyond the allowance, billed through a meter",
+   "groups": "F16",
+   "needs": [
+    "T06B",
+    "T06C"
+   ],
+   "steps_estimate": 5,
+   "state": "prepared",
+   "branch": "claude/final-build-t06d",
    "session": null,
    "pr": null
   },
@@ -172,9 +217,9 @@
    "groups": "F4: the formula language as a package of its own, and its record adapter",
    "needs": [],
    "steps_estimate": 14,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t07b",
-   "session": null,
+   "session": "session_016VpDmoRrHNvCxSyTS3Zmef",
    "pr": null
   },
   {
@@ -232,7 +277,7 @@
    "groups": "F6, F15",
    "needs": [
     "T02A",
-    "T06A"
+    "T06C"
    ],
    "steps_estimate": 10,
    "state": "waiting",
@@ -431,7 +476,7 @@
    "groups": "V2",
    "needs": [
     "T12",
-    "T06A"
+    "T06C"
    ],
    "steps_estimate": 11,
    "state": "waiting",
