@@ -222,6 +222,25 @@ export function formatWhen(iso: string, locale?: string): string {
   }
 }
 
+/**
+ * The options of a mutation that carries secret values: TanStack Query keeps a mutation's input
+ * (`variables`) in its cache for `gcTime` after the form is gone (five minutes by default); with
+ * 0 it is dropped as soon as the form that sent it closes, so no secret outlives its form.
+ */
+export const SECRET_MUTATION = { gcTime: 0 } as const;
+
+/**
+ * The connection an open edit form works on: the current row of the list, so that after a
+ * `CONFLICT` (the list is reloaded) the next save sends the current version; `undefined` when the
+ * connection is gone.
+ */
+export function editTarget<T extends { id: string }>(
+  items: readonly T[] | undefined,
+  id: string | null,
+): T | undefined {
+  return id === null ? undefined : items?.find((c) => c.id === id);
+}
+
 /** The paths of a form the user sees an issue at: `key`, `name`, `connector`, settings, secrets. */
 export function formPaths(type: ConnectorType | undefined): Set<string> {
   const paths = new Set(['key', 'name', 'connector']);
@@ -475,6 +494,7 @@ function AddDialog({
   const type = types.find((x) => x.key === connector);
 
   const create = useMutation({
+    ...SECRET_MUTATION,
     mutationFn: (input: Parameters<typeof api.connections.create>[0]) =>
       api.connections.create(input),
     onSuccess: () => {
@@ -629,6 +649,7 @@ function EditDialog({
   const [local, setLocal] = useState<Record<string, string>>({});
 
   const update = useMutation({
+    ...SECRET_MUTATION,
     mutationFn: (input: ReturnType<typeof buildUpdate>) => api.connections.update(input),
     onSuccess: () => {
       setSecrets({});
@@ -867,7 +888,7 @@ export function ConnectionsPage() {
   });
   const [notice, setNotice] = useState<Notice>(null);
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<Connection | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Connection | null>(null);
   const [viewing, setViewing] = useState<Connection | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
@@ -894,6 +915,7 @@ export function ConnectionsPage() {
   if (!allowed) return <NotFound />;
 
   const items = listing.data?.items;
+  const editing = editTarget(items, editingId);
   const types = typesQuery.data?.types ?? [];
   const typeOf = (key: string) => types.find((x) => x.key === key);
   const available = types.filter((x) => x.enabled);
@@ -1001,7 +1023,7 @@ export function ConnectionsPage() {
                           aria-label={`${t('edit')}: ${c.name}`}
                           onClick={() => {
                             setNotice(null);
-                            setEditing(c);
+                            setEditingId(c.id);
                           }}
                         >
                           {t('edit')}
@@ -1065,9 +1087,9 @@ export function ConnectionsPage() {
           key={editing.id}
           connection={editing}
           type={typeOf(editing.connector)}
-          onClose={() => setEditing(null)}
+          onClose={() => setEditingId(null)}
           onDone={(name) => {
-            setEditing(null);
+            setEditingId(null);
             setNotice({ kind: 'saved', name });
           }}
         />

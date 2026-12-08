@@ -46,3 +46,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | P00S11 | K3 | list p95 542.3 ms; total 851.2 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-08 | T08AS09 | K6 | navigation p95 87.7 ms; shell 267.91 kB gzip | target met; visited p95 42.4 ms, hovered p95 87.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T08AS09 | K6 | navigation p95 89.4 ms; shell 267.91 kB gzip | target met; visited p95 37.2 ms, hovered p95 89.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T08AS09 | K6 | navigation p95 97.4 ms; shell 267.91 kB gzip | target met; visited p95 37.9 ms, hovered p95 97.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T08AS09 | K6 | navigation p95 105.1 ms; shell 267.91 kB gzip | target met; visited p95 44.4 ms, hovered p95 105.1 ms; browser test e2e/perf/navigation.spec.ts |

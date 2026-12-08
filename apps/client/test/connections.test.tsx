@@ -1,9 +1,11 @@
 // The pure helpers of the Connections page (step T08AS09): field kinds, the settings object of a
 // form, the secrets of an update, the issues of a refusal and the display of a call row.
+import { MutationObserver, QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import {
   buildUpdate,
   callRow,
+  editTarget,
   emptyValues,
   formatWhen,
   formPaths,
@@ -11,6 +13,7 @@ import {
   inputKind,
   issuesOf,
   problemOf,
+  SECRET_MUTATION,
   secretsForCreate,
   secretsForUpdate,
   settingsFromForm,
@@ -203,5 +206,45 @@ describe('callRow', () => {
 
   it('keeps a time it cannot read', () => {
     expect(formatWhen('not a time', 'en')).toBe('not a time');
+  });
+});
+
+describe('secret values after the save', () => {
+  /** Runs one mutation with a secret in its input, then lets the form that sent it go. */
+  async function saveAndClose(options: object) {
+    const client = new QueryClient();
+    const observer = new MutationObserver(client, {
+      ...options,
+      mutationFn: async (_input: { secrets: Record<string, string> }) => ({ version: 2 }),
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    await observer.mutate({ secrets: { token: 's3cret' } });
+    unsubscribe();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return client
+      .getMutationCache()
+      .getAll()
+      .map((m) => m.state.variables);
+  }
+
+  it('keeps no mutation input once the form is gone', async () => {
+    // Without the option the cache holds the secret for minutes: the check below means something.
+    expect(await saveAndClose({})).toEqual([{ secrets: { token: 's3cret' } }]);
+    expect(await saveAndClose(SECRET_MUTATION)).toEqual([]);
+  });
+});
+
+describe('editTarget', () => {
+  it('follows the current row of the list, so a save after a conflict sends the new version', () => {
+    const before = [{ id: 'c1', version: 4 }];
+    const after = [
+      { id: 'c1', version: 5 },
+      { id: 'c2', version: 1 },
+    ];
+    expect(editTarget(before, 'c1')?.version).toBe(4);
+    expect(editTarget(after, 'c1')?.version).toBe(5);
+    expect(editTarget(after, 'gone')).toBeUndefined();
+    expect(editTarget(after, null)).toBeUndefined();
+    expect(editTarget(undefined, 'c1')).toBeUndefined();
   });
 });
