@@ -31,6 +31,7 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | `HOWTO.md` | How to add a block, record type, feature key, migration, online step or check. |
 | `SPEC.md` | The MVP's requirements R1 to R63 and the fixed choices it was built with. |
 | `ARCHITECTURE.md` | How the built platform works. |
+| `FORMULAS.md` | The formula language as built: syntax, types, functions, money, limits and error codes. |
 | `contracts/` | The exact rules of tenancy, records, permissions and configuration, pinned by frozen tests. |
 | `BLOCKS.md` | The block types and their settings. |
 | `DECISIONS.md` | Choices made while building, one line each; the owner's launch decisions at the end. |

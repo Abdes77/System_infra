@@ -1,0 +1,420 @@
+[
+  {
+    "name": "relations: a text field of the referenced record",
+    "formula": "customer.name",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1",
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": "text",
+      "value": "Acme GmbH"
+    },
+    "ctx": {
+      "via": {
+        "customer.name": "Acme GmbH"
+      }
+    }
+  },
+  {
+    "name": "relations: two hops",
+    "formula": "customer.region.name",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1",
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": "text",
+      "value": "North"
+    },
+    "ctx": {
+      "via": {
+        "customer.region.name": "North"
+      }
+    }
+  },
+  {
+    "name": "relations: a reference one hop away",
+    "formula": "customer.region",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1",
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": {
+        "record": "0190a5e1-0000-7000-8000-000000000003"
+      },
+      "value": "0190a5e4-0000-7000-8000-0000000000e1"
+    },
+    "ctx": {
+      "via": {
+        "customer.region": "0190a5e4-0000-7000-8000-0000000000e1"
+      }
+    }
+  },
+  {
+    "name": "relations: a reference two hops away",
+    "formula": "customer.region.country",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1",
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": {
+        "record": "0190a5e1-0000-7000-8000-000000000004"
+      },
+      "value": "0190a5e4-0000-7000-8000-0000000000f1"
+    },
+    "ctx": {
+      "via": {
+        "customer.region.country": "0190a5e4-0000-7000-8000-0000000000f1"
+      }
+    }
+  },
+  {
+    "name": "relations: the id of the referenced record",
+    "formula": "customer.id",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1",
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": {
+        "record": "0190a5e1-0000-7000-8000-000000000002"
+      },
+      "value": "0190a5e4-0000-7000-8000-0000000000c1"
+    },
+    "ctx": {
+      "via": {
+        "customer.id": "0190a5e4-0000-7000-8000-0000000000c1"
+      }
+    }
+  },
+  {
+    "name": "relations: money of the referenced record",
+    "formula": "customer.credit_limit - budget",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1",
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "3950",
+        "currency": "EUR"
+      }
+    },
+    "ctx": {
+      "via": {
+        "customer.credit_limit": {
+          "money": "5000",
+          "currency": "EUR"
+        }
+      }
+    }
+  },
+  {
+    "name": "relations: two fields of the referenced record",
+    "formula": "customer.vip AND budget > customer.credit_limit",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1",
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    },
+    "ctx": {
+      "via": {
+        "customer.vip": true,
+        "customer.credit_limit": {
+          "money": "5000",
+          "currency": "EUR"
+        }
+      }
+    }
+  },
+  {
+    "name": "relations: a user of the referenced record",
+    "formula": "customer.account_manager = assignee",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1",
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    },
+    "ctx": {
+      "via": {
+        "customer.account_manager": "0190a5e0-0000-7000-8000-00000000bbbb"
+      }
+    }
+  },
+  {
+    "name": "relations: an empty reference gives empty fields",
+    "formula": "customer.name",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "text",
+      "value": null
+    }
+  },
+  {
+    "name": "relations: an empty related text joins as no text",
+    "formula": "customer.name & \"!\"",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "text",
+      "value": "!"
+    }
+  },
+  {
+    "name": "relations: an empty related value is not equal",
+    "formula": "customer.name = \"Acme GmbH\"",
+    "env": "deal",
+    "record": {},
+    "expected": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  {
+    "name": "relations: a money field through a relation counts as rounded",
+    "formula": "customer.credit_limit + budget",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1",
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "6050",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "moneyRound": true
+    },
+    "ctx": {
+      "via": {
+        "customer.credit_limit": {
+          "money": "5000",
+          "currency": "EUR"
+        }
+      }
+    }
+  },
+  {
+    "name": "relations: three hops are too deep",
+    "formula": "customer.region.country.name",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "relation_too_deep",
+          "from": 0,
+          "to": 28,
+          "span": "customer.region.country.name"
+        }
+      ]
+    }
+  },
+  {
+    "name": "relations: three hops inside an expression",
+    "formula": "\"x\" & customer.region.country.iso",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "relation_too_deep",
+          "from": 6,
+          "to": 33,
+          "span": "customer.region.country.iso"
+        }
+      ]
+    }
+  },
+  {
+    "name": "relations: an unknown field of the referenced type",
+    "formula": "customer.nope",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 13,
+          "span": "customer.nope",
+          "name": "nope"
+        }
+      ]
+    }
+  },
+  {
+    "name": "relations: an unknown field two hops away",
+    "formula": "customer.region.nope",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 20,
+          "span": "customer.region.nope",
+          "name": "nope"
+        }
+      ]
+    }
+  },
+  {
+    "name": "relations: a segment after a text field of the referenced type",
+    "formula": "customer.name.first",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "unknown_name",
+          "from": 0,
+          "to": 19,
+          "span": "customer.name.first",
+          "name": "first"
+        }
+      ]
+    }
+  },
+  {
+    "name": "relations: an unusable field of the referenced type",
+    "formula": "customer.logo",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 13,
+          "span": "customer.logo"
+        }
+      ]
+    }
+  },
+  {
+    "name": "relations: a path is not allowed without cross",
+    "formula": "customer.name",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 13,
+          "span": "customer.name"
+        }
+      ]
+    },
+    "options": {
+      "allow": {
+        "cross": false
+      }
+    }
+  },
+  {
+    "name": "relations: two hops are not allowed without cross",
+    "formula": "title & customer.region.name",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 8,
+          "to": 28,
+          "span": "customer.region.name"
+        }
+      ]
+    },
+    "options": {
+      "allow": {
+        "cross": false
+      }
+    }
+  },
+  {
+    "name": "relations: the own reference is allowed without cross",
+    "formula": "customer",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1",
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000119": "0190a5e0-0000-7000-8000-00000000bbbb"
+    },
+    "expected": {
+      "type": {
+        "record": "0190a5e1-0000-7000-8000-000000000002"
+      },
+      "value": "0190a5e4-0000-7000-8000-0000000000c1"
+    },
+    "options": {
+      "allow": {
+        "cross": false
+      }
+    }
+  }
+]

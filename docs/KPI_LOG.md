@@ -38,6 +38,14 @@ fails unless this table has a row for that KPI.
 | 2026-12-07 | S083 | K4 | 0 failed of 5109; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-07 | S066 | K5 | signup 3.42 s; provisioning 0.72 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-07 | S081 | K6 | navigation p95 68.2 ms; shell 265.98 kB gzip | target met; visited p95 32 ms, hovered p95 68.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | T07BS17 | KF1 | 1086/1086 server and browser | target met; 0 corrections |
+| 2026-12-08 | T07BS17 | KF2 | 10000 generated cases, 0 differences; 500 SQL formulas x 30 rows, 0 differences | target met; json and table storage |
+| 2026-12-08 | T07BS17 | KF3 | 15.47 kB gzip, no Chevrotain | target met; limit 25 kB |
+| 2026-12-08 | T07BS17 | KF4 | 57.6 ms for 10000 evaluations | target met; limit 250 ms |
+| 2026-12-08 | S025 | K3 | list p95 615.9 ms; total 854.8 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S081 | K6 | navigation p95 108.7 ms; shell 265.98 kB gzip | target met; visited p95 40.2 ms, hovered p95 108.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S025 | K3 | list p95 645.4 ms; total 897 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S081 | K6 | navigation p95 109.1 ms; shell 265.98 kB gzip | target met; visited p95 43.7 ms, hovered p95 109.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-07 | T01CS04 | KF | recovered in 3.9 s; 42 tables equal; sign-in ok | pnpm rehearse:recovery; a second local database as the other host |
 | 2026-12-08 | T01CS07 | KF | recovered in 4.2 s; 42 tables equal; sign-in ok | pnpm rehearse:recovery; a second local database as the other host |
 | 2026-12-08 | T01CS07 | K5 | signup 5.49 s; provisioning 1.13 s | target met; mock payment; browser test e2e/signup.spec.ts |
@@ -76,3 +84,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T01B | K4 | 0 failed of 5465; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T01B | K5 | signup 3.11 s; provisioning 0.58 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-08 | T01B | K6 | navigation p95 79.6 ms; shell 266.17 kB gzip | target met; visited p95 41.4 ms, hovered p95 79.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 95 ms; shell 266.18 kB gzip | target met; visited p95 41.6 ms, hovered p95 95 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-08 | S025 | K3 | list p95 562.5 ms; total 789.3 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | manual | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-08 | S083 | K4 | 0 failed of 5350; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | manual | K3 | list p95 34.8 ms; total 746.8 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | manual | K3 | list p95 26 ms; total 674.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-08 | S083 | K4 | 0 failed of 5226; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S066 | K5 | signup 3.25 s; provisioning 0.56 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-08 | S081 | K6 | navigation p95 79.1 ms; shell 266.18 kB gzip | target met; visited p95 38.2 ms, hovered p95 79.1 ms; browser test e2e/perf/navigation.spec.ts |
