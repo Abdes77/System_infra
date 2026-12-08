@@ -412,6 +412,8 @@ export const usageDaySchema = z.object({
   apiCalls: z.number(),
   seats: z.number(),
   records: z.number(),
+  /** Every metric of the day (the three above included), by metric key; later meters appear by themselves. */
+  metrics: z.record(z.string(), z.number()).optional(),
 });
 export type UsageDay = z.infer<typeof usageDaySchema>;
 
