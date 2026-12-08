@@ -1,10 +1,12 @@
 // T02AS09: a worker process for packages/jobs/test/worker.test.ts, started as the product starts
 // one: `node --import tsx` (so the process id the job writes is the worker's own, not a wrapper's).
-// Argument: JSON `{ suffix, schema, tenantId, stopGraceMs }`. It defines the test jobs, starts
-// the client worker on the test's scratch queue and stops on SIGTERM like `pnpm worker`.
-// Imported by the test for `defineWorkerTestJobs`, so both processes know the same jobs.
+// Argument: JSON `{ suffix, schema, tenantId, stopGraceMs }`. It sets the worker's transaction
+// limit, defines the test jobs, starts the client worker on the test's scratch queue and stops on
+// SIGTERM like `pnpm worker`. Imported by the test for `defineWorkerTestJobs`, so both processes
+// know the same jobs (the import sets no limit). T02AS11 adds the job `limit` for
+// packages/jobs/test/worker-limit.test.ts.
 import { pathToFileURL } from 'node:url';
-import type { Change } from '@erp/db';
+import { type Change, setTransactionLimitMs } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   defineJob,
@@ -26,6 +28,8 @@ export interface WorkerTestJobs {
   slow: JobDef;
   /** Throws an error naming the email address and the value of its payload (interactive). */
   fails: JobDef;
+  /** Says `limit <ref> <idle> <statement>`: the two timeouts inside `ctx.db.read` (interactive). */
+  limit: JobDef;
 }
 
 const effect = (ctx: JobContext, kind: string): Change<null> => ({
@@ -78,7 +82,21 @@ export function defineWorkerTestJobs(suffix: string): WorkerTestJobs {
       });
     },
   });
-  return { pid, slow, fails };
+  const limit = defineJob({
+    name: `workertest.limit${suffix}`,
+    queue: 'interactive',
+    feature: 'core',
+    async handler(ctx) {
+      const [row] = await ctx.db.read((tx) =>
+        tx.query<{ idle: string; statement: string }>(
+          `select current_setting('idle_in_transaction_session_timeout') as idle,
+                  current_setting('statement_timeout') as statement`,
+        ),
+      );
+      console.log(`limit ${ctx.event?.id} ${row?.idle} ${row?.statement}`);
+    },
+  });
+  return { pid, slow, fails, limit };
 }
 
 interface ChildConfig {
@@ -89,6 +107,7 @@ interface ChildConfig {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  setTransactionLimitMs(30000);
   const config = JSON.parse(process.argv[2] ?? '{}') as ChildConfig;
   defineWorkerTestJobs(config.suffix);
   const worker = await startWorker({

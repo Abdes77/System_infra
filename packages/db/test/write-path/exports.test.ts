@@ -40,6 +40,7 @@ const ENTRY_FUNCTIONS = [
   'registerPreCommitCheck',
   'resolveTenant',
   'setDbRole',
+  'setTransactionLimitMs',
   'settleEvents',
   'writeEvent',
   'writePointer',
@@ -47,6 +48,9 @@ const ENTRY_FUNCTIONS = [
 const WRITE_NAMES = /transaction|write|begin|pool|sql|connect|conn|tenantDbFor/i;
 // The two exports whose name says "write": they take the transaction of commitChange and open none.
 const WRITES_INTO_TX = ['writeEvent', 'writePointer'];
+// The two whose name says "transaction" (T02AS11): the setter of the deadline of the process's
+// later transactions, which opens none, and the error of a transaction past it.
+const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
 
 describe('the write path is the only writable tenant transaction (§5.1)', () => {
   it('lists the functions of the entry point: a new one must be reviewed here', () => {
@@ -57,9 +61,14 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     expect(functions).toEqual(ENTRY_FUNCTIONS);
   });
 
-  it('exports no function whose name suggests a transaction, or a pool or a connection, but the two that write into a given transaction', () => {
+  it('exports no function whose name suggests a transaction, or a pool or a connection, but the two that write into a given transaction and the two of the transaction limit', () => {
     const names = Object.keys(entry).filter((n) => WRITE_NAMES.test(n));
-    expect(names.sort()).toEqual(WRITES_INTO_TX);
+    expect(names.sort()).toEqual([...WRITES_INTO_TX, ...NAMES_THE_LIMIT].sort());
+    expect(new entry.TransactionTimeoutError(1)).toBeInstanceOf(Error);
+    // The setter takes a number of milliseconds and returns nothing: no handle, no transaction.
+    expect(entry.setTransactionLimitMs.length).toBe(1);
+    expect(() => entry.setTransactionLimitMs(0)).toThrow(TypeError);
+    expect(entry.setTransactionLimitMs(5000)).toBeUndefined();
   });
 
   it('writeEvent, writePointer and recordEventDone only add fixed statements, for the tenant of the given transaction, to it', async () => {

@@ -4,7 +4,16 @@
   "started_at": "2026-12-07T21:27:36Z",
   "runner": "016VpDmmjxQ6JeqrQG57m2JP",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T02AS11",
+    "phase": "review",
+    "attempt": 1,
+    "base": "ce914a4e3581696869d9d3335182171c793cbb6b",
+    "issued": false,
+    "issued_at": "2026-12-08T02:40:02Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T02AS01": {
       "status": "done",
@@ -98,7 +107,10 @@
     },
     "T02AS11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "if grep -q -e '--only' tools/accept/run.mjs; then pnpm test:e2e; else pnpm test:e2e e2e/*.spec.ts e2e/admin e2e/extras; fi"
+      ]
     },
     "T02AS12": {
       "status": "todo",

@@ -3,11 +3,12 @@
 // it does not dispatch (the client worker sends `staff.*` jobs to its queue). Start it with
 // `node --import tsx`. It refuses to start, with one line on stderr and exit code 1, under a
 // database role that could see across tenants or without the queue's connection URL.
-import { assertSafeDbRole, setDbRole, UnsafeDbRoleError } from '@erp/db';
+import { assertSafeDbRole, setDbRole, setTransactionLimitMs, UnsafeDbRoleError } from '@erp/db';
 import { assertDispatchConfigured } from '@erp/db/queue';
 import { startWorker, stopOnSignal } from '@erp/jobs';
 import { registerStaffJobs } from '@erp/server-admin';
 
+setTransactionLimitMs(30000); // a worker's transaction limit (design part-02 2.10)
 // Calls that name no role connect as the admin role.
 setDbRole('admin');
 try {

@@ -323,6 +323,17 @@ export class InvalidChangeError extends Error {
     this.name = 'InvalidChangeError';
   }
 }
+/**
+ * A tenant transaction ran past its limit (§4.1; 5 s in an API process, 30 s in a worker): its
+ * running statement was cancelled, its later statements are refused and it was rolled back.
+ */
+export class TransactionTimeoutError extends Error {
+  readonly code = 'TRANSACTION_TIMEOUT';
+  constructor(readonly limitMs: number) {
+    super(`the tenant transaction ran past its limit of ${limitMs} ms and was rolled back`);
+    this.name = 'TransactionTimeoutError';
+  }
+}
 export class TenantNotFoundError extends Error {
   readonly code = 'TENANT_NOT_FOUND';
   constructor(readonly tenantId: string) {

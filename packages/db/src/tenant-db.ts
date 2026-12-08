@@ -1,9 +1,10 @@
 // getTenantDb: the only way to tenant data (docs/contracts/tenancy.md §4.1). One connection pool
 // per database URL; the database of a tenant comes from `platform.tenants.database_id` through
-// `tenant_runtime` and is cached for a short time.
+// `tenant_runtime` and is cached for a short time. A transaction of an app role has a deadline
+// (design part-02 2.10): 5 s in an API process, 30 s in a worker, none for the migrator.
 import postgres from 'postgres';
 import type { DbRole, Row, TenantDb, TenantReadTx, TenantWriteTx } from './contract.ts';
-import { TenantNotFoundError } from './contract.ts';
+import { TenantNotFoundError, TransactionTimeoutError } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { platformApi } from './platform-api.ts';
@@ -15,12 +16,50 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const POOL_SIZE = 10;
 const DATABASE_CACHE_MS = 60_000;
 const DEFAULT_STATEMENT_TIMEOUT_MS = 10_000;
+const DEFAULT_TRANSACTION_LIMIT_MS = 5_000;
+/** `idle_in_transaction_session_timeout` is the limit plus this: the server's own backstop. */
+const IDLE_BACKSTOP_MARGIN_MS = 2_000;
 
 /** `TENANT_STATEMENT_TIMEOUT_MS` read at call time: a positive integer, else 10 s (F-10). */
 function statementTimeoutMs(): number {
   const text = (process.env.TENANT_STATEMENT_TIMEOUT_MS ?? '').trim();
   const ms = /^\d+$/.test(text) ? Number(text) : 0;
   return Number.isSafeInteger(ms) && ms > 0 ? ms : DEFAULT_STATEMENT_TIMEOUT_MS;
+}
+
+let processTransactionLimitMs = DEFAULT_TRANSACTION_LIMIT_MS;
+
+/**
+ * Sets how long a tenant transaction of an app role may hold its connection in this process
+ * (tenancy.md §4.1): 5000 ms unless called; the workers call it with 30000 before they start.
+ * `TENANT_TX_LIMIT_MS` wins over it. Only a positive whole number of milliseconds: the limit
+ * is switched off only by `TENANT_TX_LIMIT_MS=0`, which a tool sets for its own process.
+ */
+export function setTransactionLimitMs(ms: number): void {
+  if (!Number.isSafeInteger(ms) || ms <= 0) {
+    throw new TypeError('setTransactionLimitMs: the limit must be a positive whole number of ms');
+  }
+  processTransactionLimitMs = ms;
+}
+
+/**
+ * The limit of one transaction of `role` in ms, 0 for none: none for the migrator; else
+ * `TENANT_TX_LIMIT_MS` read at call time when it is a whole number (0 switches the limit off),
+ * else the limit of the process.
+ */
+function transactionLimitMs(role: DbRole): number {
+  if (role === 'migrator') return 0;
+  const text = (process.env.TENANT_TX_LIMIT_MS ?? '').trim();
+  const ms = /^\d+$/.test(text) ? Number(text) : Number.NaN;
+  return Number.isSafeInteger(ms) ? ms : processTransactionLimitMs;
+}
+
+/** One log line: the event, a space, one JSON object; never SQL text or parameters. */
+function logTransaction(
+  event: 'tx.slow' | 'tx.timeout',
+  fields: { tenantId: string; role: DbRole; mode: string; ms: number; limitMs: number },
+): void {
+  console.warn(`${event} ${JSON.stringify({ ...fields, ms: Math.round(fields.ms) })}`);
 }
 
 const pools = new Map<string, Sql>();
@@ -72,7 +111,14 @@ interface TenantContext {
 /** How a `TenantDb` was made, for `runWriteTransaction`; nothing else can reach it. */
 const contexts = new WeakMap<TenantDb, TenantContext>();
 
-/** One transaction of the tenant, `read only` or `read write`, with `app.tenant_id` set. */
+/**
+ * One transaction of the tenant, `read only` or `read write`, with `app.tenant_id` set. With a
+ * limit, its deadline starts once it holds its connection (after `begin`, so not while it waits
+ * for the pool). When the deadline passes, the statements it is running are cancelled, every
+ * later `tx.query` rejects with `TransactionTimeoutError`, and so does the call once the
+ * transaction is rolled back; the settings end with it, so the connection goes back to the pool
+ * without a tenant and with the server's settings.
+ */
 async function inTenantTransaction<T>(
   tenantId: string,
   { role, env }: TenantContext,
@@ -81,27 +127,120 @@ async function inTenantTransaction<T>(
 ): Promise<T> {
   const databaseId = await databaseIdOf(tenantId, role, env);
   const sql = tenantPool(databaseId, role, env);
-  return (await sql.begin(mode, async (tx) => {
-    // The setting ends with the transaction, so the pooled connection keeps no tenant.
-    await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-    // A costly query ends with SQLSTATE 57014 instead of holding the connection (F-10); like the
-    // tenant, the setting ends with the transaction. Migrations are not limited.
-    if (role !== 'migrator') {
-      await tx.unsafe(`select set_config('statement_timeout', $1, true)`, [
-        `${statementTimeoutMs()}ms`,
-      ]);
+  const limitMs = transactionLimitMs(role);
+  // Set once the transaction holds its connection; `timedOut` once its deadline has passed.
+  const ended: { startedAt: number | null; timedOut: TransactionTimeoutError | null } = {
+    startedAt: null,
+    timedOut: null,
+  };
+  const log = (event: 'tx.slow' | 'tx.timeout') => {
+    if (limitMs === 0 || ended.startedAt === null) return;
+    const ms = performance.now() - ended.startedAt;
+    if (event === 'tx.timeout' || ms > limitMs / 2) {
+      logTransaction(event, { tenantId, role, mode, ms, limitMs });
     }
-    const runner: TenantWriteTx = {
-      tenantId,
-      async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
-        // Never the simple protocol: it would accept several statements in one text, and
-        // `commit; ...` would leave the transaction and its tenant.
-        const rows = await tx.unsafe(text, params as never[], { simple: false });
-        return rows.map((row) => ({ ...row })) as unknown as R[];
-      },
-    };
-    return fn(runner);
-  })) as T;
+  };
+  let result: T;
+  try {
+    result = (await sql.begin(mode, (tx) => {
+      const started = performance.now();
+      ended.startedAt = started;
+      return new Promise<T>((resolve, reject) => {
+        // `open` until the callback has settled: `done` when `fn` settled in time, so `sql.begin`
+        // commits or rolls back as it would without a limit; `expired` when the deadline passed.
+        let state: 'open' | 'done' | 'expired' = 'open';
+        const running = new Set<{ cancel(): Promise<void> }>();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const passed = () => limitMs > 0 && performance.now() - started >= limitMs;
+        // Ends the transaction: cancels the running statements and rejects once the cancel
+        // requests have reached the server, so `sql.begin` rolls back only then. A cancel that
+        // arrives while the server waits for the next command is ignored, so none can reach a
+        // statement of a later transaction on this connection. After `done` nothing is ended
+        // here: the timer is cleared before the commit, which the statement timeout bounds.
+        const expire = (): TransactionTimeoutError => {
+          if (state === 'open') {
+            state = 'expired';
+            ended.timedOut = new TransactionTimeoutError(limitMs);
+            clearTimeout(timer);
+            const error = ended.timedOut;
+            const cancels = [...running].map((q) => q.cancel().catch(() => {}));
+            void Promise.all(cancels).then(() => reject(error));
+          }
+          return ended.timedOut as TransactionTimeoutError;
+        };
+        // Whether the transaction is ended: also when the deadline passed before its timer ran.
+        const isEnded = () => state === 'expired' || (state === 'open' && passed());
+        const finish = (settle: () => void): void => {
+          if (state !== 'open') return;
+          if (passed()) {
+            expire();
+            return;
+          }
+          state = 'done';
+          clearTimeout(timer);
+          settle();
+        };
+        const query = async <R extends Row = Row>(
+          text: string,
+          params: readonly unknown[] = [],
+        ): Promise<R[]> => {
+          if (isEnded()) throw expire();
+          // Never the simple protocol: it would accept several statements in one text, and
+          // `commit; ...` would leave the transaction and its tenant.
+          const pending = tx.unsafe(text, params as never[], { simple: false });
+          running.add(pending);
+          let rows: Awaited<typeof pending>;
+          try {
+            rows = await pending;
+          } catch (failure) {
+            running.delete(pending);
+            throw isEnded() ? expire() : failure;
+          }
+          running.delete(pending);
+          // A result that arrives after the deadline is not handed over: it is rolled back.
+          if (isEnded()) throw expire();
+          return rows.map((row) => ({ ...row })) as unknown as R[];
+        };
+        const run = async (): Promise<T> => {
+          // The setting ends with the transaction, so the pooled connection keeps no tenant.
+          await query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+          // A costly query ends with SQLSTATE 57014 instead of holding the connection (F-10),
+          // within the limit; with a limit the server also ends a transaction left idle past it
+          // (the backstops of design 2.10). Like the tenant, both end with the transaction.
+          // Migrations are not limited.
+          if (role !== 'migrator' && limitMs > 0) {
+            await query(
+              `select set_config('statement_timeout', $1, true),
+                set_config('idle_in_transaction_session_timeout', $2, true)`,
+              [
+                `${Math.min(statementTimeoutMs(), limitMs)}ms`,
+                `${limitMs + IDLE_BACKSTOP_MARGIN_MS}ms`,
+              ],
+            );
+          } else if (role !== 'migrator') {
+            await query(`select set_config('statement_timeout', $1, true)`, [
+              `${statementTimeoutMs()}ms`,
+            ]);
+          }
+          return fn({ tenantId, query });
+        };
+        if (limitMs > 0) timer = setTimeout(expire, limitMs);
+        run().then(
+          (value) => finish(() => resolve(value)),
+          (failure) => finish(() => reject(failure)),
+        );
+      });
+    })) as T;
+  } catch (failure) {
+    if (ended.timedOut) {
+      log('tx.timeout');
+      throw ended.timedOut;
+    }
+    log('tx.slow');
+    throw failure;
+  }
+  log('tx.slow');
+  return result;
 }
 
 /**
