@@ -36,11 +36,12 @@ i18n          -> (none)            ui -> i18n
 records       -> db
 permissions   -> records (only /expr and /model), db (only from permissions/server)
 config        -> records (/expr, /model), permissions, db (only from config/server)
+print         -> records (/expr, /model), config
 api-contract  -> records (/expr, /model), permissions, config
-blocks        -> ui, i18n, records (/expr, /model), config, db (/id only)
-runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only)
-builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only)
-server        -> db, records, permissions, config, api-contract
+blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
+runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
+builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
+server        -> db, records, permissions, config, api-contract, print
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
 blocks-staff  -> blocks

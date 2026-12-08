@@ -1,4 +1,4 @@
-// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all sixteen
+// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all seventeen
 // folders. Used by tools/checks/imports.mjs (`pnpm check:imports`), which also fails when an
 // app or package folder is missing from `folders`.
 
@@ -14,6 +14,7 @@ const folders = [
   'packages/db',
   'packages/i18n',
   'packages/permissions',
+  'packages/print',
   'packages/records',
   'packages/runtime',
   'packages/server',
@@ -47,12 +48,14 @@ const allowed = {
     T('permissions'),
     T('db', { fromSub: 'server' }),
   ],
+  'packages/print': [T('records', { subs: exprModel }), T('config')],
   'packages/api-contract': [T('records', { subs: exprModel }), T('permissions'), T('config')],
   'packages/blocks': [
     T('ui'),
     T('i18n'),
     T('records', { subs: exprModel }),
     T('config'),
+    T('print'),
     T('db', { subs: idOnly }),
   ],
   'packages/runtime': [
@@ -60,6 +63,7 @@ const allowed = {
     T('ui'),
     T('i18n'),
     T('config'),
+    T('print'),
     T('api-contract'),
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
@@ -70,11 +74,19 @@ const allowed = {
     T('ui'),
     T('i18n'),
     T('config'),
+    T('print'),
     T('api-contract'),
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
   ],
-  'packages/server': [T('db'), T('records'), T('permissions'), T('config'), T('api-contract')],
+  'packages/server': [
+    T('db'),
+    T('records'),
+    T('permissions'),
+    T('config'),
+    T('print'),
+    T('api-contract'),
+  ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
     T('server'),
@@ -146,7 +158,16 @@ for (const f of folders) {
 
 // Browser code never reaches the server-only subpaths.
 const serverSubpath = `^(@erp/(config|permissions)/server(/|$)|packages/(config|permissions)/src/server([/.]|$))`;
-for (const f of ['ui', 'i18n', 'blocks', 'blocks-staff', 'runtime', 'builder', 'api-contract']) {
+for (const f of [
+  'ui',
+  'i18n',
+  'blocks',
+  'blocks-staff',
+  'runtime',
+  'builder',
+  'api-contract',
+  'print',
+]) {
   forbidden.push({
     name: `browser-server-subpath:${f}`,
     comment: `${p(f)} is browser code and may not import a /server subpath`,
