@@ -71,6 +71,8 @@ export const tenantQuery = (tenantId: string) =>
     queryKey: ['tenants', 'get', tenantId],
     queryFn: () => api.tenants.get({ tenantId }),
   });
+export const staffRolesQuery = () =>
+  queryOptions({ queryKey: ['staff', 'roles'], queryFn: () => api.staffRoles.list() });
 export const plansQuery = () =>
   queryOptions({ queryKey: ['tenants', 'plans'], queryFn: () => api.tenants.plans() });
 

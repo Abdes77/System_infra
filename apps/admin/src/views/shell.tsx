@@ -1,4 +1,5 @@
-// The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades), the user
+// The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, and Staff
+// for staff holding `staff.manage`), the user
 // menu with sign-out, and the content area.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AppShell } from '@erp/ui';
@@ -12,6 +13,7 @@ export function StaffShell() {
   const me = useQuery(meQuery());
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   if (!me.data) return null;
+  const canManageStaff = me.data.permissions.includes('staff.manage');
   const section = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
   return (
     <AppShell
@@ -38,6 +40,9 @@ export function StaffShell() {
               href: '/upgrades',
               active: section('/upgrades'),
             },
+            ...(canManageStaff
+              ? [{ key: 'staff', label: t('staff'), href: '/staff', active: section('/staff') }]
+              : []),
           ],
         },
       ]}

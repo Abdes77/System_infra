@@ -1,5 +1,5 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
-// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit` and `/upgrades`.
+// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades` and `/staff` (to `/staff/roles`).
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import { errorCode, meQuery, queryClient } from './api';
 import { TemplatePage } from './routes/templates/detail';
@@ -10,6 +10,8 @@ import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { Root } from './views/root';
 import { StaffShell } from './views/shell';
+import { StaffLayout } from './views/staff/layout';
+import { RolesPage } from './views/staff/roles';
 import { TenantPage } from './views/tenants/detail';
 import { TenantsPage } from './views/tenants/list';
 
@@ -97,6 +99,26 @@ const upgradesRoute = createRoute({
   component: UpgradesPage,
 });
 
+const staffRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/staff',
+  component: StaffLayout,
+});
+
+const staffIndexRoute = createRoute({
+  getParentRoute: () => staffRoute,
+  path: '/',
+  beforeLoad: () => {
+    throw redirect({ to: '/staff/roles' });
+  },
+});
+
+const staffRolesRoute = createRoute({
+  getParentRoute: () => staffRoute,
+  path: '/roles',
+  component: RolesPage,
+});
+
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     loginRoute,
@@ -108,6 +130,7 @@ export const router = createRouter({
       templateRoute,
       templateEditRoute,
       upgradesRoute,
+      staffRoute.addChildren([staffIndexRoute, staffRolesRoute]),
     ]),
   ]),
 });

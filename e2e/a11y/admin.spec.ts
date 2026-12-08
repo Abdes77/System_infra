@@ -1,4 +1,4 @@
-// Accessibility scans of the admin app (step S080, R27): sign-in, tenants list, tenant detail,
+// Accessibility scans of the admin app (step S080, R27): sign-in, tenants list, tenant detail, staff roles,
 // template versions and the upgrade change list, in the default language and in the test language.
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
@@ -98,4 +98,15 @@ test('template versions and the upgrade change list', async ({ page }) => {
     page.locator(`[data-slot="upgrade-plan"][data-tenant-name="${name}"]`),
   ).toBeVisible();
   await scanBoth(page, 'upgrade change list');
+});
+
+test('staff roles with the role form open', async ({ page }) => {
+  await signInStaff(page, 'owner');
+  await page.goto(`http://${ADMIN}/staff/roles`);
+  await expect(page.locator('[data-role="owner"]')).toBeVisible();
+  await expect(page.locator('[data-role="support"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Create role' }).click();
+  await expect(page.locator('[data-slot="role-form"]')).toBeVisible();
+  await expect(page.locator('[data-slot="tenants-read-hint"]')).toBeVisible();
+  await scanBoth(page, 'staff roles, role form');
 });
