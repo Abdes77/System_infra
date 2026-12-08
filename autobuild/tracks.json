@@ -457,9 +457,9 @@
    "groups": "S8",
    "needs": [],
    "steps_estimate": 6,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t11b",
-   "session": null,
+   "session": "session_016VpDmkYL7m4QPmftzNjaGy",
    "pr": null
   },
   {
