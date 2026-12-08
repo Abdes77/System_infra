@@ -458,7 +458,7 @@
    "groups": "F7",
    "needs": [],
    "steps_estimate": 11,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t10p",
    "session": "session_016VpDmjh8vd6wnTLqAEjYZf",
    "pr": 12,

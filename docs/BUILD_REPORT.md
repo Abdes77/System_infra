@@ -638,3 +638,40 @@ Not verified: the checks `verify` and `e2e` of the track's pull request (GitHub 
 until the owner has settled the billing, `docs/HUMAN_TODO.md`, item 10.3). The format has no
 reader yet: the editor (T08D) and the engine (T08E) are not built, so no step type has run
 against a real tenant. K3, K4, K5, K7 and K8 were not measured by this track.
+
+## Final build, track T10P
+
+Track T10P adds the print engine: the package `@erp/print` (document model, HTML and e-mail builders, charts and barcodes, value formatting, spreadsheet writer, print walk), the adapter that turns a document into PDF through a renderer (Gotenberg in production, a stand-in with the local Chromium in the browser suites, a fake in fast tests), the image for the real renderer, the lock-down and render suites, the sample PDFs and the live check. Nothing changes for people using the app: no block, page or procedure uses it yet, and the browser PDF of the MVP stays.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T10PS01 | The package `@erp/print` and its document model | done |
+| T10PS02 | Value formatting | done |
+| T10PS03 | The HTML builder, escaping and the hostile corpus | done |
+| T10PS04 | Charts and barcodes | done |
+| T10PS05 | The e-mail builder and the spreadsheet writer | done |
+| T10PS06 | The print walk | done |
+| T10PS07 | The PDF renderer adapter | done |
+| T10PS08 | The renderer stand-in, its place in the local stack, and the production image | done |
+| T10PS09 | Lock-down and render suites | done |
+| T10PS10 | Acceptance of track T10P | done |
+| T10PS11 | Documents: architecture, runbook, how-to, the owner's checklist and the build report | done |
+| T10PS12 | Sample PDFs for the owner and the live check | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 8 December 2026 |
+| `pnpm test:e2e` | exit 0, 102 passed, none failed, flaky or skipped, 8 December 2026 |
+| `pnpm test:a11y` | exit 0, 13 passed, 8 December 2026 |
+| `pnpm check:selftest` | exit 0, 8 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 8 December 2026 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 8 December 2026 |
+| KPI K6, shell and navigation | pass: navigation p95 89.7 ms, shell 266.11 kB gzip (target 150 ms and 350 kB) |
+| KPI K1, tenant isolation | pass: 0 leaks in 343 cases |
+| KPI K2, permission matrix | pass: 737 of 737 cases |
+
+Track readings, kept in `.tmp/print-kpi/` and not in `autobuild/kpi.json`: KP1, a two-page sample through the stand-in, 121 ms at p95 of 10 runs (89 to 121 ms), target at most 3000 ms, verdict pass. KP2, requests that left the renderer, 0 (target 0, pass), with 33 attempts blocked and listed by the stand-in, so the test is not empty. The report of T10PS10 says 114 ms for KP1: the file was rewritten by a later browser run, and the file's value is given here.
+
+`GITHUB_E2E:` is the line of the acceptance step that says what GitHub's `e2e` job did on this branch. It reads "not seen": GitHub starts the workflow on pull requests and on pushes to `main` only, and the branch had no run (`gh api` returned `total_count` 0).
+
+Not verified: the real Gotenberg (only the stand-in and the fake ran, and the image was never built); PDF/A (the adapter sends it only when confirmed, part 15 adds it); the look of the sample PDFs and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md` items 9.10 and 9.11); the Gotenberg tag and flags against its documentation (item 9.12); GitHub's checks `verify` and `e2e`, none ran. Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): none recorded.

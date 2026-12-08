@@ -18,6 +18,7 @@ const expected = {
     'blocks-staff',
     'runtime',
     'builder',
+    'print',
     'api-contract',
     'api-contract-admin',
     'server',

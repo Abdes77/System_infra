@@ -15,6 +15,7 @@ const folders = [
   'packages/formula',
   'packages/i18n',
   'packages/permissions',
+  'packages/print',
   'packages/records',
   'packages/runtime',
   'packages/server',
@@ -53,6 +54,7 @@ const allowed = {
     T('db', { fromSub: 'server' }),
     T('workflow'),
   ],
+  'packages/print': [T('records', { subs: exprModel }), T('config')],
   'packages/api-contract': [T('records', { subs: exprModel }), T('permissions'), T('config')],
   'packages/blocks': [
     T('formula', browserFormula),
@@ -60,6 +62,7 @@ const allowed = {
     T('i18n'),
     T('records', { subs: exprModel }),
     T('config'),
+    T('print'),
     T('db', { subs: idOnly }),
   ],
   'packages/runtime': [
@@ -68,6 +71,7 @@ const allowed = {
     T('ui'),
     T('i18n'),
     T('config'),
+    T('print'),
     T('api-contract'),
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
@@ -79,6 +83,7 @@ const allowed = {
     T('ui'),
     T('i18n'),
     T('config'),
+    T('print'),
     T('api-contract'),
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
@@ -90,6 +95,7 @@ const allowed = {
     T('formula'),
     T('permissions'),
     T('config'),
+    T('print'),
     T('api-contract'),
     T('workflow'),
   ],
@@ -166,7 +172,16 @@ for (const f of folders) {
 
 // Browser code never reaches the server-only subpaths.
 const serverSubpath = `^(@erp/(config|permissions)/server(/|$)|packages/(config|permissions)/src/server([/.]|$))`;
-for (const f of ['ui', 'i18n', 'blocks', 'blocks-staff', 'runtime', 'builder', 'api-contract']) {
+for (const f of [
+  'ui',
+  'i18n',
+  'blocks',
+  'blocks-staff',
+  'runtime',
+  'builder',
+  'api-contract',
+  'print',
+]) {
   forbidden.push({
     name: `browser-server-subpath:${f}`,
     comment: `${p(f)} is browser code and may not import a /server subpath`,
