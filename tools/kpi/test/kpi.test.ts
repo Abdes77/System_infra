@@ -112,7 +112,7 @@ describe('writeReading', () => {
     });
     expect(kpi.K4).toEqual({
       value: null,
-      target: '0 failed of >= 5000',
+      target: '0 failed of >= 5000; 0 jobs lost or run twice',
       pass: false,
       notBuilt: 'S040',
     });

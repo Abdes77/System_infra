@@ -6,5 +6,8 @@
   "EXECUTE on platform_api.fx_rates_on",
   "SELECT, INSERT, UPDATE, DELETE on tenant.search_index",
   "SELECT, INSERT, UPDATE, DELETE on tenant.record_index",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.record_index_fields"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_index_fields",
+  "USAGE on schema jobs",
+  "INSERT on jobs.due",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done"
 ]

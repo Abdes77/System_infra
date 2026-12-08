@@ -1,0 +1,1104 @@
+{
+ "version": 1,
+ "project": "erp-final-T02A",
+ "branch": "claude/final-build-t02a",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 900,
+ "max_attempts": 3,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus",
+  "fable"
+ ],
+ "requirements": {
+  "Q2.1": "pg-boss 12.41.0 is pinned and used only by packages/db; migration 0200 holds its construction plan and a test fails when they differ; no DDL at run time",
+  "Q2.2": "pnpm db:setup creates erp_dispatch; migration 0201 creates schema jobs with its tables, policies and grants; an app role can only insert a pointer for its own tenant; erp_dispatch holds nothing outside jobs and pgboss",
+  "Q2.3": "commitChange inserts one jobs.due row per outbox row in the same transaction; an event may carry availableAt",
+  "Q2.4": "tenant.jobs_done exists; markEventDone and failEvent behave as designed; a second markEventDone changes nothing",
+  "Q2.5": "@erp/db/queue offers the queue client and runs a whole cycle connected as erp_dispatch; six queues with the designed policies",
+  "Q2.6": "@erp/jobs exports defineJob, onEvent, defineSchedule, enqueueJob, jobEvent, cancelJob, registerOutboxHandlers with the designed shapes and refusals; adapters/jobs.ts re-exports enqueueJob",
+  "Q2.7": "dispatchOnce moves due pointers into the queue: one queue job per subscribed job, job.<name> to that job, unsubscribed topics settled, unknown jobs failed after 10 tries, a pointer delivered twice queues once",
+  "Q2.8": "runJob gives the handler its context, skips what is done, gone, closed or without the feature, limits a run to 20 s, makes effect and done one transaction, continues with again, retries, and stores only a code and a scrubbed message",
+  "Q2.9": "Every outboxHandlers entry is a job on.<key> on queue interactive with the argument of tenancy.md 5.4; outboxJob() is out of the cron list; processOutbox and its tests stay",
+  "Q2.10": "pnpm worker and pnpm worker:staff run jobs, write a heartbeat every 10 s and stop cleanly on SIGTERM; the dev stack starts both; the upgrade rehearsal runs a worker per build and reports jobs lost or run twice",
+  "Q2.11": "The client cron route drains before the sweep when the dispatch URL is set and no worker is alive; the admin API gains /api/internal/cron for queue staff; a drain pass logs drain.run",
+  "Q2.12": "Schedules live in jobs.schedules; a due schedule is claimed by one process and queues one job per active tenant, never twice for one tenant and time",
+  "Q2.13": "pnpm jobs:rebuild writes pointers for every unprocessed outbox row; after the queue is emptied a rebuild and a worker deliver every unprocessed event once",
+  "Q2.14": "A tenant transaction of an app role ends after 5 s in an API process and 30 s in a worker, with TransactionTimeoutError, a rollback, a clean connection, database backstops and log lines",
+  "Q2.15": "The invitation email is sent by the job auth.invitation.email with the same text and a link on the tenant host; the request no longer sends it; the sign-in code email stays in the request",
+  "Q2.16": "Staff procedures jobs.overview, jobs.failures, jobs.retry, jobs.discard with permissions jobs.read and jobs.manage; retry and discard write a staff audit row",
+  "Q2.17": "The staff page /operations shows workers, queues, waiting pointers and failures, with Retry and Discard for a holder of jobs.manage; catalog text and logical directions",
+  "Q2.18": "Every attack case of design section 5 exists and passes; K1 requires a case for every registered job and its selftest proves a job without a case fails",
+  "Q2.19": "The layout and imports checks know packages/jobs and apps/worker; staff jobs are defined only in packages/server-admin; .env.example knows the two variables; HUMAN_TODO and HOWTO have their lines"
+ },
+ "kpis": [
+  {
+   "id": "K1",
+   "name": "Isolation leaks",
+   "target": "0; every tenant table, tenant procedure and registered job covered; the twelve attack cases of the track present",
+   "how": "pnpm kpi:k1 writes autobuild/kpi.json; node tools/kpi/validate.mjs --pass K1 (pnpm kpi:k1 --gate once track T00 is merged)",
+   "step": "T02AS17"
+  },
+  {
+   "id": "K2",
+   "name": "Permission matrix",
+   "target": "tenant matrix 100 %, unchanged (K2 knows no staff procedure)",
+   "how": "pnpm kpi:k2 writes autobuild/kpi.json; node tools/kpi/validate.mjs --pass K2. The twelve staff rows of the four jobs.* procedures are proven by pnpm test packages/server-admin/test/jobs.test.ts, not by K2",
+   "step": "T02AS13"
+  },
+  {
+   "id": "K4",
+   "name": "Upgrade under load",
+   "target": "0 failed of at least 5,000 requests; 0 jobs lost or run twice",
+   "how": "pnpm kpi:k4 runs the upgrade rehearsal with a worker per build and writes autobuild/kpi.json and docs/KPI_LOG.md",
+   "step": "T02AS19"
+  },
+  {
+   "id": "KJ1",
+   "name": "Delivery",
+   "target": "2,000 events, two jobs each, worker killed five times: 0 lost, 0 database effects twice",
+   "how": "pnpm kpi:jobs --gate (tools/kpi/jobs.mjs) writes autobuild/kpi.json and docs/KPI_LOG.md",
+   "step": "T02AS18"
+  },
+  {
+   "id": "KJ2",
+   "name": "Delay",
+   "target": "p95 from commit to handler start at most 3 s with a worker",
+   "how": "pnpm kpi:jobs --gate",
+   "step": "T02AS18"
+  },
+  {
+   "id": "KJ3",
+   "name": "Fairness",
+   "target": "another tenant's jobs wait at most 5 s at p95 while one tenant has 2,000 queued",
+   "how": "pnpm kpi:jobs --gate",
+   "step": "T02AS18"
+  },
+  {
+   "id": "K3-K5-K6-K7",
+   "name": "Speed at volume, signup, feel, saved configuration",
+   "target": "not worse than autobuild/kpi.json at the start: K3 list p95 at most 700 ms and grouped total at most 1,000 ms; K5, K6, K7 pass",
+   "how": "pnpm kpi:k3, pnpm kpi:k5, pnpm kpi:k6, pnpm kpi:k7 at acceptance, compared with the start readings; K3 also after the transaction limits (T02AS11), K5 and K6 also after the workers join the stack (T02AS09)",
+   "step": "T02AS20b"
+  },
+  {
+   "id": "KE",
+   "name": "Browser suite",
+   "target": "100 % pass, none skipped",
+   "how": "pnpm test:e2e at acceptance (without track T00 merged: every spec but e2e/a11y, whose client scans T00 repairs; the whole suite again when the track closes)",
+   "step": "T02AS20b"
+  }
+ ],
+ "milestones": [
+  {
+   "id": "M1",
+   "title": "The database ground: queue schema, fourth role, pointers"
+  },
+  {
+   "id": "M2",
+   "title": "The queue client and the registry"
+  },
+  {
+   "id": "M3",
+   "title": "Delivery: runner, dispatcher, workers, integration"
+  },
+  {
+   "id": "M4",
+   "title": "Transaction limits, the first job, the staff API"
+  },
+  {
+   "id": "M5",
+   "title": "The stand-in, schedules and rebuild, the staff page"
+  },
+  {
+   "id": "M6",
+   "title": "Isolation hardening and measurements"
+  },
+  {
+   "id": "M7",
+   "title": "Acceptance and documents"
+  }
+ ],
+ "steps": [
+  {
+   "id": "T02AS01",
+   "title": "The queue library and its schema",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "The brief fixes every file, the form of the migration and the one correction of the design; a test compares the migration with the library byte for byte and the checks run the migration and the fixture, so sonnet at high without a review.",
+   "depends_on": [],
+   "covers": [
+    "Q2.1"
+   ],
+   "checks": [
+    "pnpm db:migrate",
+    "pnpm test packages/db/test/queue-schema.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/migrate",
+    "! head -5 packages/db/migrations/tenant/0200_jobs_queue.sql | grep -q 'erp:no-transaction'",
+    "grep -q 'pg-boss' THIRD_PARTY.md && test \"$(grep -rl --exclude-dir=node_modules --include=package.json 'pg-boss' apps packages)\" = packages/db/package.json",
+    "pnpm check:selftest"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages/db/src/migrate.ts",
+    "tools/checks/migrations.mjs",
+    "tools/checks/licences.mjs"
+   ],
+   "review": null
+  },
+  {
+   "id": "T02AS02",
+   "title": "Role erp_dispatch, schema jobs, table tenant.jobs_done",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Roles, grants and policies are tenant isolation: opus at high writes them against the exact shapes of the design, a catalog-driven test proves each grant and refusal, and an independent Fable review looks for the path the test did not think of (functions, default privileges, PUBLIC, a client pointer that starts a staff job).",
+   "depends_on": [
+    "T02AS01"
+   ],
+   "covers": [
+    "Q2.2",
+    "Q2.4"
+   ],
+   "checks": [
+    "pnpm db:setup && pnpm db:migrate",
+    "pnpm test packages/db/test/jobs-roles.test.ts packages/db/test/contract packages/server/test/isolation/tables.test.ts",
+    "pnpm test:split packages/db/test/jobs-roles.test.ts",
+    "grep -q 'pgboss grants: begin' packages/db/migrations/tenant/0201_jobs_tables.sql && grep -q \"job.staff.%\" packages/db/migrations/tenant/0201_jobs_tables.sql",
+    "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T02AS02.review.md'"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/db/migrations/tenant/0200_jobs_queue.sql",
+    "packages/db/src/write-path.ts"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS03",
+   "title": "The write path writes pointers",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The write path is the one place every tenant write passes; the pointer insert and the small done/settle/fail transactions share one transaction boundary and are decided together, by opus at high, with tests read back as the dispatcher and an independent Fable review of the isolation.",
+   "depends_on": [
+    "T02AS02"
+   ],
+   "covers": [
+    "Q2.3",
+    "Q2.4"
+   ],
+   "checks": [
+    "pnpm test packages/db/test/write-path packages/db/test/contract packages/db/test/outbox packages/server/test/search",
+    "pnpm test:split packages/db/test/write-path",
+    "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T02AS03.review.md'"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/db/src/outbox.ts",
+    "packages/db/test/outbox",
+    "packages/db/src/tenant-db.ts"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS04",
+   "title": "The queue client: pg-boss behind @erp/db/queue",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "First integration with a library whose defaults run DDL and whose expiry depends on its supervise pass; opus at high builds the file every later step treats as its contract and names the test seams, a whole-cycle test proves it as erp_dispatch, and a standard opus review checks the options and the contract comment.",
+   "depends_on": [
+    "T02AS02",
+    "T02AS03"
+   ],
+   "covers": [
+    "Q2.5"
+   ],
+   "checks": [
+    "pnpm test packages/db/test/queue.test.ts packages/db/test/jobs-roles.test.ts",
+    "test -z \"$(grep -rl --exclude-dir=node_modules --include='*.ts' --include='*.tsx' --include='*.mjs' \"from 'pg-boss'\" apps packages tools | grep -v '^packages/db/')\"",
+    "pnpm check:db-access"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages/db/migrations",
+    "packages/db/src/index.ts",
+    "packages/db/test/jobs-roles.test.ts",
+    "packages/db/src/write-path.ts",
+    "packages/db/src/tenant-db.ts"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS05",
+   "title": "The queue client: workers, schedules, failures and numbers",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "Plain SQL helpers on a fixed schema, each with its signature in the brief and a test of its own, beside a file whose pattern T02AS04 set; sonnet at high, with a standard opus review of the claim statements and the cursor.",
+   "depends_on": [
+    "T02AS04"
+   ],
+   "covers": [
+    "Q2.5"
+   ],
+   "checks": [
+    "pnpm test packages/db/test/queue-tables.test.ts packages/db/test/queue.test.ts packages/db/test/jobs-roles.test.ts",
+    "pnpm check:db-access"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages/db/migrations",
+    "packages/db/src/index.ts",
+    "packages/db/test/queue.test.ts",
+    "packages/db/src/write-path.ts",
+    "packages/db/src/tenant-db.ts"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS06",
+   "title": "Package @erp/jobs: the registry, and the repository knows the package",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "The interface is fixed by the design and every refusal and ordering rule is listed with its test, so sonnet at high; the step also edits the import rules and adds a check, where a loose rule would be copied by every later track, so a standard opus review reads those.",
+   "depends_on": [
+    "T02AS03"
+   ],
+   "covers": [
+    "Q2.6",
+    "Q2.19"
+   ],
+   "checks": [
+    "pnpm test packages/jobs packages/server/test/adapters tools/test",
+    "pnpm check:imports && node tools/checks/layout.mjs && node tools/checks/staff-jobs.mjs",
+    "pnpm check:selftest"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages/db/src",
+    "packages/db/migrations",
+    "packages/server/src/cron.ts"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS07",
+   "title": "The runner: one job run, and final failures",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The run of a job, its 'done' record and its failure path share one transaction boundary and decide what code may do inside a tenant without a signed-in user; opus at high builds it against tests on the real queue, and an independent Fable review reads the tenant handling and the error path.",
+   "depends_on": [
+    "T02AS05",
+    "T02AS06"
+   ],
+   "covers": [
+    "Q2.8"
+   ],
+   "checks": [
+    "pnpm test packages/jobs",
+    "grep -q 'scratchQueue' packages/jobs/test/run.test.ts && grep -q 'scratchQueue' packages/jobs/test/dead.test.ts"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages/server",
+    "packages/db/src/write-path.ts",
+    "packages/db/src/tenant-db.ts",
+    "packages/db/migrations"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS08",
+   "title": "The dispatcher, the test harness, and the existing handlers on the queue",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The dispatcher decides which jobs a tenant's pointer becomes and when an event may be settled, and the step changes the delivery clauses of the frozen contract; opus at high, with an independent Fable review of the isolation (tenant of each queue job, staff routing, settling).",
+   "depends_on": [
+    "T02AS07"
+   ],
+   "covers": [
+    "Q2.7",
+    "Q2.9"
+   ],
+   "checks": [
+    "pnpm test packages/jobs packages/server/test/jobs packages/server/test/background packages/db/test/outbox",
+    "! grep -qE '^export const jobs.*outboxJob\\(\\)' packages/server/src/cron.ts",
+    "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T02AS08.review.md'"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/db/src/outbox.ts",
+    "packages/db/test/outbox",
+    "packages/db/src/write-path.ts",
+    "packages/db/src/tenant-db.ts"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS09",
+   "title": "Worker processes",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Process lifecycle (heartbeat, stop on a signal, a kill in the middle of a job, how a child is spawned so that the kill reaches it) is easy to get subtly wrong, so opus at high; a test with a real child process proves it and a standard opus review reads the shutdown paths.",
+   "depends_on": [
+    "T02AS08"
+   ],
+   "covers": [
+    "Q2.10",
+    "Q2.19"
+   ],
+   "checks": [
+    "pnpm test packages/jobs/test/worker.test.ts",
+    "node tools/checks/layout.mjs && pnpm check:imports && pnpm check:db-access",
+    "grep -q 'import tsx' package.json && ! grep -n '\"worker' package.json | grep -q '\"tsx '",
+    {
+     "cmd": "if grep -q -e '--only' tools/accept/run.mjs; then pnpm test:e2e; else pnpm test:e2e e2e/*.spec.ts e2e/admin e2e/extras; fi",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pnpm kpi:k5 && node tools/kpi/validate.mjs --pass K5",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm kpi:k6 && node tools/kpi/validate.mjs --pass K6",
+     "timeout_s": 900
+    },
+    "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts' | grep -v pgrep | grep -q ."
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "tools/rehearse",
+    "tools/accept",
+    "e2e",
+    "playwright.config.ts",
+    "packages/server/src/routes/cron.ts",
+    "packages/db/src/tenant-db.ts"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS10",
+   "title": "Integrate: the stack with real workers, and the architecture as built",
+   "milestone": "M3",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "Seams between six steps and the document every later step starts from need judgment across the whole flow, so opus at high; its checks run the parts together on real processes and on split databases, the isolation files are protected for it, and its list of brief corrections goes to the orchestrator, so no review.",
+   "depends_on": [
+    "T02AS09"
+   ],
+   "covers": [
+    "Q2.10"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test:e2e e2e/jobs.spec.ts",
+     "timeout_s": 1500
+    },
+    "pnpm test packages/jobs packages/db/test/queue.test.ts packages/db/test/queue-tables.test.ts",
+    "pnpm test:split packages/jobs packages/db/test/queue.test.ts packages/db/test/queue-tables.test.ts",
+    "grep -q '^## 19. Background jobs (track T02A)' docs/ARCHITECTURE.md",
+    "test \"$(git diff HEAD -U0 -- docs/ARCHITECTURE.md | grep -v '^--- ' | grep -c '^-')\" -eq 0",
+    "grep -q 'Plan changes needed:' autobuild/reports/T02AS10.md",
+    "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts' | grep -v pgrep | grep -q ."
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages/jobs/src/run.ts",
+    "packages/jobs/src/dispatch.ts",
+    "packages/db/src/write-path.ts",
+    "packages/db/src/tenant-db.ts",
+    "packages/db/migrations"
+   ],
+   "review": null
+  },
+  {
+   "id": "T02AS11",
+   "title": "Transaction limits",
+   "milestone": "M4",
+   "kind": "build",
+   "model": "opus",
+   "effort": "xhigh",
+   "why": "The deadline lives in the function that sets the tenant for every transaction: timers, cancellation and the pooled connection interleave in ways a test only partly reaches, so opus at xhigh (an intricate implementation, not a design); the browser suite, the rehearsal and K3 show whether a real flow breaks, and an independent Fable review reads every exit.",
+   "depends_on": [
+    "T02AS09"
+   ],
+   "covers": [
+    "Q2.14"
+   ],
+   "checks": [
+    "pnpm test packages/db/test/tx-limit.test.ts packages/jobs/test/worker-limit.test.ts packages/jobs/test/worker.test.ts packages/db/test/contract packages/db/test/security",
+    "for f in apps/worker/src/main.ts apps/admin/server/worker.ts packages/jobs/test/fixtures/worker-child.ts; do grep -q \"setTransactionLimitMs(30000)\" \"$f\" || { echo \"no setTransactionLimitMs(30000) in $f\"; exit 1; }; done",
+    {
+     "cmd": "if grep -q -e '--only' tools/accept/run.mjs; then pnpm test:e2e; else pnpm test:e2e e2e/*.spec.ts e2e/admin e2e/extras; fi",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "K4_STEP=T02AS11 pnpm kpi:k4 && node tools/kpi/validate.mjs --pass K4",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "K3_STEP=T02AS11 pnpm kpi:k3",
+     "timeout_s": 1200
+    },
+    "node -e \"const k=require('./autobuild/kpi.json').K3;const g=/grouped total ([0-9.]+) ms/.exec(k.detail||'');if(typeof k.value!=='number'||k.value>700||!g||Number(g[1])>1000){console.error(JSON.stringify(k));process.exit(1)}\"",
+    "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T02AS11.review.md'"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/db/test/security/F-10-statement-timeout.test.ts",
+    "packages/db/src/write-path.ts",
+    "packages/db/src/outbox.ts",
+    "packages/db/src/env.ts",
+    "packages/db/src/queue.ts",
+    "packages/jobs/src/run.ts",
+    "packages/jobs/src/dispatch.ts"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS12",
+   "title": "The invitation email is a job",
+   "milestone": "M4",
+   "kind": "build",
+   "model": "opus",
+   "effort": "medium",
+   "why": "One job against a finished runner, with the texts unchanged, so medium effort; the link that lets a person join a workspace is now built without a request, a sign-in change, so an independent Fable review checks where that link can point.",
+   "depends_on": [
+    "T02AS08",
+    "T02AS09"
+   ],
+   "covers": [
+    "Q2.15"
+   ],
+   "checks": [
+    "pnpm test packages/server/test/background/invitation-email.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/contract packages/server/test/auth packages/server/test/security packages/server/test/adapters",
+    {
+     "cmd": "pnpm test:e2e e2e/members.spec.ts e2e/seats.spec.ts e2e/builder-roles.spec.ts",
+     "timeout_s": 1500
+    },
+    "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T02AS12.review.md'"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/server/src/auth/allow-list.ts"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS13",
+   "title": "Staff procedures and permissions for jobs",
+   "milestone": "M4",
+   "kind": "build",
+   "model": "opus",
+   "effort": "medium",
+   "why": "Four procedures after the pattern of the existing staff procedures, with inputs, outputs and refusals listed, so medium effort; two new staff permissions and a write into a tenant as the admin role are a permissions change, reviewed independently by Fable.",
+   "depends_on": [
+    "T02AS08"
+   ],
+   "covers": [
+    "Q2.16"
+   ],
+   "checks": [
+    "pnpm test packages/server-admin packages/api-contract-admin packages/server/test/isolation/staff.test.ts",
+    "pnpm test:split packages/server-admin/test/jobs.test.ts",
+    {
+     "cmd": "pnpm kpi:k2 && node tools/kpi/validate.mjs --pass K2",
+     "timeout_s": 600
+    },
+    "grep -q '^- T02AS13:' docs/DECISIONS.md",
+    "pnpm check:contract"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages/permissions",
+    "tools/kpi/k2.mjs",
+    "apps/admin"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS14",
+   "title": "The stand-in: drain mode in both cron routes",
+   "milestone": "M5",
+   "kind": "build",
+   "model": "opus",
+   "effort": "medium",
+   "why": "A bounded pass that reuses the dispatcher and the runner, with the conditions, the supervise pass and the test seams listed, so medium effort; the admin API gains a route opened by a secret before its gate, so an independent Fable review checks that nothing else gets through.",
+   "depends_on": [
+    "T02AS09"
+   ],
+   "covers": [
+    "Q2.11"
+   ],
+   "checks": [
+    "pnpm test packages/jobs/test/drain.test.ts packages/server/test/background packages/server-admin",
+    "! grep -rn '_DATABASE_URL' packages/server/src packages/server-admin/src packages/jobs/src",
+    "grep -q '/api/internal/cron' apps/admin/vercel.json && node tools/checks/deploy-config.mjs",
+    "grep -q 'supervise' packages/jobs/src/drain.ts",
+    "pnpm check:selftest"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "apps/client/vercel.json",
+    "packages/server-admin/src/gate.ts"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS15",
+   "title": "Schedules and rebuild",
+   "milestone": "M5",
+   "kind": "build",
+   "model": "opus",
+   "effort": "medium",
+   "why": "Claiming a schedule once among several processes and rebuilding the queue from the outbox are small and fully specified, so medium effort; both decide which tenant a job is queued for, on one and on two tenant databases, so a standard opus review reads them beside the tests with two workers and counted effects.",
+   "depends_on": [
+    "T02AS14"
+   ],
+   "covers": [
+    "Q2.12",
+    "Q2.13"
+   ],
+   "checks": [
+    "pnpm test packages/jobs",
+    "pnpm test:split packages/jobs packages/db/test/queue.test.ts packages/server-admin/test/jobs.test.ts",
+    "pnpm jobs:rebuild --target test --tenant not-a-uuid; test $? -eq 1",
+    "grep -q '\"jobs:rebuild\"' package.json"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages/server/src/cron.ts"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS16",
+   "title": "The Operations page",
+   "milestone": "M5",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "A screen built from the existing component set after the pattern of the upgrades screen, against a finished API, so sonnet; high effort for the states and the permission-dependent buttons; a standard opus review, because the browser test that proves it is written in the same step.",
+   "depends_on": [
+    "T02AS09",
+    "T02AS12",
+    "T02AS13"
+   ],
+   "covers": [
+    "Q2.17"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test:e2e e2e/admin e2e/a11y/admin.spec.ts",
+     "timeout_s": 1500
+    },
+    "grep -q 'operations' e2e/a11y/admin.spec.ts && grep -q 'operations' apps/admin/src/router.tsx",
+    "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts' | grep -v pgrep | grep -q ."
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages/blocks-staff",
+    "packages/api-contract-admin",
+    "packages/server-admin",
+    ".dependency-cruiser.cjs",
+    "apps/client"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS17",
+   "title": "Isolation hardening: the attack cases and \"every job has a case\"",
+   "milestone": "M6",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "Finding the attack that is missing and making K1 fail for a job without a case is judgment across everything built, so opus at high; the step changes the gate that measures isolation and may repair isolation code, so the review is the independent Fable one.",
+   "depends_on": [
+    "T02AS12",
+    "T02AS13",
+    "T02AS14",
+    "T02AS15"
+   ],
+   "covers": [
+    "Q2.18"
+   ],
+   "checks": [
+    "pnpm test packages/server/test/isolation tools/kpi",
+    "for n in 1 2 3 4 5 6 7 8 9 10 11 12; do grep -rq \"T02A attack $n:\" packages/server/test/isolation || { echo \"no case for attack $n\"; exit 1; }; done",
+    "pnpm test:split packages/server/test/isolation/queue.test.ts",
+    {
+     "cmd": "pnpm kpi:k1 && node tools/kpi/validate.mjs --pass K1",
+     "timeout_s": 600
+    },
+    "node -e \"const k=require('./autobuild/kpi.json').K1;const m=/tenant jobs covered ([0-9]+) of ([0-9]+)/.exec(k.detail||'');if(!m||m[1]!==m[2]||Number(m[1])<1){console.error(k.detail);process.exit(1)}\"",
+    {
+     "cmd": "pnpm kpi:k1:selftest",
+     "timeout_s": 600
+    }
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages/server/test/isolation/faults.ts"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS18",
+   "title": "Measurements: KJ1 to KJ3 (pnpm kpi:jobs)",
+   "milestone": "M6",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A harness that kills real workers and counts lost and double effects is easy to get subtly wrong in the direction of always passing, so opus at high, tests of the verdict functions, a planted double effect, and a standard opus review of the counting.",
+   "depends_on": [
+    "T02AS15"
+   ],
+   "covers": [
+    "Q2.10"
+   ],
+   "checks": [
+    "pnpm test tools/kpi tools/accept",
+    {
+     "cmd": "KJ_STEP=T02AS18 pnpm kpi:jobs --gate",
+     "timeout_s": 900
+    },
+    "node -e \"const k=require('./autobuild/kpi.json');const bad=['KJ1','KJ2','KJ3'].filter(i=>!k[i]||k[i].pass!==true);if(bad.length){console.error('not passing: '+bad.join(', '));process.exit(1)}\"",
+    "! pgrep -fa 'jobs-worker' | grep -v pgrep | grep -q ."
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages/jobs/src/run.ts",
+    "packages/jobs/src/dispatch.ts",
+    "packages/db/src/queue.ts",
+    "packages/db/src/write-path.ts",
+    "packages/db/src/tenant-db.ts",
+    "tools/kpi/k1.mjs",
+    "tools/kpi/k2.mjs",
+    "tools/kpi/k4.mjs",
+    "tools/rehearse",
+    "apps",
+    "e2e"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS19",
+   "title": "Workers in the upgrade rehearsal: K4 counts jobs",
+   "milestone": "M6",
+   "kind": "build",
+   "model": "opus",
+   "effort": "medium",
+   "why": "Two more child processes and a count in a rehearsal that exists, with the probe pattern of T02AS18 to follow, so medium effort; all product code is protected, tests cover the verdict, and a standard opus review checks that the count can see a lost job.",
+   "depends_on": [
+    "T02AS11",
+    "T02AS15",
+    "T02AS18"
+   ],
+   "covers": [
+    "Q2.10"
+   ],
+   "checks": [
+    "pnpm test tools/kpi tools/rehearse",
+    {
+     "cmd": "K4_STEP=T02AS19 pnpm kpi:k4 && node tools/kpi/validate.mjs --pass K4",
+     "timeout_s": 1200
+    },
+    "node -e \"const k=require('./autobuild/kpi.json').K4;if(!/jobs/.test(k.detail||'')){console.error(k.detail);process.exit(1)}\"",
+    "! pgrep -fa 'tools/rehearse' | grep -v pgrep | grep -q ."
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages",
+    "apps",
+    "e2e",
+    "tools/rehearse/load.mjs",
+    "tools/kpi/jobs.mjs",
+    "tools/kpi/k1.mjs",
+    "tools/kpi/k2.mjs"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS20a",
+   "title": "K3 under the transaction limit",
+   "milestone": "M7",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The first untimed list of the K3 harness ran past the 5 s tenant limit on a cold cache; finding the transaction, choosing a fix that fits Q2.14 without exempting it, and proving it against an I/O-dependent failure needs judgment, so opus at high, with the limit, targets and refusals protected and a standard opus review that the fix does not hide a slow read.",
+   "depends_on": [
+    "T02AS16",
+    "T02AS17",
+    "T02AS18",
+    "T02AS19"
+   ],
+   "covers": [
+    "Q2.14"
+   ],
+   "checks": [
+    "pnpm test tools/perf tools/kpi",
+    "grep -q 'LIST_P95_MAX_MS = 300;' tools/kpi/k3.mjs && grep -q 'TOTAL_MAX_MS = 1000;' tools/kpi/k3.mjs && ! grep -rnE 'TENANT_TX_LIMIT_MS|setTransactionLimitMs' tools/perf tools/kpi/k3.mjs",
+    {
+     "cmd": "mkdir -p .tmp; (sync; echo 1 > /proc/sys/vm/drop_caches) 2>/dev/null || true; for i in 1 2; do K3_STEP=T02AS20a pnpm kpi:k3 > .tmp/k3-gate.log 2>&1 || { tail -40 .tmp/k3-gate.log; exit 1; }; if grep -q 'tx\\.timeout' .tmp/k3-gate.log; then tail -40 .tmp/k3-gate.log; exit 1; fi; node -e \"const k=require('./autobuild/kpi.json').K3;const g=/grouped total ([0-9.]+) ms/.exec(k.detail||'');if(typeof k.value!=='number'||k.value>700||!g||Number(g[1])>1000){console.error(JSON.stringify(k));process.exit(1)}\" || exit 1; done",
+     "timeout_s": 2400
+    }
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages/db/src/tenant-db.ts",
+    "packages/db/test/tx-limit.test.ts",
+    "packages/permissions",
+    "packages/jobs",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/validate.mjs",
+    ".env.e2e",
+    ".env.example",
+    ".env.test",
+    ".env.test.split",
+    "apps",
+    "e2e",
+    "templates",
+    "playwright.config.ts"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "T02AS20b",
+   "title": "Acceptance: run and record",
+   "milestone": "M7",
+   "kind": "accept",
+   "model": "haiku",
+   "effort": "medium",
+   "why": "Running a fixed list of commands and recording their readings is mechanical, the gate repeats every command, and the step may repair nothing (code, tests, tools and contracts are protected for it), so haiku without a review.",
+   "depends_on": [
+    "T02AS20a"
+   ],
+   "covers": [],
+   "checks": [
+    {
+     "cmd": "if grep -q -e '--only' tools/accept/run.mjs; then KJ_STEP=T02AS20b K4_STEP=T02AS20b pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:jobs --strict; else pnpm verify; fi",
+     "timeout_s": 6000
+    },
+    {
+     "cmd": "grep -q -e '--only' tools/accept/run.mjs || pnpm test:e2e e2e/*.spec.ts e2e/admin e2e/extras",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "grep -q -e '--only' tools/accept/run.mjs || pnpm check:selftest",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "grep -q -e '--only' tools/accept/run.mjs || pnpm kpi:k1",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "grep -q -e '--only' tools/accept/run.mjs || pnpm kpi:k2",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "grep -q -e '--only' tools/accept/run.mjs || K4_STEP=T02AS20b pnpm kpi:k4",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "grep -q -e '--only' tools/accept/run.mjs || KJ_STEP=T02AS20b pnpm kpi:jobs --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm kpi:k3",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pnpm kpi:k5",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm kpi:k6",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm kpi:k7",
+     "timeout_s": 300
+    },
+    "node tools/kpi/validate.mjs --pass K1 --pass K2 --has K3 --pass K4 --pass K5 --pass K6 --pass K7",
+    "node -e \"const k=require('./autobuild/kpi.json').K3;const g=/grouped total ([0-9.]+) ms/.exec(k.detail||'');if(typeof k.value!=='number'||k.value>700||!g||Number(g[1])>1000){console.error(JSON.stringify(k));process.exit(1)}\"",
+    "node -e \"const k=require('./autobuild/kpi.json');const bad=['KJ1','KJ2','KJ3'].filter(i=>!k[i]||k[i].pass!==true);if(bad.length){console.error('not passing: '+bad.join(', '));process.exit(1)}\"",
+    "node -e \"const k=require('./autobuild/kpi.json').K1;const m=/tenant jobs covered ([0-9]+) of ([0-9]+)/.exec(k.detail||'');if(!m||m[1]!==m[2]||Number(m[1])<1){console.error(k.detail);process.exit(1)}\"",
+    "node -e \"const k=require('./autobuild/kpi.json').K4;if(!/jobs/.test(k.detail||'')){console.error(k.detail);process.exit(1)}\"",
+    {
+     "cmd": "pnpm kpi:k1:selftest",
+     "timeout_s": 600
+    },
+    "node -e \"const fs=require('fs'),c=require('crypto');const L=fs.readFileSync('docs/DECISIONS.md','utf8').split('\\n').filter(l=>l.startsWith('- CONTRACT ')&&l.includes('autobuild/reports/T02AS'));const bad=[];if(L.length<5)bad.push('fewer than 5 record lines of this track');let last='';for(const l of L){const f=(/file: \\x60([^\\x60]+)\\x60/.exec(l)||[])[1];const r=(/review: (autobuild\\/reports\\/T02AS[0-9]+\\.review\\.md)/.exec(l)||[])[1];if(!f||!r){bad.push('malformed: '+l);continue}if(!fs.existsSync(r))bad.push('missing '+r);else if(!fs.readFileSync(r,'utf8').includes(f))bad.push(r+' does not name '+f);if(f==='docs/contracts/tenancy.md')last=l}const h=c.createHash('sha256').update(fs.readFileSync('docs/contracts/tenancy.md')).digest('hex');if(!last.includes('sha256: '+h))bad.push('the last record line for tenancy.md does not carry '+h);if(bad.length){console.error(bad.join('\\n'));process.exit(1)}\"",
+    "test ! -f tools/checks/frozen.mjs || node tools/checks/frozen.mjs --reviewed"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages",
+    "apps",
+    "tools",
+    "e2e",
+    "templates",
+    "playwright.config.ts"
+   ],
+   "review": null,
+   "skip_verify": true
+  },
+  {
+   "id": "T02AS21",
+   "title": "Documents describe what is now built",
+   "milestone": "M7",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "The closing step of the track (kind accept, as the last step of track T00): it writes what was built into the shared documents, by added sections and lines only. The places and the facts are listed in the brief; checks compare each heading, each KPI value and each named script with the files and count deleted lines, with all code protected, so sonnet at high without a review.",
+   "depends_on": [
+    "T02AS20b"
+   ],
+   "covers": [
+    "Q2.15",
+    "Q2.19"
+   ],
+   "checks": [
+    "grep -q '^## 19. Background jobs (track T02A)' docs/ARCHITECTURE.md && for w in erp_dispatch jobs.due jobs_done @settle drainOnce 'pnpm jobs:rebuild' TENANT_TX_LIMIT_MS; do grep -qF -e \"$w\" docs/ARCHITECTURE.md || exit 1; done",
+    "for h in 'Run the job workers' 'When no worker is alive (drain mode)' 'Rebuild the job queue' 'Failed jobs'; do grep -qF \"## $h\" docs/RUNBOOK.md || exit 1; done; ! grep -q 'it has no handlers yet' docs/RUNBOOK.md",
+    "for h in 'Add a job' 'React to an event' 'Add a schedule'; do grep -q \"^## $h\" docs/HOWTO.md || exit 1; done",
+    "for w in erp_dispatch DISPATCH_TENANT_DATABASE_URL 'pnpm worker:staff' 'pnpm jobs:rebuild' drain.run; do grep -F -e \"$w\" docs/HUMAN_TODO.md | grep -qF '(T02A)' || exit 1; done",
+    "grep -q '^## Final build, track T02A' docs/BUILD_REPORT.md && for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19; do grep -q \"^| Q2\\.$n |\" docs/BUILD_REPORT.md || exit 1; done",
+    "node -e \"const fs=require('fs');const k=require('./autobuild/kpi.json');const t=fs.readFileSync('docs/BUILD_REPORT.md','utf8');const i=t.indexOf('## Final build, track T02A');const sec=i<0?'':t.slice(i);const bad=[];for(const id of ['K1','K2','K4','KJ1','KJ2','KJ3']){const row=sec.split('\\n').find(l=>l.startsWith('| '+id+' |'));const v=k[id]&&k[id].value;if(!row||!row.split('|').map(c=>c.trim()).includes(String(v)))bad.push(id)}if(bad.length){console.error('row missing or value differs: '+bad.join(', '));process.exit(1)}\"",
+    "node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff HEAD -U0 -- docs/RUNBOOK.md docs/HOWTO.md docs/HUMAN_TODO.md docs/ARCHITECTURE.md docs/BUILD_REPORT.md',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\"",
+    "test \"$(git diff HEAD -U0 -- docs/ARCHITECTURE.md docs/HOWTO.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md docs/DECISIONS.md | grep -v '^--- ' | grep -c '^-')\" -eq 0",
+    "test \"$(git diff HEAD -U0 -- docs/RUNBOOK.md | grep -v '^--- ' | grep -c '^-')\" -le 3"
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "packages",
+    "apps",
+    "tools",
+    "e2e",
+    "templates",
+    "CLAUDE.md",
+    "docs/README.md",
+    "docs/design",
+    "docs/plan",
+    "docs/REQUIREMENTS.md"
+   ],
+   "review": null
+  }
+ ]
+}

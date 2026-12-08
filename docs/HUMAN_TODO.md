@@ -173,6 +173,15 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
 2.8 **Uptime monitoring: Better Stack** (betterstack.com), for item 12.12: free to start, the
    phone-alert licence from the first paying customer (`docs/plan/COSTS.md`).
    - Confirm: the dashboard opens.
+2.9 (from T10PS11) **PDF renderer: a private container service** on your container host, in the
+   worker's region. Build the image from `tools/print/Dockerfile`, run it with no public address
+   and no outbound network, and set `PDF_RENDERER_URL` (its private address) and
+   `PDF_RENDERER_AUTH` in the worker's environment (and the client API's). Then run
+   `pnpm test:live pdf`. Steps: `docs/RUNBOOK.md`, "Run the PDF renderer".
+   - Confirm: `pnpm test:live pdf` passes.
+2.10 (T02A) **A container host for the job workers** (Render, as `docs/plan/STACK.md` plans). Two background workers from this repository: `pnpm worker` and `pnpm worker:staff`, with `DISPATCH_TENANT_DATABASE_URL` (direct URL) on both.
+   Variables: those of the client project for the first, those of the admin project for the second. Until then jobs run once a minute inside the cron route (`docs/RUNBOOK.md`, "Run the job workers").
+   - Confirm: the staff page Operations shows both workers seen less than 30 seconds ago.
 
 ## 3. Database roles and the direct URL for migrations
 
@@ -182,6 +191,7 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    a superuser or has `BYPASSRLS`; `erp_client` and `erp_admin` own no table (the migrations make
    `erp_migrator` the owner and grant the rest). Both APIs refuse to start, and `/api/health`
    answers `503`, otherwise (`docs/RUNBOOK.md`, "First deployment", lists each reason and its fix).
+   - (T02A) Create a fourth role, `erp_dispatch` (not a superuser, no `BYPASSRLS`, owns nothing), before the first migration: migration 0201 stops without it.
 3.2 Copy three connection strings from Connection Details:
    - the **pooled** URL (host name contains `-pooler`) of `erp_client`, for the client project;
    - the **pooled** URL of `erp_admin`, for the admin project;
@@ -191,6 +201,7 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    - (from T01C) Also create the role `erp_backup` (login, `BYPASSRLS`, member of `pg_read_all_data`)
      and copy its **direct** (non-pooled) URL. It is used by the nightly copy job only (item 1.12):
      put it into the job's secret `BACKUP_DATABASES`, never into a hosting project.
+   - (T02A) Copy the pooled URL of `erp_dispatch` for the client and the admin project (`DISPATCH_TENANT_DATABASE_URL`), and its direct URL for the job workers (item 2.10).
 
 ## 4. Domain, wildcard subdomain and nameservers
 
@@ -233,6 +244,14 @@ explains each one in one line. Make each secret fresh, for example with
    `ADMIN_AUTH_SECRET` in the admin project's environment only. The seeded users
    `owner@staff.test` and `support@staff.test` and their known test secrets are for local and
    test databases only: never run `pnpm seed` against a hosted database.
+   - (from T11C) Also set `BETTERSTACK_API_TOKEN` (a secret: the Better Stack API token of item
+     12.12) and `BETTERSTACK_MONITOR_IDS` (the ids of the customer-facing monitors of
+     `tools/uptime/monitors.json`, comma-separated) in the admin project: the service credits read
+     each month's availability from them. Not verified in the build: check Better Stack's SLA
+     endpoint, its field names and the time zone of its dates (the code sends `from` and `to` as
+     UTC dates, and reads `data.attributes.availability` and `total_downtime`; the path version,
+     `/api/v2` or `/api/v4`, is also unconfirmed) against
+     `packages/server-admin/src/credits/uptime.ts`. Until then staff type each month's figure.
 5.3 (from S068) **Stripe for signup and billing.** Signup, payment, provisioning, seat limits and
    non-payment run end to end against the local stand-in (`tools/stripe-mock`). To take real
    payments, do these in test mode first, then again in live mode (item 12.1):
@@ -264,6 +283,8 @@ explains each one in one line. Make each secret fresh, for example with
    once-per-minute schedule needs the Pro plan (item 2.1).
    - Confirm (after item 6): Settings, Cron Jobs of the client project lists `/api/internal/cron`
      and its last run succeeded.
+   - (T02A) `CRON_SECRET` and the cron entry now belong to both projects: the admin project also calls `/api/internal/cron` every minute (`apps/admin/vercel.json`), to run the staff jobs while no staff worker is alive. Set the same value of `CRON_SECRET` in both projects, long and random (`openssl rand -base64 48`). The admin project also needs the Pro plan for the every-minute entry.
+   - Confirm (after item 6): Settings, Cron Jobs of the admin project lists `/api/internal/cron` and its last run succeeded.
 
 5.5 (from S096, S097, S100) **Variables of the extras**, set only if you switch the extra on:
    - `ANTHROPIC_API_KEY` and `AI_MODEL` in the client project, for the `ai.chat` feature (key from
@@ -274,7 +295,9 @@ explains each one in one line. Make each secret fresh, for example with
      project. Also `HOSTING_CNAME_TARGET`, the name under your main domain that tenants point
      their DNS at (item 1.10).
    - Confirm: the live checks of items 9.6 and 9.7 pass.
-5.6 (from T14R) **Reference exchange rates.** In the client project: `FX_SOURCE` (`ecb` in production, the default there and everywhere except `APP_ENV` `development` or `test`; `fixture`; `off`) and `FX_ECB_URL` (only to point at a mirror).
+5.6 (T02A) `DISPATCH_TENANT_DATABASE_URL` in both projects: the pooled URL of `erp_dispatch` (item 3.2); the job workers get its direct URL. Without it nothing runs the jobs of that project, and invitation emails are not sent.
+   - Confirm: after item 6, Operations shows no waiting pointer older than two minutes.
+5.7 (from T14R) **Reference exchange rates.** In the client project: `FX_SOURCE` (`ecb` in production, the default there and everywhere except `APP_ENV` `development` or `test`; `fixture`; `off`) and `FX_ECB_URL` (only to point at a mirror).
 
 ## 6. First migration, seed and first deployment
 
@@ -296,6 +319,8 @@ explains each one in one line. Make each secret fresh, for example with
    Each project reads its `vercel.json`: functions in Frankfurt (`fra1`), static build, one
    function for `/api/*`.
    - Confirm: item 9.4.
+6.5 (T02A) After the first deployment that contains the job workers, run `pnpm jobs:rebuild` once, and `pnpm jobs:rebuild --staff` once, so that events written before it are delivered (`docs/RUNBOOK.md`, "Rebuild the job queue").
+   - Confirm: each ends with `jobs:rebuild ok`, and Operations shows no waiting pointer a minute later.
 
 ## 7. Create the first staff owner and enrol the authenticator
 
@@ -349,6 +374,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the command passes.
    - (from T01C) `pnpm test:live stripe` now expects a tax line: it creates a Swedish customer and
      needs the settings of item 5.3 first.
+   - (from T11C) `pnpm test:live stripe` now also makes a balance transaction in test mode
+     (`packages/server-admin/test/live/stripe.live.test.ts`): a credit on a test customer, as the
+     service credits make it.
 9.3 (from S039) **Error reports reach Sentry.** Set `SENTRY_DSN` in both projects. Claude Code can
    check it locally: start a server with `SENTRY_DSN=<dsn>` and make a route throw, as described
    in the S039 report.
@@ -383,9 +411,27 @@ Each needs an account from item 2. The commands run from a computer with the rep
    build because no hosting account exists.
    - Confirm: the command passes and the verified name opens the workspace.
 9.8 (from T11BS07) **Isolation probe on the hosted database.** After the first migration of the hosted database (item 6), set the admin project's database URLs (`PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL`, admin role) and run `pnpm isolation:probe --role admin` (`docs/RUNBOOK.md`, "Check tenant isolation on a running database"); it must exit 0.
-9.9 (from T14R) **Live exchange-rate check.** Run `FX_SOURCE=ecb pnpm test:live fx` from the hosting region. If it fails, the ECB file names or format changed: correct `packages/server/src/adapters/fx.ts`. Skipped in the build's own run because it needs the network of the hosting region.
+9.9 (from T10PS11) **Live lock-down check of the PDF renderer.** `pnpm test:live pdf` renders the
+   hostile document against the real renderer. Set `LIVE_PDF_CANARY_URL` to an address you watch
+   (a second private service) and confirm it received nothing.
+   - Confirm: the command passes and the watched address shows no request.
+9.10 (from T10PS11) **Look at the sample PDFs.** `pnpm print:samples` writes the sample documents
+   to `.tmp/print-samples/`, in English and Arabic. Open them and say if a layout is wrong.
+   - Confirm: you looked at each file and wrote down what is wrong, or that nothing is.
+9.11 (from T10PS11) **Arabic in the real renderer.** Make the samples with the real renderer
+   (`PDF_RENDERER_URL` set to it, then `pnpm print:samples`) and check that the Arabic text in
+   `.tmp/print-samples/` is joined and runs right to left.
+   - Confirm: the Arabic lines are joined letters, right to left.
+9.12 (from T10PS11) **Check the Gotenberg image and flags against its documentation.** The tag of
+   `tools/print/Dockerfile` (`gotenberg/gotenberg:8.40.0`) must exist, and its flags and the form
+   fields of `packages/server/src/adapters/pdf.ts` must match the Gotenberg documentation of that
+   version (the flags were written from memory and compared only with the 8.x configuration page).
+   - Confirm: the image builds, and `pnpm test:live pdf` passes.
+9.13 (T02A) **Log alert for the job system.** In the log tool of both hosting projects (and of the container host) set an alert on the lines `job.failed`, `tx.timeout` and `drain.run` (the last one means no worker is alive; `docs/RUNBOOK.md`, "Failed jobs" and "When no worker is alive (drain mode)"). Skipped in the build because no log tool exists.
+   - Confirm: a test line with each name raises the alert.
+9.14 (from T14R) **Live exchange-rate check.** Run `FX_SOURCE=ecb pnpm test:live fx` from the hosting region. If it fails, the ECB file names or format changed: correct `packages/server/src/adapters/fx.ts`. Skipped in the build's own run because it needs the network of the hosting region.
    - Confirm: the command passes.
-9.10 (from T14R) **Load the rate history.** After the first deployment, run `FX_SOURCE=ecb pnpm fx:load --history` once if rates older than 90 days are wanted (with the migrator's direct URL, item 3.2).
+9.15 (from T14R) **Load the rate history.** After the first deployment, run `FX_SOURCE=ecb pnpm fx:load --history` once if rates older than 90 days are wanted (with the migrator's direct URL, item 3.2).
 
 ## 10. CI workflow
 
@@ -438,6 +484,10 @@ Each needs an account from item 2. The commands run from a computer with the rep
    measured (from outside, item 12.12), the credit for each shortfall, and a cap of one month's
    fee on the credit for a month. The providers underneath promise less, so the credits are your
    own cost.
+   - (from T11C) The terms state the bands of `platform.credit_schedule`: below 99.9 % the credit
+     is 10 % of the month's fee, below 99.0 % 25 %, below 95.0 % 50 %, never more than the month's
+     fee; and that only monthly prices are credited. If the terms differ, change the table on the
+     page Service credits (`/credits` in the admin app).
 12.4 **Privacy notice**, drafted by Claude, published (data hosted in the EU, Frankfurt;
    sub-processors: Vercel, Neon, Stripe, Resend, Sentry, the backup storage provider (item 2.7),
    the uptime-monitoring service (item 12.12), and the AI provider once AI chat is on;
@@ -482,4 +532,14 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - (from T01C) Create the monitors of `tools/uptime/monitors.json` (`docs/RUNBOOK.md`, "Uptime from
      outside") and put the two heartbeat addresses (`BACKUP_HEARTBEAT_URL` and
      `BACKUP_VERIFY_HEARTBEAT_URL`) into the nightly job.
-12.13 (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
+   - (from T11C) Once the monitors exist, set their ids as `BETTERSTACK_MONITOR_IDS` with the API
+     token as `BETTERSTACK_API_TOKEN` in the admin project (item 5.2); until then staff type each
+     month's figure on the page Service credits.
+- [x] Autobuild could not build step T11CS07a "Acceptance with a like-for-like K3 start reading": its builder reported BLOCKED again after a rescue. K1: 0 leaks over 361 cases (start 0); pass. Left out because they depend on it: T11CS08. Brief: autobuild/steps/T11CS07a.md. Its partial work is saved as autobuild/failed/T11CS07a.patch (apply with "git apply"). Resolved: rerun as T11CS07b with the corrected check.
+12.13 **Give customers the calendar.** The calendar block is built but off for everyone. To
+   give it to customers, add the key `calendar.view` to the standard plan, or grant it to one
+   customer in the admin app. Printing a calendar needs `records.pdf` as well.
+   - Confirm: a customer with the key sees the `calendar` block on a page; one without it sees nothing.
+12.14 (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
+
+- [x] (Resolved at the closing of track T02A, 8 December 2026: after main was merged, the acceptance suites pass with `pnpm accept:run --only`, the a11y scans and K3 pass, and T02AS21 was built; see autobuild/archive/T02A/reports/merge-main.md and T02AS21.md.) Autobuild could not build step T02AS20b "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Form: the runner has no `--only` (`grep -c -e "--only" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running). Left out because they depend on it: T02AS21. Brief: autobuild/steps/T02AS20b.md. Its partial work is saved as autobuild/failed/T02AS20b.patch (apply with "git apply").

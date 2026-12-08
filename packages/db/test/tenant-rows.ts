@@ -70,4 +70,7 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   config_state: (tenantId) => ({ row: { tenant_id: tenantId, published_version: 1 } }),
+  jobs_done: (tenantId) => ({
+    row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
+  }),
 };

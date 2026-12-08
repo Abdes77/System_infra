@@ -2,6 +2,7 @@
 // `admin.core` and one permission of the seeded roles.
 import { oc } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
+import type { z } from 'zod';
 import {
   adminContract,
   contractToJson,
@@ -12,11 +13,17 @@ import {
   STAFF_ROLES,
 } from '../src/index.ts';
 
+const jobFailuresInput = (
+  adminContract.jobs.failures as unknown as { '~orpc': { inputSchema: z.ZodType } }
+)['~orpc'].inputSchema;
+
 describe('staff contract', () => {
-  it('has the groups staff, tenants, templates, upgrades, tenantConfig, overrides, support, audit and usage', () => {
+  it('has the groups staff, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, credits and jobs', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'audit',
+        'credits',
+        'jobs',
         'overrides',
         'staff',
         'support',
@@ -71,6 +78,8 @@ describe('staff roles', () => {
       [
         'audit.read',
         'billing.override',
+        'credits.read',
+        'jobs.read',
         'support.signin',
         'templates.read',
         'tenants.read',
@@ -78,5 +87,62 @@ describe('staff roles', () => {
       ].sort(),
     );
     expect(ROLE_VOCABULARY.size).toBe(STAFF_PERMISSIONS.length);
+  });
+
+  it('jobs.read is held by owner and support, jobs.manage by owner only', () => {
+    expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['jobs.read', 'jobs.manage']));
+    expect(STAFF_ROLES.support).toContain('jobs.read');
+    expect(STAFF_ROLES.support).not.toContain('jobs.manage');
+  });
+});
+
+describe('the jobs group', () => {
+  const meta = (path: string) =>
+    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta;
+
+  it('has overview, failures, retry and discard with their permissions', () => {
+    expect(Object.keys(adminContract.jobs).sort()).toEqual(
+      ['discard', 'failures', 'overview', 'retry'].sort(),
+    );
+    expect(meta('jobs.overview')).toEqual({ feature: 'admin.core', permission: 'jobs.read' });
+    expect(meta('jobs.failures')).toEqual({ feature: 'admin.core', permission: 'jobs.read' });
+    expect(meta('jobs.retry')).toEqual({ feature: 'admin.core', permission: 'jobs.manage' });
+    expect(meta('jobs.discard')).toEqual({ feature: 'admin.core', permission: 'jobs.manage' });
+  });
+
+  it('jobs.failures takes the states open, retried, discarded and a limit of 1 to 100', () => {
+    const input = (v: unknown) => jobFailuresInput.safeParse(v as Record<string, unknown>).success;
+    expect(input({})).toBe(true);
+    for (const state of ['open', 'retried', 'discarded']) expect(input({ state })).toBe(true);
+    expect(input({ state: 'gone' })).toBe(false);
+    expect(input({ limit: 1 })).toBe(true);
+    expect(input({ limit: 100 })).toBe(true);
+    expect(input({ limit: 0 })).toBe(false);
+    expect(input({ limit: 101 })).toBe(false);
+    expect(input({ limit: 1.5 })).toBe(false);
+  });
+});
+
+describe('service credits', () => {
+  it('owner and support read, only the owner manages', () => {
+    const meta = Object.fromEntries(
+      contractToJson(adminContract)
+        .procedures.filter((p) => p.path.startsWith('credits.'))
+        .map((p) => [p.path, (p.meta as { permission: string }).permission]),
+    );
+    expect(meta).toEqual({
+      'credits.months': 'credits.read',
+      'credits.month': 'credits.read',
+      'credits.schedule': 'credits.read',
+      'credits.setSchedule': 'credits.manage',
+      'credits.setUptime': 'credits.manage',
+      'credits.compute': 'credits.manage',
+      'credits.apply': 'credits.manage',
+      'credits.hold': 'credits.manage',
+      'credits.waive': 'credits.manage',
+    });
+    expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['credits.read', 'credits.manage']));
+    expect(STAFF_ROLES.support).toContain('credits.read');
+    expect(STAFF_ROLES.support).not.toContain('credits.manage');
   });
 });

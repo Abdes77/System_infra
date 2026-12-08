@@ -5,8 +5,12 @@ export type Json = string | number | boolean | null | Json[] | { [key: string]: 
 export type JsonObject = { [key: string]: Json };
 export type Row = Record<string, unknown>;
 
-/** The three database roles: `erp_client`, `erp_admin`, `erp_migrator` (tenancy.md §1). */
-export type DbRole = 'client' | 'admin' | 'migrator';
+/**
+ * The four database roles: `erp_client`, `erp_admin`, `erp_migrator` and `erp_dispatch`
+ * (tenancy.md §1). `dispatch` reaches only schemas `jobs` and `pgboss` of a tenant database
+ * (§1.8): no tenant data, no platform database.
+ */
+export type DbRole = 'client' | 'admin' | 'migrator' | 'dispatch';
 
 /** Runs one SQL statement. A failed statement rejects with an Error whose `code` is the SQLSTATE. */
 export interface SqlRunner {
@@ -224,6 +228,15 @@ export interface Actor {
 export interface OutboxEvent {
   topic: string;
   payload: Json;
+  /** When the event is due; now when absent. Also the `run_at` of its pointer (§5.2). */
+  availableAt?: Date;
+}
+/** A pointer in `jobs.due` for an existing outbox row of the transaction's tenant (§5.1). */
+export interface DuePointer {
+  outboxId: string;
+  topic: string;
+  /** Now when absent. */
+  runAt?: Date;
 }
 export interface Change<T> {
   actor: Actor;
@@ -340,6 +353,17 @@ export class InvalidChangeError extends Error {
   constructor(message = 'invalid change') {
     super(message);
     this.name = 'InvalidChangeError';
+  }
+}
+/**
+ * A tenant transaction ran past its limit (§4.1; 5 s in an API process, 30 s in a worker): its
+ * running statement was cancelled, its later statements are refused and it was rolled back.
+ */
+export class TransactionTimeoutError extends Error {
+  readonly code = 'TRANSACTION_TIMEOUT';
+  constructor(readonly limitMs: number) {
+    super(`the tenant transaction ran past its limit of ${limitMs} ms and was rolled back`);
+    this.name = 'TransactionTimeoutError';
   }
 }
 export class TenantNotFoundError extends Error {

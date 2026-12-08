@@ -1,11 +1,16 @@
 // createAdminApp(deps): the staff API, one Hono app mounted at /api of the admin host. Order:
 //   1 request id and error mapping    2 health (the database role is safe)
+//   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
+//      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7)
 //   3 staff sign-in at /api/auth (auth/, allow-listed routes only)
 //   4 the staff session (getStaffSession) and the permission gate (gate.ts)
 //   5 the oRPC router (procedures/), with the staff audit of every procedure that changes
 //     something (audit.ts)
 import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { dispatchConfigured } from '@erp/db/queue';
+import { type DrainOptions, drainOnce } from '@erp/jobs';
+import { type CronDrainSummary, DRAIN_BUDGET_MS, givenSecret, secretMatches } from '@erp/server';
 import { scrubSecrets } from '@erp/server/adapters';
 import type { Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
@@ -29,6 +34,7 @@ import {
   type StaffSessionReader,
   seededRolePermissions,
 } from './gate.ts';
+import { registerStaffJobs } from './jobs/index.ts';
 import type { AdminContext } from './procedures/base.ts';
 import { exportResponse } from './procedures/export.ts';
 import { procedures } from './procedures/index.ts';
@@ -48,15 +54,31 @@ export interface AdminDeps {
   ping?: () => Promise<void>;
   /** Called for an error no handler answered; default: the console. */
   reportError?: (error: unknown, info: { requestId: string }) => void;
+  /** Test seams of the cron route's drain: a scratch queue, the test's tenants and heartbeats. */
+  cronDrainSeams?: Pick<
+    DrainOptions,
+    'now' | 'workerIds' | 'schema' | 'databaseIds' | 'tenantIds' | 'superviseIntervalSeconds'
+  >;
 }
 
 export const HEALTH_TTL_MS = 60_000;
 
-/** The input of an oRPC request (`{ json: input }`), read from a copy of its body. */
+/**
+ * The input of an oRPC request (`{ json: input }`), read from a copy of its body. oRPC also reads
+ * a `multipart/form-data` body, whose `data` field holds the same text: the audit reads it too, so
+ * the row of a change names its input and target however the call was sent.
+ */
 async function inputOf(request: Request): Promise<unknown> {
   if (request.method === 'GET' || request.method === 'HEAD') return undefined;
   try {
-    const body = (await request.clone().json()) as { json?: unknown } | null;
+    const copy = request.clone();
+    let body: { json?: unknown } | null;
+    if (/^multipart\/form-data/i.test(request.headers.get('content-type') ?? '')) {
+      const data = (await copy.formData()).get('data');
+      body = typeof data === 'string' ? (JSON.parse(data) as { json?: unknown } | null) : null;
+    } else {
+      body = (await copy.json()) as { json?: unknown } | null;
+    }
     return body?.json;
   } catch {
     return undefined;
@@ -190,6 +212,35 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       return c.json({ ok: false, reason: 'database-unavailable' }, 503);
     }
     return c.json(cached.outcome, 200);
+  });
+
+  // 2b. the scheduled call: the secret opens it, nothing else does. It reads no cookie and no
+  // session and is mounted before the sign-in and the gate, which it does not pass through.
+  app.on(['GET', 'POST'], '/api/internal/cron', async (c) => {
+    const requestId = c.get('requestId');
+    if (!secretMatches(givenSecret((name) => c.req.header(name)))) {
+      return adminErrorResponse('UNAUTHENTICATED', requestId);
+    }
+    let drain: CronDrainSummary = { ran: false, jobs: 0, failed: 0 };
+    if (dispatchConfigured()) {
+      try {
+        registerStaffJobs();
+        const r = await drainOnce({
+          ...deps.cronDrainSeams,
+          budgetMs: DRAIN_BUDGET_MS,
+          role: 'admin',
+          kind: 'staff',
+          queues: ['staff'],
+          dispatch: false,
+        });
+        drain = { ran: r.ran, jobs: r.jobs, failed: r.failed };
+      } catch (error) {
+        try {
+          report(error, { requestId });
+        } catch {}
+      }
+    }
+    return c.json({ drain });
   });
 
   // 3. staff sign-in: only the allow-listed routes reach the library, the rest answer 404.

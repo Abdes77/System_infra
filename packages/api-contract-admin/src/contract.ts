@@ -424,6 +424,171 @@ const usage = {
     .output(z.object({ days: z.array(usageDaySchema) })),
 };
 
+// ---- background jobs (docs/design/part-02.md section 4, "Staff API") ----
+
+export const jobFailureStateSchema = z.enum(['open', 'retried', 'discarded']);
+export type JobFailureState = z.infer<typeof jobFailureStateSchema>;
+
+/** What `jobs.overview` reports, added up over every tenant database; times are ISO strings. */
+export const jobsOverviewSchema = z.object({
+  /** The workers seen in the last 24 hours, newest heartbeat first. */
+  workers: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.string(),
+      queues: z.array(z.string()),
+      build: z.string().nullable(),
+      seenAt: z.string(),
+    }),
+  ),
+  /** The six queues: waiting and running jobs, and how long the oldest ready job has waited. */
+  queues: z.array(
+    z.object({
+      name: z.string(),
+      queued: z.number().int(),
+      active: z.number().int(),
+      oldestQueuedSeconds: z.number().int(),
+    }),
+  ),
+  /** The pointers waiting in `jobs.due`. */
+  due: z.object({ count: z.number().int(), oldestSeconds: z.number().int() }),
+  openFailures: z.number().int(),
+});
+export type JobsOverview = z.infer<typeof jobsOverviewSchema>;
+
+/** One job that failed for good (a row of `jobs.failures`). */
+export const jobFailureSchema = z.object({
+  id: z.string(),
+  queue: z.string(),
+  job: z.string(),
+  tenantId: z.string().nullable(),
+  /** The event it ran for; null for a scheduled job. */
+  outboxId: z.string().nullable(),
+  attempts: z.number().int(),
+  code: z.string(),
+  message: z.string(),
+  failedAt: z.string(),
+  state: jobFailureStateSchema,
+});
+export type JobFailureEntry = z.infer<typeof jobFailureSchema>;
+
+const jobFailureRef = z.object({ id: z.string() });
+
+const jobs = {
+  overview: adminProcedure('jobs.read').output(jobsOverviewSchema),
+  /** Newest first; pass `nextCursor` as `cursor` for the next page. `limit` 1 to 100, default 50. */
+  failures: adminProcedure('jobs.read')
+    .input(
+      z.object({
+        state: jobFailureStateSchema.optional(),
+        tenantId: z.string().optional(),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      }),
+    )
+    .output(z.object({ rows: z.array(jobFailureSchema), nextCursor: z.string().nullable() })),
+  /** Runs the failed job of an event again; only an `open` failure with an event. */
+  retry: adminProcedure('jobs.manage')
+    .input(jobFailureRef)
+    .output(z.object({ ok: z.literal(true) })),
+  /** Gives the failed job up: its event counts as done for this job. Only an `open` failure. */
+  discard: adminProcedure('jobs.manage')
+    .input(jobFailureRef)
+    .output(z.object({ ok: z.literal(true) })),
+};
+
+export const creditBandSchema = z.object({ belowPct: z.number(), creditPct: z.number() });
+export type CreditBand = z.infer<typeof creditBandSchema>;
+
+/** A month of the service credits: its availability and how far computing and applying went. */
+export const creditMonthSchema = z.object({
+  /** `YYYY-MM`. */
+  month: z.string(),
+  availabilityPct: z.number(),
+  source: z.enum(['betterstack', 'file', 'manual']),
+  held: z.boolean(),
+  /** ISO time; null until a whole computation has run (and again after a changed figure). */
+  computedAt: z.string().nullable(),
+  /** ISO time; set once no computed credit is left to apply. */
+  appliedAt: z.string().nullable(),
+  /** The number of tenant rows of the month. */
+  tenants: z.number(),
+  /** The credits of rows computed or applied, by currency, in minor units. */
+  totals: z.array(z.object({ currency: z.string(), creditMinor: z.number() })),
+});
+export type CreditMonth = z.infer<typeof creditMonthSchema>;
+
+/** One tenant's credit of a month, in minor units of `currency`. */
+export const creditRowSchema = z.object({
+  tenantId: z.string(),
+  /** The tenant's name; '' when the tenant is gone. */
+  name: z.string(),
+  feeMinor: z.number(),
+  currency: z.string(),
+  creditPct: z.number(),
+  creditMinor: z.number(),
+  state: z.enum(['none', 'computed', 'applied', 'waived']),
+  appliedAt: z.string().nullable(),
+  reason: z.string().nullable(),
+});
+export type CreditRow = z.infer<typeof creditRowSchema>;
+
+/** A tenant a page could not compute or apply: its id and a code, never a message. */
+const creditFailure = z.object({ tenantId: z.string(), code: z.string() });
+/** A page of the work: `done` when nothing is left, else pass `next` as `after`. */
+const creditPaging = { done: z.boolean(), next: z.string().nullable() };
+const pageLimit = z.number().int().min(1).max(200).optional();
+
+const credits = {
+  /** The months with a figure, newest first; `limit` default 50. */
+  months: adminProcedure('credits.read')
+    .input(z.object({ cursor: z.string().optional(), limit: pageLimit }))
+    .output(z.object({ items: z.array(creditMonthSchema), nextCursor: z.string().nullable() })),
+  /** The tenants of a month (`YYYY-MM`) in tenant id order; `limit` default 50. */
+  month: adminProcedure('credits.read')
+    .input(z.object({ month: z.string(), cursor: z.string().optional(), limit: pageLimit }))
+    .output(
+      z.object({
+        month: z.string(),
+        availabilityPct: z.number(),
+        items: z.array(creditRowSchema),
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+  /** The bands, highest `belowPct` first. */
+  schedule: adminProcedure('credits.read').output(z.object({ bands: z.array(creditBandSchema) })),
+  /** Replaces the bands (1 to 10, distinct, credit ascending as availability falls). */
+  setSchedule: adminProcedure('credits.manage')
+    .input(z.object({ bands: z.array(creditBandSchema) }))
+    .output(z.object({ bands: z.array(creditBandSchema) })),
+  /** Types the availability of a month that is over (0 to 100; note at most 500 characters). */
+  setUptime: adminProcedure('credits.manage')
+    .input(
+      z.object({
+        month: z.string(),
+        availabilityPct: z.number(),
+        note: z.string().nullable().optional(),
+      }),
+    )
+    .output(creditMonthSchema),
+  /** Computes one page of the month's credits, after the tenant id `after`. */
+  compute: adminProcedure('credits.manage')
+    .input(z.object({ month: z.string(), after: z.string().optional() }))
+    .output(creditMonthSchema.extend({ failed: z.array(creditFailure), ...creditPaging })),
+  /** Applies one page of the month's computed credits, after the tenant id `after`. */
+  apply: adminProcedure('credits.manage')
+    .input(z.object({ month: z.string(), after: z.string().optional() }))
+    .output(z.object({ applied: z.number(), failed: z.array(creditFailure), ...creditPaging })),
+  /** Holds a month (no credit is applied) or releases it. */
+  hold: adminProcedure('credits.manage')
+    .input(z.object({ month: z.string(), held: z.boolean() }))
+    .output(creditMonthSchema),
+  /** Waives one tenant's computed credit of a month; the reason is 1 to 500 characters. */
+  waive: adminProcedure('credits.manage')
+    .input(z.object({ tenantId: z.string(), month: z.string(), reason: z.string() }))
+    .output(creditRowSchema),
+};
+
 export const adminContract = {
   staff,
   tenants,
@@ -434,5 +599,7 @@ export const adminContract = {
   support,
   audit,
   usage,
+  jobs,
+  credits,
 };
 export type AdminContract = typeof adminContract;

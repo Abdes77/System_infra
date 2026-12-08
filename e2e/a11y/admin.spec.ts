@@ -1,8 +1,10 @@
 // Accessibility scans of the admin app (step S080, R27): sign-in, tenants list, tenant detail,
-// template versions and the upgrade change list, in the default language and in the test language.
+// template versions, the upgrade change list and the operations page, in the default language and
+// in the test language.
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { ADMIN, signInStaff } from '../admin/helpers';
+import { seedFailedJob } from '../db';
 import { call, unique } from '../helpers';
 import { scanBoth } from './scan';
 
@@ -98,4 +100,14 @@ test('template versions and the upgrade change list', async ({ page }) => {
     page.locator(`[data-slot="upgrade-plan"][data-tenant-name="${name}"]`),
   ).toBeVisible();
   await scanBoth(page, 'upgrade change list');
+});
+
+test('operations', async ({ page }) => {
+  const failure = await seedFailedJob();
+  await signInStaff(page, 'owner');
+  await page.goto(`http://${ADMIN}/operations`);
+  await expect(page.getByRole('heading', { name: 'Background jobs' })).toBeVisible();
+  await expect(page.locator('[data-worker-kind="worker"]').first()).toBeVisible();
+  await expect(page.locator(`[data-failure="${failure}"]`)).toBeVisible();
+  await scanBoth(page, 'operations');
 });

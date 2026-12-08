@@ -39,7 +39,8 @@ async function invitationLink(email: string): Promise<string> {
         link = body.match(/\/accept-invitation\?id=[0-9a-zA-Z-]+/)?.[0] ?? '';
         return link;
       },
-      { message: `no invitation arrived for ${email}` },
+      // The mail is sent by the job auth.invitation.email, a second or two after the request.
+      { message: `no invitation arrived for ${email}`, timeout: 30_000 },
     )
     .not.toBe('');
   return link;

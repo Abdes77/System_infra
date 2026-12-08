@@ -1,0 +1,129 @@
+// Schedules (docs/design/part-02.md section 2.9): `defineSchedule` registers them in this process;
+// `syncSchedules` writes them into the queue's `jobs.schedules`; `runSchedules` claims the due ones
+// with one `update … returning` and queues one job per active tenant of the queue's database. Two
+// processes never both claim one due row, and the queue's exclusive key (`<job>:<tenant id>#0`)
+// keeps a second job away while an earlier run for that tenant still waits or runs.
+import { platformApi } from '@erp/db';
+import type { Queue, QueueJobData, QueueSchedule } from '@erp/db/queue';
+import { registeredSchedules, type ScheduleDef } from './registry.ts';
+
+/** How often a worker claims its due schedules (milliseconds). */
+export const SCHEDULE_EVERY_MS = 10_000;
+/** The page size of the walk over the active tenants. */
+const TENANT_PAGE = 500;
+const MAX_LOG_MESSAGE = 300;
+
+export interface ScheduleOptions {
+  /**
+   * Only these of the registered schedules (names this process does not know are ignored). When
+   * `tenantIds` is set and this is not, no schedule is synced or claimed.
+   */
+  scheduleNames?: readonly string[];
+  /** Test seam: queue only these tenants (tests share one database). */
+  tenantIds?: readonly string[];
+}
+
+/** What one `runSchedules` call did. */
+export interface ScheduleCounts {
+  /** Schedules claimed. */
+  claimed: number;
+  /** Queue jobs sent. */
+  sent: number;
+  /** Jobs not sent because an earlier run for that tenant still waits or runs. */
+  waiting: number;
+}
+
+/** The registered schedules within the scope of `options`, in registration order. */
+function inScope(options: ScheduleOptions): ScheduleDef[] {
+  const all = registeredSchedules();
+  if (options.scheduleNames) {
+    const wanted = new Set(options.scheduleNames);
+    return all.filter((s) => wanted.has(s.name));
+  }
+  // A test that restricts tenants never claims a schedule by accident.
+  if (options.tenantIds) return [];
+  return all;
+}
+
+function logError(fields: Record<string, unknown>, error: unknown): void {
+  const e = error as { code?: unknown } | null | undefined;
+  // The message of a failed send may carry data: only the code is logged.
+  console.error(
+    `schedules.error ${JSON.stringify({
+      ...fields,
+      code: typeof e?.code === 'string' ? e.code.slice(0, MAX_LOG_MESSAGE) : undefined,
+    })}`,
+  );
+}
+
+/** Writes the registered schedules (within `options`) into `jobs.schedules` of the queue. */
+export async function syncSchedules(queue: Queue, options: ScheduleOptions = {}): Promise<void> {
+  const defs: QueueSchedule[] = inScope(options).map((s) => ({
+    name: s.name,
+    job: s.job.name,
+    everySeconds: s.everySeconds,
+  }));
+  if (defs.length === 0) return;
+  await queue.syncSchedules(defs);
+}
+
+/** The active tenants whose database is `databaseId`, walked with `sweep_tenants` in pages. */
+async function tenantsOf(databaseId: string, only: ReadonlySet<string> | null): Promise<string[]> {
+  const api = platformApi();
+  const out: string[] = [];
+  let after: string | null = null;
+  for (;;) {
+    const ids = await api.sweep_tenants(after, TENANT_PAGE);
+    if (ids.length === 0) return out;
+    for (const id of ids) {
+      after = id;
+      if (only && !only.has(id)) continue;
+      const runtime = await api.tenant_runtime(id);
+      if (runtime && runtime.status === 'active' && runtime.databaseId === databaseId) {
+        out.push(id);
+      }
+    }
+    if (ids.length < TENANT_PAGE) return out;
+  }
+}
+
+/**
+ * Claims the due schedules of this process (or `scheduleNames`, a subset of them) and sends one
+ * queue job per active tenant of the queue's database. A row this process did not register is
+ * never claimed.
+ */
+export async function runSchedules(
+  queue: Queue,
+  options: ScheduleOptions = {},
+): Promise<ScheduleCounts> {
+  const counts: ScheduleCounts = { claimed: 0, sent: 0, waiting: 0 };
+  const scope = inScope(options);
+  if (scope.length === 0) return counts;
+  const byName = new Map(scope.map((s) => [s.name, s]));
+  const claimed = await queue.claimSchedules([...byName.keys()]);
+  if (claimed.length === 0) return counts;
+  counts.claimed = claimed.length;
+  const tenants = await tenantsOf(
+    queue.databaseId,
+    options.tenantIds ? new Set(options.tenantIds) : null,
+  );
+  for (const row of claimed) {
+    const schedule = byName.get(row.name);
+    if (!schedule) continue;
+    const job = schedule.job;
+    for (const tenantId of tenants) {
+      const data: QueueJobData = { v: 1, job: job.name, tenantId, ref: null, n: 0 };
+      try {
+        const id = await queue.send(job.queue, data);
+        if (id === null) counts.waiting++;
+        else counts.sent++;
+      } catch (error) {
+        logError({ schedule: row.name, tenantId, databaseId: queue.databaseId }, error);
+      }
+    }
+  }
+  console.log(
+    `schedules.run ${JSON.stringify({ databaseId: queue.databaseId, schedules: claimed.map((c) => c.name), ...counts })}`,
+  );
+  return counts;
+}

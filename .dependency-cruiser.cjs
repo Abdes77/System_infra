@@ -1,10 +1,11 @@
-// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all seventeen
+// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all twenty-two
 // folders. Used by tools/checks/imports.mjs (`pnpm check:imports`), which also fails when an
 // app or package folder is missing from `folders`.
 
 const folders = [
   'apps/client',
   'apps/admin',
+  'apps/worker',
   'packages/api-contract',
   'packages/api-contract-admin',
   'packages/blocks',
@@ -14,7 +15,10 @@ const folders = [
   'packages/db',
   'packages/formula',
   'packages/i18n',
+  'packages/jobs',
+  'packages/money',
   'packages/permissions',
+  'packages/print',
   'packages/records',
   'packages/runtime',
   'packages/server',
@@ -44,15 +48,19 @@ const allowed = {
   'packages/db': [],
   'packages/formula': [],
   'packages/i18n': [],
+  'packages/money': [],
   'packages/ui': [T('i18n')],
-  'packages/records': [T('db'), T('formula')],
+  'packages/jobs': [T('db')],
+  'packages/records': [T('db'), T('formula'), T('money')],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: exprModel }),
     T('permissions'),
     T('db', { fromSub: 'server' }),
+    T('money'),
     T('workflow'),
   ],
+  'packages/print': [T('records', { subs: exprModel }), T('config')],
   'packages/api-contract': [T('records', { subs: exprModel }), T('permissions'), T('config')],
   'packages/blocks': [
     T('formula', browserFormula),
@@ -60,7 +68,9 @@ const allowed = {
     T('i18n'),
     T('records', { subs: exprModel }),
     T('config'),
+    T('print'),
     T('db', { subs: idOnly }),
+    T('money'),
   ],
   'packages/runtime': [
     T('formula', browserFormula),
@@ -68,9 +78,11 @@ const allowed = {
     T('ui'),
     T('i18n'),
     T('config'),
+    T('print'),
     T('api-contract'),
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
+    T('money'),
   ],
   'packages/builder': [
     T('formula', browserFormula),
@@ -79,24 +91,30 @@ const allowed = {
     T('ui'),
     T('i18n'),
     T('config'),
+    T('print'),
     T('api-contract'),
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
+    T('money'),
     T('workflow'),
   ],
   'packages/server': [
     T('db'),
+    T('jobs'),
     T('records'),
     T('formula'),
     T('permissions'),
     T('config'),
+    T('print'),
     T('api-contract'),
+    T('money'),
     T('workflow'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
     T('server'),
     T('db'),
+    T('jobs'),
     T('records'),
     T('formula'),
     T('permissions'),
@@ -106,6 +124,8 @@ const allowed = {
   ],
   'packages/blocks-staff': [T('blocks')],
   'packages/workflow': [],
+  // The client worker runs the product's jobs: it reaches the queue, the jobs and the server.
+  'apps/worker': [T('db'), T('jobs'), T('server')],
   'apps/client': [], // filled below
   'apps/admin': [], // filled below
 };
@@ -115,11 +135,14 @@ const staff = [
   'packages/server-admin',
   'apps/admin',
 ];
+// No app imports the worker entry.
 for (const f of folders) {
   if (f === 'apps/client') {
-    allowed[f] = folders.filter((x) => x !== f && !staff.includes(x)).map((x) => [x, any]);
+    allowed[f] = folders
+      .filter((x) => x !== f && x !== 'apps/worker' && !staff.includes(x))
+      .map((x) => [x, any]);
   } else if (f === 'apps/admin') {
-    allowed[f] = folders.filter((x) => x !== f).map((x) => [x, any]);
+    allowed[f] = folders.filter((x) => x !== f && x !== 'apps/worker').map((x) => [x, any]);
   }
 }
 
@@ -166,7 +189,16 @@ for (const f of folders) {
 
 // Browser code never reaches the server-only subpaths.
 const serverSubpath = `^(@erp/(config|permissions)/server(/|$)|packages/(config|permissions)/src/server([/.]|$))`;
-for (const f of ['ui', 'i18n', 'blocks', 'blocks-staff', 'runtime', 'builder', 'api-contract']) {
+for (const f of [
+  'ui',
+  'i18n',
+  'blocks',
+  'blocks-staff',
+  'runtime',
+  'builder',
+  'api-contract',
+  'print',
+]) {
   forbidden.push({
     name: `browser-server-subpath:${f}`,
     comment: `${p(f)} is browser code and may not import a /server subpath`,

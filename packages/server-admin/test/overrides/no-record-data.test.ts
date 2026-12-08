@@ -129,20 +129,61 @@ describe('no record data in a staff answer', () => {
       'audit.list': { tenantId },
       'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
       'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
+      'jobs.overview': undefined,
+      'jobs.failures': { tenantId },
+      'jobs.retry': { id: newId() },
+      'jobs.discard': { id: newId() },
+      // Month 2014-01 has no figure, so no credits write succeeds here.
+      'credits.months': {},
+      'credits.month': { month: '2014-01' },
+      'credits.schedule': undefined,
+      'credits.setSchedule': { bands: [] },
+      'credits.setUptime': { month: '2014-01', availabilityPct: 101 },
+      'credits.compute': { month: '2014-01' },
+      'credits.apply': { month: '2014-01' },
+      'credits.hold': { month: '2014-01', held: true },
+      'credits.waive': { tenantId, month: '2014-01', reason: 'sentinel test' },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);
     expect(Object.keys(inputs).sort()).toEqual([...paths].sort());
 
     const succeeded: string[] = [];
+    const answers = new Map<string, { status: number; data: unknown }>();
     const callOne = async (name: string) => {
       const res = await staff.call(name, inputs[name], owner.cookie);
+      answers.set(name, res);
       expect(res.status, `${name}: ${JSON.stringify(res.data)}`).toBeLessThan(500);
       expect(res.status, name).not.toBe(501);
       expect(JSON.stringify(res.data).toLowerCase(), name).not.toContain(SENTINEL);
       if (res.status === 200) succeeded.push(name);
     };
     for (const name of Object.keys(inputs).filter((n) => !LAST.includes(n))) await callOne(name);
+
+    // No credits write succeeded: each was refused for the reason pinned by its input.
+    const refusal = (name: string) => {
+      const res = answers.get(name) as { status: number; data: { code?: string; data?: unknown } };
+      return { status: res.status, code: res.data.code, data: res.data.data };
+    };
+    const issue = (path: string, code: string) => ({ issues: [{ path, code }] });
+    expect(refusal('credits.setUptime')).toMatchObject({
+      status: 422,
+      data: issue('availabilityPct', 'out_of_range'),
+    });
+    expect(refusal('credits.setSchedule')).toMatchObject({
+      status: 422,
+      data: issue('bands', 'count'),
+    });
+    expect(refusal('credits.compute')).toMatchObject({
+      status: 422,
+      data: issue('month', 'no_uptime'),
+    });
+    expect(refusal('credits.apply')).toMatchObject({
+      status: 422,
+      data: issue('month', 'not_computed'),
+    });
+    expect(refusal('credits.hold')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(refusal('credits.waive')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
 
     // The export is the one answer with record data: the archive holds the sentinel.
     const exported = await staff.fetch(
