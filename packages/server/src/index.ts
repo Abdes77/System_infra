@@ -1,6 +1,6 @@
 export { type AppDeps, createApp } from './app.ts';
 export { DEFAULT_GRACE_DAYS, daysLeft, lockAtOf } from './billing/grace.ts';
-export { registerServerJobs } from './jobs/index.ts';
+export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
 export type {
   AppEnv,
   HostInfo,

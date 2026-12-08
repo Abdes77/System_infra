@@ -3,9 +3,21 @@
 // (`../cron.ts`) becomes the job `on.<key>` on queue `interactive`, called with the argument of
 // docs/contracts/tenancy.md §5.4, so a handler written before or after the queue runs unchanged.
 import { configureJobs, registerOutboxHandlers } from '@erp/jobs';
-import { scrubSecrets } from '../adapters/scrub.ts';
 import { outboxHandlers } from '../cron.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
+
+/** The message every job failure and every drain error keeps in place of the error's text. */
+export const JOB_MESSAGE_WITHHELD = 'error message withheld';
+
+/**
+ * The scrubber of job failure messages: it keeps no text of the error. A handler's error may
+ * hold a field value of its tenant, which no pattern tells from other text (`scrubSecrets` takes
+ * out addresses, tokens and keys only), and the message would be kept in `jobs.failures`, in the
+ * queue's job row and in log lines that staff read (T02A attack 5). The error's code is kept.
+ */
+export function withholdJobMessage(_text: string): string {
+  return JOB_MESSAGE_WITHHELD;
+}
 
 /**
  * Registers the product's jobs in this process and sets the scrubber of failure messages. Safe to
@@ -14,7 +26,7 @@ import { registerInvitationEmailJob } from './invitation-email.ts';
  * `jobByName(name)` does not know it yet, so this stays true.
  */
 export function registerServerJobs(): void {
-  configureJobs({ scrub: scrubSecrets });
+  configureJobs({ scrub: withholdJobMessage });
   registerInvitationEmailJob();
   registerOutboxHandlers(outboxHandlers);
 }

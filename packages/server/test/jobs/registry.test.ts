@@ -57,9 +57,10 @@ describe('registerServerJobs', () => {
     expect(registeredJobs().map((j) => j.name)).toEqual(before);
   });
 
-  it('cleans failure messages with the secret scrubber', () => {
+  it('keeps no text of a failure message: neither an address nor a field value', () => {
     registerServerJobs();
-    expect(scrubMessage('mail ana@example.com failed')).toBe('mail [email] failed');
+    expect(scrubMessage('mail ana@example.com failed')).toBe('error message withheld');
+    expect(scrubMessage('amount FieldValue1234 is too large')).toBe('error message withheld');
   });
 });
 
