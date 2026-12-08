@@ -305,6 +305,14 @@ describe('the grace period', () => {
     expect(base).toMatchObject({ stage: 'restricted', shutDays: 30, shutUntil: null });
     expect(new Date(base.restrictedAt as string).getTime()).toBe(past + 14 * DAY);
     expect(new Date(base.shutAt as string).getTime()).toBe(past + 30 * DAY);
+    // The tenant detail calls a workspace locked only once it is shut, not while read-only.
+    const detailLocked = async () =>
+      (
+        (await call('tenants.get', { tenantId: ws.tenantId })).data as {
+          billing: { locked: boolean };
+        }
+      ).billing.locked;
+    expect(await detailLocked()).toBe(false);
 
     // A shorter shut period shuts the workspace.
     const days = await call('overrides.setGrace', { tenantId: ws.tenantId, shutDays: 18 });
@@ -313,6 +321,7 @@ describe('the grace period', () => {
     expect(short).toMatchObject({ stage: 'shut', state: 'shut', locked: true, shutDays: 18 });
     expect(new Date(short.shutAt as string).getTime()).toBe(past + 18 * DAY);
     expect((days.data as Overrides).billing.shutDays).toBe(18);
+    expect(await detailLocked()).toBe(true);
 
     // A fixed date wins over the days, and grace fields stay as they were.
     const until = new Date(Date.now() + 5 * DAY).toISOString();
