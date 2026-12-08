@@ -85,6 +85,11 @@ db:online` runs the online steps (work done tenant by tenant, such as filling a 
 can be stopped and run again, it continues where it stopped. Do the migration before you release
 the build that needs it. Never run `pnpm seed` against the hosted database.
 
+On a database where an earlier build ran the former example step, `pnpm db:online` prints one
+line such as `online: 1 recorded step(s) without a file, left as they are: 0001_example`. That
+step's file is gone on purpose; its row in `meta.online_steps` is left as it is. Nothing is to
+be done.
+
 ## Release a new build and require clients to refresh
 
 1. Run the migrations first (above).

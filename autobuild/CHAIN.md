@@ -19,8 +19,10 @@ tracks and merges each finished track into `main`.
 - **No questions.** The owner is not prompted again. An open point is settled by taking the
   default written in the plan documents and writing one line in `docs/DECISIONS.md`.
 - **Speed:** as many things as possible run in parallel.
-- **Fable first:** until the owner's weekly allowance resets (Tuesday 8 December 2026, 4 pm),
-  the work that runs on Fable comes first: designs, plans, plan reviews, security reviews.
+- **Fable is not put first.** For a few hours on 7 December 2026 the work that runs on Fable
+  was done ahead of everything else; the owner withdrew that the same evening. Work now runs
+  in the order the tracks need it. Fable is used only where this file names it, never ahead
+  of need, and the chain session runs at most two Fable agents at a time.
 - **Frozen contract tests:** standing consent (`docs/DECISIONS.md`, `OWNER:` line D11). A change
   is recorded in `docs/DECISIONS.md` (file, clause, reason) and independently reviewed.
 - **Branches:** the chain session works on `claude/final-build`; a track works on
@@ -87,9 +89,15 @@ tracks and merges each finished track into `main`.
    of `docs/acceptance/suites.json` and run the track's own suites again
    (`pnpm accept:run --only <suite>`); regenerate the security line of `docs/BUILD_REPORT.md`
    with `node tools/checks/findings.mjs --report --write`. Never keep both sides of those.
+   For the floor of passed browser tests (`minPassed` in `tools/accept/suites.json`): take the
+   larger number, run the suite, then `node tools/accept/run.mjs --floor --raise`.
 9. **Track T00 is merged first.** It holds the baseline of the frozen-contract guard and the
    checks every other track is measured with. Tracks may run beside it, but none is merged
    before it.
+10. **Checks grow.** A track merged earlier may have added a rule to a shared check (after
+    T02A, for example, every entry of `outboxHandlers` needs its isolation case
+    `tenant job on.<key>`). After merging `main`, a check that fails for this reason is
+    satisfied by adding what it asks for; it is never weakened.
 
 ## A track session, step by step
 
@@ -114,8 +122,8 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    `opus` at `high`, that compares every file path, name and command in the briefs with the
    code as it is now, corrects the briefs without changing what is required, and runs
    `node autobuild/ab.mjs validate`. Then go to step 5.) One subagent
-   (model `fable`, effort `high`, until Tuesday 8 December 2026 4 pm; after that `opus` at
-   `high` when the design document covers the track, `fable` at `high` when it does not). It
+   (model `opus`, effort `high`, when the design document covers the track; `fable` at `high`
+   when it does not). It
    reads `autobuild/PLANNING.md` in full, `autobuild/SPEC.md`, the design, `CLAUDE.md`, this
    file's "Rules that keep parallel tracks from colliding" and "What never happens",
    `autobuild/kit/plan.example.json`, `autobuild/kit/step-brief.md`, and the code it will
@@ -127,7 +135,9 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    - Fable builds nothing. Fable is for a design step with a written reason and for the
      independent reviews of changes to tenant isolation, sign-in and permissions
      (`docs/REQUIREMENTS.md` section 12, `docs/plan/decisions/027-independent-review.md`).
-     Never `max`. Steps that run on Fable come as early in the plan as their dependencies allow.
+     Never `max`. Steps are ordered by what they depend on, not by the model that runs them;
+     where a spec's step outline puts the Fable-reviewed steps first for no other reason,
+     order them by their dependencies instead.
    - Every change to tenant isolation, sign-in or permissions has a review by an agent that
      did not see the work.
    - Every change to a frozen contract file has a step that writes the record line in
@@ -189,7 +199,9 @@ All of these hold on the track's branch after `main` was merged into it, read fr
   by every track that adds a migration or an online step.
 - The track's own acceptance commands, named in its spec, pass.
 - Once track T00 is merged: `node tools/checks/frozen.mjs --reviewed` exits 0 (every changed
-  frozen contract file has its record line and its independent review report in the tree).
+  frozen contract file has its record line and its independent review report in the tree),
+  and `node tools/checks/e2e-gate.mjs --reviewed` exits 0 (every recorded exception of the
+  browser suite has its review report).
 - No step is blocked, and no security finding of the track is open at high.
 
 ## The chain session
@@ -205,9 +217,11 @@ All of these hold on the track's branch after `main` was merged into it, read fr
   this repository. Your track id is <track id>. Nobody is watching this session and nobody can
   be asked anything. Read autobuild/CHAIN.md and do what its section "A track session, step by
   step" says, to the end."); write the session id and the state into `autobuild/tracks.json`.
-- **Prepare ahead.** For every track not yet prepared, one Fable agent per part writes
-  `docs/design/part-<NN>.md` and `autobuild/specs/<track id>/SPEC.md`, parts with merged or
-  designed prerequisites first. All designs are written before Tuesday 8 December 2026 4 pm.
+- **Prepare in time.** A part is designed shortly before its first track can start (the
+  tracks it needs are running or merged), not earlier: one agent per part (`fable`, `high`,
+  the brief is `autobuild/kit/design-brief.md`) writes `docs/design/part-<NN>.md` and
+  `autobuild/specs/<track id>/SPEC.md`. At most two designers run at a time. A design that
+  was interrupted is taken up again when its turn comes.
 - **Merge.** Track T00 is merged before any other track. When a track reports "ready to
   merge": check that every check of its pull request
   succeeded and that it merges cleanly; merge it with a merge commit (not squash); answer the
@@ -229,5 +243,9 @@ All of these hold on the track's branch after `main` was merged into it, read fr
 ## Where the chain is
 
 See `autobuild/tracks.json` (the list and state of every track) and `node autobuild/tracks.mjs`.
+Designs (7 December 2026, 20:45 UTC): parts 0 to 5 and the languages group (part 34) are
+written. Part 7 is being written. Parts 6, 12 and 14 were interrupted by the usage limit and
+are taken up again when their turn comes (part 6 next); a partly written `docs/design/` file
+of theirs is not a design yet.
 The MVP run is `autobuild/archive/mvp/` (111 steps, merged with pull request 1). The plan
 documents were corrected on 7 December 2026 (pull request 3).

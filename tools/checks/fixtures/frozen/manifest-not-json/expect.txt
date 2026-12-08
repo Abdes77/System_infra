@@ -1,0 +1,1 @@
+tools/contract-frozen.json is not JSON

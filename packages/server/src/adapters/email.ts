@@ -57,7 +57,15 @@ export async function readFakeInbox(to: string): Promise<StoredEmail[]> {
   }
   const out: StoredEmail[] = [];
   for (const name of names) {
-    const message = JSON.parse(await readFile(join(dir, name), 'utf8')) as StoredEmail;
+    let text: string;
+    try {
+      text = await readFile(join(dir, name), 'utf8');
+    } catch (error) {
+      // Another test run's prune of old messages removed it after the listing.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      throw error;
+    }
+    const message = JSON.parse(text) as StoredEmail;
     if (message.to.toLowerCase() === to.toLowerCase()) out.push(message);
   }
   return out.sort((a, b) => a.sentAt.localeCompare(b.sentAt));

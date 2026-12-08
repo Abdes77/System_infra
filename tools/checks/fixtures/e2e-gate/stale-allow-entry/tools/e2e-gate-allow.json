@@ -1,0 +1,9 @@
+[
+  {
+    "file": "e2e/a.spec.ts",
+    "test": "the page opens",
+    "form": "skip",
+    "reason": "The page needs a feature that is off here.",
+    "review": "autobuild/reports/X01S01.review.md"
+  }
+]

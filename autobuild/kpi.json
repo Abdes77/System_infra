@@ -12,10 +12,10 @@
     "detail": "737 of 737 matrix cases pass, 0 fail"
   },
   "K3": {
-    "value": 569.8,
+    "value": 542.3,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": false,
-    "detail": "list p95 569.8 ms, grouped total 851.4 ms (2000000 records, page 50; with the read condition; page 1 p95 542.5 ms; page 21 p95 569.8 ms; count and money sum by status 851.4 ms; count by month 752.2 ms)"
+    "detail": "list p95 542.3 ms, grouped total 851.2 ms (2000000 records, page 50; with the read condition; page 1 p95 465.4 ms; page 21 p95 542.3 ms; count and money sum by status 851.2 ms; count by month 676.7 ms)"
   },
   "K4": {
     "value": 0,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 68.2,
-      "shellKb": 265.98
+      "navP95Ms": 95.3,
+      "shellKb": 266.11
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 68.2 ms (visited 32 ms over 60, hovered 68.2 ms over 20, 7 pages); shell 265.98 kB gzip (production build)"
+    "detail": "navigation p95 95.3 ms (visited 35.9 ms over 60, hovered 95.3 ms over 20, 7 pages); shell 266.11 kB gzip (production build)"
   },
   "K7": {
     "value": 100,

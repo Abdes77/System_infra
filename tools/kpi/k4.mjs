@@ -1,11 +1,12 @@
 // K4: failed requests during an upgrade. Runs the upgrade rehearsal (`pnpm rehearse:upgrade`,
+// With `--gate` the command exits 1 when the target is missed; without it, it exits 0 once measured.
 // tools/rehearse/upgrade.mjs), reads the line `K4_RESULT {...}` it prints, writes
 // autobuild/kpi.json and a row of docs/KPI_LOG.md, and exits 0 whether or not the target is met.
 // It exits 1 and records nothing when the rehearsal did not run to the end, printed no result or
 // made fewer requests than the target asks for.
 import { spawn } from 'node:child_process';
 import { logRow } from './k3.mjs';
-import { isMain, repoRoot, writeReading } from './lib.mjs';
+import { isMain, record, repoRoot } from './lib.mjs';
 
 export const MIN_REQUESTS = 5000;
 const MARKER = 'K4_RESULT ';
@@ -46,14 +47,14 @@ export function measureK4(output) {
   const result = parseResult(output);
   if (!result) throw new Error('the rehearsal printed no K4_RESULT line');
   const reading = k4Reading(result);
-  writeReading('K4', reading);
+  const { exitCode } = record('K4', reading);
   const date = new Date().toISOString().slice(0, 10);
   const note = process.env.K4_NOTE ? `; ${process.env.K4_NOTE}` : '';
   logRow(
     repoRoot,
     `| ${date} | ${process.env.K4_STEP || 'S083'} | K4 | ${result.failed} failed of ${result.total}; old session ${result.oldSession ? 'worked' : 'failed'} | ${reading.pass ? 'target met' : 'target missed'}; pnpm rehearse:upgrade${note} |`,
   );
-  return reading;
+  return { ...reading, exitCode };
 }
 
 /** Runs the rehearsal, passing its output through, and resolves to `{ status, output }`. */
@@ -78,6 +79,7 @@ if (isMain(import.meta.url)) {
     if (status !== 0) throw new Error(`\`pnpm rehearse:upgrade\` failed (${status})`);
     const r = measureK4(output);
     console.log(`K4: ${r.detail}; target ${r.pass ? 'met' : 'missed'}`);
+    process.exitCode = r.exitCode;
   } catch (error) {
     console.error(`k4: ${error instanceof Error ? error.message : error}; no reading recorded`);
     process.exit(1);

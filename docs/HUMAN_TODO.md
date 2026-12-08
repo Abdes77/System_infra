@@ -45,6 +45,7 @@ order. Several items change frozen contract files: the owner gave standing conse
 1.4 **Accessibility scans fail after the extras (R27).** Four scans of the client app fail
    `pnpm test:a11y`; WCAG 2.2 AA is a requirement (`docs/REQUIREMENTS.md` section 8).
    - Confirm: `pnpm test:a11y` passes.
+   - Done in track T00 (P00S05): the search box was the cause; `pnpm test:a11y` passes.
 1.5 **The `staff` entitlement of tenant number one.** Add the feature key `staff` (off by
    default); it is switched on for tenant number one only in item 8.2.
    - Confirm: `pnpm check` passes (it runs the feature-key check).

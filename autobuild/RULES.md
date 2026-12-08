@@ -86,7 +86,9 @@ cannot: wrong behaviour that happens to pass, and work that will hurt later step
 5. Rules 1 and 7 to 12 for builders apply to you too, including the ban on weakening the
    verify command or a test.
 6. Finish by writing `autobuild/reports/<step id>.review.md`: each problem found, how serious,
-   and what you changed; or `No changes needed.` followed by what you checked. Writing it is
+   and what you changed; or `No changes needed.` followed by what you checked. If the step
+   changed a frozen contract file (`packages/*/test/contract/**`, `docs/contracts/**`), the
+   report lists each changed frozen file by its full path. Writing it is
    your last action: after it, change nothing and run nothing. Your final message is at most
    two lines.
 

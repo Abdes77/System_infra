@@ -34,14 +34,19 @@ trust a green result. The finished MVP run is archived in `autobuild/archive/mvp
   last record line does not already carry the new hash. Two tracks will change different
   clauses of one contract document: after `main` is merged the file has a third hash, and it
   gets a **merge line** (`… | sha256: <merged> | merge of: <hash A>, <hash B>`), valid without
-  clause or review when both hashes have complete record lines. The review report is checked
-  by `node tools/checks/frozen.mjs --reviewed`: it is named `<step id>.review.md`, names the
-  changed file, and is found at `autobuild/reports/` or, after the track closed, at
-  `autobuild/archive/<track id>/reports/`. That command runs at every track's acceptance and,
-  in the GitHub workflow, on every pull request into `main`. The check's failure messages name
+  clause or review only when the two hashes differ, each has a complete record line, neither
+  is already a parent of another merge line, and git holds a merge commit whose two parents
+  have the file at exactly these hashes; `pnpm contract:record` prints the merge form only in
+  such a merge. The review report is checked by `node tools/checks/frozen.mjs --reviewed`: it
+  is named `<step id>.review.md`, names the changed file by its full path, and is found at
+  `autobuild/reports/` or, after the track closed, at `autobuild/archive/<track id>/reports/`;
+  the same command looks every merge line up in git. It runs at every track's acceptance and,
+  in the GitHub workflow, on every pull request into `main` (the checkout takes the whole
+  history, `fetch-depth: 0`). The check's failure messages name
   the HOWTO section, because `CLAUDE.md` only says "record the clause and the reason". The
   tests and fixtures of the check are written first, by a step of their own, and include: the
-  manifest's paths equal `git ls-files` of the frozen folders; a file added in a sub-folder
+  manifest's paths equal the frozen files git knows or sees on disk (`git ls-files --cached
+  --others --exclude-standard`, reduced to files that exist); a file added in a sub-folder
   and in a new package; a missing, unreadable or wrongly shaped manifest or baseline. The
   check has selftest fixtures like the other checks (`tools/checks/selftest.mjs`).
   `docs/HOWTO.md` gains "How to change a frozen contract", with what to do after merging
@@ -57,9 +62,12 @@ trust a green result. The finished MVP run is archived in `autobuild/archive/mvp
 - **Q0.3 The whole browser suite passes.** `pnpm test:e2e` exits 0 with no test skipped that
   ran before. The number of tests is recorded (`minPassed` in `tools/accept/suites.json`), and
   the acceptance run fails below it or with any failed, skipped, flaky or not-run test, so a
-  failing test cannot be deleted into a pass. A check in `pnpm verify` (`e2e-gate`) refuses a
-  skipped, narrowed or retried test and an exclusion from a scan, unless the exception is
-  recorded in an allow-list that starts empty, with a reason and an independent review.
+  failing test cannot be deleted into a pass. A later track that adds browser tests raises
+  the number with `node tools/accept/run.mjs --floor --raise`, which never lowers it. A check
+  in `pnpm verify` (`e2e-gate`) refuses a skipped, narrowed or retried test and an exclusion
+  from a scan, unless the exception is recorded in an allow-list that starts empty, with a
+  reason and an independent review; `node tools/checks/e2e-gate.mjs --reviewed` requires the
+  review report, at every track's acceptance and on every pull request into `main`.
 - **Q0.4 GitHub runs the browser suite.** `.github/workflows/ci.yml` gains a job that runs
   `pnpm test:e2e` on every push and pull request, with PostgreSQL 16 and Chromium, needing no
   secret. On the build machine the browser stays the pre-installed one
@@ -91,8 +99,9 @@ trust a green result. The finished MVP run is archived in `autobuild/archive/mvp
   The three places say the same: open until those items are built. A check fails when the
   summary and the table disagree, or when the checklist item an open finding cites does not
   exist. A later track must be able to close a finding without rewriting the check: `step`
-  accepts the chain's step ids (`T02AS03`, `P00S01`) beside the MVP's, `--closed <step>` takes
-  any of them, and the edit that closes an open finding is defined and tested.
+  accepts the chain's step ids (`P00S01`, `TS9S03`, `TF14S01`, `T01AS05a`, `T12BS07`; the
+  pattern is `/^(P\d{2}|T[A-Z]?\d{1,2}[A-Z]?)S\d{2,3}[a-z]*$/`) beside the MVP's,
+  `--closed <step>` takes any of them, and the edit that closes an open finding is defined and tested.
   `node tools/checks/findings.mjs --report --write` regenerates the summary line and the
   state cells from the findings file, so tracks do not conflict on a hand-edited line.
 - **Q0.8 The gate stays fast.** `pnpm verify` finishes within 900 s on the build machine and
@@ -108,7 +117,7 @@ trust a green result. The finished MVP run is archived in `autobuild/archive/mvp
 | KA browser suite | 100 % of tests pass, none skipped, flaky or missing; at least the recorded count | `pnpm test:e2e`, then `node tools/accept/run.mjs --floor` |
 | KB accessibility | 0 serious or critical findings on every scanned screen, every screen scanned | `pnpm test:a11y` |
 | KC the guard catches a silent change | the check fails on each fixture of a changed, removed, added, unrecorded and wrongly recorded frozen file and of an unreadable manifest | the check's selftest |
-| K3 speed at volume | a reading is recorded and reads `missed` or `pass`, never `pass` by exit code; list p95 at most 700 ms (the audit measured 570 to 627 ms with unchanged code; the 300 ms target is checklist item 1.3, in part 1) | `pnpm accept:run --only kpi:k3`: the runner of the online steps, which K3 calls, changes (about 2 to 4 minutes) |
+| K3 speed at volume | reported, not judged in this run: the suite entry reads `missed`, or `fail` when the run ended without a reading, and never `pass` unless the reading itself passes (the 300 ms target is checklist item 1.3, in part 1) | `pnpm accept:run --only kpi:k3`: the runner of the online steps, which K3 calls, changes (about 2 to 4 minutes); the build report says whether a reading was recorded and compares it with 700 ms (the audit measured 570 to 627 ms with unchanged code) |
 | K6 feel | navigation p95 at most 150 ms, shell at most 350 kB gzip | `pnpm accept:run --only kpi:k6`: the search box is part of the shell |
 | K4, K5, K7 | not worse than the readings in `autobuild/kpi.json` at the start | K4 and K5 are not measured again (no migration and no online step is added; signup is untouched); K7 is measured by a step's check (`pnpm kpi:k7 --gate`) |
 | GitHub job `e2e` | a run on the track's branch is green | read through `gh api` at acceptance; the run id goes into the build report, or the open check into `docs/HUMAN_TODO.md` |
@@ -140,6 +149,7 @@ None. This run changes no file under `packages/*/test/contract/` or `docs/contra
 - Step ids of this track are `P00S01` to `P00S13`, without letter suffixes. Its branch is
   `claude/final-build-t00` and its archive `autobuild/archive/T00/`.
 - Where tests can pin the behaviour (the guard, the accessibility of the search box), a
-  stronger model writes them first and the implementing step may not change them.
+  stronger model writes them in a step of their own; the implementing step depends on that
+  step and may not change them. Steps are ordered by what they depend on.
 - The check of the findings report gains one changed test: `--closed` no longer takes only
   S089 and S090.

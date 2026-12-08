@@ -858,7 +858,15 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
   refuses JSX text and literal `title`, `placeholder`, `aria-label`, `alt` and `label` values in
   screens, and email-template keys missing from the catalog.
 - **Accessibility.** `e2e/a11y` scans the client and admin screens with axe
-  (`pnpm test:a11y`; `pnpm test:e2e` runs the same files).
+  (`pnpm test:a11y`; `pnpm test:e2e` runs the same files). `e2e/a11y/scan.ts` runs every rule on
+  the whole page and records a finding with `expect.soft`, so a test goes on to its next screen
+  and fails at its end with the findings of all of them: a passing test scanned every screen it
+  names. Nothing is left out of a scan unless an entry of `tools/e2e-gate-allow.json` records the
+  exception (check `e2e-gate`, section 16). The record search box
+  (`apps/client/src/views/search.tsx`) is a combobox (`aria-haspopup="dialog"`,
+  `aria-expanded`, `aria-controls`) whose results panel is a named dialog holding links; Arrow
+  Down moves to the first result, Escape closes the panel and returns to the box. The design of
+  these rules and of the checks of track T00 is `docs/design/part-00.md`.
 - **Theme.** Tenant colours are CSS variables set from `branding`.
 - **Hosting.** `apps/client/vercel.json` and `apps/admin/vercel.json` (region `fra1`, every
   other path rewritten to `index.html`, `index.html` and `sw.js` not cached, hashed assets
@@ -883,7 +891,14 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
   rejects table rewrites and blocking index builds.
 - Online steps live in `packages/db/online/NNNN_name.ts` and are resumable; their context
   offers `forEachTenant(fn)`, which runs `fn` inside each tenant's context; `pnpm db:online`
-  runs them and tracks them in `meta.online_steps` of the platform database.
+  runs them and tracks them in `meta.online_steps` of the platform database. The folder holds
+  real steps only; the example to copy is the test fixture
+  `packages/db/test/fixtures/online/0001_example.ts`. A step recorded in `meta.online_steps`
+  whose file is gone (`0001_example` on databases where the former example ran) is left as it
+  is, `done` or half-way, and named in one log line
+  (`online: 1 recorded step(s) without a file, left as they are: 0001_example`). A number is
+  never used twice: each part numbers its migrations and online steps in its own block `NN00`
+  to `NN99` (`autobuild/CHAIN.md`, rule 1).
 - `pnpm rehearse:upgrade` (`tools/rehearse/upgrade.mjs`) rebuilds `erp_rehearsal`, starts
   build A's client API behind the switch proxy (`REHEARSAL_PORT`, default 3400; the APIs take
   the port plus 10 and plus 11), puts load on it (`LOAD_RATE` per second, 30% writes), migrates
@@ -1000,8 +1015,8 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 
 | Command | Does |
 | --- | --- |
-| `pnpm verify` | installs packages if `node_modules` is absent, database check (starts PostgreSQL, runs `pnpm db:setup` if the roles or databases are missing), typecheck, lint, `pnpm check`, fast tests; about two minutes |
-| `pnpm check` | every check of `tools/checks/index.json`: layout, pins, licences, imports, database access, auth imports, migrations, markers, no eval, logical CSS, literal text, no CRM code, CLAUDE.md, CI workflow, deploy config, runbook, `.env.example`, feature keys, API contract, pending contracts (`pending --none`), and the self-test of every check against its fixtures |
+| `pnpm verify` | installs packages if `node_modules` is absent, database check (starts PostgreSQL, runs `pnpm db:setup` if the roles or databases are missing), typecheck, lint, `pnpm check`, fast tests; about three minutes (180 s in the entry `verify` of `docs/acceptance/suites.json`); it starts no browser |
+| `pnpm check` | every check of `tools/checks/index.json`: layout, pins, licences, imports, database access, auth imports, migrations, markers, no eval, logical CSS, literal text, no CRM code, CLAUDE.md, CI workflow, deploy config, runbook, `.env.example`, feature keys, API contract, pending contracts (`pending --none`), frozen contracts (`frozen`), the browser-suite gate (`e2e-gate`), the security findings against the build report (`findings --report`), and the self-test of every check against its fixtures |
 | `pnpm test`, `pnpm test:contract <paths>`, `pnpm test:collect <paths>` | fast tests; frozen contract tests including pending ones; collection only |
 | `pnpm test:contract:indexed <paths>` | the same with every sample field marked `indexed` (`SAMPLE_FORCE_INDEXED=1`) |
 | `pnpm test:split` | the database tests with platform, tenant and one tenant in three databases |
@@ -1012,9 +1027,12 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | client and admin apps with their APIs on `*.localhost` (ports 3000, 3001, 3100, 3101) and the Stripe stand-in (12111) |
 | `pnpm preview:client` | builds the client app for production and serves it with `/api` sent to the client API |
 | `pnpm kpi:k1` … `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them |
+| `pnpm kpi:k<n> --gate` | the same reading; exits 1 when the reading does not pass (section 17) |
 | `pnpm kpi:k1:selftest` | plants three leaks and requires the isolation suite to fail on each (S087) |
-| `pnpm accept:run [--extras]` | runs every suite, records pass, fail or "not built" in `docs/acceptance/suites.json`, exits 0 (S105) |
+| `pnpm accept:run [--extras] [--only <ids>] [--strict]` | runs every suite (with `--only`, the named ones, comma-separated, merged into the existing file) and records one of five results in `docs/acceptance/suites.json`: `pass`, `fail`, `missed` (a KPI measured and short of its target), `not built` or `skipped`; exits 0 when it reached the end, with `--strict` 1 when a suite it ran is `fail`, `missed` or `not built` |
+| `node tools/accept/run.mjs --floor`, `--floor --raise` | runs nothing: fails when a browser suite with `minPassed` in `tools/accept/suites.json` has no passing entry with at least that many passed tests, or has a failed, skipped, flaky or not-run test; `--raise` lifts `minPassed` to the passed count of a passing entry and never lowers it |
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals (section 15) |
+| `pnpm contract:record` | rebuilds the frozen-contract manifest `tools/contract-frozen.json` from the files on disk (also from a missing or conflicted one) and prints the record line, or after a real merge the merge line, for each changed frozen file; it never writes `docs/DECISIONS.md` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export (section 14); gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check (`packages/*/test/live/<name>.live.test.ts`) with the variables of the environment |
 | `pnpm backup:run` | the nightly copy (track T01C): every database of `BACKUP_DATABASES` into `BACKUP_STORE`, then the heartbeat (section 15) |
@@ -1033,13 +1051,40 @@ while `pnpm dev:stack` runs with `--target e2e`. `pnpm test` and `pnpm test:spli
 
 Frozen contract tests are written by the design steps before the code exists. Their paths
 are listed in `tools/contract-pending.json` and skipped by `pnpm test` until the implementing
-step removes its entry; `pnpm test:contract` always runs them. They live in
-`packages/{db,records,permissions,config,server,server-admin}/test/contract/` and are never
-edited by a build step or its reviewer. What such a suite needs per table or procedure
+step removes its entry; `pnpm test:contract` always runs them. Frozen are every file under the
+seven folders `packages/{blocks,config,db,permissions,records,server,server-admin}/test/contract/`
+and every `docs/contracts/*.md`. Check `frozen` (`tools/checks/frozen.mjs`) compares their
+SHA-256 with the manifest `tools/contract-frozen.json`; the baseline
+`tools/contract-baseline.json` is written once by track T00 and guarded by its own hash in the
+check. A frozen file changes only with a record line at the end of `docs/DECISIONS.md`
+(`- CONTRACT <date> | file: … | sha256: … | clause: … | reason: … | review: <report>`) that
+carries the manifest's hash, and with an independent review whose report names the file. A
+merge line (`… | merge of: <hash A>, <hash B>`) needs no clause or review of its own; it is
+valid only for a real git merge whose two parents hold the file at two recorded hashes. The
+review report is written after a step's gate, so `node tools/checks/frozen.mjs --reviewed` asks
+for it (and for the merge commit of each merge line) at every track's acceptance (suite
+`frozen:reviewed`) and on every pull request into `main`. `docs/HOWTO.md`, "How to change a
+frozen contract", has the steps. What such a suite needs per table or procedure
 lives in registries outside the frozen folders: `packages/db/test/tenant-rows.ts` (one row
 factory per tenant table) and `packages/server/test/isolation-inputs/*.ts` (one valid call
 per procedure and platform function). A step that adds a tenant table, a procedure or a
 platform function adds its entry; the suites fail on a missing one.
+
+The browser suite runs in the Chromium that `tools/e2e/browser.mjs` chooses for
+`playwright.config.ts`: with `E2E_BROWSER` unset (or `preinstalled`) the pre-installed
+`/opt/pw-browsers/chromium` of the build machine, where nothing is installed; with
+`E2E_BROWSER=bundled` the Chromium that `pnpm exec playwright install --with-deps chromium`
+installed. The workflow `.github/workflows/ci.yml` has three jobs: `verify` (whole history,
+`pnpm db:setup`, `pnpm db:migrate`, `pnpm verify`, and on pull requests into `main`
+`node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`),
+`migrate` (pushes to `main` only, when the migrator secret is set) and `e2e` (PostgreSQL 16,
+`E2E_BROWSER=bundled`, `pnpm test:e2e`; no secret, no retry, one run per branch at a time).
+`pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no
+skipped, `fixme`, `fail` or `only` test under `e2e/`, `retries: 0`, no `grep` or changed
+`testIgnore`, no retry or filter flag in a script, no axe scan that leaves something out. An
+exception is an entry of `tools/e2e-gate-allow.json` (file, test, form, reason, review report;
+empty today), whose reviews `node tools/checks/e2e-gate.mjs --reviewed` checks at acceptance
+(suite `e2e-gate:reviewed`) and on pull requests into `main`.
 
 Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
 `admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field
@@ -1049,7 +1094,11 @@ and `support@staff.test`.
 ## 17. KPI measurement
 
 Each command merges its reading into `autobuild/kpi.json` as
-`{ "K1": { "value": 0, "target": "0", "pass": true } }` and exits 0 whenever it measured.
+`{ "K1": { "value": 0, "target": "0", "pass": true } }` and exits 0 when it measured; with
+`--gate` it exits 1 on a miss (`record` and `kpiVerdict` of `tools/kpi/lib.mjs` hold the rule).
+A measured miss is `missed` in `docs/acceptance/suites.json` and in `docs/BUILD_REPORT.md`,
+never `pass`; a command that fails is `fail`. A browser suite passes only with its `minPassed`
+count of passed tests and no failed, skipped, flaky or not-run test.
 `node tools/kpi/validate.mjs` has `--has <id>`, `--pass <id>` (the reading exists and
 passes), `--complete`, and `--reported [id]` (a null reading is allowed only when it carries
 `notBuilt: "<step id>"`). Whether a step is built is read from `autobuild/state.json` (the run in

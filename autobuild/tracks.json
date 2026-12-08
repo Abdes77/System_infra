@@ -9,8 +9,8 @@
    "name": "Checks every later part depends on",
    "groups": "GitHub checks, frozen-contract guard, KPI verdicts",
    "needs": [],
-   "steps_estimate": 8,
-   "state": "waiting",
+   "steps_estimate": 13,
+   "state": "prepared",
    "branch": "claude/final-build-t00",
    "session": null,
    "pr": null
@@ -50,9 +50,9 @@
    "groups": "docs/HUMAN_TODO.md items 1.5, 1.7, 1.10, 1.11, 1.13 (uptime from outside)",
    "needs": [],
    "steps_estimate": 8,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t01c",
-   "session": null,
+   "session": "session_016VpDmkHWPj5cc48GyDobLS",
    "pr": null
   },
   {
@@ -61,10 +61,10 @@
    "name": "Job worker",
    "groups": "S2",
    "needs": [],
-   "steps_estimate": 6,
-   "state": "waiting",
+   "steps_estimate": 16,
+   "state": "running",
    "branch": "claude/final-build-t02a",
-   "session": null,
+   "session": "session_016VpDmmjxQ6JeqrQG57m2JP",
    "pr": null
   },
   {
@@ -76,8 +76,8 @@
     "T02A",
     "T01B"
    ],
-   "steps_estimate": 5,
-   "state": "waiting",
+   "steps_estimate": 16,
+   "state": "prepared",
    "branch": "claude/final-build-t02b",
    "session": null,
    "pr": null
@@ -103,9 +103,9 @@
    "groups": "F9",
    "needs": [],
    "steps_estimate": 26,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t04",
-   "session": null,
+   "session": "session_016VpDmo4riS2nRANdAcTBcB",
    "pr": null
   },
   {
@@ -116,8 +116,8 @@
    "needs": [
     "T01A"
    ],
-   "steps_estimate": 6,
-   "state": "waiting",
+   "steps_estimate": 19,
+   "state": "prepared",
    "branch": "claude/final-build-t05",
    "session": null,
    "pr": null
@@ -497,10 +497,15 @@
    "name": "Languages and a translation editor",
    "groups": "F14",
    "needs": [
-    "T04"
+    "T04",
+    "T05",
+    "T07A",
+    "T12",
+    "T13B",
+    "T19"
    ],
-   "steps_estimate": 4,
-   "state": "waiting",
+   "steps_estimate": 20,
+   "state": "prepared",
    "branch": "claude/final-build-tf14",
    "session": null,
    "pr": null

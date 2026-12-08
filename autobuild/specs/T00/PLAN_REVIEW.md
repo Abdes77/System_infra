@@ -93,3 +93,33 @@ no error and one warning (no hardening step, answered above).
 
 Because more than a fifth of the steps changed, the completeness critic read the plan a second
 time. Its result is in the next section.
+
+## Second reading
+
+The completeness critic (Fable, high) read the corrected plan once more and found ten points,
+four of them must-fix. All ten were applied; the plan is valid with the same single warning.
+
+- **A check that could never pass.** The first step required that the folder `tools/contract`
+  did not exist, but it exists today and other checks use it. The check now names the one file
+  the step must not create (`tools/contract/record.mjs`).
+- **Tests that would have blocked later tracks.** A test compared the manifest with what git
+  has already committed, so the first track to add or remove a frozen file could not have
+  passed its own gate. It now compares with the files on disk. The test that tied the baseline
+  to the manifest for ever was dropped.
+- **A slow KPI could have stopped the track.** K3 is known to miss its target until track T01B
+  repairs it, and no step of T00 may repair it. K3 is now measured and reported; the gate only
+  refuses a miss recorded as a pass.
+- **The merge line was a way round the review.** A merge line is now valid only for a real git
+  merge of two different recorded versions, each used once, and the review check verifies that
+  with git.
+- Reviewers are told to name each changed frozen file in their report (also added to the
+  reviewers' rules of the build).
+- The recorded exceptions of the browser suite are checked on every pull request into `main`.
+- The findings check accepts the step ids of every track (`TS9S03`, `TF14S01`, `T01AS05a`).
+- The floor of passed browser tests can be raised by a command after a merge, never lowered.
+- The acceptance step may repair the GitHub workflow when a red run is caused there, and its
+  report states the result of the GitHub run in one fixed line.
+- Four more fixtures for the workflow check.
+
+Final plan: 13 steps; 10 on Sonnet, 3 on Opus, none on Fable; five steps reviewed by Opus at
+high. Two rounds were made, which is the limit; the plan runs as it is.
