@@ -654,7 +654,7 @@
    "groups": "F10",
    "needs": [],
    "steps_estimate": 10,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t12b",
    "session": "session_016VpDmoZTAz4iecFRDUjMh1",
    "pr": 20,
