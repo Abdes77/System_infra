@@ -20,6 +20,10 @@
     "reason": "Better Stack Uptime API: GET from the fixed vendor host uptime.betterstack.com with the platform's own token (staff service credits); no tenant setting chooses the host"
   },
   {
+    "file": "packages/server/src/adapters/fx.ts",
+    "reason": "ECB reference rates: GET of the public rate files from the fixed host www.ecb.europa.eu (or the operator's FX_ECB_URL, environment), no key and no tenant data; no tenant setting chooses the host; redirects only to the same origin"
+  },
+  {
     "file": "packages/server/src/testing.ts",
     "reason": "calls the app in process, no network (its fetch is a local function that calls app.fetch)"
   },

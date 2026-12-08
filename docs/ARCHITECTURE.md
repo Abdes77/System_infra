@@ -1674,8 +1674,8 @@ Check `egress-only` (`tools/checks/egress-only.mjs`) fails on a global `fetch`, 
 `axios` and the like in server code, on an import of `@erp/egress/testing` outside test code, on any
 import into `packages/egress/src`, and on `setEgressForTests` outside test code, except in the files
 of `tools/checks/egress-allow.json` (each with a reason and an existing file: today the Resend,
-Vercel domains, Sentry and PDF renderer adapters, the Better Stack uptime source of service credits
-and the two in-process test clients). Test code is what stands
+Vercel domains, Sentry, PDF renderer and ECB reference-rate adapters, the Better Stack uptime source
+of service credits and the two in-process test clients). Test code is what stands
 in the test folder of a package or an app (`packages/<name>/test/`, `apps/<name>/e2e/`); a folder or
 a file named like a test inside `src`, `server` or `api` is read as source, because production code
 beside it can import it.
