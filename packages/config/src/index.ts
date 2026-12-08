@@ -2,7 +2,7 @@
 // (docs/contracts/configuration.md). Pure and safe for the browser. The formats, layers and rules
 // (S029) are in `./format`; the draft operations and the rebase (S031) are in `./ops`; the change
 // list of a template upgrade (S033) is in `./diff`; the document of a non-publisher's preview
-// (T04S03) is in `./preview`.
+// (T04S03) is in `./preview`; what of a body needs `builder.role_apps` (T04S10) is in `./role-apps`.
 
 export * from './contract.ts';
 export { planUpgrade } from './diff.ts';
@@ -20,3 +20,4 @@ export {
 export { applyOps, rebaseDraft } from './ops.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export { resolveConfig } from './resolve.ts';
+export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';

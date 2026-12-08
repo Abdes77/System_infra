@@ -55,6 +55,10 @@ export const FEATURES = [
     key: 'builder.role_preview',
     description: "Look at the app as a role in the builder's preview; off unless granted",
   },
+  {
+    key: 'builder.role_apps',
+    description: 'A home page, an order and blocks per role in the builder; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

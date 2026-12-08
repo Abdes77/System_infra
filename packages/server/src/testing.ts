@@ -55,7 +55,7 @@ export interface TestApp {
 }
 
 /** The staff feature belongs to no plan: a tenant never has it. */
-// A feature added later starts off, so a test plan does not have it (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`, `builder.role_preview`).
+// A feature added later starts off, so a test plan does not have it (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`, `builder.role_preview`, `builder.role_apps`).
 const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
     key !== 'admin.core' &&
@@ -65,7 +65,8 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'ai.chat' &&
     key !== 'domains.custom' &&
     key !== 'records.search' &&
-    key !== 'builder.role_preview',
+    key !== 'builder.role_preview' &&
+    key !== 'builder.role_apps',
 );
 
 /** The plan, created with every current tenant feature key when it is missing. */

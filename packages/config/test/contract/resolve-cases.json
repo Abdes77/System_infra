@@ -3,7 +3,7 @@
     "Frozen. The cases of docs/contracts/configuration.md §3 and §5 (R38), run by resolve.test.ts through resolveConfig.",
     "A case is { name, clause, layers, doc, features, roles, user, expected }: `layers` names entries of `layers` below, lowest first; `doc` names the tenant document in `docs`; `roles` are the role ids assigned to the user and `user` is the user id, or null for nobody; `clause` cites the clauses and requirements the case pins.",
     "Each member of `expected` is compared, the others are not looked at. `types`: one string per record type of the result, in order, `<key>: <field keys in order>`, a read-only field followed by `!`. `nav`: the navigation tree, sibling keys in order, the children of an item in brackets. `pages` and `roles`: the keys in order. `held`: heldRoleIds. `grants`: the grants. `pick`: path to value, a path segment naming a member or the element of an array with that `key`; null stands for a member that is absent. `full`: the whole result. `error`: the one issue of the ConfigFormatError the call throws.",
-    "The template `crm1` has the roles admin (everything), sales (own deals), viewer (the deal amount hidden) and auditor (the amount hidden and an update rule that names it). The documents `acme`, `ordered`, `nested` and `orphans` are sound tenant documents on it; `broken` has issues of §4.2 and must still resolve."
+    "The template `crm1` has the roles admin (everything), sales (own deals), viewer (the deal amount hidden) and auditor (the amount hidden and an update rule that names it). The documents `acme`, `ordered`, `nested` and `orphans` are sound tenant documents on it; `broken` has issues of §4.2 and must still resolve. `blockroles` (format 2) limits blocks of the home page and of its own pages to the roles sales and viewer, the root of the page x_sales_desk among them."
   ],
   "layers": {
     "crm1": {
@@ -1227,7 +1227,175 @@
       ]
     },
     "future": { "schemaVersion": 3, "objects": [] },
-    "unversioned": { "objects": [] }
+    "unversioned": { "objects": [] },
+    "blockroles": {
+      "schemaVersion": 2,
+      "objects": [
+        {
+          "id": "0190e000-0000-7000-8000-000000000401",
+          "kind": "page",
+          "key": "home",
+          "rev": 1,
+          "base": { "layer": "0190e000-0000-7000-8000-000000007001", "rev": 1 },
+          "body": {
+            "title": { "en": "Home" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000b10",
+              "type": "container",
+              "v": 1,
+              "settings": { "layout": "stack" },
+              "slots": {
+                "main": [
+                  {
+                    "id": "0190e000-0000-7000-8000-000000000b11",
+                    "type": "container",
+                    "v": 1,
+                    "settings": { "layout": "stack" },
+                    "roles": ["0190e000-0000-7000-8000-000000000502"],
+                    "children": [
+                      {
+                        "id": "0190e000-0000-7000-8000-000000000b12",
+                        "type": "text",
+                        "v": 1,
+                        "settings": { "text": { "en": "b12" } }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "0190e000-0000-7000-8000-000000000b13",
+                    "type": "container",
+                    "v": 1,
+                    "settings": { "layout": "stack" },
+                    "children": [
+                      {
+                        "id": "0190e000-0000-7000-8000-000000000b14",
+                        "type": "text",
+                        "v": 1,
+                        "settings": { "text": { "en": "b14" } },
+                        "roles": ["0190e000-0000-7000-8000-000000000503"]
+                      },
+                      {
+                        "id": "0190e000-0000-7000-8000-000000000b15",
+                        "type": "text",
+                        "v": 1,
+                        "settings": { "text": { "en": "b15" } },
+                        "roles": [
+                          "0190e000-0000-7000-8000-000000000502",
+                          "0190e000-0000-7000-8000-000000000503"
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "side": [
+                  {
+                    "id": "0190e000-0000-7000-8000-000000000b16",
+                    "type": "text",
+                    "v": 1,
+                    "settings": { "text": { "en": "b16" } },
+                    "roles": ["0190e000-0000-7000-8000-000000000502"]
+                  },
+                  {
+                    "id": "0190e000-0000-7000-8000-000000000b17",
+                    "type": "text",
+                    "v": 1,
+                    "settings": { "text": { "en": "b17" } }
+                  },
+                  {
+                    "id": "0190e000-0000-7000-8000-000000000b18",
+                    "type": "container",
+                    "v": 1,
+                    "settings": { "layout": "stack" },
+                    "slots": {
+                      "inner": [
+                        {
+                          "id": "0190e000-0000-7000-8000-000000000b19",
+                          "type": "text",
+                          "v": 1,
+                          "settings": { "text": { "en": "b19" } },
+                          "roles": ["0190e000-0000-7000-8000-000000000503"]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000b04",
+          "kind": "page",
+          "key": "x_team",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Team" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000b30",
+              "type": "container",
+              "v": 1,
+              "settings": { "layout": "stack" },
+              "children": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b31",
+                  "type": "text",
+                  "v": 1,
+                  "settings": { "text": { "en": "b31" } },
+                  "roles": ["0190e000-0000-7000-8000-000000000502"]
+                },
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b32",
+                  "type": "text",
+                  "v": 1,
+                  "settings": { "text": { "en": "b32" } }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000b02",
+          "kind": "page",
+          "key": "x_sales_desk",
+          "rev": 1,
+          "body": {
+            "title": { "en": "Sales desk" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000b20",
+              "type": "container",
+              "v": 1,
+              "settings": { "layout": "stack" },
+              "roles": ["0190e000-0000-7000-8000-000000000502"],
+              "children": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b21",
+                  "type": "text",
+                  "v": 1,
+                  "settings": { "text": { "en": "b21" } }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "0190e000-0000-7000-8000-000000000b03",
+          "kind": "nav_item",
+          "key": "x_sales_desk",
+          "rev": 1,
+          "body": {
+            "label": { "en": "Sales desk" },
+            "order": 5,
+            "pageId": "0190e000-0000-7000-8000-000000000b02"
+          }
+        }
+      ]
+    }
   },
   "cases": [
     {
@@ -1993,6 +2161,266 @@
       "user": "0190e000-0000-7000-8000-000000000901",
       "expected": {
         "error": { "path": "objects.0190e000-0000-7000-8000-000000000f01", "code": "invalid_key" }
+      }
+    },
+    {
+      "name": "a block limited to a role the user lacks is removed with what is under it: in a slot, in children and nested under a kept node",
+      "clause": "§5.6 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "blockroles",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000503"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "nav": "home sales[deals] help",
+        "pages": "deal_detail deal_list home x_team",
+        "pick": {
+          "pages.home.root": {
+            "id": "0190e000-0000-7000-8000-000000000b10",
+            "type": "container",
+            "v": 1,
+            "settings": { "layout": "stack" },
+            "slots": {
+              "main": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b13",
+                  "type": "container",
+                  "v": 1,
+                  "settings": { "layout": "stack" },
+                  "children": [
+                    {
+                      "id": "0190e000-0000-7000-8000-000000000b14",
+                      "type": "text",
+                      "v": 1,
+                      "settings": { "text": { "en": "b14" } }
+                    },
+                    {
+                      "id": "0190e000-0000-7000-8000-000000000b15",
+                      "type": "text",
+                      "v": 1,
+                      "settings": { "text": { "en": "b15" } }
+                    }
+                  ]
+                }
+              ],
+              "side": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b17",
+                  "type": "text",
+                  "v": 1,
+                  "settings": { "text": { "en": "b17" } }
+                },
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b18",
+                  "type": "container",
+                  "v": 1,
+                  "settings": { "layout": "stack" },
+                  "slots": {
+                    "inner": [
+                      {
+                        "id": "0190e000-0000-7000-8000-000000000b19",
+                        "type": "text",
+                        "v": 1,
+                        "settings": { "text": { "en": "b19" } }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "pages.x_team.root": {
+            "id": "0190e000-0000-7000-8000-000000000b30",
+            "type": "container",
+            "v": 1,
+            "settings": { "layout": "stack" },
+            "children": [
+              {
+                "id": "0190e000-0000-7000-8000-000000000b32",
+                "type": "text",
+                "v": 1,
+                "settings": { "text": { "en": "b32" } }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "a page whose root is limited to roles the user lacks is dropped, with its navigation item",
+      "clause": "§5.6 §5.7 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "blockroles",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000501"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "nav": "home sales[pipeline deals] help admin[settings]",
+        "pages": "deal_detail deal_list home settings x_team",
+        "pick": { "pages.x_sales_desk": null }
+      }
+    },
+    {
+      "name": "a block with roles of which one is held stays without its roles; a root limited to a held role keeps its page",
+      "clause": "§5.6 §5.7 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "blockroles",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000502"],
+      "user": "0190e000-0000-7000-8000-000000000901",
+      "expected": {
+        "nav": "x_sales_desk home sales[pipeline deals] help",
+        "pages": "deal_detail deal_list home x_sales_desk x_team",
+        "pick": {
+          "pages.home.root": {
+            "id": "0190e000-0000-7000-8000-000000000b10",
+            "type": "container",
+            "v": 1,
+            "settings": { "layout": "stack" },
+            "slots": {
+              "main": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b11",
+                  "type": "container",
+                  "v": 1,
+                  "settings": { "layout": "stack" },
+                  "children": [
+                    {
+                      "id": "0190e000-0000-7000-8000-000000000b12",
+                      "type": "text",
+                      "v": 1,
+                      "settings": { "text": { "en": "b12" } }
+                    }
+                  ]
+                },
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b13",
+                  "type": "container",
+                  "v": 1,
+                  "settings": { "layout": "stack" },
+                  "children": [
+                    {
+                      "id": "0190e000-0000-7000-8000-000000000b15",
+                      "type": "text",
+                      "v": 1,
+                      "settings": { "text": { "en": "b15" } }
+                    }
+                  ]
+                }
+              ],
+              "side": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b16",
+                  "type": "text",
+                  "v": 1,
+                  "settings": { "text": { "en": "b16" } }
+                },
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b17",
+                  "type": "text",
+                  "v": 1,
+                  "settings": { "text": { "en": "b17" } }
+                },
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b18",
+                  "type": "container",
+                  "v": 1,
+                  "settings": { "layout": "stack" },
+                  "slots": { "inner": [] }
+                }
+              ]
+            }
+          },
+          "pages.x_team.root": {
+            "id": "0190e000-0000-7000-8000-000000000b30",
+            "type": "container",
+            "v": 1,
+            "settings": { "layout": "stack" },
+            "children": [
+              {
+                "id": "0190e000-0000-7000-8000-000000000b31",
+                "type": "text",
+                "v": 1,
+                "settings": { "text": { "en": "b31" } }
+              },
+              {
+                "id": "0190e000-0000-7000-8000-000000000b32",
+                "type": "text",
+                "v": 1,
+                "settings": { "text": { "en": "b32" } }
+              }
+            ]
+          },
+          "pages.x_sales_desk": {
+            "id": "0190e000-0000-7000-8000-000000000b02",
+            "key": "x_sales_desk",
+            "title": { "en": "Sales desk" },
+            "params": [],
+            "vars": [],
+            "root": {
+              "id": "0190e000-0000-7000-8000-000000000b20",
+              "type": "container",
+              "v": 1,
+              "settings": { "layout": "stack" },
+              "children": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b21",
+                  "type": "text",
+                  "v": 1,
+                  "settings": { "text": { "en": "b21" } }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "without a held role only the blocks without roles are kept",
+      "clause": "§5.5 §5.9 R12",
+      "layers": ["crm1"],
+      "doc": "blockroles",
+      "features": ["core"],
+      "roles": ["0190e000-0000-7000-8000-000000000502"],
+      "user": null,
+      "expected": {
+        "nav": "home sales[deals] help",
+        "pages": "deal_detail deal_list home x_team",
+        "pick": {
+          "pages.home.root": {
+            "id": "0190e000-0000-7000-8000-000000000b10",
+            "type": "container",
+            "v": 1,
+            "settings": { "layout": "stack" },
+            "slots": {
+              "main": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b13",
+                  "type": "container",
+                  "v": 1,
+                  "settings": { "layout": "stack" },
+                  "children": []
+                }
+              ],
+              "side": [
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b17",
+                  "type": "text",
+                  "v": 1,
+                  "settings": { "text": { "en": "b17" } }
+                },
+                {
+                  "id": "0190e000-0000-7000-8000-000000000b18",
+                  "type": "container",
+                  "v": 1,
+                  "settings": { "layout": "stack" },
+                  "slots": { "inner": [] }
+                }
+              ]
+            }
+          },
+          "pages.x_sales_desk": null
+        }
       }
     }
   ]

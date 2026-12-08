@@ -2,14 +2,17 @@
 // request path has already checked the feature `builder` (else NOT_FOUND) and the grant of each
 // procedure's `meta` (else FORBIDDEN), read from the user's published grants (`ctx.grants`).
 // `draftApply` then checks every operation against the grant of the kind of object it touches
-// (design part 4, 4.5); the handlers otherwise only call the store of `@erp/config/server` and
-// map what it refuses to the codes of `@erp/api-contract`.
+// (design part 4, 4.5) and, after that, against the tenant's features (`featureIssue`); the
+// handlers otherwise only call the store of `@erp/config/server` and map what it refuses to the
+// codes of `@erp/api-contract`.
+import { isDeepStrictEqual } from 'node:util';
 import {
   ConfigConflictError,
   type ConfigDoc,
   ConfigFormatError,
   type DraftOp,
   parseConfigDoc,
+  roleAppUnits,
 } from '@erp/config';
 import {
   applyDraftOps,
@@ -59,7 +62,7 @@ export class DraftOpForbiddenError extends Error {
   }
 }
 
-type StoredEntry = { id: unknown; kind: unknown; removed?: unknown };
+type StoredEntry = { id: unknown; kind: unknown; removed?: unknown; body?: unknown };
 const objectsOf = (doc: unknown): StoredEntry[] => {
   const objects = (doc as { objects?: unknown } | null)?.objects;
   return Array.isArray(objects) ? (objects as StoredEntry[]) : [];
@@ -107,6 +110,59 @@ export function forbiddenOp(
       continue;
     }
     if (!open(entries.get(op.id)) || !open(below.get(op.id))) return index;
+  }
+  return null;
+}
+
+/** The feature a tenant needs to set block roles, a role's home page or a role's order. */
+export const ROLE_APPS_FEATURE = 'builder.role_apps';
+
+type Before = { kind: string; body: unknown };
+
+/**
+ * The index of the first operation the tenant's features do not allow, or null (design part 4,
+ * 4.5). Without `builder.role_apps` an operation may not give its object other `roleAppUnits`
+ * than the object had before the call: its entry in the draft (a tombstone has no body), else the
+ * object live in the layers below. Every operation is compared with that state before the call,
+ * never with what an earlier operation of the same call wrote, so a change cannot be split over
+ * two operations; an `add`, and an `update` of an id an earlier `add` of the call added, are
+ * compared with nothing. `remove` passes, and so does `restore`: it only deletes the tenant's own
+ * entry, so what comes back is the body of the layers below as they wrote it. An `update` of an
+ * id nobody knows is left to the store, which refuses it.
+ */
+export function featureIssue(
+  target: DraftOpsTarget,
+  ops: readonly DraftOp[],
+  features: readonly string[],
+): number | null {
+  if (features.includes(ROLE_APPS_FEATURE)) return null;
+  // The objects before the call: a later layer wins, a tombstone removes; the draft's entry
+  // covers what is below it.
+  const before = new Map<string, Before>();
+  for (const layer of target.layers) {
+    for (const o of objectsOf(layer.doc)) {
+      if (typeof o.id !== 'string') continue;
+      if (o.removed === true) before.delete(o.id);
+      else if (typeof o.kind === 'string') before.set(o.id, { kind: o.kind, body: o.body });
+    }
+  }
+  for (const o of objectsOf(target.doc)) {
+    if (typeof o.id !== 'string' || typeof o.kind !== 'string') continue;
+    before.set(o.id, { kind: o.kind, body: o.removed === true ? undefined : o.body });
+  }
+  /** The kinds of the ids an `add` of this call added. */
+  const added = new Map<string, string>();
+  const changes = (kind: string, from: unknown, to: unknown): boolean =>
+    !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to));
+  for (const [index, op] of ops.entries()) {
+    if (op.op === 'add') {
+      if (changes(op.object.kind, undefined, op.object.body)) return index;
+      added.set(op.object.id, op.object.kind);
+    } else if (op.op === 'update') {
+      const fresh = added.get(op.id);
+      const was = fresh === undefined ? before.get(op.id) : { kind: fresh, body: undefined };
+      if (was !== undefined && changes(was.kind, was.body, op.body)) return index;
+    }
   }
   return null;
 }
@@ -187,7 +243,9 @@ export const builder = {
   // Every operation needs the grant of the kind it touches, judged on the draft the store
   // applies them to: the store runs the check under its lock, after `expectedRev` matched
   // (else CONFLICT `draft_rev`), so no draft written in between is judged instead. One
-  // operation without its grant refuses the whole call with FORBIDDEN.
+  // operation without its grant refuses the whole call with FORBIDDEN. Then the features: one
+  // operation the tenant's features do not allow refuses the whole call with VALIDATION
+  // `feature_off` at its index.
   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
@@ -195,6 +253,10 @@ export const builder = {
       return applyDraftOps(t.db, t.actor, { expectedRev: input.expectedRev, ops }, (target) => {
         const index = forbiddenOp(target, ops, t.grants);
         if (index !== null) throw new DraftOpForbiddenError(index);
+        const off = featureIssue(target, ops, t.features);
+        if (off !== null) {
+          throw new ValidationError([{ path: `ops.${off}`, code: 'feature_off' }]);
+        }
       });
     }),
   ),
