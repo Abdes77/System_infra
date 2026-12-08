@@ -13,24 +13,24 @@
     "command": "pnpm test:e2e",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 751.1,
-    "at": "2026-12-08T11:03:13.578Z",
+    "seconds": 780.3,
+    "at": "2026-12-08T11:58:03.682Z",
     "counts": {
-      "passed": 96,
+      "passed": 104,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "  ✓  83 [chromium] › e2e/signin.spec.ts:109:1 › a session on acme is not a session on globex (906ms)\n[WebServer] stripe-mock: customer.subscription.created evt_mock5acc875b0fc13f0585 -> 200\n[WebServer] stripe-mock: invoice.paid evt_mock3add7c910503e8d0c4 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mock653e1d605f92cbea83 -> 200\nK5_RESULT {\"signupMs\":2521,\"provisionMs\":429}\n  ✓  84 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (2.6s)\n  ✓  85 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (1.3s)\n  ✓  86 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (823ms)\n  ✓  87 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (461ms)\n  ✓  88 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (2.0s)\n  ✓  89 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (909ms)\n  ✓  90 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (881ms)\n  ✓  91 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (689ms)\n  ✓  92 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (4ms)\n  ✓  93 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (461ms)\n  ✓  94 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (173ms)\n  ✓  95 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (233ms)\n  ✓  96 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (2.1s)\n\n  96 passed (12.4m)"
+    "tail": "  ✓   91 [chromium] › e2e/signin.spec.ts:109:1 › a session on acme is not a session on globex (1.2s)\n[WebServer] stripe-mock: customer.subscription.created evt_mock6d938605c4152763c5 -> 200\n[WebServer] stripe-mock: invoice.paid evt_mocka0b69853c021a5e656 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mock56c0d2432e0be038a2 -> 200\nK5_RESULT {\"signupMs\":2811,\"provisionMs\":607}\n  ✓   92 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.0s)\n  ✓   93 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (1.5s)\n  ✓   94 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (897ms)\n  ✓   95 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (518ms)\n  ✓   96 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (2.3s)\n  ✓   97 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.1s)\n  ✓   98 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (973ms)\n  ✓   99 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (879ms)\n  ✓  100 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (8ms)\n  ✓  101 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (644ms)\n  ✓  102 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (241ms)\n  ✓  103 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (305ms)\n  ✓  104 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (2.4s)\n\n  104 passed (12.9m)"
   },
   {
     "id": "test:a11y",
     "command": "pnpm test:a11y",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 77.1,
-    "at": "2026-12-08T00:18:45.585Z",
+    "seconds": 79.3,
+    "at": "2026-12-08T11:21:45.598Z",
     "counts": {
       "passed": 13,
       "failed": 0,
@@ -38,7 +38,7 @@
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] client app listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n\nRunning 13 tests using 1 worker\n\n  ✓   1 [chromium] › e2e/a11y/admin.spec.ts:11:1 › admin sign-in (2.3s)\n  ✓   2 [chromium] › e2e/a11y/admin.spec.ts:17:1 › tenants list and tenant detail (6.7s)\n  ✓   3 [chromium] › e2e/a11y/admin.spec.ts:31:1 › template versions and the upgrade change list (7.6s)\n  ✓   4 [chromium] › e2e/a11y/client.spec.ts:21:1 › login (2.7s)\n  ✓   5 [chromium] › e2e/a11y/client.spec.ts:27:1 › tenant picker (2.6s)\n  ✓   6 [chromium] › e2e/a11y/client.spec.ts:33:1 › signup, both steps (5.6s)\n  ✓   7 [chromium] › e2e/a11y/client.spec.ts:49:1 › CRM dashboard, companies list and the deals board (10.3s)\n  ✓   8 [chromium] › e2e/a11y/client.spec.ts:66:1 › a record form in a drawer, and a record detail page (7.1s)\n  ✓   9 [chromium] › e2e/a11y/client.spec.ts:86:1 › billing and members (7.5s)\n  ✓  10 [chromium] › e2e/a11y/client.spec.ts:106:1 › the builder's page editor, roles editor and version history (9.9s)\n  ✓  11 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (335ms)\n  ✓  12 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.1s)\n  ✓  13 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (3.3s)\n\n  13 passed (1.2m)"
+    "tail": "[WebServer] client app listening on 3000\n[WebServer] dev:stack ready (e2e): http://acme.localhost:3000  admin http://localhost:3001\n\nRunning 13 tests using 1 worker\n\n  ✓   1 [chromium] › e2e/a11y/admin.spec.ts:11:1 › admin sign-in (2.4s)\n  ✓   2 [chromium] › e2e/a11y/admin.spec.ts:17:1 › tenants list and tenant detail (6.8s)\n  ✓   3 [chromium] › e2e/a11y/admin.spec.ts:31:1 › template versions and the upgrade change list (8.0s)\n  ✓   4 [chromium] › e2e/a11y/client.spec.ts:21:1 › login (2.9s)\n  ✓   5 [chromium] › e2e/a11y/client.spec.ts:27:1 › tenant picker (2.4s)\n  ✓   6 [chromium] › e2e/a11y/client.spec.ts:33:1 › signup, both steps (5.6s)\n  ✓   7 [chromium] › e2e/a11y/client.spec.ts:49:1 › CRM dashboard, companies list and the deals board (10.8s)\n  ✓   8 [chromium] › e2e/a11y/client.spec.ts:66:1 › a record form in a drawer, and a record detail page (7.2s)\n  ✓   9 [chromium] › e2e/a11y/client.spec.ts:86:1 › billing and members (7.2s)\n  ✓  10 [chromium] › e2e/a11y/client.spec.ts:106:1 › the builder's page editor, roles editor and version history (9.8s)\n  ✓  11 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (382ms)\n  ✓  12 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.2s)\n  ✓  13 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (3.3s)\n\n  13 passed (1.2m)"
   },
   {
     "id": "test:pwa",

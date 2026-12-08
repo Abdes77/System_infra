@@ -8,13 +8,17 @@ import { parseEnv } from 'node:util';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** client app, admin app, client API, admin API, the Stripe stand-in (tools/stripe-mock) */
+/**
+ * client app, admin app, client API, admin API, the Stripe stand-in (tools/stripe-mock), the PDF
+ * renderer stand-in (tools/print/renderer.mjs)
+ */
 export const PORTS = {
   clientApp: 3000,
   adminApp: 3001,
   clientApi: 3100,
   adminApi: 3101,
   stripeMock: 12111,
+  pdfRenderer: 3120,
 };
 
 /**
