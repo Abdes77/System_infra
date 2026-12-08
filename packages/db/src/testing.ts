@@ -219,12 +219,15 @@ const TEMP_SESSION_REFUSED =
  * (plant, call, read, end), open several short sessions rather than one long one, and give
  * every test that uses this helper an explicit Vitest timeout.
  *
- * What `fn` must not do: transaction control and `reset session authorization` / `discard` are
- * refused when a statement starts with them. A `commit` hidden later in a multi-statement text
- * still cannot keep the grant: the deferred guard fails at commit time and the transaction is
- * rolled back. But a hidden `reset session authorization` (or `rollback`, which ends the
- * `set local`) gives the session back its superuser rights for the rest of `fn`; tests never
- * send it.
+ * What `fn` must not do: transaction control, `reset`, `discard` and `set session
+ * authorization` are refused when a statement starts with them. A `commit` hidden later in a
+ * multi-statement text still cannot keep the grant: the deferred guard fails at commit time and
+ * the transaction is rolled back (`discard temp` cannot drop the guard either: it has a pending
+ * trigger event). But the session then runs the rest of `fn` outside any transaction, as the
+ * superuser. The same superuser rights come back with a hidden `reset session authorization`,
+ * `set session authorization` or `rollback` (which ends the `set local`), and with
+ * `set_config('session_authorization', …)`, which the server allows because the connection
+ * signed in as a superuser. Tests never send any of these.
  */
 export async function withTempObjects<T>(
   role: 'client' | 'admin' | 'dispatch',

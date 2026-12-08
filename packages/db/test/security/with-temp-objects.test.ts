@@ -110,11 +110,15 @@ describe('withTempObjects', () => {
       const failed = await c.attempt(
         'with ins as (insert into wto_a values (2) returning id) select id / 0 from ins',
       );
+      // Two statements in one text: the insert succeeds, then the division fails; the savepoint
+      // undoes the insert too.
+      const multi = await c.attempt('insert into wto_a values (3); select 1 / 0');
       const rows = await c.query<{ id: number }>('select id from wto_a order by id');
-      return { okay, failed, rows };
+      return { okay, failed, multi, rows };
     });
     expect(out.okay).toEqual({ ok: true, rows: [{ id: 1 }] });
     expect(out.failed).toMatchObject({ ok: false, code: '22012' });
+    expect(out.multi).toMatchObject({ ok: false, code: '22012' });
     if (!out.failed.ok) expect(out.failed.message).toMatch(/division by zero/);
     expect(out.rows).toEqual([{ id: 1 }]);
   });
