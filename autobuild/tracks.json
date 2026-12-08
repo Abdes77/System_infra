@@ -2,7 +2,7 @@
  "about": "The tracks of the unattended build (autobuild/CHAIN.md). 'part' is the part of docs/plan/BUILD_ORDER.md (30 and up: groups that wait for a trigger) and also the block of migration numbers. 'needs' lists the tracks that must be merged first; the design of a part may correct it. States: waiting, prepared (its spec is in autobuild/specs/<id>/), running, ready (pull request open and green), merged.",
  "chain_session": "session_016VpDmofqeEMTHahKnhzyj4",
  "owner_session": "session_016VpDmoj9LKrAA4t9znidnm",
- "max_running": 10,
+ "max_running": 9,
  "tracks": [
   {
    "id": "TCI",

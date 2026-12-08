@@ -849,3 +849,4 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 - T14PS02: the spec's step "Rates and exact conversion" was split into tests (T14PS02) and code (T14PS03), so the step ids after it are one higher than in the spec (spec T14PS03 to T14PS06 are T14PS04 to T14PS07).
 - T14PS03: `roundHalfAway` is defined in `rates.ts` and re-exported from `convert.ts` (`invertRate` and `crossRate` need it and `rates.ts` must not import `convert.ts`); the helper `rateToScaled` is exported from `rates.ts` for `convert.ts` but not from `index.ts`.
 - T14PS04: `isStale` reads the years 0 to 99 as written (`setUTCFullYear`), so `0050-01-01` is a real day (review fix).
+- OWNER (8 December 2026): the repository is public and GitHub's checks run again; a track is merged only when its pull request's GitHub checks (verify, e2e) are green against the current main. The temporary rule of merging on a track's own checks ends.
