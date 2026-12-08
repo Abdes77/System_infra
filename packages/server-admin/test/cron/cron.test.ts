@@ -42,6 +42,8 @@ describe('the cron route of the admin API', () => {
   let staffJob: JobDef;
   let clientJob: JobDef;
   const ran: string[] = [];
+  // The database role each staff run read its tenant with.
+  const roles: string[] = [];
   const heartbeats: string[] = [];
 
   const seams = (workerIds: string[] = []): AdminDeps['cronDrainSeams'] => ({
@@ -82,6 +84,10 @@ describe('the cron route of the admin API', () => {
       feature: 'admin.core',
       async handler(ctx) {
         ran.push(`staff:${ctx.tenantId}`);
+        const [row] = await ctx.db.read((tx) =>
+          tx.query<{ role: string }>('select current_user::text as role'),
+        );
+        roles.push(String(row?.role));
       },
     });
     clientJob = defineJob({
@@ -166,6 +172,8 @@ describe('the cron route of the admin API', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 } });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
+    // The run read its tenant as the admin role.
+    expect(roles).toEqual(['erp_admin']);
     expect(reader).not.toHaveBeenCalled();
     // The client job still waits: the admin drain does not touch the client's queues.
     const [waiting] = await scratch.queue.fetch('interactive', { batchSize: 1 });
