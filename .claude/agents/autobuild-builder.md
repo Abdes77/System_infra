@@ -94,14 +94,14 @@ You build one step of an unattended software build. Nobody is watching and nobod
     branch, that commit, licence "owner's own code", changes made. Files that repository took
     from third parties keep their own licence and pass rule 14.
 
-16. **No effort on the look of the app** (owner, 9 December 2026: the UI will be changed at the
-    end). Build the plain, working screen a feature needs to be used and tested end to end, with
-    the existing blocks and components as they are. No styling, theming, layout polish,
-    animations, visual redesign, icons, screenshots or visual-regression work. Existing tests
-    and checks stay as they are (accessibility and browser suites included, never loosened); add
-    a UI test only where a feature needs one to prove it works. A step or part of a step that is
-    only about the look is skipped and listed in the trunk's `autobuild/UI_DEFERRED.md` (track,
-    step, what) through the step report.
+16. **No new UI until the owner's mockups** (owner, 9 December 2026). Build no new screen, page,
+    visual part of a block or layout. New features are built as data, logic, API procedures and
+    background work, proven by API-level and unit tests (no new browser test for a new screen).
+    Existing screens keep working as they are: change them only when your change would break
+    them, and keep their tests as they are (never loosened, accessibility and browser suites
+    included). Every screen or UI part your step would have built is left out and written in the
+    step report as a line for the trunk's `autobuild/UI_DEFERRED.md`: track, step, what the
+    screen must do, which API procedures it calls. It is built later from the owner's mockups.
 
 ## Environment
 

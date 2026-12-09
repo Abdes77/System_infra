@@ -85,6 +85,17 @@ app through the browser's push service). The *bell* is the header button with th
 - **Q7.20 Stand-ins are named.** The lines of design section 8 for push and email are in
   `docs/HUMAN_TODO.md`; `pnpm test:live push` exists and is skipped without real keys.
 
+## Owner rule 16: no new UI (9 December 2026)
+
+Builder rule 16 of `autobuild/RULES.md`: no new screen, page, visual part of a block or layout
+until the owner's mockups; new features are built as data, logic, API procedures and background
+work, proven by API-level and unit tests. The replan of 9 December (`autobuild/PLAN_REVIEW.md`)
+removed T07AS10 (bell and inbox page) and T07AS11 (settings pages), cut the button and the pwa
+push spec out of T07AS12, and turned T07AS13 into a server-level integration step. Q7.15, Q7.16,
+Q7.18 and the button half of Q7.17 are not built in this track: T07AS17 lists the screens and
+specs in `autobuild/UI_DEFERRED.md` and the build report marks those requirements deferred. The
+step outline below is the outline before the replan; `autobuild/plan.json` is the plan.
+
 ## KPIs of this track
 
 | KPI | Target | Command |

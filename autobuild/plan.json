@@ -27,10 +27,10 @@
     "Q7.12": "notifications.digest sends one email per user per day at the user's hour in the user's time zone with at most 50 items, never twice for the same day",
     "Q7.13": "notifications.cleanup removes notifications older than 180 days, those of former members, and push subscriptions with 10 or more failures, 1,000 rows per slice",
     "Q7.14": "sendPush posts without a body with the VAPID header; push.subscribe stores only endpoints allowed by PUSH_HOSTS and never one resolving to a private address; push.unsubscribe; the deliver job pushes to every subscription, deletes on gone, counts failed; pnpm push:keys prints a key pair; without the VAPID variables push is off everywhere",
-    "Q7.15": "The bell shows the count from me.get; /inbox lists, filters unread, marks read on open, marks all read, archives and opens the record through detailHref; ?n=<id> scrolls to and marks that item",
-    "Q7.16": "/settings/notifications (kinds by channel, digest hour, time zone, \"Send me a test\") and /settings/notification-defaults (grant customize)",
-    "Q7.17": "sw.ts handles push, notificationclick and the message PUSH_TEXT; enablePush asks for permission only after a click, updates the worker first and stores the neutral text; disablePush unsubscribes on both sides",
-    "Q7.18": "The browser specs of design section 9 for T07A pass, including the accessibility scans of the inbox and the settings page and the push spec of the pwa configuration",
+    "Q7.15": "Deferred by owner rule 16 (no new UI): The bell shows the count from me.get; /inbox lists, filters unread, marks read on open, marks all read, archives and opens the record through detailHref; ?n=<id> scrolls to and marks that item (listed in autobuild/UI_DEFERRED.md by T07AS17)",
+    "Q7.16": "Deferred by owner rule 16 (no new UI): /settings/notifications (kinds by channel, digest hour, time zone, \"Send me a test\") and /settings/notification-defaults (grant customize) (listed in autobuild/UI_DEFERRED.md by T07AS17)",
+    "Q7.17": "sw.ts handles push, notificationclick and the message PUSH_TEXT; enablePush (apps/client/src/pwa/push.ts) asks for permission before anything else, updates the worker first and stores the neutral text; disablePush unsubscribes on both sides; proven by unit tests. Deferred by owner rule 16 (no new UI): the button that calls enablePush after a click and the pwa push spec (listed in autobuild/UI_DEFERRED.md by T07AS17)",
+    "Q7.18": "Deferred by owner rule 16 (no new UI): The browser specs of design section 9 for T07A pass, including the accessibility scans of the inbox and the settings page and the push spec of the pwa configuration (listed in autobuild/UI_DEFERRED.md by T07AS17)",
     "Q7.19": "The ten attack cases of design section 5 (T07A) and the three job cases are in the isolation suite and pass; every new procedure has isolation inputs and, if ProcedureMeta.effect exists, its effect",
     "Q7.20": "The lines of design section 8 for push and email are in docs/HUMAN_TODO.md; pnpm test:live push exists and is skipped without real keys"
   },
@@ -88,11 +88,11 @@
   "milestones": [
     {
       "id": "M1",
-      "title": "Notifications end to end: tables, notify(), people, procedures, jobs, push, the screens and the browser proof"
+      "title": "Notifications end to end on the server: tables, notify(), people, procedures, jobs, push, the push logic of the app, and the server-level integration (no new screen: owner rule 16)"
     },
     {
       "id": "M2",
-      "title": "Hardening, live check, acceptance and documents"
+      "title": "Hardening, live check, acceptance, documents and the list of deferred screens"
     }
   ],
   "steps": [
@@ -829,152 +829,14 @@
       ]
     },
     {
-      "id": "T07AS10",
-      "title": "Bell and inbox page",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "high",
-      "why": "A header button and one page built with @erp/ui after the lazy-page pattern of org-pages.tsx, against a finished and tested API, so sonnet at high; the component tests and the shell-size check catch most mistakes, and an opus review checks catalog text, logical directions, focus and that the page stays out of the shell.",
-      "depends_on": [
-        "T07AS05"
-      ],
-      "covers": [
-        "Q7.15"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test apps/client/test packages/i18n",
-          "timeout_s": 600
-        },
-        "test -f apps/client/src/views/inbox/Bell.tsx && test -f apps/client/src/views/inbox/InboxPage.tsx && test -f apps/client/src/views/record-link.ts && grep -q \"'/inbox'\" apps/client/src/router.tsx && grep -q \"'notifications'\" packages/i18n/src/init.ts && ! grep -nE \"from '\\./views/inbox/InboxPage'\" apps/client/src/router.tsx apps/client/src/views/shell.tsx",
-        {
-          "cmd": "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07A\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t07a-kpi-base.json && pnpm bundle:report > /dev/null && node -e \"const b=require('./.tmp/t07a-kpi-base.json').K6.value.shellKb,r=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell kB at the plan commit',b,'now',r);if(!(r<=b+2))process.exit(1)\"",
-          "timeout_s": 900
-        },
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' ':!docs/ARCHITECTURE.md' | awk '$2 != 0 { bad = 1 } END { exit bad }' && git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md | awk '{ d += $2 } END { exit d > 1 }'"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "medium"
-      },
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts",
-        "tools/contract-frozen.json",
-        "tools/contract-baseline.json",
-        "tools/contract-pending.json",
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs",
-        ".dependency-cruiser.cjs",
-        "docs/ARCHITECTURE.md",
-        "docs/BUILD_REPORT.md",
-        "docs/HOWTO.md",
-        "docs/RUNBOOK.md",
-        "docs/HUMAN_TODO.md",
-        "packages/db/migrations/tenant/0700_notifications.sql",
-        "packages/db/migrations/tenant/0701_notification_settings.sql",
-        "packages/db/migrations/tenant/0702_push_subscriptions.sql",
-        "apps/client/test/search.test.ts",
-        "packages/server",
-        "packages/api-contract",
-        "packages/db",
-        "e2e"
-      ]
-    },
-    {
-      "id": "T07AS11",
-      "title": "Settings pages: my notifications and workspace defaults",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "high",
-      "why": "Two settings pages with a table of switches and selects over four finished procedures, after the pattern of T07AS10 and org-pages.tsx, so sonnet at high; the component tests and the shell-size check prove the payloads and the lazy loading, and an opus review checks the grant gate, the locked state, catalog text and directions.",
-      "depends_on": [
-        "T07AS06",
-        "T07AS10"
-      ],
-      "covers": [
-        "Q7.16"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test apps/client/test packages/i18n",
-          "timeout_s": 600
-        },
-        "test -f apps/client/src/views/settings/notifications.tsx && test -f apps/client/src/views/settings/notification-defaults.tsx && grep -q '/settings/notifications' apps/client/src/router.tsx && grep -q '/settings/notification-defaults' apps/client/src/router.tsx && ! grep -nE \"from '\\./views/settings/(notifications|notification-defaults)'\" apps/client/src/router.tsx apps/client/src/views/shell.tsx",
-        {
-          "cmd": "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07A\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t07a-kpi-base.json && pnpm bundle:report > /dev/null && node -e \"const b=require('./.tmp/t07a-kpi-base.json').K6.value.shellKb,r=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell kB at the plan commit',b,'now',r);if(!(r<=b+2))process.exit(1)\"",
-          "timeout_s": 900
-        },
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' ':!docs/ARCHITECTURE.md' | awk '$2 != 0 { bad = 1 } END { exit bad }' && git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md | awk '{ d += $2 } END { exit d > 1 }'"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "medium"
-      },
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts",
-        "tools/contract-frozen.json",
-        "tools/contract-baseline.json",
-        "tools/contract-pending.json",
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs",
-        ".dependency-cruiser.cjs",
-        "docs/ARCHITECTURE.md",
-        "docs/BUILD_REPORT.md",
-        "docs/HOWTO.md",
-        "docs/RUNBOOK.md",
-        "docs/HUMAN_TODO.md",
-        "packages/db/migrations/tenant/0700_notifications.sql",
-        "packages/db/migrations/tenant/0701_notification_settings.sql",
-        "packages/db/migrations/tenant/0702_push_subscriptions.sql",
-        "apps/client/test/inbox.test.tsx",
-        "apps/client/src/views/inbox",
-        "apps/client/src/pwa",
-        "packages/server",
-        "packages/api-contract",
-        "packages/db",
-        "e2e"
-      ]
-    },
-    {
       "id": "T07AS12",
-      "title": "Push in the app: enablePush, the service worker listeners, the button, the pwa spec",
+      "title": "Push logic in the app: enablePush, disablePush and the service worker listeners (no button)",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Browser push has ordering traps (update the old worker first, ask permission only after a click, undo a refused subscribe) and a browser test that must dispatch a push to a worker of a production build, so opus at high; the unit test and the pwa suite prove it, and an opus review at high (raised by the plan review) checks the worker changes, the permission order, the support-session and sign-out rules and the shell size.",
+      "why": "Browser push has ordering traps (permission first inside the caller's click, update the old worker before subscribing, undo a refused subscribe) and the worker serves every page of the app, so opus at high; unit tests record the order of calls and drive the three listeners, the existing pwa suite proves the worker still works, and an opus review at high (raised by the plan review) checks the permission order, the worker changes, the sign-out call and the shell size. The button and the pwa push spec are deferred by owner rule 16.",
       "depends_on": [
-        "T07AS11",
         "T07AS18"
       ],
       "covers": [
@@ -989,8 +851,8 @@
           "cmd": "pnpm test:pwa",
           "timeout_s": 1500
         },
-        "test -f e2e/pwa/push.spec.ts && grep -q \"'push'\" apps/client/src/pwa/sw.ts && grep -q \"'notificationclick'\" apps/client/src/pwa/sw.ts && grep -q 'PUSH_TEXT' apps/client/src/pwa/sw.ts && ! grep -rn 'requestPermission' apps/client/src --include=*.tsx --include=*.ts | grep -v 'apps/client/src/pwa/push.ts'",
-        "grep -q 'disablePush' apps/client/src/views/shell.tsx && ! grep -nE \"from '\\.\\./pwa/push'\" apps/client/src/views/shell.tsx && grep -q 'support' apps/client/src/views/settings/notifications.tsx",
+        "f=apps/client/src/pwa; grep -qE \"addEventListener\\('push'\" $f/sw.ts && grep -qE \"addEventListener\\('notificationclick'\" $f/sw.ts && grep -rq 'PUSH_TEXT' $f/sw.ts $f/sw-push.ts && test -f $f/push.ts && test -f $f/sw-push.ts && ! grep -qE \"from .\\./push.\" $f/index.ts && test -f apps/client/test/push.test.ts && test -f apps/client/test/sw-push.test.ts && ! test -e e2e/pwa/push.spec.ts && ! grep -rn 'requestPermission' apps/client/src --include=*.tsx --include=*.ts | grep -v 'apps/client/src/pwa/push.ts' && ! grep -rnE \"^import .*pwa/push'\" apps/client/src && ! grep -rn 'enablePush' apps/client/src --include=*.tsx",
+        "mkdir -p .tmp; base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07A\" | head -1); { git diff --name-only --diff-filter=A ${base:-HEAD} -- apps/client/src/views e2e; git ls-files --others --exclude-standard -- apps/client/src/views e2e; } > .tmp/t07a-new-ui.txt; if grep . .tmp/t07a-new-ui.txt; then echo \"new screen or browser spec files (owner rule 16)\"; exit 1; fi",
         {
           "cmd": "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07A\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t07a-kpi-base.json && pnpm bundle:report > /dev/null && node -e \"const b=require('./.tmp/t07a-kpi-base.json').K6.value.shellKb,r=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell kB at the plan commit',b,'now',r);if(!(r<=b+2))process.exit(1)\"",
           "timeout_s": 900
@@ -1033,44 +895,60 @@
         "packages/db/migrations/tenant/0700_notifications.sql",
         "packages/db/migrations/tenant/0701_notification_settings.sql",
         "packages/db/migrations/tenant/0702_push_subscriptions.sql",
-        "e2e/pwa/pwa.spec.ts",
-        "apps/client/src/views/inbox",
         "packages/server",
         "packages/api-contract",
         "packages/db",
-        "e2e/a11y",
-        "e2e/plan.ts",
-        "e2e/helpers.ts"
+        "e2e",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/router.tsx",
+        "apps/client/src/views/settings",
+        "apps/client/test/search.test.ts",
+        "packages/ui",
+        "packages/blocks/src"
       ]
     },
     {
       "id": "T07AS13",
-      "title": "Browser suites, and the whole track running together",
+      "title": "Integration: the whole notification path on the server, through runJobsUntilIdle (no browser)",
       "milestone": "M1",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Three specs against finished pages plus the whole browser suite, the floors, and the repair of whatever seam shows when server, bell, pages and push meet, so opus (integrate steps run on opus) at high (raised from the outline by the plan review: seam repairs need judgment); the suites prove it, and an opus review reads every seam repair since one may touch a procedure.",
+      "why": "The step where notify, the deliver job, email, push, the inbox procedures, digest and cleanup run together for the first time, and the repair of whatever seam shows, so opus (integrate steps run on opus) at high (seam repairs need judgment); the new end-to-end test and K1 prove it, and an opus review reads every seam repair since one may touch a procedure or a job. Rewritten by the replan of owner rule 16: no browser spec, no minPassed change.",
       "depends_on": [
-        "T07AS10",
-        "T07AS11",
-        "T07AS12"
+        "T07AS05",
+        "T07AS06",
+        "T07AS07",
+        "T07AS08",
+        "T07AS12",
+        "T07AS18"
       ],
       "covers": [
-        "Q7.15",
-        "Q7.16",
-        "Q7.18"
+        "Q7.4",
+        "Q7.7",
+        "Q7.8",
+        "Q7.11",
+        "Q7.12",
+        "Q7.13",
+        "Q7.14"
       ],
       "checks": [
         {
-          "cmd": "pnpm accept:run --only test:e2e,test:a11y --strict",
-          "timeout_s": 3000
+          "cmd": "pnpm test packages/server/test/notifications/end-to-end.test.ts",
+          "timeout_s": 900
         },
-        "node tools/accept/run.mjs --floor",
-        "grep -q 'scanBoth' e2e/a11y/inbox.spec.ts && ! grep -nE 'disableRules|exclude\\(' e2e/a11y/inbox.spec.ts",
+        {
+          "cmd": "pnpm test packages/server/test/notifications packages/server/test/procedures/notifications.test.ts packages/server/test/procedures/push.test.ts packages/server/test/procedures/people.test.ts packages/server/test/isolation/notifications.test.ts apps/client/test",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        "f=packages/server/test/notifications/end-to-end.test.ts; for w in runJobsUntilIdle readFakeInbox readFakePushes 'inbox?n=' markRead unread notifications.digest notifications.cleanup notifications.test; do grep -qF -- \"$w\" $f || { echo \"end-to-end.test.ts lacks $w\"; exit 1; }; done",
         "grep -q '^Plan changes needed:' autobuild/reports/T07AS13.md",
-        "! grep -rnE '\\.skip\\(|\\.fixme\\(|test\\.fail\\(|\\.only\\(|retries' e2e",
-        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|preview-client' | grep -v pgrep | grep -q .",
+        "mkdir -p .tmp; base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07A\" | head -1); { git diff --name-only --diff-filter=A ${base:-HEAD} -- apps/client/src/views e2e; git ls-files --others --exclude-standard -- apps/client/src/views e2e; } > .tmp/t07a-new-ui.txt; if grep . .tmp/t07a-new-ui.txt; then echo \"new screen or browser spec files (owner rule 16)\"; exit 1; fi",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' ':!docs/ARCHITECTURE.md' | awk '$2 != 0 { bad = 1 } END { exit bad }' && git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md | awk '{ d += $2 } END { exit d > 1 }'"
       ],
       "review": {
@@ -1113,13 +991,17 @@
         "tools/checks/fixtures/notify-only",
         "packages/server/test/notifications/people.test.ts",
         "packages/server/test/procedures/people.test.ts",
-        "e2e/a11y/scan.ts",
-        "e2e/plan.ts",
-        "e2e/helpers.ts",
-        "e2e/pwa",
         "tools/e2e-gate-allow.json",
         "tools/accept/run.mjs",
-        "tools/accept/test"
+        "tools/accept/test",
+        "e2e",
+        "tools/accept/suites.json",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views",
+        "apps/client/src/router.tsx",
+        "packages/ui",
+        "packages/blocks/src"
       ]
     },
     {
@@ -1129,7 +1011,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Completing ten attack cases, walking every statement on the four tables, the push guard and recipientAccess, and repairing what they find is judgment work with K1 as the proof, so opus at high; the review is on Fable because this is the track's final isolation pass, the independent review design 5 and docs/REQUIREMENTS.md section 12 ask for.",
+      "why": "Completing ten attack cases, walking every statement on the five tables, the push guard and recipientAccess, capping notifications.test and the markRead event, and repairing what they find is judgment work with K1 as the proof, so opus at high; the review is on Fable because this is the track's final isolation pass, the independent review design 5 and docs/REQUIREMENTS.md section 12 ask for, and it is also the independent review of the change T07AS08's reviewer made to the sign-in code (auth/members.ts).",
       "depends_on": [
         "T07AS01",
         "T07AS02",
@@ -1140,8 +1022,6 @@
         "T07AS07",
         "T07AS08",
         "T07AS09",
-        "T07AS10",
-        "T07AS11",
         "T07AS12",
         "T07AS13",
         "T07AS18"
@@ -1151,10 +1031,11 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/isolation/notifications.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/notifications",
+          "cmd": "pnpm test packages/server/test/isolation/notifications.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/notifications packages/server/test/procedures/notifications.test.ts",
           "timeout_s": 1500
         },
         "for n in '1:' '2:' '3:' '4:' '5:' '5 (support):' '6:' '6 (email):' '6 (digest):' '7:' '8:' '9:' '10:'; do grep -qF \"T07A attack $n\" packages/server/test/isolation/notifications.test.ts || { echo \"no case T07A attack $n\"; exit 1; }; done",
+        "for w in 'T07AS14: notifications.test is capped per user' 'T07AS14: markRead all keeps the event payload bounded'; do grep -rqF \"$w\" packages/server/test/procedures/notifications.test.ts || { echo \"no test: $w\"; exit 1; }; done",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 1800
@@ -1229,9 +1110,9 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One live test after email.live.test.ts and a few launch-list items whose wording design 8 gives, so sonnet at medium; the checks run the live command without keys and grep the added items, and an opus review reads the items a non-developer will follow.",
+      "why": "One live test after email.live.test.ts and a few launch-list items whose wording design 8 and the brief give, so sonnet at medium; the checks run the live command without keys and grep the added items, and an opus review reads the items a non-developer will follow.",
       "depends_on": [
-        "T07AS12"
+        "T07AS09"
       ],
       "covers": [
         "Q7.20"
@@ -1239,7 +1120,7 @@
       "checks": [
         "mkdir -p .tmp; env -u VAPID_PUBLIC_KEY -u VAPID_PRIVATE_KEY -u VAPID_SUBJECT -u LIVE_PUSH_ENDPOINT pnpm test:live push > .tmp/t07a-live-push.log 2>&1; s=$?; tail -20 .tmp/t07a-live-push.log; test $s -eq 0 && grep -q 'push live check skipped: no keys' .tmp/t07a-live-push.log",
         "grep -q '^LIVE_PUSH_ENDPOINT=' .env.example",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07A\" | head -1); d=$(git diff ${base:-HEAD} -U0 -- docs/HUMAN_TODO.md | grep '^+' | grep -v '^+++'); for w in '(from T07AS15)' 'pnpm push:keys' 'VAPID_SUBJECT' 'pnpm test:live push' 'notifications.push' \"tenant's domain\"; do echo \"$d\" | grep -qF -- \"$w\" || { echo \"HUMAN_TODO lacks $w\"; exit 1; }; done",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07A\" | head -1); d=$(git diff ${base:-HEAD} -U0 -- docs/HUMAN_TODO.md | grep '^+' | grep -v '^+++'); for w in '(from T07AS15)' 'pnpm push:keys' 'VAPID_SUBJECT' 'pnpm test:live push' 'notifications.push' \"tenant's domain\" 'UI_DEFERRED'; do echo \"$d\" | grep -qF -- \"$w\" || { echo \"HUMAN_TODO lacks $w\"; exit 1; }; done",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' ':!docs/ARCHITECTURE.md' | awk '$2 != 0 { bad = 1 } END { exit bad }' && git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md | awk '{ d += $2 } END { exit d > 1 }'"
       ],
       "review": {
@@ -1289,13 +1170,12 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs the acceptance commands of the spec and CHAIN.md one at a time and records them, with code, tests and tools protected so it can repair or weaken nothing, and the gate re-runs every command and reads every recorded result, so sonnet at medium without a review (changed from the outline by the plan review, as T12B did).",
+      "why": "Runs the acceptance commands of the spec and CHAIN.md one at a time and records them (the existing browser and accessibility suites must stay green; no browser spec is new and no minPassed changes, owner rule 16), with code, tests and tools protected so it can repair or weaken nothing, and the gate re-runs every command and reads every recorded result, so sonnet at medium without a review (changed from the outline by the plan review, as T12B did).",
       "depends_on": [
         "T07AS14",
         "T07AS15"
       ],
       "covers": [
-        "Q7.18",
         "Q7.19",
         "Q7.20"
       ],
@@ -1378,7 +1258,8 @@
         "pnpm-lock.yaml",
         "playwright.config.ts",
         "playwright.pwa.config.ts",
-        ".env.example"
+        ".env.example",
+        "tools/accept/suites.json"
       ]
     },
     {
@@ -1388,7 +1269,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added lines in five shared documents, each place and fact named in the brief and the code protected, so sonnet at medium; the checks prove nothing was removed and every name and row is there, and an opus review reads the text against the code. Kind accept instead of the outline's docs so the plan ends on an accept step, as tracks T01C and T12B did.",
+      "why": "Added lines in five shared documents and the new list autobuild/UI_DEFERRED.md, each place, fact and line named in the brief and the code protected, so sonnet at medium; the checks prove nothing was removed and every name, row and deferred line is there, and an opus review reads the text against the code. Kind accept instead of the outline's docs so the plan ends on an accept step, as tracks T01C and T12B did. It carries the requirements deferred by owner rule 16 (Q7.15, Q7.16, Q7.18) only as lines of UI_DEFERRED.md and rows \"deferred\" of the build report: they are not built.",
       "depends_on": [
         "T07AS16"
       ],
@@ -1396,18 +1277,23 @@
         "Q7.1",
         "Q7.4",
         "Q7.14",
+        "Q7.15",
+        "Q7.16",
+        "Q7.18",
         "Q7.19",
         "Q7.20"
       ],
       "checks": [
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07A\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' ':!docs/ARCHITECTURE.md' | awk '$2 != 0 { bad = 1 } END { exit bad }' && git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md | awk '{ d += $2 } END { exit d > 1 }'",
-        "grep -q '^## 21. Notifications and the inbox (track T07A)' docs/ARCHITECTURE.md && for w in notify-only recipientAccess PUSH_HOSTS people.list notifications.deliver notifications.digest notifications.cleanup 0700_notifications.sql notifications.inbox notifications.email notifications.push; do grep -qF -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE.md lacks $w\"; exit 1; }; done",
+        "grep -q '^## 21. Notifications and the inbox (track T07A)' docs/ARCHITECTURE.md && for w in notify-only recipientAccess PUSH_HOSTS people.list notifications.deliver notifications.digest notifications.cleanup 0700_notifications.sql notifications.inbox notifications.email notifications.push UI_DEFERRED.md; do grep -qF -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE.md lacks $w\"; exit 1; }; done",
         "grep -q '^## Notifications: an email stuck in \"sending\"' docs/RUNBOOK.md && grep -q '^## Notifications: a digest that failed' docs/RUNBOOK.md && grep -q '^## Push: rotate the VAPID keys' docs/RUNBOOK.md",
         "grep -q '^## How to add a notification kind' docs/HOWTO.md && grep -q 'defineNotificationKind' docs/HOWTO.md",
-        "grep -q '^## Final build, track T07A' docs/BUILD_REPORT.md && for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do sed -n '/^## Final build, track T07A/,$p' docs/BUILD_REPORT.md | grep -q \"^| Q7\\.$n |\" || { echo \"no row Q7.$n\"; exit 1; }; done && sed -n '/^## Final build, track T07A/,$p' docs/BUILD_REPORT.md | grep -q 'KN1'",
+        "grep -q '^## Final build, track T07A' docs/BUILD_REPORT.md && for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do sed -n '/^## Final build, track T07A/,$p' docs/BUILD_REPORT.md | grep -q \"^| Q7\\.$n |\" || { echo \"no row Q7.$n\"; exit 1; }; done && sed -n '/^## Final build, track T07A/,$p' docs/BUILD_REPORT.md | grep -q 'KN1' && for n in 15 16 18; do sed -n '/^## Final build, track T07A/,$p' docs/BUILD_REPORT.md | grep \"^| Q7\\.$n |\" | grep -qi 'deferred' || { echo \"row Q7.$n is not marked deferred\"; exit 1; }; done",
         "grep '^- T07AS17:' docs/DECISIONS.md | grep -q 'DATA_MODEL' && grep '^- T07AS17:' docs/DECISIONS.md | grep -q '020'",
         "node tools/checks/findings.mjs --report",
-        "node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff HEAD -U0 -- docs/RUNBOOK.md docs/HOWTO.md docs/ARCHITECTURE.md docs/BUILD_REPORT.md',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\""
+        "node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff HEAD -U0 -- docs/RUNBOOK.md docs/HOWTO.md docs/ARCHITECTURE.md docs/BUILD_REPORT.md',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\"",
+        "f=autobuild/UI_DEFERRED.md; test -f $f && test $(grep -c '^| T07A | ' $f) -ge 7 && for w in me.get inbox.unread notifications.list notifications.markRead notifications.archive '?n=' detailHref notifications.prefsGet notifications.prefsSet notifications.test digestHour timeZone notifications.defaultsGet notifications.defaultsSet customize push.subscribe push.unsubscribe enablePush support e2e/inbox.spec.ts e2e/notification-settings.spec.ts e2e/a11y/inbox.spec.ts e2e/pwa/push.spec.ts; do grep '^| T07A | ' $f | grep -qF -- \"$w\" || { echo \"UI_DEFERRED.md lacks $w\"; exit 1; }; done",
+        "grep '^- T07AS17:' docs/DECISIONS.md | grep -q 'rule 16'"
       ],
       "review": {
         "model": "opus",
