@@ -67,8 +67,12 @@
       "review": "applied"
     },
     "TSEC1S08": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T02:19:59Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [

@@ -205,3 +205,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | TSEC1S05 | K4 | 0 failed of 7450; old session worked; jobs 2236 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | TSEC1S05 | K4 | 0 failed of 7390; old session worked; jobs 2218 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | TSEC1S05 | K4 | 0 failed of 6969; old session worked; jobs 2092 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TSEC1S08 | K4 | 0 failed of 7564; old session worked; jobs 2269 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TSEC1S08 | K4 | 0 failed of 7755; old session worked; jobs 2326 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |

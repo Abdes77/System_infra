@@ -890,3 +890,45 @@ Corrections this track made to its own spec or design:
 - Acceptance commands: the runner had no `--only` when T02AS20 ran; track T00 came with the merge of main and brought it.
 
 FLAKY lines of T02AS20: none. The two red runs of `pnpm kpi:k3` in T02AS20 were repeated and are a block, not a flake (repaired in T02AS20a); the red grouped total of K3 and the four client accessibility scans of T02AS20b were gone after the merge of main (K3 821.2 ms, the scans pass).
+
+## Final build, track TSEC1
+
+Track TSEC1 closed a hole that T14R's independent review found: a signed-in user's session could make a temporary type, and a `SECURITY DEFINER` function then ran as the owner of every platform table and used that type. Every function with a fixed search path now ends it with `pg_temp` and names its types with their schema (23 platform functions, 2 tenant functions); a catalog test (`packages/db/test/security/definer-functions.test.ts`) and a case of the isolation suite ("definer functions ignore the caller's temporary types") hold it there, and the case goes red when the old `platform_api.usage_add` is put back. `TEMP` is revoked from `PUBLIC` on the app databases (migration `0095`), because no role needs it; tests that need a temporary object use `withTempObjects`. Nothing visible changed in the app.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TSEC1S01 | Test helper withTempObjects: an app role's session that may create temporary objects and leaves nothing behind | done |
+| TSEC1S02 | The attack as a test: definer functions ignore the caller's temporary types | done |
+| TSEC1S03 | Catalog check, written first: the two rules as a test that later functions cannot escape | done |
+| TSEC1S04 | Every function with a fixed search path ends it with pg_temp and names its types with their schema; frozen clause tenancy §3 recorded | done |
+| TSEC1S05 | TEMP on the app databases: decided, and revoked from PUBLIC if no role needs it | done |
+| TSEC1S06 | Security register: the finding is F-17, closed by TSEC1S04; what is left of TEMP is F-18 | done |
+| TSEC1S07 | Documents: the security section, how to add a definer function, the runbook | done |
+| TSEC1S08 | Acceptance of track TSEC1 | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 10510 tests passed, 9 December 2026 |
+| `pnpm test:e2e` | exit 0, 120 passed, none failed, flaky or skipped, 9 December 2026 (a first run had 119 passed and 1 failed, `e2e/blocks-actions.spec.ts:61`, a record not found in the list; a full second run passed it) |
+| `pnpm kpi:k1 --gate` | exit 0, 9 December 2026 |
+| `pnpm kpi:k2 --gate` | exit 0, 9 December 2026 |
+| `K4_STEP=TSEC1S08 pnpm kpi:k4 --gate` | exit 0, 9 December 2026 |
+| `pnpm test packages/db/test/security` | exit 0, 84 passed, 9 December 2026 |
+| `pnpm test:split packages/db/test packages/server/test/isolation/definer-temp-types.test.ts` | exit 0, 507 passed, 9 December 2026 |
+| `pnpm test:contract packages/server/test/isolation/definer-temp-types.test.ts` | exit 0, 6 passed, 9 December 2026 |
+| gate check 5 (old `platform_api.usage_add` put back in a copy) | exit 0, the case fails naming the function, 9 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 9 December 2026 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 9 December 2026 |
+| `node tools/checks/findings.mjs --schema` | exit 0, 9 December 2026 |
+
+Isolation (K1 reading): 0 leaks over 400 cases, the case "definer functions ignore the caller's temporary types" included.
+
+Permission matrix (K2 reading): 737 of 737.
+
+Upgrade under load (K4 reading): 0 failed of 7564 requests (60/s over 183 s), the old browser session kept working, A drained 128 open requests in 2008 ms, jobs 2269 events counted, 0 lost, 0 run twice; target met.
+
+Functions that are definer or set a search path without pg_temp last, or with an unqualified type: 0 of 23 (platform) and 0 of 2 (tenant) (from `autobuild/reports/TSEC1S04.md` and a run of the catalog test, which passes).
+
+Not verified: the hosted databases (the owner runs the statement of `docs/HUMAN_TODO.md` item 3.1 where `erp_migrator` does not own the database, and on any database made from a template or a restore); GitHub's checks of the track's pull request.
+
+Left to the chain session: T14R's `fx_rates_put` and `fx_rates_on` (migrations `1400`, `1401`) still have the path `pg_catalog, platform`; when T14R meets this track the catalog test names them, and they need one more file in part 14's block with `pg_temp` last. T14R's tests that create temporary objects as an app role (`packages/db/test/platform/fx-rates.test.ts`, via `withConn('client', …)`) must use `withTempObjects` after the merge of `main`; run the search of `autobuild/reports/TSEC1S05.md` again over `packages/**/test`. A database made with `create database … template …` or by a restore has `TEMP` for `PUBLIC` again (`tools/rehearse/recovery.mjs`, `tools/rehearse/restore.mjs`, `tools/kpi/k1-selftest.mjs`; local only) until the item 3.1 statement is run; `pnpm isolation:probe` does not read this privilege (finding F-18, open). The header comment of `packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql` could say plainly that it is defence in depth for the tenant functions. The §9 row of `withTempObjects` does not mention that `dispatch` has no platform connection. The sentence "Two are open, F-01 and F-02 …" in the security document is incomplete now that F-18 is open. `node tools/checks/report.mjs` failed before this track with `no row for suite kpi:jobs`; it was not run in this step, so the chain session checks whether it still does.
