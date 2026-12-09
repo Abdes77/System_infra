@@ -100,6 +100,7 @@ control is missing or unproven.
 | Service credits | tenant data reaches Stripe through a credit | only the tenant id, the month, the amount and the currency are sent (key, description, metadata); a failure is reported as a tenant id and a code, never a Stripe message | `packages/server-admin/test/credits/apply.test.ts` |
 | Service credits | the Better Stack token leaks into an error, an answer or a log | `UptimeError` carries a code and the monitor id only, never the token or a response body | `packages/server-admin/test/credits/uptime.test.ts` |
 | Service credits | the automatic path credits a held month or an unconfirmed figure | the run applies only from day 5 and skips a held month (it is still computed, and applied only once released); `applyCredits` itself refuses a held month (`month_held`) and one whose computation is not complete (`not_computed`) | `packages/server-admin/test/credits/run.test.ts`, `packages/server-admin/test/credits/month.test.ts` |
+| Client database role to definer functions (track TSEC1) | a caller's temporary type or table takes the place of a name inside a `SECURITY DEFINER` function and the caller's code runs as `erp_migrator` | rules 1 and 2 (`search_path` ends with `pg_temp`, every type name carries its schema), and `TEMP` revoked from `PUBLIC` | `packages/server/test/isolation/definer-temp-types.test.ts`, `packages/db/test/security/definer-functions.test.ts`, `packages/db/test/security/temp-privilege.test.ts` |
 
 ## What is accepted
 

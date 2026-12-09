@@ -189,6 +189,8 @@ no app role may execute. Ids of hand-offs and funnel events are made in SQL with
 `gen_random_uuid()`, as the functions take no id argument for them. A test compares the role's real privileges with
 `packages/db/test/contract/client-role.allow.json` plus `packages/db/test/client-role.extras.json`
 (empty; extended only by a step whose brief says so).
+Since track TSEC1 the path ends with `pg_temp` and every type name in a body carries its schema
+(section 21).
 
 | Function | Returns / does |
 | --- | --- |
@@ -1907,3 +1909,63 @@ Each is a line of `docs/DECISIONS.md` under "Final build, track T02A".
   checks that the case ran.
 - **Not measured on a host.** KJ1 to KJ3 and K4 ran with real worker processes on one machine,
   not at a container host; no container host exists yet (`docs/HUMAN_TODO.md`, item 2.10).
+
+## 21. Definer functions and the caller's session (track TSEC1)
+
+**The finding (F-17).** With `search_path = pg_catalog, platform` PostgreSQL still searched the
+caller's temporary schema first for a type or table name. A client session could make a
+temporary type named like a built-in one and have its code run inside a `SECURITY DEFINER`
+function as `erp_migrator`; it was shown for `platform_api.usage_add`.
+
+**The rules**, as `packages/db/test/security/definer-rules.ts` states them, for every function
+that is `SECURITY DEFINER` or sets a `search_path`, whatever its schema and owner, in both
+databases:
+
+- Rule 1: the `search_path` setting ends with `pg_temp`, `pg_temp` appears nowhere else, every
+  other entry is an existing schema that no role but its owner (nor `PUBLIC`) may create in,
+  and `"$user"` is never used.
+- Rule 2: the body names no type without its schema, so that no temporary type is ever looked
+  up. 2a every `::` is followed by `<schema>.`; 2b no `cast(...)`; 2c every plpgsql
+  declaration names its type with a schema; 2d no type name before a string literal
+  (`'1 day'::pg_catalog.interval`); 2e no backslash; 2f every type of a column definition list
+  carries a schema; 2g no `xmltable`, `json_table` or type clause of `xmlserialize` and the JSON
+  constructors; 2h no cursor with parameters; 2i no statement that defines a type-bearing
+  object (`create table`, `create type`, `add column`, `prepare` with types and similar); 2j no
+  `is of (...)`. Text inside dynamic SQL counts.
+
+**Where it is built.** `packages/db/migrations/platform/0090_functions_search_path_pg_temp.sql`
+re-creates 23 functions and `packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql`
+2 (`autobuild/reports/TSEC1S04.md`), each with its grants repeated by name; the policy text that
+`tenant_fn.protect` executes casts to `pg_catalog.uuid`. The paths are `pg_catalog, platform,
+pg_temp` and, in the tenant database, `pg_catalog, pg_temp`. `docs/contracts/tenancy.md` §3 states
+the rule.
+
+**The guards.**
+
+- `packages/db/test/security/definer-functions.test.ts` reads the catalog of every database and
+  names each breach; `pnpm verify` runs it, so a function added by any later track is held
+  without an entry.
+- The K1 case `definer functions ignore the caller's temporary types` in
+  `packages/server/test/isolation/definer-temp-types.test.ts` plants temporary types as each
+  app role and calls every definer function the role may execute. A `platform_api` function takes
+  its arguments from `functions` of `packages/server/test/isolation-inputs/platform-api.ts`, any
+  other from `definers` in `packages/server/test/isolation-inputs/definer-functions.ts`.
+- `withTempObjects` of `@erp/db/testing` (tenancy §9) runs a test as an app role in a transaction
+  that may create temporary objects and always rolls back. Its uncommitted grant locks the
+  database's row in `pg_database`, so a second session on the same database waits (30 seconds,
+  then `55P03`): its sessions must be short.
+
+**`TEMP`.** It is revoked from `PUBLIC` by `0095_revoke_temp_from_public.sql` (both databases),
+tested by `packages/db/test/security/temp-privilege.test.ts`; tenancy §1.1. No role but the
+owner creates a temporary object, a second lock behind rules 1 and 2 (`docs/DECISIONS.md`,
+TSEC1S05).
+
+**Known limits.**
+
+- A hosted database that `erp_migrator` does not own keeps `TEMP` for `PUBLIC` until its owner
+  runs the statement of `docs/HUMAN_TODO.md` item 3.1.
+- A restored or copied database has `TEMP` again, because the privilege belongs to the database.
+- `pnpm isolation:probe` does not read it (open finding F-18, `docs/security/findings.json`).
+- Functions of later tracks are held by the catalog test; one that breaks a rule fails
+  `pnpm verify` until a migration of its part's block re-creates it (`docs/HOWTO.md`, "How to add
+  a definer function").

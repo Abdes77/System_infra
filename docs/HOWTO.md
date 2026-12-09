@@ -315,3 +315,60 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
 4. Test the handler as in "Add a job", and the schedule as `packages/jobs/test/schedules.test.ts`
    does: `syncSchedules` and `runSchedules` on a scratch queue. Prove it: `pnpm test
    packages/jobs/test/schedules.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+
+## How to add a definer function
+
+1. Prefer no definer function: it runs with the owner's rights for whoever may call it. When
+   one is needed, it goes in a new migration of your part's block ("Add a migration"), is
+   granted by name (`grant execute on function ... to erp_client, erp_admin`), takes arguments
+   named `p_<name>`, and schema-qualifies every table.
+2. Rule 1: `security definer set search_path = pg_catalog, <its schema>, pg_temp`, `pg_temp`
+   last and only there. Without it PostgreSQL searches the caller's temporary schema first.
+3. Rule 2: every type name carries its schema, in arguments, return types and the body, by its
+   catalog name (`pg_catalog.text`, `pg_catalog.int4`, `pg_catalog.int8`, `pg_catalog.bool`,
+   `pg_catalog.timestamptz`, `platform.signups`): after every `::`; in every plpgsql
+   declaration, one per line; in a column definition list; never `cast(...)`; never a type
+   before a string literal (`'1 day'::pg_catalog.interval`, not `interval '1 day'`); no
+   backslash in the body (`[[:digit:]]`, `[.]`). Text inside dynamic SQL counts. The other
+   forms the test refuses are listed at the top of `packages/db/test/security/definer-rules.ts`.
+4. The same two rules hold for a function that sets a `search_path` without being definer (a
+   helper a definer function calls, a trigger function).
+5. To change an existing function, add a migration with `create or replace function`, the
+   same signature and the grants repeated by name; never edit an applied file.
+6. A complete example:
+
+   ```sql
+   create or replace function platform_api.example_usage_total(
+     p_tenant_id pg_catalog.uuid,
+     p_day pg_catalog.date
+   ) returns pg_catalog.int8
+   language plpgsql
+   security definer
+   set search_path = pg_catalog, platform, pg_temp
+   as $$
+   declare
+     v_total pg_catalog.int8;
+   begin
+     select coalesce(sum(u.value), 0)::pg_catalog.int8
+       into v_total
+       from platform.usage_daily u
+      where u.tenant_id = p_tenant_id and u.day = p_day;
+     return v_total;
+   end;
+   $$;
+
+   revoke all on function platform_api.example_usage_total(pg_catalog.uuid, pg_catalog.date) from public;
+   grant execute on function platform_api.example_usage_total(pg_catalog.uuid, pg_catalog.date)
+     to erp_client, erp_admin;
+   ```
+
+7. Tests: `packages/db/test/security/definer-functions.test.ts` reads the catalog and needs no
+   entry. Give the function its arguments for the isolation suite: a `platform_api` function
+   the client may execute in `functions` of
+   `packages/server/test/isolation-inputs/platform-api.ts`, any other in `definers` of
+   `packages/server/test/isolation-inputs/definer-functions.ts`; without an entry the suite
+   fails. A test that needs temporary objects as an app role uses `withTempObjects` of
+   `@erp/db/testing`, in short sessions.
+8. Prove it: `pnpm db:migrate`, `pnpm test packages/db/test/security`, `pnpm kpi:k1 --gate`,
+   `pnpm verify`. A change to a function the client or the admin role may call needs an
+   independent review (`CLAUDE.md`).
