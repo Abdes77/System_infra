@@ -98,6 +98,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:k6 | `pnpm kpi:k6` | pass | 33.4 | K6 |
 | kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
 | kpi:fleet | `pnpm kpi:fleet` | pass | 19.1 | KF1 (track T11B): p95 of the staff tenant list at 5,000 tenants, first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms (target 200 ms); at 50,000 recorded only, search 116.8 ms; the fleet rows are removed afterwards |
+| kpi:device | `pnpm kpi:device --gate` | pass | 134.2 | KI1 and KI2 (track T13A): the warm start from the device copy, warm p95 387.3 ms with warm/cold median 0.49 (targets 1,000 ms and 0.6), and `device.open` for 1,000 ids over 10 types, p95 117.6 ms (target 250 ms) |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
 | frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
@@ -723,3 +724,57 @@ T14PS03 to T14PS06 are T14PS04 to T14PS07 here.
 Not verified: the GitHub checks of the track's pull request (run at the track's closing). The ISO
 4217 list was read from the maintenance agency (list one, published 2026-09-17), so that part is
 verified.
+
+## Final build, track T13A
+
+Track T13A added the device copy: with the feature `device.copy` (off in every plan) the browser
+keeps a sealed copy of the answers a user last saw, and a later start shows the last screen after one
+short request (`device.open`), then refreshes it in the background. It adds the table
+`tenant.device_settings`, the procedures `device.open`, `device.settingsGet` and `device.settingsSet`,
+`cache-control: no-store` on every answer below `/api/rpc/`, the sealed store in
+`packages/runtime/src/device/`, the boot in `apps/client/src/device.ts`, the wider prefetch `warmApp`,
+the page Settings, "Data on devices", and the measurement `pnpm kpi:device`.
+
+What changes for people using the app: at the release, nothing (`device.copy` is in no plan). When staff
+switch it on for a tenant, the first start after a sign-in is as today; later starts show the last screen
+after one short request, then refresh it; the home page and main menu targets are warmed while the browser
+is idle; signing out clears the browser's copy. A tenant admin can choose "keep nothing on devices". Support
+sign-ins never write a copy.
+
+Readings come from `autobuild/kpi.json`, `docs/acceptance/suites.json` and `autobuild/reports/T13AS12.md`.
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 351 cases, 11 of 11 tables, 35 of 35 procedures | 0 leaks, 364 cases; 12 of 12 tables, 38 of 38 procedures | pass (one table and three procedures more, all covered) |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 737 of 737 | 100 %, 737 of 737 | pass, unchanged (the matrix of procedure grants is not on this branch) |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 26 ms, total 674.3 ms | list p95 38.5 ms, total 992.3 ms | pass, borderline: the same code measures 808 to 1,073 ms on this machine, which is slower than the one of the plan commit; no query changed |
+| K4 migration under load | 0 failed of >= 5000 | 0 of 5226 | 0 of 6915; the old session kept working | pass |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | 3.25 s, 0.56 s | 4.55 s, 0.75 s | pass |
+| K6 navigation and shell | navigation p95 <= 150 ms, shell <= 350 kB gzip | 65.5 ms, 266.18 kB | 107.1 ms, 274.02 kB | pass; the shell grew by 7.84 kB, within the +8 kB the track allows (lazy routes and a lazy `live.ts`) |
+| K7 template fixtures | 100 % of fixtures | 13 of 13 | 13 of 13 | pass |
+| KI1 warm start | warm p95 <= 1000 ms and warm median <= 60 % of cold median | not applicable (new) | warm p95 387.3 ms, warm median 329.8 ms, cold median 669.2 ms, ratio 0.49 | pass |
+| KI2 `device.open` | p95 <= 250 ms for 1,000 ids over 10 types | not applicable (new) | p95 117.6 ms, median 98.7 ms | pass |
+| KI3 device browser tests | all device browser tests pass | not applicable (new) | 14 of 14 pass (at rest 2, wipes 7) | pass |
+| Browser suite | `pnpm test:e2e` | not run | 119 passed, none failed, flaky or skipped | pass |
+| Accessibility | `pnpm test:a11y` | not run | 14 passed, including the page "Data on devices" | pass |
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T13AS01 | Table, feature key and the two settings procedures | done |
+| T13AS02 | Device key, sealed index and type digest on the server | done |
+| T13AS03 | device.open, buildMe, no-store answers and permissions section 5.3 | done |
+| T13AS04 | The browser's sealed store | done |
+| T13AS05 | Writing the copy: persistQueries | done |
+| T13AS06 | Start from the copy in the runtime: bootDevice, hydrate, attach | done |
+| T13AS07 | The client's boot: startDevice, seeding, the background start | done |
+| T13AS08 | Wipes while the app runs, and the browser proof | done |
+| T13AS09 | Wider prefetch (warmApp) and the settings page Data on devices | done |
+| T13AS10 | Measurements KI1 and KI2: pnpm kpi:device | done |
+| T13AS11 | Harden the whole flow, threat model | done |
+| T13AS12 | Acceptance run of track T13A | done |
+| T13AS13 | Documents describe the device copy as built | done |
+
+Not verified: a phone. No phone exists on the build machine and the browser tests run desktop Chromium
+only; `docs/HUMAN_TODO.md` item 9.13 holds the check (switch `device.copy` on for tenant number one, open,
+close, open again). No live check was skipped in the track's steps. K3's total is near its limit on this
+machine (see the table); the gate measures it again.

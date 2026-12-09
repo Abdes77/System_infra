@@ -247,3 +247,27 @@ track's branch, then run `pnpm verify`.
    `node tools/checks/findings.mjs --report --write`.
 5. Never keep both sides of these generated lines in a conflict: the commands above write them
    again.
+
+## What the device copy stores, and how to keep a new kind of answer off it
+
+With the feature `device.copy` the browser keeps a sealed copy of some answers (design:
+`docs/design/part-13.md`). The kinds are chosen by query key in `packages/runtime/src/device/persist.ts`
+(`shapeOf`): `['me']` and `['config']`; `['records', tenant, type, 'list', params]` (its first page,
+when that has at most 100 rows); `['records', tenant, type, 'record', id]`; `['records', tenant,
+type, 'labels', ids]`. Every other key is never written: totals, search, the builder's, billing,
+and so on.
+
+- The rule: a key is stored only when `shapeOf` names it. A new kind of answer is therefore off the
+  device until you add it there, and it is not stored if you do nothing.
+- Fields: a field the server tags off the device is listed in `offDevice` per type by
+  `offDeviceFields` (`packages/server/src/device/digest.ts`), which `device.open` returns in
+  `types`. `persistQueries` removes those values before sealing and keeps no labels of such a type.
+  The tag itself is set by the part that tags fields; there is none yet on this branch.
+- To store a new kind: add its key to `shapeOf`, give its entries a version the server can
+  confirm (an id and a version listed in the sealed index and re-checked through `getMany`, which
+  is the rule of `docs/contracts/permissions.md` §5.3), keep it within 1 MB, and add a case to
+  `packages/runtime/test/device/persist.test.ts` and to the at-rest browser test
+  (`e2e/device/at-rest.spec.ts`). A value computed from other records must have its fields tagged
+  off the device first, because "same id and version" then no longer means "same value".
+- To keep a new kind off: do nothing in the browser; add a test that its key is not written.
+  To keep one field of a type off the device, tag the field.

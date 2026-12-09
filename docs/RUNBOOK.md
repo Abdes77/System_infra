@@ -466,3 +466,19 @@ What the person printing sees when it fails:
 | `renderer_refused` | the renderer answered 4xx: wrong credentials or a document it will not print | check `PDF_RENDERER_AUTH`; if right, the document is the problem |
 | `renderer_failed` | the renderer answered 5xx, something other than a PDF, or the connection broke | look at the renderer's log; printing again may work |
 | `renderer_timeout` | no answer within the time given (15 seconds by default; the renderer's own limit is 30) | print a shorter document, or check the renderer's load |
+
+## Device copies: AUTH_SECRET rotation and switching them off
+
+- Rotating `AUTH_SECRET` signs everyone out (sessions no longer verify) and also changes the device
+  key that `deriveDevice` derives from it, so every copy on every device becomes unreadable. Nothing
+  else has to be done: the next sign-in is a new session with a new key and store id, `device.open`
+  answers `fresh`, and the old entries are wiped and deleted at the next start. Nothing readable
+  was in them (only names, sizes, times and versions).
+- A tenant switches its copy off itself: Settings, "Data on devices", "Keep nothing on devices"
+  (needs the grant `customize`). Each open page and each device follows at the next start, when the
+  page is shown again, or within about 15 minutes, and wipes its copy.
+- Staff switch the whole feature off for one customer by removing the feature `device.copy` (see
+  "Turn a feature on or off for one customer"); the copy is wiped at the next start. The feature is
+  off in every plan.
+- A support sign-in never writes a copy and wipes the one of the same browser's user.
+- The fastest wipe for one person is signing out: it deletes every profile of the address.

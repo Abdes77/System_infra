@@ -404,6 +404,8 @@ Each needs an account from item 2. The commands run from a computer with the rep
    fields of `packages/server/src/adapters/pdf.ts` must match the Gotenberg documentation of that
    version (the flags were written from memory and compared only with the 8.x configuration page).
    - Confirm: the image builds, and `pnpm test:live pdf` passes.
+9.13 (from T13A) Switch `device.copy` on for tenant number one and check a warm start on a phone (open, close, open again).
+   - Confirm: the second open shows the last screen at once, then refreshes it; signing out clears it.
 
 ## 10. CI workflow
 
