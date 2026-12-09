@@ -4,7 +4,16 @@
   "started_at": "2026-12-09T02:15:44Z",
   "runner": "016VpDmn1bV8URiEWnFQWnVf",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T07AS08",
+    "phase": "review",
+    "attempt": 2,
+    "base": "56cb26844c6a6307e189b1571056ca317aa1651f",
+    "issued": false,
+    "issued_at": "2026-12-09T07:55:51Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T07AS01": {
       "status": "done",
@@ -64,7 +73,7 @@
     },
     "T07AS08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T07AS09": {
       "status": "todo",
@@ -128,5 +137,13 @@
     "T07AS17"
   ],
   "watchdog": "trig_0187gfubtDDBoUxb91DUXJKZ",
-  "runner_started_at": "2026-12-09T02:15:51Z"
+  "runner_started_at": "2026-12-09T02:15:51Z",
+  "last_failure": {
+    "id": "T07AS08",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"f=packages/server/src/jobs/notifications-digest.ts; g=packages/server/src/jobs/notifications-cleanup.ts; grep -q 'notifications.digest' $f && grep -q 'defineSchedule' $f && grep -qE '3600|60 \\* 60' $f && grep -q 'notifications.cleanup' $g && grep -q 'defineSchedule' $g && grep -qE '86400|24 \\* 60 \\* 60' $g && grep -q 'notifications-digest' packages/server/src/jobs/index.ts && grep -q 'notifications-cleanup' packages/server/src/jobs/index.ts && grep -q 'notifications.digest' packages/server/test/isolation-jobs/notifications.ts && grep -q 'notifications.cleanup' packages/server/test/isolation-jobs/notifications.ts && grep -q 'export async function digestRun' packages/server/src/jobs/notifications-digest.ts && grep -q 'export async function cleanupRun' packages/server/src/jobs/notifications-cleanup.ts && grep -q '^- T07AS08:' docs/DECISIONS.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T07AS08.build.1.log",
+    "at": "2026-12-09T07:55:50Z"
+  }
 }

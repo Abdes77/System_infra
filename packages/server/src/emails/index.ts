@@ -2,6 +2,7 @@
 import { createElement, type ReactElement } from 'react';
 import { render, toPlainText } from 'react-email';
 import type { EmailMessage } from '../adapters/email.ts';
+import { DigestEmail, type DigestEmailProps, digestSubject } from './digest.tsx';
 import { InvitationEmail, type InvitationEmailProps, invitationSubject } from './invitation.tsx';
 import {
   NotificationEmail,
@@ -12,7 +13,12 @@ import { SignInCodeEmail, type SignInCodeEmailProps, signInCodeSubject } from '.
 
 export { serviceCreditText } from './service-credit.tsx';
 export { emailText } from './text.ts';
-export type { InvitationEmailProps, NotificationEmailProps, SignInCodeEmailProps };
+export type {
+  DigestEmailProps,
+  InvitationEmailProps,
+  NotificationEmailProps,
+  SignInCodeEmailProps,
+};
 
 async function message(to: string, subject: string, element: ReactElement) {
   const html = await render(element);
@@ -43,4 +49,9 @@ export function notificationMessage(
   props: NotificationEmailProps,
 ): Promise<EmailMessage> {
   return message(to, notificationSubject(props.title), createElement(NotificationEmail, props));
+}
+
+/** The daily summary of a user's notifications, ready for `sendEmail`. */
+export function digestMessage(to: string, props: DigestEmailProps): Promise<EmailMessage> {
+  return message(to, digestSubject(props), createElement(DigestEmail, props));
 }

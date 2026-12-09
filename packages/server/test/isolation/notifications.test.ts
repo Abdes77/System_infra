@@ -10,18 +10,23 @@
 // Cases 6 (email) and 10 (T07AS07): the email of `notifications.deliver` is built under the
 // recipient's record store, so it names no record the recipient may not read; someone who is no
 // longer a member is no recipient (`recipientAccess` null) and their email is `skipped`.
+// Case 6 (digest, T07AS08): the daily summary of `notifications.digest` is built under the
+// recipient's record store too, so it names no record the recipient may not read.
 import './faults.ts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
+import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import type { JobContext } from '@erp/jobs';
 import { closeJobsHarness, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { registerServerJobs } from '../../src/index.ts';
+import { digestRun } from '../../src/jobs/notifications-digest.ts';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import { commitNotify, NOTIFICATIONS_DELIVER_JOB } from '../../src/notifications/notify.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
@@ -470,6 +475,42 @@ const emailStateOfA = async (id: string) => {
   return rows[0]?.email_state;
 };
 
+/** A kind summarized once a day, whose author title names the record. */
+const DIGESTED = defineNotificationKind({
+  key: 'k1test.digested',
+  feature: 'notifications.inbox',
+  defaults: { inbox: true, email: 'digest', push: false },
+  titleKey: 'system.test.title',
+  authorText: true,
+});
+
+/** A notification of `DIGESTED` about A's record, for `userId` of A. */
+async function digestedAboutA(userId: string): Promise<string> {
+  const made = await commitNotify(w.a.db, seedActor, {
+    kind: DIGESTED.key,
+    userIds: [userId],
+    actorUserId: null,
+    typeId: w.a.ids.sharedTypeId,
+    recordId: w.a.ids.recordId,
+    text: { title: { en: '{record} changed' } },
+  });
+  expect(made.created).toBe(1);
+  return made.ids[0] as string;
+}
+
+/** The context of a run of `notifications.digest` for tenant A, as the runner gives it. */
+const digestContextOfA = (): JobContext => ({
+  job: 'notifications.digest',
+  tenantId: w.a.ids.tenantId,
+  attempt: 1,
+  lastAttempt: false,
+  signal: new AbortController().signal,
+  db: w.a.db,
+  actor: { userId: null, staffId: null, requestId: 'k1-notifications-digest' },
+  idempotencyKey: `notifications.digest:${w.a.ids.tenantId}:k1`,
+  commit: (change) => commitChange(w.a.db, change),
+});
+
 describe('the notification email across users', () => {
   const spareEmail = () => `spare.${w.a.sentinel}@example.test`;
 
@@ -506,6 +547,46 @@ describe('the notification email across users', () => {
     const own = await mailOf(w.a.ownerEmail, control);
     expect(own).toHaveLength(1);
     expect(own[0]?.subject).toBe(`${w.a.sentinel} record changed`);
+    expect(leaksOf(own, w.b)).toEqual([]);
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  }, 120_000);
+
+  it('T07A attack 6 (digest): the digest of a notification about a record the recipient may not read holds no label and no record id', async () => {
+    const bBefore = await fingerprint(w.b);
+    const id = await digestedAboutA(w.a.ids.spareId);
+    const control = await digestedAboutA(w.a.ids.ownerId);
+    // Both are due at any hour of today: digest hour 0, in UTC, no summary yet.
+    await commitChange(w.a.db, {
+      actor: seedActor,
+      action: 'k1test.digest_hour',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: (tx) =>
+        tx.query(
+          `insert into tenant.notification_users (tenant_id, user_id, digest_hour, time_zone)
+           select $1::uuid, u, 0, 'UTC' from unnest($2::uuid[]) as u
+           on conflict (tenant_id, user_id) do update
+             set digest_hour = 0, time_zone = 'UTC', last_digest_on = null`,
+          [tx.tenantId, [w.a.ids.spareId, w.a.ids.ownerId]],
+        ),
+      audit: () => ({}),
+      events: () => [{ topic: 'k1test.noise', payload: {} }],
+    });
+    expect(await digestRun(digestContextOfA(), { now: new Date() })).toBeUndefined();
+    expect(await emailStateOfA(id)).toBe('sent');
+    const mail = await mailOf(spareEmail(), id);
+    expect(mail).toHaveLength(1);
+    expect(mail[0]?.text).toContain('This is a test notification');
+    const text = JSON.stringify(mail);
+    expect(text).not.toContain(`${w.a.sentinel} record`);
+    expect(text).not.toContain(w.a.ids.recordId);
+    expect(text).not.toContain(w.a.ids.sharedTypeId);
+    expect(leaksOf(mail, w.b)).toEqual([]);
+    // Control: the owner's summary names the record.
+    const own = await mailOf(w.a.ownerEmail, control);
+    expect(own).toHaveLength(1);
+    expect(own[0]?.text).toContain(`${w.a.sentinel} record changed`);
     expect(leaksOf(own, w.b)).toEqual([]);
     expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   }, 120_000);

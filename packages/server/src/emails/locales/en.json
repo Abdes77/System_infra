@@ -23,5 +23,15 @@
     "linkHint": "Or open this link: {{link}}",
     "reason": "You get this email because of your notification settings.",
     "settings": "Change your notification settings"
+  },
+  "digest": {
+    "subject": "Your notifications: {{count}} new",
+    "preview": "{{count}} new notifications since your last summary",
+    "heading": "Your daily summary",
+    "intro": "New since your last summary: {{count}}.",
+    "more": "and {{count}} more",
+    "button": "Open your inbox",
+    "reason": "You get this email because your notification settings ask for a daily summary.",
+    "settings": "Change your notification settings"
   }
 }
