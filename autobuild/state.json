@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-09T09:31:14Z",
+  "runner": "016VpDmoL4m1bjvZs6nWsxFP",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TOBS01",
+    "TOBS02",
+    "TOBS03",
+    "TOBS04",
+    "TOBS05",
+    "TOBS06"
+  ],
+  "watchdog": null
+}
