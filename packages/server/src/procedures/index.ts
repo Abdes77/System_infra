@@ -11,6 +11,7 @@ import { members } from './members.ts';
 import { notifications } from './notifications.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
+import { push } from './push.ts';
 import { records } from './records.ts';
 import { searchProcedures } from './search.ts';
 import { signup } from './signup.ts';
@@ -30,6 +31,7 @@ export const procedures = {
   org,
   people,
   notifications,
+  push,
   signup,
   tenants,
 };

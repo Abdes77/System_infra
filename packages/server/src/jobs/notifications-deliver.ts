@@ -9,18 +9,26 @@
 //      record store as a request of theirs builds it, their language), the text built under it
 //      (`renderNotification`) and `sendEmail` with the job's idempotency key;
 //   3. record: the run's single `ctx.commit` writes `sent`, `skipped` or `failed` over its own
-//      claim. The push half marks a `queued` push `skipped` there (T07AS18 sends it).
+//      claim, and the push half's state and subscription changes.
+// The push half has no `sending` state: a `queued` push is sent between the claim and the record,
+// so after a crash a push may be sent again (it has no body: the device shows one neutral text).
+// It is `skipped` when the user is no longer a member, the tenant lacks `notifications.push` or
+// VAPID is not set; otherwise `sendPush` goes to every subscription of the user: `gone` deletes
+// the row, `failed` adds 1 to its `failures`, `sent` sets `last_ok_at` and `failures` 0. The state
+// is `sent` when one push was sent, else `failed`, and `skipped` without a subscription.
 // An id that is not a uuid, or of another tenant, finds nothing and ends without a change.
 import { commitChange, platformApi, type TenantWriteTx } from '@erp/db';
 import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { textDir } from '@erp/print';
 import { sendEmail } from '../adapters/email.ts';
+import { sendPush } from '../adapters/push.ts';
 import { notificationMessage } from '../emails/index.ts';
 import { NOTIFICATIONS_DELIVER_JOB } from '../notifications/notify.ts';
 import { listPeople } from '../notifications/people.ts';
 import { CHANNEL_FEATURES } from '../notifications/prefs.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
 import { type RenderRow, renderNotification } from '../notifications/render.ts';
+import { vapidConfig } from '../notifications/vapid.ts';
 import { tenantLink } from './tenant-link.ts';
 
 export { NOTIFICATIONS_DELIVER_JOB };
@@ -57,6 +65,8 @@ class NothingClaimed extends Error {
     readonly waitSeconds: number | null,
     /** Whether the row has a `queued` push for the final record. */
     readonly pushQueued: boolean,
+    /** The recipient, when the row exists. */
+    readonly userId: string | null = null,
   ) {
     super('notifications.deliver: nothing to claim');
     this.name = 'NothingClaimed';
@@ -94,10 +104,14 @@ async function claimIn(tx: TenantWriteTx, id: string): Promise<ClaimedRow> {
   if (row.email_state === 'sending') {
     const age = row.age === null ? SENDING_CLAIM_SECONDS : Number(row.age);
     if (age < SENDING_CLAIM_SECONDS) {
-      throw new NothingClaimed(Math.max(1, Math.ceil(SENDING_CLAIM_SECONDS - age)), pushQueued);
+      throw new NothingClaimed(
+        Math.max(1, Math.ceil(SENDING_CLAIM_SECONDS - age)),
+        pushQueued,
+        row.user_id,
+      );
     }
   } else if (row.email_state !== 'queued') {
-    throw new NothingClaimed(null, pushQueued);
+    throw new NothingClaimed(null, pushQueued, row.user_id);
   }
   const [claimed] = await tx.query<{ claimed_at: string }>(
     `update tenant.notifications set email_state = 'sending', email_at = now()
@@ -175,6 +189,45 @@ async function sendTo(ctx: JobContext, row: ClaimedRow): Promise<EmailResult> {
   }
 }
 
+/** The end state of the push of one run, and what it did to the user's subscriptions. */
+interface PushOutcome {
+  result: 'sent' | 'skipped' | 'failed';
+  sent: string[];
+  failed: string[];
+  gone: string[];
+}
+
+const skippedPush = (): PushOutcome => ({ result: 'skipped', sent: [], failed: [], gone: [] });
+
+/**
+ * Step 2 of the push half, outside any transaction: a push without body to every subscription of
+ * the recipient, when they are a member now, the tenant has `notifications.push` and VAPID is set.
+ */
+async function pushTo(ctx: JobContext, userId: string): Promise<PushOutcome> {
+  if (!vapidConfig()) return skippedPush();
+  const runtime = await platformApi().tenant_runtime(ctx.tenantId);
+  if (!runtime?.features.includes(CHANNEL_FEATURES.push)) return skippedPush();
+  if (!(await recipientAccess(ctx.db, ctx.tenantId, userId, ctx.actor.requestId))) {
+    return skippedPush();
+  }
+  const subscriptions = await ctx.db.read((tx) =>
+    tx.query<{ id: string; endpoint: string }>(
+      `select id::text as id, endpoint from tenant.push_subscriptions
+        where tenant_id = $1::uuid and user_id = $2::uuid
+        order by created_at, id`,
+      [tx.tenantId, userId],
+    ),
+  );
+  const outcome = skippedPush();
+  if (subscriptions.length === 0) return outcome;
+  for (const s of subscriptions) {
+    const answer = await sendPush(s.endpoint);
+    outcome[answer].push(s.id);
+  }
+  outcome.result = outcome.sent.length > 0 ? 'sent' : 'failed';
+  return outcome;
+}
+
 interface Delivered {
   email: string;
   push: string;
@@ -188,17 +241,22 @@ export async function deliverNotification(ctx: JobContext): Promise<JobResult> {
 
   const claimed = await claim(ctx, id);
   let email: { result: EmailResult; claimedAt: string } | null = null;
+  let push: PushOutcome | null = null;
   if (claimed instanceof NothingClaimed) {
     if (claimed.waitSeconds !== null) return { again: { afterSeconds: claimed.waitSeconds } };
     // No email to claim and no push to record: nothing changes (no audit row, no event).
-    if (!claimed.pushQueued) return;
+    if (!claimed.pushQueued || claimed.userId === null) return;
+    push = await pushTo(ctx, claimed.userId);
   } else {
     await deliverHooks.afterClaim?.(id);
     email = { result: await sendTo(ctx, claimed), claimedAt: claimed.claimedAt };
+    if (claimed.pushState === 'queued') push = await pushTo(ctx, claimed.userId);
   }
+  const userId = claimed.userId;
 
   // Step 3: the email over this run's own claim only (a claim taken over meanwhile by another
-  // run is that run's to record), and a queued push `skipped`.
+  // run is that run's to record), a queued push's state, and the subscriptions the pushes
+  // changed (each still the recipient's: a row moved to another user meanwhile stays as it is).
   await ctx.commit<Delivered | null>({
     actor: ctx.actor,
     action: 'notification.delivered',
@@ -212,11 +270,39 @@ export async function deliverNotification(ctx: JobContext): Promise<JobResult> {
                                     and email_at = $4::timestamptz then $3 else email_state end,
                 email_at = case when $3::text is not null and email_state = 'sending'
                                  and email_at = $4::timestamptz then now() else email_at end,
-                push_state = case when push_state = 'queued' then 'skipped' else push_state end
+                push_state = case when push_state = 'queued' then $5::text else push_state end
           where tenant_id = $1::uuid and id = $2::uuid
           returning email_state, push_state`,
-        [tx.tenantId, id, email?.result ?? null, email?.claimedAt ?? null],
+        [
+          tx.tenantId,
+          id,
+          email?.result ?? null,
+          email?.claimedAt ?? null,
+          push?.result ?? 'skipped',
+        ],
       );
+      if (push && userId && push.result !== 'skipped') {
+        const own = 'tenant_id = $1::uuid and user_id = $2::uuid and id = any($3::uuid[])';
+        if (push.gone.length > 0) {
+          await tx.query(`delete from tenant.push_subscriptions where ${own}`, [
+            tx.tenantId,
+            userId,
+            push.gone,
+          ]);
+        }
+        if (push.failed.length > 0) {
+          await tx.query(
+            `update tenant.push_subscriptions set failures = failures + 1 where ${own}`,
+            [tx.tenantId, userId, push.failed],
+          );
+        }
+        if (push.sent.length > 0) {
+          await tx.query(
+            `update tenant.push_subscriptions set last_ok_at = now(), failures = 0 where ${own}`,
+            [tx.tenantId, userId, push.sent],
+          );
+        }
+      }
       return row ? { email: row.email_state, push: row.push_state } : null;
     },
     audit: (r) => ({ email: r?.email ?? null, push: r?.push ?? null }),

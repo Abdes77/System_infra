@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T07AS18",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "803b1aa90fb4b2e39c4c9e02c08a9076571c07a0",
     "issued": false,
-    "issued_at": "2026-12-09T09:26:24Z"
+    "issued_at": "2026-12-09T09:26:51Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T07AS01": {
@@ -142,7 +144,7 @@
     "T07AS16",
     "T07AS17"
   ],
-  "watchdog": null,
+  "watchdog": "trig_0187gfubtDDBoUxb91DUXJKZ",
   "runner_started_at": "2026-12-09T02:15:51Z",
   "taken_over_at": "2026-12-09T09:26:49Z"
 }

@@ -8,6 +8,11 @@
 // Under the recipient's store a role that reads its own records gets the label of its own
 // record and the neutral title for another's; a role whose rule is the negation gets the
 // opposite. Runs go through `runJobsUntilIdle` and the fake inbox.
+// T07AS18: the push half. A queued push reaches every subscription of the recipient (the fake push
+// service, FAKE_PUSH_DIR): `sent` sets `last_ok_at` and clears `failures`; without the fake folder
+// the push service's answers decide: 404 or 410 (`gone`) deletes the row, anything else adds 1 to
+// `failures`, and the state is `sent` when one push went out, else `failed`. A member removed, a
+// tenant without `notifications.push`, no VAPID and no subscription end `skipped` with no push.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,11 +24,14 @@ import { enqueueJob } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { readFakeInbox } from '../../src/adapters/email.ts';
+import { readFakePushes } from '../../src/adapters/push.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { deliverHooks } from '../../src/jobs/notifications-deliver.ts';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import { commitNotify, NOTIFICATIONS_DELIVER_JOB } from '../../src/notifications/notify.ts';
+import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { testApp } from '../../src/testing.ts';
 import {
@@ -36,6 +44,17 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { ALL_FEATURES, inChange, rowsOf } from './support.ts';
+
+/**
+ * Every host resolves to a public address (the push half's cases without the fake push folder,
+ * where the adapter's lookup seam is off and the real lookup runs).
+ */
+vi.mock('node:dns', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:dns')>();
+  const lookup = async () => [{ address: '142.250.74.10', family: 4 }];
+  const promises = { ...actual.promises, lookup };
+  return { ...actual, default: { ...actual, promises }, promises };
+});
 
 process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'inbox-notifications-'));
 delete process.env.RESEND_API_KEY;
@@ -451,5 +470,246 @@ describe('notifications.deliver: the email under the recipient’s permissions',
     const text = JSON.stringify(await mailOf(admin.email, own));
     expect(text).not.toContain(adminDeal.name);
     expect(text).not.toContain(adminDeal.id);
+  }, 60_000);
+});
+
+// ---------- T07AS18: the push half ----------
+
+/** A kind that pushes and mails nothing. */
+const PUSHED = defineNotificationKind({
+  key: 'delivertest.pushed',
+  feature: 'notifications.inbox',
+  defaults: { inbox: true, email: 'off', push: true },
+  titleKey: 'system.test.title',
+});
+/** A kind that mails at once and pushes. */
+const BOTH = defineNotificationKind({
+  key: 'delivertest.both',
+  feature: 'notifications.inbox',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'system.test.title',
+  authorText: true,
+});
+
+describe('notifications.deliver: the push', () => {
+  const keys = generateVapidKeys();
+  const saved = {
+    dir: process.env.FAKE_PUSH_DIR,
+    pub: process.env.VAPID_PUBLIC_KEY,
+    priv: process.env.VAPID_PRIVATE_KEY,
+    sub: process.env.VAPID_SUBJECT,
+  };
+  const restore = (name: string, value: string | undefined) => {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  };
+  const vapidOn = () => {
+    process.env.VAPID_PUBLIC_KEY = keys.publicKey;
+    process.env.VAPID_PRIVATE_KEY = keys.privateKey;
+    process.env.VAPID_SUBJECT = 'mailto:push@example.test';
+  };
+  let pushDir = '';
+
+  beforeAll(() => {
+    pushDir = mkdtempSync(join(tmpdir(), 'push-deliver-'));
+    process.env.FAKE_PUSH_DIR = pushDir;
+    vapidOn();
+  });
+  afterEach(async () => {
+    process.env.FAKE_PUSH_DIR = pushDir;
+    vapidOn();
+    vi.unstubAllGlobals();
+    // Each case starts without subscriptions.
+    await inChange(ws.tenantId, (tx) =>
+      tx.query('delete from tenant.push_subscriptions where tenant_id = $1::uuid', [tx.tenantId]),
+    );
+  });
+  afterAll(() => {
+    restore('FAKE_PUSH_DIR', saved.dir);
+    restore('VAPID_PUBLIC_KEY', saved.pub);
+    restore('VAPID_PRIVATE_KEY', saved.priv);
+    restore('VAPID_SUBJECT', saved.sub);
+  });
+
+  /** A fresh endpoint on a listed push service; `tag` tells the stubbed push service what to answer. */
+  const endpoint = (tag: string) => `https://fcm.googleapis.com/fcm/send/dt-${tag}-${newId()}`;
+  /** Subscribes `userId` to each endpoint, as the system. */
+  const subscribe = async (userId: string, endpoints: string[]) => {
+    for (const e of endpoints) await subscribePush(ws.db, seedActor, userId, e);
+  };
+  const pushed = async (userId: string, kind = PUSHED.key): Promise<string> => {
+    const made = await commitNotify(ws.db, seedActor, {
+      kind,
+      userIds: [userId],
+      actorUserId: null,
+      ...(kind === BOTH.key ? { text: { title: { en: 'Push and mail' } } } : {}),
+    });
+    expect(made.created).toBe(1);
+    return made.ids[0] as string;
+  };
+  interface SubRow {
+    endpoint: string;
+    user_id: string;
+    failures: number;
+    last_ok_at: Date | null;
+  }
+  const subsOf = (userId: string) =>
+    rowsOf<SubRow>(
+      ws.tenantId,
+      `select endpoint, user_id::text as user_id, failures, last_ok_at
+         from tenant.push_subscriptions where user_id = $1::uuid order by endpoint`,
+      [userId],
+    );
+  const setFailures = (userId: string, failures: number) =>
+    inChange(ws.tenantId, (tx) =>
+      tx.query(
+        'update tenant.push_subscriptions set failures = $3 where tenant_id = $1::uuid and user_id = $2::uuid',
+        [tx.tenantId, userId, failures],
+      ),
+    );
+
+  it('pushes to every subscription of the recipient through the fake service: sent, last_ok_at set, failures 0, states in the audit', async () => {
+    const viewer = ws.members.viewer;
+    const devices = [endpoint('one'), endpoint('two')];
+    await subscribe(viewer.userId, devices);
+    await setFailures(viewer.userId, 3);
+    const id = await pushed(viewer.userId);
+    expect((await stateOf(id))?.push_state).toBe('queued');
+    expect(deliverRuns(await run())).toEqual(['done']);
+    const row = await stateOf(id);
+    expect(row).toMatchObject({ email_state: 'none', push_state: 'sent' });
+    for (const e of devices) {
+      const got = await readFakePushes(e);
+      expect(got, e).toHaveLength(1);
+      expect(got[0]?.headers.TTL).toBe('86400');
+      expect(got[0]?.headers.Authorization).toMatch(/^vapid t=.+, k=.+$/);
+    }
+    const subs = await subsOf(viewer.userId);
+    expect(subs).toHaveLength(2);
+    for (const s of subs) {
+      expect(s.failures).toBe(0);
+      expect(s.last_ok_at).not.toBeNull();
+    }
+    // One record of the states, no claim (no email), and no endpoint in the audit.
+    const audit = await auditOf(id);
+    expect(audit).toEqual([
+      { action: 'notification.delivered', detail: { email: 'none', push: 'sent' }, actor: null },
+    ]);
+    // Another run pushes nothing more.
+    await deliverAgain(id);
+    expect(deliverRuns(await run())).toEqual(['done']);
+    for (const e of devices) expect(await readFakePushes(e)).toHaveLength(1);
+  }, 60_000);
+
+  it('sends the email and the push of one notification in one run', async () => {
+    const viewer = ws.members.viewer;
+    const device = endpoint('both');
+    await subscribe(viewer.userId, [device]);
+    const id = await pushed(viewer.userId, BOTH.key);
+    expect(deliverRuns(await run())).toEqual(['done']);
+    expect(await stateOf(id)).toMatchObject({ email_state: 'sent', push_state: 'sent' });
+    expect(await mailOf(viewer.email, id)).toHaveLength(1);
+    expect(await readFakePushes(device)).toHaveLength(1);
+    const audit = await auditOf(id);
+    expect(audit.map((a) => a.detail)).toEqual([
+      { email: 'sending', push: 'queued' },
+      { email: 'sent', push: 'sent' },
+    ]);
+  }, 60_000);
+
+  it("the push service's answers: gone deletes the row, failed adds to failures, one sent makes the state sent; all failed makes it failed", async () => {
+    const viewer = ws.members.viewer;
+    const ok = endpoint('ok');
+    const gone = endpoint('gone');
+    const broken = endpoint('broken');
+    await subscribe(viewer.userId, [ok, gone, broken]);
+    await setFailures(viewer.userId, 2);
+    // The real push services, stubbed: no fake folder.
+    delete process.env.FAKE_PUSH_DIR;
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        const target = String(url);
+        calls.push(target);
+        expect(init?.method).toBe('POST');
+        expect(init?.body ?? null).toBeNull();
+        if (target.includes('-gone-')) return new Response(null, { status: 410 });
+        if (target.includes('-broken-')) return new Response(null, { status: 500 });
+        return new Response(null, { status: 201 });
+      }),
+    );
+    const id = await pushed(viewer.userId);
+    expect(deliverRuns(await run())).toEqual(['done']);
+    expect(calls.sort()).toEqual([ok, gone, broken].sort());
+    expect((await stateOf(id))?.push_state).toBe('sent');
+    const subs = await subsOf(viewer.userId);
+    expect(subs.map((s) => s.endpoint).sort()).toEqual([ok, broken].sort());
+    expect(subs.find((s) => s.endpoint === ok)).toMatchObject({ failures: 0 });
+    expect(subs.find((s) => s.endpoint === ok)?.last_ok_at).not.toBeNull();
+    expect(subs.find((s) => s.endpoint === broken)).toMatchObject({
+      failures: 3,
+      last_ok_at: null,
+    });
+
+    // Only the broken device left: the push failed, and its failures count on.
+    await inChange(ws.tenantId, (tx) =>
+      tx.query(
+        'delete from tenant.push_subscriptions where tenant_id = $1::uuid and endpoint = $2',
+        [tx.tenantId, ok],
+      ),
+    );
+    const failed = await pushed(viewer.userId);
+    expect(deliverRuns(await run())).toEqual(['done']);
+    expect((await stateOf(failed))?.push_state).toBe('failed');
+    expect((await subsOf(viewer.userId)).map((s) => [s.endpoint, s.failures])).toEqual([
+      [broken, 4],
+    ]);
+    expect((await auditOf(failed)).at(-1)?.detail).toEqual({ email: 'none', push: 'failed' });
+  }, 60_000);
+
+  it('no subscription: skipped, nothing sent', async () => {
+    const sales = ws.members.sales;
+    const id = await pushed(sales.userId);
+    expect(deliverRuns(await run())).toEqual(['done']);
+    expect((await stateOf(id))?.push_state).toBe('skipped');
+  }, 60_000);
+
+  it('a tenant without notifications.push, and no VAPID at the run: skipped, no push, the rows unchanged', async () => {
+    const viewer = ws.members.viewer;
+    const device = endpoint('off');
+    await subscribe(viewer.userId, [device]);
+    const featureOff = await pushed(viewer.userId);
+    await setFeatures(ws.tenantId, ['notifications.push'], false);
+    try {
+      expect(deliverRuns(await run())).toEqual(['done']);
+    } finally {
+      await setFeatures(ws.tenantId, ['notifications.push'], true);
+    }
+    expect((await stateOf(featureOff))?.push_state).toBe('skipped');
+
+    const vapidOff = await pushed(viewer.userId);
+    delete process.env.VAPID_PRIVATE_KEY;
+    expect(deliverRuns(await run())).toEqual(['done']);
+    vapidOn();
+    expect((await stateOf(vapidOff))?.push_state).toBe('skipped');
+    expect(await readFakePushes(device)).toEqual([]);
+    expect(await subsOf(viewer.userId)).toMatchObject([{ failures: 0, last_ok_at: null }]);
+  }, 60_000);
+
+  it('a member removed before the run: skipped, no push', async () => {
+    const limited = ws.members.limited;
+    const device = endpoint('removed');
+    await subscribe(limited.userId, [device]);
+    const id = await pushed(limited.userId);
+    await withConn('migrator', 'platform', (c) =>
+      c.query('delete from auth.member where organization_id = $1::uuid and user_id = $2::uuid', [
+        ws.tenantId,
+        limited.userId,
+      ]),
+    );
+    expect(deliverRuns(await run())).toEqual(['done']);
+    expect((await stateOf(id))?.push_state).toBe('skipped');
+    expect(await readFakePushes(device)).toEqual([]);
   }, 60_000);
 });

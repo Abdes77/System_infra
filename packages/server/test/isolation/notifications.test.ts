@@ -12,7 +12,12 @@
 // longer a member is no recipient (`recipientAccess` null) and their email is `skipped`.
 // Case 6 (digest, T07AS08): the daily summary of `notifications.digest` is built under the
 // recipient's record store too, so it names no record the recipient may not read.
+// Cases 1, 4 and 5 for `push.*` (T07AS18): B's member with A's endpoint changes nothing of A; a
+// member cannot remove another member's device; an endpoint the server may not call (`http:`, a
+// host off `PUSH_HOSTS`, a host resolving to a private address) is refused and stores nothing; a
+// support session cannot register a device for the user it is looking at.
 import './faults.ts';
+import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +30,8 @@ import { closeJobsHarness, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
+import { setPushLookup } from '../../src/adapters/push.ts';
+import { createSupportSession } from '../../src/auth/index.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { digestRun } from '../../src/jobs/notifications-digest.ts';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
@@ -175,6 +182,20 @@ async function aboutARecord(userId: string): Promise<string> {
   return made.ids[0] as string;
 }
 
+/** The push subscriptions of `endpoint` in a tenant, as stored. */
+const pushRowsOf = (tenantId: string, endpoint: string) =>
+  withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const found = await c.query(
+      `select id::text as id, user_id::text as user_id from tenant.push_subscriptions
+        where endpoint_hash = $1 order by id`,
+      [createHash('sha256').update(endpoint, 'utf8').digest('hex')],
+    );
+    await c.query('commit');
+    return found as { id: string; user_id: string }[];
+  });
+
 /** A's notification row as stored. */
 const rowOfA = async (id: string) => {
   const rows = await withConn('migrator', 'tenant', async (c) => {
@@ -235,7 +256,7 @@ describe('the inbox across tenants and users', () => {
     spare = await signInAs(`spare.${w.a.sentinel}@example.test`, w.a.ids.host);
   }, 120_000);
 
-  it("T07A attack 1: a member of B calls every notifications procedure with A's ids, and on A's host: nothing of A is returned or changed", async () => {
+  it("T07A attack 1: a member of B calls every notifications and push procedure with A's ids, and on A's host: nothing of A is returned or changed", async () => {
     // A's own choices, which B must neither see nor change.
     const aDefaults = await callAs(app, asA(), 'notifications.defaultsSet', {
       kinds: [{ key: 'system.test', email: 'off' }],
@@ -249,6 +270,7 @@ describe('the inbox across tenants and users', () => {
     expect(aPrefs.status, JSON.stringify(aPrefs.data)).toBe(200);
     const aBefore = await fingerprint(w.a);
     const aId = w.a.ids.notificationId;
+    const aEndpoint = w.a.ids.pushEndpoint;
     const onB = [
       ['notifications.list', {}],
       ['notifications.list', { filter: 'unread' }],
@@ -260,11 +282,13 @@ describe('the inbox across tenants and users', () => {
       ['notifications.prefsSet', { kinds: [{ key: 'system.test', email: 'digest' }] }],
       ['notifications.defaultsGet', undefined],
       ['notifications.defaultsSet', { kinds: [{ key: 'system.test', push: false }] }],
+      ['push.subscribe', { endpoint: aEndpoint }],
+      ['push.unsubscribe', { endpoint: aEndpoint }],
     ] as const;
     for (const [path, input] of onB) {
       const res = await callAs(app, asB(), path, input);
       expect(res.status, `${path}: ${JSON.stringify(res.data)}`).toBe(200);
-      expect(leaksOf(res.data, w.a, [aId]), path).toEqual([]);
+      expect(leaksOf(res.data, w.a, [aId, aEndpoint]), path).toEqual([]);
       if (path === 'notifications.markRead' || path === 'notifications.archive') {
         expect(res.data, path).toEqual({ changed: 0 });
       }
@@ -279,9 +303,14 @@ describe('the inbox across tenants and users', () => {
     for (const [path, input] of onB) {
       const res = await callAs(app, bOnA, path, input);
       expect(REFUSED, `${path} on A's host: ${res.status}`).toContain(res.status);
-      expect(leaksOf(res.data, w.a, [aId]), path).toEqual([]);
+      expect(leaksOf(res.data, w.a, [aId, aEndpoint]), path).toEqual([]);
     }
     expect(changed(aBefore, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
+    expect(await pushRowsOf(w.a.ids.tenantId, aEndpoint)).toEqual([
+      { id: w.a.ids.pushSubscriptionId, user_id: w.a.ids.ownerId },
+    ]);
+    // B kept no row of the endpoint it subscribed and removed again.
+    expect(await pushRowsOf(w.b.ids.tenantId, aEndpoint)).toEqual([]);
     expect(await rowOfA(aId)).toMatchObject({ read_at: null, archived_at: null });
     // B's answers hold B's settings, never A's: the kind defaults and B's own write.
     const bPrefs = await callAs(app, asB(), 'notifications.prefsGet');
@@ -619,4 +648,87 @@ describe('the notification email across users', () => {
     expect(await mailOf(w.a.ownerEmail, control)).toHaveLength(1);
     expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   }, 120_000);
+});
+
+// ---------- T07AS18: push subscriptions ----------
+
+describe('push subscriptions across users', () => {
+  /** A fresh endpoint on `host`, a listed push service unless the case says otherwise. */
+  const endpointOn = (host: string, scheme = 'https') =>
+    `${scheme}://${host}/fcm/send/k1push-${newId()}`;
+  const issuesOf = (answer: Answer) =>
+    (answer.data as { data?: { issues?: unknown[] } }).data?.issues ?? [];
+
+  it("T07A attack 4: push.unsubscribe with another user's endpoint: the row stays", async () => {
+    const bBefore = await fingerprint(w.b);
+    const member = await signInAs(`member.${w.a.sentinel}@example.test`, w.a.ids.host);
+    const asA2 = { host: w.a.ids.host, cookie: member.cookie };
+    const owners = { id: w.a.ids.pushSubscriptionId, user_id: w.a.ids.ownerId };
+    const res = await callAs(app, asA2, 'push.unsubscribe', { endpoint: w.a.ids.pushEndpoint });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toEqual({ ok: true });
+    expect(await pushRowsOf(w.a.ids.tenantId, w.a.ids.pushEndpoint)).toEqual([owners]);
+    // Control: A2 removes a device of their own.
+    const own = endpointOn('fcm.googleapis.com');
+    expect((await callAs(app, asA2, 'push.subscribe', { endpoint: own })).status).toBe(200);
+    expect(await pushRowsOf(w.a.ids.tenantId, own)).toHaveLength(1);
+    expect((await callAs(app, asA2, 'push.unsubscribe', { endpoint: own })).status).toBe(200);
+    expect(await pushRowsOf(w.a.ids.tenantId, own)).toEqual([]);
+    expect(await pushRowsOf(w.a.ids.tenantId, w.a.ids.pushEndpoint)).toEqual([owners]);
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  it('T07A attack 5: push.subscribe with http:, a host off the list, or a host whose lookup answers a private address: VALIDATION, no row', async () => {
+    const bBefore = await fingerprint(w.b);
+    setPushLookup(async (host) =>
+      host.startsWith('k1private.')
+        ? [{ address: '10.0.0.7', family: 4 }]
+        : [{ address: '142.250.74.10', family: 4 }],
+    );
+    try {
+      for (const endpoint of [
+        endpointOn('fcm.googleapis.com', 'http'),
+        endpointOn('push.example.com'),
+        endpointOn('localhost'),
+        endpointOn(`${w.b.sentinel}.example.test`),
+        endpointOn('k1private.push.apple.com'),
+      ]) {
+        const res = await callAs(app, asA(), 'push.subscribe', { endpoint });
+        expect(res.status, `${endpoint}: ${JSON.stringify(res.data)}`).toBe(422);
+        expect(issuesOf(res), endpoint).toEqual([{ path: 'endpoint', code: 'push_host' }]);
+        expect(await pushRowsOf(w.a.ids.tenantId, endpoint), endpoint).toEqual([]);
+      }
+      // Control: a listed host with public addresses is stored.
+      const allowed = endpointOn('k1public.push.apple.com');
+      const ok = await callAs(app, asA(), 'push.subscribe', { endpoint: allowed });
+      expect(ok.status, JSON.stringify(ok.data)).toBe(200);
+      expect(await pushRowsOf(w.a.ids.tenantId, allowed)).toMatchObject([
+        { user_id: w.a.ids.ownerId },
+      ]);
+    } finally {
+      setPushLookup(async () => [{ address: '142.250.74.10', family: 4 }]);
+    }
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  it('T07A attack 5 (support): a support session calls push.subscribe: FORBIDDEN, no row', async () => {
+    const bBefore = await fingerprint(w.b);
+    const support = await createSupportSession(w.a.ids.ownerId, w.a.ids.tenantId, newId(), newId());
+    const asSupport = { host: w.a.ids.host, cookie: support.setCookie.split(';')[0] as string };
+    const endpoint = endpointOn('fcm.googleapis.com');
+    const res = await callAs(app, asSupport, 'push.subscribe', { endpoint });
+    expect(res.status, JSON.stringify(res.data)).toBe(403);
+    expect(await pushRowsOf(w.a.ids.tenantId, endpoint)).toEqual([]);
+    // The world's device stays the owner's (a support session cannot move it either).
+    const moved = await callAs(app, asSupport, 'push.subscribe', {
+      endpoint: w.a.ids.pushEndpoint,
+    });
+    expect(moved.status).toBe(403);
+    expect(await pushRowsOf(w.a.ids.tenantId, w.a.ids.pushEndpoint)).toEqual([
+      { id: w.a.ids.pushSubscriptionId, user_id: w.a.ids.ownerId },
+    ]);
+    // Control: the same session is a working session of the owner otherwise.
+    expect((await callAs(app, asSupport, 'me.get')).status).toBe(200);
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
 });
