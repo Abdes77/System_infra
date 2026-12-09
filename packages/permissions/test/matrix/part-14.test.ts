@@ -1,6 +1,7 @@
 // K2, part 14 (docs/design/part-14.md section 5, "K2 cases"). Case 1: each admin procedure of
 // `money.*` called by a member without `customize` is FORBIDDEN; each `money.*` procedure with its
-// feature off is NOT_FOUND, for an admin too; the member procedures answer a plain member.
+// feature off is NOT_FOUND, for an admin too; the member procedures answer a plain member
+// (`money.context`, and `money.currencies.list` where its feature is on).
 //
 // The set-up is shared by the steps of part 14 that add procedures (T14ES06, T14ES08, T14ES10):
 // they add a row to `ADMIN_ROWS` or `MEMBER_ROWS` (and the feature key to `PART_14_KEYS` when
@@ -65,10 +66,30 @@ const ADMIN_ROWS: Row[] = [
     feature: 'money.entities',
     input: (ws) => ({ id: ws.entityId }),
   },
+  {
+    path: 'money.currencies.set',
+    feature: 'money.currencies',
+    input: () => ({ codes: ['EUR', 'SEK'] }),
+  },
+  { path: 'money.rates.list', feature: 'money.currencies' },
+  {
+    path: 'money.rates.set',
+    feature: 'money.currencies',
+    input: () => ({ base: 'USD', quote: 'SEK', day: '2026-01-05', rate: '10.5' }),
+  },
+  {
+    path: 'money.rates.remove',
+    feature: 'money.currencies',
+    // The rate is set again before each call (`inputOf`), so the admin's control call finds it.
+    input: () => ({ base: 'EUR', quote: 'NOK', day: '2026-01-05' }),
+  },
 ];
 
 /** The procedures every member may call (design 4.3, "member"). */
-const MEMBER_ROWS: Row[] = [{ path: 'money.context', feature: 'core' }];
+const MEMBER_ROWS: Row[] = [
+  { path: 'money.context', feature: 'core' },
+  { path: 'money.currencies.list', feature: 'money.currencies' },
+];
 
 const app = testApp();
 let granted: K2Workspace;
@@ -108,10 +129,20 @@ beforeAll(async () => {
 /** The input of a row for a workspace, with the entity's current version where one is asked. */
 async function inputOf(row: Row, ws: K2Workspace): Promise<unknown> {
   const input = row.input?.(ws);
+  if (row.path === 'money.rates.remove' && ws === granted) await rateFor(input);
   if (input && typeof input === 'object' && 'expectedVersion' in input) {
     return { ...input, expectedVersion: await versionOf(ws) };
   }
   return input;
+}
+/** Stores the manual rate of `key` in `granted` (as its admin), so a remove of it is answered. */
+async function rateFor(key: unknown): Promise<void> {
+  const res = await answer(
+    app
+      .as(granted.members.admin.session, granted.host)
+      .call('money.rates.set', { ...(key as object), rate: '11' }),
+  );
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
 }
 /** The stored version of the workspace's entity, read as the migrator in its tenant. */
 async function versionOf(ws: K2Workspace): Promise<number> {
@@ -165,9 +196,11 @@ describe('part 14 K2 case 1: who may call the money procedures', () => {
   );
 
   it.each(MEMBER_ROWS.map((r) => [r.path, r] as const))(
-    'part 14 K2 case 1: %s answers a plain member, with the keys on or off',
+    'part 14 K2 case 1: %s answers a plain member where its feature is on (core: on or off)',
     async (_path, row) => {
-      for (const ws of [granted, bare]) {
+      // A `core` row is answered in both workspaces; another row in `granted` only (its feature
+      // off in `bare` is the NOT_FOUND case above).
+      for (const ws of row.feature === 'core' ? [granted, bare] : [granted]) {
         for (const m of plainMembers(ws)) {
           const res = await call(ws, m, row);
           expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(200);

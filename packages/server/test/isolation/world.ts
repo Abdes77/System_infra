@@ -21,6 +21,7 @@ import {
 import { ensureDefaultEntity, getEntity } from '@erp/records/entities';
 import { storeFile } from '../../src/adapters/files.ts';
 import { createConnection } from '../../src/connectors/index.ts';
+import { setRate } from '../../src/money/manual-rates.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 
@@ -209,6 +210,8 @@ interface TenantPlan {
   /** Published versions besides the first. */
   extraVersions: number;
   dualEmail: string;
+  /** The tenant's manual USD to SEK `spot` rate: its day (different per tenant) and value. */
+  manualRate: { day: string; rate: string };
 }
 
 async function buildTenant(
@@ -392,6 +395,17 @@ async function buildTenant(
 
   // The tenant's default legal entity, as provisioning makes it, its name holding the sentinel.
   const entity = await ensureDefaultEntity(db, actor, { name: `${sentinel} entity` });
+  // A manual USD to SEK rate of the tenant alone, its note holding the sentinel.
+  await setRate(
+    { db, actor, tenant: { id: seeded.tenantId, name: sentinel }, limits: {} },
+    {
+      base: 'USD',
+      quote: 'SEK',
+      day: plan.manualRate.day,
+      rate: plan.manualRate.rate,
+      note: `${sentinel} rate`,
+    },
+  );
 
   const versions = await listVersions(db);
   const ids: TenantIds = {
@@ -430,6 +444,7 @@ async function buildTenant(
     groupVersion: group.version,
     entityId: entity.id,
     entityVersion: entity.version,
+    manualRateDay: plan.manualRate.day,
   };
   const tenant: Tenant = {
     ids,
@@ -506,8 +521,18 @@ export async function createWorld(app: TestApp): Promise<World> {
     roleId: newId(),
   };
   const dualEmail = `dual.k1${run}@example.test`;
-  const a = await buildTenant(app, shared, { sentinel: `k1a${run}`, extraVersions: 0, dualEmail });
-  const b = await buildTenant(app, shared, { sentinel: `k1b${run}`, extraVersions: 2, dualEmail });
+  const a = await buildTenant(app, shared, {
+    sentinel: `k1a${run}`,
+    extraVersions: 0,
+    dualEmail,
+    manualRate: { day: '2026-01-05', rate: '10.5' },
+  });
+  const b = await buildTenant(app, shared, {
+    sentinel: `k1b${run}`,
+    extraVersions: 2,
+    dualEmail,
+    manualRate: { day: '2026-01-06', rate: '99' },
+  });
   const onA = await signInAs(dualEmail, a.tenant.ids.host);
   const outsider = await signInAs(`outsider.k1${run}@example.test`, b.tenant.ids.host);
   return {

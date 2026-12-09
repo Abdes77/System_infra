@@ -90,6 +90,20 @@ function designRows(): DesignRow[] {
   return rows;
 }
 
+/**
+ * Procedures of the contract that ARCHITECTURE section 10 does not name yet, each by its exact
+ * path: steps that may not change `docs/ARCHITECTURE.md` (T14ES06) list theirs here, and each
+ * must be a row of a design table (whose feature, grant and effect the case below checks). The
+ * track's documentation step adds them to section 10 and empties this list.
+ */
+const AWAITING_SECTION_10: readonly string[] = [
+  'money.currencies.list',
+  'money.currencies.set',
+  'money.rates.list',
+  'money.rates.set',
+  'money.rates.remove',
+];
+
 const metas = new Map<string, ProcedureMeta>();
 const errorMaps = new Map<string, Record<string, { status?: number } | undefined>>();
 eachProcedure(contract, (path, p) => {
@@ -107,7 +121,16 @@ describe('tenant contract', () => {
   });
 
   it('has exactly the procedures of ARCHITECTURE section 10', () => {
-    const expected = table.flatMap((r) => r.procedures.map((p) => `${r.group}.${p}`)).sort();
+    const named = table.flatMap((r) => r.procedures.map((p) => `${r.group}.${p}`));
+    // A procedure named here is not in section 10 yet; it must be a row of a design table.
+    for (const path of AWAITING_SECTION_10) {
+      expect(named, path).not.toContain(path);
+      expect(
+        designRows().map((r) => r.path),
+        path,
+      ).toContain(path);
+    }
+    const expected = [...named, ...AWAITING_SECTION_10].sort();
     expect(procedurePaths(contract)).toEqual(expected);
   });
 

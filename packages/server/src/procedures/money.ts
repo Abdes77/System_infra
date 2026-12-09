@@ -1,8 +1,10 @@
-// `money` (docs/design/part-14.md 4.3): the money context every member reads, and the legal
-// entities admins manage. The request path has already checked each procedure's feature (`core`
-// for `money.context`, `money.entities` for the rest; else NOT_FOUND) and, for `money.entities.*`,
-// the grant `customize` (else FORBIDDEN) from its `meta`. The handlers only map: the rules live in
-// `../money/entities.ts` and `../money/currencies.ts`, and what those refuse becomes the
+// `money` (docs/design/part-14.md 4.3): the money context every member reads, the legal entities
+// admins manage, the tenant's currencies and its manual rates. The request path has already
+// checked each procedure's feature (`core` for `money.context`, `money.entities` for
+// `money.entities.*`, `money.currencies` for `money.currencies.*` and `money.rates.*`; else
+// NOT_FOUND) and, for the admin procedures, the grant `customize` (else FORBIDDEN) from its
+// `meta`. The handlers only map: the rules live in `../money/entities.ts`,
+// `../money/currencies.ts` and `../money/manual-rates.ts`, and what those refuse becomes the
 // contract's code (`VALIDATION` with issues, `CONFLICT` with `reason`, `NOT_FOUND`), as `org.*` does.
 // `money.context` answers the fields of `MoneyContext` only: never a tax number or an address.
 import type { schemas } from '@erp/api-contract';
@@ -10,7 +12,7 @@ import { ValidationError } from '@erp/db';
 import type { LegalEntity } from '@erp/records/entities';
 import type { RequestContext } from '../middleware/context.ts';
 import { tenantContext } from '../middleware/context.ts';
-import { usableCurrencies } from '../money/currencies.ts';
+import { enabledCurrencies, setCurrencies, usableCurrencies } from '../money/currencies.ts';
 import {
   createEntity,
   listEntitiesFor,
@@ -23,6 +25,13 @@ import {
   setEntityArchived,
   updateEntity,
 } from '../money/entities.ts';
+import {
+  listRates,
+  type ManualRate,
+  MoneyRateNotFound,
+  removeRate,
+  setRate,
+} from '../money/manual-rates.ts';
 import { impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
@@ -36,6 +45,17 @@ const FALLBACK_CURRENCY = 'USD';
  * not the other fails the type check).
  */
 const entityJson = (entity: LegalEntity): schemas.LegalEntityJson => entity;
+/** The same proof for the manual rate of `manual-rates.ts` and `manualRateSchema`. */
+const rateJson = (rate: ManualRate): schemas.ManualRate => rate;
+
+/** `{ enabled, usable }` of the tenant, read after any change. */
+async function currencyList(ctx: MoneyCallContext): Promise<schemas.CurrencyList> {
+  const [enabled, usable] = await Promise.all([
+    enabledCurrencies(ctx.db),
+    usableCurrencies(ctx.db),
+  ]);
+  return { enabled, usable };
+}
 
 /** What the entity functions need, from the procedure context. */
 function callContext(context: RequestContext): MoneyCallContext {
@@ -54,7 +74,9 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (error instanceof MoneyEntityNotFound) throw raise.NOT_FOUND?.();
+    if (error instanceof MoneyEntityNotFound || error instanceof MoneyRateNotFound) {
+      throw raise.NOT_FOUND?.();
+    }
     if (error instanceof MoneyEntityConflict) {
       throw raise.CONFLICT?.({ data: { reason: error.reason } });
     }
@@ -115,6 +137,37 @@ export const money = {
 
     setDefault: impl.money.entities.setDefault.handler(({ input, context, errors }) =>
       mapped(errors, async () => entityJson(await setDefaultEntity(callContext(context), input))),
+    ),
+  },
+
+  currencies: {
+    list: impl.money.currencies.list.handler(({ context, errors }) =>
+      mapped(errors, () => currencyList(callContext(context))),
+    ),
+
+    set: impl.money.currencies.set.handler(({ input, context, errors }) =>
+      mapped(errors, async () => {
+        const ctx = callContext(context);
+        await setCurrencies(ctx, input.codes);
+        return currencyList(ctx);
+      }),
+    ),
+  },
+
+  rates: {
+    list: impl.money.rates.list.handler(({ input, context, errors }) =>
+      mapped(errors, async () => {
+        const page = await listRates(callContext(context), input ?? {});
+        return { rates: page.rates.map(rateJson), nextCursor: page.nextCursor };
+      }),
+    ),
+
+    set: impl.money.rates.set.handler(({ input, context, errors }) =>
+      mapped(errors, async () => rateJson(await setRate(callContext(context), input))),
+    ),
+
+    remove: impl.money.rates.remove.handler(({ input, context, errors }) =>
+      mapped(errors, () => removeRate(callContext(context), input)),
     ),
   },
 };

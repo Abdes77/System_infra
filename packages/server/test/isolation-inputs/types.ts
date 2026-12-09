@@ -74,6 +74,11 @@ export interface TenantIds {
   entityId: string;
   /** Read again before every call: the `version` of `entityId`. */
   entityVersion: number;
+  /**
+   * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
+   * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
+   */
+  manualRateDay: string;
 }
 export type IdKind = keyof TenantIds;
 

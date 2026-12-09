@@ -1,7 +1,9 @@
 // K1, part 14 (docs/design/part-14.md section 5). Cases 4 and 5 (after case 2, on the same
 // world): `money.entities.update`, `setArchived` and `setDefault` in A with B's entity id are
 // NOT_FOUND and leave B's row as it was; `money.context` and `money.entities.list` in A name no
-// entity of B. Case 9 (at the very end): the online step
+// entity of B. Case 8 and the list part of case 6 (same world): `money.rates.remove` in A with B's
+// key is NOT_FOUND and B's row is unchanged; B's manual USD to SEK rate of 99 never appears in A's
+// `money.rates.list`. Case 9 (at the very end): the online step
 // 1415_money_default_entity, run for fresh tenants A and B, writes one entity per tenant in its own
 // tenant, and nothing on a second run. Case 3 (the describe before it): the three money
 // tables have row factories and the table-driven suite lists them. Case 2 (at the end): the cron job
@@ -274,6 +276,86 @@ describe('part 14: the entity procedures with ids of another tenant', () => {
       expect(entities.every((e) => !e.name.includes(w.b.sentinel))).toBe(true);
     },
   );
+});
+
+describe('part 14: the manual rates with keys of another tenant', () => {
+  let w: World;
+  beforeAll(async () => {
+    w = await theWorld();
+  }, 180_000);
+
+  const asA = (path: string, input?: unknown) =>
+    callAs(app, { host: w.a.ids.host, cookie: w.a.owner.cookie }, path, input);
+  /** B's manual rates as the migrator reads them in B. */
+  const ratesOfB = () =>
+    withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [w.b.ids.tenantId]);
+      const rows = await c.query(
+        `select x::text as row from tenant.exchange_rates x order by x.rate_type, x.base, x.quote, x.day`,
+      );
+      await c.query('commit');
+      return rows;
+    });
+
+  it("part 14 case 8: money.rates.remove in A with B's key is NOT_FOUND and B's row is unchanged", async () => {
+    const before = await fingerprint(w.b);
+    const rowsBefore = await ratesOfB();
+    expect(rowsBefore.length, "B's manual rate").toBe(1);
+    const keyOfB = { base: 'USD', quote: 'SEK', day: w.b.ids.manualRateDay };
+    expect(w.b.ids.manualRateDay).not.toBe(w.a.ids.manualRateDay);
+
+    for (const input of [keyOfB, { ...keyOfB, rateType: 'spot' }]) {
+      const answer = await asA('money.rates.remove', input);
+      expect(answer.status, JSON.stringify(answer.data)).toBe(404);
+      expect((answer.data as { code?: string }).code).toBe('NOT_FOUND');
+      expect(leaksOf(answer.data, w.b)).toEqual([]);
+    }
+    // The same answer as for a key no tenant has.
+    const none = await asA('money.rates.remove', { ...keyOfB, day: '1999-09-09' });
+    expect(none.status).toBe(404);
+    expect(none.data).toEqual((await asA('money.rates.remove', keyOfB)).data);
+
+    expect(await ratesOfB(), "B's rows").toEqual(rowsBefore);
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+
+    // The control: A's own key is removed (and set again for the other cases).
+    const ownKey = { base: 'USD', quote: 'SEK', day: w.a.ids.manualRateDay };
+    const own = await asA('money.rates.remove', ownKey);
+    expect(own.status, JSON.stringify(own.data)).toBe(200);
+    expect(own.data).toEqual({ rateType: 'spot', ...ownKey });
+    const back = await asA('money.rates.set', { ...ownKey, rate: '10.5' });
+    expect(back.status, JSON.stringify(back.data)).toBe(200);
+  });
+
+  it("part 14 case 6 (list): B's manual USD to SEK rate of 99 never appears in A's money.rates.list", async () => {
+    const queries: unknown[] = [
+      undefined,
+      { base: 'USD', quote: 'SEK' },
+      { base: 'USD', quote: 'SEK', from: w.b.ids.manualRateDay, to: w.b.ids.manualRateDay },
+      { rateType: 'spot', limit: 200 },
+    ];
+    for (const input of queries) {
+      const answer = await asA('money.rates.list', input);
+      expect(answer.status, JSON.stringify(answer.data)).toBe(200);
+      const { rates } = answer.data as { rates: { rate: string; day: string; note: string }[] };
+      expect(leaksOf(answer.data, w.b), 'B in the answer').toEqual([]);
+      expect(rates.some((r) => r.rate === '99')).toBe(false);
+      expect(rates.some((r) => r.day === w.b.ids.manualRateDay)).toBe(false);
+    }
+    // The control: A's own rate is listed, and B's rate of 99 is there for B.
+    const own = await asA('money.rates.list', { base: 'USD', quote: 'SEK' });
+    expect((own.data as { rates: { day: string; rate: string }[] }).rates).toContainEqual(
+      expect.objectContaining({ day: w.a.ids.manualRateDay, rate: '10.5' }),
+    );
+    const asB = await callAs(
+      app,
+      { host: w.b.ids.host, cookie: w.b.owner.cookie },
+      'money.rates.list',
+      { base: 'USD', quote: 'SEK' },
+    );
+    expect((asB.data as { rates: { rate: string }[] }).rates.map((r) => r.rate)).toEqual(['99']);
+  });
 });
 
 describe('part 14: the money tables of the tenant database', () => {

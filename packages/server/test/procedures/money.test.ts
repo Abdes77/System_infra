@@ -296,3 +296,164 @@ describe('who may call them', () => {
     }
   });
 });
+
+// `money.currencies.*` and `money.rates.*` (step T14ES06): each procedure end to end, one
+// refusal of the rules each, the feature `money.currencies` off (NOT_FOUND) and the grant
+// `customize` missing (FORBIDDEN) for the admin procedures; `money.currencies.list` is open to every
+// member. The rules themselves are tested with the server modules (test/money/currencies.test.ts,
+// test/money/manual-rates.test.ts).
+describe('money.currencies.* and money.rates.*', () => {
+  /** `money.currencies` on; no entity at first. */
+  let cur: Workspace;
+  beforeAll(async () => {
+    cur = await crmWorkspace();
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+        'money.currencies',
+      ]);
+      await c.query(
+        `insert into platform.tenant_overrides (tenant_id, features)
+         values ($1, '{"money.currencies": true}'::jsonb)
+         on conflict (tenant_id) do update
+           set features = platform.tenant_overrides.features || '{"money.currencies": true}'::jsonb`,
+        [cur.tenantId],
+      );
+    });
+  }, 180_000);
+
+  interface Rate {
+    rateType: string;
+    base: string;
+    quote: string;
+    day: string;
+    rate: string;
+    note: string;
+    createdBy: string | null;
+    updatedAt: string;
+  }
+  const asAdmin = <T = unknown>(path: string, input?: unknown) =>
+    call<T>(cur, cur.members.admin, path, input);
+
+  it('currencies.list answers every member; set stores the list and answers both lists', async () => {
+    for (const m of Object.values(cur.members)) {
+      const res = await call(cur, m, 'money.currencies.list');
+      expect(res.status, m.role).toBe(200);
+      expect(res.data).toEqual({ enabled: [], usable: ['USD'] });
+    }
+    const set = await asAdmin('money.currencies.set', { codes: ['SEK', 'EUR'] });
+    expect(set.status, JSON.stringify(set.data)).toBe(200);
+    expect(set.data).toEqual({ enabled: ['SEK', 'EUR'], usable: ['SEK', 'EUR'] });
+    const read = await call(cur, cur.members.viewer, 'money.currencies.list');
+    expect(read.data).toEqual({ enabled: ['SEK', 'EUR'], usable: ['SEK', 'EUR'] });
+    const context = await call<Context>(cur, cur.members.viewer, 'money.context');
+    expect(context.data.currencies).toEqual(['SEK', 'EUR']);
+  });
+
+  it('currencies.set refuses an unknown code and a repeat (VALIDATION)', async () => {
+    const res = await asAdmin('money.currencies.set', { codes: ['EUR', 'QQQ', 'EUR'] });
+    expect(res.status).toBe(422);
+    expect(issuesOf(res)).toEqual([
+      { path: 'codes.1', code: 'unknown_currency' },
+      { path: 'codes.2', code: 'duplicate' },
+    ]);
+  });
+
+  it('rates.set answers the stored rate, normalized; a rate sent as a number is refused', async () => {
+    const res = await asAdmin<Rate>('money.rates.set', {
+      base: 'USD',
+      quote: 'SEK',
+      day: '2026-02-02',
+      rate: '10.50',
+      note: 'bank',
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toMatchObject({
+      rateType: 'spot',
+      base: 'USD',
+      quote: 'SEK',
+      day: '2026-02-02',
+      rate: '10.5',
+      note: 'bank',
+      createdBy: cur.members.admin.userId,
+    });
+    const number = await asAdmin('money.rates.set', {
+      base: 'USD',
+      quote: 'SEK',
+      day: '2026-02-02',
+      rate: 10.5,
+    });
+    expect([400, 422]).toContain(number.status);
+    const same = await asAdmin('money.rates.set', {
+      base: 'USD',
+      quote: 'USD',
+      day: '2026-02-02',
+      rate: '1',
+    });
+    expect(same.status).toBe(422);
+    expect(issuesOf(same)).toEqual([{ path: 'quote', code: 'same_currency' }]);
+  });
+
+  it('rates.list pages newest day first; a tampered cursor is VALIDATION', async () => {
+    for (const day of ['2025-01-01', '2025-01-02', '2025-01-03']) {
+      const res = await asAdmin('money.rates.set', { base: 'EUR', quote: 'NOK', day, rate: '11' });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+    }
+    const first = await asAdmin<{ rates: Rate[]; nextCursor: string | null }>('money.rates.list', {
+      base: 'EUR',
+      limit: 2,
+    });
+    expect(first.status, JSON.stringify(first.data)).toBe(200);
+    expect(first.data.rates.map((r) => r.day)).toEqual(['2025-01-03', '2025-01-02']);
+    expect(first.data.nextCursor).not.toBeNull();
+    const second = await asAdmin<{ rates: Rate[]; nextCursor: string | null }>('money.rates.list', {
+      base: 'EUR',
+      limit: 2,
+      cursor: first.data.nextCursor,
+    });
+    expect(second.data.rates.map((r) => r.day)).toEqual(['2025-01-01']);
+    expect(second.data.nextCursor).toBeNull();
+    const all = await asAdmin<{ rates: Rate[] }>('money.rates.list');
+    expect(all.status).toBe(200);
+    expect(all.data.rates.length).toBeGreaterThanOrEqual(4);
+    const tampered = await asAdmin('money.rates.list', { cursor: `${first.data.nextCursor}x` });
+    expect(tampered.status).toBe(422);
+    expect(issuesOf(tampered)).toEqual([{ path: 'cursor', code: 'invalid_cursor' }]);
+    const tooMany = await asAdmin('money.rates.list', { limit: 201 });
+    expect(tooMany.status).toBe(422);
+  });
+
+  it('rates.remove answers the four keys; a second remove is NOT_FOUND', async () => {
+    const key = { rateType: 'budget', base: 'USD', quote: 'NOK', day: '2026-06-30' };
+    expect((await asAdmin('money.rates.set', { ...key, rate: '10' })).status).toBe(200);
+    const removed = await asAdmin('money.rates.remove', key);
+    expect(removed.status, JSON.stringify(removed.data)).toBe(200);
+    expect(removed.data).toEqual(key);
+    const again = await asAdmin('money.rates.remove', key);
+    expect(again.status).toBe(404);
+    expect((again.data as Refusal).code).toBe('NOT_FOUND');
+  });
+
+  const adminPaths: [string, unknown][] = [
+    ['money.currencies.set', { codes: ['EUR'] }],
+    ['money.rates.list', undefined],
+    ['money.rates.set', { base: 'USD', quote: 'SEK', day: '2026-01-01', rate: '1' }],
+    ['money.rates.remove', { base: 'USD', quote: 'SEK', day: '2026-01-01' }],
+  ];
+
+  it.each(adminPaths)('%s without customize is FORBIDDEN', async (path, input) => {
+    for (const m of [cur.members.sales, cur.members.viewer]) {
+      const res = await call(cur, m, path, input);
+      expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(403);
+    }
+  });
+
+  it.each([...adminPaths, ['money.currencies.list', undefined] as [string, unknown]])(
+    '%s with money.currencies off is NOT_FOUND, for an admin too',
+    async (path, input) => {
+      for (const m of [off.members.admin, off.members.sales]) {
+        const res = await call(off, m, path, input);
+        expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(404);
+      }
+    },
+  );
+});

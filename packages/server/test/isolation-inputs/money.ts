@@ -4,7 +4,8 @@
 // place of A's. Case 1: the batches platform_api.fx_rates_put must refuse whole
 // (INVALID_BATCH), as data over the days of the run. Each holds one valid item besides the bad
 // one, so a refusal also proves nothing of the batch was stored. Later steps of part 14 add their
-// procedures to `procedures`.
+// procedures to `procedures`. Each tenant of the world has a manual USD to SEK rate on a day of its
+// own (`manualRateDay`): `money.rates.remove` swaps B's day in, so its key is B's row.
 //
 // erp_test is shared and lasts across runs, and platform.fx_rates has no tenant column: case 1
 // owns the codes QB? and the weekdays 75 to 100 days back (UTC). Case 2 runs the cron job
@@ -39,6 +40,27 @@ export const procedures: ProcedureInputs = {
   'money.entities.setDefault': {
     input: (t) => ({ id: t.entityId }),
     swap: { entityId: 'entityId' },
+  },
+  'money.currencies.list': { input: () => undefined, swap: {} },
+  'money.currencies.set': { input: () => ({ codes: ['EUR', 'SEK'] }), swap: {} },
+  'money.rates.list': { input: () => undefined, swap: {} },
+  'money.rates.set': {
+    input: (t) => ({ base: 'USD', quote: 'SEK', day: t.manualRateDay, rate: '10.5', note: 'k1' }),
+    swap: {},
+  },
+  'money.rates.remove': {
+    input: (t) => ({ base: 'USD', quote: 'SEK', day: t.manualRateDay }),
+    swap: { manualRateDay: 'manualRateDay' },
+    // The valid call removes A's rate: it is set again first, so the call holds on every run.
+    prepare: async (call, t) => {
+      const res = await call('money.rates.set', {
+        base: 'USD',
+        quote: 'SEK',
+        day: t.manualRateDay,
+        rate: '10.5',
+      });
+      if (res.status !== 200) throw new Error(`money.rates.set answered ${res.status}`);
+    },
   },
 };
 

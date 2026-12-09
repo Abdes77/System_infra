@@ -116,6 +116,57 @@ export const entityListSchema = z.object({
   limit: z.number().int(),
 });
 
+/**
+ * `money.currencies.list` and `set`: the tenant's own list (`enabled`, in its order) and the codes
+ * a money value may be entered in (`usable`: the list with the entities' base currencies in front).
+ */
+export const currencyListSchema = z.object({
+  enabled: z.array(z.string()),
+  usable: z.array(z.string()),
+});
+/** The whole new list; the rules (at most 50, known codes, no repeat) are the server's. */
+export const currenciesSetInputSchema = z.strictObject({ codes: z.array(z.string()) });
+
+/** `money.rates.list`: filters, a cursor from the page before, `limit` 1 to 200 (default 50). */
+export const ratesListInputSchema = z
+  .strictObject({
+    rateType: z.string().optional(),
+    base: z.string().optional(),
+    quote: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    cursor: z.string().max(400).optional(),
+    limit: z.number().int().optional(),
+  })
+  .optional();
+export const ratesListSchema = z.object({
+  rates: z.array(manualRateSchema),
+  nextCursor: z.string().nullable(),
+});
+
+/** The key of one manual rate; `rateType` defaults to `spot`. */
+const rateKey = {
+  rateType: z.string().optional(),
+  base: z.string(),
+  quote: z.string(),
+  day: z.string(),
+};
+/** `money.rates.set`: the rate as a decimal string, never a number. */
+export const rateSetInputSchema = z.strictObject({
+  ...rateKey,
+  rate: z.string(),
+  note: z.string().optional(),
+});
+export const rateRemoveInputSchema = z.strictObject(rateKey);
+/** What `money.rates.remove` answers: the four keys of the removed row. */
+export const rateKeySchema = z.object({
+  rateType: z.string(),
+  base: z.string(),
+  quote: z.string(),
+  day: z.string(),
+});
+
 export type LegalEntityJson = z.infer<typeof legalEntitySchema>;
 export type MoneyContext = z.infer<typeof moneyContextSchema>;
 export type ManualRate = z.infer<typeof manualRateSchema>;
+export type CurrencyList = z.infer<typeof currencyListSchema>;
