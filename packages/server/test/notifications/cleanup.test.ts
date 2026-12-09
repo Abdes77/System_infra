@@ -242,6 +242,40 @@ describe('notifications.cleanup', () => {
     }, 60_000);
   }
 
+  it('a tenant of more than 100 members: the rows of the members who joined last are kept', async () => {
+    // The sign-in library's `findMany` returns 100 rows unless asked for more: the member list
+    // must be read whole, or the newest members would be taken for former members.
+    const big = await notificationTenant();
+    const joined = Array.from({ length: 105 }, () => newId());
+    await withConn('migrator', 'platform', async (c) => {
+      for (const [i, userId] of joined.entries()) {
+        await c.query(
+          `insert into auth."user" (id, name, email, email_verified) values ($1::uuid, $2, $3, true)`,
+          [userId, `Member ${i}`, `member${i}.${userId}@example.test`],
+        );
+        await c.query(
+          `insert into auth.member (id, organization_id, user_id, role, created_at)
+           values ($1::uuid, $2::uuid, $3::uuid, 'member', now() + make_interval(secs => $4))`,
+          [newId(), big.tenantId, userId, i + 1],
+        );
+      }
+    });
+    const last = joined[joined.length - 1] as string;
+    await notifications(big.tenantId, last, ago(DAY_MS));
+    await subscription(big.tenantId, last, 0);
+    await settingsOf(big.tenantId, last);
+    const former = newId();
+    await notifications(big.tenantId, former, ago(DAY_MS));
+    expect(await run(big.tenantId)).toBeUndefined();
+    expect(await rowsOfUser(big.tenantId, last)).toEqual({
+      notifications: 1,
+      push: 1,
+      prefs: 1,
+      users: 1,
+    });
+    expect((await rowsOfUser(big.tenantId, former)).notifications).toBe(0);
+  }, 120_000);
+
   it('2,500 old notifications are deleted in three slices; another tenant is untouched', async () => {
     // The other tenant holds old rows, failed subscriptions and a former member's rows too.
     const formerElsewhere = newId();
