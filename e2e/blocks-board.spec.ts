@@ -81,6 +81,10 @@ test('board: a dragged card is in the new column, also after a reload', async ({
     await expect(column(page, option)).toHaveCount(1);
   await expect(card(column(page, 'draft'), id)).toBeVisible();
   await expect(column(page, 'draft').locator('[data-slot="board-column-total"]')).toBeVisible();
+  // The totals arrive after the cards and can move the cards: drag once none shows `…`.
+  await expect(
+    board(page).locator('[data-slot="board-column-total"]').filter({ hasText: '…' }),
+  ).toHaveCount(0);
 
   await dragTo(page, card(column(page, 'draft'), id), column(page, 'open'));
   await expect(card(column(page, 'open'), id)).toBeVisible();

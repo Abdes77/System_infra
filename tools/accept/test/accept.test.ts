@@ -256,6 +256,25 @@ describe('report checker', () => {
     expect(checkReport({ root }).join()).toContain('K3 verdict');
   });
 
+  it('matches a suite id with a colon like any other', () => {
+    write('not built (S1)');
+    const suites = join(root, 'docs', 'acceptance', 'suites.json');
+    writeFileSync(
+      suites,
+      JSON.stringify([
+        { id: 'verify', result: 'pass' },
+        { id: 'kpi:jobs', result: 'pass' },
+      ]),
+    );
+    expect(checkReport({ root }).join()).toContain('no row for suite kpi:jobs');
+    const report = join(root, 'docs', 'BUILD_REPORT.md');
+    writeFileSync(
+      report,
+      `${readFileSync(report, 'utf8')}\n| kpi:jobs | \`pnpm kpi:jobs --gate\` | pass | 415.4 | x |`,
+    );
+    expect(checkReport({ root }).join()).not.toContain('kpi:jobs');
+  });
+
   it('fails when the R30 row says anything but "met" (F-01 is closed)', () => {
     for (const cell of ['met with exception', 'pass', 'not met']) {
       write('not built (S1)', cell);

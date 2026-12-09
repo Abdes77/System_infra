@@ -428,6 +428,8 @@ they still parse (`docs/HUMAN_TODO.md`, section 9).
 Tenants never read `platform.fx_rates`. Track T14E reads rates only through `fx_rates_on`, and
 tenants' own rates are tenant data.
 
+`pingDb` (`packages/db/src/platform-api.ts`) now waits for the cancel of a timed-out ping before it gives the connection back, so a late cancel cannot stop an unrelated query on the shared pool (track TFX1).
+
 ## 4. Tenant context and request path
 
 ```ts
@@ -993,6 +995,8 @@ Pinned by `docs/contracts/permissions.md`.
   answer any member, the rest need the grant `manageMembers`. The pages are
   `/settings/organisation` and `/settings/groups`.
 
+The org-unit closure statements of `packages/permissions/src/server/org.ts` read the subtree once (uncorrelated `array(select …)`, materialized CTEs, one statement for the four checks before a save), because a move cost the square of the tenant's closure rows (track TFX1).
+
 ## 8. Configuration
 
 Pinned by `docs/contracts/configuration.md`.
@@ -1187,6 +1191,8 @@ node whose `roles` the user does not hold: section "Part 4 (track T04): one app 
 - Each app composes its registry: the client registers the standard blocks; the admin app
   registers the standard blocks plus `registerStaffBlocks` from `blocks-staff` once it shows
   pages.
+
+The board's keyboard sensor (`packages/blocks/src/blocks/board/keyboard.ts`) listens for arrow keys from the lift, not a task later, and the builder draft store (`packages/builder/src/store.ts`) adopts a loaded draft only when its `rev` is not lower and sets its base with the state, because a lost key and an edit right after a save each undid the user's step (track TFX1).
 
 ### Device copy (track T13A)
 
