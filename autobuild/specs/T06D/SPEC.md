@@ -42,9 +42,7 @@ step ids `T06DS01` and so on; migrations `0670` to `0679` (one is used: platform
   A plan without the metered price is skipped and logged (`meter.no_price`), not failed.
 - **Q6.52 Billed instead of stopped.** The limit key `ai.overage` (default 0) is in
   `packages/config/src/fair-use.ts`. A tenant with `ai.overage` = 1 and state `active` is not
-  refused at `ai.tokens_month`; in any other state, and without the key, it is. `limits.status`
-  says `billedBeyond` for that item and the usage view shows it; the staff usage view shows
-  what was reported for the month.
+  refused at `ai.tokens_month`; in any other state, and without the key, it is. `limits.status` says `billedBeyond` for that item and `usage.daily` gives what was reported for the month; showing them in the usage views is deferred to UI_DEFERRED.md (owner, 9 December 2026).
 - **Q6.53 Documents.** As listed in step T06DS05.
 
 ## KPIs of this track
@@ -84,6 +82,17 @@ AI tokens.
 - The month is the calendar month in UTC, as the quota's.
 - Use is reported hourly, not per request.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T06DS03 | Client usage view shows `billedBeyond` for an item; staff usage view shows the metered amounts reported for the month | `limits.status`, admin `usage.daily` |
+
 ## Step outline
 
 Tier and effort are suggestions. Steps are in the order of what they depend on. The track
@@ -94,7 +103,7 @@ is a design step.
 | --- | --- | --- | --- | --- | --- | --- |
 | T06DS01 | The meter table, the functions, the Stripe calls | build | Platform `0670_billing_meter.sql`, `PlatformApi`, extras, `reportMeterEvent`, `ensureMeteredItem`, the mock's endpoints, the documentation check of Q6.50, `tenancy.md` §3 with its record line, tests of both functions. Proven by `pnpm db:migrate`, `pnpm test packages/server/test/billing/meter.test.ts`, `pnpm test:contract` | opus, medium | opus, high | Q6.49, Q6.50 |
 | T06DS02 | The report job and the lifted stop | build | `packages/server/src/billing/meter-job.ts` in the `jobs` list, `ai.overage` in `fair-use.ts` and in `quota.ts`, tests (repeat, crash between send and store, no price, a tenant without the key, a tenant that is `restricted`), the platform-function isolation cases. Proven by `pnpm test packages/server/test/billing/meter.test.ts`, `pnpm test packages/server/test/limits`, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q6.51, Q6.52 |
-| T06DS03 | Views and measurement | build | `billedBeyond` in `limits.status` and the usage view, `meter` in the staff procedure `usage.daily` and the staff usage view, `tools/kpi/meter.mjs` (`pnpm kpi:meter`, suite `kpi:meter`). Proven by `pnpm kpi:meter --gate`, `pnpm test:e2e`, `pnpm kpi:k2 --gate` | opus, medium | none | Q6.52, KM1 |
+| T06DS03 | Procedures and measurement | build | `billedBeyond` in `limits.status`, `meter` in the staff procedure `usage.daily`, `tools/kpi/meter.mjs` (`pnpm kpi:meter`, suite `kpi:meter`). Proven by `pnpm kpi:meter --gate`, `pnpm test packages/server/test/limits`, `pnpm kpi:k2 --gate` | opus, medium | none | Q6.52, KM1 |
 | T06DS04 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:meter --strict`, then `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
 | T06DS05 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md` (metering), `docs/RUNBOOK.md` (switching billed use on for a plan, reading what was reported), `docs/HUMAN_TODO.md` (design section 8, row T06D), `docs/BUILD_REPORT.md` | sonnet, high | none | Q6.53 |
 

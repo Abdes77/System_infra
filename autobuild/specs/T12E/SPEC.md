@@ -3,7 +3,7 @@
 Part 12 of `docs/plan/BUILD_ORDER.md`, work group F12: company single sign-on (OIDC and SAML)
 and automatic user provisioning (SCIM), on higher plans. The design is
 `docs/design/part-12.md`, sections 2.16 to 2.22, 3.1 (`1204`), 3.2 (`1210`), 4.1, 4.3 to 4.5,
-5, 6 (rows T12E), 8 and 9.1. Step ids `T12ES01` to `T12ES22`. Migrations `platform/1204`,
+5, 6 (rows T12E), 8 and 9.1. Step ids `T12ES01` to `T12ES19`. Migrations `platform/1204`,
 `tenant/1210`; no online step. Branch `claude/final-build-t12e`.
 
 Words: a *connection* is one company identity provider set up by a tenant; a *subject* is the
@@ -98,9 +98,10 @@ groups and their store). The planner compares design section 10 with the code fi
   `org.groupMembersSet` refuse `directory_managed` for a kind the directory decides.
 - **Q12.63 Isolation.** The cases of design 5.2 for T12E; every new table, procedure, route
   and the handler `on.sso.connection.disabled` and schedule `sso.domains.recheck` covered.
-- **Q12.64 Screens.** `views/settings/company-sign-on.tsx` (design 4.5), the "Sign in with
-  <name>" buttons on the tenant's sign-in page (only for active connections of the host's
-  tenant), `views/sso-confirm.tsx`; text from the catalogs; `start`/`end`; accessibility scan;
+- **Q12.64 Screens.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: `views/settings/company-sign-on.tsx` (design 4.5), the "Sign in with <name>"
+  buttons on the tenant's sign-in page (only for active connections of the host's tenant),
+  `views/sso-confirm.tsx`; text from the catalogs; `start`/`end`; accessibility scan;
   `e2e/sso.spec.ts` (OIDC and SAML sign-in against the stand-in, the confirm step, a directory
   replay that adds and removes a member).
 - **Q12.65 Live check, skipped without accounts.** `packages/server/test/live/sso.test.ts`
@@ -155,6 +156,21 @@ single logout; SCIM bulk operations and `/Me`; WorkOS (the fallback, not built).
 - SSO satisfies "second factor required" (2.20) (owner may change).
 - The directory decides only the kinds a tenant mapped (2.22).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T12ES15 | Client `settings/company-sign-on` (design 4.5): domains with verification, OIDC and SAML connections, SCIM tokens, directory group mapping, `sso_required` with the count of sessions it would end, break-glass user | `signin.ssoList` and the connection procedures, `signin.domainAdd`, `signin.domainCheck`, `signin.scimTokens`, `scimTokenCreate`, `signin.directoryGroups`, `directoryMapGet`, `directoryMapSet`, `signin.policySet` (dry run) |
+| old T12ES16 | "Sign in with <name>" buttons on the tenant's sign-in page (active connections of the host's tenant only) and the page `sso-confirm`; `e2e/sso.spec.ts` (OIDC and SAML sign-in against the stand-in, confirm step, a directory replay adding and removing a member) | `GET /api/signin/options`, the SSO start, callback, ACS and confirm routes |
+| old T12ES18 | Accessibility scan and whole browser suite with the screens above | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T12ES17 → T12ES15, T12ES19 → T12ES16, T12ES20 → T12ES17, T12ES21 → T12ES18, T12ES22 → T12ES19; removed: T12ES15, T12ES16, T12ES18.
+
 ## Step outline
 
 "Fable": independent review of a change to sign-in or isolation (`fable`, `high`). No step is
@@ -176,16 +192,12 @@ built by Fable.
 | T12ES12 | The SCIM server: users | build | `routes/scim.ts`, `packages/server/src/scim/` (users, filters, paging, patch, errors, rate limit), provisioning effects; `protocol.test.ts` (users), `deprovision.test.ts`. Proven by the tests | opus, high | Fable | Q12.60, Q12.61 |
 | T12ES13 | The SCIM server: groups and mapping | build | Groups resource, mapping procedures, recomputation, `directory_managed` refusals; tests. Proven by `pnpm test packages/server/test/scim` | opus, high | Fable | Q12.60, Q12.62 |
 | T12ES14 | Isolation cases | test | The cases of design 5.2 for T12E. Proven by `pnpm kpi:k1 --gate` | sonnet, high | opus | Q12.63 |
-| T12ES15 | Settings page | build | `company-sign-on.tsx`, catalog text. Proven by `pnpm test:e2e e2e/sso.spec.ts` (settings part), `pnpm kpi:k6` | sonnet, high | opus | Q12.64 |
-| T12ES16 | Sign-in buttons and the confirm page | build | Buttons on the tenant sign-in page, `sso-confirm.tsx`; `e2e/sso.spec.ts` complete. Proven by `pnpm test:e2e e2e/sso.spec.ts e2e/signin*.spec.ts` | sonnet, high | opus | Q12.64 |
-| T12ES17 | Live check | build | `packages/server/test/live/sso.test.ts`, skipped without settings; the human line. Proven by `pnpm test:live sso` (skips) | sonnet, medium | opus | Q12.65 |
-| T12ES18 | Accessibility and the whole browser suite | test | Repairs. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, medium | opus | Q12.64 |
-| T12ES19 | Harden | harden | Every case of design 5.2 and 5.4 for T12E; repairs of what the reviews left open; `docs/THREAT_MODEL.md` lines. Proven by `pnpm kpi:k1 --gate`, KS5, `node tools/checks/frozen.mjs --reviewed` | opus, high | Fable | Q12.54 to Q12.63 |
-| T12ES20 | Integration | integrate | A directory replay, an SSO sign-in, a mapping change and a deactivation in one run; repairs. Proven by `pnpm verify`, `pnpm test:e2e` | opus, medium | opus | all |
-| T12ES21 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 read; KS5, library facts and the SCIM suite in `tools/accept/suites.json`; `--floor --raise` | sonnet, medium | none | all |
-| T12ES22 | Documents | docs | The added lines of Q12.66 | sonnet, medium | sonnet | Q12.66 |
+| T12ES15 | Live check | build | `packages/server/test/live/sso.test.ts`, skipped without settings; the human line. Proven by `pnpm test:live sso` (skips) | sonnet, medium | opus | Q12.65 |
+| T12ES16 | Harden | harden | Every case of design 5.2 and 5.4 for T12E; repairs of what the reviews left open; `docs/THREAT_MODEL.md` lines. Proven by `pnpm kpi:k1 --gate`, KS5, `node tools/checks/frozen.mjs --reviewed` | opus, high | Fable | Q12.54 to Q12.63 |
+| T12ES17 | Integration | integrate | A directory replay, an SSO sign-in, a mapping change and a deactivation in one run; repairs. Proven by `pnpm verify`, `pnpm test:e2e` | opus, medium | opus | all |
+| T12ES18 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 read; KS5, library facts and the SCIM suite in `tools/accept/suites.json`; `--floor --raise` | sonnet, medium | none | all |
+| T12ES19 | Documents | docs | The added lines of Q12.66 | sonnet, medium | sonnet | Q12.66 |
 
 Order: S01, S02, S03, S04 in that order; S05 after S03; S06 after S04 and S05; S07 after S02 and
 S06; S08 after S07; S09 after S07; S10 after S08 and S09; S11 after S03; S12 after S11 and S07
-(shared identity code); S13 after S12; S14 after S13; S15 after S06, S11, S13; S16 after S10 and
-S15; S17 after S08; then S18 to S22.
+(shared identity code); S13 after S12; S14 after S13; S15 after S08; then S16 to S19.

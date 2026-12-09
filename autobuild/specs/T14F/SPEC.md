@@ -2,7 +2,7 @@
 
 Part 14 of `docs/plan/BUILD_ORDER.md`, fourth piece of work group L1 of `docs/plan/ROADMAP.md`.
 The design is `docs/design/part-14.md` (D1, D4, D14, sections 4.5, 5, 6, 9, 10 "Entities"); it
-holds the exact names and this spec points at them. Step ids are `T14FS01` to `T14FS08`. No
+holds the exact names and this spec points at them. Step ids are `T14FS01` to `T14FS07`. No
 migration, no online step. Branch `claude/final-build-t14f`. Needs: T03 (records, second pass)
 and T14E (legal entities).
 
@@ -40,12 +40,15 @@ entity* is the one with `is_default`. A field *type* is one of the keys of `FIEL
   field is hidden or read-only for the creator, and never steered by the caller. records.md §6.8
   gets its wording with a record line. Filters (`eq ne in`) and grouping work on both storage
   settings; with `maintainIndex` present the type is indexed like `user`.
-- **Q14.42 Widgets.** The `legalEntity` input and value, `format.ts`, `printValue.ts`, the list
-  block's `FilterEditor.tsx`, group labels, `money:unknownEntity`, and the money input taking the
-  base currency of the entity chosen in the form's first `legalEntity` field, as design 4.5.
-- **Q14.43 Builder and CSV.** The type offered in `FieldForm.tsx` and `model.ts` of the schema
-  editor only with `money.entities`; CSV export of the code, import of a code or id of the tenant,
-  `unknown_entity` as a row error otherwise (design 4.5).
+- **Q14.42 Widgets.** `format.ts` and `printValue.ts` for the `legalEntity` value, and
+  `money:unknownEntity`, as design 4.5. The `legalEntity` input and value widgets, the list
+  block's `FilterEditor.tsx`, group labels, and the money input taking the base currency of the
+  entity chosen in the form's first `legalEntity` field are deferred to UI_DEFERRED.md (owner, 9
+  December 2026).
+- **Q14.43 Builder and CSV.** CSV export of the code, import of a code or id of the tenant,
+  `unknown_entity` as a row error otherwise (design 4.5). Offering the type in `FieldForm.tsx`
+  and `model.ts` of the schema editor only with `money.entities` is deferred to UI_DEFERRED.md
+  (owner, 9 December 2026).
 - **Q14.44 Isolation and permissions.** K1 cases 10 and 11, K2 cases 3, 4 and 5 of design section 5;
   reviewer item 8 examined by an agent that did not see the work.
 - **Q14.45 Documents.** `docs/ARCHITECTURE.md` (the field type in the section of T14E),
@@ -59,7 +62,7 @@ entity* is the one with `is_default`. A field *type* is one of the keys of `FIEL
 | K2 permission matrix | 100 %, cases 3 to 5 included | `pnpm kpi:k2 --gate` |
 | K3 list page and grouped total | not worse than at the start | `pnpm kpi:k3` |
 | K6 navigation and shell size | not worse than at the start (the widgets load with the form) | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, none skipped, `e2e/money-entity-field.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass, none skipped (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -97,6 +100,21 @@ test fails because it enumerates the types, the step stops and reports.
 - CSV writes the entity code, because people read it; import also takes the id, because exports
   of other tools may carry it.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T14FS03 (part) | `legalEntity` input and value widgets, the list block's `FilterEditor.tsx` and group labels for the type, the money input taking the base currency of the entity chosen in the form's first `legalEntity` field | `money.context`, `useMoney` |
+| old T14FS04 (part) | Schema editor offers the `legalEntity` type in `FieldForm.tsx` and `model.ts` only with `money.entities` | `builder.draftApply` |
+| old T14FS05 | `e2e/money-entity-field.spec.ts` (add the field, a record on a second entity, the money currency follows, filter and group) | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T14FS06 → T14FS05, T14FS07 → T14FS06, T14FS08 → T14FS07; removed: T14FS05.
+
 ## Step outline
 
 Tier and effort are suggestions. T14FS02 changes isolation (a value checked against a tenant
@@ -106,13 +124,12 @@ table, a value set by the system) and has a Fable review. Each step leaves `pnpm
 | --- | --- | --- | --- | --- | --- | --- |
 | T14FS01 | The type | build | `contract.ts`, `model/values.ts`, `model/schema.ts`, `format/schema.ts`; `field-types.test.ts` row, records.md §2 to §2.2, configuration.md §2.3, with record lines; `packages/records/test/entity-field/type.test.ts`. Proven by `pnpm test:contract`, `pnpm test packages/records`, `pnpm test packages/config` | opus, medium | opus, high | Q14.40 |
 | T14FS02 | The save checks entities | build | `store/entity-values.ts`, the calls in `write.ts`, the index type when present; `packages/records/test/entity-field/save.test.ts` (both storage settings); records.md §6.8 with its record line; K1 case 10. Proven by the test, `pnpm test:contract`, `pnpm kpi:k1 --gate`, `pnpm kpi:k3` | opus, high | fable, high (isolation) | Q14.41 |
-| T14FS03 | Widgets | build | The input and value widgets, `format.ts`, `printValue.ts`, `FilterEditor.tsx`, group labels, the form's entity currency; catalog keys; `packages/blocks/test/fields/legal-entity.test.tsx`. Proven by `pnpm test packages/blocks`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q14.42 |
-| T14FS04 | Builder and CSV | build | The schema editor option; `csv.ts`; `packages/server/test/csv/legal-entity.test.ts`; K1 case 11. Proven by the tests, `pnpm kpi:k1 --gate` | sonnet, high | opus, high | Q14.43 |
-| T14FS05 | Browser test | test | `e2e/money-entity-field.spec.ts` (add the field, a record on a second entity, the money currency follows, filter and group); `minPassed` raised. Proven by `pnpm test:e2e` | sonnet, high | opus, medium | Q14.42, Q14.43 |
-| T14FS06 | Harden | harden | K2 cases 3 to 5 in `matrix/part-14.test.ts`; repairs of what the review of T14FS02 left open. Proven by `pnpm kpi:k2 --gate`, `pnpm kpi:k1 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high (permissions) | Q14.44 |
-| T14FS07 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict`; `pnpm kpi:k3` compared with the start; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T14FS08 | Documents | docs | The added lines of Q14.45. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q14.45 |
+| T14FS03 | Formatting | build | `format.ts`, `printValue.ts` for `legalEntity` values; catalog key `money:unknownEntity`; unit tests. Proven by `pnpm test packages/blocks` | sonnet, high | opus, medium | Q14.42 |
+| T14FS04 | CSV | build | `csv.ts`; `packages/server/test/csv/legal-entity.test.ts`; K1 case 11. Proven by the tests, `pnpm kpi:k1 --gate` | sonnet, high | opus, high | Q14.43 |
+| T14FS05 | Harden | harden | K2 cases 3 to 5 in `matrix/part-14.test.ts`; repairs of what the review of T14FS02 left open. Proven by `pnpm kpi:k2 --gate`, `pnpm kpi:k1 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high (permissions) | Q14.44 |
+| T14FS06 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict`; `pnpm kpi:k3` compared with the start; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T14FS07 | Documents | docs | The added lines of Q14.45. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q14.45 |
 
 Order and dependencies: T14FS01, then T14FS02. T14FS03 and T14FS04 after T14FS01 (T14FS04 needs
-T14FS02 for the import check). T14FS05 after T14FS03 and T14FS04. T14FS06 after T14FS05.
-T14FS07, then T14FS08, last.
+T14FS02 for the import check). T14FS05 after T14FS03 and T14FS04.
+T14FS06, then T14FS07, last.

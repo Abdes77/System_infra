@@ -71,7 +71,8 @@ report of T12HS01.
   database, also for a table created by a later migration; `assertSafeDbRole('admin')` rejects
   with `tenant-privilege` when the role holds any such privilege, and the staff API refuses to
   start then. KS6: 0 tenant-database privileges held by `erp_admin`.
-- **Q12.98 Staff screens.** The waiting states of the one-off upgrade screens (a link to the
+- **Q12.98 Staff screens.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: The waiting states of the one-off upgrade screens (a link to the
   rollout), the two grant links, the Operations warning while `OPS_*` URLs are set on the admin
   web project (design 2.29); catalog text; `e2e/admin/reach.spec.ts`.
 - **Q12.99 Isolation.** The cases of design 5.2 for T12H in both tenant databases under
@@ -124,6 +125,17 @@ and `audit_verify`); changing what part 11's ticks do.
 - Tenant configuration and audit reading by staff move behind grants (2.30).
 - While no worker host exists, the ops URLs sit on the admin project too, with a warning.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T12HS09 (part) | Admin: waiting states of the one-off upgrade screens (a link to the rollout), the Operations warning while `OPS_*` URLs are set on the admin web project (design 2.29); `e2e/admin/reach.spec.ts`. (The two grant links of Q12.95 stay in T12H, because removing `tenantConfig.*` and `audit.list` would otherwise break the existing tabs.) | rollouts procedures of T11E, admin health of the deployment settings |
+
 ## Step outline
 
 "Fable": independent review of a change to isolation or permissions (`fable`, `high`). No step is
@@ -139,7 +151,7 @@ built by Fable. The revoke (S10) comes after every path has moved.
 | T12HS06 | One-off upgrades through the rollout tick | build | `upgrades.*` handlers create rollouts; configuration.md §7.1, §9.3, §10.7 and the two server-admin contract tests with record lines; tests. Proven by `pnpm test packages/server-admin`, `pnpm test:contract` | opus, high | Fable | Q12.93 |
 | T12HS07 | Behind a grant | build | `tenantConfig.*` and `audit.list` removed; the tabs become grant links; coverage and no-record-data tests; `reach/no-tenant-db.test.ts`. Proven by `pnpm test packages/server-admin` | sonnet, high | Fable | Q12.93, Q12.95 |
 | T12HS08 | Export notice | build | The tenant change at the end of an export, the handler and its email; tests. Proven by `pnpm test packages/server-admin/test/lifecycle packages/server/test` | sonnet, high | opus | Q12.96 |
-| T12HS09 | Staff screens and isolation cases | build | The waiting states, links and warning; catalog text; `e2e/admin/reach.spec.ts`; the K1 cases that do not need the revoke. Proven by `pnpm test:e2e e2e/admin`, `pnpm kpi:k7`, `pnpm kpi:k1 --gate` | sonnet, high | opus | Q12.98, Q12.99 |
+| T12HS09 | Isolation cases | build | The K1 cases that do not need the revoke. Proven by `pnpm kpi:k1 --gate` | sonnet, high | opus | Q12.99 |
 | T12HS10 | The revoke | build | `tenant/1231_admin_revoke.sql`; `tenant-privilege` in `assertSafeDbRole`; tenancy §1.7, §2.5, §4.3 and any frozen test pinning `erp_admin`'s tenant privileges, with record lines; KS6 cases. Proven by `pnpm db:migrate`, `pnpm test`, `pnpm test:split`, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | Fable | Q12.97, Q12.99, Q12.101 |
 | T12HS11 | Harden and integrate | integrate | The cases of design 5.2 and 5.4 for T12H; an export, a deletion, a rollout and a one-off upgrade end to end through the worker and through the drain route; repairs of what the reviews left open. Proven by `pnpm verify`, `pnpm test:e2e`, `node tools/checks/frozen.mjs --reviewed` | opus, high | Fable | all |
 | T12HS12 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K7 read; suites registered; `--floor --raise` | sonnet, medium | none | all |

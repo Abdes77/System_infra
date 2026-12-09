@@ -63,10 +63,11 @@ Tracks T02A, T11B and T11C are merged.
 - **Q11.48 Staff procedures.** The six procedures of design 4.4 and the new `tenants.list` input
   `health` and summary field `health`; permissions `fleet.read` (owner, support) and
   `alerts.manage` (owner, support) in `roles.ts`; acknowledge and run leave staff audit rows.
-- **Q11.49 Pages.** `apps/admin/src/routes/alerts`; a "Health" tab on the tenant page (state,
+- **Q11.49 Pages.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: `apps/admin/src/routes/alerts`; a "Health" tab on the tenant page (state,
   reasons, 30 or 90 days of every metric, open job failures with a link to Operations); the
-  fleet figures on the admin start page; a health column and filter in the tenant list. Text from
-  the catalog; logical directions; browser tests.
+  fleet figures on the admin start page; a health column and filter in the tenant list. Text
+  from the catalog; logical directions; browser tests.
 - **Q11.50 Isolation and permissions proved.** The T11D cases of design section 5; K2 rows for the
   six procedures and the new `tenants.list` input.
 - **Q11.51 Measurement.** KF2 added to `pnpm kpi:fleet`.
@@ -113,6 +114,19 @@ line and reviewed.
   new alert.
 - Thresholds are constants in `fleet/rules.ts`; staff do not edit them.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T11DS05 | Admin: route `alerts` (list, acknowledge, run); "Health" tab on the tenant page (state, reasons, 30 or 90 days of every metric, open job failures linking to Operations); fleet figures on the admin start page; health column and filter in the tenant list; components in `packages/blocks-staff`; `e2e/admin/health.spec.ts`, `e2e/admin/alerts.spec.ts` | the six staff procedures of design 4.4 (part 11, T11DS04), `tenants.list` (`health` input and field) |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T11DS06 → T11DS05, T11DS07 → T11DS06, T11DS08 → T11DS07, T11DS09 → T11DS08; removed: T11DS05.
+
 ## Step outline
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
@@ -121,11 +135,9 @@ line and reviewed.
 | T11DS02 | Health snapshot | build | `health.ts`, `rules.ts`, tests per rule and for an unreadable tenant. Proven by `pnpm test packages/server-admin/test/fleet/health.test.ts` | opus, medium | none | Q11.42 |
 | T11DS03 | Alerts, email, isolation check, credits call | build | `alerts.ts`, the five rules, catalog text, the email, the hourly probe, the daily credits call; tests. Proven by `pnpm test packages/server-admin/test/fleet` | opus, high | opus, high | Q11.43 to Q11.47 |
 | T11DS04 | Staff procedures and permissions | build | The six procedures, `tenants.list` health, two permissions, K2 rows. Proven by `pnpm kpi:k2 --gate`, `pnpm test packages/server-admin` | opus, medium | fable, high (permissions) | Q11.48 |
-| T11DS05 | Pages | build | Alerts page, Health tab, start-page figures, list column and filter, components in `packages/blocks-staff`, `e2e/admin/health.spec.ts`, `e2e/admin/alerts.spec.ts`. Proven by `pnpm test:e2e` | sonnet, high | none | Q11.49 |
-| T11DS06 | Isolation hardening and measurement | harden | The cases of design section 5 (T11D); KF2 in `tools/kpi/fleet.mjs`. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:fleet --gate` | opus, high | opus, medium | Q11.50, Q11.51 |
-| T11DS07 | Integration | build | The dev stack with a worker and without one: a planted failing job and a planted defect in a scratch schema raise their alerts and send their emails to the fake inbox, then resolve. Proven by `pnpm test packages/server-admin/test/fleet/stack.test.ts`, `pnpm test:e2e` | opus, medium | none | Q11.41 to Q11.47 |
-| T11DS08 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:fleet --strict`; `pnpm kpi:k3`, `pnpm kpi:k5` to `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
-| T11DS09 | Documents | docs | Q11.52 | sonnet, high | none | Q11.52 |
+| T11DS05 | Isolation hardening and measurement | harden | The cases of design section 5 (T11D); KF2 in `tools/kpi/fleet.mjs`. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:fleet --gate` | opus, high | opus, medium | Q11.50, Q11.51 |
+| T11DS06 | Integration | build | The dev stack with a worker and without one: a planted failing job and a planted defect in a scratch schema raise their alerts and send their emails to the fake inbox, then resolve. Proven by `pnpm test packages/server-admin/test/fleet/stack.test.ts`, `pnpm test:e2e` | opus, medium | none | Q11.41 to Q11.47 |
+| T11DS07 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:fleet --strict`; `pnpm kpi:k3`, `pnpm kpi:k5` to `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
+| T11DS08 | Documents | docs | Q11.52 | sonnet, high | none | Q11.52 |
 
-Order: T11DS02 and T11DS03 need T11DS01; T11DS04 needs T11DS02 and T11DS03; T11DS05 needs
-T11DS04; T11DS06 and T11DS07 come after every build step.
+Order: T11DS02 and T11DS03 need T11DS01; T11DS04 needs T11DS02 and T11DS03; T11DS05 and T11DS06 come after every build step.

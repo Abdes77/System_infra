@@ -2,7 +2,7 @@
 
 Part 15 of `docs/plan/BUILD_ORDER.md`, the workflow part of work group M2 of
 `docs/plan/ROADMAP.md`. The design is `docs/design/part-15.md` (D12, sections 4.8, 5, 9); it
-holds the exact names and this spec points at them. Step ids are `T15WS01` to `T15WS06`. No
+holds the exact names and this spec points at them. Step ids are `T15WS01` to `T15WS04`. No
 migration, no online step. Branch `claude/final-build-t15w`. Needs: T15I (posting), T08E (the
 workflow engine and step runners).
 
@@ -26,8 +26,7 @@ principal* is the person or role a workflow run acts as.
 
 - **Q15.95 The step.** Step type `invoicing.post` (design 4.8): definition with its schema, refs,
   feature `invoicing.workflows` (new key, in no plan); runner calling `postInvoice` with the run
-  principal's store and actor and the step run's command id; a refusal is `fail` with its code, a
-  transient error throws; the editor form.
+  principal's store and actor and the step run's command id; a refusal is `fail` with its code, a transient error throws. (The editor form is deferred to UI_DEFERRED.md, owner 9 December 2026.)
 - **Q15.96 Template workflows.** `templates/crm/objects/invoicing_workflows.json` with "Approve and
   post" and "Overdue reminder" (design 4.8), both `enabled: false`; the template stays sound.
 - **Q15.97 Isolation and permissions.** K1 case 14 and K2 case 8 of design section 5; reviewer item 8
@@ -41,7 +40,7 @@ principal* is the person or role a workflow run acts as.
 | --- | --- | --- |
 | K1 isolation leaks | 0; the step covered | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
-| KA browser suite | 100 % pass, `e2e/invoicing-workflow.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -65,6 +64,19 @@ a Fable review.
   workflow (design D12).
 - Template workflows ship switched off.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T15WS02, T15WS04 | Workflow editor form of the step `invoicing.post`; `e2e/invoicing-workflow.spec.ts` (switch on the approval workflow, request approval, approve as Finance, the invoice is posted) | builder draft source, `workflows.check`, `approvals.decide` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T15WS03 → T15WS02, T15WS05 → T15WS03, T15WS06 → T15WS04; removed: T15WS02, T15WS04.
+
 ## Step outline
 
 Tier and effort are suggestions. T15WS01 runs postings as a workflow principal; its review is by
@@ -73,10 +85,8 @@ Fable at `high`, an agent that did not see the work. Each step leaves `pnpm veri
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | T15WS01 | Step type and runner | build | The definition, the runner, the feature key, `packages/server/test/workflows/invoicing-post.test.ts`, K1 case 14, K2 case 8. Proven by the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q15.95, Q15.97 |
-| T15WS02 | Editor form | build | The form in the workflow editor, tests. Proven by `pnpm test packages/builder` | sonnet, high | opus, medium | Q15.95 |
-| T15WS03 | Template workflows | build | `invoicing_workflows.json`, a simulation test of both (T08B's `simulate`), the template test. Proven by `pnpm test packages/server/test/crm-template.test.ts`, `pnpm seed:templates` | sonnet, high | opus, medium | Q15.96 |
-| T15WS04 | Browser test | test | `e2e/invoicing-workflow.spec.ts` (switch on the approval workflow, request approval, approve as Finance, the invoice is posted); `minPassed` raised. Proven by `pnpm test:e2e` | sonnet, high | opus, medium | Q15.95, Q15.96 |
-| T15WS05 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict`; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T15WS06 | Documents | docs | The lines of Q15.98. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.98 |
+| T15WS02 | Template workflows | build | `invoicing_workflows.json`, a simulation test of both (T08B's `simulate`), the template test. Proven by `pnpm test packages/server/test/crm-template.test.ts`, `pnpm seed:templates` | sonnet, high | opus, medium | Q15.96 |
+| T15WS03 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict`; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T15WS04 | Documents | docs | The lines of Q15.98. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.98 |
 
 Order: as numbered.

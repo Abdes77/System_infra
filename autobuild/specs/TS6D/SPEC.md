@@ -2,7 +2,7 @@
 
 Part 30 of `docs/plan/BUILD_ORDER.md` (groups that wait for a trigger), work group S6 of
 `docs/plan/ROADMAP.md`. The design is `docs/design/part-30.md` (sections 2.16 to 2.24, 3.5,
-4.4, 5.4, 6.3, 10.1); it holds the exact names. Step ids `TS6DS01` to `TS6DS18`. Migration:
+4.4, 5.4, 6.3, 10.1); it holds the exact names. Step ids `TS6DS01` to `TS6DS16`. Migration:
 platform `3030`; no online step. Branch `claude/final-build-ts6d`.
 
 Words: the *source* and the *target* are the tenant databases a move copies from and to; a
@@ -98,18 +98,18 @@ the migrated test database that has a `tenant_id` column (it becomes `MOVE_POLIC
   idempotency key).
 - **Q30.61 Notice in the app.** `hosting.notice` (design 4.4: feature `core`, effect `read`, no
   input) answers the caller's tenant's open move from 24 hours before the window until the
-  switch, else null. The shell calls it at load, every 10 minutes and after any
-  `TENANT_MOVING` answer, and shows the banner texts of design 2.22 (catalog namespace
-  `hosting`, `start`/`end`, the accessibility scan). `e2e/hosting-move.spec.ts`: the banner
-  before; during the window a save answers `TENANT_MOVING` and the banner says why; after the
-  switch saving works and lists show the same data.
+  switch, else null; the banner texts of design 2.22 are in catalog namespace `hosting`. An
+  API-level test: during the window a save answers `TENANT_MOVING`; after the switch saving
+  works and lists give the same data. The shell calling it (at load, every 10 minutes, after any
+  `TENANT_MOVING`) and showing the banner, with `e2e/hosting-move.spec.ts` and the accessibility
+  scan, is deferred to UI_DEFERRED.md (owner, 9 December 2026).
 - **Q30.62 Staff.** `moves.list`, `moves.schedule`, `moves.reschedule`, `moves.cancel` with the
-  permissions, inputs, outputs and codes of design 4.4; `databases.move` in
-  `STAFF_PERMISSIONS` (role `owner`); a staff audit row each; staff matrix cases. Page
-  `/databases/moves` and the tenant page's "Move to another database" action;
-  `e2e/admin/moves.spec.ts`; the pages in the accessibility scan. Alert rules
-  `database.capacity` (raised by TS6C's capacity tick when it closes a database) and
-  `database.move_failed`.
+  permissions, inputs, outputs and codes of design 4.4; `databases.move` in `STAFF_PERMISSIONS`
+  (role `owner`); a staff audit row each; staff matrix cases. Alert rules `database.capacity`
+  (raised by TS6C's capacity tick when it closes a database) and `database.move_failed`. The
+  page `/databases/moves`, the tenant page's "Move to another database" action,
+  `e2e/admin/moves.spec.ts` and their accessibility scan are deferred to UI_DEFERRED.md (owner,
+  9 December 2026).
 - **Q30.63 Isolation cases.** The ten cases of design 5.4, with canary tenants in both
   databases; titles `hosting: …` for the API-level ones, `hosting.notice: …` for the procedure,
   `tenant job on.hosting.move_scheduled: …` and `tenant job hostingNoticeSweep: …` (or the name
@@ -137,7 +137,7 @@ the migrated test database that has a `tenant_id` column (it becomes `MOVE_POLIC
 | KDB5 correctness | 0 differing rows after a move under write load; canaries unchanged | `pnpm kpi:move --gate` |
 | KDB6 window | at most 300 s for 1,000,000 records on the build machine | `pnpm kpi:move --gate` |
 | KDB7 requests during a move | 0 failed of at least 5,000 for other tenants; 0 failed reads of the moving tenant; its writes refused only inside the window | `pnpm kpi:move --gate` |
-| Browser and accessibility | 100 % pass; 0 serious findings on the new pages and the banner | `pnpm test:e2e`, `pnpm test:a11y` |
+| Browser and accessibility | 100 % pass; 0 serious findings (existing screens; no new screen, owner 9 December 2026) | `pnpm test:e2e`, `pnpm test:a11y` |
 
 ## What changes for people using the app
 
@@ -175,6 +175,20 @@ With a `- CONTRACT` line and the review report of the step (wording: design 6.3)
 - The old copy is kept 7 days, then emptied in batches; the `moved` row stays (2.21).
 - The platform gets its own project by draining `main` (2.24).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old TS6DS11 | Shell banner in `packages/runtime` (texts of design 2.22): calls `hosting.notice` at load, every 10 minutes and after any `TENANT_MOVING`; `e2e/hosting-move.spec.ts` (banner before, a save refused during the window with the reason, saving works after the switch); the banner in `e2e/a11y` | `hosting.notice` |
+| old TS6DS13 | Admin `/databases/moves` and the tenant page's "Move to another database" action; `e2e/admin/moves.spec.ts`; the pages in `e2e/a11y` | admin `moves.list`, `moves.schedule`, `moves.reschedule`, `moves.cancel` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): TS6DS12 → TS6DS11, TS6DS14 → TS6DS12, TS6DS15 → TS6DS13, TS6DS16 → TS6DS14, TS6DS17 → TS6DS15, TS6DS18 → TS6DS16; removed: TS6DS11, TS6DS13.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that
@@ -191,18 +205,15 @@ did not see the work. No step builds on Fable. Each step leaves `pnpm verify` gr
 | TS6DS07 | Window, switch, abort, cleaning | build | `move.ts` state machine with the lock protocol, final round, switch order, queue rebuild, abort, cleaning; `move.test.ts` (a write held open across the flip; a stale process retried to the target; abort from each state; cleaning keeps the `moved` row). Proven by `pnpm test packages/db/test/copy` | opus, high | fable, high | Q30.55, Q30.56, Q30.57 |
 | TS6DS08 | The command | build | `tools/db/move.mjs` and scripts; `plan.ts`; `drain`; `--watch`; `tools/db/test/move.test.ts`; no-leak scan of its output. Proven by the test | opus, medium | opus, high | Q30.59 |
 | TS6DS09 | Hooks and regions | build | `hooks.ts`, the `CROSS_REGION` rule, region change at the switch; `hooks.test.ts`. Proven by the test | sonnet, high | opus, medium | Q30.58 |
-| TS6DS10 | Notice: email and procedure | build | `hostingNoticeSweep`, the outbox handler, the email template and catalog text; `packages/api-contract/src/contract/hosting.ts`, `packages/server/src/procedures/hosting.ts`; isolation inputs; `packages/server/test/hosting/notice.test.ts`. Proven by the test, `pnpm kpi:k1 --gate` | opus, medium | fable, high | Q30.60, Q30.61 |
-| TS6DS11 | Notice: the banner | build | The shell banner in `packages/runtime`, catalog text, `e2e/hosting-move.spec.ts`, the banner in `e2e/a11y`. Proven by `pnpm test:e2e e2e/hosting-move.spec.ts`, `pnpm test:a11y`, `pnpm kpi:k6` | sonnet, high | opus, medium | Q30.61 |
-| TS6DS12 | Staff procedures and alerts | build | Router `moves`, `databases.move`, `packages/server-admin/src/procedures/moves.ts`, audit rows, the two alert rules in `packages/server-admin/src/databases/`, staff matrix cases, `packages/server-admin/test/moves.test.ts`. Proven by `pnpm test packages/server-admin/test`, `pnpm kpi:k2 --gate` | opus, medium | opus, high | Q30.62 |
-| TS6DS13 | Staff pages | build | `apps/admin/src/views/databases/moves.tsx`, the tenant page action, route, menu, catalog; `e2e/admin/moves.spec.ts`; the pages in `e2e/a11y`. Proven by `pnpm test:e2e e2e/admin/moves.spec.ts`, `pnpm test:a11y` | sonnet, high | opus, medium | Q30.62 |
-| TS6DS14 | Isolation cases | test | The ten cases of design 5.4 with canaries in both databases; the job cases; repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q30.63 |
-| TS6DS15 | Measure a move | build | `tools/kpi/move.mjs`, script `kpi:move`, the perf seed's tenant-size option if missing; KDB5 to KDB7 read and logged; repairs to reach the targets. Proven by `pnpm kpi:move --gate --log` | opus, high | opus, high | Q30.64 |
-| TS6DS16 | Harden | harden | Every case of design 5.4 present and passing; what the reviews of TS6DS01, TS6DS03, TS6DS07, TS6DS10 left open; `docs/THREAT_MODEL.md` lines. The review reads the move end to end: tenant set on every transaction, replica mode only on the target's writes, no statement built from table data, the switch order, the lock protocol, the cleaning. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:move --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q30.52 to Q30.57, Q30.63 |
-| TS6DS17 | Acceptance: run and record | accept | The commands of "A track is finished when" (`autobuild/CHAIN.md`) and the KPI table above through `pnpm accept:run` with the suites this track adds to `tools/accept/suites.json` (`copy`, `move-kpi`, `hosting-move`); K3, K5, K6, K7 read once | sonnet, medium | none | all |
-| TS6DS18 | Documents | docs | The added lines of Q30.65 | sonnet, medium | sonnet, medium | Q30.65 |
+| TS6DS10 | Notice: email and procedure | build | `hostingNoticeSweep`, the outbox handler, the email template and catalog text (namespace `hosting`, the banner texts included); `packages/api-contract/src/contract/hosting.ts`, `packages/server/src/procedures/hosting.ts`; isolation inputs; `packages/server/test/hosting/notice.test.ts` (with the save during the window). Proven by the test, `pnpm kpi:k1 --gate` | opus, medium | fable, high | Q30.60, Q30.61 |
+| TS6DS11 | Staff procedures and alerts | build | Router `moves`, `databases.move`, `packages/server-admin/src/procedures/moves.ts`, audit rows, the two alert rules in `packages/server-admin/src/databases/`, staff matrix cases, `packages/server-admin/test/moves.test.ts`. Proven by `pnpm test packages/server-admin/test`, `pnpm kpi:k2 --gate` | opus, medium | opus, high | Q30.62 |
+| TS6DS12 | Isolation cases | test | The ten cases of design 5.4 with canaries in both databases; the job cases; repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q30.63 |
+| TS6DS13 | Measure a move | build | `tools/kpi/move.mjs`, script `kpi:move`, the perf seed's tenant-size option if missing; KDB5 to KDB7 read and logged; repairs to reach the targets. Proven by `pnpm kpi:move --gate --log` | opus, high | opus, high | Q30.64 |
+| TS6DS14 | Harden | harden | Every case of design 5.4 present and passing; what the reviews of TS6DS01, TS6DS03, TS6DS07, TS6DS10 left open; `docs/THREAT_MODEL.md` lines. The review reads the move end to end: tenant set on every transaction, replica mode only on the target's writes, no statement built from table data, the switch order, the lock protocol, the cleaning. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:move --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q30.52 to Q30.57, Q30.63 |
+| TS6DS15 | Acceptance: run and record | accept | The commands of "A track is finished when" (`autobuild/CHAIN.md`) and the KPI table above through `pnpm accept:run` with the suites this track adds to `tools/accept/suites.json` (`copy`, `move-kpi`, `hosting-move`); K3, K5, K6, K7 read once | sonnet, medium | none | all |
+| TS6DS16 | Documents | docs | The added lines of Q30.65 | sonnet, medium | sonnet, medium | Q30.65 |
 
 Order: TS6DS01, TS6DS02, TS6DS03, TS6DS04, TS6DS05, TS6DS06, TS6DS07 in that order; TS6DS08
-and TS6DS09 after TS6DS07; TS6DS10 after TS6DS01; TS6DS11 after TS6DS10; TS6DS12 after TS6DS01
-(its cancel path needs TS6DS07 for the runner's abort, so after TS6DS07); TS6DS13 after
-TS6DS12; TS6DS14 after TS6DS07, TS6DS10 and TS6DS12; TS6DS15 after TS6DS08; then TS6DS16,
-TS6DS17, TS6DS18.
+and TS6DS09 after TS6DS07; TS6DS10 after TS6DS01; TS6DS11 after TS6DS01
+(its cancel path needs TS6DS07 for the runner's abort, so after TS6DS07);  TS6DS12 after TS6DS07, TS6DS10 and TS6DS11; TS6DS13 after TS6DS08; then TS6DS14,
+TS6DS15, TS6DS16.

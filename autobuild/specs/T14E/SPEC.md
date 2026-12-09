@@ -3,7 +3,7 @@
 Part 14 of `docs/plan/BUILD_ORDER.md`, third piece of work group L1 of `docs/plan/ROADMAP.md`.
 The design is `docs/design/part-14.md` (D3, D5 to D10, D13, D14, D16, sections 3.2, 3.3, 4.2,
 4.3, 4.4, 5, 6, 8, 9, 10); it holds the exact names and this spec points at them. Step ids are
-`T14ES01` to `T14ES16`. Migrations: tenant `1410_money_legal_entities.sql`,
+`T14ES01` to `T14ES12`. Migrations: tenant `1410_money_legal_entities.sql`,
 `1411_money_currencies.sql`, `1412_money_exchange_rates.sql`; online step
 `1415_money_default_entity`. Branch `claude/final-build-t14e`. Needs: T14P (`@erp/money`) and
 T14R (`platform.fx_rates`, `fx_rates_on`).
@@ -79,12 +79,15 @@ grant `customize`.
   the frozen `hooks.test.tsx` passes unedited. Runtime queries for `money.context` and
   `money.rates.table` as design 4.4; `useTotals` passes `convert` only with `money.currencies`.
   The shell loads neither query (K6).
-- **Q14.29 Money values on screen.** The money input's currency rule and currency select, and
-  the converted amount beside a foreign value, as design 4.4.
-- **Q14.30 Blocks.** `convertMoney` in the settings of `figure`, `chart`, `board` and `list` (where
-  it totals money) as design 4.4; settings without it render as before; `docs/BLOCKS.md` documents
+- **Q14.29 Money values on screen.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept
+  for the screens built later: The money input's currency rule and currency select, and the
+  converted amount beside a foreign value, as design 4.4.
+- **Q14.30 Blocks.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: `convertMoney` in the settings of `figure`, `chart`, `board` and `list` (where it
+  totals money) as design 4.4; settings without it render as before; `docs/BLOCKS.md` documents
   it.
-- **Q14.31 Pages.** `/settings/company` and `/settings/currencies` as design 4.4, lazily loaded,
+- **Q14.31 Pages.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: `/settings/company` and `/settings/currencies` as design 4.4, lazily loaded,
   shown in the menu only with the feature and `customize`; every text in the catalog namespace
   `money`; logical directions only; both pages pass the accessibility scan.
 - **Q14.32 Isolation and permissions.** K1 cases 3 to 9 and K2 cases 1 and 2 of design section 5;
@@ -106,8 +109,8 @@ grant `customize`.
 | K5 provisioning | at most 5 s, with the default entity | `pnpm kpi:k5 --gate` |
 | K6 navigation and shell size | not worse than at the start | `pnpm kpi:k6 --gate` |
 | KE1 exact conversion end to end | a converted `sum` and `avg` over 1,000 records in four currencies equal the expected minor units exactly | `pnpm test packages/server/test/money/convert-totals.test.ts` |
-| KA browser suite | 100 % pass, none skipped, the two new files included | `pnpm test:e2e` |
-| KB accessibility | 0 serious or critical findings on the two pages | `pnpm test:a11y` |
+| KA browser suite | 100 % pass, none skipped (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
+| KB accessibility | 0 serious or critical findings (existing screens) | `pnpm test:a11y` |
 
 ## What changes for people using the app
 
@@ -153,6 +156,22 @@ change is recorded the same way and named in the step report.
   tenant.
 - "Today" for a conversion without a day is the UTC day.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T14ES10 | Money input: currency rule and currency select; the converted amount beside a foreign value in the input and the detail block (`money:converted`, `money:staleRate`) | `useMoney` → `money.context`, `money.rates.table` |
+| old T14ES11 | `convertMoney` setting in `figure`, `chart`, `board` and `list` (where it totals money); `docs/BLOCKS.md` | `useTotals` with `convert`, `money.rates.table` |
+| old T14ES12 | Client `/settings/company` (legal entities, the default entity), lazy, menu entry with the feature and `customize`; `e2e/money-company.spec.ts`; accessibility scan | `money.context`, `money.entities.*` |
+| old T14ES13 | Client `/settings/currencies` (enable currencies, enter manual rates), lazy, menu entry; `e2e/money-currencies.spec.ts` (enable a currency, enter a rate, a figure with `convertMoney`, a converted amount in a form); accessibility scan | `money.currencies.*`, `money.rates.list`, `money.rates.*` (manual rates), `money.rates.table` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T14ES14 → T14ES10, T14ES15 → T14ES11, T14ES16 → T14ES12; removed: T14ES10, T14ES11, T14ES12, T14ES13.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that did
@@ -170,17 +189,12 @@ on Fable. Each step leaves `pnpm verify` green.
 | T14ES07 | Rate table procedure | build | `money.rates.table`; its isolation input; tests; K1 case 6 (the table part). Proven by `pnpm test packages/server/test/money`, `pnpm kpi:k1 --gate` | sonnet, high | opus, high | Q14.26 |
 | T14ES08 | Totals in one currency | build | `moneyCounts` in `packages/records/src/contract.ts` and `store/totals.ts`; `packages/records/test/totals/money-counts.test.ts` (both storage settings, the SQL text unchanged without it); the API schemas; `convert-totals.ts` and the `records.totals` handler; `packages/server/test/money/convert-totals.test.ts` (KE1); K1 case 6 (the totals part); K2 case 2; records.md §6.7 with its record line. Proven by the tests, `pnpm test:contract`, `pnpm kpi:k3`, `pnpm kpi:k2 --gate` | opus, high | fable, high (permissions: the totals path) | Q14.27 |
 | T14ES09 | Client data | build | `minorDigits` on `currencyDigits`; `useMoney` and `MoneyState`; the block-level `TotalsQuery.convert` and `TotalsState.conversion`; runtime queries and invalidation; `packages/blocks/test/money/hook.test.tsx`, `packages/runtime/test/money/queries.test.ts`. Proven by the tests, `pnpm test:contract`, `pnpm kpi:k6 --gate` | opus, medium | opus, medium | Q14.28 |
-| T14ES10 | Money values on screen | build | `MoneyControl` currency rule and select; the converted amount in the input and the detail block; catalog keys `money:converted`, `money:staleRate`; tests. Proven by `pnpm test packages/blocks` | sonnet, high | opus, medium | Q14.29 |
-| T14ES11 | Converting blocks | build | `convertMoney` in the four `settings.ts` files and their components; catalog labels; tests per block; `docs/BLOCKS.md`. Proven by `pnpm test packages/blocks`, `pnpm test:contract` | sonnet, high | opus, medium | Q14.30 |
-| T14ES12 | Company page | build | `apps/client/src/views/settings/company.tsx`, route, menu entry, catalog; `e2e/money-company.spec.ts`; the page in the `e2e/a11y` scans. Proven by `pnpm test:e2e e2e/money-company.spec.ts`, `pnpm test:a11y`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q14.31 |
-| T14ES13 | Currencies page | build | `currencies.tsx`, route, menu entry, catalog; `e2e/money-currencies.spec.ts` (enable a currency, enter a rate, a figure with `convertMoney`, a converted amount in a form); the page in the scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q14.29 to Q14.31 |
-| T14ES14 | Harden | harden | Every K1 case 3 to 9 and K2 case 1 and 2 present and passing; `docs/THREAT_MODEL.md` lines (the rate cache, the default entity); repairs of what the reviews of T14ES01 to T14ES08 left open. The review reads the finished paths end to end. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q14.32 |
-| T14ES15 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k5,kpi:k6 --strict`; `pnpm kpi:k3` and `pnpm kpi:k7` compared with the start; KE1 in the step report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T14ES16 | Documents | docs | The added lines of Q14.33. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q14.33 |
+| T14ES10 | Harden | harden | Every K1 case 3 to 9 and K2 case 1 and 2 present and passing; `docs/THREAT_MODEL.md` lines (the rate cache, the default entity); repairs of what the reviews of T14ES01 to T14ES08 left open. The review reads the finished paths end to end. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q14.32 |
+| T14ES11 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k5,kpi:k6 --strict`; `pnpm kpi:k3` and `pnpm kpi:k7` compared with the start; KE1 in the step report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T14ES12 | Documents | docs | The added lines of Q14.33. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q14.33 |
 
 Order and dependencies: T14ES01, then T14ES02. T14ES03 and T14ES04 after T14ES02 (T14ES04 does
 not need T14ES03). T14ES05 after T14ES04 (the contract file and feature keys). T14ES06 after
 T14ES05 (manual rows). T14ES07 and T14ES08 after T14ES06. T14ES09 after T14ES07 and T14ES08.
-T14ES10 and T14ES11 after T14ES09. T14ES12 after T14ES04 and T14ES09; T14ES13 after T14ES10,
-T14ES11 and T14ES12. T14ES14 after every build step; T14ES15, then T14ES16, last. Each frozen file
+ T14ES10 after every build step; T14ES11, then T14ES12, last. Each frozen file
 is changed in the step named above and nowhere else.

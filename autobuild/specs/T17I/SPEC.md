@@ -7,7 +7,7 @@ orders (two-way or three-way, with tolerances), clearing goods received not invo
 entered stock; a payment block on mismatches and its release; supplier payments; settings per legal
 entity; the purchase kind of tax codes. The design is `docs/design/part-17.md` (D9, D11 to D18, sections
 3.2, 3.3, 4.4, 4.5, 4.6, 5, 6, 7, 8, 9, 10); it holds the exact names and this spec points at them. Step
-ids are `T17IS01` to `T17IS26`. Migrations: tenant `1710_purchasing_invoices.sql`,
+ids are `T17IS01` to `T17IS24`. Migrations: tenant `1710_purchasing_invoices.sql`,
 `1711_purchasing_payments.sql`, `1712_purchasing_settings.sql`, `1713_purchasing_tax_codes.sql`. No
 online step. Branch `claude/final-build-t17i`. Needs: T17O (orders, receipts, the purchasing group, the
 hooks, `@erp/purchasing` through T17P, and through T15I the document machinery, tax codes and part 14).
@@ -100,18 +100,24 @@ action `approve` releases it. *Admin* means a member holding the grant `customiz
   credit notes, KP5, at target.
 - **Q17.49 Isolation and permissions.** K1 cases 8 to 11 and K2 cases 5 and 6 of design section 5; reviewer
   item 4 examined by an agent that did not see the work.
-- **Q17.50 Blocks.** The hook member gains T17I's functions; `purchasing.lines` and `purchasing.summary` gain
-  the `invoice` variant (feature `purchasing.invoices`); the block `purchasing.payments`; `docs/BLOCKS.md`.
-- **Q17.51 Settings page.** `apps/client/src/views/settings/purchasing.tsx` at `/settings/purchasing` with a
-  menu line (design 4.5): settings per entity, the purchase kinds of tax codes, the starter button.
-- **Q17.52 Template pages and roles.** The pages "Supplier invoices", "Supplier invoice", "To pay" in
-  `purchasing_pages.json`; the invoice button on the order page; `roles.json` as design 4.6 (`post`, `pay`,
-  `approve` for `admin` and `finance`).
+- **Q17.50 Blocks.** The hook member gains T17I's functions. The `invoice` variant of
+  `purchasing.lines` and `purchasing.summary` (feature `purchasing.invoices`), the block
+  `purchasing.payments` and their `docs/BLOCKS.md` lines are deferred to UI_DEFERRED.md (owner,
+  9 December 2026).
+- **Q17.51 Settings page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `apps/client/src/views/settings/purchasing.tsx` at `/settings/purchasing`
+  with a menu line (design 4.5): settings per entity, the purchase kinds of tax codes, the
+  starter button.
+- **Q17.52 Template pages and roles.** `roles.json` as design 4.6 (`post`, `pay`, `approve` for
+  `admin` and `finance`). The pages "Supplier invoices", "Supplier invoice", "To pay" in
+  `purchasing_pages.json` and the invoice button on the order page are deferred to
+  UI_DEFERRED.md (owner, 9 December 2026).
 - **Q17.53 Upgrade.** The upgrade test of T17O repeated for this upgrade (a tenant with its own changes to
-  `company` and `product` keeps them and its data); the invoice pages appear only with the key.
-- **Q17.54 Browser test.** `e2e/purchasing-invoices.spec.ts`: an invoice made from a received order and
-  posted; an invoice above the order's price posted, blocked, payment refused, released, paid; a credit note;
-  the pages in the accessibility scans; `minPassed` raised.
+  `company` and `product` keeps them and its data); the new types and roles arrive (the invoice pages, deferred with the screens, will appear only with the key).
+- **Q17.54 Browser test.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `e2e/purchasing-invoices.spec.ts`: an invoice made from a received order
+  and posted; an invoice above the order's price posted, blocked, payment refused, released,
+  paid; a credit note; the pages in the accessibility scans; `minPassed` raised.
 - **Q17.55 Measurements and rule 10.** `pnpm kpi:k3` not worse than at the start; `pnpm kpi:k4 --gate` with
   the four migrations; when T11F or T12I is merged, the three typed tables and `purchasing_payments` join
   `RETAINED_ON_DELETION` and `purchase_invoice` with its lines is marked `retainOnErasure: true`.
@@ -134,7 +140,7 @@ action `approve` releases it. *Admin* means a member holding the grant `customiz
 | K3 list speed | not worse than at the start | `pnpm kpi:k3` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/purchasing-invoices.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -174,9 +180,25 @@ Each with a `- CONTRACT` line and the review report of its step naming the file.
 - One series `PI-{FY}-{seq:6}` per entity for invoices and credit notes; period area `purchases` (D8).
 - `post`, `pay`, `approve` are named actions; `finance` holds all three (D9).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T17IS15 (part) | `invoice` variant of `purchasing.lines` and `purchasing.summary` (feature `purchasing.invoices`), block `purchasing.payments`, `docs/BLOCKS.md` | the `purchasing` hook → `purchasing.invoices.calculate`, `.post`, `.credit`, `.release`, `purchasing.payments.*` |
+| old T17IS16 | Client `/settings/purchasing` with a menu line: settings per entity, the purchase kinds of tax codes, the starter button | `purchasing.settings.get`, `purchasing.settings.set` |
+| old T17IS19 (part) | Template pages "Supplier invoices", "Supplier invoice", "To pay" and the invoice button on the order page | records procedures, the `purchasing` hook |
+| old T17IS21 | `e2e/purchasing-invoices.spec.ts` (invoice from a received order posted; above the order's price posted, blocked, payment refused, released, paid; a credit note); accessibility scans | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T17IS17 → T17IS16, T17IS18 → T17IS17, T17IS19 → T17IS18, T17IS20 → T17IS19, T17IS22 → T17IS20, T17IS23 → T17IS21, T17IS24 → T17IS22, T17IS25 → T17IS23, T17IS26 → T17IS24; removed: T17IS16, T17IS21.
+
 ## Step outline
 
-Tier and effort are suggestions. T17IS01, T17IS09, T17IS10, T17IS11, T17IS13, T17IS17 and T17IS18 change
+Tier and effort are suggestions. T17IS01, T17IS09, T17IS10, T17IS11, T17IS13, T17IS16 and T17IS17 change
 what the database or the store allows, write records as the system, or prove isolation and permissions;
 their review is by Fable at `high`, an agent that did not see the work. Each step leaves `pnpm verify`
 green.
@@ -197,22 +219,20 @@ green.
 | T17IS12 | Release | build | `releasePurchaseInvoice`, the handler, tests. Proven by `pnpm test packages/server/test/purchasing/invoices/release.test.ts` | sonnet, high | opus, high | Q17.45 |
 | T17IS13 | Payments | build | `payments.ts`, the three handlers, the allow-list line with its record line; `payments.test.ts` (blocked, overpayment, refund, void in a locked period). Proven by the test | opus, high | fable, high | Q17.46, Q17.47 |
 | T17IS14 | Consistency, concurrency, latency | test | KP3 extended, KP5 hooked after every purchasing server test, KP4 for invoices, KP2 for invoice posting. Proven by `pnpm test packages/server/test/purchasing` | opus, high | opus, high | Q17.48 |
-| T17IS15 | Blocks | build | Hook functions, the `invoice` variants of `purchasing.lines` and `purchasing.summary`, `purchasing.payments`, `docs/BLOCKS.md`, tests. Proven by `pnpm test packages/blocks/test/purchasing`, `pnpm kpi:k6 --gate` | opus, high | opus, medium | Q17.50 |
-| T17IS16 | Settings page | build | `purchasing.tsx`, route, menu line, catalog keys. Proven by `pnpm test apps/client` | sonnet, high | opus, medium | Q17.51 |
-| T17IS17 | Isolation cases | test | K1 cases 8 to 11 with their inputs. Proven by `pnpm kpi:k1 --gate` | opus, high | fable, high | Q17.49 |
-| T17IS18 | Permission matrix | test | K2 cases 5 and 6. Proven by `pnpm kpi:k2 --gate` | opus, high | fable, high | Q17.49 |
-| T17IS19 | Template pages and roles | build | The three pages, the order page button, `roles.json`. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, high | Q17.52 |
-| T17IS20 | Upgrade test | test | Q17.53. Proven by `pnpm test packages/server/test/purchasing/upgrade.test.ts` | opus, medium | opus, medium | Q17.53 |
-| T17IS21 | Browser test | test | `e2e/purchasing-invoices.spec.ts` (Q17.54); accessibility scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q17.54 |
-| T17IS22 | Integration | integrate | Order, receipts, invoice with a foreign currency and self-assessed lines, a blocked invoice released and paid, a credit note, period locks, two roles, through the API; rule 10 items of Q17.55 when their tracks are merged; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
-| T17IS23 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q17.32 to Q17.54 |
-| T17IS24 | Speed and upgrade measurement | test | `pnpm kpi:k3` against the start, `pnpm kpi:k4 --gate` with the four migrations; results in the report | sonnet, medium | none | Q17.55 |
-| T17IS25 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KP2 to KP5 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T17IS26 | Documents | docs | The lines of Q17.56. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q17.56 |
+| T17IS15 | Hook functions | build | Hook functions of T17I; tests. Proven by `pnpm test packages/blocks/test/purchasing` | opus, high | opus, medium | Q17.50 |
+| T17IS16 | Isolation cases | test | K1 cases 8 to 11 with their inputs. Proven by `pnpm kpi:k1 --gate` | opus, high | fable, high | Q17.49 |
+| T17IS17 | Permission matrix | test | K2 cases 5 and 6. Proven by `pnpm kpi:k2 --gate` | opus, high | fable, high | Q17.49 |
+| T17IS18 | Roles | build | `roles.json`. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, high | Q17.52 |
+| T17IS19 | Upgrade test | test | Q17.53. Proven by `pnpm test packages/server/test/purchasing/upgrade.test.ts` | opus, medium | opus, medium | Q17.53 |
+| T17IS20 | Integration | integrate | Order, receipts, invoice with a foreign currency and self-assessed lines, a blocked invoice released and paid, a credit note, period locks, two roles, through the API; rule 10 items of Q17.55 when their tracks are merged; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
+| T17IS21 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q17.32 to Q17.54 |
+| T17IS22 | Speed and upgrade measurement | test | `pnpm kpi:k3` against the start, `pnpm kpi:k4 --gate` with the four migrations; results in the report | sonnet, medium | none | Q17.55 |
+| T17IS23 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KP2 to KP5 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T17IS24 | Documents | docs | The lines of Q17.56. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q17.56 |
 
 Order: T17IS01 first; T17IS02 and T17IS03 after T17IS01; T17IS04 and T17IS05 after T17IS03; T17IS06 after
 T17IS02, T17IS04 and T17IS05; T17IS07 and T17IS08 after T17IS06; T17IS09 after T17IS06; T17IS10 after
 T17IS09; T17IS11 after T17IS10; T17IS12 and T17IS13 after T17IS09; T17IS14 after T17IS11 and T17IS13;
-T17IS15 after T17IS12 and T17IS13; T17IS16 after T17IS05; T17IS17 and T17IS18 after T17IS13 and T17IS11;
-T17IS19 after T17IS15; T17IS20 after T17IS19; T17IS21 after T17IS16 and T17IS19; then T17IS22 to T17IS26 in
+T17IS15 after T17IS12 and T17IS13; T17IS16 and T17IS17 after T17IS13 and T17IS11;
+T17IS18 after T17IS02; T17IS19 after T17IS18; then T17IS20 to T17IS24 in
 order.

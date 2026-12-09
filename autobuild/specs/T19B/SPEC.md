@@ -3,7 +3,7 @@
 Part 19 of `docs/plan/BUILD_ORDER.md`, the staff side of work group F18 of `docs/plan/ROADMAP.md`
 (script versions, a second approval to publish, limits, an audit trail, kill switches, the tenant's
 contract switch). The design is `docs/design/part-19.md`: sections 2.13 to 2.21, 4.2, 5, 7, 8 and
-10. Decision records 018 and 027. Step ids `T19BS01` to `T19BS14`. No migration (repair numbers
+10. Decision records 018 and 027. Step ids `T19BS01` to `T19BS13`. No migration (repair numbers
 `1920` to `1929`); no online step. Branch `claude/final-build-t19b`.
 
 ## Where the track starts
@@ -105,16 +105,18 @@ right and the planner maps it):
   every refusal of Q19.23 to Q19.29 and the cases of design section 5 ("Guarded publish"); part 12's
   staff matrix and `coverage.test.ts` include every new procedure against `owner`, `support` and a
   custom role.
-- **Q19.33 Screens.** As design 4.2: Scripts, Script, Version (editor with line numbers and
-  diagnostics, Save, Submit, Withdraw, Test run with its result read from `scripts.operation`, the
-  review view with the diff, role, connections with hosts, limits, Approve, Reject, the step-up
-  dialog), Flagged publishes, the tenant page's Scripts tab. Routes in `apps/admin/src/routes/scripts/`,
-  components in `packages/blocks-staff/src/console/scripts/`, text in `admin:scripts.*` and
-  `admin:stepUp.*`, `start`/`end` only, in the accessibility scan. Until T19C merges, "Test run"
-  shows the operation's `not_available`. `e2e/admin/scripts.spec.ts`: create a script for `acme`,
-  save a draft with a compile error and see it, fix it, submit under a write grant, approve with a
-  step-up code, see the activation refused for a role wider than the grant's member, then accepted
-  for a covered role, and the version `active` and flagged.
+- **Q19.33 Screens.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: As design 4.2: Scripts, Script, Version (editor with line numbers and
+  diagnostics, Save, Submit, Withdraw, Test run with its result read from `scripts.operation`,
+  the review view with the diff, role, connections with hosts, limits, Approve, Reject, the
+  step-up dialog), Flagged publishes, the tenant page's Scripts tab. Routes in
+  `apps/admin/src/routes/scripts/`, components in `packages/blocks-staff/src/console/scripts/`,
+  text in `admin:scripts.*` and `admin:stepUp.*`, `start`/`end` only, in the accessibility scan.
+  Until T19C merges, "Test run" shows the operation's `not_available`.
+  `e2e/admin/scripts.spec.ts`: create a script for `acme`, save a draft with a compile error and
+  see it, fix it, submit under a write grant, approve with a step-up code, see the activation
+  refused for a role wider than the grant's member, then accepted for a covered role, and the
+  version `active` and flagged.
 - **Q19.34 Documents.** Added lines only: `docs/ARCHITECTURE.md` section 13 (the scripts group,
   the permissions, the tick, approval), `docs/HOWTO.md` ("Publish a script"; "Review flagged
   publishes"), `docs/RUNBOOK.md` (kill a script; block a tenant; a stuck operation),
@@ -158,6 +160,19 @@ drafting.
 - Script operations have their own table and tick (2.17).
 - No email to the tenant; audit rows (2.18).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T19BS11 | Admin script screens (design 4.2): Scripts, Script, Version (editor with line numbers and diagnostics, Save, Submit, Withdraw, Test run with its result, review view with diff, role, connections with hosts, limits, Approve, Reject, the step-up dialog), Flagged publishes, the tenant page's Scripts tab; routes in `apps/admin/src/routes/scripts/`; `e2e/admin/scripts.spec.ts`; accessibility scan | admin `scripts.list`, `scripts.read`, `scripts.write`, `scripts.submit`, `scripts.withdraw`, `scripts.approve`, `scripts.reject`, `scripts.publish`, `scripts.kill`, `scripts.revive`, `scripts.flagged`, `scripts.operation`, `scripts.policyGet`, `scripts.policySet` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T19BS12 → T19BS11, T19BS13 → T19BS12, T19BS14 → T19BS13; removed: T19BS11.
+
 ## Step outline
 
 "Fable" is the independent review of a change to tenant isolation, sign-in or permissions (`fable`
@@ -175,11 +190,9 @@ at `high`); "opus" a standard review (`opus` at `high`). No step is built by Fab
 | T19BS08 | Switches and notices | build | `kill`, `revive`, `policyGet`, `policySet`, `scripts/notice.ts`, tests. Proven by `pnpm test packages/server-admin/test/scripts` | opus, medium | opus | Q19.29 |
 | T19BS09 | Sweep, alerts, review list | build | the hourly sweep, two alert rules, `scripts.flagged`, `tools/scripts/flagged.mjs` and its script, tests. Proven by `pnpm test packages/server-admin/test/scripts tools/scripts` | sonnet, high | opus | Q19.30, Q19.31 |
 | T19BS10 | Guarded-publish suite and matrix | test | the consolidated suite, matrix and coverage lines. Proven by the KPI commands above | sonnet, high | opus | Q19.32 |
-| T19BS11 | Screens | build | the routes and components of Q19.33, catalog text, `e2e/admin/scripts.spec.ts`, the a11y scan entries. Proven by `pnpm test:e2e e2e/admin/scripts.spec.ts`, `pnpm test:a11y` | opus, medium | opus | Q19.33 |
-| T19BS12 | Integration | integrate | the whole staff flow from creation to an active, flagged version and a kill, on the local stack; repairs left by the reviews of S02, S03, S05, S06, S07. Proven by `pnpm verify`, `pnpm test:e2e` | opus, medium | Fable | Q19.20 to Q19.33 |
-| T19BS13 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict`; the guarded-publish suite added to `tools/accept/suites.json`; `node tools/accept/run.mjs --floor --raise` | sonnet, medium | none | all |
-| T19BS14 | Documents | docs | the added lines of Q19.34 | sonnet, medium | sonnet | Q19.34 |
+| T19BS11 | Integration | integrate | the whole staff flow from creation to an active, flagged version and a kill, on the local stack; repairs left by the reviews of S02, S03, S05, S06, S07. Proven by `pnpm verify`, `pnpm test:e2e` | opus, medium | Fable | Q19.20 to Q19.33 |
+| T19BS12 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict`; the guarded-publish suite added to `tools/accept/suites.json`; `node tools/accept/run.mjs --floor --raise` | sonnet, medium | none | all |
+| T19BS13 | Documents | docs | the added lines of Q19.34 | sonnet, medium | sonnet | Q19.34 |
 
 Order: S01; S02 after S01; S03 at any time; S04 after S01 and S02; S05 after S03 and S04; S06 after
-S01; S07 after S05 and S06; S08 after S06; S09 after S07 and S08; S10 after S09; S11 after S05 and
-S08; S12 after all; then S13, S14. Fable reviews: S02, S03, S05, S06, S07, S12 (six).
+S01; S07 after S05 and S06; S08 after S06; S09 after S07 and S08; S10 after S09; S11 after all; then S12, S13. Fable reviews: S02, S03, S05, S06, S07, S11 (six).

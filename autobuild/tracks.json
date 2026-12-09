@@ -181,7 +181,7 @@
    "needs": [
     "T01A"
    ],
-   "steps_estimate": 19,
+   "steps_estimate": 16,
    "state": "prepared",
    "branch": "claude/final-build-t05",
    "session": null,
@@ -216,7 +216,7 @@
     "T01C",
     "T02A"
    ],
-   "steps_estimate": 16,
+   "steps_estimate": 14,
    "state": "prepared",
    "branch": "claude/final-build-t06b",
    "session": null,
@@ -233,7 +233,7 @@
     "T01A",
     "T02A"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 12,
    "state": "prepared",
    "branch": "claude/final-build-t06c",
    "session": null,
@@ -296,7 +296,7 @@
     "T07A",
     "T03"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 8,
    "state": "prepared",
    "branch": "claude/final-build-t07c",
    "session": null,
@@ -316,7 +316,7 @@
     "T03",
     "T04"
    ],
-   "steps_estimate": 22,
+   "steps_estimate": 17,
    "state": "prepared",
    "branch": "claude/final-build-t07d",
    "session": null,
@@ -383,8 +383,9 @@
    "branch": "claude/final-build-t08d",
    "session": null,
    "pr": null,
-   "priority": 2,
-   "order_before_9dec": 2
+   "priority": 10,
+   "order_before_9dec": 2,
+   "ui_only": true
   },
   {
    "id": "T08E",
@@ -396,10 +397,9 @@
     "T03",
     "T07A",
     "T08A",
-    "T08C",
-    "T08D"
+    "T08C"
    ],
-   "steps_estimate": 20,
+   "steps_estimate": 17,
    "state": "prepared",
    "branch": "claude/final-build-t08e",
    "session": null,
@@ -447,7 +447,7 @@
     "T08C",
     "T09D"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 12,
    "state": "prepared",
    "branch": "claude/final-build-t09a",
    "session": null,
@@ -467,7 +467,7 @@
     "T08A",
     "T08C"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 9,
    "state": "prepared",
    "branch": "claude/final-build-t09e",
    "session": null,
@@ -483,7 +483,7 @@
    "needs": [
     "T04"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 6,
    "state": "prepared",
    "branch": "claude/final-build-t09b",
    "session": null,
@@ -503,7 +503,7 @@
     "T08A",
     "T08B"
    ],
-   "steps_estimate": 14,
+   "steps_estimate": 12,
    "state": "prepared",
    "branch": "claude/final-build-t09f",
    "session": null,
@@ -537,7 +537,7 @@
     "T07A",
     "T07B"
    ],
-   "steps_estimate": 19,
+   "steps_estimate": 15,
    "state": "prepared",
    "branch": "claude/final-build-t10a",
    "session": null,
@@ -554,7 +554,7 @@
     "T10A",
     "T02B"
    ],
-   "steps_estimate": 15,
+   "steps_estimate": 11,
    "state": "prepared",
    "branch": "claude/final-build-t10b",
    "session": null,
@@ -586,7 +586,7 @@
     "T07C",
     "T07D"
    ],
-   "steps_estimate": 12,
+   "steps_estimate": 7,
    "state": "prepared",
    "branch": "claude/final-build-t10d",
    "session": null,
@@ -646,7 +646,7 @@
     "T11B",
     "T11C"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 8,
    "state": "prepared",
    "branch": "claude/final-build-t11d",
    "session": null,
@@ -662,7 +662,7 @@
    "needs": [
     "T11D"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 8,
    "state": "prepared",
    "branch": "claude/final-build-t11e",
    "session": null,
@@ -725,7 +725,7 @@
     "T04",
     "T12B"
    ],
-   "steps_estimate": 19,
+   "steps_estimate": 15,
    "state": "prepared",
    "branch": "claude/final-build-t12c",
    "session": null,
@@ -742,7 +742,7 @@
     "T07D",
     "T12C"
    ],
-   "steps_estimate": 16,
+   "steps_estimate": 13,
    "state": "prepared",
    "branch": "claude/final-build-t12d",
    "session": null,
@@ -759,7 +759,7 @@
     "T05",
     "T12B"
    ],
-   "steps_estimate": 22,
+   "steps_estimate": 19,
    "state": "prepared",
    "branch": "claude/final-build-t12e",
    "session": null,
@@ -775,7 +775,7 @@
    "needs": [
     "T05"
    ],
-   "steps_estimate": 7,
+   "steps_estimate": 6,
    "state": "prepared",
    "branch": "claude/final-build-t12f",
    "session": null,
@@ -795,7 +795,7 @@
     "T11A",
     "T12A"
    ],
-   "steps_estimate": 17,
+   "steps_estimate": 13,
    "state": "prepared",
    "branch": "claude/final-build-t12g",
    "session": null,
@@ -830,7 +830,7 @@
     "T12D",
     "T12H"
    ],
-   "steps_estimate": 17,
+   "steps_estimate": 15,
    "state": "prepared",
    "branch": "claude/final-build-t12i",
    "session": null,
@@ -926,7 +926,7 @@
     "T13C",
     "T08E"
    ],
-   "steps_estimate": 6,
+   "steps_estimate": 5,
    "state": "prepared",
    "branch": "claude/final-build-t13f",
    "session": null,
@@ -969,7 +969,7 @@
     "T14P",
     "T14R"
    ],
-   "steps_estimate": 16,
+   "steps_estimate": 12,
    "state": "prepared",
    "branch": "claude/final-build-t14e",
    "session": null,
@@ -986,7 +986,7 @@
     "T03",
     "T14E"
    ],
-   "steps_estimate": 8,
+   "steps_estimate": 7,
    "state": "prepared",
    "branch": "claude/final-build-t14f",
    "session": null,
@@ -1003,7 +1003,7 @@
     "T07D",
     "T14F"
    ],
-   "steps_estimate": 7,
+   "steps_estimate": 5,
    "state": "prepared",
    "branch": "claude/final-build-t14n",
    "session": null,
@@ -1062,7 +1062,7 @@
     "T15T",
     "T15V"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 11,
    "state": "prepared",
    "branch": "claude/final-build-t15k",
    "session": null,
@@ -1078,7 +1078,7 @@
    "needs": [
     "T14N"
    ],
-   "steps_estimate": 19,
+   "steps_estimate": 17,
    "state": "prepared",
    "branch": "claude/final-build-t15d",
    "session": null,
@@ -1096,7 +1096,7 @@
     "T15K",
     "T12D"
    ],
-   "steps_estimate": 21,
+   "steps_estimate": 19,
    "state": "prepared",
    "branch": "claude/final-build-t15i",
    "session": null,
@@ -1115,7 +1115,7 @@
     "T09C",
     "T15X"
    ],
-   "steps_estimate": 17,
+   "steps_estimate": 15,
    "state": "prepared",
    "branch": "claude/final-build-t15s",
    "session": null,
@@ -1132,7 +1132,7 @@
     "T15I",
     "T08E"
    ],
-   "steps_estimate": 6,
+   "steps_estimate": 4,
    "state": "prepared",
    "branch": "claude/final-build-t15w",
    "session": null,
@@ -1149,7 +1149,7 @@
     "T15I",
     "T10D"
    ],
-   "steps_estimate": 5,
+   "steps_estimate": 3,
    "state": "prepared",
    "branch": "claude/final-build-t15q",
    "session": null,
@@ -1180,7 +1180,7 @@
     "T15I",
     "T16V"
    ],
-   "steps_estimate": 25,
+   "steps_estimate": 22,
    "state": "prepared",
    "branch": "claude/final-build-t16c",
    "session": null,
@@ -1196,7 +1196,7 @@
    "needs": [
     "T16C"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 8,
    "state": "prepared",
    "branch": "claude/final-build-t16i",
    "session": null,
@@ -1261,7 +1261,7 @@
     "T15I",
     "T17P"
    ],
-   "steps_estimate": 24,
+   "steps_estimate": 22,
    "state": "prepared",
    "branch": "claude/final-build-t17o",
    "session": null,
@@ -1277,7 +1277,7 @@
    "needs": [
     "T17O"
    ],
-   "steps_estimate": 26,
+   "steps_estimate": 24,
    "state": "prepared",
    "branch": "claude/final-build-t17i",
    "session": null,
@@ -1294,7 +1294,7 @@
     "T17O",
     "T16C"
    ],
-   "steps_estimate": 12,
+   "steps_estimate": 11,
    "state": "prepared",
    "branch": "claude/final-build-t17s",
    "session": null,
@@ -1395,7 +1395,7 @@
     "T12D",
     "T18P"
    ],
-   "steps_estimate": 27,
+   "steps_estimate": 25,
    "state": "prepared",
    "branch": "claude/final-build-t18l",
    "session": null,
@@ -1412,7 +1412,7 @@
     "T18L",
     "T15I"
    ],
-   "steps_estimate": 18,
+   "steps_estimate": 17,
    "state": "prepared",
    "branch": "claude/final-build-t18a",
    "session": null,
@@ -1428,7 +1428,7 @@
    "needs": [
     "T18L"
    ],
-   "steps_estimate": 15,
+   "steps_estimate": 11,
    "state": "prepared",
    "branch": "claude/final-build-t18r",
    "session": null,
@@ -1445,7 +1445,7 @@
     "T18L",
     "T15K"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 9,
    "state": "prepared",
    "branch": "claude/final-build-t18v",
    "session": null,
@@ -1461,7 +1461,7 @@
    "needs": [
     "T18L"
    ],
-   "steps_estimate": 12,
+   "steps_estimate": 11,
    "state": "prepared",
    "branch": "claude/final-build-t18s",
    "session": null,
@@ -1478,7 +1478,7 @@
     "T18L",
     "T08E"
    ],
-   "steps_estimate": 6,
+   "steps_estimate": 5,
    "state": "prepared",
    "branch": "claude/final-build-t18w",
    "session": null,
@@ -1529,7 +1529,7 @@
     "T08A",
     "T08C"
    ],
-   "steps_estimate": 14,
+   "steps_estimate": 13,
    "state": "prepared",
    "branch": "claude/final-build-t19b",
    "session": null,
@@ -1548,7 +1548,7 @@
     "T09A",
     "T09F"
    ],
-   "steps_estimate": 15,
+   "steps_estimate": 14,
    "state": "prepared",
    "branch": "claude/final-build-t19c",
    "session": null,
@@ -1573,8 +1573,9 @@
    "branch": "claude/final-build-t19s",
    "session": null,
    "pr": null,
-   "priority": 6,
-   "order_before_9dec": 4
+   "priority": 10,
+   "order_before_9dec": 4,
+   "ui_only": true
   },
   {
    "id": "T19W",
@@ -1591,8 +1592,9 @@
    "branch": "claude/final-build-t19w",
    "session": null,
    "pr": null,
-   "priority": 6,
-   "order_before_9dec": 4
+   "priority": 10,
+   "order_before_9dec": 4,
+   "ui_only": true
   },
   {
    "id": "T20A",
@@ -1600,7 +1602,7 @@
    "name": "Portal sign-in and address",
    "groups": "V2",
    "needs": [],
-   "steps_estimate": 16,
+   "steps_estimate": 13,
    "state": "prepared",
    "branch": "claude/final-build-t20a",
    "session": null,
@@ -1617,7 +1619,7 @@
     "T20A",
     "T12D"
    ],
-   "steps_estimate": 14,
+   "steps_estimate": 11,
    "state": "prepared",
    "branch": "claude/final-build-t20b",
    "session": null,
@@ -1634,7 +1636,7 @@
     "T20A",
     "T06C"
    ],
-   "steps_estimate": 6,
+   "steps_estimate": 5,
    "state": "prepared",
    "branch": "claude/final-build-t20c",
    "session": null,
@@ -1651,7 +1653,7 @@
     "T20B",
     "T20C"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 7,
    "state": "prepared",
    "branch": "claude/final-build-t20d",
    "session": null,
@@ -1668,7 +1670,7 @@
     "T20A",
     "T01A"
    ],
-   "steps_estimate": 8,
+   "steps_estimate": 6,
    "state": "prepared",
    "branch": "claude/final-build-t20e",
    "session": null,
@@ -1682,7 +1684,7 @@
    "name": "Offline queue engine",
    "groups": "V1",
    "needs": [],
-   "steps_estimate": 11,
+   "steps_estimate": 10,
    "state": "prepared",
    "branch": "claude/final-build-t21a",
    "session": null,
@@ -1696,7 +1698,7 @@
    "name": "Offline settings and device grants",
    "groups": "V1",
    "needs": [],
-   "steps_estimate": 8,
+   "steps_estimate": 7,
    "state": "prepared",
    "branch": "claude/final-build-t21b",
    "session": null,
@@ -1716,7 +1718,7 @@
     "T21A",
     "T21B"
    ],
-   "steps_estimate": 17,
+   "steps_estimate": 16,
    "state": "prepared",
    "branch": "claude/final-build-t21c",
    "session": null,
@@ -1810,7 +1812,7 @@
    "needs": [
     "TS10A"
    ],
-   "steps_estimate": 6,
+   "steps_estimate": 5,
    "state": "prepared",
    "branch": "claude/final-build-ts10s",
    "session": null,
@@ -1857,7 +1859,7 @@
    "needs": [
     "TS6A"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 10,
    "state": "prepared",
    "branch": "claude/final-build-ts6b",
    "session": null,
@@ -1895,7 +1897,7 @@
     "T11A",
     "T11F"
    ],
-   "steps_estimate": 18,
+   "steps_estimate": 16,
    "state": "prepared",
    "branch": "claude/final-build-ts6d",
    "session": null,
@@ -1913,7 +1915,7 @@
     "TS6D",
     "T11F"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 9,
    "state": "prepared",
    "branch": "claude/final-build-ts6e",
    "session": null,
@@ -2048,7 +2050,7 @@
     "T19S",
     "T19W"
    ],
-   "steps_estimate": 20,
+   "steps_estimate": 17,
    "state": "prepared",
    "branch": "claude/final-build-tf14",
    "session": null,

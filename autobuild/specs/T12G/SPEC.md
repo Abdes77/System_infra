@@ -5,7 +5,7 @@ time-limited grant with a reason, of which the tenant's admins are always told; 
 is an option on enterprise plans (`docs/REQUIREMENTS.md` section 14, B5). Tenants read and
 export their own audit log, which staff will reach only under a grant from T12H on. The design
 is `docs/design/part-12.md`, sections 2.24 to 2.28, 3.1 (`1201`), 3.2 (`1220`), 4.2 to 4.5,
-5, 6 (rows T12G). Step ids `T12GS01` to `T12GS17`. Migrations `platform/1201`, `tenant/1220`; no
+5, 6 (rows T12G). Step ids `T12GS01` to `T12GS13`. Migrations `platform/1201`, `tenant/1220`; no
 online step. Branch `claude/final-build-t12g`.
 
 ## Where the track starts
@@ -62,13 +62,14 @@ API serves it (`audit.list`).
   grant cuts the staff member off within 15 seconds (a test with a fake clock).
 - **Q12.81 People are told.** Event `staff_access.requested` with handler
   `on.staff_access.requested` emails the tenant's admins (who, the reason, the level, a link to
-  the page); the email of item 1.13 at the start now names the reason and the level; staff see
-  the decision on their list.
-- **Q12.82 The staff access page.** T01A's `views/settings/staff-access.tsx` shows reason, level,
+  the page); the email of item 1.13 at the start now names the reason and the level; staff get the decision in `grants.list` (showing it on their list is deferred with the staff screens, owner 9 December 2026).
+- **Q12.82 The staff access page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept
+  for the screens built later: T01A's `views/settings/staff-access.tsx` shows reason, level,
   state, start and end, approve, deny and end buttons, and the "require approval" switch (shown
   with the key); the support banner names the level.
-- **Q12.83 Staff screens.** `apps/admin/src/views/tenants/access.tsx`: open a grant (member,
-  level, reason, minutes), the list with states, "Start" (opens the link in a new tab), "End";
+- **Q12.83 Staff screens.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `apps/admin/src/views/tenants/access.tsx`: open a grant (member, level,
+  reason, minutes), the list with states, "Start" (opens the link in a new tab), "End";
   `e2e/admin/grants.spec.ts` covers open, start, read-only refusal, end by the tenant.
 - **Q12.84 Tenants read the audit log.** `tenant/1220` grants `SELECT` on `tenant.audit_log` and
   `tenant.audit_log_v2` to `erp_client`; the readers use `AUDIT_LOG_SOURCE` (no table name
@@ -77,8 +78,9 @@ API serves it (`audit.list`).
   366 days per export, CSV and JSON lines; a record's detail cut to the fields the reader may see
   now (2.28); each export writes an `audit.export` row. Tenancy §1.4, §1.5, §5.3 and
   `write-path.test.ts` with record lines.
-- **Q12.85 The audit log page.** `views/settings/audit-log.tsx` with filters, paging and export;
-  text from the catalogs; accessibility scan; `e2e/audit-log.spec.ts`.
+- **Q12.85 The audit log page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for
+  the screens built later: `views/settings/audit-log.tsx` with filters, paging and export; text
+  from the catalogs; accessibility scan; `e2e/audit-log.spec.ts`.
 - **Q12.86 Isolation.** The cases of design 5.2 for T12G, including a grant of B redeemed on A,
   a forged signature, a decision with another tenant's id, a session after the tenant ended the
   grant, and audit rows of B never in A's list or export.
@@ -126,6 +128,22 @@ Removing `erp_admin`'s tenant reach and the staff `audit.list` and `tenantConfig
 - 15-second cache of the grant state per process.
 - Tenants read the audit log with `manageMembers`, cut to visible fields (2.28).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T12GS09 | Client staff access page (T01A's `settings/staff-access`): reason, level, state, start and end, approve, deny and end buttons, the "require approval" switch with the key; the support banner names the level; `e2e/staff-access.spec.ts` | `staffAccess.list`, `staffAccess.pending`, `staffAccess.decide`, `staffAccess.end`, `staffAccess.policyGet`, `staffAccess.policySet` |
+| old T12GS10 | Client `settings/audit-log` with filters, paging and export; `e2e/audit-log.spec.ts` | `audit.list`, `audit.export` |
+| old T12GS11 | Admin `tenants/access`: open a grant (member, level, reason, minutes), list with states and the tenant's decision, "Start" (link in a new tab), "End"; `e2e/admin/grants.spec.ts` | admin `grants.open`, `grants.list`, `grants.start`, `grants.end` |
+| old T12GS13 | Accessibility scan and whole browser suite with the screens above | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T12GS12 → T12GS09, T12GS14 → T12GS10, T12GS15 → T12GS11, T12GS16 → T12GS12, T12GS17 → T12GS13; removed: T12GS09, T12GS10, T12GS11, T12GS13.
+
 ## Step outline
 
 "Fable": independent review of a change to sign-in, isolation or permissions (`fable`,
@@ -141,16 +159,11 @@ Removing `erp_admin`'s tenant reach and the staff `audit.list` and `tenantConfig
 | T12GS06 | The tenant decides | build | `staffAccess.*` procedures, feature key, events, handler; tests with a fake clock. Proven by `pnpm test packages/server/test/grants`, `pnpm kpi:k1 --gate` | opus, high | Fable | Q12.80, Q12.81 |
 | T12GS07 | The audit log for tenants | build | The `SELECT` grant in `1220`; `audit.list`, the export route, masking, the feature key; tenancy §1.4, §1.5, §5.3 and `write-path.test.ts` with record lines; `packages/server/test/procedures/audit.test.ts`. Proven by the test, `pnpm test:contract`, `pnpm kpi:k1 --gate` | opus, high | Fable | Q12.84, Q12.87 |
 | T12GS08 | Isolation cases | test | The cases of Q12.86. Proven by `pnpm kpi:k1 --gate` | sonnet, high | opus | Q12.86 |
-| T12GS09 | Staff access page | build | The page of Q12.82, the banner; catalog text; `e2e/staff-access.spec.ts`. Proven by `pnpm test:e2e e2e/staff-access.spec.ts e2e/support.spec.ts` | sonnet, high | opus | Q12.82 |
-| T12GS10 | Audit log page | build | `audit-log.tsx`, catalog text, `e2e/audit-log.spec.ts`. Proven by `pnpm test:e2e e2e/audit-log.spec.ts`, `pnpm kpi:k6` | sonnet, high | opus | Q12.85 |
-| T12GS11 | Staff screens | build | `tenants/access.tsx`, router, catalog text, `e2e/admin/grants.spec.ts`. Proven by `pnpm test:e2e e2e/admin`, `pnpm kpi:k7` | sonnet, high | opus | Q12.83 |
-| T12GS12 | Emails | build | The request email and the start email with reason and level; tests. Proven by `pnpm test packages/server/test/grants/emails.test.ts` | sonnet, medium | opus | Q12.81 |
-| T12GS13 | Accessibility and the whole browser suite | test | Repairs. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, medium | opus | Q12.82, Q12.85 |
-| T12GS14 | Harden | harden | The cases of design 5.2 and 5.4 for T12G; repairs of what the reviews left open; `docs/THREAT_MODEL.md` lines. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | Fable | Q12.75 to Q12.86 |
-| T12GS15 | Integration | integrate | Open, approve, start, read-only refusal, end by the tenant, the audit rows of all of it in the tenant's audit page; repairs. Proven by `pnpm verify`, `pnpm test:e2e` | opus, medium | opus | all |
-| T12GS16 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6, K7 read; suites registered; `--floor --raise` | sonnet, medium | none | all |
-| T12GS17 | Documents | docs | The added lines of Q12.88 | sonnet, medium | sonnet | Q12.88 |
+| T12GS09 | Emails | build | The request email and the start email with reason and level; tests. Proven by `pnpm test packages/server/test/grants/emails.test.ts` | sonnet, medium | opus | Q12.81 |
+| T12GS10 | Harden | harden | The cases of design 5.2 and 5.4 for T12G; repairs of what the reviews left open; `docs/THREAT_MODEL.md` lines. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | Fable | Q12.75 to Q12.86 |
+| T12GS11 | Integration | integrate | Open, approve, start, read-only refusal, end by the tenant, and the audit rows of all of it read through the tenant's audit procedures, through the API; repairs. Proven by `pnpm verify`, `pnpm test:e2e` (existing suites) | opus, medium | opus | all |
+| T12GS12 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6, K7 read; suites registered; `--floor --raise` | sonnet, medium | none | all |
+| T12GS13 | Documents | docs | The added lines of Q12.88 | sonnet, medium | sonnet | Q12.88 |
 
 Order: S01, S02; S03 after S02; S04 after S03; S05 after S04; S06 after S02 and S01; S07 after
-S01; S08 after S04, S06, S07; S09 after S06; S10 after S07; S11 after S03; S12 after S06; then
-S13 to S17.
+S01; S08 after S04, S06, S07; S09 after S06; then S10 to S13.

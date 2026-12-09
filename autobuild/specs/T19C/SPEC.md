@@ -4,7 +4,7 @@ Part 19 of `docs/plan/BUILD_ORDER.md`, the run side of work group F18 of `docs/p
 ("scripts used as workflow steps and data sources"; a sandbox in a separate trust zone whose
 outgoing calls pass the gate built with F8). The design is `docs/design/part-19.md`: sections 2.5,
 2.9, 2.11, 2.12, 2.22 to 2.28, 3.1, 4.3, 5, 6 (T19C rows), 7 and 10. Decision records 018, 012,
-025. Step ids `T19CS01` to `T19CS15`. No migration (repair numbers `1930` to `1939`); no online
+025. Step ids `T19CS01` to `T19CS14`. No migration (repair numbers `1930` to `1939`); no online
 step. Branch `claude/final-build-t19c`.
 
 ## Where the track starts
@@ -84,15 +84,15 @@ right and the planner maps it):
   JSON pointer and type into `vars[saveAs]`); transient and permanent codes as design 2.28. Tests
   with the local stand-in and `runJobsUntilIdle`: a step runs once when its job runs twice; a
   principal not covering the role fails the step and stores no output.
-- **Q19.48 The editor and the publish check.** `packages/builder/src/workflow-editor/steps/script.tsx`
-  (script picker from `scripts.installed`, formula inputs, outputs); `workflowPublishIssues`
-  reports `script_missing` at `steps.<id>.script` for a key without an active version. Catalog keys
-  in the `workflowEditor` namespace.
+- **Q19.48 The editor and the publish check.** `workflowPublishIssues` reports `script_missing`
+  at `steps.<id>.script` for a key without an active version. The step's editor form
+  `packages/builder/src/workflow-editor/steps/script.tsx` (script picker from
+  `scripts.installed`, formula inputs, outputs, catalog keys in the `workflowEditor` namespace)
+  is deferred to UI_DEFERRED.md (owner, 9 December 2026).
 - **Q19.49 The data source kind.** `DataSourceBody` gains kind `script` (design 4.3) with issues
   `script_no_cache` and `script_missing`; `defineDataSourceKind({ kind: 'script', … })` with the
   caller's cover check (`NOT_FOUND` otherwise), params substituted into the input, rows from the
-  array at `rows.pointer`, columns by pointer, at most 500 rows; no cache. The data source editor
-  offers the kind when `scripts.core` is on. `docs/contracts/configuration.md` gains the step type
+  array at `rows.pointer`, columns by pointer, at most 500 rows; no cache. (The data source editor offering the kind when `scripts.core` is on is deferred to UI_DEFERRED.md, owner 9 December 2026.) `docs/contracts/configuration.md` gains the step type
   and the kind (design section 6) with their record line.
 - **Q19.50 Tenant procedures.** `scripts.installed`, `scripts.runs`, `scripts.runGet`
   (`packages/api-contract/src/contract/scripts.ts`) as design 4.3, with isolation inputs and K2
@@ -108,23 +108,25 @@ right and the planner maps it):
   its own name; `runScript` with the tenant database opened as `'ops'`, `readOnly: true`; the
   operation's `result` is `{ status, output (at most 64 kB, else cut with a note), logs, ms,
   errorCode }`. T19B's "Test run" then works without a change to its screen.
-- **Q19.53 The tenant's Scripts page.** `apps/client/src/views/settings/scripts.tsx`, route
-  `/settings/scripts` (feature `scripts.core`, grant `manageMembers`), one line in the settings
-  menu: installed scripts with purpose, role, outside hosts, version, how approved, published,
-  stopped; runs with filters by script and status; a run drawer with times, counts, hosts, error
-  and logs when shown. Catalog namespace `scripts`; `start`/`end` only; in the accessibility scan.
-  Staff: the tenant's usage view lists the four meters; alert rule `script_failures` (more than 20
-  errors in a day for one tenant) in `packages/server-admin/src/fleet/rules.ts`.
+- **Q19.53 The tenant's Scripts page.** Alert rule `script_failures` (more than 20 errors in a
+  day for one tenant) in `packages/server-admin/src/fleet/rules.ts`. The tenant's Scripts page
+  `apps/client/src/views/settings/scripts.tsx` (route `/settings/scripts`, feature
+  `scripts.core`, grant `manageMembers`, settings menu line; installed scripts, runs with
+  filters, run drawer; namespace `scripts`; accessibility scan) and the four meters in the staff
+  usage view are deferred to UI_DEFERRED.md (owner, 9 December 2026).
 - **Q19.54 The attack suite.** The K1 cases 1 to 10 and 12 of design section 5 in
   `packages/server/test/isolation/` and `packages/server/test/scripts/attacks.test.ts`, run with
   the local stand-in and the examples of `@erp/script-sdk`.
-- **Q19.55 End to end.** `e2e/scripts.spec.ts` on the local stack with `SCRIPT_SANDBOX=local` and
-  the fake egress: staff create, publish (step-up) and activate a script for `acme` that creates a
-  record and calls the `http` connection; tenant `acme`'s admin builds a button workflow with the
-  script step (running as a service role that covers the script's role) and publishes it; a click
-  creates the record; the Scripts page shows the run and its logs; staff run a test of a new draft
-  and see its output; staff kill the script; the next click fails with the catalog text of
-  `script_killed`.
+- **Q19.55 End to end.** An API-level end-to-end test
+  (`packages/server/test/scripts/end-to-end.test.ts`) on the local stack with
+  `SCRIPT_SANDBOX=local` and the fake egress: staff create, publish (step-up) and activate a
+  script for `acme` that creates a record and calls the `http` connection; `acme`'s admin
+  publishes a button workflow with the script step through the draft procedures (running as a
+  service role that covers the script's role); `workflows.start` creates the record;
+  `scripts.runs` and `scripts.runGet` give the run and its logs; staff run a test of a new draft
+  and read its output; staff kill the script; the next start fails with `script_killed`. The
+  browser version (`e2e/scripts.spec.ts`) is deferred to UI_DEFERRED.md (owner, 9 December
+  2026).
 - **Q19.56 Documents.** Added lines only: `docs/ARCHITECTURE.md` (sections 4, 7, 10: the run
   token, the cover rule, the procedures, the job), `docs/HOWTO.md` ("Use a script in a workflow";
   "Use a script as a data source"), `docs/RUNBOOK.md` (a script that fails; reading a run's logs
@@ -172,6 +174,22 @@ masking values in logs (design 2.24).
 - Test runs are read-only and call nothing outside (2.26).
 - A repeated step reuses a finished run (2.27).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T19CS06 | Workflow editor form `steps/script.tsx`: script picker, formula inputs, outputs; catalog keys in `workflowEditor` | `scripts.installed`, `workflows.check` |
+| old T19CS07 (part) | The data source editor offers the kind `script` when `scripts.core` is on | `scripts.installed`, `dataSources.rows` (preview) |
+| old T19CS11 (part) | Client `/settings/scripts` (feature `scripts.core`, grant `manageMembers`, settings menu line): installed scripts with purpose, role, outside hosts, version, how approved, published, stopped; runs with filters by script and status; run drawer with times, counts, hosts, error and logs; staff usage view lists the four script meters | `scripts.installed`, `scripts.runs`, `scripts.runGet`; admin `usage.daily` |
+| old T19CS13 (part) | `e2e/scripts.spec.ts`: the end-to-end flow of Q19.55 in the browser (staff screens, workflow editor with the script step, a button click, the Scripts page with the run and logs, kill and the catalog text of `script_killed`) | as above, with T19B's admin procedures |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T19CS07 → T19CS06, T19CS08 → T19CS07, T19CS09 → T19CS08, T19CS10 → T19CS09, T19CS11 → T19CS10, T19CS12 → T19CS11, T19CS13 → T19CS12, T19CS14 → T19CS13, T19CS15 → T19CS14; removed: T19CS06.
+
 ## Step outline
 
 "Fable" is the independent review of a change to tenant isolation, sign-in or permissions (`fable`
@@ -183,18 +201,15 @@ at `high`); "opus" a standard review (`opus` at `high`). No step is built by Fab
 | T19CS02 | Credential kind | build | `scripts/credential.ts`, the optional members in T09A's stage if missing, `credential.test.ts` (KS4), tenancy §6.5 with its record line. Proven by `pnpm test packages/server/test/scripts packages/server/test/api-keys`, `node tools/checks/frozen.mjs` | opus, high | Fable | Q19.42 |
 | T19CS03 | `runScript` and its records | build | `scripts/run.ts`, `scripts/cover.ts`, invocation store, meters, `run.test.ts` and `cover.test.ts` with the local stand-in; permissions §5.2 with its record line. Proven by the tests, `node tools/checks/frozen.mjs` | opus, high | Fable | Q19.43, Q19.44, Q19.45 |
 | T19CS04 | Connector calls from scripts | build | `contract/script-api.ts`, its handler, isolation inputs, `connector.test.ts`, the OpenAPI document. Proven by `pnpm test packages/server/test/scripts`, `pnpm check` | opus, high | Fable | Q19.46 |
-| T19CS05 | The workflow step | build | the step type, the runner, the publish issue, `step.test.ts`; configuration.md's workflow clause with its record line. Proven by `pnpm test packages/workflow packages/server/test/scripts` | opus, high | Fable | Q19.47, Q19.48 (server half) |
-| T19CS06 | The step's form | build | `workflow-editor/steps/script.tsx`, catalog keys, a component test. Proven by `pnpm test packages/builder` | sonnet, high | opus | Q19.48 |
-| T19CS07 | The data source kind | build | the body, issues, `defineDataSourceKind`, the editor option, `datasource.test.ts`; configuration.md's data source clause with its record line. Proven by `pnpm test packages/config packages/server/test/scripts packages/builder` | opus, high | Fable | Q19.49 |
-| T19CS08 | Tenant procedures | build | `contract/scripts.ts`, handlers, isolation inputs, K2 lines, `procedures.test.ts`. Proven by `pnpm test packages/server/test/scripts`, `pnpm kpi:k2 --gate` | opus, medium | opus | Q19.50 |
-| T19CS09 | Cleanup job | build | `jobs/scripts-cleanup.ts`, its registration, its K1 case, `cleanup.test.ts`. Proven by `pnpm test packages/server/test/scripts`, `pnpm kpi:k1 --gate` | sonnet, high | opus | Q19.51 |
-| T19CS10 | Test runs | build | `packages/server-admin/src/scripts/test-run.ts`, `test-run.test.ts`. Proven by `pnpm test packages/server-admin/test/scripts` | opus, high | opus | Q19.52 |
-| T19CS11 | Scripts page, meters, alert | build | `views/settings/scripts.tsx`, route and menu line, catalog `scripts`, usage view lines, `script_failures` rule, a11y entries. Proven by `pnpm test apps/client`, `pnpm test:a11y` | sonnet, high | opus | Q19.53 |
-| T19CS12 | Attack suite | test | the K1 cases and `attacks.test.ts` (KS3). Proven by `pnpm kpi:k1 --gate`, the KS3 command | opus, high | opus | Q19.54 |
-| T19CS13 | Integration | integrate | `e2e/scripts.spec.ts`; repairs left by the reviews of S02, S03, S04, S05, S07. Proven by `pnpm verify`, `pnpm test:e2e` | opus, medium | Fable | Q19.40 to Q19.55 |
-| T19CS14 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict`; KS3 and KS4 added to `tools/accept/suites.json`; `node tools/accept/run.mjs --floor --raise` | sonnet, medium | none | all |
-| T19CS15 | Documents | docs | the added lines of Q19.56 | sonnet, medium | sonnet | Q19.56 |
+| T19CS05 | The workflow step | build | the step type, the runner, the publish issue, `step.test.ts`; configuration.md's workflow clause with its record line. Proven by `pnpm test packages/workflow packages/server/test/scripts` | opus, high | Fable | Q19.47, Q19.48 |
+| T19CS06 | The data source kind | build | the body, issues, `defineDataSourceKind`, `datasource.test.ts`; configuration.md's data source clause with its record line. Proven by `pnpm test packages/config packages/server/test/scripts` | opus, high | Fable | Q19.49 |
+| T19CS07 | Tenant procedures | build | `contract/scripts.ts`, handlers, isolation inputs, K2 lines, `procedures.test.ts`. Proven by `pnpm test packages/server/test/scripts`, `pnpm kpi:k2 --gate` | opus, medium | opus | Q19.50 |
+| T19CS08 | Cleanup job | build | `jobs/scripts-cleanup.ts`, its registration, its K1 case, `cleanup.test.ts`. Proven by `pnpm test packages/server/test/scripts`, `pnpm kpi:k1 --gate` | sonnet, high | opus | Q19.51 |
+| T19CS09 | Test runs | build | `packages/server-admin/src/scripts/test-run.ts`, `test-run.test.ts`. Proven by `pnpm test packages/server-admin/test/scripts` | opus, high | opus | Q19.52 |
+| T19CS10 | Alert rule | build | `script_failures` rule; its test. Proven by `pnpm test packages/server-admin/test` | sonnet, high | opus | Q19.53 |
+| T19CS11 | Attack suite | test | the K1 cases and `attacks.test.ts` (KS3). Proven by `pnpm kpi:k1 --gate`, the KS3 command | opus, high | opus | Q19.54 |
+| T19CS12 | Integration | integrate | `packages/server/test/scripts/end-to-end.test.ts`; repairs left by the reviews of S02, S03, S04, S05, S06. Proven by `pnpm verify`, `pnpm test:e2e` (existing suites) | opus, medium | Fable | Q19.40 to Q19.55 |
+| T19CS13 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict`; KS3 and KS4 added to `tools/accept/suites.json`; `node tools/accept/run.mjs --floor --raise` | sonnet, medium | none | all |
+| T19CS14 | Documents | docs | the added lines of Q19.56 | sonnet, medium | sonnet | Q19.56 |
 
-Order: S01; S02 after S01; S03 after S02; S04 after S03; S05 after S03; S06 after S05; S07 after
-S03; S08 after S03; S09 after S03; S10 after S03; S11 after S08; S12 after S04, S05, S07, S08, S09;
-S13 after all; then S14, S15. Fable reviews: S02, S03, S04, S05, S07, S13 (six).
+Order: S01; S02 after S01; S03 after S02; S04 after S03; S05 after S03; S06 after S03; S07 after S03; S08 after S03; S09 after S03; S10 after S07; S11 after S04, S05, S06, S07, S08; S12 after all; then S13, S14. Fable reviews: S02, S03, S04, S05, S06, S12 (six).
