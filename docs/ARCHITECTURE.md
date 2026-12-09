@@ -2890,16 +2890,18 @@ itself and sends it with `fetch`. It sends:
   report in flight.
 - The job runner, through `configureJobs({ scrub, report })`, which `registerServerJobs` and
   `registerStaffJobs` set. It reports on `lastAttempt` only and does not wait for the send.
-- `stopOnSignal`: it stops claiming, waits up to 2 seconds for pending reports
-  (`settleReports`), then exits. An unhandled rejection or uncaught exception of a worker is
-  reported the same way.
+- `stopOnSignal` (`reportStray`): an unhandled rejection of a worker is logged and reported, and
+  the worker goes on; on an uncaught exception it stops claiming, reports, waits up to 2 seconds
+  for the report (`settleReports(2000)`), then exits with code 1 (at once when no reporter is
+  set). `SIGTERM` and `SIGINT` stop the worker and exit without a report.
 
 **The rule for background reports.**
 
 - `reportableError(error, message)` keeps the error's name and its frame lines and replaces the
   message with the one the code writes (job or route name, code, a count).
 - `throttledReport` allows one report per key (`job:<job>:<code>`, `worker:<step>:<code>`,
-  `cron:<name>:<code>`) per 10 minutes per process, so an outage cannot exhaust the quota.
+  `cron:<name>:<code>`, `cron:drain`, `admin-cron:drain`) per 10 minutes per process, so an
+  outage cannot exhaust the quota.
 - Why: a job's error text can quote tenant data. `withholdJobMessage` and T02A attack 5
   (section 20) hold that no tenant value reaches a report. `scrubMessage` falls back to a fixed
   text when no scrubber is configured; the scrub is a second guard.
@@ -2913,8 +2915,13 @@ quotes a request value can still carry it (`docs/DECISIONS.md`, TOBS01).
 
 **The tests that hold it.**
 
-- The six new test files of the track (the reporter and stack unit tests, the jobs report test
-  `job-report.test.ts`, the wiring tests, the cron and admin tests, and `one-reporter.test.ts`,
-  which fails for any process that does not wire the reporter and names the file).
+- The six new test files of the track: `packages/server/test/request-path/sentry-envelope.test.ts`
+  (the envelope, frames, release, query-free text), `packages/jobs/test/report.test.ts`
+  (`reportableError`, the throttle, final failures and stray worker errors),
+  `packages/server/test/background/job-report.test.ts` and
+  `packages/server-admin/test/report/jobs-report.test.ts` (the wiring, with planted tenant values),
+  `packages/server-admin/test/report/api-report.test.ts` (the admin API and its cron route), and
+  `packages/server/test/request-path/one-reporter.test.ts` (the client API and its cron route; it
+  fails for any process entry that does not wire the reporter and names the file).
 - The two T02A attack-5 cases in `packages/server/test/isolation/queue.test.ts`.
 - `pnpm test:live sentry`, a live check that sends one event (`docs/HUMAN_TODO.md` item 9.3).

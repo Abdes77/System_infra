@@ -4,16 +4,7 @@
   "started_at": "2026-12-09T09:31:14Z",
   "runner": "016VpDmoL4m1bjvZs6nWsxFP",
   "lean": true,
-  "current": {
-    "id": "TOBS06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "a82c9a8adb9afde70e5bb76e34c3c92c8f7370fa",
-    "issued": false,
-    "issued_at": "2026-12-09T12:23:45Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TOBS01": {
       "status": "done",
@@ -67,8 +58,15 @@
       "review": "none"
     },
     "TOBS06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T12:59:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     }
   },
   "known": [
