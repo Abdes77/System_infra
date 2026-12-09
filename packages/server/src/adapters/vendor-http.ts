@@ -82,7 +82,9 @@ export async function vendorRequest(
     else signal.addEventListener('abort', onAbort, { once: true });
   });
   aborted.catch(() => undefined);
-  const bounded = <T>(work: Promise<T>): Promise<T> => Promise.race([work, aborted]);
+  // `aborted` comes first: when both have already settled, the race takes the first, so an
+  // aborted signal (the caller's, given already aborted, or the bound) always wins over an answer.
+  const bounded = <T>(work: Promise<T>): Promise<T> => Promise.race([aborted, work]);
 
   let res: Response | undefined;
   try {

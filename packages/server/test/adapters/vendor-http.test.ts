@@ -230,6 +230,17 @@ it("transport: timeout — the caller's own signal also ends the request (networ
   expect(elapsed).toBeLessThan(BOUND_MS);
 });
 
+it("transport: timeout — a caller's signal already aborted ends the request even if fetchFn ignores it (network)", async () => {
+  const deaf = (async () => new Response('an answer that must not come back')) as typeof fetch;
+  const caller = new AbortController();
+  caller.abort(new Error('caller gave up'));
+  const { error, elapsed } = await failure(() =>
+    vendorRequest(deaf, at(main, '/deaf'), { signal: caller.signal }, LIMITS),
+  );
+  expectKind(error, 'network');
+  expect(elapsed).toBeLessThan(BOUND_MS);
+});
+
 it('transport: byte limit — a content-length over maxBytes is refused at once', async () => {
   main.answer = (_req, res) => {
     res.writeHead(200, { 'content-length': String(MAX_BYTES + 1) });
