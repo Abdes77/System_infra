@@ -201,7 +201,15 @@ async function liveAnswer(
   } catch (error) {
     return unavailable(error instanceof VendorHttpError ? error.kind : 'network');
   }
-  if (res.status !== 200) return unavailable(`http_${res.status}`);
+  if (res.status !== 200) {
+    // VIES answers a member state's error with a 500 (or 400) whose JSON carries the code
+    // (`actionSucceed: false`, `errorWrappers`): that code is the detail; any other body is not read.
+    const o = parseObject(res.text);
+    const marker = o ? errorMarker(o) : undefined;
+    return unavailable(
+      marker !== undefined && marker !== 'vies_error' ? marker : `http_${res.status}`,
+    );
+  }
 
   let json: unknown;
   try {
@@ -226,6 +234,18 @@ async function liveAnswer(
   if (address) answer.address = address;
   if (requestIdentifier) answer.requestIdentifier = requestIdentifier;
   return answer;
+}
+
+/** The body as a JSON object, or undefined when it is not one. */
+function parseObject(raw: string): Record<string, unknown> | undefined {
+  try {
+    const json: unknown = JSON.parse(raw);
+    return typeof json === 'object' && json !== null && !Array.isArray(json)
+      ? (json as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** A string, trimmed; undefined when it is not a string, empty or VIES's `---` placeholder. */
