@@ -2,7 +2,7 @@
  "about": "The tracks of the unattended build (autobuild/CHAIN.md). 'part' is the part of docs/plan/BUILD_ORDER.md (30 and up: groups that wait for a trigger) and also the block of migration numbers. 'needs' lists the tracks that must be merged first; the design of a part may correct it. States: waiting, prepared (its spec is in autobuild/specs/<id>/), running, ready (pull request open and green), merged.",
  "chain_session": "session_016VpDmofqeEMTHahKnhzyj4",
  "owner_session": "session_016VpDmoj9LKrAA4t9znidnm",
- "max_running": 10,
+ "max_running": 9,
  "tracks": [
   {
    "id": "TCI",
@@ -80,10 +80,10 @@
    "groups": "S2",
    "needs": [],
    "steps_estimate": 16,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t02a",
    "session": "session_016VpDmmjxQ6JeqrQG57m2JP",
-   "pr": null,
+   "pr": 16,
    "priority": 2
   },
   {
@@ -373,9 +373,9 @@
    "groups": "F15",
    "needs": [],
    "steps_estimate": 15,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t09c",
-   "session": null,
+   "session": "session_016VpDmojoXGBGzkT5c6jvvU",
    "pr": null,
    "priority": 3
   },
@@ -458,7 +458,7 @@
    "groups": "F7",
    "needs": [],
    "steps_estimate": 11,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t10p",
    "session": "session_016VpDmjh8vd6wnTLqAEjYZf",
    "pr": 12,
@@ -507,10 +507,10 @@
    "groups": "M1",
    "needs": [],
    "steps_estimate": 8,
-   "state": "running",
+   "state": "merged",
    "branch": "claude/final-build-t10c",
    "session": "session_016VpDmmNZHBT3nXKzv2hjs1",
-   "pr": null,
+   "pr": 14,
    "priority": 2
   },
   {
@@ -566,10 +566,10 @@
    "groups": "S8",
    "needs": [],
    "steps_estimate": 6,
-   "state": "running",
+   "state": "merged",
    "branch": "claude/final-build-t11c",
    "session": "session_016VpDmngGR5RW5Vuf2tC3Kv",
-   "pr": null,
+   "pr": 15,
    "priority": 4
   },
   {
@@ -771,9 +771,9 @@
    "groups": "F17",
    "needs": [],
    "steps_estimate": 12,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t13a",
-   "session": null,
+   "session": "session_016VpDmmd4Qbg34NjQkarVNS",
    "pr": null,
    "priority": 3
   },
@@ -861,10 +861,10 @@
    "groups": "L1",
    "needs": [],
    "steps_estimate": 6,
-   "state": "running",
+   "state": "merged",
    "branch": "claude/final-build-t14p",
    "session": "session_016VpDmnE3LgmkieTwqstkY3",
-   "pr": null,
+   "pr": 13,
    "priority": 2
   },
   {
@@ -874,9 +874,9 @@
    "groups": "L1",
    "needs": [],
    "steps_estimate": 7,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t14r",
-   "session": null,
+   "session": "session_016VpDmot9pGmYcxncEmzGPW",
    "pr": null,
    "priority": 2
   },

@@ -444,6 +444,18 @@ Each needs an account from item 2. The commands run from a computer with the rep
 9.14 (from T14R) **Live exchange-rate check.** Run `FX_SOURCE=ecb pnpm test:live fx` from the hosting region. If it fails, the ECB file names or format changed: correct `packages/server/src/adapters/fx.ts`. Skipped in the build's own run because it needs the network of the hosting region.
    - Confirm: the command passes.
 9.15 (from T14R) **Load the rate history.** After the first deployment, run `FX_SOURCE=ecb pnpm fx:load --history` once if rates older than 90 days are wanted (with the migrator's direct URL, item 3.2).
+9.16 (from T15TS03) **Starter tax rates.** Compare the starter rates in `packages/tax/src/starter.ts`
+   (read on `STARTER_CHECKED_ON`, 2026-12-08) with Skatteverket and the European Commission's VAT
+   rates table; add a dated rate where a change applies. Sweden's rates were read on
+   skatteverket.se; every other state's rate and start day were written from memory.
+   - Confirm: each rate and start day matches, or the differences are corrected in `starter.ts`.
+9.17 (from T15TS02) **VAT-number shapes.** Compare the shapes in `packages/tax/src/vat-number.ts` with
+   the VIES page on VAT number formats.
+   - Confirm: every state's shape matches the page, or the differences are corrected in `vat-number.ts`.
+9.18 (from T15TS03) **Exemption identifiers.** Compare the `VATEX-EU-...` identifiers of
+   `EXEMPTION_CODES` in `packages/tax/src/categories.ts` with the EN 16931 VATEX code list of the
+   European Commission (CEF eInvoicing); they were written from memory.
+   - Confirm: every identifier is on the list, or the differences are corrected in `categories.ts`.
 
 ## 10. CI workflow
 

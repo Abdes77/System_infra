@@ -27,6 +27,7 @@ const expected = {
     'egress',
     'formula',
     'money',
+    'tax',
   ],
 };
 
