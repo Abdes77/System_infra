@@ -306,6 +306,7 @@ a migration.
 | `audit_log` | `id`, `at`, `actor_user_id`, `actor_staff_id`, `action`, `object_kind`, `object_id`, `detail jsonb`, `request_id` |
 | `outbox` | `id`, `topic`, `payload jsonb`, `created_at`, `available_at`, `attempts`, `processed_at` |
 | `files` | `id`, `kind`, `content_type`, `size`, `bytes bytea` (at most 524288 bytes, a check constraint), `created_at` |
+| `device_settings` | `mode` (`device` or `memory`, a check constraint), `updated_at`, `updated_by`; one row per tenant, no row means `device`; the tenant's own switch of the device copy, written by `device.settingsSet` through `commitChange` (migration 1300, track T13A) |
 
 `tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it.
 It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced policy binds the
@@ -643,9 +644,12 @@ Each emails the tenant's admins from `tenantAdmins(tenantId)` (members holding t
 `manageMembers`, or the billing user when there is none); every admin is tried, and a failed send
 throws afterwards so the outbox retries the event (an admin may get a second copy). Each entry runs on the
 job queue as the job `on.<key>` (§20), with its isolation case in
-`packages/server/test/isolation-jobs/` (`staff-access.ts`, `domains.ts`). Each message is sent
-with the event's tenant (`EmailMessage.tenantId`), so it counts as that tenant's `emails_sent`
-(§12).
+`packages/server/test/isolation-jobs/` (`staff-access.ts`, `domains.ts`). Each message is
+platform mail (`platform: true`, track T09C: the platform's own notice, from `EMAIL_FROM`, never
+from the tenant's sender) sent with the event's tenant (`EmailMessage.tenantId`), so it counts as
+that tenant's `emails_sent` (§12).
+
+The actions `email.send`, `email.status` and `email.prune` and the event `email.status` belong to tenant email (section "Email from the tenant's domain (track T09C)" at the end): the tenant path writes `email.send` with event `email.status`, the delivery events route `email.status`, and the job `email-daily` `email.prune`, each through `commitChange`.
 
 ## 6. Records and expressions
 
@@ -1184,6 +1188,56 @@ node whose `roles` the user does not hold: section "Part 4 (track T04): one app 
   registers the standard blocks plus `registerStaffBlocks` from `blocks-staff` once it shows
   pages.
 
+### Device copy (track T13A)
+
+With the feature `device.copy` (off in every plan) a warm start shows the last screen from a sealed
+copy kept in the browser. Design: `docs/design/part-13.md`; the copy rule is `docs/contracts/permissions.md` §5.3.
+
+Browser side, `packages/runtime/src/device/` (the files `format.ts`, `crypto.ts`, `idb.ts`,
+`store.ts`, `persist.ts`, `boot.ts`, `live.ts`, `index.ts`):
+
+- The IndexedDB database is `erp-device` version 1 with two stores, `profiles` (one row per
+  address, user and tenant: `<tenant id>:<user id>`) and `entries` (one row per stored answer).
+  `DEVICE_FORMAT` (1) is in every profile; a profile of another format is wiped.
+- What stays readable on disk: a profile's name, store id, format, branding, times and byte count;
+  an entry's kind (`me`, `config`, `list`, `record`, `labels`), type id, sizes, times and the two
+  version numbers. The query key, the rows, the sealed index and the last screen are sealed with
+  AES-256-GCM (additional data names the profile and handle); an entry's key in the database is an
+  opaque random handle. Nothing is kept in `localStorage` or `sessionStorage`.
+- `persistQueries(client, store, rules)` follows the query cache and writes successful answers,
+  at most every 2 seconds, with the versions and the type digest they were taken under. Never
+  written: totals and every other key, values of `offDevice` fields, an entry above 1 MB, a list
+  whose first page has over 100 rows (a list stores its first page only), anything of a preview
+  client or while a change of the type is pending. The store holds at most 25 MB
+  (`DEVICE_CAP_BYTES`) and evicts the least recently used entries; the sealed index lists at most
+  1,000 (type, id) items over 20 types.
+- `bootDevice` opens the profile, sends the sealed index to `device.open` (2 seconds; 2.5 seconds
+  for the whole start) and answers a `DeviceBoot` or null (today's start). `DeviceBoot.hydrate(client)`
+  puts into a query client the `me`, the configuration (only when `configVersion`,
+  `permissionsVersion` and the features equal) and every entry whose ids came back `same` or
+  `changed` with the same version and type digest; a changed row is shown as returned. `attach`
+  starts `persistQueries` and the run-time wipes (sign-out, `device.copy` gone, a support
+  session, new versions, the tenant's mode). The `lastScreen` (path and the query keys of the
+  page) is sealed and read first, so the page's own rows are restored before the rest.
+- `warmApp` (`packages/runtime/src/nav/warm.ts`) prefetches the home page and at most eight
+  top-level navigation targets once per start, when idle, not on data saver or 2G, only with
+  `device.copy`.
+- Boot order of `apps/client/src/device.ts` (`startDevice`, awaited in `main.tsx` with the
+  catalogs): (1) open the profile; (2) `device.open`; (3) seed the app's query client with `me`,
+  the configuration and the branding, so the router's loaders ask nothing; (4) first render, with
+  the boot handed to `AppRuntime` by `TenantShell`, which hydrates the rows; (5) the background
+  read of `['config']` and `['branding']`, then `warmApp`. Without a profile the app starts as
+  today and, once `me` lists `device.copy` outside a support session, `bootWithoutCopy` opens a
+  profile in the background.
+
+Server side, `packages/server/src/device/` and `procedures/device.ts`: `deriveDevice` derives the
+key and store id of a session (HKDF over `authSecret()`, tenant, user and session id; nothing is
+stored); `openIndex` opens the sealed index (strict shape, null for anything else); `typeDigest`
+is the digest of a record type's fields and the caller's policy; `offDeviceFields` lists the
+fields tagged off the device, which the server answers as `offDevice` per type; `deviceMode`
+reads the tenant's mode (`tenant.device_settings`, else `device`; `memory` for a support session
+or a preview). Every id of the index is re-checked through `getMany` of the caller's own store.
+
 ## 10. API contracts
 
 `packages/config/src/features.ts` lists every feature key (`FEATURES`, re-exported by
@@ -1218,6 +1272,13 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` (feature `records.search`) | `search` (`query`, `typeIds?`, `limit?`; at most 50 rows, each through `getMany`, matches tested again on the visible fields) |
 | `ai` (feature `ai.chat`) | `ask` |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
+| `emailDomains` (feature `email.domains`, grant `customize`) | `list`, `add`, `check`, `remove` |
+| `emailSenders` (feature `email.domains`, grant `customize`) | `list`, `create`, `update`, `remove` |
+| `emailSettings` (feature `email.domains`, grant `customize`) | `get`, `set`, `sendTest` |
+| `emailLog` (feature `email.domains`, grant `customize`) | `list` |
+| `emailSuppressions` (feature `email.domains`, grant `customize`) | `check`, `remove` |
+| `device` (feature `device.copy`) | `open` (the one request of a warm start: this session's device key and store id, and the check of the browser's sealed index through `getMany` of the caller's own store; `me` as `me.get`; mode `memory` gives no key; docs/design/part-13.md §2.5, §4.1) |
+| `device` (feature `device.copy`, grant `customize`) | `settingsGet`, `settingsSet` (the tenant's own switch of the device copy, `{ mode: 'device' \| 'memory' }`; docs/design/part-13.md §4.1) |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `staffAccess` (grant `manageMembers`) | `list` (each support sign-in of staff into the workspace, newest first: `id`, `staffName`, `userId`, `userName`, `startedAt`, `expiresAt`; `cursor?`, `limit?` 1 to 100, default 50; rows of `tenant.staff_access`, written before the support session exists) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
@@ -1241,6 +1302,9 @@ listed in `procedures/index.ts`; today `me`, `tenants`, `branding`, `config`, `r
 `members` and `builder` have them. `signup` (S065) and `billing` (S064) answer `404` until
 their steps add a handler. Each `records` handler is one call of `ctx.store`; the store's
 errors map to the contract's `CONFLICT`, `NOT_FOUND`, `FORBIDDEN` and `VALIDATION`.
+Every answer of `/api/rpc` carries `cache-control: no-store` unless it already names a
+`cache-control`: a handler's answer and every refusal of the request path alike (T13AS03,
+`rpcStage` in `packages/server/src/middleware/rpc.ts`; docs/design/part-13.md §4.1).
 
 The client app calls the API with one oRPC client, `api` in `apps/client/src/api.ts`
 (TanStack Query on top): every request carries `x-build-id`, and the answers
@@ -1249,6 +1313,14 @@ The client app calls the API with one oRPC client, `api` in `apps/client/src/api
 Compatibility (S078): `pnpm contract:export` writes `contracts/<date>-<buildId>.json`;
 `pnpm check:contract` fails when the current contract removes or renames a procedure or
 field, or adds a required input, relative to any export of the last 30 days.
+
+Device procedures (feature `device.copy`, track T13A; `packages/api-contract/src/contract/device.ts`):
+`device.open` takes `{ storeId, index }` and answers the mode, the key and store id (none in mode
+`memory`), `fresh`, `same`, `changed`, `types` (digest and `offDevice` per type) and `me` (built
+as `me.get`); `device.settingsGet` and `device.settingsSet` (grant `customize`, one audit row per
+change, event `device.settings_changed`) read and set the tenant's mode. Every answer below
+`/api/rpc/` carries `cache-control: no-store` (the first middleware of `app.ts`, refusals and
+500s included), so nothing on the path is cached.
 
 ## 11. Sign-in, sessions, hand-off
 
@@ -1452,6 +1524,7 @@ field, or adds a required input, relative to any export of the last 30 days.
   tenant, the code email on `app.<domain>` passes none). `usage.daily` returns every metric of a
   day in `metrics`, beside `apiCalls`, `seats` and `records`, so a meter added later shows without
   a change to the procedure. Design: `docs/design/part-11.md`.
+- `emails_sent` for tenant mail is written by the tenant path of `sendEmail` (one per `sent` row it inserted, for `tenant.id`, whatever `tenantId` the caller also sets).
 
 ## 13. Admin boundary
 
@@ -1824,6 +1897,8 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 | `pnpm print:renderer` | starts the PDF renderer stand-in (`tools/print/renderer.mjs`, port 3120): Gotenberg's HTML route printed with the local Chromium, scripts off, every outgoing request stopped; `/__blocked` lists the attempts |
 | `pnpm print:samples` | writes the sample documents as HTML and PDF to `.tmp/print-samples/` (English and Arabic), starting the stand-in itself if none runs |
 | `pnpm test:live pdf` | the hostile document and a sample against the real renderer at `PDF_RENDERER_URL`; prints what to check; set `LIVE_PDF_CANARY_URL` to an address you watch |
+| `pnpm email:orphans [--remove]` | lists the domains the email provider holds that no row of `platform.email_domains` holds (the platform's own domains excluded) and prints `orphans: N`; `--remove` deletes them; exits 1 when a removal failed |
+| `pnpm test:live email-domain` | adds `LIVE_EMAIL_DOMAIN` at the provider, prints the DNS records, waits up to 10 minutes for them, sends one message from `check@<domain>` to `LIVE_EMAIL_TO`, then removes the domain; skipped without `RESEND_API_KEY`, `LIVE_EMAIL_DOMAIN` and `LIVE_EMAIL_TO` |
 
 `pnpm dev:stack` also starts the renderer stand-in on port 3120 and gives the APIs `PDF_RENDERER_URL` (`http://127.0.0.1:3120`); it stops with the stack.
 
@@ -1918,6 +1993,7 @@ built", and `pnpm accept:run` uses the same rule.
 | K8 | none in the build | funnel events in `platform.funnel_events`; a test proves they are written |
 | KF1 | `pnpm kpi:fleet` | the p95 of the first page, of a search and of a filtered next page of `tenants.list` at 5,000 and at 50,000 tenants on `erp_perf`; the value is the largest of the three at 5,000 (target 200 ms); at 50,000 it is only recorded, with the plan of each sort (index used, no sort of all tenants); the fleet rows are removed afterwards, also on SIGTERM |
 | KJ1 to KJ3 | `pnpm kpi:jobs` (`tools/kpi/jobs.mjs`, T02AS18) | on database `erp_jobs_kpi` (target `jobs`) with real worker processes (`tools/kpi/jobs-worker.ts`): KJ1 `{ lost, twice }` over 2,000 events of 20 tenants with two probe jobs each and five SIGKILLs of the working worker; KJ2 p95 seconds from commit to handler start over 500 events; KJ3 p95 seconds of another tenant's 100 `automation` jobs while one tenant has 2,000 queued. Explicit targets, not in `targets` of `tools/kpi/lib.mjs`; `--gate` exits 1 on a miss |
+| KI1, KI2 | `pnpm kpi:device` (`--gate` exits 1 on a miss) | track T13A: KI1 is the warm p95 of a start from the copy and the ratio of warm to cold median (`e2e/perf/warm-start.spec.ts`, production build); KI2 is the p95 of `device.open` for 1,000 ids over 10 types (`packages/server/test/device/open-timing.ts`); KI3 is the count of device browser tests that pass, written to the log by the acceptance step |
 
 Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
 `K6_STEP` set it (each has a default), `K4_NOTE` adds a note to the K4 row.
@@ -2110,6 +2186,7 @@ database), `BACKUP_HEARTBEAT_URL`, `BACKUP_VERIFY_HEARTBEAT_URL` (the two uptime
 --log`). Each is marked "none" in `.env.example`. The job's AWS credentials come from its role,
 not from a variable of this repository.
 
+Tenant email (track T09C): `EMAIL_WEBHOOK_SECRET` (secret, client project: the signing secret of the provider's webhook for `https://app.<domain>/api/email/events`), `FALLBACK_EMAIL_DOMAIN` (the verified domain of the fallback sender; unset, the fallback uses `EMAIL_FROM`), `PLATFORM_NAME` (the name after "via", default `ERP`), `EMAIL_REGION` (default `eu-west-1`) and `EMAIL_FAKE_VERIFIED` (comma list of domains the fake provider counts as verified; local and tests only). `LIVE_EMAIL_DOMAIN` is for `pnpm test:live email-domain` only.
 Reference rates (client project): `FX_SOURCE` (`ecb`, `fixture` or `off`; empty means `fixture` when `APP_ENV` is `development` or `test`, `ecb` otherwise) and `FX_ECB_URL` (only to point at a mirror). Tools only: `ERP_LIVE` (set by `pnpm test:live`).
 
 The PDF renderer settings: `PDF_RENDERER_URL` (an http or https address of the renderer, `fake`, or empty), `PDF_RENDERER_AUTH` (secret; basic authentication as `user:password`), `FAKE_PDF_DIR` (where the fake keeps documents; tests) and `LIVE_PDF_CANARY_URL` (only `pnpm test:live pdf`).
@@ -2265,6 +2342,18 @@ all with policy `exclusive` (`QUEUE_POLICY`):
 | `dead` | 1 | - | 1 | - | 2 s |
 
 "Per tenant" is pg-boss's `groupConcurrency`, a fairness control, not an exact limit.
+
+- **How a worker fetches while work is waiting (track TK4).** `work` starts `localConcurrency`
+  pg-boss workers of one fetch loop each (for `interactive` 8 loops, each with `localConcurrency`
+  1) and no longer one worker with several loops. pg-boss waits the polling interval after every
+  fetch, also after one that brought a job, so the loops of one worker fetched in phase once per
+  polling interval and a tenant got at most its `groupConcurrency` jobs per burst (5.2 to 9.6 jobs
+  per second against 9.9 to 11.2 produced, TK4S01). A loop whose fetch brought a job now calls
+  pg-boss's in-process `notifyWorker` with its own id and fetches again as soon as that job is
+  settled; a loop whose fetch brought nothing waits the polling interval. There is no LISTEN/NOTIFY
+  (decision 016), no new option and no changed value: the limits of the table (running at once,
+  per tenant, attempts, delays, expiry, polling) are as before, and an idle worker polls as before.
+  `WorkerInfo.id` is the id of the first loop.
 
 - **Retries.** A run that throws is failed with `{ code, message }` only (`cleanFailure`: the
   code checked, the message through the scrubber set by `configureJobs` (`scrubMessage`) and
@@ -2925,3 +3014,27 @@ quotes a request value can still carry it (`docs/DECISIONS.md`, TOBS01).
   fails for any process entry that does not wire the reporter and names the file).
 - The two T02A attack-5 cases in `packages/server/test/isolation/queue.test.ts`.
 - `pnpm test:live sentry`, a live check that sends one event (`docs/HUMAN_TODO.md` item 9.3).
+
+## Email from the tenant's domain (track T09C)
+
+Design: `docs/design/part-09.md` (section 4.4 and decisions 2.23 to 2.33). Every send says whose mail it is; tenant mail is logged, goes from the tenant's own verified domain or from a fallback sender, and is refused by rule before it leaves.
+
+**The message.** `EmailMessage` (`packages/server/src/adapters/email.ts`) is the content (`to`, `subject`, `html`, `text`) plus `replyTo`, `attachments`, `idempotencyKey` and `tenantId` (the meter's member, which stays separate), and exactly one of `platform: true` (sign-in codes, the owner's billing mail, staff mail, alerts) or `tenant: { id, audience: 'member' | 'external', kind, ref?, senderId? }`. TypeScript refuses a call that chooses neither or both (`email.type-cases.ts`), and `sendEmail` refuses it at run time with `EmailSendError` `invalid_message`. `EmailResult` is `{ status: 'sent', messageId, providerId }` (`messageId` is null for platform mail) or `{ status: 'held' | 'suppressed' | 'limited' | 'paused' | 'invalid', messageId }`. `EmailSendError` has `transient` (the caller's job throws and retries with the same key) and `code` (`provider_<status>`, `network_error`, `unavailable`, `invalid_message`, `tenant_not_found`). Platform mail goes from `EMAIL_FROM` with the caller's key or a `newId()` key and no tags.
+
+**The provider** (`packages/server/src/adapters/email-provider.ts`). `emailProvider()` answers the Resend driver when `RESEND_API_KEY` is set and the fake otherwise. Both implement `send`, `createDomain`, `verifyDomain`, `getDomain`, `removeDomain`, `listDomains`, `verifyEvent` (the Svix scheme: `svix-id`, `svix-timestamp`, `svix-signature`, HMAC-SHA256 over `<id>.<timestamp>.<body>`, 5 minutes of tolerance each way, constant-time compare) and `parseEvent`. The driver uses the injected `fetch` and `node:crypto`, no package. The fake writes to the fake inbox, counts as verified the domains of `EMAIL_FAKE_VERIFIED` (comma list), keeps idempotency keys as marker files, and signs and verifies events with `EMAIL_WEBHOOK_SECRET`, or with the public test secret only while that variable is unset and `APP_ENV` is development or test. `EMAIL_REGION` (default `eu-west-1`) is the region of a new domain. `postFakeEmailEvent` in `packages/server/src/testing.ts` drives the route in tests.
+
+**The tenant path** (`packages/server/src/email/tenant-mail.ts`, called by `sendEmail` when `tenant` is set). It looks the idempotency key up first (a repeat answers the stored outcome), makes one `getTenantDb(id).read` (the key's row, suppression, senders, today's external count in UTC, the settings' reply address) and reads the tenant's info, domains and limits from `platform_api`. It refuses in this order, each refusal with its own `email_messages` row: `invalid` (address, more than 10 attachments or 10,485,760 bytes, a bad `replyTo`), `suppressed` (any audience), then for `external` mail only `held` (limit `email.external` is 0: a trial), `paused` (the tenant's external sending is paused), `limited` (today's external count reached `email.perDay`, default 2,000). Member mail is limited only by suppression. Then the provider call: no transaction is open; it carries the key `<tenant id>:<row key>`, the header `x-erp-message` and the tags `erp_tenant`, `erp_message`. A transient provider error (429, 5xx, 409, network) writes no row and throws a transient `EmailSendError`; a permanent one writes a `failed` row and throws. Then one `commitChange` (system actor, action `email.send`, event `email.status` `{ messageId, status, kind, ref }`) inserts the row with `on conflict do nothing`. After the commit come `email_send_note` (provider id to tenant and message, for the events route) and the `emails_sent` meter, once, for a `sent` row this call inserted. Nothing of the subject or body is stored or logged: a row holds the recipient, the sender address used, `via` (`own` or `fallback`), kind, reference, status and its time, provider id, error code, attachment count and bytes. Any failure that is not an `EmailSendError` is thrown as a transient `unavailable` with no row. `emailMessage(db, messageId)` reads one row for a caller.
+
+**The sender** (`email/sender.ts`). Tenant mail goes from, in order: the sender named by `tenant.senderId` if its domain is verified for this tenant; the tenant's default sender on a verified domain; the fallback `"<tenant name> via <PLATFORM_NAME>" <<subdomain>@<FALLBACK_EMAIL_DOMAIN>>`, or, while `FALLBACK_EMAIL_DOMAIN` is unset, the address of `EMAIL_FROM` with that name. `PLATFORM_NAME` defaults to `ERP`. Names are cleaned (no quotes, angle brackets, backslashes, line breaks or other control characters; 60 characters on the fallback, 80 on an own sender). The reply address is the message's `replyTo`, else the sender's, else the settings'. Only domains that `platform_api.email_domains_of(tenant)` lists as verified count, so a domain of another tenant is never used and a domain that fails a re-check falls back at once.
+
+**Tables.** Tenant tables (migration `tenant/0911_email.sql`, each protected with `tenant_fn.protect`): `email_settings` (reply address, alert address, `last_daily_on`, `version`), `email_senders` (local part, domain, display name, reply address, one default per tenant), `email_messages` (the log above; unique per tenant on the idempotency key; statuses `sent`, `delayed`, `delivered`, `bounced`, `complained`, `failed`, `held`, `suppressed`, `limited`, `paused`, `invalid`) and `email_suppressions` (`address_hash` is the hex SHA-256 of `<tenant id>:<lower-cased, trimmed address>`, reason `bounce`, `complaint` or `manual`). Platform tables (`platform/0910_email_domains.sql`, with repairs 0912 and 0913; read and written only through `platform_api` functions, the client role has no direct grant): `email_domains` (one row per domain, one tenant at a time, status `pending`, `verified` or `failed`, the provider's records, DMARC verdict, `next_check_at`, `failed_since`), `email_sends` (provider id to tenant and message id, pruned after 30 days) and `email_tenant_state` (`paused_at`, `paused_reason` `bounce_rate`, `complaint_rate` or `staff`, `resumed_at`). Functions: `email_domain_add` (at most 5 per tenant, locks the tenant row), `email_domain_set`, `email_domain_remove`, `email_domains_of`, `email_domains_due`, `email_send_note`, `email_send_find`, `email_tenant_info` and `email_tenant_pause` (true only when this call paused the tenant). `deleteTenant` deletes the tenant's rows of the three platform tables.
+
+**Delivery events** (`packages/server/src/routes/email-events.ts`: `POST /api/email/events`, stage `open`, any host). The body is limited to 1 MiB (413). The raw text is verified with `emailProvider().verifyEvent` before anything is read (401, nothing changed); an unknown event type, an unknown provider id or one holding U+0000 answers 204. In the tenant found through `email_send_find`, one `commitChange` (system actor `email-events`, action `email.status`, event `email.status`) moves the status forward only (`sent`, `delayed`, `delivered`, then `bounced` or `complained`, which share the top rank); a message already at or past that status changes nothing (204, no audit row). A new bounce or complaint inserts the suppression (`on conflict do nothing`). After it, outside the transaction, the rate check (`email/reputation.ts`) counts the external messages with a final status created in the last 7 days and since the last staff resume; with at least 100, bounces above 5 % or complaints above 0.1 % call `email_tenant_pause`, and only when that answered true the alert email (`sendingPausedMessage`, platform mail with `tenantId`) goes to the alert address, if one is set. The pause stops external mail only; member mail continues.
+
+**Job `email-daily`** (`packages/server/src/email/daily.ts`, one entry in the `jobs` list of `cron.ts`, per tenant): re-checks the domains `email_domains_due` returns (pending ones hourly for 7 days, then `failed`; verified ones daily), whether or not the feature is on; a verified domain that stops verifying becomes `failed` (audit `email_domain.fail`) and the alert address gets `domainFailedMessage`; when `last_daily_on` is before today (UTC), deletes up to 1,000 log rows older than 90 days per call in one `commitChange` (action `email.prune`) and then sets `last_daily_on`.
+
+**Procedures behind `email.domains`.** The 14 procedures of section 10 (`emailDomains`, `emailSenders`, `emailSettings`, `emailLog`, `emailSuppressions`) carry `{ feature: 'email.domains', scope: 'tenant', grant: 'customize' }` and are mapped in `procedures/email.ts`. Errors use the existing codes. `VALIDATION` with one issue on the refused member: `invalid_domain`, `reserved_domain` (the platform's own `APP_DOMAIN` or `FALLBACK_EMAIL_DOMAIN`), `too_many_domains` (`email.domains_max`), `trial_no_domain` (`email.external` is 0), `provider_error`, `rate_limited` (20 checks an hour per domain), `domain_not_verified`, `invalid_local_part`, `invalid_display_name`, `invalid_address`, `invalid_id`, `invalid_cursor`; `CONFLICT` with the reason `domain_taken`, `address_taken`, `id_taken` or `stale_version`; `NOT_FOUND` for another tenant's domain, sender or message. Audit actions: `email_domain.add`, `.verify`, `.fail`, `.remove`, `email_sender.create`, `.update`, `.remove`, `email_settings.set`, `email_suppression.remove`, `email.send`, `email.status`, `email.prune`. `emailSettings.sendTest` sends to the caller's own address (kind `email.test`, 10 an hour).
+
+**Staff.** `emailOps.domains`, `emailOps.paused` (`tenants.read`) and `emailOps.pause`, `emailOps.resume` (`tenants.write`; staff audit with the whole reason) are in `api-contract-admin` and `server-admin` only, with the staff page `/email` ("Email": domain counts by status across tenants, the paused tenants and Resume). Answers hold domain names, statuses and tenant names, never an address or a message. `pnpm email:orphans [--remove]` (`tools/email/orphans.mjs`) lists the provider's domains that no row of `platform.email_domains` holds, never counting the platform's own domains, and with `--remove` deletes them; it exits 1 when a removal failed.
+
+**Client.** Route `/settings/email` (`apps/client/src/views/settings/email.tsx`, its own chunk): tabs Domains, Senders, Settings, Log and Suppressions, shown with feature `email.domains` and grant `customize`.

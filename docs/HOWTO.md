@@ -320,6 +320,8 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `node tools/checks/e2e-gate.mjs --reviewed` | the review report of every entry of `tools/e2e-gate-allow.json` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export; gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
+| `pnpm email:orphans [--remove]` | lists the domains the email provider holds that no row of `platform.email_domains` holds, and with `--remove` deletes them (`docs/RUNBOOK.md`, "Orphan domains at the email provider") |
+| `pnpm test:live email-domain` | adds `LIVE_EMAIL_DOMAIN` at the provider, prints its DNS records, verifies it once they exist, sends one message to `LIVE_EMAIL_TO`, removes it; skipped without the keys |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
@@ -518,3 +520,52 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
 2. To give it to `support` or another seeded role, where it belongs, add a migration of your part (see "Add a migration") with `array(select distinct unnest(permissions || '{<name>}'))` on that role's row of `staff.roles`, and change `STAFF_ROLES.support` (or that role's entry) in the same change, because the seed and the tests compare the row with it.
 3. Add its label and description to the catalog, in the `admin` namespace (`permissions`), in every locale.
 4. The staff matrix (`packages/server-admin/test/staff-roles/matrix.test.ts`) covers the new name by itself. Run `pnpm verify`.
+## Send email
+
+Every call of `sendEmail` (`@erp/server/adapters`) chooses whose mail it is. A call that chooses neither or both does not compile and is refused at run time.
+
+- **`platform: true`** for mail from the platform itself: sign-in codes, the owner's billing mail, staff mail and alerts. It goes from `EMAIL_FROM`, is not logged per tenant and is not held, limited or suppressed. Pass `tenantId` only to count it for a tenant's `emails_sent` meter.
+- **`tenant: { id, audience, kind, ref?, senderId? }`** for anything a workspace sends: invitations, notifications, workflow emails, invoices.
+  - `audience` is `member` (a person of the workspace; only suppression can stop it) or `external` (anyone else). It decides the trial rule (`held` while the tenant's `email.external` limit is 0), the daily limit (`email.perDay`, default 2,000) and the pause.
+  - `kind` is a short lower-case name (`invoice`, `notification`; letters, digits, `_` and `.`, at most 40). `ref` names the thing the mail is about (`{ kind: 'invoice', id }`); the log and the event `email.status` carry it.
+  - `senderId` is an id from `emailSenders.list`; without it the tenant's default sender is used, and until a domain is verified the fallback sender.
+  - Send the subject, HTML and text rendered for the person; none of them is stored.
+
+Call it from a job and pass the job's idempotency key (`idempotencyKey`): a repeat of a key answers the stored result and does not send again. Call it with no transaction open (the call sends, then writes its own row). At most 10 attachments and 10,485,760 bytes in all, else the result is `invalid`.
+
+What the result says (`EmailResult`):
+
+| `status` | Meaning |
+| --- | --- |
+| `sent` | the provider accepted it; `messageId` is the log row (null for platform mail) and `providerId` the provider's id |
+| `held` | external mail while the tenant is in a trial; not sent, not sent later |
+| `suppressed` | the address bounced, complained or was blocked by the workspace |
+| `limited` | the tenant already sent `email.perDay` external messages today (UTC) |
+| `paused` | the tenant's external sending is paused (bounce or complaint rate, or staff) |
+| `invalid` | an address, the attachments or the reply address are refused |
+
+Each refusal has its own row in the tenant's log and is returned, not thrown. `EmailSendError` is thrown when the provider failed: with `transient: true` (a 429, a 5xx, a timeout or a store failure) nothing was written, so throw it on and let the job retry with the same key; with `transient: false` the provider refused the message for good (a `failed` row is written) or the message is wrong (`invalid_message`). Follow a message with `onEvent('email.status', job)` (`{ messageId, status, kind, ref }`) or `emailMessage(db, messageId)`. Design: `docs/design/part-09.md`, section 10.1.
+
+## What the device copy stores, and how to keep a new kind of answer off it
+
+With the feature `device.copy` the browser keeps a sealed copy of some answers (design:
+`docs/design/part-13.md`). The kinds are chosen by query key in `packages/runtime/src/device/persist.ts`
+(`shapeOf`): `['me']` and `['config']`; `['records', tenant, type, 'list', params]` (its first page,
+when that has at most 100 rows); `['records', tenant, type, 'record', id]`; `['records', tenant,
+type, 'labels', ids]`. Every other key is never written: totals, search, the builder's, billing,
+and so on.
+
+- The rule: a key is stored only when `shapeOf` names it. A new kind of answer is therefore off the
+  device until you add it there, and it is not stored if you do nothing.
+- Fields: a field the server tags off the device is listed in `offDevice` per type by
+  `offDeviceFields` (`packages/server/src/device/digest.ts`), which `device.open` returns in
+  `types`. `persistQueries` removes those values before sealing and keeps no labels of such a type.
+  The tag itself is set by the part that tags fields; there is none yet on this branch.
+- To store a new kind: add its key to `shapeOf`, give its entries a version the server can
+  confirm (an id and a version listed in the sealed index and re-checked through `getMany`, which
+  is the rule of `docs/contracts/permissions.md` §5.3), keep it within 1 MB, and add a case to
+  `packages/runtime/test/device/persist.test.ts` and to the at-rest browser test
+  (`e2e/device/at-rest.spec.ts`). A value computed from other records must have its fields tagged
+  off the device first, because "same id and version" then no longer means "same value".
+- To keep a new kind off: do nothing in the browser; add a test that its key is not written.
+  To keep one field of a type off the device, tag the field.

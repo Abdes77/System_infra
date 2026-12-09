@@ -14,6 +14,8 @@ export const NAMESPACES = [
   'connectors',
   'calendar',
   'formula',
+  'email',
+  'device',
 ] as const;
 
 export type InitOptions = {

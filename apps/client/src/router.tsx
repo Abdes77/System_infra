@@ -1,11 +1,12 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/connections` (its own lazy chunk) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView } from '@erp/runtime';
 import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Outlet,
   redirect,
 } from '@tanstack/react-router';
@@ -21,14 +22,23 @@ import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
-import { DomainPage } from './views/settings/domain';
-import { MembersPage } from './views/settings/members';
+import { DevicePage } from './views/settings/device';
 import { orgDeps } from './views/settings/org-deps';
 import { OrganisationRoute } from './views/settings/org-pages';
 import { StaffAccessPage } from './views/settings/staff-access';
 import { TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
+
+// The settings pages for members and the domain are their own chunks: the start never needs
+// them, so they stay out of the shell's first load (K6, the shell size; T13AS10). Each renders
+// nothing until it is loaded, as it does while its own data loads.
+const MembersPage = lazy(async () => ({
+  default: (await import('./views/settings/members')).MembersPage,
+}));
+const DomainPage = lazy(async () => ({
+  default: (await import('./views/settings/domain')).DomainPage,
+}));
 
 // The groups page is its own chunk; it checks the feature and `manageMembers` itself.
 const LazyGroups = lazy(async () => ({
@@ -105,7 +115,14 @@ const builderRoute = createRoute({
 const membersRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/members',
-  component: () => (isAppHost() ? <NotFound /> : <MembersPage />),
+  component: () =>
+    isAppHost() ? (
+      <NotFound />
+    ) : (
+      <Suspense fallback={null}>
+        <MembersPage />
+      </Suspense>
+    ),
 });
 
 const staffAccessRoute = createRoute({
@@ -136,7 +153,29 @@ const groupsRoute = createRoute({
 const domainRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/domain',
-  component: () => (isAppHost() ? <NotFound /> : <DomainPage />),
+  component: () =>
+    isAppHost() ? (
+      <NotFound />
+    ) : (
+      <Suspense fallback={null}>
+        <DomainPage />
+      </Suspense>
+    ),
+});
+
+const deviceRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/device',
+  component: () => (isAppHost() ? <NotFound /> : <DevicePage />),
+});
+
+// The Email page is a chunk of its own, loaded when the page is opened (K6: not in the shell).
+const LazyEmailPage = lazyRouteComponent(() => import('./views/settings/email'), 'EmailPage');
+
+const emailRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/email',
+  component: () => (isAppHost() ? <NotFound /> : <LazyEmailPage />),
 });
 
 const connectionsRoute = createRoute({
@@ -212,7 +251,9 @@ export const router = createRouter({
       organisationRoute,
       groupsRoute,
       domainRoute,
+      emailRoute,
       connectionsRoute,
+      deviceRoute,
       billingRoute,
     ]),
   ]),

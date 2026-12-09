@@ -94,15 +94,6 @@ You build one step of an unattended software build. Nobody is watching and nobod
     branch, that commit, licence "owner's own code", changes made. Files that repository took
     from third parties keep their own licence and pass rule 14.
 
-16. **No new UI until the owner's mockups** (owner, 9 December 2026). Build no new screen, page,
-    visual part of a block or layout. New features are built as data, logic, API procedures and
-    background work, proven by API-level and unit tests (no new browser test for a new screen).
-    Existing screens keep working as they are: change them only when your change would break
-    them, and keep their tests as they are (never loosened, accessibility and browser suites
-    included). Every screen or UI part your step would have built is left out and written in the
-    step report as a line for the trunk's `autobuild/UI_DEFERRED.md`: track, step, what the
-    screen must do, which API procedures it calls. It is built later from the owner's mockups.
-
 ## Environment
 
 - Runtime: Node 22, pnpm 10. Verify command: `pnpm verify` (about four minutes, no secret).

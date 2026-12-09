@@ -70,6 +70,11 @@ export const FEATURES = [
       'Calendar block: records of up to three record types by a date field in a month, week or agenda view; off unless granted',
   },
   {
+    key: 'device.copy',
+    description:
+      'Keep a sealed copy of what a user has seen on their device, so the next start shows the last screen at once; off unless granted',
+  },
+  {
     key: 'staff',
     description:
       "Tenant entitlement for the platform owner's own workspace; no plan has it, it is switched on by an override only",
@@ -92,6 +97,11 @@ export const FEATURES = [
     key: 'org.units',
     description:
       'Org units (branches, departments, teams) and groups of members, with their settings pages; off unless granted',
+  },
+  {
+    key: 'email.domains',
+    description:
+      "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",
   },
 ] as const satisfies readonly FeatureInfo[];
 

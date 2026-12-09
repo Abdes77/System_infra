@@ -7,7 +7,9 @@ import { branding } from './branding.ts';
 import { builder } from './builder.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
+import { device } from './device.ts';
 import { domains } from './domains.ts';
+import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { org } from './org.ts';
@@ -28,8 +30,14 @@ export const contract = {
   builder,
   ai,
   domains,
+  emailDomains,
+  emailSenders,
+  emailSettings,
+  emailLog,
+  emailSuppressions,
   staffAccess,
   connections,
+  device,
   billing,
 };
 export type TenantContract = typeof contract;

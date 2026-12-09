@@ -72,6 +72,15 @@ export function procedurePath(request: Request): string {
 }
 
 /**
+ * Marks an answer of the API as never to be cached (design part 13, 4.1): a handler's answer and
+ * every refusal alike, unless it already says how it may be cached.
+ */
+function noStore(response: Response): Response {
+  if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'no-store');
+  return response;
+}
+
+/**
  * The grant check of `meta.grant`: the one key, or any key of a list (the first held key
  * passes); an empty list refuses everyone. `ask` is asked once per key.
  */
@@ -110,7 +119,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       },
     ],
   });
-  return async (c) => {
+  const stage: MiddlewareHandler<AppEnv> = async (c) => {
     const meta = METAS.get(procedurePath(c.req.raw));
     const host = c.get('host');
     const requestId = c.get('requestId');
@@ -182,5 +191,9 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     if (!matched) return fail(c, 'NOT_FOUND');
     response.headers.set('x-request-id', requestId);
     return response;
+  };
+  return async (c, next) => {
+    const response = await stage(c, next);
+    return response instanceof Response ? noStore(response) : response;
   };
 }
