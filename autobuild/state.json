@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-09T12:38:42Z",
   "runner": "016VpDmjwhXNonvXSR6Pa7Tr",
   "lean": true,
@@ -124,10 +124,14 @@
       "review": "applied"
     },
     "T15XS11a": {
-      "status": "todo",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "rescue_child": true,
-      "corrected": 1
+      "corrected": 1,
+      "done_at": "2026-12-09T23:49:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
@@ -146,14 +150,5 @@
     "T15XS12"
   ],
   "watchdog": "trig_01MJHjf2KPjCv6EwbhVPW9jH",
-  "runner_started_at": "2026-12-09T12:38:51Z",
-  "last_failure": {
-    "id": "T15XS11a",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"node tools/accept/run.mjs --floor\" exited with code 1 (twice in a row). Last output:\naccept: floor failed:\n  test:a11y: 27 passed, at least 28 required",
-    "log": "autobuild/logs/T15XS11a.build.2.log",
-    "at": "2026-12-09T22:36:53Z"
-  },
-  "reason": "T15XS11a: correct its acceptance command (add test:a11y) by the one allowed replan"
+  "runner_started_at": "2026-12-09T12:38:51Z"
 }
