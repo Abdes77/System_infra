@@ -95,7 +95,8 @@ const SURFACE: Record<string, Surface> = {
   signup_get: at('CF-7'),
   signup_mark_paid: at('CF-7', 'recommended'),
   provision_tenant: at('CF-7', 'recommended'),
-  // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage.
+  // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
+  // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
   billing_stage: at('CF-8'),
   domain_request: at('CF-8'),
   domain_activate: at('CF-8'),
@@ -110,6 +111,8 @@ const SURFACE: Record<string, Surface> = {
   template_version: at('CF-8'),
   latest_template: at('CF-8'),
   handoff_staff: at('CF-8'),
+  fx_rates_put: at('CF-8'),
+  fx_rates_on: at('CF-8'),
 };
 
 /** The functions of `platform_api` and `platform`: settings, owner, body and who may run them. */
@@ -331,6 +334,7 @@ describe('the client role’s function surface (CF-1)', () => {
       jsonb: 'jsonb',
       timestamptz: 'timestamptz',
       boolean: 'bool',
+      date: 'date',
     };
 
     it('CF-1: the caller can create them, and its own casts find them (the premise)', async () => {
@@ -832,9 +836,14 @@ describe('the chain, as erp_client, from no id at all', () => {
     });
   });
 
-  it('CF-8 admitted: B’s domains and stage are read; a hand-off id that is no hand-off names no staff member', async () => {
+  it('CF-8 admitted: B’s domains and stage are read; a hand-off id that is no hand-off names no staff member; the reference rates are read and an empty batch stores nothing', async () => {
     await rolledBack(async (q) => {
       expect((await q(callText('domain_list', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();
+      expect(
+        (await q(callText('fx_rates_on', ['text', 'date']), ['ecb', '2026-01-02'])).code,
+      ).toBeNull();
+      const [stored] = await rowsOf(q, 'fx_rates_put', ['text', 'jsonb'], ['ecb', '[]']);
+      expect(Object.values(stored ?? {})).toEqual([0]);
       const [stage] = await rowsOf(q, 'billing_stage', ['uuid'], [w.b.ids.tenantId]);
       expect(stage?.stage).toBe('ok');
       expect(await rowsOf(q, 'handoff_staff', ['uuid'], [newId()])).toEqual([]);
