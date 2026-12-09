@@ -3,16 +3,22 @@
 // state and a sample cut to the records the caller may read; the recheck resets the state to
 // `building` and queues `records.unique.build` in the same commit. The tenant is the CRM template
 // with two unique fields on the deal, an admin, and a builder who reads only the deals they own.
-import type { ConfigObject } from '@erp/config';
+import type { ConfigDoc, ConfigObject } from '@erp/config';
+import { applyDraftOps, discardDraft, getDraft, getPublished } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, DEAL, type Member, NAME, STAGE, type Workspace } from './support.ts';
 
 const CODE = '0190f300-0000-7000-8000-000000007001';
 const CODE_2 = '0190f300-0000-7000-8000-000000007002';
+/** A record type of the tenant's own with a unique field; a draft removes both. */
+const OWN_TYPE = '0190f300-0000-7000-8000-000000007005';
+const OWN_CODE = '0190f300-0000-7000-8000-000000007006';
+/** A unique field only the second tenant has. */
+const CODE_3 = '0190f300-0000-7000-8000-000000007003';
 const OWN_BUILDER = '0190f300-0000-7000-8000-000000007004';
 
 const field = (id: string, key: string, type: string, order: number, unique: boolean) =>
@@ -68,16 +74,35 @@ const app = testApp();
 let ws: Workspace;
 const as = (m: Member) => app.as(m.session, ws.host);
 const call = <T>(m: Member, path: string, input: unknown) => answer<T>(as(m).call(path, input));
+/** The call with the preview header, which the test client cannot send: answered from the draft. */
+async function preview<T>(m: Member, path: string, input: unknown) {
+  const res = await app.fetch(
+    new Request(`https://${ws.host}/api/rpc/${path.split('.').join('/')}`, {
+      method: 'POST',
+      headers: {
+        origin: `https://${ws.host}`,
+        cookie: m.session.cookie,
+        'content-type': 'application/json',
+        'x-config-preview': '1',
+      },
+      body: JSON.stringify({ json: input }),
+    }),
+  );
+  const text = await res.text();
+  return { status: res.status, data: (text ? JSON.parse(text) : {}).json as T };
+}
 
 /** Runs `sql` in the tenant of the workspace as the owner of the tables (no row policy in the way). */
-const inTenant = <T>(sql: string, params: unknown[] = []) =>
+const inTenantOf = <T>(tenantId: string, sql: string, params: unknown[] = []) =>
   withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
     const rows = await c.query<T & Record<string, unknown>>(sql, params);
     await c.query('commit');
     return rows as T[];
   });
+const inTenant = <T>(sql: string, params: unknown[] = []) =>
+  inTenantOf<T>(ws.tenantId, sql, params);
 const setState = (fieldId: string, state: string, duplicates: number, sample: string[]) =>
   inTenant(
     `insert into tenant.record_unique_fields (tenant_id, field_id, type_id, state, duplicates, sample, cursor)
@@ -118,6 +143,20 @@ beforeAll(async () => {
   ws = await crmWorkspace('standard', [
     field(CODE, 'x_code', 'text', 900, true),
     field(CODE_2, 'x_code_2', 'text', 910, true),
+    {
+      id: OWN_TYPE,
+      kind: 'record_type',
+      key: 'x_own',
+      rev: 1,
+      body: { name: { en: 'Own' }, pluralName: { en: 'Owns' }, storage: 'json' },
+    } as ConfigObject,
+    {
+      id: OWN_CODE,
+      kind: 'field',
+      key: 'x_own_code',
+      rev: 1,
+      body: { typeId: OWN_TYPE, type: 'text', name: { en: 'Code' }, order: 10, unique: true },
+    } as ConfigObject,
     ownBuilder,
   ]);
   // Before the mover's first request, so no cached roles stand in the way.
@@ -278,4 +317,200 @@ describe('records.uniqueRecheck', () => {
     expect(await stateRow(CODE)).toMatchObject({ state: 'failed', duplicates: 3 });
     expect(await builds(CODE)).toBe(before);
   });
+});
+
+describe('a request that previews an open draft', () => {
+  const DRAFT_CODE = newId();
+  const actor = { userId: null, staffId: null, requestId: 'unique-test' };
+
+  beforeAll(async () => {
+    const draft = await getDraft(ws.db);
+    await applyDraftOps(ws.db, actor, {
+      expectedRev: draft?.rev ?? 0,
+      ops: [
+        {
+          op: 'add',
+          object: {
+            id: DRAFT_CODE,
+            kind: 'field',
+            key: 'x_draft_code',
+            body: {
+              typeId: DEAL,
+              type: 'text',
+              name: { en: 'Draft code' },
+              order: 920,
+              unique: true,
+            },
+          },
+        },
+        { op: 'remove', id: OWN_CODE },
+        { op: 'remove', id: OWN_TYPE },
+      ],
+    });
+  });
+  afterAll(async () => {
+    const draft = await getDraft(ws.db);
+    if (draft?.open) await discardDraft(ws.db, actor, { expectedRev: draft.rev });
+  });
+
+  it('uniqueStatus lists the unique fields of the published configuration, not of the draft', async () => {
+    const res = await preview<Status>(ws.members.admin, 'records.uniqueStatus', { typeId: DEAL });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data.fields.map((f) => f.fieldId).sort()).toEqual([CODE, CODE_2].sort());
+  });
+
+  it('uniqueStatus of a type the draft removed still answers, with a sample that names no record', async () => {
+    await inTenant(
+      `insert into tenant.record_unique_fields (tenant_id, field_id, type_id, state, duplicates, sample)
+       values (current_setting('app.tenant_id')::uuid, $1::uuid, $2::uuid, 'failed', 1, $3::jsonb)`,
+      [OWN_CODE, OWN_TYPE, JSON.stringify([newId(), newId()])],
+    );
+    const res = await preview<Status>(ws.members.admin, 'records.uniqueStatus', {
+      typeId: OWN_TYPE,
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data.fields).toEqual([
+      { fieldId: OWN_CODE, state: 'failed', duplicates: 1, sample: [] },
+    ]);
+  });
+
+  it('uniqueRecheck refuses a field only the draft marks unique: no state row, nothing queued', async () => {
+    const res = await preview<Failure>(ws.members.admin, 'records.uniqueRecheck', {
+      fieldId: DRAFT_CODE,
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(422);
+    expect(res.data.code).toBe('VALIDATION');
+    expect(res.data.data?.issues?.map((i) => i.path)).toEqual(['fieldId']);
+    // A row here would keep the reconcile of the publish from ever starting the build.
+    expect(await stateRow(DRAFT_CODE)).toBeUndefined();
+    expect(await builds(DRAFT_CODE)).toBe(0);
+  });
+
+  it('uniqueRecheck still takes a field the published configuration marks unique', async () => {
+    await setState(CODE, 'failed', 2, []);
+    const res = await preview<{ state: string }>(ws.members.admin, 'records.uniqueRecheck', {
+      fieldId: CODE,
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(await stateRow(CODE)).toMatchObject({ state: 'building', duplicates: 0 });
+  });
+});
+
+describe('another tenant on the same template', () => {
+  let other: Workspace;
+  let otherDeal: string;
+  const stateIn = async (tenantId: string, fieldId: string) =>
+    (
+      await inTenantOf<{ state: string; duplicates: number; sample: string[] }>(
+        tenantId,
+        `select state, duplicates, sample from tenant.record_unique_fields
+         where field_id = $1::uuid`,
+        [fieldId],
+      )
+    )[0];
+  const buildsIn = async (tenantId: string) =>
+    (
+      await inTenantOf<{ n: number }>(
+        tenantId,
+        `select count(*)::int as n from tenant.outbox where topic = 'job.records.unique.build'`,
+      )
+    )[0]?.n;
+
+  beforeAll(async () => {
+    other = await crmWorkspace('standard', [
+      field(CODE, 'x_code', 'text', 900, true),
+      field(CODE_3, 'x_code_3', 'text', 930, true),
+    ]);
+    const made = await answer<Row>(
+      app.as(other.members.admin.session, other.host).call('records.create', {
+        typeId: DEAL,
+        values: { [NAME]: 'Theirs', [STAGE]: 'lead', [CODE]: 'theirs' },
+      }),
+    );
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    otherDeal = made.data.id;
+    // The same field id as in the first tenant, failed there with that tenant's record.
+    await inTenantOf(
+      other.tenantId,
+      `insert into tenant.record_unique_fields (tenant_id, field_id, type_id, state, duplicates, sample)
+       values (current_setting('app.tenant_id')::uuid, $1::uuid, $2::uuid, 'failed', 7, $3::jsonb)`,
+      [CODE, DEAL, JSON.stringify([otherDeal])],
+    );
+  }, 60_000);
+
+  it('uniqueStatus shows nothing of the other tenant’s state of the same field', async () => {
+    await setState(CODE, 'active', 0, []);
+    const res = await call<Status>(ws.members.admin, 'records.uniqueStatus', { typeId: DEAL });
+    expect(res.status).toBe(200);
+    expect(res.data.fields.find((f) => f.fieldId === CODE)).toEqual({
+      fieldId: CODE,
+      state: 'active',
+      duplicates: 0,
+      sample: [],
+    });
+    expect(JSON.stringify(res.data)).not.toContain(otherDeal);
+    expect(res.data.fields.map((f) => f.fieldId)).not.toContain(CODE_3);
+  });
+
+  it('uniqueRecheck changes only the caller’s tenant, and finds no field of the other tenant', async () => {
+    const queued = await buildsIn(other.tenantId);
+    const same = await call<{ state: string }>(ws.members.admin, 'records.uniqueRecheck', {
+      fieldId: CODE,
+    });
+    expect(same.status, JSON.stringify(same.data)).toBe(200);
+    expect(await stateIn(other.tenantId, CODE)).toEqual({
+      state: 'failed',
+      duplicates: 7,
+      sample: [otherDeal],
+    });
+    const theirs = await call<Failure>(ws.members.admin, 'records.uniqueRecheck', {
+      fieldId: CODE_3,
+    });
+    expect(theirs.status).toBe(422);
+    expect(theirs.data.data?.issues).toEqual([{ path: 'fieldId', code: 'not_unique_field' }]);
+    expect(await stateIn(ws.tenantId, CODE_3)).toBeUndefined();
+    expect(await stateIn(other.tenantId, CODE_3)).toBeUndefined();
+    expect(await buildsIn(other.tenantId)).toBe(queued);
+  });
+});
+
+// Last: it publishes a version in which `CODE_2` is no longer unique.
+describe('a publish that lands while a recheck is on its way', () => {
+  it('the recheck judges the field by the configuration published when it commits', async () => {
+    await inTenant(`delete from tenant.record_unique_fields where field_id = $1::uuid`, [CODE_2]);
+    const before = await builds(CODE_2);
+    const found = await getPublished(ws.db);
+    if (!found) throw new Error('the workspace has no published configuration');
+    const doc: ConfigDoc = {
+      ...found.doc,
+      objects: found.doc.objects.map((o) =>
+        o.id === CODE_2 ? ({ ...o, body: { ...o.body, unique: false } } as ConfigObject) : o,
+      ),
+    };
+    const res = await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      // What a publish holds from its start to its commit.
+      await c.query(`select 1 from tenant.config_state for update`);
+      // The request reads the published version (still the old one) and waits for the publish.
+      const pending = call<Failure>(ws.members.admin, 'records.uniqueRecheck', { fieldId: CODE_2 });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await c.query(
+        `insert into tenant.config_versions (tenant_id, version, doc, pins, source, note, created_by)
+         select tenant_id, version + 1, $1::jsonb, pins, 'publish', null, null
+         from tenant.config_versions
+         where version = (select published_version from tenant.config_state)`,
+        [JSON.stringify(doc)],
+      );
+      await c.query(`update tenant.config_state set published_version = published_version + 1`);
+      await c.query('commit');
+      return pending;
+    });
+    // The reconcile of that publish finds no row to delete, so a row written now would stay
+    // `building` with no job behind it.
+    expect(res.status, JSON.stringify(res.data)).toBe(422);
+    expect(res.data.data?.issues).toEqual([{ path: 'fieldId', code: 'not_unique_field' }]);
+    expect(await stateRow(CODE_2)).toBeUndefined();
+    expect(await builds(CODE_2)).toBe(before);
+  }, 30_000);
 });

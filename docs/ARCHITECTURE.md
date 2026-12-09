@@ -1991,3 +1991,12 @@ each field it starts or stops is added to the events of the same `ctx.commit` ch
 row and the queued build are one transaction, and a second run finds no difference and queues
 nothing. T03S10 adds numbering to it. Tests: `packages/server/test/record-jobs/fields-reconcile.test.ts`,
 `packages/server/test/procedures/records-unique.test.ts`.
+
+`records.uniqueStatus` and `records.uniqueRecheck` judge a field by the published configuration,
+which they load themselves (`packages/server/src/procedures/records-unique.ts`): the schema of a
+request with `x-config-preview` is the open draft. A state row for a field only a draft marks
+would be found by the reconcile of the later publish as known, so no build would ever start. For
+the same reason the recheck takes the row of `tenant.config_state` `for share` in its change and
+compares the published version with the one it read the schema from; a publish that landed in
+between makes it read again (three times at most). Test from a real publish to a refused save:
+`packages/server/test/record-jobs/publish-unique.test.ts`.
