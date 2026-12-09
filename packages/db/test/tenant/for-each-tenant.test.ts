@@ -1,5 +1,6 @@
 // ctx.forEachTenant (docs/contracts/tenancy.md §8): every active tenant in id order, and an
-// interrupted step continues after the last tenant it finished.
+// interrupted step continues after the last tenant it finished; with `{ all: true }` every tenant
+// of `platform.tenants` whatever its status (T02BS07).
 import { randomBytes } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { OnlineStep } from '../../src/contract.ts';
@@ -48,4 +49,47 @@ describe('ctx.forEachTenant', () => {
     // two are not visited again.
     expect(visited).toEqual(mine);
   });
+
+  it('with { all: true } visits every tenant whatever its status, in id order, and resumes too', async () => {
+    meta = `meta_t_${randomBytes(4).toString('hex')}`;
+    const active = await createTestTenant();
+    const closed = await Promise.all([1, 2, 3].map(() => createTestTenant({ status: 'closed' })));
+    const mine = [active, ...closed].map((t) => t.tenantId).sort();
+    const closedIds = closed.map((t) => t.tenantId);
+    const every: string[] = [];
+    const activeOnly: string[] = [];
+    let visits = 0;
+    let crash = true;
+    const step: OnlineStep = {
+      id: '0001_every_tenant',
+      async run(ctx) {
+        await ctx.forEachTenant(
+          async (db, tenantId) => {
+            expect(db.tenantId).toBe(tenantId);
+            visits += 1;
+            if (!mine.includes(tenantId)) return; // tenants of other tests
+            if (crash && tenantId === mine[2]) throw new Error('interrupted');
+            every.push(tenantId);
+          },
+          { all: true },
+        );
+        await ctx.forEachTenant(async (_db, tenantId) => {
+          if (mine.includes(tenantId)) activeOnly.push(tenantId);
+        });
+      },
+    };
+    const options = { env: process.env, schema: meta, steps: [step], log: () => {} };
+    await expect(runOnline(options)).rejects.toThrow('interrupted');
+    expect(every).toEqual(mine.slice(0, 2));
+    const before = visits;
+
+    crash = false;
+    await runOnline(options);
+    // Closed tenants are visited, in id order, continuing after the last finished tenant; the
+    // walk without the option still takes the active tenant only.
+    expect(every).toEqual(mine);
+    expect(every.filter((id) => closedIds.includes(id))).toHaveLength(3);
+    expect(activeOnly).toEqual([active.tenantId]);
+    expect(visits).toBeGreaterThan(before);
+  }, 120_000);
 });

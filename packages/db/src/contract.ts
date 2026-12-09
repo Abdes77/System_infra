@@ -330,8 +330,18 @@ export interface OnlineStepContext {
    * tenant handle in that copy with `tenantDbFor(tenantId, 'migrator', ctx.env)`.
    */
   env: Record<string, string | undefined>;
-  /** Runs `fn` once per active tenant, in id order, resuming after the last finished one. */
-  forEachTenant(fn: (db: TenantDb, tenantId: string) => Promise<void>): Promise<void>;
+  /**
+   * Runs `fn` once per active tenant, in id order, resuming after the last finished one; with
+   * `{ all: true }` once per tenant of `platform.tenants` whatever its status.
+   */
+  forEachTenant(
+    fn: (db: TenantDb, tenantId: string) => Promise<void>,
+    options?: ForEachTenantOptions,
+  ): Promise<void>;
+}
+export interface ForEachTenantOptions {
+  /** Every tenant of `platform.tenants`, closed ones too, instead of the active ones (T02BS07). */
+  all?: boolean;
 }
 export interface OnlineStep {
   id: string;
