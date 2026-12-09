@@ -35,6 +35,7 @@ test.afterEach(async ({ page }) => {
       typeId: s.itemTypeId,
       filter: { v: 1, root: { op: 'eq', left: { field: s.title }, right: { value: title } } },
     });
+    expect(found.status).toBe(200);
     for (const row of (found.data?.rows ?? []) as { id: string; version: number }[]) {
       const removed = await call(page, GALLERY, 'records.remove', {
         typeId: s.itemTypeId,
