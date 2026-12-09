@@ -68,8 +68,8 @@ right and the planner maps it):
   holds only the script's own message.
 - **Q19.45 Results reach only those who cover the role.** `cover.ts` (`coversScriptRole`,
   `roleHash`). Every way out applies design 2.23: the workflow step (the run's principal), the data
-  source (the caller), `scripts.runGet`'s logs (the reader), the test run (the tester's grant
-  member, Q19.52). `docs/contracts/permissions.md` §5.2 gains the sentence of design section 6 with
+  source (the caller), `scripts.runGet`'s logs (the reader), the test run (the member the
+  tester names, Q19.52). `docs/contracts/permissions.md` §5.2 gains the sentence of design section 6 with
   its record line.
 - **Q19.46 Connector calls from scripts.** Public procedure `scriptApi.connector`
   (`packages/api-contract/src/contract/script-api.ts`, `publicApi: true`, feature `scripts.core`,
@@ -103,9 +103,11 @@ right and the planner maps it):
   rows older than 10 minutes `lost`; 1,000 rows per `ctx.commit`, `again` until done. Its K1 case
   `tenant job scripts.cleanup`.
 - **Q19.52 Test runs.** `packages/server-admin/src/scripts/test-run.ts` registers the `test`
-  operation of T19B's tick (design 2.26): the tester holds a `started` grant for the tenant whose
-  member covers the role (`test_exceeds_grant`, `grant_required`); the version is deployed under
-  its own name; `runScript` with the tenant database opened as `'ops'`, `readOnly: true`; the
+  operation of T19B's tick (design 2.26): the tester names a member of the tenant
+  (`memberId` in the test call; an active member, else `not_member`) who covers the role
+  (`test_exceeds_member`), in place of design 2.26's grant (owner, 9 December 2026: staff need
+  no customer permission, so there are no access grants); the version is deployed under its own
+  name; `runScript` with the tenant database opened as `'ops'`, `readOnly: true`; the
   operation's `result` is `{ status, output (at most 64 kB, else cut with a note), logs, ms,
   errorCode }`. T19B's "Test run" then works without a change to its screen.
 - **Q19.53 The tenant's Scripts page.** Alert rule `script_failures` (more than 20 errors in a
@@ -130,7 +132,7 @@ right and the planner maps it):
 - **Q19.56 Documents.** Added lines only: `docs/ARCHITECTURE.md` (sections 4, 7, 10: the run
   token, the cover rule, the procedures, the job), `docs/HOWTO.md` ("Use a script in a workflow";
   "Use a script as a data source"), `docs/RUNBOOK.md` (a script that fails; reading a run's logs
-  under a grant), `docs/WORKFLOWS.md` (the step), `docs/THREAT_MODEL.md` (the run token; results
+  through a support sign-in as a member who covers the role), `docs/WORKFLOWS.md` (the step), `docs/THREAT_MODEL.md` (the run token; results
   and the cover rule), `docs/HUMAN_TODO.md` (the live check of design section 8, item 2, if not
   there).
 

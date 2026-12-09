@@ -16,7 +16,7 @@ record 011. Step ids `T19SS01` to `T19SS16`. Migration `platform/1940` (repairs 
 ## Where the track starts
 
 Needs **T19B** (the script screens), **T12I** (and through it T12H, T12G, T12D, T12A and every
-track of part 11: the staff roles, users, grants, fleet, alerts, credits, rollouts, change sets,
+track of part 11: the staff roles, users, fleet, alerts, credits, rollouts, change sets,
 lifecycle screens), **T06B** (plans, billing policies, trials), **T09A** (API key meters; through
 it T06C's limits screen) and **T09C** (sending domains). Through T19B it also has T08A's
 connectors page. So every console screen that exists before part 19 is on `main` when this track

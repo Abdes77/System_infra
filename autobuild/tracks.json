@@ -786,16 +786,15 @@
   {
    "id": "T12G",
    "part": 12,
-   "name": "Staff access grants and the tenant's audit log",
+   "name": "Staff access logged; tenants read their audit log",
    "groups": "F12",
    "needs": [
     "T01A",
     "T04",
-    "T05",
     "T11A",
     "T12A"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 7,
    "state": "prepared",
    "branch": "claude/final-build-t12g",
    "session": null,
