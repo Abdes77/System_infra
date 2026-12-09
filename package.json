@@ -21,6 +21,7 @@
     "db:online": "tsx packages/db/src/online.ts",
     "fx:load": "tsx tools/fx/load.ts",
     "jobs:rebuild": "tsx tools/jobs/rebuild.ts",
+    "push:keys": "node tools/push/keys.mjs",
     "isolation:probe": "tsx tools/isolation/probe.mjs",
     "build": "turbo run build",
     "check:licences": "node tools/checks/licences.mjs",
