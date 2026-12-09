@@ -50,6 +50,9 @@ function actionRefs(action: Action, refs: Ref[]): void {
         refs.push({ id, kind: 'field', inType: action.typeId });
       }
       return;
+    case 'runWorkflow':
+      refs.push({ id: action.workflowId, kind: 'workflow' });
+      return;
     case 'setVariable':
       return;
   }

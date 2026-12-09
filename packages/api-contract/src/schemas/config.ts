@@ -108,6 +108,11 @@ export const actionSchema = z.union([
   }),
   z.object({ do: z.literal('setVariable'), name: z.string(), value: operandSchema }),
   z.object({ do: z.literal('openModal'), pageId: z.string(), params: operandMap.optional() }),
+  z.object({
+    do: z.literal('runWorkflow'),
+    workflowId: z.string(),
+    recordId: operandSchema.optional(),
+  }),
 ]);
 
 export const blockNodeSchema: z.ZodType<BlockNode, BlockNode> = z.lazy(() =>

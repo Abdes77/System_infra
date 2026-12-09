@@ -62,7 +62,7 @@ export const operandSchema = z.union([
 const paramKey = z.string().regex(NAME_PATTERN);
 const operands = <K extends z.ZodType<string>>(keys: K) => z.record(keys, operandSchema);
 
-/** One of the six actions; `setVariable` is checked against the page's variables elsewhere. */
+/** One of the seven actions; `setVariable` is checked against the page's variables elsewhere. */
 export const actionSchema = z.discriminatedUnion('do', [
   z.strictObject({
     do: z.literal('openPage'),
@@ -90,6 +90,11 @@ export const actionSchema = z.discriminatedUnion('do', [
     do: z.literal('openModal'),
     pageId: idSchema,
     params: operands(paramKey).optional(),
+  }),
+  z.strictObject({
+    do: z.literal('runWorkflow'),
+    workflowId: idSchema,
+    recordId: operandSchema.optional(),
   }),
 ]);
 

@@ -143,9 +143,10 @@ export const ACTION_KINDS = [
   'updateRecord',
   'setVariable',
   'openModal',
+  'runWorkflow',
 ] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
-/** What an event of a block does (R40): one of six, never code. */
+/** What an event of a block does (R40): one of seven, never code. */
 export type Action =
   | { do: 'openPage'; pageId: string; params?: Record<string, Operand> }
   | { do: 'openDrawer'; pageId: string; params?: Record<string, Operand> }
@@ -153,7 +154,9 @@ export type Action =
   | { do: 'updateRecord'; typeId: string; id: Operand; values: Record<string, Operand> }
   | { do: 'setVariable'; name: string; value: Operand }
   /** Format 2: a page shown as a modal; the members of `openDrawer`. */
-  | { do: 'openModal'; pageId: string; params?: Record<string, Operand> };
+  | { do: 'openModal'; pageId: string; params?: Record<string, Operand> }
+  /** Part 8: starts a workflow (the engine, track T08E, runs it); an older client ignores it. */
+  | { do: 'runWorkflow'; workflowId: string; recordId?: Operand };
 
 export interface BlockNode {
   /** Unique within the page. */
