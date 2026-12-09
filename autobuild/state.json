@@ -127,8 +127,15 @@
       "review": "applied"
     },
     "T07AS16": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm accept:run --only kpi:k4 --strict"
+      ],
+      "done_at": "2026-12-09T15:11:55Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T07AS17": {
       "status": "todo",

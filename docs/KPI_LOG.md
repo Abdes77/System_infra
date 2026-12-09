@@ -243,3 +243,15 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T15TS09 | KT1 | 210 fixed cases in happy-dom and in node, 5000 of 5000 generated, 94 of 94 rule cases | target met |
 | 2026-12-08 | S081 | K6 | navigation p95 65.4 ms; shell 269.09 kB gzip | target met; visited p95 30.5 ms, hovered p95 65.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | S081 | K6 | navigation p95 101.6 ms; shell 269.96 kB gzip | target met; visited p95 59.2 ms, hovered p95 101.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S083 | K4 | 0 failed of 6186; old session worked; jobs 1855 events, 150 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-09 | S083 | K4 | 0 failed of 6311; old session worked; jobs 1894 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T07AS16 | K3 | list p95 38.9 ms; total 889.6 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | S066 | K5 | signup 3.99 s; provisioning 2.08 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 97.7 ms; shell 271.36 kB gzip | target met; visited p95 39.3 ms, hovered p95 97.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T07AS16 | KN1 | p95 28.7 ms over 10,000 notifications | target met (at most 50 ms); T07A inbox list |
+| 2026-12-09 | T07AS16 | KN2 | p95 +4.1 ms (on 31.7 ms, off 27.6 ms) over 10,000 notifications | target met (at most 5 ms more); T07A me.get unread |
+| 2026-12-09 | S083 | K4 | 0 failed of 6368; old session worked; jobs 1911 events, 48 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-09 | S083 | K4 | 0 failed of 6424; old session worked; jobs 1927 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T07AS16 | K3 | list p95 38 ms; total 910.9 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | S066 | K5 | signup 3.91 s; provisioning 0.74 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 122.9 ms; shell 271.36 kB gzip | target met; visited p95 41.6 ms, hovered p95 122.9 ms; browser test e2e/perf/navigation.spec.ts |
