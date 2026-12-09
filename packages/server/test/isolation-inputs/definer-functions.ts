@@ -14,6 +14,15 @@ if (!signupCreate) throw new Error('platform-api.ts has no entry for signup_crea
 export const definers: DefinerInputs = {
   // erp_admin only: the same arguments as `signup_create`, which it shares `signup_insert` with.
   'platform_api.signup_create_staff': { args: signupCreate.args },
+  // erp_admin only since 0102 (finding F-02). The valid call is the one `platform-api.ts` gave it
+  // while erp_client could run it: tenant A and a branding that is stored, so the case runs the
+  // body to its end (the update finds the row). Every session of the case is rolled back.
+  'platform_api.branding_set': {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId },
+      { type: 'jsonb', value: () => ({ colors: { primary: '#123456' } }) },
+    ],
+  },
   // erp_admin only, in every tenant database: a tenant with no row anywhere, so nothing is deleted.
   'tenant_fn.purge_tenant': { args: [{ type: 'uuid', value: () => newTenantId() }] },
 };

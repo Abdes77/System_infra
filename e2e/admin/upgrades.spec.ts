@@ -6,7 +6,7 @@
 // configuration tab. The seeded tenants keep their pins: the test selects only its own two.
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
-import { apiSignIn, call, unique } from '../helpers';
+import { apiSignIn, call, tenantHost, unique } from '../helpers';
 import { ADMIN, signInStaff } from './helpers';
 
 type Pin = { templateId: string; key: string; version: number };
@@ -25,7 +25,7 @@ async function makeTenant(page: Page, label: string): Promise<Made> {
     planKey: 'standard',
   });
   expect(made.status, JSON.stringify(made.data)).toBe(200);
-  return { id: made.data.id, name, subdomain, email, host: `${subdomain}.localhost:3000` };
+  return { id: made.data.id, name, subdomain, email, host: tenantHost(subdomain) };
 }
 
 const pinsOf = async (page: Page, tenantId: string): Promise<Pin[]> =>

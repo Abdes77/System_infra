@@ -21,6 +21,8 @@ export function errorKey(code: string | undefined): string {
       return 'error.forbidden';
     case 'TENANT_LOCKED':
       return 'error.locked';
+    case 'TENANT_READ_ONLY':
+      return 'error.readOnly';
     default:
       return 'error.failed';
   }

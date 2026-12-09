@@ -3,10 +3,10 @@
 // preview, publishes version n + 1 and sees it in the versions list; acme still resolves version n
 // and does not show the field. Support reads the library but has no edit or publish button.
 import { expect, type Page, test } from '@playwright/test';
-import { apiSignIn, call, unique } from '../helpers';
+import { apiSignIn, call, tenantHost, unique } from '../helpers';
 import { ADMIN, signInStaff } from './helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 
 type Pin = { templateId: string; key: string; version: number };
 

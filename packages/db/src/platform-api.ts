@@ -3,15 +3,19 @@
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
 import type {
+  BillingStage,
   Branding,
   CustomDomain,
   DbRole,
+  DueDomain,
   FunnelEvent,
   FxRateItem,
   FxRateRow,
   Handoff,
+  HandoffStaff,
   HandoffTicket,
   Json,
+  ListedDomain,
   PlatformApi,
   PlatformErrorCode,
   Row,
@@ -44,6 +48,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'RESERVED_HOSTNAME',
   'HOSTNAME_TAKEN',
   'TOO_MANY_DOMAINS',
+  'DOMAIN_NOT_FOUND',
   'UNKNOWN_PROVIDER',
 ]);
 
@@ -123,6 +128,14 @@ const domainOf = (r: Row): CustomDomain => ({
   verifiedAt: r.verified_at as Date | null,
 });
 
+const dueDomainOf = (r: Row): DueDomain => ({
+  hostname: r.hostname as string,
+  status: r.status as DueDomain['status'],
+  requestedAt: r.requested_at as Date,
+  checkedAt: r.checked_at as Date | null,
+  failingSince: r.failing_since as Date | null,
+});
+
 const templateOf = (r: Row): TemplateVersion => ({
   templateId: r.template_id as string,
   key: r.key as string,
@@ -191,6 +204,17 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         locked: r.locked as boolean,
       };
       return runtime;
+    },
+    async billing_stage(tenantId) {
+      const r = (await first('select * from platform_api.billing_stage($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      const stage: BillingStage = {
+        stage: r.stage as BillingStage['stage'],
+        restrictedAt: r.restricted_at as Date | null,
+        shutAt: r.shut_at as Date | null,
+      };
+      return stage;
     },
     async template_version(templateId, version) {
       const r = await first('select * from platform_api.template_version($1::uuid, $2::int)', [
@@ -266,6 +290,15 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       };
       return handoff;
     },
+    async handoff_staff(handoffId) {
+      const r = await first('select * from platform_api.handoff_staff($1::uuid)', [handoffId]);
+      if (!r) return null;
+      const staff: HandoffStaff = {
+        staffId: r.staff_id as string,
+        staffName: r.staff_name as string | null,
+      };
+      return staff;
+    },
     async branding_set(tenantId, branding) {
       await rows('select platform_api.branding_set($1::uuid, $2::text::jsonb)', [
         tenantId,
@@ -317,6 +350,30 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         [tenantId, hostname, remove],
       );
       return result.map(domainOf);
+    },
+    async domain_check_record(tenantId, hostname, ok) {
+      const r = await first(
+        'select platform_api.domain_check_record($1::uuid, $2::text, $3::boolean) as failing_since',
+        [tenantId, hostname, ok],
+      );
+      return ((r as Row).failing_since as Date | null) ?? null;
+    },
+    async domain_deactivate(tenantId, hostname) {
+      const r = await first('select platform_api.domain_deactivate($1::uuid, $2::text) as ended', [
+        tenantId,
+        hostname,
+      ]);
+      return Number((r as Row).ended);
+    },
+    async domain_due(tenantId) {
+      const result = await rows('select * from platform_api.domain_due($1::uuid)', [tenantId]);
+      return result.map(dueDomainOf);
+    },
+    async domain_list(tenantId) {
+      const result = await rows('select * from platform_api.domain_list($1::uuid)', [tenantId]);
+      return result.map(
+        (r): ListedDomain => ({ ...dueDomainOf(r), verifiedAt: r.verified_at as Date | null }),
+      );
     },
     async fx_rates_put(provider, batch: FxRateItem[]) {
       const r = await first(

@@ -79,7 +79,12 @@ export async function handoffModule(real: typeof HandoffModule): Promise<typeof 
         const hash = createHash('sha256').update(token, 'utf8').digest('hex');
         const handoff = tenant ? await platformApi().handoff_redeem(hash) : null;
         if (!tenant || !handoff) return c.json({ code: 'NOT_FOUND' }, 404);
-        const session = await createHandoffSession(handoff.userId, tenant.id, handoff.id);
+        const session = await createHandoffSession(
+          handoff.userId,
+          tenant.id,
+          handoff.id,
+          tenant.host,
+        );
         const headers = new Headers({ location: '/' });
         headers.append('set-cookie', session.setCookie);
         return new Response(null, { status: 302, headers });

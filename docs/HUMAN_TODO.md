@@ -31,12 +31,19 @@ order. Several items change frozen contract files: the owner gave standing conse
    the check in `tools/checks/report.mjs` that expects the old wording.
    - Confirm: `pnpm test packages/db/test/contract/client-role.test.ts`, `pnpm kpi:k1` and
      `pnpm test:e2e e2e/signin.spec.ts` pass.
+   - Done in track T01A (T01AS04): migration `0101` revokes every grant on schema `auth` from
+     `erp_client`, F-01 is closed and R30 reads "met"; the residual chain through the keyed
+     functions (`sweep_tenants`, then the member, invitation and user lists, and the keyed writes
+     on the rows they name) is written in tenancy.md §1.3; whether to narrow it is still to be
+     reviewed, by the harden step T01AS23.
+   - Done in track T01A (T01AS23): the harden pass reviewed every function the client role may execute, repaired two holes (migrations `0121` to `0124`) and admitted the rest, with the narrowing it recommends for later in `docs/THREAT_MODEL.md` rows CF-1 to CF-9.
 1.2 **F-02: take the branding function away from the client role.** A new migration
    `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`; remove
    the entry from `packages/db/test/contract/client-role.allow.json`; name it in
    `docs/contracts/tenancy.md` §1.4.
    - Confirm: `pnpm test packages/db/test/contract/client-role.test.ts` passes and `pnpm seed`
      (local) still sets the acme logo.
+   - Done in track T01A (T01AS01): migration `0102` grants `branding_set` to `erp_admin` only, the seed sets the logo as admin, and F-02 is closed.
 1.3 **K3: add the shared index table for filtered fields** that SPEC section 3 names, so a
    filtered, sorted list of one record type with 2,000,000 records answers within 300 ms at p95
    (it was 570 ms). Also make `pnpm kpi:k3` record a reading on every run (it did three times on
@@ -75,6 +82,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    extension. Data is kept throughout.
    - Confirm: a browser test shows a tenant past day 14 reading but not saving, and past day 30
      seeing only the payment page.
+   - Done in track T01A (T01AS05, T01AS10, T01AS22): `billing_stage` gives `restricted` from day 14 and `shut` from day 30, every procedure names an `effect`, the client shows a banner and a read-only view, staff set `shutDays` or `shutUntil`, and `e2e/nonpayment.spec.ts` shows both stages.
 1.9 **Stripe Tax on your own sales.** Your company is in Sweden and sells the subscriptions itself,
    so VAT is due from the first sale, but the built Checkout does not ask Stripe to calculate tax
    (`packages/server/src/billing/checkout.ts`). Turn on automatic tax in Checkout, collect
@@ -93,6 +101,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    name under your main domain that points to Vercel, so tenants never see Vercel's own name
    (changing it later would mean every tenant edits its DNS again).
    - Confirm: `pnpm test:live hosting` (item 9.7) passes, and the new tests for the three rules pass.
+   - Done in track T01A (T01AS08, T01AS21, T01AS13): pending requests expire after 7 days, connected domains are checked hourly, admins are warned at the first failure and the domain is disconnected with its sessions after 48 hours, and `HOSTING_CNAME_TARGET` is required in production once `HOSTING_API_TOKEN` is set; the live check of item 9.7 is still yours.
 1.11 **Customer workspaces on their own domain** (`docs/REQUIREMENTS.md` section 3, D6). Today
    every address lives under one domain. Move tenant subdomains to `<tenant-domain>`
    (`acme.vanyreapp.com`), with a setting of its own beside `APP_DOMAIN`, and keep the platform's
@@ -103,6 +112,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    address).
    - Confirm: `pnpm test:e2e` passes with tenants on the second domain, and the sign-in on
      `app.<domain>` hands the user to `<name>.<tenant-domain>`.
+   - Done in track T01A (T01AS06, T01AS18, T01AS11): workspaces resolve only under `TENANT_DOMAIN` (both APIs refuse to serve in production without a valid one), 439 reserved names replace the five, the online step `0100` adds every tenant's new address, and the browser suite runs on `<name>.ws.localhost`.
 1.12 **Nightly copies of every database to a second provider** (`docs/REQUIREMENTS.md` section 8,
    D10). Every night each database is copied to write-once storage at the provider named in
    `docs/plan/STACK.md` for backup copies, in another EU region, outside the database host; 30
@@ -130,6 +140,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    entered and the time; in the client app they can read the list of every staff access to their
    tenant. Today the access is only in the staff audit log.
    - Confirm: a browser test starts a support sign-in and finds the email and the list entry.
+   - Done in track T01A (T01AS07, T01AS20, T01AS12): the support sign-in writes the tenant's `staff_access` row before the session exists, the tenant's admins are emailed, and `/settings/staff-access` lists every access; `e2e/support.spec.ts` finds the email and the entry.
 
 ## 2. Accounts
 
@@ -221,6 +232,8 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    `app.<domain>` and the wildcard `*.<tenant-domain>` to the client project, `admin.<domain>`
    to the admin project. Every workspace lives at `<name>.<tenant-domain>` (item 1.11), so the
    wildcard is required.
+   (from T01A) The wildcard address `*.<tenant-domain>` goes on the client project only; `app.`
+   and `admin.` stay on `<domain>`.
 4.3 At your DNS provider add the records the host shows: an `A` or `CNAME` for `app` and `admin`
    under `<domain>`, and the wildcard `CNAME` for `*` under `<tenant-domain>`. Add Resend's records from item 2.4 as well, and a `CNAME`
    from the name chosen for `HOSTING_CNAME_TARGET` (items 1.10 and 5.5) to `cname.vercel-dns.com`.
@@ -238,6 +251,8 @@ explains each one in one line. Make each secret fresh, for example with
    `RESEND_API_KEY`, `EMAIL_FROM` (an address on your verified domain), `STRIPE_SECRET_KEY`,
    `STRIPE_WEBHOOK_SECRET` (item 5.3), `MIN_CLIENT_BUILD` (leave `0` until a release needs it),
    `SENTRY_DSN` (optional), `TENANT_STATEMENT_TIMEOUT_MS` (optional, default 10000).
+   (from T01A) The tenant-domain setting is `TENANT_DOMAIN=<tenant-domain>`. In production it must
+   differ from `APP_DOMAIN`, or every route answers 503 (`tenant-domain-invalid`).
 5.2 **Admin project**: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (both the pooled
    `erp_admin` URL), `APP_DOMAIN=<domain>`, `APP_ENV=production`, `AUTH_SECRET`,
    `ADMIN_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `SENTRY_DSN` (optional), and also `RESEND_API_KEY`
@@ -248,6 +263,8 @@ explains each one in one line. Make each secret fresh, for example with
    `ADMIN_AUTH_SECRET` in the admin project's environment only. The seeded users
    `owner@staff.test` and `support@staff.test` and their known test secrets are for local and
    test databases only: never run `pnpm seed` against a hosted database.
+   (from T01A) Also `TENANT_DOMAIN=<tenant-domain>` here: support sign-in links point at the
+   tenant's address, and without it the admin API answers 503 (`tenant-domain-invalid`).
    - (from T11C) Also set `BETTERSTACK_API_TOKEN` (a secret: the Better Stack API token of item
      12.12) and `BETTERSTACK_MONITOR_IDS` (the ids of the customer-facing monitors of
      `tools/uptime/monitors.json`, comma-separated) in the admin project: the service credits read
@@ -298,6 +315,8 @@ explains each one in one line. Make each secret fresh, for example with
      client project, for the `domains.custom` feature: a Vercel API token with access to that
      project. Also `HOSTING_CNAME_TARGET`, the name under your main domain that tenants point
      their DNS at (item 1.10).
+   - (from T01A) `HOSTING_CNAME_TARGET` is required once `HOSTING_API_TOKEN` is set: without it the
+     client API answers 503 (`hosting-cname-missing`) in production.
    - Confirm: the live checks of items 9.6 and 9.7 pass.
 5.6 (T02A) `DISPATCH_TENANT_DATABASE_URL` in both projects: the pooled URL of `erp_dispatch` (item 3.2); the job workers get its direct URL. Without it nothing runs the jobs of that project, and invitation emails are not sent.
    - Confirm: after item 6, Operations shows no waiting pointer older than two minutes.
@@ -382,6 +401,7 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: the override is listed for that tenant only.
 8.3 Open `https://<subdomain>.<tenant-domain>`, sign in with your owner email and the code, and check
    that the CRM dashboard, companies, contacts and the deals board open.
+   (from T01A) The tenant's address is `https://<subdomain>.<tenant-domain>`, not under `<domain>`.
 
 ## 9. Live checks skipped in the build
 
@@ -485,6 +505,10 @@ Each needs an account from item 2. The commands run from a computer with the rep
 
 ## 10. CI workflow
 
+(from T01A) After a release that adds an online step, Claude Code runs `pnpm db:online` against
+the hosted database (`docs/RUNBOOK.md`, "Release a new build and require clients to refresh"); CI
+runs no online steps.
+
 10.1 The workflow is already in its final place, `.github/workflows/ci.yml`; nothing has to be
    moved from `docs/ci/`. It runs `pnpm verify` and the browser suite
    on pull requests and on pushes to `main`; a push to any other branch starts nothing.
@@ -495,6 +519,12 @@ Each needs an account from item 2. The commands run from a computer with the rep
    never runs before the migration it needs (`docs/plan/BUILD_ORDER.md`, part 1).
    - Confirm: the Actions tab shows the `ci` workflow green on `main`, including the job that
      migrates the hosted database. Watch the first run that migrates the hosted database.
+   (from T01A) Add the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`,
+   `VERCEL_ADMIN_PROJECT_ID`. Confirm: on the first push to `main` the job `deploy` runs after
+   `migrate`, and the Vercel project shows no deployment that started before it.
+   (from T01A) The `vercel.json` property `git.deploymentEnabled` and the deploy commands
+   of job `deploy` are unverified; check them on the first push to `main`.
+   - Done in track T01A (T01AS14): the CI job `deploy` runs after `verify`, `e2e` and `migrate`, shares their release concurrency group, refuses to run when the migration did not run, and skips itself until the Vercel secrets above are set.
 10.3 (from TCIS03) GitHub stopped starting the checks on 8 December 2026 with the message
    "recent account payments have failed or your spending limit needs to be increased". In the
    billing settings of the GitHub account that owns the repository, settle the failed payment or

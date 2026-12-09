@@ -21,7 +21,7 @@ export const ai = {
    * past its daily limit (`limits.aiRequests`, default 200) gets `VALIDATION` with the issue
    * `{ path: 'aiRequests', code: 'daily_limit' }`.
    */
-  ask: procedure(chat)
+  ask: procedure({ ...chat, effect: 'spend' })
     .input(z.object({ messages: z.array(askMessageSchema).min(1).max(ASK_MAX_MESSAGES) }))
     .output(
       z.object({

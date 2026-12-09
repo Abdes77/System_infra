@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { call } from './helpers';
+import { call, tenantHost } from './helpers';
 import { signInOnPage } from './ui';
 
 const APP = 'app.localhost:3000';
-const ACME = 'acme.localhost:3000';
-const GLOBEX = 'globex.localhost:3000';
+const ACME = tenantHost('acme');
+const GLOBEX = tenantHost('globex');
 
 test('a user without a session at the shared address is sent to sign in', async ({ page }) => {
   await page.goto(`http://${APP}/`);

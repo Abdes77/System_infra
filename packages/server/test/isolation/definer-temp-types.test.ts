@@ -77,6 +77,8 @@ const SQL_TYPE: Record<ArgType, string> = {
   jsonb: 'pg_catalog.jsonb',
   timestamptz: 'pg_catalog.timestamptz',
   date: 'pg_catalog.date',
+  'uuid[]': 'pg_catalog.uuid[]',
+  boolean: 'pg_catalog.bool',
 };
 /** `format_type` of each registry type, to check an entry against the function's arguments. */
 const CATALOG_TYPE: Record<ArgType, string> = {
@@ -86,6 +88,8 @@ const CATALOG_TYPE: Record<ArgType, string> = {
   jsonb: 'jsonb',
   timestamptz: 'timestamp with time zone',
   date: 'date',
+  'uuid[]': 'uuid[]',
+  boolean: 'boolean',
 };
 
 /** A uuid that names nothing, the same in every session. */
@@ -109,6 +113,9 @@ const BAD: Record<ArgType, (string | null)[]> = {
     '294276-12-31 23:59:59+00',
   ],
   date: [null, 'infinity', '-infinity', '4713-01-01 BC', '5874897-12-31'],
+  // The keyed sign-in functions of track T01A take lists of ids and a flag.
+  'uuid[]': [null, '{}', '{NULL}', `{${UNKNOWN_UUID}}`, '{00000000-0000-0000-0000-000000000000}'],
+  boolean: [null, 'true', 'false'],
 };
 
 /** Items of `usage_add` that pass its shape test and fail, or pass, each conversion. */
@@ -222,7 +229,9 @@ const encode = (arg: PlatformArg, value: unknown): string | null =>
     ? null
     : arg.type === 'jsonb'
       ? JSON.stringify(value)
-      : String(value);
+      : arg.type === 'uuid[]' && Array.isArray(value)
+        ? `{${value.join(',')}}`
+        : String(value);
 
 async function readDatabase(target: DbTarget): Promise<Omit<Database, 'targets'>> {
   return withConn('migrator', target, async (c) => {
