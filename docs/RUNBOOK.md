@@ -668,6 +668,11 @@ the arithmetic; nothing in the live project changes.
 
 ## Uptime from outside
 
+State on 9 December 2026: the monitors, heartbeats and status page below exist in Better Stack
+(created through its API) and are paused until go-live; the status page is
+vanyre-status.betteruptime.com (custom domain status.vanyretechnologies.com needs a DNS record).
+At go-live: unpause them and do step 3. Email alerts are on; phone alerts need a paid plan.
+
 Use this to measure the system from outside and to be told when it stops. The service is
 Better Stack. `tools/uptime/monitors.json` lists everything to create; replace `<domain>` with
 your own domain. Nothing here is created by the build.

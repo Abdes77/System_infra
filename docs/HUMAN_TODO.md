@@ -609,6 +609,14 @@ runs no online steps.
    status page at `status.<domain>`, and alerts to your phone. This is the measurement the
    credits of item 12.3 rest on.
    - Confirm: stopping a test deployment turns the status page red and your phone rings.
+   - Status (9 December 2026): set up in Better Stack through its API, all paused until go-live:
+     monitors `client-api-health` (https://app.vanyretechnologies.com/api/health) and
+     `admin-api-health` (https://admin.vanyretechnologies.com/api/health), every 30 seconds;
+     heartbeats `nightly-copy` (24 hours, grace 3 hours) and `restore-check` (32 days); status
+     page vanyre-status.betteruptime.com with both monitors. Email alerts are on; phone alerts
+     need a paid plan. Left for you at go-live: unpause them; set `BACKUP_HEARTBEAT_URL` and
+     `BACKUP_VERIFY_HEARTBEAT_URL` from Better Stack in the hosting environment (secret, never in
+     the repository); the custom domain status.vanyretechnologies.com needs a DNS record.
 12.13 (from T08AS15) **Local stack and connectors.** Connector calls from a local stack go to the fake unless FAKE_EGRESS_DIR is unset.
    - Note: `pnpm dev:stack` always sets FAKE_EGRESS_DIR (default `.tmp/egress-<target>`), so its calls never leave the machine; only an API started on its own without FAKE_EGRESS_DIR calls outside hosts.
 12.14 (from T08AS15) **Fixed outbound address.** Workflow and connector calls leave from the hosting provider's shared addresses; a customer that allow-lists caller addresses needs a fixed outbound address (a paid hosting option), not built.
