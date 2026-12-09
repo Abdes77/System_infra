@@ -245,9 +245,9 @@
     "T02A"
    ],
    "steps_estimate": 17,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t07a",
-   "session": null,
+   "session": "session_016VpDmn1bV8URiEWnFQWnVf",
    "pr": null,
    "priority": 2
   },
