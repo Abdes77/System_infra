@@ -47,8 +47,15 @@
       "review": "applied"
     },
     "TOBS05": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/request-path/sentry-envelope.test.ts packages/jobs/test/report.test.ts packages/server/test/background/job-report.test.ts packages/server-admin/test/report/jobs-report.test.ts packages/server/test/request-path/one-reporter.test.ts packages/server-admin/test/report/api-report.test.ts packages/server/test/request-path packages/server/test/security/F-12-scrub.test.ts packages/server/test/connectors/leak.test.ts packages/server/test/isolation/queue.test.ts packages/server/test/background packages/jobs/test packages/server-admin/test/gate packages/server-admin/test/cron packages/server-admin/test/boundary"
+      ],
+      "done_at": "2026-12-09T12:23:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TOBS06": {
       "status": "todo",

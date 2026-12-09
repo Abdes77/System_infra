@@ -1393,3 +1393,37 @@ Left to the chain session: T14R's `fx_rates_put` and `fx_rates_on` (migrations `
 Merge of `main` at the track's closing (9 December 2026): the shared documents keep both sides; `autobuild/kpi.json` keeps main's readings, then K1 and K4 were measured again. The catalog test named T14R's `platform_api.fx_rates_put` and `fx_rates_on` (path `pg_catalog, platform`): `packages/db/migrations/platform/1402_fx_rates_search_path_pg_temp.sql` re-creates them with `pg_temp` last, bodies and grants of `1401`. The two cases of `packages/db/test/platform/fx-rates.test.ts` that make temporary objects as `erp_client` use `withTempObjects`; the attack case knows T14R's argument type `date`. No frozen file changed in the merge; F-17 and F-18 were free on main. After the merge: `pnpm verify` exit 0 (17913 tests passed); `pnpm test:split packages/db/test` exit 0 (591 passed); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 535 cases); `pnpm kpi:k2 --gate` exit 0 (737 of 737); `K4_STEP=TSEC1-close pnpm kpi:k4 --gate` exit 0 (0 failed of 7267 requests, jobs 2180 events, 0 lost, 0 run twice); `pnpm test:e2e` exit 0 (133 passed, none failed or flaky); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0. Migration `1402` changes two functions the client and the admin role may call: it needs the independent review of `CLAUDE.md` (it only adds `pg_temp` to their path).
 
 Second merge of `main` at the track's closing (9 December 2026, track T04 merged on main): the shared documents keep both sides (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`: main's T04 section, then this track's; `docs/KPI_LOG.md`: every row); `autobuild/kpi.json` keeps main's readings, then K1 and K4 were measured again. T04 adds two tenant migrations (`0400`, `0401`) with tables only: no function, no fixed search path, no temporary object, so nothing needed repair; the catalog test and the attack case pass unchanged. `pnpm contract:record` had nothing to record; `minPassed` is 133 on both sides; F-17 and F-18 are still free on main. After the merge: `pnpm verify` exit 0 (18989 tests passed); `pnpm test:split packages/db/test` exit 0 (593 passed); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 565 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627, frozen matrix 737); `K4_STEP=TSEC1-close pnpm kpi:k4 --gate` exit 0 (0 failed of 5109 requests, jobs 1534 events, 0 lost, 0 run twice); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0; `pnpm test:e2e` exit 0 (155 passed, none failed or flaky). Earlier full browser runs of the same code each had one failure in a test this track does not touch, and each passed when run alone: `e2e/builder-page.spec.ts:30` once (the draft's first block was not the new text block within 5 s) and `e2e/blocks-board.spec.ts:68` twice (a fourth column "No value" on the board); written down for the chain session, not repaired here.
+
+## Final build, track TOBS
+
+Error reports reached the owner's Sentry project with the stack only as text in `extra.stack`, so Sentry showed no stack frames. The admin API (its `onError` and its oRPC handler), the cron routes, the job runs and the workers' stray errors did not report, or reported only to the console. Now the envelope carries stack frames, oldest first and with `in_app`, and the release from `VERCEL_GIT_COMMIT_SHA`; URLs lose their query values; the reporter still builds the envelope itself, without the Sentry SDK. Every process reports through the one reporter. Background reports keep the error's name and frames, withhold its message, and are sent at most once per job or route and code per 10 minutes. Nothing visible in the app changed.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TOBS01 | Stack frames, release and query-free text in the Sentry envelope, with its unit tests and a live check | done |
+| TOBS02 | The jobs package reports: reportableError, a throttled reporter, final job failures and stray worker errors | done |
+| TOBS03 | Wiring: registerServerJobs and registerStaffJobs hand over the one reporter, proved end to end with planted tenant values | done |
+| TOBS04 | The admin API (onError and its oRPC handler) and both cron routes report through the one reporter; a test proves every process does | done |
+| TOBS05 | Acceptance of track TOBS | done |
+| TOBS06 | Documents: what Sentry receives (runbook, architecture, threat model, the owner's check) | not run yet |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 9 December 2026 |
+| Command 1 of this step (the six new test files and the suites around them) | exit 0, 38 files passed and 1 skipped, 305 tests passed and 3 skipped, 9 December 2026 |
+| The envelope check, the `reportableError` and throttle check, the guards against a Sentry SDK dependency and a DSN in the tree | exit 0 each, 9 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 9 December 2026 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 9 December 2026 |
+| `pnpm kpi:k1 --gate` | exit 0, 9 December 2026 |
+| `SENTRY_DSN= pnpm test:live sentry` | exit 0, the case skipped, 9 December 2026 |
+| `pnpm test:e2e` | run by the gate of TOBS05 and at closing |
+
+Error paths that report through the one reporter: 6 of 6
+
+Read from the six test files (sentry-envelope, report, job-report, jobs-report, one-reporter, api-report), all passed in command 1.
+
+Isolation (K1 reading, pnpm kpi:k1 --gate): 0 leaks over 789 cases. K2 to K8 keep `main`'s readings.
+
+Not verified: an event in the real Sentry project. This machine has no DSN and cannot reach Sentry; the owner runs `pnpm test:live sentry` with `SENTRY_DSN` (`docs/HUMAN_TODO.md` item 9.3, after TOBS06). The `release` on hosts outside Vercel: the workers send none. GitHub's checks of the pull request.
+
+Left to the chain session: the reports of TOBS01 to TOBS04 and their reviews hold no list "For the chain session"; the points they raise are these. `AdminDeps.reportError` is typed `(error, info) => unknown` because the frozen gate tests pass a reporter that returns a number. `scrubMessage` falls back to a fixed withheld text when no scrubber is configured, so dropping `scrub` from `registerServerJobs` leaves `queue.test.ts` green; the scrub is a second guard. `packages/server-admin/src/jobs/index.ts` also calls `configureJobs({ scrub })`: in a process that loads both server modules, the last call decides, so a later call without `report` clears the reporter. A refused queue datum is reported on its last attempt with no frames. No flake was seen in this step. The guard against a Sentry SDK dependency and against a DSN in the tree runs only in this track's gates; a permanent check in `pnpm check` (a `tools/checks` file) is left to the chain session.
