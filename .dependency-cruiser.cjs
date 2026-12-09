@@ -12,6 +12,7 @@ const folders = [
   'packages/blocks-staff',
   'packages/builder',
   'packages/config',
+  'packages/country-packs',
   'packages/db',
   'packages/egress',
   'packages/formula',
@@ -53,6 +54,7 @@ const allowed = {
   'packages/i18n': [],
   'packages/money': [],
   'packages/tax': [],
+  'packages/country-packs': [T('money'), T('tax')],
   'packages/ui': [T('i18n')],
   'packages/jobs': [T('db')],
   'packages/records': [T('db'), T('formula'), T('money')],
@@ -76,6 +78,7 @@ const allowed = {
     T('db', { subs: idOnly }),
     T('money'),
     T('tax'),
+    T('country-packs'),
   ],
   'packages/runtime': [
     T('formula', browserFormula),
@@ -89,6 +92,7 @@ const allowed = {
     T('db', { subs: idOnly }),
     T('money'),
     T('tax'),
+    T('country-packs'),
   ],
   'packages/builder': [
     T('formula', browserFormula),
@@ -104,6 +108,7 @@ const allowed = {
     T('money'),
     T('workflow'),
     T('tax'),
+    T('country-packs'),
   ],
   'packages/server': [
     T('db'),
@@ -118,6 +123,7 @@ const allowed = {
     T('workflow'),
     T('egress'),
     T('tax'),
+    T('country-packs'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
