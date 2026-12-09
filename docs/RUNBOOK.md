@@ -841,3 +841,11 @@ To recover when nobody holds `staff.manage`, run the same command with `--anothe
 The command also ends that person's staff sessions, so they sign in again. Set `PLATFORM_DATABASE_URL` as item 7.1 shows: with only `ADMIN_PLATFORM_DATABASE_URL` set the command refuses, because it would otherwise write to the local dev databases.
 
 After that, manage staff in the admin app under Staff: roles at `/staff/roles`, users at `/staff/users`.
+
+## Where the service keys live (9 December 2026)
+
+The owner's service keys are Vercel team shared environment variables (encrypted): `RESEND_API_KEY`
+(production, preview, development), `SENTRY_DSN` and `BETTERSTACK_API_TOKEN` (production). The
+Sentry project is `vanyre-group/vanyre-server` (EU region). Only the names are written here; the
+values never enter the repository. Build sessions do not use these keys: every live check stays
+one the owner starts (`docs/HUMAN_TODO.md`).
