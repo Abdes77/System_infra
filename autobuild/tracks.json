@@ -1058,12 +1058,13 @@
       "groups": "M2",
       "needs": [],
       "steps_estimate": 9,
-      "state": "running",
+      "state": "paused",
       "branch": "claude/final-build-t15v",
       "session": "session_016VpDmnY7HbEPdQmpaCH7M4",
       "pr": null,
       "priority": 2,
-      "order_before_9dec": 2
+      "order_before_9dec": 2,
+      "paused_reason": "owner paused accounting (9 Dec evening); paused at T15VS08 (not started), 7 of 10 done, head a128fb88. Resume: node autobuild/ab.mjs resume, re-enable check-in trig_018k6c79qe5xYNbdd9x93XNK. Notes: org.ts closureMove repair independently reviewed (autobuild/reviews/T15VS01-org-closure.independent-review.md); T14E also changed closureMove (expect a conflict, reconcile on resume); Storecove live check skipped (no key)."
     },
     {
       "id": "T15K",
