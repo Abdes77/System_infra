@@ -138,14 +138,18 @@ export async function completeCommand(
   await tx.query(COMPLETE, [tx.tenantId, id, JSON.stringify(ids)]);
 }
 
+// The batch's ids are read once, as an array (an InitPlan), and the delete matches against it.
+// Written as `in (select …)` the planner may, with statistics older than the rows (a bulk of
+// commands since the last analyze), re-run the limited select for every row of the tenant: a
+// quadratic delete that ran past the transaction limit.
 const SWEEP = `with gone as (
     delete from tenant.command_log c
      where c.tenant_id = $1::uuid
-       and c.command_id in (
+       and c.command_id = any(array(
          select o.command_id from tenant.command_log o
           where o.tenant_id = $1::uuid and o.created_at < now() - make_interval(days => $2::int)
           order by o.created_at
-          limit $3::int)
+          limit $3::int))
     returning 1)
   select count(*)::int as n from gone`;
 const ANY_OLD = `select 1 from tenant.command_log

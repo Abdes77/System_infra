@@ -6,3 +6,4 @@ the work. One line per such review: step, what Fable was to do, the commits. Ope
 says the Fable pass may run.
 
 - [ ] T03S11: independent review (design §5: online steps run as migrator, system writes, links backfill) — commits 61650174..6afcdbd0
+- [ ] T03S13: independent review (integrate record store: isolation attack cases 1,2,3,5,7,8,10 and seams; design §5 checklist) — commits a3e40381..0152d40a

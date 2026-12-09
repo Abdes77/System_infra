@@ -35,6 +35,15 @@ const actor = (over: Partial<Actor> = {}): Actor => ({
   ...over,
 });
 
+/** A node of `explain (format json)`, the members the plan test reads. */
+interface PlanNode {
+  'Node Type': string;
+  Alias?: string;
+  'Parent Relationship'?: string;
+  'Subplan Name'?: string;
+  Plans?: PlanNode[];
+}
+
 const errorOf = (fn: () => Promise<unknown>): Promise<unknown> =>
   fn().then(
     () => 'no error was thrown',
@@ -389,6 +398,55 @@ describe.each(tenantDatabases().map((d) => [d.id] as const))(
       expect(await counts(tenant)).toMatchObject({ fresh: 3, sweeps: 4 });
       await expect(sweepCommands(db, -1)).rejects.toBeInstanceOf(RangeError);
       expect(await counts(other)).toEqual({ old: 4, fresh: 0, sweeps: 0, events: 0 });
+    }, 60_000);
+
+    it('reads the ids of a batch once, whatever the statistics, so a batch stays linear', async () => {
+      // With `in (select …)` and statistics older than the rows, the planner re-ran the limited
+      // select for every row of the tenant (seen as the 10 s transaction limit on 10,007 rows).
+      // The batch's ids are an InitPlan: evaluated once, never the rescanned side of a join.
+      const third = await createTestTenant({ database: databaseId });
+      try {
+        await insertRows(third, 3, 20);
+        const db = getTenantDb(third.tenantId);
+        const sent: { text: string; params: readonly unknown[] }[] = [];
+        const deleted = await sweepCommands(db, undefined, async (change) => {
+          const fake = {
+            tenantId: third.tenantId,
+            query: async (text: string, params: readonly unknown[] = []) => {
+              sent.push({ text, params });
+              return [{ n: 0 }] as never[];
+            },
+          };
+          return change.apply(fake as unknown as TenantWriteTx);
+        });
+        expect([deleted, sent.length]).toEqual([0, 1]);
+        const [{ text, params }] = sent as [(typeof sent)[number]];
+        const [row] = await asTenant<{ 'QUERY PLAN': { Plan: PlanNode }[] }>(
+          third,
+          `explain (format json) ${text}`,
+          [...params],
+        );
+        const chains: PlanNode[][] = [];
+        const walk = (node: PlanNode, under: PlanNode[]) => {
+          if (node.Alias === 'o') chains.push([...under, node]);
+          for (const child of node.Plans ?? []) walk(child, [...under, node]);
+        };
+        const plan = row?.['QUERY PLAN'][0]?.Plan;
+        if (!plan) throw new Error('explain returned no plan');
+        walk(plan, []);
+        expect(chains.length).toBe(1);
+        const chain = chains[0] ?? [];
+        expect(
+          chain.some(
+            (n) =>
+              n['Parent Relationship'] === 'InitPlan' && /^InitPlan/.test(n['Subplan Name'] ?? ''),
+          ),
+        ).toBe(true);
+        expect(chain.some((n) => /Join|Nested Loop/.test(n['Node Type']))).toBe(false);
+        expect(await counts(third)).toEqual({ old: 3, fresh: 0, sweeps: 0, events: 0 });
+      } finally {
+        await purgeTenant(third.tenantId);
+      }
     }, 60_000);
   },
 );
