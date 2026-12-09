@@ -65,6 +65,16 @@ interface Position {
   id: string;
 }
 const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+/**
+ * Whether `at` (of the form `AT`) names a moment that exists, from 1970 on: `Date.parse` alone
+ * takes 30 February and the year 0000, which the database refuses as a `timestamptz`.
+ */
+const isMoment = (at: string): boolean => {
+  const ms = Date.parse(at);
+  return (
+    !Number.isNaN(ms) && ms >= 0 && new Date(ms).toISOString().slice(0, 19) === at.slice(0, 19)
+  );
+};
 const invalidCursor = () => new ValidationError([{ path: 'cursor', code: 'invalid_cursor' }]);
 
 /** `base64url(JSON.stringify({ v: 1, f, at, id }))`: opaque to the client. */
@@ -89,7 +99,7 @@ function decodeCursor(cursor: string, filter: string): Position {
     c.f !== filter ||
     typeof c.at !== 'string' ||
     !AT.test(c.at) ||
-    Number.isNaN(Date.parse(c.at)) ||
+    !isMoment(c.at) ||
     typeof c.id !== 'string' ||
     !UUID.test(c.id)
   ) {

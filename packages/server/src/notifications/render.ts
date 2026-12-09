@@ -61,15 +61,34 @@ export function pickText(text: LocalizedText, locale: string): string | undefine
   return Object.values(text).find((v) => typeof v === 'string');
 }
 
-/** `text` with each placeholder of `values` filled in; the others stay. */
-const fill = (text: string, values: NotificationTextValues): string =>
-  text.replace(PLACEHOLDER, (whole, name: keyof NotificationTextValues) => {
+/**
+ * `template` with each placeholder replaced by its value, or by nothing when it has none. The
+ * template is read once: a value is data, so a label or a name that holds `{actor}` stays as it
+ * is and is never filled in turn.
+ */
+const fill = (template: string, values: NotificationTextValues): string =>
+  template.replace(PLACEHOLDER, (_whole, name: keyof NotificationTextValues) => {
     const value = values[name];
-    return value === undefined ? whole : String(value);
+    return value === undefined ? '' : String(value);
   });
 
-/** A text with a placeholder still open needed a value the reader may not have. */
-const needsValue = (text: string): boolean => new RegExp(PLACEHOLDER.source).test(text);
+/**
+ * A title: the placeholders without a value leave the template with the space around them,
+ * before the values go in, so only the kind's or the author's text is tidied, never a value.
+ */
+const fillTitle = (template: string, values: NotificationTextValues): string =>
+  fill(
+    template
+      .replace(PLACEHOLDER, (whole, name: keyof NotificationTextValues) =>
+        values[name] === undefined ? '' : whole,
+      )
+      .replace(/\s{2,}/g, ' ')
+      .trim(),
+    values,
+  );
+
+/** Whether a text, before its values go in, asks for the label of the record. */
+const needsRecord = (template: string): boolean => template.includes('{record}');
 
 const countOf = (subject: unknown): number | undefined => {
   if (typeof subject !== 'object' || subject === null || Array.isArray(subject)) return undefined;
@@ -105,42 +124,36 @@ export function renderWithAccess(
   const neutral = aboutRecord && label === '';
   const actorName = row.actorUserId ? (names.get(row.actorUserId) ?? '') : '';
   const count = countOf(row.subject);
+  // A placeholder without a value (no `subject.count`; no label, because there is no record or
+  // the label may not be shown) is left out of `values` and so out of the text.
   const values: NotificationTextValues = {
     actor: actorName !== '' ? actorName : notificationText(UNKNOWN_ACTOR, locale),
-    count: count ?? '',
-    ...(neutral ? {} : { record: label }),
+    ...(count === undefined ? {} : { count }),
+    ...(label === '' ? {} : { record: label }),
   };
   if (!kind) {
     return { title: notificationText(UNKNOWN_KIND_TITLE, locale), body: null, hasRecord: readable };
   }
   const author = kind.authorText ? authorText(row) : {};
 
-  let title: string;
-  if (neutral) {
-    title = notificationText(`${kind.titleKey}.noRecord`, locale, values);
-  } else {
-    const own = author.title ? pickText(author.title, locale) : undefined;
-    title = fill(own ?? notificationText(kind.titleKey, locale, values), values);
-  }
+  // Every text is taken unfilled (`notificationText` without values) and filled here, once.
+  const ownTitle = neutral || !author.title ? undefined : pickText(author.title, locale);
+  const title = fillTitle(
+    ownTitle ?? notificationText(neutral ? `${kind.titleKey}.noRecord` : kind.titleKey, locale),
+    values,
+  );
 
-  let body: string | null = null;
-  const ownBody = author.body ? pickText(author.body, locale) : undefined;
-  if (ownBody !== undefined) {
-    body = fill(ownBody, values);
-  } else if (kind.bodyKey) {
+  let bodyText = author.body ? pickText(author.body, locale) : undefined;
+  if (bodyText === undefined && kind.bodyKey) {
     const noRecordKey = `${kind.bodyKey}.noRecord`;
-    body =
-      neutral && hasNotificationText(noRecordKey)
-        ? notificationText(noRecordKey, locale, values)
-        : notificationText(kind.bodyKey, locale, values);
+    bodyText = notificationText(
+      neutral && hasNotificationText(noRecordKey) ? noRecordKey : kind.bodyKey,
+      locale,
+    );
   }
-  // A body that still asks for the label the reader may not see is left out.
-  if (body !== null && neutral && needsValue(body)) body = null;
-  // Any placeholder left in the title had no value: it is dropped, never shown as code.
-  title = title
-    .replace(PLACEHOLDER, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
+  // A body that asks for the label the reader may not see is left out.
+  const body =
+    bodyText === undefined || (neutral && needsRecord(bodyText)) ? null : fill(bodyText, values);
   return { title, body, hasRecord: readable };
 }
 

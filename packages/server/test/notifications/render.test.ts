@@ -78,6 +78,7 @@ const UNKNOWN_TYPE = '0190f300-0000-7000-8000-00000000a003';
 const REC = '0190f300-0000-7000-8000-00000000b001';
 const SECRET = '0190f300-0000-7000-8000-00000000b002';
 const NO_LABEL = '0190f300-0000-7000-8000-00000000b003';
+const BRACES = '0190f300-0000-7000-8000-00000000b004';
 const ACTOR = '0190f300-0000-7000-8000-00000000c001';
 const GONE = '0190f300-0000-7000-8000-00000000c002';
 
@@ -88,7 +89,7 @@ const GONE = '0190f300-0000-7000-8000-00000000c002';
 function readerStore() {
   const calls = { getMany: [] as string[][], labels: [] as string[][] };
   const readable: Record<string, Record<string, string>> = {
-    [TYPE]: { [REC]: 'Order 7', [NO_LABEL]: '' },
+    [TYPE]: { [REC]: 'Order 7', [NO_LABEL]: '', [BRACES]: 'Plan {count}  of {actor} {record}' },
     [OTHER_TYPE]: { [REC]: 'Acme' },
   };
   const store = {
@@ -195,6 +196,14 @@ describe('renderNotification', () => {
       names,
     );
     expect(noCount.title).toBe('Without a record');
+    // A text that names a record, on a notification about none: the name is dropped the same way.
+    const noRecord = await renderNotification(
+      row({ kind: 'rendertest.nobody', typeId: null, recordId: null }),
+      store,
+      'en',
+      names,
+    );
+    expect(noRecord).toEqual({ title: 'Lines of', body: 'See ', hasRecord: false });
   });
 
   it('names an actor the people lookup does not know "Someone", and the system too', async () => {
@@ -247,6 +256,55 @@ describe('renderNotification', () => {
       names,
     );
     expect(rendered.title).toBe('Ana Actor changed Order 7');
+  });
+
+  it('puts a label or a name that holds a placeholder into the text as it is, read once', async () => {
+    const { store } = readerStore();
+    // The label of the record is data: its braces and its spaces are not text to fill or tidy.
+    const label = 'Plan {count}  of {actor} {record}';
+    expect(await renderNotification(row({ recordId: BRACES }), store, 'en', names)).toEqual({
+      title: `Ana Actor changed ${label}`,
+      body: `${label} has 3 new lines`,
+      hasRecord: true,
+    });
+    const authored = await renderNotification(
+      row({
+        kind: 'rendertest.author',
+        recordId: BRACES,
+        text: { title: { en: '{record}: {count} by {actor}' }, body: { en: '{actor} / {record}' } },
+      }),
+      store,
+      'en',
+      names,
+    );
+    expect(authored).toEqual({
+      title: `${label}: 3 by Ana Actor`,
+      body: `Ana Actor / ${label}`,
+      hasRecord: true,
+    });
+    // A member's name is data too: it is neither filled with the label nor dropped, and it does
+    // not make a body look as if it still needed the label.
+    const named = new Map([[ACTOR, '{record} {count}']]);
+    expect(await renderNotification(row({}), store, 'en', named)).toEqual({
+      title: '{record} {count} changed Order 7',
+      body: 'Order 7 has 3 new lines',
+      hasRecord: true,
+    });
+    const unreadable = await renderNotification(
+      row({
+        kind: 'rendertest.author',
+        recordId: SECRET,
+        text: { title: { en: 'x' }, body: { en: 'By {actor}' } },
+      }),
+      store,
+      'en',
+      named,
+    );
+    expect(unreadable).toEqual({
+      title: '{record} {count} changed a record',
+      body: 'By {record} {count}',
+      hasRecord: false,
+    });
   });
 
   it('falls back to English catalog text for a language without a catalog', async () => {

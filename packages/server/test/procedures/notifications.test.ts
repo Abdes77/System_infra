@@ -190,6 +190,20 @@ describe('notifications.test and notifications.list', () => {
       expect(res.status, cursor).toBe(422);
       expect(res.data.data?.issues).toEqual([{ path: 'cursor', code: 'invalid_cursor' }]);
     }
+    // A cursor of the right form whose moment is no date the database knows: refused as a cursor,
+    // never passed on to the statement.
+    for (const at of [
+      '2026-02-30T00:00:00.000000Z',
+      '0000-01-01T00:00:00.000000Z',
+      '2026-01-01T24:00:00.000000Z',
+    ]) {
+      const cursor = Buffer.from(
+        JSON.stringify({ v: 1, f: 'all', at, id: '0190f300-0000-7000-8000-000000000001' }),
+      ).toString('base64url');
+      const res = await call<Refusal>(m, 'notifications.list', { cursor });
+      expect(res.status, at).toBe(422);
+      expect(res.data.data?.issues, at).toEqual([{ path: 'cursor', code: 'invalid_cursor' }]);
+    }
     const page = await list(m, { limit: 1 });
     const cursor = page.data.nextCursor as string;
     expect(cursor).toBeTruthy();
