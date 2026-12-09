@@ -149,3 +149,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-09T21:31Z T14E paused at T14ES07, 6/14, head 65ea11ea
 - 2026-12-09T21:35Z T15V paused at T15VS08, 7/10, head a128fb88
 - 2026-12-09T22:01Z T14C paused at T14CS06, 5/10, head 7ed1fa8f
+- 2026-12-09T23:14Z TFX1 merged 4401e5d (PR 32); TFX2 created (priority 1, approved)
