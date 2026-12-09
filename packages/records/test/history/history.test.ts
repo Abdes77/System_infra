@@ -227,6 +227,28 @@ describe.each(STORAGES)('record history on %s storage', (storage) => {
     expect((await s.get(type.id, made.id))?.version).toBe(1);
   });
 
+  it('a create refused on its new row leaves neither the record nor a history row', async () => {
+    const id = newId();
+    const onlyOpen = store(
+      typed({
+        create: {
+          allow: true,
+          when: { v: 1, root: { op: 'eq', left: { field: f('text') }, right: { value: 'open' } } },
+        },
+      }),
+    );
+    // The rule is asked on the stored row, so the insert has happened when it is refused.
+    expect(
+      await errorOf(() => onlyOpen.create(type.id, { id, values: byId({ text: 'shut' }) })),
+    ).toBeInstanceOf(ForbiddenError);
+    expect(await writer().get(type.id, id)).toBeNull();
+    expect(await stored(id)).toEqual([]);
+    expect(await audited(id)).toEqual([]);
+    // The same id is free, and its create writes the one row.
+    await onlyOpen.create(type.id, { id, values: byId({ text: 'open' }) });
+    expect((await stored(id)).map((r) => [r.version, r.action])).toEqual([[1, 'create']]);
+  });
+
   it('entries come newest first with the actor; a staff id is never given', async () => {
     const made = await writer().create(type.id, { values: byId({ text: 'A' }) });
     const staffId = newId();
@@ -324,6 +346,65 @@ describe.each(STORAGES)('record history on %s storage', (storage) => {
     expect(
       versions((await reader.history(type.id, made.id, { cursor: first.nextCursor })).entries),
     ).toEqual([4, 1]);
+  });
+
+  it('pages across more omitted entries than one read of the table holds', async () => {
+    const secret = f('long_text');
+    const s = writer();
+    /** History rows `from..to` of a record that each changed only the hidden field. */
+    const hiddenUpdates = (recordId: string, from: number, to: number) =>
+      withConn('admin', tenant.target, async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
+        await c.query(
+          `insert into tenant.record_versions (tenant_id, type_id, record_id, version, action, changes)
+           select $1::uuid, $2::uuid, $3::uuid, g, 'update',
+                  jsonb_build_object($4::text, jsonb_build_array('h' || g, 'h' || (g + 1)))
+           from generate_series($5::int, $6::int) g`,
+          [tenant.tenantId, type.id, recordId, secret, from, to],
+        );
+        await c.query('commit');
+      });
+    const visibleUpdate = (recordId: string, version: number) =>
+      withConn('admin', tenant.target, async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
+        await c.query(
+          `insert into tenant.record_versions (tenant_id, type_id, record_id, version, action, changes)
+           values ($1::uuid, $2::uuid, $3::uuid, $4::int, 'update', $5::jsonb)`,
+          [tenant.tenantId, type.id, recordId, version, JSON.stringify(byId({ text: ['a', 'b'] }))],
+        );
+        await c.query('commit');
+      });
+    const reader = store(typed({ hidden: [secret] }), { userId: READER });
+
+    // Version 1 the create, 2..451 hidden only, 452 visible: three reads of 200 rows.
+    const long = await s.create(type.id, { values: byId({ text: 'a' }) });
+    await hiddenUpdates(long.id, 2, 451);
+    await visibleUpdate(long.id, 452);
+    const first = await reader.history(type.id, long.id, { limit: 1 });
+    expect(versions(first.entries)).toEqual([452]);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const second = await reader.history(type.id, long.id, { limit: 1, cursor: first.nextCursor });
+    expect(versions(second.entries)).toEqual([1]);
+    expect(second.nextCursor).toBeUndefined();
+    const both = await reader.history(type.id, long.id, { limit: 2 });
+    expect(versions(both.entries)).toEqual([452, 1]);
+    expect(both.nextCursor).toBeUndefined();
+    expect(JSON.stringify([first, second, both])).not.toContain(secret);
+    // Who sees the field gets every version once, in order, in full pages.
+    const pages = await allPages(writer(), long.id, 100);
+    expect(pages.map((p) => p.entries.length)).toEqual([100, 100, 100, 100, 52]);
+    expect(pages.flatMap((p) => versions(p.entries))).toEqual(
+      Array.from({ length: 452 }, (_, i) => 452 - i),
+    );
+
+    // Exactly one read of rows, of which only the create is left.
+    const exact = await s.create(type.id, { values: byId({ text: 'a' }) });
+    await hiddenUpdates(exact.id, 2, 200);
+    const page = await reader.history(type.id, exact.id, { limit: 1 });
+    expect(versions(page.entries)).toEqual([1]);
+    expect(page.nextCursor).toBeUndefined();
   });
 
   it('an unknown, deleted or unreadable record has no history: NotFoundError', async () => {
