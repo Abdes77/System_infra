@@ -410,6 +410,9 @@ const PEPPOL_DOCUMENT_TYPE_IDS: Record<EInvoiceDocumentType, string> = {
 
 /** A Storecove legal entity id as text. */
 const ENTITY_REF = /^[1-9][0-9]{0,15}$/;
+/** True for a legal entity id as text that `Number()` turns into the same integer. */
+const isEntityRef = (value: string): boolean =>
+  ENTITY_REF.test(value) && Number.isSafeInteger(Number(value));
 /** A Storecove submission guid (it is put into a path, so its shape is checked). */
 const GUID = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
 const PROVIDER_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -530,7 +533,7 @@ function storecoveAdapter(
       const ref =
         typeof id === 'number' && Number.isSafeInteger(id) && id > 0
           ? String(id)
-          : typeof id === 'string' && ENTITY_REF.test(id)
+          : typeof id === 'string' && isEntityRef(id)
             ? id
             : undefined;
       if (!ref) throw badAnswer('POST', '/legal_entities', 'has no legal entity id');
@@ -564,7 +567,7 @@ function storecoveAdapter(
     send: async (m) => {
       const { scheme, identifier } = storecoveParticipant(m.receiverId);
       checkSend(m);
-      if (!ENTITY_REF.test(m.providerRef)) {
+      if (!isEntityRef(m.providerRef)) {
         throw new EInvoiceError('refused', 'the providerRef is not a Storecove legal entity id');
       }
       const answer = await call('POST', '/document_submissions', {

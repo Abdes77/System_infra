@@ -220,6 +220,25 @@ describe('einvoice adapter source', () => {
     ).toBe('invalid_participant');
     expect(fetchCalls).toEqual([]);
   });
+
+  it('source: a Storecove providerRef that is not a safe integer is refused before any network call', async () => {
+    const adapter = storecove();
+    if (!adapter) throw new Error('no adapter');
+    // Number('9007199254740993') is 9007199254740992: sending under it would name another entity.
+    for (const providerRef of ['9007199254740993', '9999999999999999', 'FIXREF-le1', '0', '01']) {
+      const error = await failure(() =>
+        adapter.send({
+          providerRef,
+          receiverId: '0007:5560360793',
+          documentType: 'invoice',
+          ubl: UBL,
+          idempotencyKey: 'k',
+        }),
+      );
+      expect(error.code, providerRef).toBe('refused');
+    }
+    expect(fetchCalls).toEqual([]);
+  });
 });
 
 describe('einvoice adapter fixture', () => {
