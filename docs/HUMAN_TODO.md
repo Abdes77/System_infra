@@ -155,7 +155,7 @@ order. Several items change frozen contract files: the owner gave standing conse
 lists each one and where its key is kept; values never enter this repository). The items below
 are **done by Claude at go-live with the stored key**, not by you, except where an item says
 "owner". Owner-only items left in this section: the AWS keys (item 2.7) and the yes to spend
-(Vercel Pro, the domains).
+(Vercel Pro, the domains), and the Stripe live key when the first customer is to pay.
 
 2.1 **Hosting: Vercel**: connected (account `abdes77`, Hobby plan). Claude, at go-live: connect the
    repository and set the projects up. **Owner**: the yes to move to the Pro plan (the
@@ -164,7 +164,8 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    Claude, at go-live: roles, migrations, first data (sections 3 and 6). Move to the Scale plan
    before the first paying customer (**owner**: the yes to spend).
 2.3 **Payment: Stripe**: account exists (Vanyre Group LLC, US), test key stored. Claude does the
-   test-mode setup. **Owner**: the business identity check for live mode (item 12.1).
+   test-mode setup. The account is already verified (charges and payouts enabled). **Owner**: the
+   live secret key, only when the first real customer is to pay (item 12.1).
 2.4 **Email: Resend**: account and key exist. Claude, at go-live: add the sending domain once the
    domains are bought (item 4) and verify it.
 2.5 **Error reporting: Sentry**: project `vanyre-group/vanyre-server` (EU) exists, a test error
@@ -577,7 +578,9 @@ runs no online steps.
 
 ## 12. Before the first paying customer
 
-12.1 **Live payment verification.** Repeat item 5.3 in Stripe live mode (live key `sk_live_...`,
+12.1 **Owner: the live secret key, only when the first real customer is to pay** (the Stripe
+   account is already verified: charges and payouts enabled, nothing due). Then Claude does the
+   rest with it. **Live payment verification.** Repeat item 5.3 in Stripe live mode (live key `sk_live_...`,
    live price with lookup key `standard`, live webhook and its secret), then make one real signup
    with your own card at `https://app.<domain>`, check that the workspace opens and
    `/settings/members` shows the seats bought, and refund it in Stripe. In test mode first: one
