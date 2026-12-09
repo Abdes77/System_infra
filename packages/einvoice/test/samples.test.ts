@@ -139,13 +139,16 @@ describe('samples', () => {
         if (pm.paymentId !== null) expect(ocrOk(pm.paymentId)).toBe(true);
       });
 
-      it('gives an exemption reason on every row but S', () => {
+      it('gives an exemption reason exactly on the rows EN 16931 asks one for', () => {
+        // BR-E-10, BR-AE-10, BR-IC-10, BR-G-10, BR-O-10 require a reason (the samples give the
+        // code); BR-S-10, BR-Z-10, BR-AF-10, BR-AG-10 forbid one.
+        const needsReason = new Set(['E', 'AE', 'K', 'G', 'O']);
         for (const r of doc.taxRows) {
-          if (r.category === 'S') {
+          if (needsReason.has(r.category)) {
+            expect(r.exemptionCode).toBeTruthy();
+          } else {
             expect(r.exemptionCode).toBeNull();
             expect(r.exemptionText).toBeNull();
-          } else {
-            expect(r.exemptionCode).toBeTruthy();
           }
         }
       });
