@@ -32,6 +32,7 @@
     "check:markers": "node tools/checks/markers.mjs",
     "check:no-eval": "node tools/checks/no-eval.mjs",
     "check:no-crm-code": "node tools/checks/no-crm-code.mjs",
+    "check:record-tables": "node tools/checks/record-tables.mjs",
     "check:logical-css": "node tools/checks/logical-css.mjs",
     "check:literal-text": "node tools/checks/literal-text.mjs",
     "check:migrations": "node tools/checks/migrations.mjs",

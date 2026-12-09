@@ -53,8 +53,12 @@
       "review": "applied"
     },
     "T02BS06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T09:28:31Z",
+      "model": "haiku",
+      "effort": "medium",
+      "review": "none"
     },
     "T02BS07": {
       "status": "todo",
