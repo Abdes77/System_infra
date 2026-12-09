@@ -1,9 +1,10 @@
 // Reserved subdomains (docs/contracts/tenancy.md §3, decision 015, item 1.11). The list and the
-// look-alike rule are held twice, identically: here, and in migration
-// `platform/0105_launch_tenant_domain.sql` (`platform.reserved_subdomains`,
-// `platform.subdomain_reserved`). `packages/db/test/reserved-subdomains.test.ts` proves that the
-// table equals this list and that the two functions agree. The SQL is the authority; this is the
-// early answer of the API and the check of `resolveTenant`. Every name is a valid subdomain.
+// look-alike rule are held twice, identically: here, and in the platform migrations
+// `0105_launch_tenant_domain.sql` (the table `platform.reserved_subdomains`) and
+// `0125_launch_subdomain_look_alikes.sql` (the rule, `platform.subdomain_reserved`).
+// `packages/db/test/reserved-subdomains.test.ts` proves that the table equals this list and that
+// the two functions agree. The SQL is the authority; this is the early answer of the API and the
+// check of `resolveTenant`. Every name is a valid subdomain.
 
 /** The reserved names, in the order of the migration. */
 export const RESERVED_SUBDOMAINS = [
@@ -489,23 +490,44 @@ const DIGIT_LETTER: Readonly<Record<string, string>> = {
 const lower = (name: string): string => name.replace(/[A-Z]/g, (c) => c.toLowerCase());
 /** The digits that read as letters: `0`→`o`, `1`→`l`, `3`→`e`, `4`→`a`, `5`→`s`, `7`→`t`. */
 const fold = (name: string): string => name.replace(/[013457]/g, (d) => DIGIT_LETTER[d] ?? d);
-const hasReservedPart = (name: string): boolean =>
-  name.split('-').some((part) => RESERVED_PARTS.has(part));
+/** `i` and `l` as one letter, for a name with the digit `1`, which stands for either. */
+const skeleton = (folded: string): string => folded.replaceAll('i', 'l');
+const dropHyphens = (name: string): string => name.replaceAll('-', '');
+const hasPart = (name: string, parts: ReadonlySet<string>): boolean =>
+  name.split('-').some((part) => parts.has(part));
+
+/** The list folded as a name is (`office365` → `officeees`), and folded with `i` as `l`. */
+const FOLDED: ReadonlySet<string> = new Set(
+  RESERVED_SUBDOMAINS.map((name) => dropHyphens(fold(name))),
+);
+const SKELETONS: ReadonlySet<string> = new Set(
+  RESERVED_SUBDOMAINS.map((name) => skeleton(dropHyphens(fold(name)))),
+);
+const SKELETON_PARTS: ReadonlySet<string> = new Set([...RESERVED_PARTS].map(skeleton));
 
 /**
- * True when `name` may not be a workspace subdomain: it is a listed name; or, with the digits
- * folded to letters and the hyphens dropped, it equals a listed name (`l0gin`, `pay-pal`); or a
- * hyphen-separated part, as written or folded, is one of the reserved parts (`auth-login`,
- * `acme-l0gin`). ASCII letters count without their case. Same rule as
- * `platform.subdomain_reserved`.
+ * True when `name` may not be a workspace subdomain:
+ * - it is a listed name; or
+ * - a hyphen-separated part, as written or with its digits folded to letters, is one of the
+ *   reserved parts (`auth-login`, `acme-l0gin`); or
+ * - it holds a folded digit or a hyphen and, folded and without its hyphens, equals a listed name
+ *   folded the same way (`l0gin`, `pay-pal`, `office-365`, `4uth0`); or
+ * - it holds the digit `1` and matches in one of the two ways above with `i` and `l` counted as
+ *   one letter, since `1` stands for either (`m1crosoft`, `10g1n`, `acme-adm1n`).
+ *
+ * A name of letters alone is reserved only when it is listed (`pope` is not `pop3`, `mall` is not
+ * `mail`). ASCII letters count without their case. Same rule as `platform.subdomain_reserved`
+ * (migration 0125).
  */
 export function isReservedSubdomain(name: string): boolean {
   const lowered = lower(name);
   const folded = fold(lowered);
-  return (
-    NAMES.has(lowered) ||
-    NAMES.has(folded.replaceAll('-', '')) ||
-    hasReservedPart(lowered) ||
-    hasReservedPart(folded)
-  );
+  if (NAMES.has(lowered) || hasPart(lowered, RESERVED_PARTS) || hasPart(folded, RESERVED_PARTS)) {
+    return true;
+  }
+  const key = dropHyphens(folded);
+  if (key !== lowered && FOLDED.has(key)) return true;
+  if (!lowered.includes('1')) return false;
+  const skeletal = skeleton(folded);
+  return SKELETONS.has(dropHyphens(skeletal)) || hasPart(skeletal, SKELETON_PARTS);
 }

@@ -2,6 +2,9 @@
 // migration 0105 equals RESERVED_SUBDOMAINS; `platform.subdomain_reserved` and
 // `isReservedSubdomain` agree on the same 1,000 names; signup and provisioning refuse reserved and
 // look-alike names; the migration's guard refuses a tenant that holds a reserved name.
+// Migration 0125 (the Fable review of T01AS06) made the look-alike rule complete: a listed name
+// that holds a digit has look-alikes too (`office-365`, `4uth0`), and `1` stands for `i` as well
+// as for `l` (`m1crosoft`, `10g1n`, `acme-adm1n`).
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DbRole } from '../src/contract.ts';
@@ -15,6 +18,10 @@ import {
 import { createTestTenant, newTenantId as uuid, withConn } from '../src/testing.ts';
 
 const MIGRATION = new URL('../migrations/platform/0105_launch_tenant_domain.sql', import.meta.url);
+const MIGRATION_0125 = new URL(
+  '../migrations/platform/0125_launch_subdomain_look_alikes.sql',
+  import.meta.url,
+);
 const VALID = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const PARTS = words(`admin login signin sso auth secure security support billing account staff
   internal status api app www mail`);
@@ -58,6 +65,33 @@ const word = (min: number, max: number): string => {
 };
 /** Every foldable letter of a name written as its digit (`login` → `10gin`). */
 const lookAlike = (name: string): string => name.replace(/[olesat]/g, (c) => LOOK[c] ?? c);
+/** Every `i` of a name written as `1` (`admin` → `adm1n`). */
+const oneForI = (name: string): string => name.replaceAll('i', '1');
+/** A hyphen after each of the first two characters and before the last (`ns1` → `n-s-1`). */
+const hyphenated = (name: string): string[] => {
+  const bare = name.replaceAll('-', '');
+  return [
+    `${bare.slice(0, 1)}-${bare.slice(1)}`,
+    `${bare.slice(0, 2)}-${bare.slice(2)}`,
+    `${bare.slice(0, -1)}-${bare.slice(-1)}`,
+  ];
+};
+/**
+ * Look-alikes of the listed names and the reserved parts that the rule of 0105 let through:
+ * a listed name that itself holds a digit (`office365`, `auth0`, `ns1`, `mx1`, `pop3`) written
+ * with a hyphen or with further digits, and `1` written for `i`.
+ */
+const LOOK_ALIKES_0125 = words(`office-365 0ffice365 off1ce365 4uth0 ns-1 n51 mx-1 pop-3 p0p3
+  dn51 dns-1 ma1l m411 b1lling b1ll1ng b1111ng secur1ty 1nternal m1crosoft str1pe g1thub
+  l1nkedin 11nk3d1n adm1nistrator 10g1n acme-adm1n adm1n-portal acme-log1n acme-10g1n acme-ma1l
+  acme-ap1 4p1-docs s1gn1n-acme`);
+/**
+ * Ordinary names that must stay free: a name without a digit or a hyphen is reserved only when
+ * it is listed (`pope` is not `pop3`, `mall` is not `mail`), and only a name with the digit `1`
+ * has its `l` read as `i` (`4pl` is not `api`, `ma-ll` is not `mail`).
+ */
+const NOT_LOOK_ALIKES = words(`pope nsa nse nsl mxl autho mall emall los apl acme-mall acme-4pl
+  acme-apl ma-ll offlce365 adrnin studio1 team-1 acme2 q1-reports`);
 
 /** [name, what the rule must answer, or null where the agreement alone is checked]. */
 function names(): [string, boolean | null][] {
@@ -78,6 +112,8 @@ function names(): [string, boolean | null][] {
   for (const name of ['', '-', 'a--b', 'adm_in', 'Ä-admin', 'İnternal', 'admin.', ' admin']) {
     add(name, null);
   }
+  for (const name of LOOK_ALIKES_0125) add(name, true);
+  for (const name of NOT_LOOK_ALIKES) add(name, false);
   for (const name of RESERVED_SUBDOMAINS) add(name, true);
   // A reserved part, as written and as a look-alike, at the start, the end and the middle.
   for (const part of PARTS) {
@@ -135,6 +171,36 @@ describe('reserved subdomains (tenancy.md §3, item 1.11)', () => {
     expect(answers.filter((a) => !a).length).toBeGreaterThan(150);
   });
 
+  it('every listed name and part is reserved as a look-alike too (0125)', async () => {
+    // Each listed name with its letters as digits, with `1` for `i`, with both, and with a
+    // hyphen in three places; each reserved part the same way, beside an ordinary part.
+    const list = new Set<string>();
+    const variants = (name: string): string[] => [
+      lookAlike(name),
+      oneForI(name),
+      oneForI(lookAlike(name)),
+      ...hyphenated(name),
+      ...hyphenated(lookAlike(name)),
+    ];
+    for (const name of RESERVED_SUBDOMAINS) for (const v of variants(name)) list.add(v);
+    for (const part of PARTS) {
+      for (const v of [lookAlike(part), oneForI(part), oneForI(lookAlike(part))]) {
+        list.add(`acme-${v}`);
+        list.add(`${v}-acme`);
+        list.add(`acme-${v}-x9`);
+      }
+    }
+    const all = [...list];
+    expect(all.length).toBeGreaterThan(2500);
+    expect(all.filter((name) => !isReservedSubdomain(name))).toEqual([]);
+    const rows = await sql(
+      `select n.name from jsonb_array_elements_text($1::jsonb) n(name)
+        where not platform.subdomain_reserved(n.name)`,
+      [JSON.stringify(all)],
+    );
+    expect(rows.map((r) => r.name)).toEqual([]);
+  });
+
   it('null is not reserved in SQL', async () => {
     const [row] = await sql('select platform.subdomain_reserved(null) as reserved');
     expect(row?.reserved).toBe(false);
@@ -151,7 +217,7 @@ describe('reserved subdomains (tenancy.md §3, item 1.11)', () => {
 
   describe('signup and provisioning', () => {
     const REFUSED = words(`support adm1n l0gin secure-login auth-login acme-billing pay-pal
-      5ecurity acme-l0gin vanyre-app`);
+      5ecurity acme-l0gin vanyre-app office-365 4uth0 m1crosoft acme-adm1n`);
     const input = (subdomain: string) => ({
       id: uuid(),
       email: `owner-${RUN}@example.test`,
@@ -204,7 +270,13 @@ describe('reserved subdomains (tenancy.md §3, item 1.11)', () => {
 
   it('resolveTenant answers no tenant for a reserved or look-alike label under the domain', async () => {
     const tenant = await createTestTenant();
-    const hosts = [`secure-${RUN}.${DOMAIN}`, `l0gin.${DOMAIN}`, `x${RUN}.adm1n.${DOMAIN}`];
+    const hosts = [
+      `secure-${RUN}.${DOMAIN}`,
+      `l0gin.${DOMAIN}`,
+      `x${RUN}.adm1n.${DOMAIN}`,
+      `office-365.${DOMAIN}`,
+      `${RUN}-adm1n.${DOMAIN}`,
+    ];
     const add = `insert into platform.tenant_domains (hostname, tenant_id, kind, status, verified_at)
       values ($1, $2::uuid, 'custom', 'active', now()) on conflict (hostname) do nothing`;
     try {
@@ -246,5 +318,52 @@ describe('reserved subdomains (tenancy.md §3, item 1.11)', () => {
       tenant.tenantId,
     ]);
     expect(row?.subdomain).toBe(tenant.subdomain);
+  });
+
+  it('the guard of 0125 raises on a tenant whose subdomain the completed rule reserves', async () => {
+    const text = readFileSync(MIGRATION_0125, 'utf8');
+    const start = text.indexOf('do $guard$');
+    const end = text.indexOf('$guard$;', start + 1);
+    expect(start).toBeGreaterThan(0);
+    const guard = text.slice(start, end + '$guard$;'.length);
+    const tenant = await createTestTenant();
+    const reserved = `${RUN}-adm1n`;
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query('update platform.tenants set subdomain = $1 where id = $2::uuid', [
+          reserved,
+          tenant.tenantId,
+        ]);
+        const refused = await c.query(guard).then(
+          () => 'accepted',
+          (e: Error) => e.message,
+        );
+        expect(refused).toContain('RESERVED_SUBDOMAIN_IN_USE');
+        expect(refused).toContain(reserved);
+      } finally {
+        await c.query('rollback');
+      }
+    });
+  });
+
+  it('the rule is not SECURITY DEFINER, ends its search_path in pg_temp and no app role runs it', async () => {
+    const [row] = await sql(
+      `select p.prosecdef, p.provolatile, p.proconfig, r.rolname as owner,
+              has_function_privilege('erp_client', p.oid, 'execute') as client,
+              has_function_privilege('erp_admin', p.oid, 'execute') as admin,
+              has_function_privilege('public', p.oid, 'execute') as public
+         from pg_proc p join pg_roles r on r.oid = p.proowner
+        where p.oid = 'platform.subdomain_reserved(text)'::regprocedure`,
+    );
+    expect(row).toEqual({
+      prosecdef: false,
+      provolatile: 's',
+      proconfig: ['search_path=pg_catalog, platform, pg_temp'],
+      owner: 'erp_migrator',
+      client: false,
+      admin: false,
+      public: false,
+    });
   });
 });

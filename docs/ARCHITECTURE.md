@@ -211,7 +211,10 @@ Functions added by track T01A (design part 1, sections 2 and 3.1; each `SECURITY
   in `platform.signup_insert` (both signup functions) and `provision_tenant`. `erp_admin` may only
   read the table; `erp_client` has no privilege on it. The same rule in TypeScript
   (`packages/db/src/reserved-subdomains.ts`) serves `resolveTenant`, `signup` and the staff
-  `tenants.create`.
+  `tenants.create`. Migration `0125` completed the look-alike rule: the list is folded like the
+  name (generated columns `folded` and `skeleton`), so a listed name with a digit has look-alikes
+  too (`office-365`, `4uth0`), and a name with the digit `1` is also compared with `i` and `l` as
+  one letter (`m1crosoft`, `acme-adm1n`); a name of letters alone is reserved only when listed.
 - The harden pass (T01AS23) narrowed: `pg_temp` is last in the search_path of every function of
   `platform` and `platform_api` (`0121`); `auth_session_insert` takes `support_staff_id` only with
   a `handoff_id` (`AUTH_HANDOFF_REQUIRED`) of a hand-off of the same user, tenant and staff member,
