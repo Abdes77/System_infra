@@ -1,9 +1,10 @@
 // The display of the read-only stage (docs/design/part-01.md 2.5): in `restricted` the output of
 // `config.resolved` is read-only (create, update and delete access off, every field read-only,
-// both grants off); in `ok`, `past_due` and `shut` it is the configuration as the member has it.
+// every grant off, the builder's `config.*` grants included); in `ok`, `past_due` and `shut` it is the configuration as the member has it.
 // Display only: `matrix.test.ts` proves the enforcement.
 import { platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
+import { GRANT_KEYS } from '@erp/permissions';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readOnlyView } from '../../src/procedures/config.ts';
 import { testApp } from '../../src/testing.ts';
@@ -55,7 +56,8 @@ describe('config.resolved by stage', () => {
     expect(deal?.access.update.allow).toBe(true);
     expect(deal?.access.delete.allow).toBe(true);
     expect(deal?.fields.some((f) => !f.readonly)).toBe(true);
-    expect(baseline.config.grants).toEqual({ customize: true, manageMembers: true });
+    // The admin holds every grant (`customize` implies the builder's `config.*` grants).
+    expect(baseline.config.grants).toEqual(Object.fromEntries(GRANT_KEYS.map((k) => [k, true])));
 
     for (const [days, stage] of [
       [null, 'ok'],
@@ -93,7 +95,7 @@ describe('config.resolved by stage', () => {
       expect(type.fields.map((f) => f.id)).toEqual(before?.fields.map((f) => f.id));
       expect(type.fields.every((f) => f.readonly)).toBe(true);
     }
-    expect(restricted.config.grants).toEqual({ customize: false, manageMembers: false });
+    expect(restricted.config.grants).toEqual(Object.fromEntries(GRANT_KEYS.map((k) => [k, false])));
     // Everything else is untouched.
     expect(restricted.version).toBe(baseline.version);
     expect(restricted.config.navigation).toEqual(baseline.config.navigation);
@@ -102,7 +104,7 @@ describe('config.resolved by stage', () => {
 
     // A member who could not change anything before is told the same.
     const sales = await resolvedAs('sales');
-    expect(sales.config.grants).toEqual({ customize: false, manageMembers: false });
+    expect(sales.config.grants).toEqual(Object.fromEntries(GRANT_KEYS.map((k) => [k, false])));
 
     // Paid again: the next answer is the configuration again.
     await overdueFor(ws.tenantId, null);

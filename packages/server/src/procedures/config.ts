@@ -6,8 +6,8 @@ import { impl } from './base.ts';
 
 /**
  * The display of the read-only stage (docs/design/part-01.md 2.5): create, update and delete
- * access off, every field read-only, both grants off, so blocks hide their save buttons without
- * knowing about billing. Reading is untouched. Display only: the middleware (`rpc.ts`) refuses
+ * access off, every field read-only, every grant off (the builder's `config.*` grants too), so
+ * blocks hide their save buttons without knowing about billing. Reading is untouched. Display only: the middleware (`rpc.ts`) refuses
  * the changes. The input is not changed.
  */
 export function readOnlyView(config: ResolvedConfig): ResolvedConfig {
