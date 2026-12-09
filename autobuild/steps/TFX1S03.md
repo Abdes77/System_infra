@@ -1,91 +1,91 @@
-# TFX1S03 · isolation-probe, connectors/leak and background/cron server tests made deterministic
+# TFX1S03 · Permissions units.test.ts made fast within its unchanged 30 s limit
 
 ## Outcome
 
-Three server tests that each failed once at T01A closing pass every time, because what they
-raced against is found and removed (QFX1.1), proven by 20 runs in a row each:
+The case "keeps the closure exact through 500 random creates and moves" of
+`packages/permissions/test/org/units.test.ts` runs in under 15 s in a full `pnpm test` run, half
+of its 30 s limit, which stays as it is (QFX1.2), because what made it slow is found and cut.
+Every case and assertion of the file stays.
 
-1. `packages/db/test/isolation-probe.test.ts` (the isolation probe of design part 11).
-2. `packages/server/test/connectors/leak.test.ts` (KW2: a planted connector secret never leaves
-   the outgoing-call gate).
-3. `packages/server/test/background/cron.test.ts`: failed at T14P closing, was repaired by T02A
-   (a cursor per test file, commit f7c820b), and failed again at T01A closing, so that repair did
-   not remove every cause.
-
-No output of the failures was kept. They failed in full runs, where many test files run in
-parallel on the one test database `erp_test`. Each file passes alone in 2 to 6 s (measured while
-this plan was written), and `pnpm test packages/server/test packages/db/test` took 131 s.
+What is known: "28.8 s of its 30 s limit", TSEC1 closing, in a full run. Measured while this plan
+was written, on an idle machine: 3.2 s on the first run after `pnpm db:setup`, then 19.5 s, 15.4 s
+and 21.1 s for the same file alone after the server and database suites had run against
+`erp_test` (`pg_stat_user_tables` then showed `tenant.org_unit_closure` with 293 live rows, 4,713
+dead rows and 2,118 sequential scans). So the time depends on the state of the database, not only
+on the load.
 
 **How.**
 
-- **Reproduce first.** Run each file in a loop while `pnpm test packages/server/test packages/db/test`
-  runs in the background, and read what other files do to the shared database at the same time.
-  Record in the report how the failure showed, how often, and its message.
-- **Leads to confirm, not to assume.** isolation-probe: "the clean test databases give no
-  defect" reads every `tenant*` schema and the roles of the cluster while other files create
-  tenants, scratch roles, temporary objects (`withTempObjects`) and schemas; the pooled
-  connections are probed with `pg_sleep(0.05)` concurrency. leak: the sinks include stdout,
-  stderr, every table of every schema and the egress fake's folder (`FAKE_EGRESS_DIR`, shared by
-  all files), and each sink must be shown live by a value found in it; something written
-  asynchronously (the error reporter, a file of the fake) may arrive after the search. cron: the
-  route walks every tenant of the shared database while other files create and purge tenants;
-  look at the walk's `done`, the budget arithmetic (`visits.length - seen <= 3`, `calls < 20`)
-  and the outbox delivery of the third case.
-- **Repair the cause**: make the test wait for the event (the write committed, the file
-  written, the walk finished), or scope what it reads to what it owns (its own tenants, its own
-  folder, its own prefix), the way T02A gave the cron test its own cursor. Scoping must not stop
-  a sink or a probe from seeing what it is meant to see: the leak suite still searches every
-  sink, each still shown live; the probe still reads every `tenant*` schema it reads today.
-- **A real product bug** is repaired in the product with a test, and named in the report. If
-  the probe or the leak suite shows a real isolation hole or a real leak, say so on line 2 of the
-  report. `packages/db/src/isolation-probe.ts` is tenant-isolation code and the connector store
-  handles secrets: any change there is reviewed by an agent that did not see your work.
-- Not allowed: a longer limit, a fixed sleep, `retry`, `skip`, `todo`, running a file alone
-  or serially through a vitest setting (`vitest.config.ts` is protected), dropping an assertion
-  or a sink.
+- **Reproduce and measure first**: the case's duration on a fresh database and after
+  `pnpm test packages/server/test packages/db/test` (about 130 s), and in a full `pnpm test`.
+  Count the database round trips per operation of `saveOrgUnit`
+  (`packages/permissions/src/server/org.ts`, through `commitChange`) and of the check query of
+  `expectExactClosure`, and read the plans (`explain (analyze, buffers)`) of the closure statements
+  with the dead rows present. Find what grows.
+- **Cut the cause.** Possible places, each with a test and without slowing or changing any other
+  suite: the store's statements (fewer round trips, statements the planner can serve from the
+  indexes that exist); the database write path or pool in `packages/db/src`; the test database's
+  housekeeping (`tools/db/global-setup.mjs`, `tools/db/prune-test-tenants.mjs`,
+  `packages/db/src/testing.ts`), such as pruning or analysing what tests leave behind.
+- **Kept as they are** (the gate's `kept` guard reads them): the case's title,
+  `const OPERATIONS = 500;`, `const SEED = 0x12b502;`, `timeout: 30_000`, the call of
+  `expectExactClosure(db)` after every operation inside the loop, all 46 cases and every `expect`.
+- **No migration and no frozen contract change** in this track. If the cause can only be removed
+  by a new index or another schema change, or sits in a frozen contract file (for example a
+  `support.ts` under `test/contract/`), stop: report `STATUS: BLOCKED` with the measurements and
+  the statement or clause.
+- Changes to `packages/permissions/src` or `packages/db/src` are permissions and tenant-isolation
+  code: this step's reviewer is an agent that did not see your work, and K1 and K2 run again.
+- Not allowed (the gate's guard refuses them in added lines): a longer limit, a smaller run, a
+  different seed, a fixed sleep, `retry`, `skip`, `todo`, a vitest setting, dropping an assertion;
+  in `src`, a sleep, a delay or a retry.
 - Rule 14 of `autobuild/RULES.md`: no generic code is expected; add no dependency.
 
 ## Read
 
-- The three test files (all of `cron.test.ts` and `isolation-probe.test.ts`; `leak.test.ts`
-  lines 1 to 120 and the sink search near its end, then what the failure points to)
-- `packages/server/src/routes/cron.ts`, `packages/server/src/cron.ts` (only as the cause needs)
-- `packages/db/src/isolation-probe.ts` (only as the cause needs)
-- `packages/db/src/testing.ts`: `createTestTenant`, `purgeTenant`, `withTempObjects`, `tenantDatabases`
+- `packages/permissions/test/org/units.test.ts` lines 1 to 160 and 440 to 540
+- `packages/permissions/src/server/org.ts` (the save path, `closureAdd`, `closureMove`, the checks before a save)
+- `tools/db/global-setup.mjs`, `tools/db/prune-test-tenants.mjs` (what is cleaned between runs)
+- `autobuild/steps/tfx1-proof.mjs` lines 1 to 22 (how the proofs and guards work)
 
 ## Owns
 
-- The three test files; helpers next to them under `packages/server/test/` and `packages/db/test/`
-- For a real product bug only: the product file it is in, with a test
-- `docs/DECISIONS.md`: lines `- TFX1S03: …` at the very end, only for a choice you made
+- `packages/permissions/test/org/**`, `packages/permissions/src/server/**`
+- `packages/db/src/**` (not `isolation-probe.ts`) and tests for it under `packages/db/test/`
+  (not `ping.test.ts`, `isolation-probe.test.ts`)
+- `tools/db/global-setup.mjs`, `tools/db/prune-test-tenants.mjs`, `tools/db/prune-test-tenants.test.ts`
+- `docs/DECISIONS.md`: lines `- TFX1S03: …` at the very end
 
 ## Do not change
 
-- `vitest.config.ts`, `package.json`, `tools/checks/**`: a setting would loosen the suite.
-- Frozen contract files (`packages/*/test/contract/**`, `docs/contracts/**`), `packages/db/migrations/**`.
-- `e2e/**`, `packages/permissions/**`, `packages/db/test/ping.test.ts`, `tools/accept/**`,
-  `docs/BUILD_REPORT.md`: other steps.
+- `vitest.config.ts`, `package.json`, `.env.*`, every other file under `tools/`,
+  `autobuild/steps/tfx1-proof.mjs`; frozen contract files; migrations; the other flaky tests.
 
 ## Interfaces
 
-- Consumes: `probeIsolation`, the connection store and `callConnector`, `cronRoute`,
-  `outboxJob`; their signatures stay as they are.
-- Provides: for TFX1S06, in your report, one sentence per test on the cause and the repair.
+- Consumes and keeps: `saveOrgUnit(db, actor, input, options?)`, `listOrgUnits`, `commitChange`,
+  `getTenantDb`; their signatures and behaviour stay as they are.
+- Provides: for TFX1S08, in your report, the cause and the readings before and after.
 
 ## Done when
 
 - `pnpm verify` exits 0.
-- `for i in $(seq 1 20); do pnpm test packages/db/test/isolation-probe.test.ts || exit 1; done`
-  passes 20 of 20; the same for `packages/server/test/connectors/leak.test.ts` and for
-  `packages/server/test/background/cron.test.ts`.
-- The same three loops pass while `pnpm test packages/server/test packages/db/test` runs in the
-  background (the condition of the failures); give the result in the report.
-- The plan's no-loosening search prints nothing and exits 0.
-- `pnpm kpi:k1 --gate` exits 0 (0 isolation leaks).
-- The report has, per test: how it was reproduced, the cause, the change, product bug yes or
-  no, and the summary of each 20-run loop.
+- The slowness was measured before the change (the report gives the durations and round trips).
+- `node autobuild/steps/tfx1-proof.mjs proof units --load --exclude units.test.ts --assert units -- pnpm test packages/permissions/test/org/units.test.ts`
+  prints `20 runs in a row passed under load` (46 or more cases, all passed, the case under 15 s each run).
+- `node autobuild/steps/tfx1-proof.mjs units-full` reports the case under 15,000 ms in a full `pnpm test`.
+- `node autobuild/steps/tfx1-proof.mjs owned TFX1S03 && node autobuild/steps/tfx1-proof.mjs loosen TFX1S03 && node autobuild/steps/tfx1-proof.mjs kept TFX1S03` exits 0.
+- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0.
+- The report has: the cause, the change, product bug yes or no, durations alone (fresh and after
+  the suites) and in a full run before and after, round trips per operation before and after.
+
+## For the reviewer
+
+Put the old version of each changed file back (`git show HEAD^:<file> > <file>`), measure the
+case after `pnpm test packages/server/test packages/db/test` and confirm it is slow; restore
+(`git show HEAD:<file> > <file>`) and run the 20-run proof above once more. Check that no other
+suite became slower or changed behaviour, and that the store still refuses and audits as before.
 
 ## Out of scope
 
-- `ping.test.ts` and `units.test.ts` (TFX1S02), the browser tests (TFX1S01), `report.mjs` (TFX1S04).
-- Any other flaky test: name it in the report for the chain session.
+- `ping.test.ts` (TFX1S02) and the other tests of this track; other slow tests (name them).

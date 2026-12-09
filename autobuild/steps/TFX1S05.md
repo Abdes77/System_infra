@@ -1,72 +1,91 @@
-# TFX1S05 · Acceptance of track TFX1: verify, the browser suite, every 20-run proof, K1 and K2
+# TFX1S05 · isolation-probe.test.ts and connectors/leak.test.ts made deterministic
 
 ## Outcome
 
-Every acceptance command of the track passes on this machine with all repairs of TFX1S01 to
-TFX1S04 in the tree together, and your report holds every result, so TFX1S06 can write the
-track's section of the build report from it. This step repairs nothing: the code of the earlier
-steps was reviewed and is not yours to change.
+Two server tests that each failed once at T01A closing pass every time, because what they raced
+against is found and removed (QFX1.1): each failure was made to show on the old code, the cause
+is named, and each file passes 20 runs in a row while the server and database suites run beside it.
 
-**Run** the commands under "Done when", one at a time, and note each result: exit code, date,
-duration, and the summary line (Playwright's `N passed`, the vitest loop's last line, the
-duration of the 500-operation case). If one fails, change nothing: report `STATUS: BLOCKED` with
-the command and the last thirty lines of its output. Never weaken a test or a check, and never
-run a failing command again until it passes: a test that needs a second chance is still flaky,
-and that is the finding.
+1. `packages/db/test/isolation-probe.test.ts` (the isolation probe of design part 11).
+2. `packages/server/test/connectors/leak.test.ts` (KW2: a planted connector secret never leaves
+   the outgoing-call gate).
 
-Rule 14 of `autobuild/RULES.md` does not come into play: no code is written.
+No output of the failures was kept. Each passes alone in 3 to 6 s; they failed in full runs, where
+many files run in parallel on the one test database `erp_test`.
+
+**Leads to confirm, not to assume.** isolation-probe: "the clean test databases give no defect"
+reads every `tenant*` schema and the roles of the cluster while other files create tenants,
+scratch roles, temporary objects (`withTempObjects`) and schemas; the pooled connections are probed
+with `pg_sleep(0.05)` concurrency. leak: the sinks include stdout, stderr, every table of every
+schema and the egress fake's folder (`FAKE_EGRESS_DIR`, shared by all files), and each sink must be
+shown live by a value found in it; something written asynchronously (the error reporter, a file of
+the fake) may arrive after the search, or another file's rows may meet a search.
+
+**How.**
+
+- **Reproduce on the old code**, under load, each file:
+  `node autobuild/steps/tfx1-proof.mjs proof probe-old --runs 50 --load --exclude isolation-probe.test.ts -- pnpm test packages/db/test/isolation-probe.test.ts`,
+  and the same for `leak.test.ts` (name `leak-old`). Record the command, runs, failures, message.
+- **Repair the cause**: make the test wait for the event, or scope what it reads to what it owns
+  (its tenants, its own folder, its own prefix). Scoping must not stop a sink or a probe from
+  seeing what it is meant to see: the leak suite still searches every sink, each still shown live,
+  with every label and table name of its last case kept (the gate's `kept` guard compares them);
+  the probe still reads every `tenant*` schema it reads today. **Waiting in vitest:** await the
+  promise or handle of the write itself (the reporter's send, the fake's file write); if polling is
+  truly unavoidable, use `vi.waitFor(fn)` or `expect.poll(fn)` with their defaults only (a 1 s
+  ceiling), never with a number or an options object.
+- **A real product bug** is repaired in the product with a test and named in the report. If the
+  probe or the leak suite shows a real isolation hole or a real leak, say so on line 2 of the
+  report. `packages/db/src/isolation-probe.ts` is tenant-isolation code and the connector store
+  handles secrets: this step's reviewer is an agent that did not see your work, and K1 runs again.
+- Not allowed (the gate's guard refuses them in added lines): a longer limit, `setTimeout` or a
+  sleep (the existing `pg_sleep(0.05)` stays), `retry`, `skip`, `todo`, a `timeout:` option, a
+  numeric limit argument, a vitest setting, dropping an assertion or a sink; in `src`, a sleep,
+  a delay or a retry.
+- Rule 14 of `autobuild/RULES.md`: no generic code is expected; add no dependency.
 
 ## Read
 
-- `autobuild/SPEC.md` ("KPIs of this track")
-- `autobuild/plan.json`: the `checks` of this step (they are the commands below, exactly)
-- `autobuild/reports/TFX1S01.md` to `TFX1S04.md` and their `.review.md` files: status,
-  deviations, product bugs, anything listed for the chain session
+- `packages/db/test/isolation-probe.test.ts` (all); `packages/db/src/isolation-probe.ts` as the cause needs
+- `packages/server/test/connectors/leak.test.ts` lines 1 to 120 and 1030 to the end, then what the failure points to
+- `packages/db/src/testing.ts`: `tenantDatabases`, `createTestTenant`, `purgeTenant`, `withTempObjects`
+- `autobuild/steps/tfx1-proof.mjs` lines 1 to 22 (how the proofs and guards work)
 
 ## Owns
 
-- Nothing but your report. `autobuild/kpi.json` and `docs/KPI_LOG.md` are written by the KPI
-  commands themselves.
+- `packages/db/test/isolation-probe.test.ts`, `packages/server/test/connectors/**`, helpers next to them
+- For a real product bug only: `packages/db/src/isolation-probe.ts`, `packages/db/src/testing.ts`,
+  `packages/server/src/**`, `packages/egress/**`, with a test under `packages/db/test/` or the package's tests
+- `docs/DECISIONS.md`: lines `- TFX1S05: …` at the very end, only for a choice you made
 
 ## Do not change
 
-- Everything under `packages/`, `apps/`, `e2e/`, `templates/`, `tools/`; `docs/**` (the
-  documents are TFX1S06's); `docs/acceptance/**` (run no `pnpm accept:run`); frozen contract files.
+- Config and environment files (`.env.test` included), `tools/**`, `autobuild/steps/tfx1-proof.mjs`;
+  frozen contract files; migrations; `packages/permissions/**`; the other flaky tests.
 
 ## Interfaces
 
-- Consumes: everything the track built.
-- Provides: the report TFX1S06 writes the build report's section from. Give it these headings:
-  `Readings` (one line per command below, with the numbers), `Per test` (one line per repaired
-  test: cause, repair, product bug yes or no, taken from the step reports), `Not verified`, and
-  `For the chain session` (every item the reports of TFX1S01 to TFX1S04 and their reviews left
-  for the chain session, plus anything you saw).
+- Consumes and keeps: `probeIsolation`, the connection store, `callConnector`; their signatures stay.
+- Provides: for TFX1S08, in your report, one sentence per test on the cause and the repair.
 
 ## Done when
 
-Before the commands: `pg_ctlcluster 16 main start`. The browser runs take up to half an hour
-each: start them in the background with their output in a file under `.tmp/`, and wait for
-them; the gate runs every command again.
-
 - `pnpm verify` exits 0.
-- `pnpm test:e2e` exits 0 with at least the `minPassed` of `test:e2e` in
-  `tools/accept/suites.json` passed and 0 failed, flaky, skipped or not run (the plan's check).
-- `pnpm test:e2e e2e/blocks-board.spec.ts e2e/builder-page.spec.ts --repeat-each 20` exits 0,
-  0 failed, 0 flaky.
-- The vitest loops of the plan's checks pass 20 of 20 each: `packages/db/test/ping.test.ts`,
-  `packages/permissions/test/org/units.test.ts` (each run under 15 s for the 500-operation case),
-  `packages/db/test/isolation-probe.test.ts`, `packages/server/test/connectors/leak.test.ts`,
-  `packages/server/test/background/cron.test.ts`; and in a full
-  `pnpm test --reporter=json --outputFile=.tmp/tfx1-all.json` the 500-operation case of
-  `units.test.ts` passes in under 15,000 ms.
-- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0.
-- `node tools/checks/report.mjs` and `node tools/checks/report.mjs --extras` print `report: ok`;
-  `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed` exit 0.
-- The plan's checks for no migration, no loosening and the unchanged limits of `units.test.ts`
-  and `ping.test.ts` pass.
-- The report has the four headings of "Interfaces", filled in.
+- Each failure was made to show on the old code (command, runs, failures, message in the report).
+- `node autobuild/steps/tfx1-proof.mjs proof probe --load --exclude isolation-probe.test.ts -- pnpm test packages/db/test/isolation-probe.test.ts`
+  and `node autobuild/steps/tfx1-proof.mjs proof leak --load --exclude leak.test.ts -- pnpm test packages/server/test/connectors/leak.test.ts`
+  each print `20 runs in a row passed under load`.
+- `node autobuild/steps/tfx1-proof.mjs owned TFX1S05 && node autobuild/steps/tfx1-proof.mjs loosen TFX1S05 && node autobuild/steps/tfx1-proof.mjs kept TFX1S05` exits 0.
+- `pnpm kpi:k1 --gate` exits 0.
+- The report has, per test: the reproduction, the cause, the change, product bug yes or no, the
+  proof's summary line.
+
+## For the reviewer
+
+Put the old version of each changed file back (`git show HEAD^:<file> > <file>`), run each
+reproduction and confirm it fails as the report says; restore (`git show HEAD:<file> > <file>`);
+run one 20-run proof above once more. Confirm that no sink and no probed schema was narrowed.
 
 ## Out of scope
 
-- Any repair, even of a one-line problem: report it.
-- The documents (TFX1S06), `autobuild/FINDINGS.md` (the chain session marks it).
+- The other tests of this track; any other flaky test (name it for the chain session).

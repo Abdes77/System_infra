@@ -4,10 +4,11 @@
 
 Three browser tests that failed now and then each wait for the event they raced against, so
 they pass every time without a longer timeout, a fixed sleep, a retry, `skip` or `fixme`
-(QFX1.1). Each passes 20 runs in a row, and the report says what each one raced against.
+(QFX1.1). The failure of each was made to show on the old code first, the cause is named, and
+each passes 20 runs in a row under load.
 
 **Priority: `e2e/blocks-board.spec.ts:68` first.** It turned `main`'s browser job red
-(`main` 41720b0: 1 failed, 154 passed), so repair and prove it before the others:
+(`main` 41720b0: 1 failed, 154 passed). Reproduce, repair and prove it before the others:
 
 1. `e2e/blocks-board.spec.ts:68`, "board: a dragged card is in the new column, also after a
    reload": failed at TSEC1 closing and on `main` 41720b0.
@@ -19,86 +20,96 @@ they pass every time without a longer timeout, a fixed sleep, a retry, `skip` or
 
 **How.**
 
-- **Reproduce before you repair.** A flake that does not show is not understood. Run under
-  load: start `pnpm test packages/server/test` in the background and at the same time
-  `pnpm test:e2e e2e/blocks-board.spec.ts -g "a dragged card" --repeat-each 30`; or slow the
-  browser with a temporary `test.beforeEach` that opens a CDP session and sends
-  `Emulation.setCPUThrottlingRate` with `{ rate: 4 }` (remove it before you finish; the
-  no-loosening check below reads every added line in `e2e/`). Record in the report how you made
-  each failure show, and how often.
-- **Leads to confirm, not to assume.** For :68: the keyboard test's comment says the column
-  totals arrive after the cards and move the layout, so a drag started before that can end over
-  the wrong column; :68 only waits for the draft column's total to be visible, not for every
-  total to stop showing `…`, and `dragTo` measures both boxes before it moves. For :88: whether
-  a refetch of the list (after `records.update`, or the 30 s refresh) can put the card back
-  before the update commits, or whether the drop is taken before the last move. For the builder
-  page: the `while (await up.isEnabled()) await up.click()` loop against a re-render of the
-  tree; Publish clicked before the draft's last save committed; the sales reload before the
-  publish answered.
+- **Reproduce on the old code before you repair.** Run under load with the track's proof
+  script, which keeps `pnpm test packages/server/test packages/db/test` running in the background:
+  `node autobuild/steps/tfx1-proof.mjs proof b68-old --runs 1 --load --assert playwright -- pnpm test:e2e e2e/blocks-board.spec.ts -g "a dragged card" --repeat-each 20`.
+  If that does not show it, slow the browser with a temporary `test.beforeEach` that opens a CDP
+  session and sends `Emulation.setCPUThrottlingRate` `{ rate: 4 }` (remove it before you finish).
+  Record per test: the command, how many runs, how many failed, the failure message.
+- **Leads to confirm, not to assume.** :68: the keyboard test's comment says the column totals
+  arrive after the cards and move the layout, so a drag started before that ends over the wrong
+  column; :68 waits only for the draft column's total to be visible, not for every total to stop
+  showing `…`, and `dragTo` measures both boxes before it moves. :88: whether a refetch of the
+  list (after `records.update`, or the 30 s refresh) puts the card back before the update
+  commits. Builder page: the `while (await up.isEnabled()) await up.click()` loop against a
+  re-render of the tree; Publish clicked before the draft's last save committed; the sales reload
+  before the publish answered. All three: `signIn` waits for the sign-in code with `codeFor` in
+  `e2e/helpers.ts`, which polls the fake inbox 50 times every 100 ms (5 s); under load the code can
+  arrive later. If that is a cause, make `codeFor` wait on the event (for example `fs.watch` on
+  the inbox folder, checked once before watching) instead of polling with a sleep.
 - **Wait for the event**: a response (`page.waitForResponse`, set up before the action), an
   element state or attribute, the `getByRole('status')` announcement, a server state read with
-  `expect.poll` at its default timeout. Not allowed: `waitForTimeout`, `setTimeout`, any sleep,
-  any `timeout:` option, `toPass`, retries, `test.fixme`/`skip`/`slow`/`fail`, a change to
-  `playwright.config.ts`, an entry in `tools/e2e-gate-allow.json`.
-- **A real product bug** (the board keeps a stale list, the builder loses a save) is repaired
-  in the product with a unit test in the package's `test/` folder (`packages/blocks/test/board/`,
-  `packages/builder/test/`), and named in the report as a product bug (QFX1.4).
-- Every test keeps every assertion it has; a wait is added, nothing is taken out.
-- Rule 14 of `autobuild/RULES.md`: a wait needs nothing beyond Playwright's own API; if you
-  think a helper package is needed, look for an installed one first and say in the report what
-  you searched. Add no dependency.
+  `expect.poll` at its default timeout, a file event. Not allowed (the gate's guard refuses them in
+  added lines): `waitForTimeout`, `setTimeout`, any sleep, any `timeout:` option, `toPass`,
+  retries, `repeatEach`, `test.fixme`/`skip`/`slow`/`fail`/`only`, `describe.configure`,
+  `setDefaultTimeout`, `setDefaultNavigationTimeout`; `playwright.config.ts` and
+  `tools/e2e-gate-allow.json` are protected.
+- **A real product bug** (the board keeps a stale list, the builder loses a save) is repaired in
+  the product with a unit test (`packages/blocks/test/board/`, `packages/builder/test/`, or the
+  server's tests), and named in the report as a product bug (QFX1.4).
+- Every test keeps every case and assertion; a wait is added, nothing is taken out.
+- **Repeats:** the board fixture shows at most 200 cards (`pageSize` 200, ordered by id) and each
+  run adds cards, so a whole-file `--repeat-each` above 24 makes the newest cards drop off the
+  board: that is not a flake. Keep whole-file repeats at 20.
+- Rule 14 of `autobuild/RULES.md`: a wait needs nothing beyond Playwright's and Node's own API;
+  add no dependency; say in the report what you looked at.
 
 ## Read
 
-- `e2e/README.md` (the rules every browser test follows)
-- `e2e/blocks-board.spec.ts` (all), `e2e/builder-page.spec.ts` (all), `e2e/helpers.ts`
+- `e2e/README.md`; `e2e/blocks-board.spec.ts`, `e2e/builder-page.spec.ts`, `e2e/helpers.ts` (all)
+- `autobuild/steps/tfx1-proof.mjs` lines 1 to 22 (how the proofs and guards work)
 - Only as the cause needs: `packages/blocks/src/blocks/board/Component.tsx`, `dnd.ts`,
   `model.ts`; `packages/builder/src/Builder.tsx`, `packages/builder/src/page-editor/BlockTreeView.tsx`
 - `autobuild/archive/T10C/reports/T10CS07.md`, lines 50 to 62
 
 ## Owns
 
-- `e2e/blocks-board.spec.ts`, `e2e/builder-page.spec.ts`; `e2e/helpers.ts` (an added helper only)
+- `e2e/blocks-board.spec.ts`, `e2e/builder-page.spec.ts`, `e2e/helpers.ts`
 - For a real product bug only: `packages/blocks/src/blocks/board/**`, `packages/blocks/test/board/**`,
-  `packages/builder/src/**`, `packages/builder/test/**`, and the server procedure it involves
+  `packages/builder/{src,test}/**`, `packages/server/{src,test}/**`, `packages/records/{src,test}/**`
 - `docs/DECISIONS.md`: lines `- TFX1S01: …` at the very end, only for a choice you made
+
+`node autobuild/steps/tfx1-proof.mjs owned TFX1S01` refuses a changed file outside these.
 
 ## Do not change
 
-- `playwright.config.ts`, `vitest.config.ts`, `package.json`, `tools/e2e-gate-allow.json`,
-  `tools/checks/**`, `tools/e2e/**`: a retry, a longer limit or an exception would loosen the suite.
+- Config and environment files (`playwright.config.ts`, `vitest.config.ts`, `package.json`,
+  `.env.*`), `tools/**`, `autobuild/steps/tfx1-proof.mjs`: a retry, a longer limit or an
+  exception would loosen the suite.
 - Frozen contract files (`packages/*/test/contract/**`, `docs/contracts/**`) and migrations.
-- The other tests of this track (`packages/db/**`, `packages/permissions/**`,
-  `packages/server/test/**`) and the documents (`e2e/README.md`, `docs/BUILD_REPORT.md`):
-  other steps.
+- The other flaky tests of this track and the documents: other steps.
 
 ## Interfaces
 
-- Consumes: the seeded gallery and acme tenants (`e2e/README.md`), `call`, `signIn`,
-  `apiSignIn` of `e2e/helpers.ts`.
-- Provides: for TFX1S06, in your report, one sentence per test on the cause and the event the
-  test now waits for, worded so it can become a rule line of `e2e/README.md`.
+- Consumes: the seeded gallery and acme tenants (`e2e/README.md`); `call`, `signIn`, `apiSignIn`.
+- Provides: for TFX1S08, in your report, one sentence per test on the cause and the event the
+  test now waits for, and a line that is exactly `Generalises: yes` or `Generalises: no`: yes when
+  a cause is of a kind other browser tests can meet, worded so it can become a rule of `e2e/README.md`.
 
 ## Done when
 
 The browser runs take a while: start each in the background with its output in a file under
 `.tmp/`, and wait for it.
 
-- `pnpm verify` exits 0 (its e2e-gate check refuses skip, fixme, retries in the browser suite).
-- :68 alone, first: `pnpm test:e2e e2e/blocks-board.spec.ts -g "a dragged card" --repeat-each 20`
-  exits 0 with 20 passed; then the same for :88 (`-g "the keyboard lifts a card"`) and for the
-  builder page (`pnpm test:e2e e2e/builder-page.spec.ts -g "admin adds a block" --repeat-each 20`).
-- Both files whole, 20 times: `pnpm test:e2e e2e/blocks-board.spec.ts e2e/builder-page.spec.ts --repeat-each 20`
-  exits 0, 0 failed, 0 flaky (about 140 runs).
-- The no-loosening search of the plan's first check prints nothing and exits 0: no added line
-  under `e2e/` holds `waitForTimeout`, `setTimeout`, `sleep`, `.fixme`, `.skip`, `.only`,
-  `.fail(`, `.slow(`, `retries`, `retry`, `toPass(`, `setDefaultTimeout` or `timeout:`.
-- The report has, per test: how the failure was made to show (and how often), the cause, the
-  event it now waits for, the lines changed, product bug yes or no; and the summary line of
-  each 20-run command.
+- `pnpm verify` exits 0.
+- Each test was made to fail on the old code (the report gives command, runs, failures, message).
+- After the repair, under load, 20 in a row for each test, :68 first:
+  `node autobuild/steps/tfx1-proof.mjs proof b68 --runs 1 --load --assert playwright -- pnpm test:e2e e2e/blocks-board.spec.ts -g "a dragged card" --repeat-each 20`;
+  the same with `-g "the keyboard lifts a card"` (name `b88`) and with
+  `e2e/builder-page.spec.ts -g "admin adds a block"` (name `builder30`).
+- `node autobuild/steps/tfx1-proof.mjs owned TFX1S01 && node autobuild/steps/tfx1-proof.mjs loosen TFX1S01 && node autobuild/steps/tfx1-proof.mjs kept TFX1S01` exits 0.
+- The report has, per test: the reproduction, the cause, the event it now waits for, the lines
+  changed, product bug yes or no, the summary line of each proof; and the `Generalises:` line.
+  The whole-file proof under load (both files, `--repeat-each 20`) runs in the gate.
+
+## For the reviewer
+
+Put the old version of each changed test back (`git show HEAD^:<file> > <file>`), run its
+reproduction and confirm it fails as the report says; restore (`git show HEAD:<file> > <file>`);
+then run one of the 20-run proofs above under load. Judge each wait: is it a real event, or a
+delay in disguise?
 
 ## Out of scope
 
-- `e2e/blocks-actions.spec.ts:61` (track TK4's).
-- The database and server tests (TFX1S02, TFX1S03), `report.mjs` (TFX1S04), the documents (TFX1S06).
+- `e2e/blocks-actions.spec.ts:61` (track TK4's); the vitest tests (TFX1S02 to TFX1S05).
 - Any other browser test, even one that fails: name it in the report for the chain session.

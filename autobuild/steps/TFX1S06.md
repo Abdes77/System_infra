@@ -1,86 +1,80 @@
-# TFX1S06 · Documents: the track's section in the build report and the waiting rules in e2e/README.md
+# TFX1S06 · report.mjs: the build report gets its kpi:jobs suite row, and a test covers the check
 
 ## Outcome
 
-The documents say what track TFX1 repaired and what it measured, in added lines only, so the
-pull request and the next builders can rely on them.
+`node tools/checks/report.mjs` and `node tools/checks/report.mjs --extras` print `report: ok`
+and exit 0 (QFX1.3), because `docs/BUILD_REPORT.md` has the row the check looks for, and a test
+covers how the check treats a suite id like `kpi:jobs`.
 
-**1. `docs/BUILD_REPORT.md`:** the section `## Final build, track TFX1` at the very end, in the
-shape of the section `## Final build, track TSEC1`:
+What was found while this plan was written: both commands print
+`report: failed:` / `no row for suite kpi:jobs` and exit 1 (the finding said exit 0; it is not
+part of `pnpm verify`, which is why nothing turned red). The cause is not the checker:
+`docs/acceptance/suites.json` has had a reading for the suite `kpi:jobs` since track T02A
+(`{ id: 'kpi:jobs', command: 'pnpm kpi:jobs --gate', result: 'pass', seconds: 415.4 }`), and
+the table of the section `## Suites` of `docs/BUILD_REPORT.md` has no row whose first cell is
+`kpi:jobs`. The check is right, so it stays exactly as it is.
 
-- one paragraph: which tests were flaky and where they were seen (`autobuild/SPEC.md`, "The
-  tests"), that each is now repaired by its cause without a longer timeout, a sleep, a retry or
-  a skip, that `units.test.ts` keeps its 30 s limit and all its cases, and whether anything
-  visible in the app changed (only if a product bug was repaired: name it);
-- the step table `| Step | Title | Status |`, TFX1S01 to TFX1S06, titles from
-  `autobuild/plan.json`, status from the reports (`done`, or `blocked` or `not run` with one
-  sentence why; this step is `done`);
-- a table `| Test | Cause | Repair | 20 runs in a row |`, one row per test:
-  `e2e/blocks-board.spec.ts` (:68 and :88), `e2e/builder-page.spec.ts`, `ping.test.ts`,
-  `units.test.ts` (with its duration before and after), `isolation-probe.test.ts`,
-  `leak.test.ts`, `cron.test.ts`, and `report.mjs` and `kpi:jobs` (the missing suite row);
-- a table `| Command | Result |` from the `Readings` of `autobuild/reports/TFX1S05.md`
-  (verify, the browser suite with its count, the 20-run commands, K1, K2, the report check),
-  each with exit code and date; the words "20 runs in a row" appear in it;
-- a paragraph that starts `Not verified` (from TFX1S05's report; at least GitHub's checks of the
-  pull request, and that a flake rarer than 1 in 20 runs is not ruled out by 20 runs);
-- a paragraph that starts `Left to the chain session`: every item under "For the chain session"
-  in TFX1S05's report; that `autobuild/FINDINGS.md` lines of these tests can be marked repaired
-  (by the chain session, not here); `e2e/blocks-actions.spec.ts:61` stays with track TK4.
+1. **The row.** Add one line to the table under `## Suites` in `docs/BUILD_REPORT.md`, right
+   after the row that starts `| kpi:fleet |`, in the shape of its neighbours:
 
-In your tables the first cell is never a bare suite, KPI or requirement id (`verify`,
-`test:e2e`, `kpi:jobs`, `K1`, `R1`): write the command or the words in full (for example
-`` `pnpm verify` ``, "the suite row of `kpi:jobs`"). The report check takes the first row that
-starts with such an id.
+   ```
+   | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | <what it covers> |
+   ```
 
-**2. `e2e/README.md`:** for each browser test whose cause was a race of a kind other tests can
-meet (the reports of TFX1S01 give one sentence each), one added rule line in the list at the
-top, in the voice of the lines already there, ending with `(track TFX1)`; for example how to
-wait for a drag's save or for the board's totals before a drag. At least one line.
+   where the
+   result and the seconds are read from the `kpi:jobs` entry of `docs/acceptance/suites.json` and
+   "what it covers" is one sentence from the rows `KJ1` to `KJ3` of the same report (track T02A:
+   no job lost or run twice while the worker is killed, p95 commit to handler start, p95 wait of
+   one tenant beside another's queue). Nothing else in the report changes.
+2. **The test**, in `tools/accept/test/accept.test.ts`, in its `describe('report checker', …)`,
+   in the temporary folder the file already uses (never the repository's own files): a suite
+   reading `kpi:jobs` without a row gives the error `no row for suite kpi:jobs`, and with a row
+   `| kpi:jobs | … | pass |` gives none (a suite id with a colon is matched like any other). Do not
+   add a case that runs `checkReport()` on the repository itself: it would turn every later
+   track's `pnpm verify` red between its acceptance and its documents step, a change outside this
+   track. Instead, write in your report, for the chain session: "run `node tools/checks/report.mjs`
+   in every docs step".
 
-**3. `docs/ARCHITECTURE.md`:** one added line at the end of the section that describes the
-code, only if TFX1S01 to TFX1S03 changed product code (`packages/*/src`), saying what changed
-and why, ending with `(track TFX1)`; otherwise nothing.
-
-**4. `docs/DECISIONS.md`:** a line `- TFX1S06: …` at the very end, only if you decided something.
-
-Rule 14 of `autobuild/RULES.md` does not come into play: no code is written.
+Rule 14 of `autobuild/RULES.md` does not come into play: no generic code is written.
 
 ## Read
 
-- `autobuild/SPEC.md`; `autobuild/plan.json` (titles)
-- `autobuild/reports/TFX1S01.md` to `TFX1S05.md` and the `.review.md` files
-- `docs/BUILD_REPORT.md` from the line `## Final build, track TSEC1` to its end (the shape)
-- `e2e/README.md` lines 1 to 20
+- `tools/checks/report.mjs` (all; do not change it)
+- `tools/accept/test/accept.test.ts` lines 1 to 40 and 205 to 260
+- `docs/BUILD_REPORT.md` lines 76 to 110 (the Suites table) and the rows `KJ1` to `KJ3`
+  (`grep -n '^| KJ' docs/BUILD_REPORT.md`)
+- `docs/acceptance/suites.json`: the entry `kpi:jobs` (`node -e` it; the file is long)
 
 ## Owns
 
-- `docs/BUILD_REPORT.md` (the new section at the end only), `e2e/README.md` (added lines),
-  `docs/ARCHITECTURE.md` (one added line, if any), `docs/DECISIONS.md` (lines at the end)
+- `docs/BUILD_REPORT.md`: the one added row
+- `tools/accept/test/accept.test.ts`: the added cases
 
 ## Do not change
 
-- Everything under `packages/`, `apps/`, `templates/`, `tools/`; the test files under `e2e/`;
-  `docs/acceptance/**`; `docs/HUMAN_TODO.md`; `autobuild/FINDINGS.md` (the chain session marks
-  it); any line other tracks wrote in a shared document.
+- `tools/checks/**` (among them `report.mjs`: the check is right), `tools/accept/run.mjs`,
+  `tools/accept/suites.json`, `docs/acceptance/**`, `tools/kpi/**`: a reading or a check made to
+  fit would loosen it.
+- Everything under `packages/`, `apps/`, `e2e/`; frozen contract files; any other line of
+  `docs/BUILD_REPORT.md`.
 
 ## Interfaces
 
-- Consumes: the reports of TFX1S01 to TFX1S05.
-- Provides: the section the track's pull request is written from.
+- Consumes: `checkReport({ root, extras })` of `tools/checks/report.mjs`.
+- Provides: for TFX1S08, in your report, one sentence on the cause and the repair.
 
 ## Done when
 
 - `pnpm verify` exits 0.
-- The last `## ` heading of `docs/BUILD_REPORT.md` is `## Final build, track TFX1`, and the
-  section names `TFX1S05`, the seven test files, `kpi:jobs`, "20 runs in a row", `Not verified`
-  and `Left to the chain session` (the plan's check).
-- `e2e/README.md` has at least one added line containing `TFX1`.
-- `git diff --numstat` from the plan commit shows 0 removed lines in `docs/BUILD_REPORT.md`,
-  `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/KPI_LOG.md` and `e2e/README.md`.
-- `node tools/checks/report.mjs`, `node tools/checks/report.mjs --extras` and
-  `node tools/checks/findings.mjs --report` exit 0.
+- `node tools/checks/report.mjs && node tools/checks/report.mjs --extras` prints `report: ok`
+  twice and exits 0.
+- `pnpm test tools/accept/test` passes, the new cases included.
+- `node autobuild/steps/tfx1-proof.mjs owned TFX1S06 && node autobuild/steps/tfx1-proof.mjs loosen TFX1S06 && node autobuild/steps/tfx1-proof.mjs kept TFX1S06` exits 0.
+- `git diff --numstat` of `docs/BUILD_REPORT.md` shows 1 added line and 0 removed.
+- The report says what the cause was, that the checker was not changed, and has the line for
+  the chain session above.
 
 ## Out of scope
 
-- Any repair or new measurement; `autobuild/FINDINGS.md`; the pull request (the track session's).
+- The track's own section of the build report (TFX1S08).
+- Other suites or KPI rows of the report, even if they look stale: name them for the chain session.

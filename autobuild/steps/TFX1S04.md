@@ -1,78 +1,82 @@
-# TFX1S04 · report.mjs: the build report gets its kpi:jobs suite row, and a test holds every suite row
+# TFX1S04 · background/cron.test.ts made deterministic (it failed again after T02A's repair)
 
 ## Outcome
 
-`node tools/checks/report.mjs` and `node tools/checks/report.mjs --extras` print `report: ok`
-and exit 0 (QFX1.3), because `docs/BUILD_REPORT.md` has the row the check looks for, and a test
-now fails whenever a suite reading has no row in the build report.
+`packages/server/test/background/cron.test.ts` passes every time because what it races against is
+found and removed (QFX1.1): the failure was made to show on the old code, the cause is named, and
+the file passes 20 runs in a row while the server and database suites run beside it.
 
-What was found while this plan was written: both commands print
-`report: failed:` / `no row for suite kpi:jobs` and exit 1 (the finding said exit 0; it is not
-part of `pnpm verify`, which is why nothing turned red). The cause is not the checker:
-`docs/acceptance/suites.json` has had a reading for the suite `kpi:jobs` since track T02A
-(`{ id: 'kpi:jobs', command: 'pnpm kpi:jobs --gate', result: 'pass', seconds: 415.4 }`), and
-the table of the section `## Suites` of `docs/BUILD_REPORT.md` has no row whose first cell is
-`kpi:jobs`. The check is right, so it stays exactly as it is.
+What is known: failed at T14P closing; repaired by T02A (a cursor per test file, commit f7c820b);
+failed once more at T01A closing, so that repair did not remove every cause. No output was kept.
+The file passes alone in about 4 s; it failed in full runs, where many files run in parallel on
+the one test database `erp_test`.
 
-1. **The row.** Add one line to the table under `## Suites` in `docs/BUILD_REPORT.md`, right
-   after the row that starts `| kpi:fleet |`, in the shape of its neighbours:
+**Leads to confirm, not to assume.** The route walks every tenant of the shared database while
+other files create and purge tenants: a tenant created or purged during the walk; the walk's
+`done`; the budget arithmetic of "two calls with a small budget together process every tenant
+once" (`visits.length - seen <= 3`, `calls < 20`, the injected clock); the outbox delivery of
+"a second call delivers nothing twice" (`drain: false`, the outbox of the test tenants, other
+files' events).
 
-   ```
-   | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | <what it covers> |
-   ```
+**How.**
 
-   where the
-   result and the seconds are read from the `kpi:jobs` entry of `docs/acceptance/suites.json` and
-   "what it covers" is one sentence from the rows `KJ1` to `KJ3` of the same report (track T02A:
-   no job lost or run twice while the worker is killed, p95 commit to handler start, p95 wait of
-   one tenant beside another's queue). Nothing else in the report changes.
-2. **The test**, in `tools/accept/test/accept.test.ts`, in its `describe('report checker', …)`:
-   - in the temporary folder the file already uses: a suite reading `kpi:jobs` without a row
-     gives the error `no row for suite kpi:jobs`, and with a row `| kpi:jobs | … | pass |` gives
-     none (a suite id with a colon is matched like any other);
-   - against the repository itself (`checkReport()` with the default root): no error starts with
-     `no row for suite`. Filter on that prefix only, so a KPI reading that changes elsewhere does
-     not turn this test red; it holds the rows of suites, which is what went wrong.
-
-Rule 14 of `autobuild/RULES.md` does not come into play: no generic code is written.
+- **TK4 first.** Track TK4 changes the job worker and the outbox. Run `git fetch origin main`
+  (read only), then `git log --oneline HEAD..origin/main -- packages/server/test/background packages/server/src/cron.ts packages/server/src/routes/cron.ts packages/jobs`.
+  If `main` changed them, read the change, build on it where it is sound, and say in the report
+  what `main` did. Do not merge `main` (the track session does).
+- **Reproduce on the old code**, under load:
+  `node autobuild/steps/tfx1-proof.mjs proof cron-old --runs 50 --load --exclude cron.test.ts -- pnpm test packages/server/test/background/cron.test.ts`.
+  Record the command, runs, failures and the message.
+- **Repair the cause**: scope what the test reads to what it owns (its tenants, its cursor, its
+  events), the way T02A gave it its own cursor, or repair the route if the walk itself is wrong
+  (a product bug, with a test). **Waiting in vitest:** await the promise or handle of the write
+  itself (the commit's promise, the route's answer); if polling is truly unavoidable, use
+  `vi.waitFor(fn)` or `expect.poll(fn)` with their defaults only (a 1 s ceiling), never with a
+  number or an options object.
+- Not allowed (the gate's guard refuses them in added lines): a longer limit, `setTimeout` or a
+  sleep, `retry`, `skip`, `todo`, a `timeout:` option, a numeric limit argument, a vitest setting,
+  dropping an assertion; in `src`, a sleep, a delay or a retry.
+- Rule 14 of `autobuild/RULES.md`: no generic code is expected; add no dependency.
 
 ## Read
 
-- `tools/checks/report.mjs` (all; do not change it)
-- `tools/accept/test/accept.test.ts` lines 1 to 40 and 205 to 260
-- `docs/BUILD_REPORT.md` lines 76 to 110 (the Suites table) and the rows `KJ1` to `KJ3`
-  (`grep -n '^| KJ' docs/BUILD_REPORT.md`)
-- `docs/acceptance/suites.json`: the entry `kpi:jobs` (`node -e` it; the file is long)
+- `packages/server/test/background/cron.test.ts` (all)
+- `packages/server/src/routes/cron.ts`, `packages/server/src/cron.ts`
+- `packages/db/src/testing.ts`: `createTestTenant`, `purgeTenant` (lines 77 to 130)
+- `autobuild/steps/tfx1-proof.mjs` lines 1 to 22 (how the proofs and guards work)
 
 ## Owns
 
-- `docs/BUILD_REPORT.md`: the one added row
-- `tools/accept/test/accept.test.ts`: the added cases
+- `packages/server/test/background/**`
+- For a real product bug only: `packages/server/src/**`, `packages/jobs/**`, with a test
+- `docs/DECISIONS.md`: lines `- TFX1S04: …` at the very end, only for a choice you made
 
 ## Do not change
 
-- `tools/checks/**` (among them `report.mjs`: the check is right), `tools/accept/run.mjs`,
-  `tools/accept/suites.json`, `docs/acceptance/**`, `tools/kpi/**`: a reading or a check made to
-  fit would loosen it.
-- Everything under `packages/`, `apps/`, `e2e/`; frozen contract files; any other line of
-  `docs/BUILD_REPORT.md`.
+- Config and environment files, `tools/**`, `autobuild/steps/tfx1-proof.mjs`; frozen contract
+  files; migrations; `packages/db/**`, `packages/permissions/**`; the other flaky tests.
 
 ## Interfaces
 
-- Consumes: `checkReport({ root, extras })` of `tools/checks/report.mjs`.
-- Provides: for TFX1S06, in your report, one sentence on the cause and the repair.
+- Consumes and keeps: `cronRoute`, `CRON_CURSOR`, `outboxJob`, `enqueueJob`; their signatures stay.
+- Provides: for TFX1S08, in your report, one sentence on the cause and the repair.
 
 ## Done when
 
 - `pnpm verify` exits 0.
-- `node tools/checks/report.mjs && node tools/checks/report.mjs --extras` prints `report: ok`
-  twice and exits 0.
-- `pnpm test tools/accept/test` passes, the new cases included; for the repository case, show
-  in the report that it fails with the row removed (remove it, run, put it back).
-- `git diff --numstat` of `docs/BUILD_REPORT.md` shows 1 added line and 0 removed.
-- The report says what the cause was and that the checker was not changed.
+- The failure was made to show on the old code (command, runs, failures, message in the report).
+- `node autobuild/steps/tfx1-proof.mjs proof cron --load --exclude cron.test.ts -- pnpm test packages/server/test/background/cron.test.ts`
+  prints `20 runs in a row passed under load`.
+- `node autobuild/steps/tfx1-proof.mjs owned TFX1S04 && node autobuild/steps/tfx1-proof.mjs loosen TFX1S04 && node autobuild/steps/tfx1-proof.mjs kept TFX1S04` exits 0.
+- The report has: what `main` did (or "nothing"), the reproduction, the cause, the change,
+  product bug yes or no, the proof's summary line.
+
+## For the reviewer
+
+Put the old version of each changed file back (`git show HEAD^:<file> > <file>`), run the
+reproduction and confirm it fails as the report says; restore (`git show HEAD:<file> > <file>`);
+run the 20-run proof above once more.
 
 ## Out of scope
 
-- The track's own section of the build report (TFX1S06).
-- Other suites or KPI rows of the report, even if they look stale: name them for the chain session.
+- The other tests of this track; any other flaky test (name it for the chain session).
