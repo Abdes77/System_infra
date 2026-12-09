@@ -177,16 +177,17 @@ function fromRegistration(country: string, raw: string): ParticipantId | null {
 }
 
 function fromVat(country: string, raw: string): ParticipantId | null {
+  // The number alone, or the country prefix (any case) and the number with its suffix.
   const v = raw.replace(/\s/g, '').toUpperCase();
-  if (!v.startsWith(country)) return null;
-  const rest = v.slice(2);
+  const prefixed = v.startsWith(country);
+  const rest = prefixed ? v.slice(2) : v;
   let m: RegExpMatchArray | null;
   switch (country) {
     case 'SE':
-      m = /^([0-9]{10})(01)?$/.exec(rest);
+      m = (prefixed ? /^([0-9]{10})01$/ : /^([0-9]{10})$/).exec(rest);
       return m && swedenOk(m[1] as string) ? { scheme: '0007', id: m[1] as string } : null;
     case 'NO':
-      m = /^([0-9]{9})(MVA)?$/.exec(rest);
+      m = (prefixed ? /^([0-9]{9})(MVA)?$/ : /^([0-9]{9})$/).exec(rest);
       return m && norwayOk(m[1] as string) ? { scheme: '0192', id: m[1] as string } : null;
     case 'DK':
       m = /^([0-9]{8})$/.exec(rest);
