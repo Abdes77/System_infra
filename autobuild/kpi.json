@@ -12,31 +12,31 @@
     "detail": "737 of 737 matrix cases pass, 0 fail"
   },
   "K3": {
-    "value": 26,
+    "value": 38.5,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 26 ms, grouped total 674.3 ms (2000000 records, page 50; with the read condition; page 1 p95 21.2 ms; page 21 p95 26 ms; count and money sum by status 674.3 ms; count by month 650.8 ms)"
+    "detail": "list p95 38.5 ms, grouped total 992.3 ms (2000000 records, page 50; with the read condition; page 1 p95 38.3 ms; page 21 p95 38.5 ms; count and money sum by status 992.3 ms; count by month 814.7 ms)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000",
     "pass": true,
-    "detail": "0 failed of 6428 requests (60/s over 131 s; A 1074, B 5354; latency p50 16204 ms, p95 24715 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1825 ms"
+    "detail": "0 failed of 6915 requests (60/s over 149 s; A 1088, B 5827; latency p50 24483 ms, p95 34797 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 2083 ms"
   },
   "K5": {
-    "value": 3.25,
+    "value": 4.55,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 3.25 s end to end, provisioning 0.56 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 4.55 s end to end, provisioning 0.75 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 85.8,
+      "navP95Ms": 107.1,
       "shellKb": 274.02
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 85.8 ms (visited 39.6 ms over 60, hovered 85.8 ms over 20, 7 pages); shell 274.02 kB gzip (production build)"
+    "detail": "navigation p95 107.1 ms (visited 50.3 ms over 60, hovered 107.1 ms over 20, 7 pages); shell 274.02 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -57,15 +57,15 @@
     "detail": "p95 at 5,000: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms; at 50,000 (no target): first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
   },
   "KI2": {
-    "value": 68.2,
+    "value": 117.6,
     "target": "p95 <= 250 ms for 1,000 ids over 10 types (50 calls)",
     "pass": true,
-    "detail": "p95 68.2 ms, median 60.8 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts)"
+    "detail": "p95 117.6 ms, median 98.7 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts)"
   },
   "KI1": {
-    "value": 252.9,
+    "value": 387.3,
     "target": "warm p95 <= 1000 ms and warm median <= 60% of cold median (15 runs each, a list page of 50 rows, production build)",
     "pass": true,
-    "detail": "warm p95 252.9 ms, warm median 223.9 ms, cold median 575.5 ms, warm/cold median 0.39 (at most 0.6); cold p95 634.2 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts)"
+    "detail": "warm p95 387.3 ms, warm median 329.8 ms, cold median 669.2 ms, warm/cold median 0.49 (at most 0.6); cold p95 720.1 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts)"
   }
 }

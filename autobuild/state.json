@@ -98,8 +98,14 @@
       "review": "applied"
     },
     "T13AS12": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 3,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-09T07:29:15Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "none"
     },
     "T13AS13": {
       "status": "todo",

@@ -149,3 +149,16 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | S081 | K6 | navigation p95 63.8 ms; shell 274 kB gzip | target met; visited p95 29.9 ms, hovered p95 63.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-09 | S081 | K6 | navigation p95 100.6 ms; shell 274.02 kB gzip | target met; visited p95 44.1 ms, hovered p95 100.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-09 | S081 | K6 | navigation p95 85.8 ms; shell 274.02 kB gzip | target met; visited p95 39.6 ms, hovered p95 85.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T13AS12 | KI3 | 14 of 14 device browser tests pass (at rest 2, wipes 7) | target met |
+| 2026-12-09 | S083 | K4 | 0 failed of 7087; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T13AS10 | KI2 | p95 124.9 ms | target met; p95 124.9 ms, median 103.7 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 410.1 ms | target met; warm p95 410.1 ms, warm median 352.5 ms, cold median 705.6 ms, warm/cold median 0.5 (at most 0.6); cold p95 753.1 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | T13AS12 | K3 | list p95 41.5 ms; total 1075.3 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | S066 | K5 | signup 4.48 s; provisioning 0.77 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 91.1 ms; shell 274.02 kB gzip | target met; visited p95 47.8 ms, hovered p95 91.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S083 | K4 | 0 failed of 6915; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T13AS10 | KI2 | p95 117.6 ms | target met; p95 117.6 ms, median 98.7 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 387.3 ms | target met; warm p95 387.3 ms, warm median 329.8 ms, cold median 669.2 ms, warm/cold median 0.49 (at most 0.6); cold p95 720.1 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | T13AS12 | K3 | list p95 38.5 ms; total 992.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | S066 | K5 | signup 4.55 s; provisioning 0.75 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 107.1 ms; shell 274.02 kB gzip | target met; visited p95 50.3 ms, hovered p95 107.1 ms; browser test e2e/perf/navigation.spec.ts |
