@@ -242,6 +242,41 @@ describe('createEntity', () => {
     expect(await trace(t)).toEqual({ entities: 4, audit: 4, events: 4 });
   });
 
+  it('counts lengths in characters as the column checks do, refusing text PostgreSQL cannot store', async () => {
+    const { t, ctx } = await fresh();
+    // 120 characters outside the Basic Multilingual Plane are 240 UTF-16 units: still allowed.
+    const wide = '\u{20000}'.repeat(120);
+    const created = await createEntity(
+      ctx,
+      input({ name: wide, address: { city: '\u{1F3D9}'.repeat(200) } }),
+    );
+    expect(created.name).toBe(wide);
+    expect(
+      refusal(await errorOf(() => createEntity(ctx, input({ code: 'W2', name: `${wide}x` })))),
+    ).toEqual([{ path: 'name', code: 'too_long' }]);
+    // A NUL character or half a surrogate pair is an input issue, never a failed statement.
+    const cases: [Partial<EntityInput>, string][] = [
+      [{ name: 'a\u0000b' }, 'name'],
+      [{ legalName: 'x\uD800' }, 'legalName'],
+      [{ registrationNumber: '\u0000' }, 'registrationNumber'],
+      [{ address: { line1: 'Main\u0000' } }, 'address.line1'],
+      [{ address: { city: '\uDC00' } }, 'address.city'],
+    ];
+    for (const [over, path] of cases) {
+      expect(
+        refusal(await errorOf(() => createEntity(ctx, input({ code: 'W3', ...over })))),
+      ).toEqual([{ path, code: 'invalid_value' }]);
+    }
+    expect(
+      refusal(
+        await errorOf(() =>
+          updateEntity(ctx, { id: created.id, expectedVersion: 1, patch: { name: 'a\u0000' } }),
+        ),
+      ),
+    ).toEqual([{ path: 'name', code: 'invalid_value' }]);
+    expect(await trace(t)).toEqual({ entities: 1, audit: 1, events: 1 });
+  });
+
   it('answers a taken code with CONFLICT code_taken', async () => {
     const { t, ctx } = await fresh();
     await createEntity(ctx, input());

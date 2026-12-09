@@ -133,6 +133,16 @@ export const normalizeVatNumber = (value: string): string => value.replace(VAT_S
 
 const text = (value: unknown): value is string => typeof value === 'string';
 
+/** Characters as the column checks count them (`char_length`: code points, not UTF-16 units). */
+const charCount = (value: string): number => [...value].length;
+
+/**
+ * Text PostgreSQL does not store as given: a NUL character (`text` and `jsonb` refuse it) or half
+ * of a surrogate pair (`jsonb` refuses it, `text` would store a replacement character). Refused
+ * as an issue of the input, never a failed statement.
+ */
+const unstorable = (value: string): boolean => value.includes('\u0000') || /\p{Cs}/u.test(value);
+
 /**
  * Checks the members `input` holds and answers them in their stored form; refusals go to
  * `issues`. Members absent from `input` are absent from the answer.
@@ -149,8 +159,8 @@ function checked(input: EntityPatch, issues: ValidationIssue[]): Partial<Values>
   for (const key of ['name', 'legalName', 'registrationNumber'] as const) {
     if (!has(key)) continue;
     const value = input[key];
-    if (!text(value)) issue(key, 'invalid_value');
-    else if (value.trim().length > MAX_LENGTH[key]) issue(key, 'too_long');
+    if (!text(value) || unstorable(value)) issue(key, 'invalid_value');
+    else if (charCount(value.trim()) > MAX_LENGTH[key]) issue(key, 'too_long');
     else out[key] = value.trim();
   }
   if (has('country')) {
@@ -201,10 +211,10 @@ function checkedAddress(
   const out: Record<string, string> = {};
   let ok = true;
   for (const [key, line] of Object.entries(value)) {
-    if (!(ADDRESS_KEYS as readonly string[]).includes(key) || !text(line)) {
+    if (!(ADDRESS_KEYS as readonly string[]).includes(key) || !text(line) || unstorable(line)) {
       issue(`address.${key}`, 'invalid_value');
       ok = false;
-    } else if (line.trim().length > MAX_LENGTH.addressLine) {
+    } else if (charCount(line.trim()) > MAX_LENGTH.addressLine) {
       issue(`address.${key}`, 'too_long');
       ok = false;
     } else if (line.trim() !== '') out[key] = line.trim();
