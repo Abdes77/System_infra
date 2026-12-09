@@ -221,7 +221,10 @@ async function pushTo(ctx: JobContext, userId: string): Promise<PushOutcome> {
   const outcome = skippedPush();
   if (subscriptions.length === 0) return outcome;
   for (const s of subscriptions) {
-    const answer = await sendPush(s.endpoint);
+    // `sendPush` answers `failed` for a push service's errors; an error of this process (a fake
+    // push folder it cannot write) counts the same, so the email sent before it is still recorded
+    // and not sent again when the claim runs out.
+    const answer = await sendPush(s.endpoint).catch((): 'failed' => 'failed');
     outcome[answer].push(s.id);
   }
   outcome.result = outcome.sent.length > 0 ? 'sent' : 'failed';

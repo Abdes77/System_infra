@@ -13,7 +13,7 @@
 // the push service's answers decide: 404 or 410 (`gone`) deletes the row, anything else adds 1 to
 // `failures`, and the state is `sent` when one push went out, else `failed`. A member removed, a
 // tenant without `notifications.push`, no VAPID and no subscription end `skipped` with no push.
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
@@ -666,6 +666,21 @@ describe('notifications.deliver: the push', () => {
       [broken, 4],
     ]);
     expect((await auditOf(failed)).at(-1)?.detail).toEqual({ email: 'none', push: 'failed' });
+  }, 60_000);
+
+  it('a push that throws counts as failed: the email sent before it is recorded sent, not left to be sent again', async () => {
+    const viewer = ws.members.viewer;
+    const device = endpoint('throws');
+    await subscribe(viewer.userId, [device]);
+    // A fake push folder under a plain file: writing the push throws.
+    const file = join(mkdtempSync(join(tmpdir(), 'push-deliver-file-')), 'plain');
+    writeFileSync(file, 'not a folder');
+    process.env.FAKE_PUSH_DIR = join(file, 'pushes');
+    const id = await pushed(viewer.userId, BOTH.key);
+    expect(deliverRuns(await run())).toEqual(['done']);
+    expect(await stateOf(id)).toMatchObject({ email_state: 'sent', push_state: 'failed' });
+    expect(await mailOf(viewer.email, id)).toHaveLength(1);
+    expect(await subsOf(viewer.userId)).toMatchObject([{ endpoint: device, failures: 1 }]);
   }, 60_000);
 
   it('no subscription: skipped, nothing sent', async () => {
