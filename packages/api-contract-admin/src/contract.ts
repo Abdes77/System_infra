@@ -698,6 +698,30 @@ const credits = {
     .output(creditRowSchema),
 };
 
+export const recordStorageTenantSchema = z.object({
+  /** The layout the tenant's records use: the old table, being copied, or the new table. */
+  records: z.enum(['legacy', 'copying', 'split']),
+  /** The live records of each record type, as the counts job last wrote them (no record value). */
+  types: z.array(
+    z.object({
+      typeId: z.string(),
+      /** The type's key in the tenant's published configuration; null when it is not in it. */
+      key: z.string().nullable(),
+      count: z.number(),
+      /** ISO time of the counting. */
+      countedAt: z.string(),
+    }),
+  ),
+  /** The indexed fields whose index is still being filled, oldest first. */
+  filling: z.array(z.object({ typeId: z.string(), fieldId: z.string(), createdAt: z.string() })),
+});
+export type RecordStorageTenant = z.infer<typeof recordStorageTenantSchema>;
+
+const recordStorage = {
+  /** Which storage layout one tenant's records use, their counts per type and the fields being indexed. */
+  tenant: adminProcedure('tenants.read').input(tenantId).output(recordStorageTenantSchema),
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -710,6 +734,7 @@ export const adminContract = {
   support,
   audit,
   usage,
+  recordStorage,
   connectorTypes,
   jobs,
   credits,
