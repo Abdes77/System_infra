@@ -11,3 +11,4 @@ says the Fable pass may run.
 - [ ] T03S15: independent review (upload procedures uploadStart/uploadComplete/pending, type detector, per-user upload limit; new path for bytes into a tenant) — commits bf071840..d22ba21b
 - [ ] T03S16: independent review (files.scan job and daily files.sweep: system writes on file rows, byte removal, re-queue of pending scans) — commits 6596c872..38f96336
 - [ ] T03S17: independent review (attachments claimed/detached by the record store, files.info/files.download through the record, permissions.md §5.3, CSV file names) — commits f6d863ed..9ccfab24
+- [ ] T03S18: independent review (logos in the object store, public GET /api/files/:id via readFile, files:move-logos across tenants) — commits 2a075df0..ccca3cf5
