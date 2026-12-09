@@ -1,9 +1,20 @@
 // The jobs of the record store (docs/design/part-03.md section 4.6). T03S05: the daily sweep of
 // the command log, `records.commands.sweep`, which deletes the repeat-safe commands older than 14
-// days (records.md §6.14) of the tenant it runs for. Later steps of part 03 add the link, unique
-// and number jobs to `registerRecordJobs()`.
-import { sweepCommands } from '@erp/db';
-import { defineJob, defineSchedule, type JobContext, jobByName } from '@erp/jobs';
+// days (records.md §6.14) of the tenant it runs for. T03S07: `records.links.apply`, which takes
+// every `record.deleted` and applies the delete rules `clear` and `cascade` of the fields that
+// pointed at the deleted record (design D9). Later steps of part 03 add the unique and number
+// jobs to `registerRecordJobs()`.
+import { type Change, commitChange, sweepCommands } from '@erp/db';
+import {
+  defineJob,
+  defineSchedule,
+  type JobContext,
+  type JobResult,
+  jobByName,
+  onEvent,
+} from '@erp/jobs';
+import { applyDeleteRules, isLinkTarget, type SchemaView } from '@erp/records';
+import { defaultSchemaOf } from '../usage-sweep.ts';
 
 export const COMMANDS_SWEEP_JOB = 'records.commands.sweep';
 /** Once a day per tenant. */
@@ -18,8 +29,78 @@ export async function sweepCommandLog(ctx: JobContext): Promise<void> {
   await sweepCommands(ctx.db, undefined, (change) => ctx.commit(change));
 }
 
+export const LINKS_APPLY_JOB = 'records.links.apply';
+/** The pointing records handled per call of `applyDeleteRules`. */
+export const LINKS_APPLY_PAGE = 200;
+/** The work of one run: well within the runner's time limit of 20 seconds. */
+export const LINKS_APPLY_SLICE_MS = 15_000;
+
+export interface LinksApplyOptions {
+  /** The published schema of a tenant; default `defaultSchemaOf`. */
+  schemaOf?: (tenantId: string) => Promise<SchemaView>;
+  /** Pointing records per page; default 200. */
+  page?: number;
+  /** The work of one run in milliseconds before it continues with `again`; default 15,000. */
+  sliceMs?: number;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The deleted record an event names: `{ typeId, id }` (`record.deleted`) or `{ typeId, recordId }`. */
+function deletedOf(ctx: JobContext): { typeId: string; recordId: string } | null {
+  const payload = ctx.event?.payload;
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
+  const { typeId, id, recordId } = payload as Record<string, unknown>;
+  const record = id ?? recordId;
+  if (typeof typeId !== 'string' || !UUID.test(typeId)) return null;
+  if (typeof record !== 'string' || !UUID.test(record)) return null;
+  return { typeId, recordId: record };
+}
+
+/**
+ * The handler of `records.links.apply` (design part 03, D9 and 4.6): for the record a
+ * `record.deleted` of this tenant names, the delete rules of the published schema in pages of 200
+ * until none is left, each pointing record one system write with the request id
+ * `records.links.apply:<event id>`. When no `reference` or `multiReference` field targets the
+ * type it ends at once. After about 15 seconds of work, or once the run is cut off, it ends with
+ * `again` and the next run goes on where the rows say. A payload that names no deleted record of
+ * this tenant changes nothing, and a second run of the same event finds nothing left to do.
+ *
+ * The writes are committed with `commitChange(ctx.db, …)`, not `ctx.commit`: `ctx.commit` records
+ * the event done with its first write, and a continuation queued with `again` would then be
+ * skipped. The runner records the event done when a run ends without `again`; until then the
+ * link rows are the cursor, and every write can be made again without harm.
+ */
+export async function applyLinkRules(
+  ctx: JobContext,
+  options: LinksApplyOptions = {},
+): Promise<JobResult> {
+  const deleted = deletedOf(ctx);
+  if (!deleted) return;
+  const schema = await (options.schemaOf ?? defaultSchemaOf)(ctx.tenantId);
+  if (!isLinkTarget(schema, deleted.typeId)) return;
+  const page = options.page ?? LINKS_APPLY_PAGE;
+  const sliceMs = options.sliceMs ?? LINKS_APPLY_SLICE_MS;
+  const started = Date.now();
+  const commit = <T>(change: Change<T>): Promise<T> => {
+    // A run that was cut off writes nothing more; the continuation or the retry goes on.
+    if (ctx.signal.aborted) return Promise.reject(new Error('records.links.apply: run cut off'));
+    return commitChange(ctx.db, change);
+  };
+  for (;;) {
+    const { more } = await applyDeleteRules(
+      { db: ctx.db, schema, commit, requestId: ctx.idempotencyKey },
+      { ...deleted, limit: page },
+    );
+    if (!more) return;
+    if (ctx.signal.aborted || Date.now() - started >= sliceMs) {
+      return { again: { afterSeconds: 0 } };
+    }
+  }
+}
+
 /** Defines the record jobs and their schedules, unless this process knows them already. */
-export function registerRecordJobs(): void {
+export function registerRecordJobs(options: { links?: LinksApplyOptions } = {}): void {
   if (!jobByName(COMMANDS_SWEEP_JOB)) {
     const job = defineJob({
       name: COMMANDS_SWEEP_JOB,
@@ -28,5 +109,14 @@ export function registerRecordJobs(): void {
       handler: (ctx) => sweepCommandLog(ctx),
     });
     defineSchedule({ name: COMMANDS_SWEEP_JOB, job, everySeconds: COMMANDS_SWEEP_EVERY_SECONDS });
+  }
+  if (!jobByName(LINKS_APPLY_JOB)) {
+    const job = defineJob({
+      name: LINKS_APPLY_JOB,
+      queue: 'bulk',
+      feature: 'core',
+      handler: (ctx) => applyLinkRules(ctx, options.links),
+    });
+    onEvent('record.deleted', job);
   }
 }

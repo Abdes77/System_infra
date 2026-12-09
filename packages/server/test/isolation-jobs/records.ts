@@ -3,6 +3,11 @@
 // the event `job.records.commands.sweep` of tenant A, once with A's ids and once each naming B's
 // and C's. The job reads nothing of the event: it sweeps the command log of the tenant it runs
 // for, so B's and C's rows must stay as they are.
+//
+// `records.links.apply` takes `record.deleted`: here events of tenant A naming A's records and
+// types, and the same events naming B's records (B's shared type has the same id as A's) and C's
+// ids. The job applies the delete rules only to a deleted record of the tenant it runs for and
+// writes only through `getTenantDb` of that tenant, so B's and C's rows stay as they are.
 import type { JobInputs } from './types.ts';
 
 export const jobs: JobInputs = {
@@ -11,6 +16,15 @@ export const jobs: JobInputs = {
       { topic: 'job.records.commands.sweep', payload: { tenantId: a.tenantId } },
       { topic: 'job.records.commands.sweep', payload: { tenantId: b.tenantId } },
       { topic: 'job.records.commands.sweep', payload: { tenantId: c.tenantId } },
+    ],
+  },
+  'records.links.apply': {
+    events: ({ a, b, c }) => [
+      { topic: 'record.deleted', payload: { typeId: a.sharedTypeId, id: a.recordId, version: 2 } },
+      { topic: 'record.deleted', payload: { typeId: a.typeId, id: a.spareRecordId, version: 2 } },
+      { topic: 'record.deleted', payload: { typeId: b.sharedTypeId, id: b.recordId, version: 2 } },
+      { topic: 'record.deleted', payload: { typeId: b.typeId, id: b.spareRecordId, version: 2 } },
+      { topic: 'record.deleted', payload: { typeId: c.tenantId, id: c.ownerId, version: 2 } },
     ],
   },
 };

@@ -11,6 +11,7 @@ export {
   fillRecordIndex,
   type IndexFieldRef,
 } from './index-fill.ts';
+export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
 export { createRecordStore } from './store/index.ts';
 export {
   type IndexPlanChoice,
@@ -22,7 +23,17 @@ export {
   recordIndexOff,
   resetIndexPlanCounts,
 } from './store/index-plan.ts';
-export { blockedBy, removeLinks, syncLinks } from './store/links.ts';
+export {
+  applyDeleteRules,
+  blockedBy,
+  DELETE_RULES_LIMIT_MAX,
+  type DeleteRulesInput,
+  type DeleteRulesResult,
+  isLinkTarget,
+  removeLinks,
+  type SystemWriteContext,
+  syncLinks,
+} from './store/links.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,

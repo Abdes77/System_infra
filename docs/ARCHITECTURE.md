@@ -1949,3 +1949,33 @@ calls `sweepCommands(ctx.db, 14, ctx.commit)`: rows older than 14 days, 5,000 pe
 `packages/records/test/commands/`, `packages/server/test/record-jobs/`,
 `packages/server/test/procedures/records-commands.test.ts`, and the case
 `tenant job records.commands.sweep: …` from `packages/server/test/isolation-jobs/records.ts`.
+
+### 20.16 After-write helpers and the delete rules by job (track T03, step T03S07)
+
+Every write of the record store ends with one of two helpers of
+`packages/records/src/store/after-write.ts`: `afterSave(tx, type, id, raw, changes, version)`
+(search index, record index, link rows of the changed fields, history row) and
+`afterRemove(tx, type, id, version)` (link rows released, search row and index entries removed,
+history row). `create`, `update`, `remove` and the system writes call them and none of the steps
+on their own. After a delete, `applyDeleteRules({ db, schema, now?, commit?, requestId? },
+{ typeId, recordId, limit })` of `packages/records/src/store/links.ts` handles up to `limit` live
+records that point at the deleted record through the link rows, by a field targeting its type:
+one `Change` per record with the system actor (no user, no staff) and no policy, `clear` (the
+field loses the id; an empty list becomes no value, audit `record.update`, event
+`record.updated`), `cascade` (soft delete with the version rise of `remove`, audit
+`record.delete`, event `record.deleted`; a record protected by a live `block` field is cleared
+instead), or a stale link row pruned (audit `records.link.prune`, event `records.link.pruned`);
+the history row's `cause` is `{ kind: 'link', typeId, recordId }`. Each write locks the row and
+plans again; a changed plan rolls it back and the record is planned anew. Only a record of the
+tenant whose row is deleted has rules applied. The job `records.links.apply`
+(`packages/server/src/jobs/record-jobs.ts`; queue `bulk`, feature `core`) takes `record.deleted`,
+loads the published schema (`defaultSchemaOf`), ends at once when no link field targets the type,
+and otherwise works in pages of 200 for about 15 seconds before it continues with
+`{ again: { afterSeconds: 0 } }`; its writes go through `commitChange(ctx.db, …)` because
+`ctx.commit` would record the event done before the continuation runs (`docs/DECISIONS.md`,
+T03S07). A cascaded delete emits `record.deleted`, which starts the job for that record; a deleted
+record is never touched again, so a cycle of `cascade` fields ends. Tests:
+`packages/records/test/links/delete-rules.test.ts`,
+`packages/records/test/history/system-writes.test.ts`,
+`packages/server/test/record-jobs/links-apply.test.ts`, and the case
+`tenant job records.links.apply: …` from `packages/server/test/isolation-jobs/records.ts`.

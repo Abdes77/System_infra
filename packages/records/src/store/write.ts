@@ -18,7 +18,6 @@ import {
   type CreateInput,
   FIELD_TYPES,
   type FieldDef,
-  type FieldValue,
   NotFoundError,
   type RecordRow,
   type RecordTypeDef,
@@ -36,6 +35,7 @@ import {
   type WriteAction,
   writeAccessOrNull,
 } from './access.ts';
+import { afterRemove, afterSave, type WriteChanges } from './after-write.ts';
 import { withCommand } from './commands.ts';
 import {
   get,
@@ -48,11 +48,9 @@ import {
   typeOf,
   UUID,
 } from './get.ts';
-import { callerVersion, changedSince, writeVersion } from './history.ts';
-import { maintainIndex } from './index-entries.ts';
-import { blockedBy, removeLinks, syncLinks } from './links.ts';
+import { callerVersion, changedSince } from './history.ts';
+import { blockedBy } from './links.ts';
 import { mergePlan, needsHistory, sameValue } from './merge.ts';
-import { removeSearchIndex, syncSearchIndex } from './search.ts';
 
 const VERSION_MAX = 2_147_483_647;
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
@@ -66,7 +64,7 @@ const CASTS = {
   uuid: 'uuid',
 } as const;
 
-type Changes = Record<string, [FieldValue | null, FieldValue | null]>;
+type Changes = WriteChanges;
 interface Written {
   row: RecordRow;
   changes: Changes;
@@ -273,15 +271,12 @@ export async function create(
       const allowed = access as WriteAccess;
       // The condition holds on the row as it is stored, or the insert is rolled back.
       if (!(await holdsOn(tx, type, id, allowed.condition))) throw new ForbiddenError();
-      // The search index and the record index follow the stored row in the same transaction.
-      await syncSearchIndex(tx, type, id, raw.vals);
-      await maintainIndex(tx, type, id);
       const changes: Changes = {};
       for (const [field, value] of Object.entries(values)) changes[field] = [null, value];
-      // The link rows of the reference values (design D7).
-      await syncLinks(tx, type, id, changes);
       const row = toRow(type, raw, allowed);
-      await writeVersion(tx, {
+      // The search index, the record index, the link rows of the reference values (design D7)
+      // and the history row follow the stored row in the same transaction.
+      await afterSave(tx, type, id, raw, changes, {
         ...callerVersion(ctx, type, id, row.version, 'create', changes),
         commandId: input.commandId ?? null,
       });
@@ -414,22 +409,22 @@ export async function update(
       // after a merge) decides too.
       const condition = (step.state.access as WriteAccess).condition;
       if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
-      await syncSearchIndex(tx, type, id, raw.vals);
-      await maintainIndex(tx, type, id);
       const old: Values = before.vals ?? {};
       const changes: Changes = {};
       for (const [field, value] of Object.entries(plan.apply)) {
         const was = old[field] ?? null;
         if (!sameValue(was, value)) changes[field] = [was, value];
       }
-      await syncLinks(tx, type, id, changes);
       const row = step.row(raw);
       const version = {
         ...callerVersion(ctx, type, id, row.version, 'update', changes),
         commandId: input.commandId ?? null,
       };
       // A merged save records the version it was based on.
-      await writeVersion(tx, plan.merged ? { ...version, baseVersion: exp } : version);
+      await afterSave(tx, type, id, raw, changes, {
+        ...version,
+        ...(plan.merged ? { baseVersion: exp } : {}),
+      });
       return { row, changes };
     },
     audit: (w) => ({ typeId: type.id, version: w.row.version, changes: asJson(w.changes) }),
@@ -484,14 +479,11 @@ export async function remove(
       );
       // After the version check (records.md §6.11): a live record that points at this one through
       // a field with `onDelete: 'block'` refuses the delete, whoever may see it (design D9); the
-      // refusal rolls the write back. Then the record's own links are released.
+      // refusal rolls the write back. Then the record's own links, its search row and index
+      // entries are released and the history row written.
       if (await blockedBy(tx, ctx.schema, type, id)) throw new ReferencedError();
-      await removeLinks(tx, type, id);
-      await removeSearchIndex(tx, type.id, id);
-      // A soft-deleted record has no index entries.
-      await maintainIndex(tx, type, id);
       const row = step.row(raw);
-      await writeVersion(tx, {
+      await afterRemove(tx, type, id, {
         ...callerVersion(ctx, type, id, row.version, 'delete', {}),
         commandId: input.commandId ?? null,
       });
