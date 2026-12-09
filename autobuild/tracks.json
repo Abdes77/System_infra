@@ -50,10 +50,10 @@
    "groups": "repair: flaky tests (9 December 2026)",
    "needs": [],
    "steps_estimate": 3,
-   "state": "prepared",
+   "state": "running",
    "priority": 1,
    "branch": "claude/final-build-tfx1",
-   "session": null,
+   "session": "session_016VpDmmeKKE5ia8MgBUjZjA",
    "pr": null
   },
   {
