@@ -93,17 +93,17 @@ let b: Workspace;
 /** A tenant that never gets the feature. */
 let plain: Workspace;
 
-async function grant(tenantId: string): Promise<void> {
+async function grant(tenantId: string, key = 'device.copy'): Promise<void> {
+  const on = JSON.stringify({ [key]: true });
   await withConn('migrator', 'platform', async (c) => {
-    await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
-      'device.copy',
-    ]);
+    await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [key]);
     await c.query(
       `insert into platform.tenant_overrides (tenant_id, features)
-       values ($1, '{"device.copy": true}'::jsonb)
+       values ($1, $2::text::jsonb)
        on conflict (tenant_id) do update
-         set features = platform.tenant_overrides.features || '{"device.copy": true}'::jsonb`,
-      [tenantId],
+         set features = coalesce(platform.tenant_overrides.features, '{}'::jsonb)
+                        || excluded.features`,
+      [tenantId, on],
     );
   });
 }
@@ -327,6 +327,19 @@ describe('device.open', () => {
       const o = await opened(m.session, a.host);
       expect(o.me).toEqual(me.data);
     }
+  });
+
+  it('answers `me` with the inbox count exactly as me.get does when notifications.inbox is on', async () => {
+    // T07A merge review: `buildMe` adds `inbox` for a tenant with the feature, for both answers.
+    await grant(b.tenantId, 'notifications.inbox');
+    const m = b.members.viewer;
+    const made = await rpc(m.session, b.host, 'notifications.test');
+    expect(made.status, made.text).toBe(200);
+    const me = await rpc<{ inbox?: { unread: number } }>(m.session, b.host, 'me.get');
+    expect(me.status).toBe(200);
+    expect(me.data.inbox?.unread).toBeGreaterThanOrEqual(1);
+    const o = await opened(m.session, b.host);
+    expect(o.me).toEqual(me.data);
   });
 
   it('answers 450 stored ids of one type as same with getMany called three times', async () => {

@@ -527,3 +527,127 @@ export const deviceSettings = tenantSchema.table(
     check('device_settings_mode_check', sql`${t.mode} in ('device', 'memory')`),
   ],
 );
+
+// Notifications (part 7, migrations 0700 to 0702).
+export const notifications = tenantSchema.table(
+  'notifications',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    kind: text('kind').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    actorUserId: uuid('actor_user_id'),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    subject: jsonb('subject').notNull().default(sql`'{}'`),
+    text: jsonb('text'),
+    dedupeKey: text('dedupe_key'),
+    readAt: at('read_at'),
+    archivedAt: at('archived_at'),
+    inbox: boolean('inbox').notNull().default(true),
+    emailState: text('email_state').notNull().default('none'),
+    pushState: text('push_state').notNull().default('none'),
+    emailAt: at('email_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('notifications_kind_len', sql`char_length(${t.kind}) <= 60`),
+    check('notifications_dedupe_len', sql`char_length(${t.dedupeKey}) <= 200`),
+    check('notifications_subject_size', sql`octet_length(${t.subject}::text) <= 2000`),
+    check(
+      'notifications_email_state',
+      sql`${t.emailState} in ('none', 'queued', 'sending', 'sent', 'digest', 'skipped', 'failed')`,
+    ),
+    check(
+      'notifications_push_state',
+      sql`${t.pushState} in ('none', 'queued', 'sent', 'skipped', 'failed')`,
+    ),
+    index('notifications_inbox_idx')
+      .on(t.tenantId, t.userId, t.createdAt.desc(), t.id)
+      .where(sql`${t.archivedAt} is null and ${t.inbox}`),
+    index('notifications_unread_idx')
+      .on(t.tenantId, t.userId)
+      .where(sql`${t.readAt} is null and ${t.archivedAt} is null and ${t.inbox}`),
+    uniqueIndex('notifications_dedupe_idx')
+      .on(t.tenantId, t.userId, t.dedupeKey)
+      .where(sql`${t.dedupeKey} is not null`),
+    index('notifications_digest_idx')
+      .on(t.tenantId, t.userId)
+      .where(sql`${t.emailState} = 'digest'`),
+    index('notifications_age_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+export const notificationPrefs = tenantSchema.table(
+  'notification_prefs',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    kind: text('kind').notNull(),
+    inbox: boolean('inbox'),
+    email: text('email'),
+    push: boolean('push'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.userId, t.kind] }),
+    check('notification_prefs_email', sql`${t.email} in ('off', 'instant', 'digest')`),
+  ],
+);
+
+export const notificationDefaults = tenantSchema.table(
+  'notification_defaults',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    kind: text('kind').notNull(),
+    inbox: boolean('inbox'),
+    email: text('email'),
+    push: boolean('push'),
+    locked: boolean('locked').notNull().default(false),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.kind] }),
+    check('notification_defaults_email', sql`${t.email} in ('off', 'instant', 'digest')`),
+  ],
+);
+
+export const notificationUsers = tenantSchema.table(
+  'notification_users',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    digestHour: smallint('digest_hour').notNull().default(7),
+    timeZone: text('time_zone').notNull().default('UTC'),
+    locale: text('locale'),
+    lastDigestOn: date('last_digest_on'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.userId] }),
+    check('notification_users_digest_hour', sql`${t.digestHour} between 0 and 23`),
+  ],
+);
+
+export const pushSubscriptions = tenantSchema.table(
+  'push_subscriptions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    endpoint: text('endpoint').notNull(),
+    endpointHash: text('endpoint_hash').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    lastOkAt: at('last_ok_at'),
+    failures: integer('failures').notNull().default(0),
+    userAgent: text('user_agent'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('push_subscriptions_endpoint_len', sql`char_length(${t.endpoint}) <= 2000`),
+    check('push_subscriptions_user_agent_len', sql`char_length(${t.userAgent}) <= 300`),
+    uniqueIndex('push_subscriptions_endpoint_key').on(t.tenantId, t.endpointHash),
+    index('push_subscriptions_user_idx').on(t.tenantId, t.userId),
+  ],
+);

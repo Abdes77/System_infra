@@ -68,7 +68,7 @@ export const device = {
   open: impl.device.open.handler(async ({ context, input, errors }) => {
     const ctx = tenantContext(context);
     const mode = await deviceMode(ctx);
-    const me = buildMe(ctx);
+    const me = await buildMe(ctx);
     const checkedAt = (): string => new Date().toISOString();
     if (mode === 'memory') {
       return {

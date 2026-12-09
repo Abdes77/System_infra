@@ -1,6 +1,7 @@
 // Schedules (docs/design/part-02.md section 2.9): `defineSchedule` registers them in this process;
 // `syncSchedules` writes them into the queue's `jobs.schedules`; `runSchedules` claims the due ones
-// with one `update … returning` and queues one job per active tenant of the queue's database. Two
+// with one `update … returning` and queues one job per active tenant of the queue's database whose
+// features include the job's feature (a job without it would only be skipped when it runs). Two
 // processes never both claim one due row, and the queue's exclusive key (`<job>:<tenant id>#0`)
 // keeps a second job away while an earlier run for that tenant still waits or runs.
 import { platformApi } from '@erp/db';
@@ -67,10 +68,22 @@ export async function syncSchedules(queue: Queue, options: ScheduleOptions = {})
   await queue.syncSchedules(defs);
 }
 
-/** The active tenants whose database is `databaseId`, walked with `sweep_tenants` in pages. */
-async function tenantsOf(databaseId: string, only: ReadonlySet<string> | null): Promise<string[]> {
+/** An active tenant of the queue's database and the features it has now. */
+interface ScheduledTenant {
+  id: string;
+  features: readonly string[];
+}
+
+/**
+ * The active tenants whose database is `databaseId`, walked with `sweep_tenants` in pages, with
+ * their features.
+ */
+async function tenantsOf(
+  databaseId: string,
+  only: ReadonlySet<string> | null,
+): Promise<ScheduledTenant[]> {
   const api = platformApi();
-  const out: string[] = [];
+  const out: ScheduledTenant[] = [];
   let after: string | null = null;
   for (;;) {
     const ids = await api.sweep_tenants(after, TENANT_PAGE);
@@ -80,7 +93,7 @@ async function tenantsOf(databaseId: string, only: ReadonlySet<string> | null): 
       if (only && !only.has(id)) continue;
       const runtime = await api.tenant_runtime(id);
       if (runtime && runtime.status === 'active' && runtime.databaseId === databaseId) {
-        out.push(id);
+        out.push({ id, features: runtime.features });
       }
     }
     if (ids.length < TENANT_PAGE) return out;
@@ -88,9 +101,20 @@ async function tenantsOf(databaseId: string, only: ReadonlySet<string> | null): 
 }
 
 /**
+ * True when a run of `job` for this tenant would get past the feature check of `runJob`: a staff
+ * job is never checked, a tenant job needs its feature. A job that would only be skipped is not
+ * queued, so a schedule of a feature few tenants have costs one queue job per such tenant, not
+ * one per active tenant (found when the hourly notification schedules filled the cron route's
+ * drain with skipped jobs).
+ */
+function wouldRun(job: ScheduleDef['job'], tenant: ScheduledTenant): boolean {
+  return job.queue === 'staff' || tenant.features.includes(job.feature);
+}
+
+/**
  * Claims the due schedules of this process (or `scheduleNames`, a subset of them) and sends one
- * queue job per active tenant of the queue's database. A row this process did not register is
- * never claimed.
+ * queue job per active tenant of the queue's database that has the job's feature. A row this
+ * process did not register is never claimed.
  */
 export async function runSchedules(
   queue: Queue,
@@ -111,7 +135,9 @@ export async function runSchedules(
     const schedule = byName.get(row.name);
     if (!schedule) continue;
     const job = schedule.job;
-    for (const tenantId of tenants) {
+    for (const tenant of tenants) {
+      if (!wouldRun(job, tenant)) continue;
+      const tenantId = tenant.id;
       const data: QueueJobData = { v: 1, job: job.name, tenantId, ref: null, n: 0 };
       try {
         const id = await queue.send(job.queue, data);
