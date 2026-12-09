@@ -404,6 +404,9 @@ export const CONFIG_ISSUE_CODES = [
   'not_newer',
   // a draft operation on something the tenant's features do not open (`builder.draftApply`)
   'feature_off',
+  // the builder's check of a publish or a rollback (part 8, design 2.25, 4.3)
+  'run_as_exceeds',
+  'too_many_active',
 ] as const;
 export type ConfigIssueCode = (typeof CONFIG_ISSUE_CODES)[number];
 /** The same shape as `ValidationIssue` of `@erp/db`; the stores pass them on in a `ValidationError`. */

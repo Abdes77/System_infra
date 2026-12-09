@@ -51,6 +51,7 @@ import type {
   DiscardDraftInput,
   DraftOpsCheck,
   DraftView,
+  PublishCheck,
   PublishedConfig,
   PublishInput,
   RollbackInput,
@@ -71,6 +72,7 @@ import {
   noAuthorize,
   noteOf,
   publishedEvents,
+  runPublishCheck,
   STATE_COLUMNS,
   type State,
   shownOf,
@@ -522,8 +524,16 @@ export function discardDraft(
   return commitChange(db, change);
 }
 
-/** configuration.md §7.14 in storage 2: the draft's entries become rows of the new version. */
-export function publish(db: TenantDb, actor: Actor, input: PublishInput): Promise<VersionInfo> {
+/**
+ * configuration.md §7.14 in storage 2: the draft's entries become rows of the new version.
+ * `check` runs last, under the lock (§7.3).
+ */
+export function publish(
+  db: TenantDb,
+  actor: Actor,
+  input: PublishInput,
+  check?: PublishCheck,
+): Promise<VersionInfo> {
   let current: RowsLocked | undefined;
   const change: Change<VersionInfo> = {
     actor,
@@ -542,8 +552,10 @@ export function publish(db: TenantDb, actor: Actor, input: PublishInput): Promis
       }
       if (input.expectedRev !== state.draftRev) throw conflict('draft_rev');
       checkNote(input.note);
-      const issues = await issuesOf(state.draftPins, parseConfigDoc(state.draft), head);
+      const draft = parseConfigDoc(state.draft);
+      const issues = await issuesOf(state.draftPins, draft, head);
       if (issues.length > 0) throw new ValidationError(issues);
+      await runPublishCheck(tx, check, head, { pins: state.draftPins, doc: draft });
     },
     async apply(tx) {
       const state = current?.state;
@@ -571,8 +583,16 @@ export function publish(db: TenantDb, actor: Actor, input: PublishInput): Promis
   return commitChange(db, change);
 }
 
-/** configuration.md §7.15 in storage 2: only the entries that differ are inserted. */
-export function rollback(db: TenantDb, actor: Actor, input: RollbackInput): Promise<VersionInfo> {
+/**
+ * configuration.md §7.15 in storage 2: only the entries that differ are inserted. `check` runs
+ * last, under the lock (§7.3).
+ */
+export function rollback(
+  db: TenantDb,
+  actor: Actor,
+  input: RollbackInput,
+  check?: PublishCheck,
+): Promise<VersionInfo> {
   let current: RowsLocked | undefined;
   let target: PublishedConfig | null = null;
   const change: Change<VersionInfo> = {
@@ -593,6 +613,7 @@ export function rollback(db: TenantDb, actor: Actor, input: RollbackInput): Prom
       target = await loadVersion(tx, toVersion);
       if (!target) throw invalid('toVersion', 'unknown_version');
       checkNote(input.note);
+      await runPublishCheck(tx, check, current.published, target);
     },
     async apply(tx) {
       if (!current || !target) throw new Error('apply before validate');

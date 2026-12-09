@@ -5,7 +5,8 @@
 // (design part 4, 4.5, and part 8, 2.29) and, after that, against the tenant's features
 // (`featureIssue`); the
 // handlers otherwise only call the store of `@erp/config/server` and map what it refuses to the
-// codes of `@erp/api-contract`. `themeUpload` checks a file of the theme by its bytes and stores
+// codes of `@erp/api-contract`. `publish` and `rollback` give the store the check of the workflows
+// they make live (`publishCheck`, design part 8, 2.25, 2.26). `themeUpload` checks a file of the theme by its bytes and stores
 // it through the file adapter.
 import { isDeepStrictEqual } from 'node:util';
 import {
@@ -27,15 +28,21 @@ import {
   listVersions,
   loadConfigInput,
   type PreviewOptions,
+  type PublishCheck,
   publish,
   rollback,
 } from '@erp/config/server';
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
-import type { GrantKey, Grants } from '@erp/permissions';
+import { type GrantKey, type Grants, grantsOf } from '@erp/permissions';
 import { workflowFeatureUnits } from '@erp/workflow';
 import { imageDimensionsFromData } from 'image-dimensions';
 import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
 import { tenantContext } from '../middleware/context.ts';
+import {
+  publishedHolder,
+  workflowPublishIssues,
+  workflowsActiveOf,
+} from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
@@ -296,6 +303,35 @@ export function themeFileOf(input: { purpose: string; contentType: string; data:
   return { kind: 'app_icon', contentType: 'image/png', bytes };
 }
 
+/** The rights of nobody: what a write with neither a user nor staff behind it is judged with. */
+const NOBODY = { policy: { types: {} }, grants: grantsOf([]) };
+
+/**
+ * The check `publish` and `rollback` give the store (design part 8, 2.25, 2.26, 4.3): it runs
+ * under the store's lock with the published stack and the stack the write makes live, so what it
+ * judges is what is written. Staff (`actor.staffId` set, as on the staff API's `tenantConfig.*`)
+ * meet only the limit `workflows.active`. Anyone else is judged as the user of the actor (never
+ * `ctx.user`, which the staff API fills with a staff id, and never `ctx.policy`, which a preview
+ * replaces), with their roles read in the write's transaction and their rights in the published
+ * configuration. Any issue refuses the write with VALIDATION; nothing is written.
+ */
+export function publishCheck(
+  actor: { userId: string | null; staffId: string | null },
+  limits: Readonly<Record<string, number>>,
+): PublishCheck {
+  const activeLimit = workflowsActiveOf(limits);
+  return async ({ before, after, roleIdsOf }) => {
+    const staff = actor.staffId !== null && actor.staffId !== undefined;
+    const userId = actor.userId;
+    const holder =
+      staff || userId === null || userId === undefined
+        ? NOBODY
+        : publishedHolder(before, await roleIdsOf(userId), userId);
+    const issues = workflowPublishIssues({ holder, staff, activeLimit, before, after });
+    if (issues.length > 0) throw new ValidationError(issues);
+  };
+}
+
 /** Runs a store call and raises the contract error for what the store refused. */
 async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   const raise = errors as Raise;
@@ -413,11 +449,16 @@ export const builder = {
   publish: impl.builder.publish.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
-      return publish(t.db, t.actor, {
-        baseVersion: input.baseVersion,
-        expectedRev: input.expectedRev,
-        ...(input.note !== undefined ? { note: input.note } : {}),
-      });
+      return publish(
+        t.db,
+        t.actor,
+        {
+          baseVersion: input.baseVersion,
+          expectedRev: input.expectedRev,
+          ...(input.note !== undefined ? { note: input.note } : {}),
+        },
+        publishCheck(t.actor, t.limits),
+      );
     }),
   ),
 
@@ -428,10 +469,15 @@ export const builder = {
   rollback: impl.builder.rollback.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
-      return rollback(t.db, t.actor, {
-        toVersion: input.toVersion,
-        ...(input.note !== undefined ? { note: input.note } : {}),
-      });
+      return rollback(
+        t.db,
+        t.actor,
+        {
+          toVersion: input.toVersion,
+          ...(input.note !== undefined ? { note: input.note } : {}),
+        },
+        publishCheck(t.actor, t.limits),
+      );
     }),
   ),
 
