@@ -195,6 +195,70 @@ describe('signing out', () => {
   });
 });
 
+describe('after the boot was let go', () => {
+  const NEXT_STORE = 'BBBBBBBBBBBBBBBBBBBBBB';
+
+  it('the next sign-in in the same page opens a profile in the background', async () => {
+    const { app, device } = await startFromCopy();
+    await app.signOut();
+    expect(device.currentDeviceBoot()).toBeNull();
+    expect(fake.api.device.open).toHaveBeenCalledTimes(1);
+
+    // The next session: another key and another store id.
+    fake.api.device.open.mockResolvedValueOnce(
+      answer(rawKey().raw, { fresh: true, storeId: NEXT_STORE }),
+    );
+    await app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 });
+    await eventually(async () => device.currentDeviceBoot() !== null);
+    expect(fake.api.device.open).toHaveBeenCalledTimes(2);
+    expect(fake.api.device.open.mock.calls[1]?.[0]).toEqual({ storeId: null, index: null });
+    expect(device.currentDeviceBoot()?.answer.storeId).toBe(NEXT_STORE);
+    const rows = await rawRows();
+    expect((rows.profiles as DeviceProfileRow[]).map((p) => [p.profile, p.storeId])).toEqual([
+      [PROFILE, NEXT_STORE],
+    ]);
+    // Nothing of the session before is left.
+    expect(rows.entries).toEqual([]);
+  });
+
+  it('a me without device.copy opens nothing; the feature back opens a profile', async () => {
+    const { app, device } = await startFromCopy();
+    fake.api.me.get.mockResolvedValue(meOf({ features: ['core'] }));
+    await app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 });
+    expect(device.currentDeviceBoot()).toBeNull();
+    await eventually(emptied);
+    await app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 });
+    await turns();
+    expect(fake.api.device.open).toHaveBeenCalledTimes(1);
+    expect(await rawRows()).toEqual({ profiles: [], entries: [] });
+
+    fake.api.me.get.mockResolvedValue(ME);
+    fake.api.device.open.mockResolvedValueOnce(
+      answer(rawKey().raw, { fresh: true, storeId: NEXT_STORE }),
+    );
+    await app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 });
+    await eventually(async () => device.currentDeviceBoot() !== null);
+    expect(fake.api.device.open).toHaveBeenCalledTimes(2);
+    expect(((await rawRows()).profiles as DeviceProfileRow[]).map((p) => p.storeId)).toEqual([
+      NEXT_STORE,
+    ]);
+  });
+
+  it('mode memory at the re-check opens nothing more for this page', async () => {
+    const { app, device } = await startFromCopy();
+    fake.api.device.open.mockResolvedValueOnce(
+      answer(null, { mode: 'memory', storeId: null, fresh: true }),
+    );
+    hideAndShow();
+    await eventually(emptied);
+    expect(device.currentDeviceBoot()).toBeNull();
+    await app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 });
+    await turns();
+    expect(fake.api.device.open).toHaveBeenCalledTimes(2);
+    expect(await rawRows()).toEqual({ profiles: [], entries: [] });
+  });
+});
+
 describe('a refused session', () => {
   it('wipes every profile on the unauthenticated event', async () => {
     await seedProfile(PROFILE);

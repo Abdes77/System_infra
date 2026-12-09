@@ -661,9 +661,10 @@ function makeBoot(parts: BootParts): DeviceBoot {
         drawnDone();
         return;
       }
-      client.setQueryData(ME_KEY, me);
-      // The `me` of the answer was confirmed a moment ago: it is read again at the client's next
-      // poll, not by each component that mounts before the first screen is drawn.
+      // The `me` of the answer counts as fresh for `ME_FRESH_MS` from the moment it was confirmed
+      // (a client made later does not get that time again): it is read again at the client's
+      // next poll, not by each component that mounts before the first screen is drawn.
+      client.setQueryData(ME_KEY, me, { updatedAt: confirmedAt });
       client.setQueryDefaults(ME_KEY, { staleTime: ME_FRESH_MS });
       watchDrawn(client, apply(client, screen));
       if (!parts.rest) return;

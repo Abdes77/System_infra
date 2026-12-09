@@ -1093,6 +1093,32 @@ describe('the first screen from the copy (T13AS08)', () => {
     expect(fake.me).toHaveBeenCalled();
   });
 
+  it('counts the hydrated me as fresh from the answer, not from the hydrate', async () => {
+    const boot = await bootScreen([LIST]);
+    // A client made 20 seconds after `device.open` answered (the provider mounted again).
+    await vi.advanceTimersByTimeAsync(20_000);
+    const client = createRuntimeQueryClient();
+    boot.hydrate(client);
+    expect(client.getQueryData(ME_KEY)).toEqual(boot.me);
+    // 31 seconds after the answer the confirmed `me` is old: a component that mounts reads it.
+    await vi.advanceTimersByTimeAsync(11_000);
+    const fake = fakeApi([a]);
+    fake.me.mockImplementation(async () => ({ ...meOf(), features: ME.features }));
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    mounted = { root, host };
+    await act(async () =>
+      root.render(
+        <RuntimeDataProvider api={fake.api} queryClient={client} device={boot}>
+          <Probe />
+        </RuntimeDataProvider>,
+      ),
+    );
+    await turns();
+    expect(fake.me).toHaveBeenCalledTimes(1);
+  });
+
   it('is drawn at once when nothing was hydrated, and at the latest after the deadline', async () => {
     const empty = await bootScreen([]);
     const now = follow(empty.drawn());
