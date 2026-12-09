@@ -85,6 +85,10 @@
 // the expected JSON `bad_answer`. A message carries the code, the HTTP status, the method and the
 // path (no query) and at most the provider's error code when it matches `^[A-Za-z0-9_.-]{1,64}$`
 // (never for a 401 or 403, and never a code that is or is part of the key: T15VS05).
+//
+// The key never reaches text (T15VS07): a `STORECOVE_URL` that holds it is `not_configured`, a
+// legal entity id that holds it is `bad_answer` (before the identifier call puts it into a path),
+// and `status` sends no id that holds it (`not_found`).
 
 import { createHash } from 'node:crypto';
 import { VendorHttpError, vendorRequest } from './vendor-http.js';
@@ -213,6 +217,16 @@ function urlOf(env: Record<string, string | undefined>): URL {
 }
 
 /** The key, trimmed; `not_configured` naming the variable (never its value) when unusable. */
+/** True when `text`, as written or percent-decoded, holds the key. */
+function holdsKey(text: string, key: string): boolean {
+  if (text.includes(key)) return true;
+  try {
+    return decodeURIComponent(text).includes(key);
+  } catch {
+    return false;
+  }
+}
+
 function keyOf(env: Record<string, string | undefined>): string {
   const key = (env.STORECOVE_API_KEY ?? '').trim();
   if (!KEY_SHAPE.test(key)) {
@@ -235,6 +249,10 @@ export function einvoiceAdapter(
   if (source === 'fixture') return fixtureAdapter(now);
   const key = keyOf(env);
   const base = urlOf(env);
+  if (holdsKey(env.STORECOVE_URL ?? '', key) || holdsKey(base.href, key)) {
+    // Every message names the path of the call, so a key written into the URL would reach text.
+    throw new EInvoiceError('not_configured', 'STORECOVE_URL must not contain STORECOVE_API_KEY');
+  }
   const fetchFn: typeof fetch = opts.fetch ?? ((input, init) => fetch(input, init));
   const limits = {
     timeoutMs: opts.timeoutMs ?? EINVOICE_DEFAULT_TIMEOUT_MS,
@@ -337,7 +355,8 @@ function fixtureAdapter(now: () => Date): EInvoiceAdapter {
     send: async (m) => {
       participant(m.receiverId);
       checkSend(m);
-      const pair = `${m.providerRef}\0${m.idempotencyKey}`;
+      // A JSON pair, so that no providerRef and key can be written to give another pair's text.
+      const pair = JSON.stringify([m.providerRef, m.idempotencyKey]);
       const known = fixtureState.submissions.get(pair);
       if (known) {
         if (known.receiverId !== m.receiverId || known.documentType !== m.documentType) {
@@ -549,6 +568,11 @@ function storecoveAdapter(
             ? id
             : undefined;
       if (!ref) throw badAnswer('POST', '/legal_entities', 'has no legal entity id');
+      // An id that holds the key (a digits-only key echoed) would reach the paths of the next
+      // calls, their messages and the providerRef T15S stores: it is not used (T15VS07).
+      if (ref.includes(key)) {
+        throw badAnswer('POST', '/legal_entities', 'has a legal entity id holding the key');
+      }
       const path = `/legal_entities/${ref}/peppol_identifiers`;
       try {
         const added = await call('POST', path, { superscheme: SUPERSCHEME, scheme, identifier });
@@ -610,7 +634,8 @@ function storecoveAdapter(
       return { providerId: guid };
     },
     status: async (providerId) => {
-      if (typeof providerId !== 'string' || !GUID.test(providerId)) {
+      // The id goes into the path and so into messages: one that holds the key is never sent.
+      if (typeof providerId !== 'string' || !GUID.test(providerId) || providerId.includes(key)) {
         throw new EInvoiceError('not_found', 'the id is not a Storecove submission guid');
       }
       const path = `/document_submissions/${providerId}/evidence/sending`;

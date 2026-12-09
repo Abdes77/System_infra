@@ -7,7 +7,10 @@
 // never tenant data. The request goes through `vendorRequest` (`vendor-http.ts`): a time bound, a
 // byte bound and no redirect. Only a clear answer is `valid` or `invalid`; anything else (a member
 // state error, a timeout, a non-200 status, a body that is not the expected JSON) is `unavailable`
-// and never throws, so the caller never stores "VIES unavailable" as evidence (D13).
+// and never throws, so the caller never stores "VIES unavailable" as evidence (D13). A 200 answer
+// is clear only when nothing in it contradicts `valid`: a `countryCode` other than the code sent,
+// a `userError` that is not `VALID` / `INVALID` to match, an `errorWrappers` that is not a list or
+// an `actionSucceed` that is not `true` make it `unavailable` with `bad_answer` (T15VS07).
 //
 // The fixture says: a number starting with `000` is unavailable; a number whose last character is
 // an even digit is valid (name `Fixture <code sent> <number>`, request identifier `FIX-<number>`);
@@ -224,7 +227,13 @@ async function liveAnswer(
 
   const marker = errorMarker(o);
   if (marker !== undefined) return unavailable(marker);
+  // An answer about another country (`EL` is sent for Greece) is no answer to this question; an
+  // answer without `countryCode` is judged on the rest (T15VS07).
+  if (o.countryCode !== undefined && o.countryCode !== body.countryCode) {
+    return unavailable('bad_answer');
+  }
   if (typeof o.valid !== 'boolean') return unavailable('bad_answer');
+  if (!consistent(o, o.valid)) return unavailable('bad_answer');
 
   const answer: ViesAnswer = { status: o.valid ? 'valid' : 'invalid', checkedAt };
   const name = text(o.name);
@@ -256,6 +265,24 @@ function text(value: unknown): string | undefined {
 }
 
 const ERROR_CODE = /^[A-Z_]{1,40}$/;
+
+/**
+ * False when a field beside `valid` contradicts it or has a shape VIES never sends: a `userError`
+ * other than `VALID` with `valid: true` or `INVALID` with `valid: false` (a string one that is not
+ * an error code, or one that is not a string), an `errorWrappers` that is not a list, or an
+ * `actionSucceed` that is not `true`. Only a clear answer is evidence (D13, T15VS07); `null` is
+ * read as absent, and an empty `errorWrappers` list is no marker (T15VS02).
+ */
+function consistent(o: Record<string, unknown>, valid: boolean): boolean {
+  const present = (value: unknown) => value !== undefined && value !== null;
+  if (present(o.userError)) {
+    const expected = valid ? 'VALID' : 'INVALID';
+    if (typeof o.userError !== 'string' || o.userError.trim() !== expected) return false;
+  }
+  if (present(o.errorWrappers) && !Array.isArray(o.errorWrappers)) return false;
+  if (present(o.actionSucceed) && o.actionSucceed !== true) return false;
+  return true;
+}
 
 /** VIES's error code (or `vies_error`) when the answer carries an error marker, else undefined. */
 function errorMarker(o: Record<string, unknown>): string | undefined {
