@@ -232,11 +232,13 @@ All of these hold on the track's branch after `main` was merged into it, read fr
   browser suite has its review report).
 - No step is blocked, and no security finding of the track is open at high.
 
-## No effort on the look of the app (owner, 9 December 2026)
+## No new UI until the owner's mockups (owner, 9 December 2026)
 
-Features get the plain, working screen needed to use and test them; work only about the look
-goes to `autobuild/UI_DEFERRED.md` and is done after part 36 (builder rule 16 in
-`autobuild/RULES.md`). Existing tests and checks are not loosened.
+New features are built as data, logic, API procedures and background work, proven by API-level
+and unit tests; no new screen, page, block's visual part or layout. Existing screens keep working
+and their tests stay as they are. Every screen a track would have built goes to
+`autobuild/UI_DEFERRED.md`; tracks that are only UI wait at the end (priority 5). Builder rule 16
+of `autobuild/RULES.md`.
 
 ## Fable reviews wait for the owner (owner, 9 December 2026)
 
