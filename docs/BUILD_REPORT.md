@@ -38,9 +38,9 @@ it is.
 - Every other suite passed. The live checks (email, Stripe, AI chat) were skipped because no
   account or key exists; the custom-domain live check has no suite and is on the checklist.
 - Every requirement R1 to R63 has a command that proves it. All pass.
-  R30 is "met with exception" (the sign-in library's own tables, see below); the owner must
-  confirm that exception first in `docs/HUMAN_TODO.md`.
-- Security: 18 findings, 13 closed by a test, 2 accepted, 3 open (F-01, F-02, F-18).
+  R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
+  (checklist item 1.1).
+- Security: 18 findings, 15 closed by a test, 2 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -106,6 +106,9 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | findings:schema | `node tools/checks/findings.mjs --schema` | pass | 0 | findings, their lock file and the threat model agree |
 | findings:closed:S089 | `node tools/checks/findings.mjs --closed S089` | pass | 0 | every finding of S089 is closed by its test |
 | findings:closed:S090 | `node tools/checks/findings.mjs --closed S090` | pass | 0 | every finding of S090 is closed by its test |
+| findings:closed:T01AS01 | `node tools/checks/findings.mjs --closed T01AS01` | pass | 0 | every finding of T01AS01 (F-02) is closed by its test (track T01A, run of T01AS16) |
+| findings:closed:T01AS04 | `node tools/checks/findings.mjs --closed T01AS04` | pass | 0 | every finding of T01AS04 (F-01) is closed by its test (track T01A, run of T01AS16) |
+| billing-stage:matrix | `pnpm test packages/server/test/billing-stage/matrix.test.ts` | pass | 8 | every tenant-host procedure in each of the four billing stages (item 1.8; track T01A, run of T01AS16) |
 | live:email | `pnpm test:live email` | skipped | 0 | live email through Resend; needs `RESEND_API_KEY`, `LIVE_EMAIL_TO` |
 | live:stripe | `pnpm test:live stripe` | skipped | 0 | live Stripe test mode; needs `STRIPE_SECRET_KEY` |
 | S093:test-packages/builder/test/puck | `pnpm test packages/builder/test/puck` | pass | 5.8 | the extra's tests |
@@ -178,7 +181,7 @@ with `pg_ctlcluster 16 main start`).
 | R27 | No serious or critical accessibility findings | `pnpm test:a11y` | pass: `pnpm test:a11y` passes, 13 passed, 0 failed (the search box was the one cause of the findings, repaired in track T00); a person with a screen reader is still on the checklist |
 | R28 | `tenant_id` first in every primary key, row security forced | `pnpm test packages/db/test/contract/rls-catalog.test.ts` | pass |
 | R29 | Isolation through app, API and SQL | `pnpm kpi:k1`; `pnpm test packages/db/test/contract/sql-isolation.test.ts` | pass |
-| R30 | Separate schemas, `getTenantDb`, narrow functions for the client role, `SET LOCAL`, split databases | `pnpm test packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts packages/db/test/contract/tenant-context.test.ts packages/db/test/platform`; `pnpm check:db-access`; `pnpm check:auth-imports`; `pnpm test:split`; `pnpm kpi:k1` | met with exception (see below) |
+| R30 | Separate schemas, `getTenantDb`, narrow functions for the client role, `SET LOCAL`, split databases | `pnpm test packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts packages/db/test/contract/tenant-context.test.ts packages/db/test/platform`; `pnpm check:db-access`; `pnpm check:auth-imports`; `pnpm test:split`; `pnpm kpi:k1` | met |
 | R31 | Hostname to tenant through `tenant_domains`, reserved names, preview parameter | `pnpm test packages/db/test/contract/resolve-tenant.test.ts packages/server/test/security/F-15-preview-vercel-env.test.ts` | pass |
 | R32 | UUID v7 from the application and the browser | `pnpm test packages/db/test/id` | pass |
 | R33 | One write path with audit and outbox in one transaction | `pnpm test packages/db/test/contract/write-path.test.ts packages/db/test/write-path` | pass |
@@ -227,7 +230,7 @@ held (outcome "applied"); the others had none in the plan. Each extra also ran `
 its step, and all passed (see the `S09x:check` rows of "Suites"). K1 and K2 were measured again
 after S097 and S099 and still pass (K1 now with 343 cases).
 
-### R30: met with exception
+### R30: met
 
 R30 asks that the client app's database role reaches platform data only through a short list of
 narrow functions. That holds for every platform table (tenants, domains, signups, billing state,
@@ -251,6 +254,17 @@ and writes the sign-in adapter does, and no table grant on `auth` for `erp_clien
 decided on 7 December 2026 to fix it before launch (checklist item 1.1); the frozen contract
 files change under the owner's standing consent (D11), each change recorded and independently
 reviewed.
+
+Closed by T01AS04 (track T01A): migration `0101_launch_auth_revoke.sql` revokes every privilege
+on schema `auth` from `erp_client`, which now reaches the sign-in tables only through the 40
+keyed `platform_api.auth_*` functions of tenancy.md §1.3, so R30 is met without exception. The
+frozen `client-role.test.ts` refuses any privilege on `auth`, and
+`packages/server/test/isolation/sign-in-tables.test.ts` (K1) proves every verb on every `auth`
+table is refused. What remains is written in tenancy.md §1.3 and the threat model: the functions
+trust their caller, so `sweep_tenants` and the keyed lists still reach every tenant's members,
+invitations and users, a session or membership can be forged for a known user, and the keyed
+writes still change the rows that chain reaches (a member's role, a membership, an invitation's
+status, a subscription row).
 
 ## Steps
 
@@ -283,12 +297,12 @@ steps had no review in the plan.
 
 ## Security findings
 
-From `docs/security/findings.json`. Two are open, F-01 (high) and F-02: the owner decided on 7 December 2026 to fix both before launch (checklist items 1.1 and 1.2).
+From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner sets by hand (`docs/HUMAN_TODO.md` item 3.1). F-01 (high), which the owner decided on 7 December 2026 to fix before launch, was closed by T01AS04 (checklist item 1.1); F-02 was closed by T01AS01 (checklist item 1.2).
 
 | Finding | Severity | Title | State |
 | --- | --- | --- | --- |
-| F-01 | high | The client database role reads and writes schema `auth` directly | open: the owner decided to fix it before launch (checklist item 1.1) |
-| F-02 | low | `erp_client` may call `platform_api.branding_set` for any tenant | open: the owner decided to fix it before launch (checklist item 1.2) |
+| F-01 | high | The client database role reads and writes schema `auth` directly | closed by T01AS04 (`packages/server/test/isolation/sign-in-tables.test.ts`) |
+| F-02 | low | `erp_client` may call `platform_api.branding_set` for any tenant | closed by T01AS01 (`packages/server/test/security/F-02-branding-set.test.ts`) |
 | F-03 | high | No shared rate limit on sending and trying sign-in codes | closed by S089 (`packages/server/test/security/F-03-rate-limit.test.ts`) |
 | F-04 | medium | Acceptance of an invitation by a signed-in user who is not its recipient is unproven | closed by S089 (`F-04-foreign-invitation.test.ts`) |
 | F-05 | medium | A support session can open the Stripe billing portal of the tenant | closed by S089 (`F-05-support-billing-portal.test.ts`) |
@@ -469,6 +483,75 @@ cause was `packages/server/test/signup/signup.test.ts` reading a fake-inbox file
 had just removed from the shared `.tmp/inbox`; the test now uses a private folder, as the sign-in
 tests do, and passed five times in a row.
 
+## Final build, track T01A
+
+Track T01A built part 1 of the launch work (`docs/design/part-01.md`, checklist items 1.1, 1.2,
+1.8, 1.10, 1.11, 1.13 and 10.2): the client role lost every privilege on schema `auth` and reaches
+the sign-in tables only through 40 keyed `platform_api.auth_*` functions and a function adapter
+(F-01 closed, R30 "met"); `branding_set` became staff only (F-02 closed); a workspace that has not
+paid becomes read-only from day 14 and shut from day 30, with staff able to move both dates;
+workspaces moved to their own domain (`TENANT_DOMAIN`) with a list of 439 reserved names; a
+support sign-in is recorded in the tenant before the session exists, emailed to the tenant's
+admins and listed on a new page; custom domains expire, are checked hourly and are disconnected
+after 48 hours of failure; and a release waits for its migration (CI job `deploy`). A harden pass
+went over everything the client role may execute and repaired two holes (migrations `0121` to
+`0124`, `docs/THREAT_MODEL.md` rows CF-1 to CF-9).
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T01AS01 | F-02: `branding_set` is staff only | done |
+| T01AS02 | F-01, part 1a: keyed functions for user, session, account, verification | done |
+| T01AS19 | F-01, part 1b: keyed functions for organization, member, invitation, subscription | done |
+| T01AS03 | F-01, part 2: the function adapter and the census | done |
+| T01AS04 | F-01, part 3: revoke the `auth` grants, frozen contract, finding closed | done |
+| T01AS05 | Read-only stage: `billing_stage`, `effect` on every procedure, enforcement | done |
+| T01AS10 | Read-only stage in the client app: banner, read-only display, toast | done |
+| T01AS22 | Read-only stage for staff: `shutDays`, `shutUntil` and the stage in the admin app | done |
+| T01AS06 | Reserved subdomains: the table and the look-alike rule in SQL and TypeScript | done |
+| T01AS18 | Tenant domain: `TENANT_DOMAIN`, resolution, start-up refusal, the online step | done |
+| T01AS11 | Tenant domain across the stack: dev stack and browser suite on `ws.localhost` | done |
+| T01AS09 | Integrate milestone 1: sign-in, read-only stage, tenant domain | done |
+| T01AS07 | Staff access: the row before the session, the table, the list procedure | done |
+| T01AS20 | Staff access: `tenantAdmins`, the outbox handler and the email | done |
+| T01AS12 | Staff access page in the client app | done |
+| T01AS08 | Custom-domain safety, core: session host, deactivation, the clock rules | done |
+| T01AS21 | Custom-domain safety, the job: expiry, hourly check, warnings, CNAME target | done (attempt 2) |
+| T01AS13 | Custom domains page shows the failing and expiry state | done |
+| T01AS14 | A release waits for its migration: CI job `deploy` and the two checks | done |
+| T01AS15 | Integrate milestone 2, and the upgrade rehearsal | done |
+| T01AS23 | Harden: everything the client role may execute, and the chain attack | done |
+| T01AS16 | Acceptance: run the track's suites and record them | done |
+| T01AS17 | Documents describe what the track built | the documents |
+
+The steps are listed in the order they finished (`done_at` in `autobuild/state.json`). Every
+finished step had its review, with the outcome "applied".
+
+Readings of the acceptance run (T01AS16, entries of `docs/acceptance/suites.json` dated 8 December
+2026, `pnpm accept:run --strict`): all eighteen suites it ran passed. `verify` 246.8 s;
+`test:e2e` 105 passed, 0 failed, 0 flaky, 0 skipped (707.8 s; `minPassed` raised from 96 to 105);
+`test:a11y` 14 passed (118.1 s; `minPassed` raised from 13 to 14); `test:pwa`, `check:selftest`,
+`rehearse:restore`, `frozen:reviewed`, `e2e-gate:reviewed`, `findings:schema` pass; the new suites
+`findings:closed:T01AS01`, `findings:closed:T01AS04` and `billing-stage:matrix` pass (rows in
+"Suites"). KPIs (`autobuild/kpi.json`): K1 0 leaks over 563 cases (tenant tables 10 of 10, tenant
+procedures 36 of 36), K2 100% (737 of 737), K4 0 failed of 6182 requests, K5 signup 3.41 s and
+provisioning 0.73 s, K6 navigation p95 80.5 ms and shell 272.45 kB gzip, K7 100%: all pass. K3 was
+not measured by this track; its reading (missed) is older, and the index that repairs it is a
+later track (item 1.3). The K4 latency on the build machine (p50 about 13 s at 60 requests per
+second) is as high before the track as after it (T01AS15's note); the target counts failed
+requests only.
+
+Repairs found by the integration and acceptance steps: the outbox job of the cron route took one
+batch of 50 per workspace per call, so the staff-access email waited behind a backlog; it now
+takes batches while they come back full and the 20 s budget lasts (T01AS15). Two tests that both
+deleted every expired sign-in code raced in `pnpm verify`; both now work inside a transaction that
+is rolled back (T01AS16 and its review).
+
+Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): T01AS18 and T01AS21,
+`pnpm verify`; T01AS15, `pnpm test:e2e` (the outbox backlog above, repaired).
+
+Not done by this track and still on the checklist: the live checks of the deployment and its
+secrets (item 10.2), the tenant-domain DNS and project settings (items 4.2, 5.1, 5.2, 5.5), and the
+narrowing the harden pass recommends for later (`docs/THREAT_MODEL.md` rows CF-3 to CF-7).
 
 ## Final build, track T01B
 

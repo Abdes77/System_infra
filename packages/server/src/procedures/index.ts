@@ -13,6 +13,7 @@ import { org } from './org.ts';
 import { records } from './records.ts';
 import { searchProcedures } from './search.ts';
 import { signup } from './signup.ts';
+import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
 
 export { impl } from './base.ts';
@@ -29,5 +30,6 @@ export const procedures = {
   members,
   org,
   signup,
+  staffAccess,
   tenants,
 };

@@ -41,9 +41,11 @@ export const userGroupSchema = z.object({
 });
 
 export const org = {
-  unitsList: procedure(read).output(z.object({ units: z.array(orgUnitSchema) })),
+  unitsList: procedure({ ...read, effect: 'read' }).output(
+    z.object({ units: z.array(orgUnitSchema) }),
+  ),
   /** Without `id` a create; with `id` an update, which needs `version` (`CONFLICT` when stale). */
-  unitSave: procedure(manage)
+  unitSave: procedure({ ...manage, effect: 'change' })
     .input(
       z.object({
         id: z.string().optional(),
@@ -56,11 +58,11 @@ export const org = {
       }),
     )
     .output(orgUnitSchema),
-  membershipGet: procedure(manage)
+  membershipGet: procedure({ ...manage, effect: 'read' })
     .input(z.object({ userId: z.string() }))
     .output(z.object({ units: z.array(membershipUnitSchema), groupIds: z.array(z.string()) })),
   /** Replaces the member's units; with `groupIds` also their groups, in the same change. */
-  membershipSet: procedure(manage)
+  membershipSet: procedure({ ...manage, effect: 'change' })
     .input(
       z.object({
         userId: z.string(),
@@ -83,9 +85,11 @@ export const org = {
         groupIds: z.array(z.string()),
       }),
     ),
-  groupsList: procedure(read).output(z.object({ groups: z.array(userGroupSchema) })),
+  groupsList: procedure({ ...read, effect: 'read' }).output(
+    z.object({ groups: z.array(userGroupSchema) }),
+  ),
   /** Without `id` a create; with `id` an update, which needs `version` (`CONFLICT` when stale). */
-  groupSave: procedure(manage)
+  groupSave: procedure({ ...manage, effect: 'change' })
     .input(
       z.object({
         id: z.string().optional(),
@@ -97,7 +101,7 @@ export const org = {
     )
     .output(userGroupSchema),
   /** Replaces the members of a group. */
-  groupMembersSet: procedure(manage)
+  groupMembersSet: procedure({ ...manage, effect: 'change' })
     .input(z.object({ groupId: z.string(), userIds: z.array(z.string()).max(ORG_GROUP_USERS_MAX) }))
     .output(z.object({ groupId: z.string(), userIds: z.array(z.string()) })),
 };

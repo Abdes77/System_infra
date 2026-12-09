@@ -3,9 +3,9 @@
 // `openDrawer` that opens the same page in the drawer for the clicked item. Expected values are
 // read from the API, so items other tests add do not change the outcome.
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { call, signIn } from './helpers';
+import { call, signIn, tenantHost } from './helpers';
 
-const GALLERY = 'gallery.localhost:3000';
+const GALLERY = tenantHost('gallery');
 const PAGE_SIZE = 10;
 
 type Field = { id: string; key: string };

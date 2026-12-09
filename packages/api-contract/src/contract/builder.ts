@@ -29,16 +29,16 @@ export type ThemeFilePurpose = (typeof THEME_FILE_PURPOSES)[number];
 
 export const builder = {
   /** The draft and the documents of the template layers under it. */
-  draftGet: procedure(reader).output(
+  draftGet: procedure({ ...reader, effect: 'read' }).output(
     z.object({ draft: draftViewSchema, layers: z.array(configLayerSchema) }),
   ),
-  draftApply: procedure(editor)
+  draftApply: procedure({ ...editor, effect: 'change' })
     .input(z.object({ expectedRev: z.number().int(), ops: z.array(draftOpSchema) }))
     .output(draftViewSchema),
-  draftDiscard: procedure(publisher)
+  draftDiscard: procedure({ ...publisher, effect: 'change' })
     .input(z.object({ expectedRev: z.number().int() }))
     .output(draftViewSchema),
-  publish: procedure(publisher)
+  publish: procedure({ ...publisher, effect: 'change' })
     .input(
       z.object({
         baseVersion: z.number().int(),
@@ -48,8 +48,10 @@ export const builder = {
     )
     .output(versionInfoSchema),
   /** The published versions, newest first. */
-  versions: procedure(reader).output(z.object({ versions: z.array(versionInfoSchema) })),
-  rollback: procedure(publisher)
+  versions: procedure({ ...reader, effect: 'read' }).output(
+    z.object({ versions: z.array(versionInfoSchema) }),
+  ),
+  rollback: procedure({ ...publisher, effect: 'change' })
     .input(z.object({ toVersion: z.number().int(), note: z.string().optional() }))
     .output(versionInfoSchema),
   /**
@@ -58,7 +60,7 @@ export const builder = {
    * (`icon192`) or 512 by 512 pixels, judged by the bytes and not by `contentType`; anything else
    * is `VALIDATION`.
    */
-  themeUpload: procedure(themer)
+  themeUpload: procedure({ ...themer, effect: 'change' })
     .input(
       z.object({
         purpose: z.enum(THEME_FILE_PURPOSES),

@@ -5,9 +5,9 @@
 // history puts the app back exactly as it was. The afterEach also leaves acme as it was when the
 // test fails half-way.
 import { expect, type Page, test } from '@playwright/test';
-import { type ApiSession, apiSignIn, call, signIn, unique } from './helpers';
+import { type ApiSession, apiSignIn, call, signIn, tenantHost, unique } from './helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 
 type DraftObject = { id: string; kind: string; key: string; base?: unknown; body?: unknown };
 type Draft = { draft: { open: boolean; rev: number; doc: { objects: DraftObject[] } } };

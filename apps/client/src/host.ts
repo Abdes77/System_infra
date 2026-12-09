@@ -1,5 +1,7 @@
-// Which kind of address the app was opened on: a workspace (`acme.<domain>`) or the shared
-// address (`app.<domain>`), where a user of several workspaces picks one.
+// Which kind of address the app was opened on: a workspace (`acme.<TENANT_DOMAIN>`, for example
+// `acme.ws.localhost`) or the shared address (`app.<APP_DOMAIN>`), where a user of several
+// workspaces picks one. The two domains differ in production; a name directly under the tenant
+// domain can never be `app` (reserved), so the first label alone tells them apart.
 
 /** True on `app.<domain>`. */
 export function isAppHost(hostname: string = window.location.hostname): boolean {

@@ -2,10 +2,10 @@
 // Q0.3"): a combobox whose popup is a dialog of result links. Its states, a scan with the panel
 // open, and its keys.
 import { expect, test } from '@playwright/test';
-import { call, signIn } from '../helpers';
+import { call, signIn, tenantHost } from '../helpers';
 import { scan } from './scan';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 

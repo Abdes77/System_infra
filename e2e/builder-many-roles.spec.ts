@@ -8,9 +8,9 @@
 // before, the draft is gone and sales2 has its roles again.
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
-import { type ApiSession, apiSignIn, call, signIn, unique } from './helpers';
+import { type ApiSession, apiSignIn, call, signIn, tenantHost, unique } from './helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 const ROLES = 60;
 const CHOSEN = 37;
 /** The record type of companies on acme. */

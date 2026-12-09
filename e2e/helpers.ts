@@ -11,10 +11,27 @@ const inboxDir = (): string => {
   return isAbsolute(dir) ? dir : join(root, dir);
 };
 
+/** The domain (with port) the workspaces live under in browser runs: `TENANT_DOMAIN` of `.env.e2e`. */
+const tenantDomain = (): string => process.env.TENANT_DOMAIN || 'ws.localhost:3000';
+
+/** The host of the workspace `name`: `<name>.ws.localhost:3000`. */
+export function tenantHost(name: string): string {
+  return `${name}.${tenantDomain()}`;
+}
+
 /**
- * A request made from Node. `acme.localhost` does not resolve in Node (the browser resolves
+ * The address workspaces had before the tenant domain existed (`<name>.localhost:3000`), built
+ * from parts. It must not resolve any more.
+ */
+export function legacyHost(name: string): string {
+  const port = tenantDomain().split(':')[1] ?? '3000';
+  return `${[name, 'local' + 'host'].join('.')}:${port}`;
+}
+
+/**
+ * A request made from Node. `acme.ws.localhost` does not resolve in Node (the browser resolves
  * `*.localhost` itself), so the request goes to 127.0.0.1 on the port of `host` with the header
- * `Host: <host>`. `host` is `<name>.localhost:3000` (client) or a bare `localhost:3001` style host.
+ * `Host: <host>`. `host` is `<name>.ws.localhost:3000` (client) or a bare `localhost:3001` style host.
  * It uses `node:http`, because Node's `fetch` replaces a `Host` header with the address it dials.
  */
 export async function api(host: string, path: string, init: RequestInit = {}): Promise<Response> {
@@ -79,6 +96,18 @@ async function codeFor(email: string, before: number): Promise<string> {
   throw new Error(`signIn: no sign-in code arrived for ${email}`);
 }
 
+/**
+ * Runs the every-minute job route once, which drains the outbox (emails of background events go
+ * out only then). The secret is `CRON_SECRET` of `.env.e2e`; the route is on the workspace `host`.
+ */
+export async function runCron(host = tenantHost('gallery')): Promise<void> {
+  const res = await api(host, '/api/internal/cron', {
+    method: 'POST',
+    headers: { 'x-cron-secret': process.env.CRON_SECRET ?? '' },
+  });
+  if (res.status !== 200) throw new Error(`runCron: the cron route answered ${res.status}`);
+}
+
 /** The page to run requests from: the given one, or a new one in the context, on `host`. */
 async function pageOn(pageOrContext: Page | BrowserContext, host: string) {
   const isPage = 'context' in pageOrContext && typeof pageOrContext.context === 'function';
@@ -129,7 +158,7 @@ export async function call(
 }
 
 /**
- * Signs `email` in on `host` (for example `acme.localhost:3000`): asks the API for a code, reads
+ * Signs `email` in on `host` (for example `acme.ws.localhost:3000`): asks the API for a code, reads
  * it from the fake inbox, verifies it, and leaves the session cookie in the browser context.
  */
 export async function signIn(

@@ -46,13 +46,18 @@ describe('contractToJson', () => {
     expect(json.procedures.map((p) => p.path)).toEqual(procedurePaths(contract));
     expect(JSON.parse(JSON.stringify(json))).toEqual(json);
     const list = json.procedures.find((p) => p.path === 'records.list');
-    expect(list?.meta).toEqual({ feature: 'core', scope: 'tenant' });
+    expect(list?.meta).toEqual({ feature: 'core', scope: 'tenant', effect: 'read' });
     expect(list?.input).toMatchObject({ type: 'object', required: ['typeId'] });
     expect(list?.output).toMatchObject({ type: 'object', required: ['nextCursor', 'rows'] });
     expect(list?.errors.CONFLICT?.status).toBe(409);
     const me = json.procedures.find((p) => p.path === 'me.get');
     expect(me?.input).toBeNull();
-    expect(me?.meta).toEqual({ feature: 'core', lockExempt: true, scope: 'tenant' });
+    expect(me?.meta).toEqual({
+      feature: 'core',
+      lockExempt: true,
+      scope: 'tenant',
+      effect: 'read',
+    });
   });
 
   it('refuses a schema it cannot describe', () => {

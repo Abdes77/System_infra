@@ -6,9 +6,9 @@
 // the viewer may not see, is absent, and a write as the viewer is refused although the admin may
 // write.
 import { expect, type Page, test } from '@playwright/test';
-import { type ApiSession, apiSignIn, signIn, unique } from './helpers';
+import { type ApiSession, apiSignIn, signIn, tenantHost, unique } from './helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 const COMPANY = '0190f200-0000-7000-8000-000000000101';
 const COMPANY_NAME = '0190f200-0000-7000-8000-000000011101';
 const DEAL = '0190f200-0000-7000-8000-000000000103';

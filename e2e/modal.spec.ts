@@ -4,9 +4,9 @@
 // back to the button; the browser's back button closes it; a reload keeps it; with a drawer open
 // under it, Escape closes the window first.
 import { expect, type Page, test } from '@playwright/test';
-import { call, signIn } from './helpers';
+import { call, signIn, tenantHost } from './helpers';
 
-const GALLERY = 'gallery.localhost:3000';
+const GALLERY = tenantHost('gallery');
 
 async function open(page: Page): Promise<void> {
   await signIn(page, 'admin@gallery.test', GALLERY);
