@@ -142,14 +142,15 @@ test("the builder's page editor in the test language", async ({ page }) => {
 test('the admin tenants page in the test language', async ({ page }) => {
   await signInStaff(page, 'owner');
   await page.goto(`http://${ADMIN}/tenants`);
-  // The newest tenants come first, 50 to a page: after a full run of the suite, the seeded ones
-  // can be on a later page, so the test waits for the first row, not for acme.
+  // The newest tenants come first, 20 to a page (`PAGE_SIZE` of apps/admin/src/api.ts): after a
+  // full run of the suite, the seeded ones can be on a later page, so the test waits for the first
+  // row, not for acme.
   await expect(page.locator('[data-tenant]').first()).toBeVisible();
   await useTestLanguage(page);
   await expectSidebarOnTheRight(page);
-  // Tenants other tests made are tenant data too: the names and subdomains the list shows (the
-  // page's own call: the first 50, newest first).
-  const listed = (await call(page, ADMIN, 'tenants.list', { limit: 50, offset: 0 })).data
+  // Tenants other tests made are tenant data too: the names and subdomains the list shows, and
+  // no others (the page's own call: the first 20, newest first).
+  const listed = (await call(page, ADMIN, 'tenants.list', { limit: 20, offset: 0 })).data
     .tenants as { name: string; subdomain: string }[];
   await expectAllWrapped(page, [
     'Acme',
