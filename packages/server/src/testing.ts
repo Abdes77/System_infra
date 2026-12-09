@@ -59,7 +59,7 @@ export interface TestApp {
 /** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
 // `email.domains` is left out like `domains.custom`: a test switches it on through an override.
 // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
-// A feature added later starts off, so a test plan does not have it (`calendar.view`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `connectors.*`).
+// A feature added later starts off, so a test plan does not have it (`calendar.view`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `connectors.*`, `money.entities`, `money.currencies`).
 const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
     key !== 'admin.core' &&
@@ -76,7 +76,9 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'calendar.view' &&
     key !== 'staff' &&
     !key.startsWith('connectors.') &&
-    key !== 'org.units',
+    key !== 'org.units' &&
+    key !== 'money.entities' &&
+    key !== 'money.currencies',
 );
 
 /**

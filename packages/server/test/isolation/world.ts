@@ -2,9 +2,9 @@
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
 // records, an invitation, a subscription, a signup, a logo, a staff access row, an `http`
-// connection with a secret, an org unit, a group, a sending domain and a noted email send of its
-// own. Every name, value and address of B carries B's subdomain, so any answer that holds B's
-// data shows it.
+// connection with a secret, an org unit, a group, a sending domain, a noted email send and a
+// default legal entity of its own. Every name, value and address of B carries B's subdomain, so
+// any answer that holds B's data shows it.
 import { FEATURE_KEYS } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
 import { commitChange, getTenantDb, platformApi, type TenantDb } from '@erp/db';
@@ -18,6 +18,7 @@ import {
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
+import { ensureDefaultEntity, getEntity } from '@erp/records/entities';
 import { storeFile } from '../../src/adapters/files.ts';
 import { createConnection } from '../../src/connectors/index.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
@@ -389,6 +390,9 @@ async function buildTenant(
     groupIds: [group.id],
   });
 
+  // The tenant's default legal entity, as provisioning makes it, its name holding the sentinel.
+  const entity = await ensureDefaultEntity(db, actor, { name: `${sentinel} entity` });
+
   const versions = await listVersions(db);
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
@@ -424,6 +428,8 @@ async function buildTenant(
     orgUnitVersion: unit.version,
     groupId: group.id,
     groupVersion: group.version,
+    entityId: entity.id,
+    entityVersion: entity.version,
   };
   const tenant: Tenant = {
     ids,
@@ -455,6 +461,7 @@ async function buildTenant(
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
+      ids.entityId,
     ],
     draftTypeId: draftType.id,
   };
@@ -464,7 +471,7 @@ async function buildTenant(
 
 /**
  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
- * record, the org unit and the group.
+ * record, the org unit, the group and the legal entity.
  */
 export async function refresh(t: Tenant): Promise<void> {
   const draft = await getDraft(t.db);
@@ -485,6 +492,7 @@ export async function refresh(t: Tenant): Promise<void> {
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;
   t.ids.groupVersion = group?.version ?? 1;
+  t.ids.entityVersion = (await getEntity(t.db, t.ids.entityId))?.version ?? 1;
 }
 
 /** Builds the world: A with one published version, B with three, both with an open draft. */

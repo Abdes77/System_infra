@@ -98,6 +98,16 @@ export const FEATURES = [
     description:
       "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",
   },
+  {
+    key: 'money.entities',
+    description:
+      'Several legal entities in one workspace: the settings page of the legal entities and the legal-entity field type; off unless granted',
+  },
+  {
+    key: 'money.currencies',
+    description:
+      'Currencies and exchange rates: the Currencies page, manual rates, totals converted to one currency and converted amounts beside money values; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

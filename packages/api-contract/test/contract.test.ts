@@ -50,6 +50,47 @@ function architectureTable(): Row[] {
   return rows;
 }
 
+/** A row of a design document's procedure table: `| \`path\` | \`feature\` | who, effect | ...`. */
+interface DesignRow {
+  path: string;
+  feature: string;
+  /** `admin` means `grant: 'customize'`; `member` means no grant. */
+  who: 'admin' | 'member';
+  effect: string;
+  source: string;
+}
+
+/**
+ * The design procedure tables whose procedures are built before their track's documentation step
+ * adds them to ARCHITECTURE (the plan writes the shared documents in a track's last step). A
+ * procedure of the contract that section 10 does not name must be a row of one of these tables,
+ * with the row's feature, grant and effect; section 10 stays exact for what it names.
+ */
+const DESIGN_TABLES = [{ file: 'docs/design/part-14.md', heading: '### 4.3 ' }];
+
+function designRows(): DesignRow[] {
+  const rows: DesignRow[] = [];
+  for (const { file, heading } of DESIGN_TABLES) {
+    const doc = readFileSync(join(root, file), 'utf8');
+    const start = doc.indexOf(heading);
+    expect(start, `${file} ${heading}`).toBeGreaterThanOrEqual(0);
+    const section = doc.slice(start, doc.indexOf('\n#', start + 1));
+    expect(section, `${file} ${heading}`).toContain('| Procedure | Feature | Who, effect |');
+    for (const line of section.split('\n')) {
+      const m = /^\| `([\w.]+)` \| `([\w.]+)` \| (admin|member), (\w+) \|/.exec(line);
+      if (!m) continue;
+      rows.push({
+        path: m[1] ?? '',
+        feature: m[2] ?? '',
+        who: m[3] as DesignRow['who'],
+        effect: m[4] ?? '',
+        source: `${file} ${heading.trim()}`,
+      });
+    }
+  }
+  return rows;
+}
+
 const metas = new Map<string, ProcedureMeta>();
 const errorMaps = new Map<string, Record<string, { status?: number } | undefined>>();
 eachProcedure(contract, (path, p) => {
@@ -66,9 +107,29 @@ describe('tenant contract', () => {
     expect(table.length).toBeGreaterThanOrEqual(9);
   });
 
-  it('has exactly the procedures of ARCHITECTURE section 10', () => {
+  it('has exactly the procedures of ARCHITECTURE section 10, and beyond them only rows of a design procedure table', () => {
     const expected = table.flatMap((r) => r.procedures.map((p) => `${r.group}.${p}`)).sort();
-    expect(procedurePaths(contract)).toEqual(expected);
+    const designed = new Set(designRows().map((r) => r.path));
+    const documented = new Set(expected);
+    const paths = procedurePaths(contract);
+    // Every procedure section 10 names exists; every other one is a row of a design table.
+    expect(paths.filter((p) => documented.has(p))).toEqual(expected);
+    expect(paths.filter((p) => !documented.has(p) && !designed.has(p))).toEqual([]);
+  });
+
+  it('gives each procedure built from a design table the feature, grant and effect of its row', () => {
+    const rows = designRows();
+    expect(rows.map((r) => r.path)).toContain('money.context');
+    const documented = new Set(table.flatMap((r) => r.procedures.map((p) => `${r.group}.${p}`)));
+    for (const row of rows) {
+      const meta = metas.get(row.path);
+      if (meta === undefined || documented.has(row.path)) continue;
+      const at = `${row.path} (${row.source})`;
+      expect(meta.scope, at).toBe('tenant');
+      expect(meta.feature, at).toBe(row.feature);
+      expect(meta.grant, at).toBe(row.who === 'admin' ? 'customize' : undefined);
+      expect(meta.effect, at).toBe(row.effect);
+    }
   });
 
   it('gives each group the scope, feature, grant and lock exemption the table names', () => {
@@ -126,7 +187,7 @@ describe('tenant contract', () => {
 });
 
 describe('feature keys', () => {
-  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extra org.units, then email.domains, re-exported unchanged from @erp/config', () => {
+  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extra org.units, then email.domains, then money.entities and money.currencies, re-exported unchanged from @erp/config', () => {
     expect(FEATURES).toBe(CONFIG_FEATURES);
     expect(FEATURES.map((f) => f.key)).toEqual([
       'core',
@@ -148,6 +209,8 @@ describe('feature keys', () => {
       'connectors.slack',
       'org.units',
       'email.domains',
+      'money.entities',
+      'money.currencies',
     ]);
     for (const f of FEATURES) {
       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);

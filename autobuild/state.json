@@ -4,7 +4,16 @@
   "started_at": "2026-12-09T11:27:50Z",
   "runner": "016VpDmnpGNjY4VCBc1GwcH7",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T14ES05",
+    "phase": "review",
+    "attempt": 4,
+    "base": "983c5944d0fa8f5926d1d276a00d96b62a95d6b5",
+    "issued": false,
+    "issued_at": "2026-12-09T18:51:00Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T14ES01": {
       "status": "done",
@@ -43,7 +52,7 @@
     },
     "T14ES05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 4
     },
     "T14ES06": {
       "status": "todo",
@@ -99,5 +108,13 @@
     "T14ES14"
   ],
   "watchdog": "trig_01QpPA6xB7Rqua5yMZfPCJwC",
-  "runner_started_at": "2026-12-09T11:27:56Z"
+  "runner_started_at": "2026-12-09T11:27:56Z",
+  "last_failure": {
+    "id": "T14ES05",
+    "phase": "build",
+    "attempt": 3,
+    "summary": "\"grep -q '^Plan changes needed:' autobuild/reports/T14ES05.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T14ES05.build.3.log",
+    "at": "2026-12-09T18:51:00Z"
+  }
 }

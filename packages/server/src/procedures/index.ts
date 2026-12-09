@@ -10,6 +10,7 @@ import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
+import { money } from './money.ts';
 import { org } from './org.ts';
 import { records } from './records.ts';
 import { searchProcedures } from './search.ts';
@@ -34,6 +35,7 @@ export const procedures = {
   emailSuppressions,
   records: { ...records, ...csvProcedures, ...searchProcedures },
   members,
+  money,
   org,
   signup,
   staffAccess,

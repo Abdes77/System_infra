@@ -11,6 +11,7 @@ import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
+import { money } from './money.ts';
 import { org } from './org.ts';
 import { records } from './records.ts';
 import { signup } from './signup.ts';
@@ -25,6 +26,7 @@ export const contract = {
   config,
   records,
   members,
+  money,
   org,
   builder,
   ai,

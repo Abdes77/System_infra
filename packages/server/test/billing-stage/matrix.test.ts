@@ -130,7 +130,7 @@ describe('the classification of the contract', () => {
       branding.get signup.status tenants.mine me.get billing.status staffAccess.list
       org.unitsList org.groupsList org.membershipGet connections.types connections.list
       connections.calls emailDomains.list emailSenders.list emailSettings.get emailLog.list
-      emailSuppressions.check`.split(/\s+/);
+      emailSuppressions.check money.context money.entities.list`.split(/\s+/);
     for (const name of reads) expect(effectOf[name], name).toBe('read');
     expect(effectOf['ai.ask']).toBe('spend');
     for (const p of all) {

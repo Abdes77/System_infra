@@ -1,14 +1,46 @@
 // Isolation inputs of part 14 (docs/design/part-14.md section 5), used by
-// isolation/part-14.test.ts. Case 1: the batches platform_api.fx_rates_put must refuse whole
+// isolation/part-14.test.ts and, through `procedures`, by the generated suite of the tenant API
+// (isolation/procedures.test.ts): the procedures of `money.*`, with tenant B's legal entity id in
+// place of A's. Case 1: the batches platform_api.fx_rates_put must refuse whole
 // (INVALID_BATCH), as data over the days of the run. Each holds one valid item besides the bad
 // one, so a refusal also proves nothing of the batch was stored. Later steps of part 14 add their
-// procedures here; until then this file exports neither `procedures` nor `functions`.
+// procedures to `procedures`.
 //
 // erp_test is shared and lasts across runs, and platform.fx_rates has no tenant column: case 1
 // owns the codes QB? and the weekdays 75 to 100 days back (UTC). Case 2 runs the cron job
 // `money-rates-fetch` with the fixture adapter: it writes only the fixture's own rates on the
 // fixture's days (five weekdays before today), which the cron route of other tests also stores,
 // and deletes nothing.
+import { newId } from '@erp/db/id';
+import type { ProcedureInputs } from './types.ts';
+
+/** A code no entity of the tenant has yet (`[A-Z0-9]{1,8}`): each valid create makes a new one. */
+const freshCode = (): string => `K${newId().replaceAll('-', '').slice(-7).toUpperCase()}`;
+
+export const procedures: ProcedureInputs = {
+  'money.context': { input: () => undefined, swap: {} },
+  'money.entities.list': { input: () => undefined, swap: {} },
+  'money.entities.create': {
+    input: () => ({ code: freshCode(), name: 'k1 entity', baseCurrency: 'EUR' }),
+    swap: {},
+  },
+  'money.entities.update': {
+    input: (t) => ({
+      id: t.entityId,
+      expectedVersion: t.entityVersion,
+      patch: { legalName: 'k1 legal name' },
+    }),
+    swap: { entityId: 'entityId' },
+  },
+  'money.entities.setArchived': {
+    input: (t) => ({ id: t.entityId, archived: false }),
+    swap: { entityId: 'entityId' },
+  },
+  'money.entities.setDefault': {
+    input: (t) => ({ id: t.entityId }),
+    swap: { entityId: 'entityId' },
+  },
+};
 
 /** The band of case 1, in days back from today. */
 export const FX_BAND = { from: 100, to: 75 } as const;

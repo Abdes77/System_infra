@@ -70,6 +70,10 @@ export interface TenantIds {
   groupId: string;
   /** Read again before every call: the `version` of `groupId`. */
   groupVersion: number;
+  /** The tenant's default legal entity (`tenant.legal_entities`), its name holding the sentinel. */
+  entityId: string;
+  /** Read again before every call: the `version` of `entityId`. */
+  entityVersion: number;
 }
 export type IdKind = keyof TenantIds;
 

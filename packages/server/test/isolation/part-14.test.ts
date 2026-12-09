@@ -1,4 +1,7 @@
-// K1, part 14 (docs/design/part-14.md section 5). Case 9 (at the very end): the online step
+// K1, part 14 (docs/design/part-14.md section 5). Cases 4 and 5 (after case 2, on the same
+// world): `money.entities.update`, `setArchived` and `setDefault` in A with B's entity id are
+// NOT_FOUND and leave B's row as it was; `money.context` and `money.entities.list` in A name no
+// entity of B. Case 9 (at the very end): the online step
 // 1415_money_default_entity, run for fresh tenants A and B, writes one entity per tenant in its own
 // tenant, and nothing on a second run. Case 3 (the describe before it): the three money
 // tables have row factories and the table-driven suite lists them. Case 2 (at the end): the cron job
@@ -13,6 +16,7 @@ import './faults.ts';
 import { readFileSync } from 'node:fs';
 import { type FxRateItem, type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { getEntity } from '@erp/records/entities';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { OnlineStepContext } from '../../../db/src/contract.ts';
 import { loadSteps } from '../../../db/src/online.ts';
@@ -32,12 +36,20 @@ import {
   shiftDay,
 } from '../isolation-inputs/money.ts';
 import { entitiesOf, entityAuditOf, entityOutboxOf } from '../online/support.ts';
+import { callAs } from './api.ts';
 import { tenantRows } from './registry.ts';
-import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
+import { changed, createWorld, fingerprint, leaksOf, refresh, type World } from './world.ts';
 
 const migrator = (text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
 const asClient = platformApi('client');
+const app = testApp();
+/** One world for the cases that need one (2, 4 and 5), built once. */
+let built: Promise<World> | undefined;
+const theWorld = (): Promise<World> => {
+  built ??= createWorld(app);
+  return built;
+};
 const OWN_ROWS = `
   select x.provider, x.day::text as day, x.base, x.currency, x.rate::text as rate,
          x.fetched_at::text as fetched_at
@@ -108,7 +120,7 @@ describe('part 14: reference rates as the client role', () => {
 describe('part 14: the hourly fetch run with a tenant id', () => {
   let w: World;
   beforeAll(async () => {
-    w = await createWorld(testApp());
+    w = await theWorld();
   }, 180_000);
 
   it('part 14 case 2: money-rates-fetch run with A writes nothing of A or B and names no tenant', async () => {
@@ -184,6 +196,84 @@ describe('part 14: the hourly fetch run with a tenant id', () => {
     expect(putFixture || fetched, 'the job stored the fixture rates').toBe(true);
     expect(rows.length).toBeGreaterThanOrEqual(30);
   });
+});
+
+describe('part 14: the entity procedures with ids of another tenant', () => {
+  let w: World;
+  beforeAll(async () => {
+    w = await theWorld();
+  }, 180_000);
+
+  /** A call as A's owner on A's host. */
+  const asA = (path: string, input?: unknown) =>
+    callAs(app, { host: w.a.ids.host, cookie: w.a.owner.cookie }, path, input);
+  /** B's entity row as the record package reads it, in B. */
+  const entityOfB = () => getEntity(w.b.db, w.b.ids.entityId);
+
+  const swapped: [
+    string,
+    (ids: World['b']['ids']) => unknown,
+    (ids: World['a']['ids']) => unknown,
+  ][] = [
+    [
+      'money.entities.update',
+      (b) => ({
+        id: b.entityId,
+        expectedVersion: b.entityVersion,
+        patch: { name: 'k1 taken over', baseCurrency: 'SEK', vatNumber: 'K1K1K1' },
+      }),
+      (a) => ({ id: a.entityId, expectedVersion: a.entityVersion, patch: { legalName: 'k1 own' } }),
+    ],
+    [
+      'money.entities.setArchived',
+      (b) => ({ id: b.entityId, archived: true }),
+      (a) => ({ id: a.entityId, archived: false }),
+    ],
+    ['money.entities.setDefault', (b) => ({ id: b.entityId }), (a) => ({ id: a.entityId })],
+  ];
+
+  it.each(swapped)(
+    "part 14 case 4: %s in A with B's entity id is NOT_FOUND and B's row is unchanged",
+    async (path, withB, withA) => {
+      await refresh(w.a);
+      await refresh(w.b);
+      const before = await fingerprint(w.b);
+      const rowBefore = await entityOfB();
+      expect(rowBefore?.id).toBe(w.b.ids.entityId);
+
+      const input = withB(w.b.ids);
+      const answer = await asA(path, input);
+      expect(answer.status, JSON.stringify(answer.data)).toBe(404);
+      expect((answer.data as { code?: string }).code).toBe('NOT_FOUND');
+      expect(leaksOf(answer.data, w.b, [w.b.ids.entityId])).toEqual([]);
+
+      expect(await entityOfB(), "B's entity row").toEqual(rowBefore);
+      expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+
+      // The control: the same procedure with A's own entity is answered, so the refusal above is
+      // the tenant boundary's and not the input's.
+      const own = await asA(path, withA(w.a.ids));
+      expect(own.status, JSON.stringify(own.data)).toBe(200);
+      expect((own.data as { id?: string }).id).toBe(w.a.ids.entityId);
+    },
+  );
+
+  it.each(['money.context', 'money.entities.list'])(
+    'part 14 case 5: %s in A names no entity of B',
+    async (path) => {
+      const answer = await asA(path);
+      expect(answer.status, JSON.stringify(answer.data)).toBe(200);
+      expect(leaksOf(answer.data, w.b), 'B in the answer').toEqual([]);
+      const text = JSON.stringify(answer.data);
+      expect(text).not.toContain(w.b.ids.entityId);
+      expect(text).not.toContain(w.b.sentinel);
+      // The control: A's own entity is there, by id and by its name.
+      const entities = (answer.data as { entities: { id: string; name: string }[] }).entities;
+      expect(entities.map((e) => e.id)).toContain(w.a.ids.entityId);
+      expect(entities.find((e) => e.id === w.a.ids.entityId)?.name).toBe(`${w.a.sentinel} entity`);
+      expect(entities.every((e) => !e.name.includes(w.b.sentinel))).toBe(true);
+    },
+  );
 });
 
 describe('part 14: the money tables of the tenant database', () => {
