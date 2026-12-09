@@ -41,14 +41,20 @@ because the open-loop load keeps all 128 sockets of API A busy while build B is 
 - **QK4.5 The flaky tests seen by T14R and T10C**, if they touch this area, are noted in the
   report: `packages/db/test/ping.test.ts` (timeout race). Repair it if it is in the queue or db
   package you change, by making it deterministic, never by a longer timeout or a retry.
+- **QK4.6 The flaky browser test `e2e/blocks-actions.spec.ts:61`** (added by the chain session,
+  priority 1; it failed in two track closings). Track T15T found the cause: the list shows the
+  new row optimistically before `records.create` has committed, and the test then calls
+  `records.list`. The test waits until the save has committed (the create response or a
+  committed marker) before it calls `records.list`, never with a longer timeout or a retry, and
+  passes many runs in a row.
 
 ## KPIs of this track
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| K4 | 0 failed of at least 5,000 requests, 0 jobs lost, 0 run twice, 5 runs in a row | `pnpm kpi:k4 --gate` |
+| K4 | 0 failed of at least 5,000 requests, 0 jobs lost, 0 run twice, 5 runs in a row on the same code | `pnpm kpi:k4 --gate` |
 | K1, K2 | 0 leaks, 100 % (if the worker changes) | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
-| KJ1 to KJ3 | not worse than on main | the job KPIs of T02A |
+| KJ1 to KJ3 | not worse than on main: KJ1 0 lost, 0 twice; KJ2 and KJ3 at target and each p95 at most the worst unchanged-code p95 (rows T02AS18, T02A, TK4S01 of `docs/KPI_LOG.md`) + 0.25 s (rule set at plan review round 1) | `pnpm kpi:jobs --gate` |
 
 ## What changes for people using the app
 
@@ -56,13 +62,22 @@ Nothing visible; an upgrade during busy work no longer leaves background work un
 
 ## Out of scope
 
-Anything else in the worker, the queue or the rehearsal.
+Anything else in the worker, the queue or the rehearsal; other browser tests than the one of QK4.6.
 
 ## Step outline
 
-1. `TK4S01` (opus, high): measure and find the cause (QK4.1), with a reproducing test where one
-   is possible (a busy tenant at the rehearsal's rate is drained within the window).
-2. `TK4S02` (opus, high, reviewed independently if it touches tenant isolation of the queue):
-   the repair (QK4.2), QK4.5.
-3. `TK4S03` (sonnet, medium): acceptance (QK4.3, QK4.4, `pnpm verify`, the job KPIs) and the
-   documents (`docs/KPI_LOG.md`, `docs/BUILD_REPORT.md` section of this track).
+Revised by the planning agent after plan review round 1 (`autobuild/PLAN_REVIEW.md`):
+
+1. `TK4S01` (opus, high, no review): measure and find the cause (QK4.1), and the latency (QK4.4);
+   two job KPI baseline runs on the unchanged code.
+2. `TK4S02` (opus, high, opus review): the reproducing test from those numbers (a busy tenant at
+   the rehearsal's rate drained within the window, a backlog, an idle worker), frozen for TK4S03.
+3. `TK4S03` (opus, high, independent review on fable at high): the repair (QK4.2), with the job
+   KPIs and K4 five runs in a row on the same code in its checks (QK4.3).
+4. `TK4S04` (opus, medium, opus review): QK4.5, the ping test, if the track changed the db package.
+5. `TK4S05` (opus, medium, opus review): QK4.6, the browser test of the actions block.
+6. `TK4S06` (sonnet, medium, no review): acceptance (QK4.3, QK4.4, `pnpm verify`,
+   `pnpm test:e2e`, K1, K2, the job KPIs).
+7. `TK4S07` (sonnet, medium, opus review): the documents (`docs/BUILD_REPORT.md` section of this
+   track, `docs/ARCHITECTURE.md` lines as needed; `docs/KPI_LOG.md` rows are written by the
+   measurements).
