@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TFX1S01b",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "2d5eb03f36d40f910087db7769c91dc5c0b70f8f",
     "issued": false,
-    "issued_at": "2026-12-09T11:11:17Z"
+    "issued_at": "2026-12-09T12:25:37Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TFX1S01": {
@@ -60,7 +62,7 @@
     },
     "TFX1S01b": {
       "status": "todo",
-      "attempts": 1,
+      "attempts": 2,
       "rescue_child": true
     }
   },
@@ -75,7 +77,15 @@
     "TFX1S07",
     "TFX1S08"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01CU6X6QhiUQEsZsfnhfbsJg",
   "runner_started_at": "2026-12-09T07:37:56Z",
-  "taken_over_at": "2026-12-09T11:11:50Z"
+  "taken_over_at": "2026-12-09T11:11:50Z",
+  "last_failure": {
+    "id": "TFX1S01b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"b=$(git log --reverse --format=%H --grep='^TFX1S01b: ' | head -1); base=${b:+$b^}; base=${base:-HEAD}; r=autobuild/reports/TFX1S01b.md; for l in 'Reproduced crm81' 'Reproduced 88' 'Generalises'; do grep -Eqx \"$l: (yes|no)\" $r || { echo \"$r: the line '$l: yes' or '$l: no' is required\"; exit 1; }; done; t=$(git diff -U0 $base -- docs/DECISIONS.md | grep -E '^\\+- TFX1S01b:' | tr '\\n' ' '); for w in 'crm.spec.ts:81' 'blocks-board.spec.ts:88' 'old code'; do printf '%s' \"$t\" | grep -qF -e \"$w\" || { echo \"docs/DECISIONS.md: no added line '- TFX1S01b: ...' names $w\"; exit 1; }; done; git diff --numstat $base -- docs/DECISIONS.md | awk '$2 != 0 { bad = 1 } END { exit bad }' || { echo 'docs/DECISIONS.md: lines were removed'; exit 1; }; if grep -qx 'Reproduced crm81: no' $r; then git diff --quiet $base -- e2e/crm.spec.ts || { echo 'Reproduced crm81: no, so e2e/crm.spec.ts stays unchanged (remove every temporary aid)'; exit 1; }; grep -F 'not reproduced, not verified' $r | grep -qF 'crm.spec.ts:81' || { echo \"$r: name e2e/crm.spec.ts:81 as 'not reproduced, not verified'\"; exit 1; }; fi; if grep -qx 'Reproduced 88: no' $r; then git diff --quiet $base -- e2e/blocks-board.spec.ts || { echo 'Reproduced 88: no, so e2e/blocks-board.spec.ts stays unchanged (remove every temporary aid)'; exit 1; }; grep -F 'not reproduced, not verified' $r | grep -qF 'blocks-board.spec.ts:88' || { echo \"$r: name e2e/blocks-board.spec.ts:88 as 'not reproduced, not verified'\"; exit 1; }; fi; if grep -qx 'Reproduced crm81: no' $r && grep -qx 'Reproduced 88: no' $r; then git diff --quiet $base -- e2e packages apps && test -z \"$(git ls-files -o --exclude-standard -- e2e packages apps)\" || { echo 'neither test was reproduced, so the tests and the product stay unchanged (remove every temporary aid)'; exit 1; }; fi\" exited with code 1 (twice in a row). Last output:\nautobuild/reports/TFX1S01b.md: the line 'Generalises: yes' or 'Generalises: no' is required",
+    "log": "autobuild/logs/TFX1S01b.build.1.log",
+    "at": "2026-12-09T12:25:37Z"
+  }
 }
