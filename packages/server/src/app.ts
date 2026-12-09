@@ -9,7 +9,11 @@ import type { RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { LOCAL_UPLOAD_PATH, MAX_ATTACHMENT_BYTES } from './adapters/object-store.ts';
+import {
+  LOCAL_UPLOAD_PATH,
+  localObjectStore,
+  MAX_ATTACHMENT_BYTES,
+} from './adapters/object-store.ts';
 import { authRouter, type ClientAuth } from './auth/index.ts';
 import { billingChanges } from './billing/index.ts';
 import { buildCheck } from './middleware/build-check.ts';
@@ -48,11 +52,16 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024;
 /** A CSV import is the one request of up to 5 MB of text (and the JSON around it). */
 const IMPORT_PATH = '/api/rpc/records/importCsv';
 const IMPORT_BODY_BYTES = 12 * 1024 * 1024;
-/** The upload of the local object store takes one attachment (routes/files-local.ts). */
+/**
+ * The upload of the local object store takes one attachment (routes/files-local.ts), but only
+ * while that stand-in is active: in production or with a bucket the route does not exist, so its
+ * path keeps the 2 MB limit like every other path.
+ */
 const isLocalUpload = (method: string, path: string): boolean =>
   method === 'PUT' &&
   path.startsWith(LOCAL_UPLOAD_PATH) &&
-  /^[^/]+$/.test(path.slice(LOCAL_UPLOAD_PATH.length));
+  /^[^/]+$/.test(path.slice(LOCAL_UPLOAD_PATH.length)) &&
+  localObjectStore() !== null;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Headers every answer of the API carries unless a handler set them (F-07). */

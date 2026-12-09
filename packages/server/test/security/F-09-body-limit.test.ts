@@ -183,4 +183,18 @@ describe('F-09: the stand-in upload alone takes an attachment, up to its signed 
     // A body of more than 2 MB with a token that is not valid is refused before it is read.
     expect((await local.fetch(put(`/api/files/local/upload/${token}x`, big))).status).toBe(403);
   });
+
+  it('F-09: in production or with a bucket the upload path keeps 2 MB (the stand-in is off)', async () => {
+    useLocalStore();
+    const { url } = await link(MB3);
+    const big = new Uint8Array(LIMIT + 1).fill(7);
+    vi.stubEnv('NODE_ENV', 'production');
+    const production = testApp();
+    const res = await production.fetch(put(url, big));
+    expect(res.status).toBe(413);
+    expect((await res.json()).json.code).toBe('PAYLOAD_TOO_LARGE');
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('FILES_S3_BUCKET', 'erp-files-test');
+    expect((await testApp().fetch(put(url, big))).status).toBe(413);
+  });
 });
