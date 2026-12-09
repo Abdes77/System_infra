@@ -4,7 +4,14 @@
   "started_at": "2026-12-09T07:37:51Z",
   "runner": "016VpDmmeKKE5ia8MgBUjZjA",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TFX1S01b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "2d5eb03f36d40f910087db7769c91dc5c0b70f8f",
+    "issued": false,
+    "issued_at": "2026-12-09T11:11:17Z"
+  },
   "steps": {
     "TFX1S01": {
       "status": "todo",
@@ -53,7 +60,7 @@
     },
     "TFX1S01b": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true
     }
   },
@@ -68,6 +75,7 @@
     "TFX1S07",
     "TFX1S08"
   ],
-  "watchdog": "trig_01CU6X6QhiUQEsZsfnhfbsJg",
-  "runner_started_at": "2026-12-09T07:37:56Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-09T07:37:56Z",
+  "taken_over_at": "2026-12-09T11:11:50Z"
 }
