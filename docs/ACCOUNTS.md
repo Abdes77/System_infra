@@ -1,0 +1,43 @@
+# Accounts and keys already connected
+
+Read this before you write anything that asks the owner for an account, a key or a sign-up. What is
+listed here exists: do not ask the owner for it again, and do not list it in `docs/HUMAN_TODO.md` as
+work for the owner. Where an item of `docs/HUMAN_TODO.md` says "create an account" for a service
+below, Claude does that item with the stored key at go-live.
+
+Owner's decision (9 December 2026): the owner gives each key once; Claude keeps it and does the
+rest of the setup itself. Values are never written in this repository (it is public).
+
+## Where the keys are
+
+- **Vercel**: connected to the owner's cloud environment (`Default`): any session in it can call
+  `api.vercel.com` without a key of its own (account `abdes77`, team
+  `team_cgwb0KFup5UnDOAKOCe6Fife`, plan Hobby until the owner approves Pro).
+- **Every other key**: a Vercel team shared environment variable (encrypted), read with the Vercel
+  API (`GET /v1/env?teamId=…`, then `GET /v1/env/<id>?teamId=…`).
+
+| Service | Stored as | State on 9 December 2026 |
+| --- | --- | --- |
+| Neon (database) | `NEON_API_KEY` | Project `vanyre-erp` (`restless-cell-39913324`), org Vanyre Group, Frankfurt (`aws-eu-central-1`), PostgreSQL 16, free plan; empty: no roles, migrations or data yet |
+| Resend (email) | `RESEND_API_KEY` | Full access; no sending domain yet (waits for the domains) |
+| Stripe (payments) | `STRIPE_SECRET_KEY` | Test mode only. Account `Vanyre Group LLC`, registered in the **US** (not Sweden: tax settings follow the account's country) |
+| Render (job workers, PDF renderer) | `RENDER_API_KEY` | Workspace "Vanyre Group's workspace"; nothing created yet (paid services need the owner's yes) |
+| Sentry (errors) | `SENTRY_DSN` | Project `vanyre-group/vanyre-server`, EU region; a test error arrived. Also in the cloud environment as `VANYRE_SENTRY_DSN` |
+| Better Stack (uptime) | `BETTERSTACK_API_TOKEN` | Created, all **paused** until go-live: monitors `client-api-health` and `admin-api-health` (every 30 s), heartbeats `nightly-copy` and `restore-check`, status page `vanyre-status.betteruptime.com`. Free plan: email alerts, no phone push |
+| GitHub | the session's GitHub access | Repository `Abdes77/System_infra`, public |
+
+## Still missing from the owner
+
+- **AWS** (nightly backup copies): access keys not given yet. When given they are stored as
+  `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY`.
+- **Spending approval**: Vercel Pro ($20 a month) and the domains `vanyretechnologies.com` and
+  `vanyreapp.com` (bought through Vercel). Nothing is bought without the owner's yes in chat.
+- **Stripe live mode**: only the owner can verify the business's identity, before the first real
+  payment.
+
+## Rules for build sessions
+
+- Knowing these accounts exist does not mean using them: build steps keep using mocks and fakes,
+  and nothing touches the hosted services (no deploys, migrations or data on Neon, no real emails,
+  no Stripe calls) unless the owner asked for that step.
+- Never print, log or commit a key's value.
