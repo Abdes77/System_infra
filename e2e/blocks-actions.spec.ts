@@ -1,7 +1,9 @@
 // The text, tabs and button blocks on the gallery page `Actions` (e2e/fixtures/gallery/actions.json):
 // a button opens a page in a drawer with a parameter; a button sets a variable that shows a hidden
 // block; switching tabs keeps the tab in the URL; a button creates a record that appears in a list
-// at once. Each test creates its own item with a `unique()` title.
+// at once. Each test creates its own item with a `unique()` title; the item the button makes has no
+// status, so it is removed after the test: other specs show the shared gallery items by status
+// (e2e/blocks-board.spec.ts counts one board column per status option).
 import { expect, type Page, test } from '@playwright/test';
 import { call, signIn, unique } from './helpers';
 
@@ -21,6 +23,28 @@ async function setup(page: Page) {
 }
 
 const main = (page: Page) => page.getByRole('main');
+
+/** The titles of the items a test made, removed after it as the admin. */
+const made: string[] = [];
+
+test.afterEach(async ({ page }) => {
+  if (made.length === 0) return;
+  const s = await setup(page);
+  for (const title of made.splice(0)) {
+    const found = await call(page, GALLERY, 'records.list', {
+      typeId: s.itemTypeId,
+      filter: { v: 1, root: { op: 'eq', left: { field: s.title }, right: { value: title } } },
+    });
+    for (const row of (found.data?.rows ?? []) as { id: string; version: number }[]) {
+      const removed = await call(page, GALLERY, 'records.remove', {
+        typeId: s.itemTypeId,
+        id: row.id,
+        expectedVersion: row.version,
+      });
+      expect(removed.status).toBe(200);
+    }
+  }
+});
 
 test('a button opens a page in the drawer with a parameter', async ({ page }) => {
   const s = await setup(page);
@@ -61,6 +85,7 @@ test('switching tabs keeps the tab in the URL', async ({ page }) => {
 test('a button creates a record that appears in the list at once', async ({ page }) => {
   const s = await setup(page);
   const title = unique('made');
+  made.push(title);
   await page.goto(`http://${GALLERY}/p/${s.pageId}?title=${title}`);
   const block = main(page).locator('[data-slot="list-block"]');
   await expect(block).toBeVisible();
