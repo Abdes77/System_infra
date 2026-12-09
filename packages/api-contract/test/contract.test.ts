@@ -165,6 +165,7 @@ describe('error codes', () => {
       VALIDATION: 422,
       CONFLICT: 409,
       TENANT_LOCKED: 402,
+      TENANT_READ_ONLY: 402,
       REFRESH_REQUIRED: 409,
       SEAT_LIMIT: 402,
     });

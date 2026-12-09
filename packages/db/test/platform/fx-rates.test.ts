@@ -307,7 +307,7 @@ describe('platform.fx_rates itself', () => {
     expect(rows).toEqual([{ owner: 'erp_migrator', grantees: ['erp_migrator'], to_public: 0 }]);
   });
 
-  it('both functions: SECURITY DEFINER, owned by erp_migrator, search_path fixed, granted to erp_client and erp_admin only', async () => {
+  it('both functions: SECURITY DEFINER, owned by erp_migrator, search_path fixed with pg_temp last (1499), granted to erp_client and erp_admin only', async () => {
     const rows = await sql(`
       select p.proname::text as name, p.prosecdef as definer,
              pg_get_userbyid(p.proowner)::text as owner, p.proconfig as config,

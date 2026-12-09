@@ -5,9 +5,9 @@
 // workers of the stack show a heartbeat younger than 30 seconds. The reads go through e2e/db.ts.
 import { expect, type Page, test } from '@playwright/test';
 import { pointerCount, recordEventOf, tenantIdOf, workerHeartbeats } from './db';
-import { call, signIn, unique } from './helpers';
+import { call, signIn, tenantHost, unique } from './helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 const drawer = (page: Page) => page.getByRole('dialog');
 
 type Config = {

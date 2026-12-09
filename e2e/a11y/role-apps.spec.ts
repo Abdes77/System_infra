@@ -6,7 +6,7 @@
 // "View as" open. Each is scanned in the default language and in the test language.
 import { expect, type Page, test } from '@playwright/test';
 import { ADMIN, signInStaff } from '../admin/helpers';
-import { apiSignIn, call, signIn, unique } from '../helpers';
+import { apiSignIn, call, signIn, tenantHost, unique } from '../helpers';
 import { scan, scanBoth } from './scan';
 
 test.use({ viewport: { width: 1600, height: 1000 } });
@@ -40,7 +40,7 @@ test('upgrade review with units', async ({ page }) => {
 
   // The tenant changes the top text of the dashboard; the template changes it too, with a text
   // long enough to be folded, and the review has a unit with three values.
-  const owner = await apiSignIn(email, `${subdomain}.localhost:3000`);
+  const owner = await apiSignIn(email, tenantHost(subdomain));
   const start = (await owner.call('builder.draftGet')).data;
   const objects: PageObject[] = start.layers.flatMap(
     (l: { doc: { objects: PageObject[] } }) => l.doc.objects,
@@ -94,7 +94,7 @@ test('upgrade review with units', async ({ page }) => {
 // --- The builder for many roles (T04S19), on globex. globex has no search box in its header (a
 // known finding that track T00 repairs), so the builder screens can be scanned whole. Nothing is
 // written: every screen is only opened.
-const GLOBEX = 'globex.localhost:3000';
+const GLOBEX = tenantHost('globex');
 
 const section = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true });
@@ -232,7 +232,7 @@ test('preview bar with "Live actions" and "View as" open', async ({ page }) => {
 // header, so the page is scanned whole with the window open, in both languages.
 test('the open modal window on the gallery tenant', async ({ page }) => {
   test.setTimeout(120_000);
-  const GALLERY = 'gallery.localhost:3000';
+  const GALLERY = tenantHost('gallery');
   await signIn(page, 'admin@gallery.test', GALLERY);
   const { data } = await call(page, GALLERY, 'config.resolved');
   const modalPage = (data.config.pages as { key: string; id: string }[]).find(

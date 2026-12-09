@@ -19,9 +19,12 @@ export {
   billingChanges,
   DAY_MS,
   DEFAULT_GRACE_DAYS,
+  DEFAULT_SHUT_DAYS,
   daysLeft,
   lockAtOf,
   noteBillingChange,
+  type StageInput,
+  stageOf,
 } from './grace.ts';
 export { onPaid } from './hooks.ts';
 export { billingPlugin, PLAN_KEY } from './plugin.ts';

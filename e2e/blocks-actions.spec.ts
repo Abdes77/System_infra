@@ -3,9 +3,9 @@
 // block; switching tabs keeps the tab in the URL; a button creates a record that appears in a list
 // at once. Each test creates its own item with a `unique()` title.
 import { expect, type Page, test } from '@playwright/test';
-import { call, signIn, unique } from './helpers';
+import { call, signIn, tenantHost, unique } from './helpers';
 
-const GALLERY = 'gallery.localhost:3000';
+const GALLERY = tenantHost('gallery');
 
 async function setup(page: Page) {
   await signIn(page, 'admin@gallery.test', GALLERY);

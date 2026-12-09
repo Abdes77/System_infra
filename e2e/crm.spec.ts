@@ -2,9 +2,9 @@
 // move the deal on the board and see the dashboard figures change; as viewer, the amount of a
 // deal is nowhere on the page and the "Settings" group is absent (it is the admin's).
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { call, signIn, unique } from './helpers';
+import { call, signIn, tenantHost, unique } from './helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 const sidebar = (page: Page) => page.locator('[data-slot="sidebar"]').first();
 const drawer = (page: Page) => page.getByRole('dialog');
 const field = (scope: Locator, fieldId: string) => scope.locator(`[data-field="${fieldId}"]`);

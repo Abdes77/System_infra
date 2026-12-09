@@ -562,8 +562,21 @@ describe('every email procedure names the feature and the grant (T09CS13)', () =
       ),
     );
     expect(metas).toHaveLength(14);
+    // T01A's read-only stage: the five readers are `read`, every other procedure `change`.
+    const reads = [
+      'emailDomains.list',
+      'emailLog.list',
+      'emailSenders.list',
+      'emailSettings.get',
+      'emailSuppressions.check',
+    ];
     for (const [path, meta] of metas) {
-      expect(meta, path).toEqual({ feature: 'email.domains', scope: 'tenant', grant: 'customize' });
+      expect(meta, path).toEqual({
+        feature: 'email.domains',
+        scope: 'tenant',
+        grant: 'customize',
+        effect: reads.includes(path) ? 'read' : 'change',
+      });
     }
   });
 });

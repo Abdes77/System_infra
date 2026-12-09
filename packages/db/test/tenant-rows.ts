@@ -102,6 +102,18 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       reason: 'manual',
     },
   }),
+  staff_access: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      handoff_id: newId(),
+      staff_id: newId(),
+      staff_name: 'Test staff',
+      user_id: newId(),
+      started_at: '2026-01-01T10:00:00Z',
+      expires_at: '2026-01-01T11:00:00Z',
+    },
+  }),
   config_object_revs: (tenantId) => ({
     row: { tenant_id: tenantId, object_id: newId(), from_version: 1, format: 2, entry: { n: 1 } },
   }),

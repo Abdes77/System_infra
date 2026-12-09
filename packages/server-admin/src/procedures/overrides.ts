@@ -5,10 +5,11 @@
 // process cannot reset it, so a change reaches the client server within that time.
 // `overrides.get` computes the lock date and the days left (`lockAtOf`, `daysLeft`) from the
 // `grace_days` and `grace_until` overrides and `past_due_since`: `tenant_runtime` has no
-// `grace_days`.
+// `grace_days`. The stage and both dates come from `platform_api.billing_stage`; `shutDays` and
+// `shutUntil` are written like the grace fields.
 import type { Overrides } from '@erp/api-contract-admin';
 import { authDb, platformApi, type SqlRunner } from '@erp/db';
-import { DEFAULT_GRACE_DAYS, daysLeft, lockAtOf } from '@erp/server';
+import { DEFAULT_GRACE_DAYS, DEFAULT_SHUT_DAYS, daysLeft, lockAtOf } from '@erp/server';
 import { impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,10 +45,12 @@ export async function readOverrides(tenantId: string, now = new Date()): Promise
     limits: unknown;
     grace_days: number | null;
     grace_until: Date | null;
+    shut_days: number | null;
+    shut_until: Date | null;
     past_due_since: Date | null;
   }>(
     `select t.plan_key, p.name as plan_name, p.limits as plan_limits, o.features, o.limits,
-            o.grace_days, o.grace_until, b.past_due_since
+            o.grace_days, o.grace_until, o.shut_days, o.shut_until, b.past_due_since
        from platform.tenants t
        join platform.plans p on p.key = t.plan_key
        left join platform.tenant_overrides o on o.tenant_id = t.id
@@ -106,7 +109,15 @@ export async function readOverrides(tenantId: string, now = new Date()): Promise
     { pastDueSince: row.past_due_since, graceUntil: row.grace_until },
     graceDays,
   );
-  const state = !row.past_due_since ? 'ok' : runtime.locked ? 'locked' : 'grace';
+  const stage = await platformApi('admin').billing_stage(tenantId);
+  const state =
+    stage.stage === 'ok'
+      ? 'ok'
+      : stage.stage === 'past_due'
+        ? 'grace'
+        : stage.stage === 'restricted'
+          ? 'restricted'
+          : 'shut';
   return {
     tenantId,
     planKey: row.plan_key,
@@ -119,8 +130,17 @@ export async function readOverrides(tenantId: string, now = new Date()): Promise
       graceDays,
       graceUntil: iso(row.grace_until),
       lockAt: iso(lockAt),
-      daysLeft: lockAt ? (runtime.locked ? 0 : daysLeft(lockAt, now)) : null,
-      locked: runtime.locked,
+      daysLeft: lockAt
+        ? stage.stage === 'restricted' || stage.stage === 'shut'
+          ? 0
+          : daysLeft(lockAt, now)
+        : null,
+      locked: stage.stage === 'shut',
+      shutDays: row.shut_days ?? DEFAULT_SHUT_DAYS,
+      shutUntil: iso(row.shut_until),
+      stage: stage.stage,
+      restrictedAt: iso(stage.restrictedAt),
+      shutAt: iso(stage.shutAt),
     },
   };
 }
@@ -225,8 +245,16 @@ export const overridesSetLimit = impl.overrides.setLimit.handler(
 export const overridesSetGrace = impl.overrides.setGrace.handler(
   async ({ input, context, errors }) => {
     checkId(errors, input.tenantId);
-    if (input.graceDays === undefined && input.graceUntil === undefined) {
+    if (
+      input.graceDays === undefined &&
+      input.graceUntil === undefined &&
+      input.shutDays === undefined &&
+      input.shutUntil === undefined
+    ) {
       invalid(errors, 'graceDays', 'required');
+    }
+    if (input.shutDays !== undefined && input.shutDays > GRACE_DAYS_MAX) {
+      invalid(errors, 'shutDays', 'out_of_range');
     }
     if (input.graceDays !== undefined && input.graceDays > GRACE_DAYS_MAX) {
       invalid(errors, 'graceDays', 'out_of_range');
@@ -237,13 +265,29 @@ export const overridesSetGrace = impl.overrides.setGrace.handler(
       if (Number.isNaN(at.getTime())) invalid(errors, 'graceUntil', 'invalid_date');
       until = at.toISOString();
     }
+    let shutUntil: string | null = null;
+    if (typeof input.shutUntil === 'string') {
+      const at = new Date(input.shutUntil);
+      if (Number.isNaN(at.getTime())) invalid(errors, 'shutUntil', 'invalid_date');
+      shutUntil = at.toISOString();
+    }
     return changing(context, errors, input.tenantId, async (tx) => {
       await tx.query(
         `update platform.tenant_overrides
             set grace_days = coalesce($2::int, grace_days),
-                grace_until = case when $3::boolean then $4::timestamptz else grace_until end
+                grace_until = case when $3::boolean then $4::timestamptz else grace_until end,
+                shut_days = coalesce($5::int, shut_days),
+                shut_until = case when $6::boolean then $7::timestamptz else shut_until end
           where tenant_id = $1::uuid`,
-        [input.tenantId, input.graceDays ?? null, input.graceUntil !== undefined, until],
+        [
+          input.tenantId,
+          input.graceDays ?? null,
+          input.graceUntil !== undefined,
+          until,
+          input.shutDays ?? null,
+          input.shutUntil !== undefined,
+          shutUntil,
+        ],
       );
     });
   },

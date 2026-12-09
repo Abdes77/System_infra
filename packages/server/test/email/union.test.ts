@@ -389,11 +389,16 @@ function callText(text: string, open: number): string {
 describe('every caller chooses (T09CS13, design 2.23)', () => {
   // Each call of `sendEmail` outside the tests, by file, with its choice. A new caller is added
   // here with its choice; platform mail goes only with a platform message (a sign-in code, an
-  // alert to the tenant's own alert address), never to a list taken from tenant data.
+  // alert to the tenant's own alert address, a notice of the platform's own work to the tenant's
+  // admins), never with text a tenant wrote nor to a list a tenant compiled.
   const expected: Record<string, string[]> = {
     'packages/server-admin/src/auth/instance.ts': ['platform:signInCodeMessage'],
     // The invitation left the request for the job `auth.invitation.email` (T02A, merged later).
     'packages/server/src/auth/instance.ts': ['platform:signInCodeMessage'],
+    // T01A's notices to a tenant's admins about the platform's own work: its staff signing in as a
+    // user, the custom domain it hosts (merged after T09C; decided as platform mail).
+    'packages/server/src/domain-events.ts': ['platform:domainNoticeMessage'],
+    'packages/server/src/staff-access.ts': ['platform:staffAccessMessage'],
     'packages/server/src/email/daily.ts': ['platform:domainFailedMessage'],
     'packages/server/src/email/reputation.ts': ['platform:sendingPausedMessage'],
     'packages/server/src/email/settings.ts': ['tenant:member'],

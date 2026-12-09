@@ -6,9 +6,9 @@
 // configuration is rolled back to the version before.
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { apiSignIn, call, signIn, unique } from './helpers';
+import { apiSignIn, call, signIn, tenantHost, unique } from './helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 const SALES2 = 'sales2@acme.test';
 
 type Draft = { draft: { open: boolean; rev: number; baseVersion: number } };

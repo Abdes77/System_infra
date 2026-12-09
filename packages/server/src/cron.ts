@@ -3,9 +3,11 @@
 // usage sweep) adds a line to `jobs` and the route stays as it is.
 import { type OutboxHandler, processOutbox } from '@erp/db';
 import { domainRecheckJob } from './custom-domains.ts';
+import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
 import { emailDailyJob } from './email/daily.ts';
 import { fxFetchJob } from './money/fx-fetch.ts';
 import { recordIndexFillJob } from './record-index-fill.ts';
+import { staffAccessStarted } from './staff-access.ts';
 import { usageSweepJob } from './usage-sweep.ts';
 
 /** The time one call of the route may still use. */
@@ -25,17 +27,33 @@ export interface CronJob {
  * `on.<key>` (`registerServerJobs`, docs/contracts/tenancy.md sections 5.4 and 5.5); an event
  * no job takes is settled.
  */
-export const outboxHandlers: Record<string, OutboxHandler> = {};
+export const outboxHandlers: Record<string, OutboxHandler> = {
+  'staff_access.started': staffAccessStarted,
+  'domains.expired': domainExpired,
+  'domains.failing': domainFailing,
+  'domains.deactivated': domainDeactivated,
+};
+
+/** The rows one batch of the outbox job claims. */
+export const OUTBOX_BATCH = 50;
 
 /**
- * Delivers the due outbox rows of a tenant with `processOutbox`. Not in `jobs`: the job queue
- * delivers events now, and running both would deliver twice. Kept for its tests.
+ * Delivers the due outbox rows of a tenant with `processOutbox`: batch after batch while a batch
+ * comes back full and the call's budget lasts. A row whose handler failed is moved later by
+ * `processOutbox`, so the loop never takes it again. Not in `jobs`: the job queue delivers events
+ * now, and running both would deliver twice. Kept for its tests.
  */
-export function outboxJob(handlers: Record<string, OutboxHandler> = outboxHandlers): CronJob {
+export function outboxJob(
+  handlers: Record<string, OutboxHandler> = outboxHandlers,
+  batchSize: number = OUTBOX_BATCH,
+): CronJob {
   return {
     name: 'outbox',
-    async run(tenantId) {
-      await processOutbox({ handlers, tenantId });
+    async run(tenantId, budget) {
+      for (;;) {
+        const { processed, failed } = await processOutbox({ handlers, tenantId, batchSize });
+        if (processed + failed < batchSize || budget.expired()) return;
+      }
     },
   };
 }

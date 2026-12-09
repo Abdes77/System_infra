@@ -25,7 +25,7 @@ import {
   provisionOrganization,
 } from './auth/index.ts';
 import { organizationExists } from './billing/store.ts';
-import { appDomain } from './domain.ts';
+import { tenantDomain } from './domain.ts';
 
 export type ProvisionRefusal = 'signup_not_found' | 'no_owner' | 'no_template' | 'no_domain';
 
@@ -37,7 +37,7 @@ export class ProvisionError extends Error {
 }
 
 export interface ProvisionOptions {
-  /** The domain workspaces live under; default `APP_DOMAIN` without its port. */
+  /** The domain workspaces live under; default `tenantDomain()` (TENANT_DOMAIN, else APP_DOMAIN). */
   domain?: string;
   /** The sign-in instance; default: the shared one. */
   auth?: ClientAuth;
@@ -130,7 +130,7 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
   if (!signup) throw new ProvisionError('signup_not_found');
   if (!signup.userId) throw new ProvisionError('no_owner');
   const ownerId = signup.userId;
-  const domain = options.domain ?? appDomain();
+  const domain = options.domain ?? tenantDomain();
   if (!domain) throw new ProvisionError('no_domain');
   const host = `${signup.subdomain}.${domain}`.toLowerCase();
 

@@ -1,4 +1,5 @@
-// pnpm dev:stack [--target dev|e2e] [--no-seed]: the whole product on *.localhost.
+// pnpm dev:stack [--target dev|e2e] [--no-seed]: the whole product on *.localhost: the platform on app.localhost,
+//   the workspaces on <name>.ws.localhost (TENANT_DOMAIN).
 //   client API 3100, client app 3000 (/api goes to the API), admin API 3101, admin app 3001,
 //   the Stripe stand-in 12111 (tools/stripe-mock: Checkout and portal pages, signed webhooks to
 //   the client API as app.<domain>), the PDF renderer stand-in 3120 (tools/print/renderer.mjs:
@@ -8,7 +9,7 @@
 //   `node --import tsx <file>` so a signal reaches the worker itself.
 // Without --no-seed it first migrates and seeds the database of the target (default erp_dev).
 // With `--client preview` the client app is a production build (tools/build/preview-client.mjs).
-// Open http://acme.localhost:3000 (users admin@acme.test, sales@acme.test, ...; the sign-in code
+// Open http://acme.ws.localhost:3000 (users admin@acme.test, sales@acme.test, ...; the sign-in code
 // arrives in the fake inbox, .tmp/inbox). Stops every process on Ctrl-C: SIGTERM, then SIGKILL
 // after 30 seconds, so a worker can finish its running jobs.
 import { spawn, spawnSync } from 'node:child_process';
@@ -35,6 +36,7 @@ const env = {
   ...process.env,
   ...dbEnv(target),
   APP_DOMAIN: `localhost:${PORTS.clientApp}`,
+  TENANT_DOMAIN: `ws.localhost:${PORTS.clientApp}`,
   APP_ENV: 'development',
   RESEND_API_KEY: '', // the fake inbox, never a real mailbox
   STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock
@@ -62,6 +64,8 @@ function step(args) {
 
 if (seed) {
   step(['db:migrate', '--target', target]);
+  // A database made before the tenant domain gets its `<name>.ws.localhost` rows (step 0100).
+  step(['db:online', '--target', target]);
   step(['seed', '--target', target]);
 }
 
@@ -175,7 +179,7 @@ try {
   );
   await ready(PORTS.clientApp, '/api/health');
   console.log(
-    `dev:stack ready (${target}): http://acme.localhost:${PORTS.clientApp}  admin http://localhost:${PORTS.adminApp}`,
+    `dev:stack ready (${target}): http://acme.ws.localhost:${PORTS.clientApp}  admin http://localhost:${PORTS.adminApp}`,
   );
 } catch (error) {
   console.error(`dev:stack: ${error instanceof Error ? error.message : error}`);

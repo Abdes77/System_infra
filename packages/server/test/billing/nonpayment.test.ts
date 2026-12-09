@@ -1,6 +1,7 @@
-// Non-payment (step S067): the alert for the billing contact only, the grace period, the lock
-// with the payment page still reachable, and a paid invoice restoring access at once. The tests
-// set `past_due_since` directly; no clock-changing route exists in the server.
+// Non-payment (step S067, stages of T01AS05): the alert for the billing contact only, the grace
+// period, the read-only stage from day 14 and the shut from day 30 with the payment page still
+// reachable, and a paid invoice restoring access at once. The tests set `past_due_since` directly;
+// no clock-changing route exists in the server.
 import { platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -77,6 +78,9 @@ async function override(graceDays: number, graceUntil: Date | null = null): Prom
 
 type Me = {
   locked: boolean;
+  stage: string;
+  readOnlyAt: string | null;
+  shutAt: string | null;
   billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null;
 };
 const meOf = async (who: { cookie: string }, app = testApp()) => {
@@ -118,45 +122,71 @@ describe('the alert', () => {
   });
 });
 
-describe('the grace period and the lock', () => {
-  it('day 13: not locked', async () => {
+/** A change every member may try: refused by the stage before the record store is reached. */
+const change = (who: { cookie: string }, app = testApp()) =>
+  app.as(who, host).call('records.create', { typeId: 'none', values: {} });
+
+describe('the grace period, the read-only stage and the shut', () => {
+  it('day 13: past due, nothing refused', async () => {
     await pastDue(13);
-    expect((await meOf(contact)).locked).toBe(false);
-    expect((await meOf(member)).locked).toBe(false);
+    expect(await meOf(contact)).toMatchObject({ locked: false, stage: 'past_due' });
+    expect(await meOf(member)).toMatchObject({ locked: false, stage: 'past_due' });
     expect((await testApp().as(member, host).call('config.resolved')).status).toBe(200);
+    expect((await change(member)).status).not.toBe(402);
   });
 
-  it('day 15: locked for everyone, and the answer is 402 TENANT_LOCKED', async () => {
+  it('day 15: read-only for everyone: reads answer, a change is 402 TENANT_READ_ONLY', async () => {
     await pastDue(15);
     const mine = await meOf(contact);
-    expect(mine.locked).toBe(true);
+    expect(mine).toMatchObject({ locked: false, stage: 'restricted' });
     expect(mine.billingAlert?.daysLeft).toBe(0);
-    expect(await meOf(member)).toMatchObject({ locked: true, billingAlert: null });
+    expect(Date.parse(mine.shutAt as string) - Date.parse(mine.readOnlyAt as string)).toBe(
+      16 * DAY,
+    );
+    expect(await meOf(member)).toMatchObject({
+      locked: false,
+      stage: 'restricted',
+      billingAlert: null,
+    });
+    expect((await testApp().as(member, host).call('config.resolved')).status).toBe(200);
+    const res = await change(member);
+    expect(res.status).toBe(402);
+    expect(res.data).toMatchObject({ code: 'TENANT_READ_ONLY' });
+  });
+
+  it('day 30: shut for everyone, and the answer is 402 TENANT_LOCKED', async () => {
+    await pastDue(30);
+    const mine = await meOf(contact);
+    expect(mine).toMatchObject({ locked: true, stage: 'shut' });
+    expect(mine.billingAlert?.daysLeft).toBe(0);
+    expect(await meOf(member)).toMatchObject({ locked: true, stage: 'shut', billingAlert: null });
     const res = await testApp().as(member, host).call('config.resolved');
     expect(res.status).toBe(402);
     expect(res.data).toMatchObject({ code: 'TENANT_LOCKED' });
   });
 
-  it('a grace_days override of the tenant moves the lock', async () => {
+  it('a grace_days override of the tenant moves the read-only date', async () => {
     await pastDue(15);
     await override(30);
-    expect((await meOf(contact)).locked).toBe(false);
+    expect((await meOf(contact)).stage).toBe('past_due');
     await override(10);
-    expect((await meOf(contact)).locked).toBe(true);
+    expect(await meOf(contact)).toMatchObject({ stage: 'restricted', locked: false });
   });
 
-  it('a grace_until override of the tenant moves the lock and the date shown', async () => {
+  it('a grace_until override of the tenant moves the read-only date, the shut date and the date shown', async () => {
     await pastDue(15);
-    await override(14, new Date(Date.now() + 3 * DAY));
+    const until = new Date(Date.now() + 3 * DAY);
+    await override(14, until);
     const open = await meOf(contact);
-    expect(open.locked).toBe(false);
+    expect(open).toMatchObject({ locked: false, stage: 'past_due' });
     expect(open.billingAlert?.daysLeft).toBe(3);
+    expect(Date.parse(open.shutAt as string)).toBe(until.getTime() + 16 * DAY);
     await override(14, new Date(Date.now() - DAY));
-    expect((await meOf(contact)).locked).toBe(true);
+    expect((await meOf(contact)).stage).toBe('restricted');
   });
 
-  it('locked tenants still reach billing.status, billing.portal and me.get', async () => {
-    await pastDue(20);
+  it('shut tenants still reach billing.status, billing.portal and me.get', async () => {
+    await pastDue(31);
     const app = testApp();
     const status = await app.as(contact, host).call('billing.status');
     expect(status.status).toBe(200);
@@ -177,11 +207,11 @@ describe('payment restores access', () => {
   it('invoice.paid clears the clock and unlocks at once, in the same running app', async () => {
     const app = rig.app;
     await rig.mock.renew(sub, 'failed');
-    // Move the clock back so that the workspace is locked, then let the app see it.
+    // Move the clock back so that the workspace is shut, then let the app see it.
     await withConn('migrator', 'platform', (c) =>
       c.query('update platform.tenant_billing set past_due_since = $2 where tenant_id = $1::uuid', [
         tenantId,
-        new Date(Date.now() - 15 * DAY),
+        new Date(Date.now() - 31 * DAY),
       ]),
     );
     // A second failed invoice changes nothing about the running clock but drops cached state.

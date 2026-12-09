@@ -334,7 +334,7 @@ const tenantConfig = {
 /** Where a feature of a tenant comes from: its plan, or a staff override on or off. */
 export const featureSourceSchema = z.enum(['plan', 'override_on', 'override_off']);
 /** The state of a tenant's payments. */
-export const billingStateSchema = z.enum(['ok', 'grace', 'locked']);
+export const billingStateSchema = z.enum(['ok', 'grace', 'restricted', 'shut', 'locked']);
 
 /** What the plan and billing tabs show, computed on the admin server. */
 export const overridesSchema = z.object({
@@ -375,7 +375,18 @@ export const overridesSchema = z.object({
     lockAt: z.string().nullable(),
     /** Whole days left until `lockAt` (`daysLeft`), 0 once locked; null while nothing is overdue. */
     daysLeft: z.number().int().nullable(),
+    /** True once the workspace is shut (`stage` is `shut`). */
     locked: z.boolean(),
+    /** The `shut_days` override, else the default (30). */
+    shutDays: z.number().int(),
+    /** The `shut_until` override. */
+    shutUntil: z.string().nullable(),
+    /** The stage from `platform_api.billing_stage`: `ok`, `past_due`, `restricted` or `shut`. */
+    stage: z.enum(['ok', 'past_due', 'restricted', 'shut']),
+    /** When the workspace becomes read-only; null while nothing is overdue. */
+    restrictedAt: z.string().nullable(),
+    /** When the workspace shuts; null while nothing is overdue. */
+    shutAt: z.string().nullable(),
   }),
 });
 export type Overrides = z.infer<typeof overridesSchema>;
@@ -394,13 +405,18 @@ const overrides = {
   setLimit: adminProcedure('plans.write')
     .input(z.object({ tenantId: z.string(), key: z.string(), value: z.number().int().nullable() }))
     .output(opaque),
-  /** At least one of `graceDays` and `graceUntil` (null removes it); the other stays as it is. */
+  /**
+   * At least one of `graceDays`, `graceUntil`, `shutDays` and `shutUntil` (null removes a date);
+   * the others stay as they are.
+   */
   setGrace: adminProcedure('billing.override')
     .input(
       z.object({
         tenantId: z.string(),
         graceDays: z.number().int().min(0).optional(),
         graceUntil: z.string().nullable().optional(),
+        shutDays: z.number().int().min(0).optional(),
+        shutUntil: z.string().nullable().optional(),
       }),
     )
     .output(opaque),

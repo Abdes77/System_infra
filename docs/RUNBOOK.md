@@ -84,6 +84,8 @@ pnpm db:online
 db:online` runs the online steps (work done tenant by tenant, such as filling a new column); it
 can be stopped and run again, it continues where it stopped. Do the migration before you release
 the build that needs it. Never run `pnpm seed` against the hosted database.
+The online step `0100_launch_tenant_domain_hosts` needs both `APP_DOMAIN` and `TENANT_DOMAIN` set in the operator's shell (`export APP_DOMAIN=<the app domain>` and `export TENANT_DOMAIN=<the workspace domain>`, the values the hosts have): on a hosted database it stops with `TENANT_DOMAIN is not set` and stays not done until they are.
+A run of that step that was stopped must be finished with the `TENANT_DOMAIN` it began with; with another value it stops with `an earlier run began with TENANT_DOMAIN=<value>` and stays not done. If the first value was wrong, start the step over as the migrator role, then run `pnpm db:online` with the right value: `delete from meta.online_steps where id = '0100_launch_tenant_domain_hosts';` and `select platform_api.job_cursor_set('online:meta:0100_launch_tenant_domain_hosts', '');`. The same two statements make a finished step run again (a step that finished with a wrong value is marked done). Rows it added under the wrong domain stay in `platform.tenant_domains`; each belongs to its own tenant, remove them by hand.
 
 On a database where an earlier build ran the former example step, `pnpm db:online` prints one
 line such as `online: 1 recorded step(s) without a file, left as they are: 0001_example`. That
@@ -181,7 +183,15 @@ not ready and whose `fill_after` does not move: check that the scheduled job run
 
 ## Release a new build and require clients to refresh
 
-1. Run the migrations first (above).
+   A push to `main` is released by the CI job `deploy`, never by Vercel itself (`git.deploymentEnabled.main`
+   is false in both `vercel.json` files). The order is verify, then e2e, then migrate, then
+   deploy: `deploy` needs all three, shares a concurrency group with `migrate` (two pushes never
+   interleave a migration and a deployment), refuses to run when the migration did not run, and
+   deploys the tested commit to both Vercel projects with the Vercel command line. It is skipped
+   while the Vercel secrets are missing. CI runs no online steps: after a release that adds one,
+   Claude Code runs `pnpm db:online`.
+
+1. Run the migrations first (above); CI does this before `deploy`.
 2. Deploy both Vercel projects from the commit you want. Each build gets an id such as
    `20261205T101500Z-ab12cd3`.
 3. A release that older pages can still use needs nothing more: people get the new version at
@@ -189,7 +199,11 @@ not ready and whose `fill_after` does not move: check that the scheduled job run
 4. To force everyone onto the new build, set `MIN_CLIENT_BUILD` in the client project to the id
    of the new build and redeploy that project. Pages of an older build then get a "refresh
    required" answer and show a refresh prompt. Set it back to `0` to stop requiring anything.
-5. Part 4 (track T04): its release sets `MIN_CLIENT_BUILD` to its own build id once, so every
+5. (from T01A) The release order is always: verify, then e2e, then migrate, then deploy (the
+   CI job `deploy` waits for the other three). After a release that adds an online step (a new
+   file under `packages/db/online/`), run `pnpm db:online` against the hosted database ("Run
+   migrations and online steps"); CI never runs it.
+6. Part 4 (track T04): its release sets `MIN_CLIENT_BUILD` to its own build id once, so every
    open page loads the build that knows the action `openModal` (one refresh prompt for
    everyone; `docs/HUMAN_TODO.md` item 5.T04-1).
 
@@ -199,6 +213,14 @@ When a customer's payment failed, their workspace locks after the grace period (
 default). To give more time: in the staff application open the tenant, then Overrides, and
 either set the number of grace days or set "grace until" to a date. Save. The workspace
 unlocks at once if the new date is in the future. The change is recorded in the audit log.
+
+(from T01A) A workspace that has not paid goes through two dates: from the end of the grace period
+(day 14 by default) it is read-only (everyone can open, search and export, nothing can be
+changed, a banner names the person responsible for payment), and from day 30 by default it is shut
+except the payment page. On the same Overrides page, "Shut after (days)" (`shutDays`, days counted
+from the failed payment; below the grace days the workspace shuts when the grace ends) or "Fixed
+shut date" (`shutUntil`; clear it to go back to the days) move the shut date; extending the grace period moves both dates.
+The page shows the stage and both dates.
 
 ## When the scheduled job stops
 
@@ -422,6 +444,11 @@ customer's workspace. The link works once, the session lasts at most one hour, a
 shows all the time that a staff member is signed in. The reason, and both identities (staff and
 customer user), are in the audit log with every change made during the session. Close the tab
 or sign out to end it.
+(from T01A) The customer sees it too: before the session starts, a row is written in the
+tenant's own staff-access list (your display name, the user, start and latest end; never your
+email or the reason), the tenant's admins (members who may manage members) are emailed, and they
+see the entry on the page "Staff sign-ins" (`/settings/staff-access`, linked from the members
+page). If that row cannot be written, no session starts.
 
 ## Turn a feature on or off for one customer (feature overrides)
 

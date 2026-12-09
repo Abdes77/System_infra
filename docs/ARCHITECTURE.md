@@ -111,7 +111,7 @@ No SQL statement names tables of both a platform schema and `tenant`. Code never
 | Role | Purpose | Rights |
 | --- | --- | --- |
 | `erp_migrator` | owns every schema, table and function; runs migrations | owner; no `BYPASSRLS`, not superuser |
-| `erp_client` | the client app | `auth`: exact verbs per table as the sign-in library needs them, listed in `docs/contracts/tenancy.md` (no `TRUNCATE`; no `DELETE` on `user`, `organization`, `subscription`). `platform`, `staff`: none. `platform_api`: `EXECUTE` on the functions below. `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `INSERT` only on `audit_log`; `SELECT, INSERT` only on `config_versions`. |
+| `erp_client` | the client app | `auth`: nothing since migration `0101` (F-01, T01AS04): no table privilege and no `USAGE` on the schema; the sign-in library reaches its tables only through the keyed `platform_api.auth_*` functions (§3 "Narrow functions", `docs/contracts/tenancy.md` §1.3). `platform`, `staff`: none. `platform_api`: `EXECUTE` on the functions below. `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `INSERT` only on `audit_log`; `SELECT, INSERT` only on `config_versions`. |
 | `erp_admin` | the admin app | `staff`, `platform`, `auth`: table privileges. `tenant`: as `erp_client`, plus `SELECT` on `audit_log`. `tenant_fn.purge_tenant`: `EXECUTE`. No `UPDATE` or `DELETE` on `audit_log`, `platform.staff_audit`. |
 | `erp_dispatch` | the job queue (track T02A, section 20.3) | schemas `jobs` and `pgboss` only (pointers, schedules, heartbeats, failures and pg-boss's tables), nothing on `tenant`, `platform`, `staff` or `auth`; owns nothing; no `BYPASSRLS` |
 
@@ -176,6 +176,12 @@ Foreign keys tie `tenants` to `databases` and `plans`, and the tenant-owned plat
 `tenants`. Migrations: `packages/db/migrations/platform/0001` to `0003` (schemas and grants,
 these tables, the functions below); Drizzle definitions in `packages/db/src/schema/platform.ts`.
 
+Columns added by track T01A (all nullable or with a constant default): `auth.session.host` (§11);
+`tenant_overrides.shut_days` (default 30) and `shut_until` (§12, migration `0103`);
+`tenant_domains.requested_at` (default `now()`), `checked_at` and `failing_since` (custom domains,
+§5, migration `0104`); `handoffs.staff_name` (`0106`) and `handoffs.session_id`, the one session a
+hand-off opened (`0123`). The last two are not in the Drizzle table of `platform.handoffs`.
+
 Service credits (track T11C): `platform.uptime_months`, `platform.credit_schedule` (with its three
 default bands) and `platform.service_credits` come with the platform migration
 `1105_service_credits.sql`. `service_credits` is the owner's financial record of what each tenant
@@ -212,6 +218,56 @@ Since track TSEC1 the path ends with `pg_temp` and every type name in a body car
 | `job_cursor_get(name)`, `job_cursor_set(name, cursor)` | where a scheduled job continues |
 | `domain_request(tenant_id, hostname)`, `domain_activate(tenant_id, hostname, remove = false)` | a tenant's custom domains (S097): add a pending `custom` row; activate it (after the app verified its DNS) or delete it; the answer lists the tenant's custom domains (`hostname` null only lists) |
 | `fx_rates_put(provider, batch)`, `fx_rates_on(provider, day)` | reference exchange rates (track T14R): store a batch of published rates (`INVALID_BATCH`); read the rates of the latest stored day not after a day (`UNKNOWN_PROVIDER`) |
+
+Since migration `0102` (F-02) `branding_set` is granted to `erp_admin` only: the client role is
+refused with SQLSTATE `42501`, and the seed sets acme's logo through `platformApi('admin')`.
+
+Functions added by track T01A (design part 1, sections 2 and 3.1; each `SECURITY DEFINER`, owned by
+`erp_migrator`, granted by name to `erp_client` and `erp_admin`, recorded in
+`client-role.allow.json` or `client-role.extras.json`):
+
+- The 40 keyed functions of the sign-in tables, `platform_api.auth_*` (migrations `0100` user,
+  session, account, verification; `0107` organization, member, invitation, subscription; `0108`
+  `auth_session_by_user` and `auth_session_delete_by_user`), for example `auth_session_by_token`,
+  `auth_user_get`, `auth_member_list`, `auth_counter_hit`. The key rule: each reads or writes rows
+  of one table only through one value of a key column (an id, the session token, an email, an
+  identifier, an organization id); null, `''`, `'{}'` or `%` match nothing; an array of more than
+  200 keys raises `AUTH_TOO_MANY_KEYS`; lists order by `(created_at, id)` and return at most 200
+  rows per call (`p_limit`, `p_offset`); an insert or patch naming a column outside the
+  function's writable list (a session's `tenant_id`, `token`, `support_staff_id`, `host`, a
+  user's `email`, ...) raises `AUTH_COLUMN_NOT_WRITABLE`; a support session's `expires_at` can
+  only be lowered. Their search_path is `pg_catalog, auth, pg_temp` (`0120`). `erp_client` holds
+  nothing in schema `auth` (migration `0101`), so these functions are its only way to those rows;
+  `packages/server/src/auth/keys.ts` lists them (§11).
+- `billing_stage(tenant_id)`: stage `ok`, `past_due`, `restricted` or `shut` with `restricted_at`
+  and `shut_at` (§12, migration `0103`); raises `TENANT_NOT_FOUND`.
+- Custom domains (`0104`, §5): `domain_check_record(tenant_id, hostname, ok)` (sets `checked_at`,
+  starts or clears `failing_since`), `domain_deactivate(tenant_id, hostname)` (deletes the custom
+  row and ends the tenant's sessions whose `host` is that name; `DOMAIN_NOT_FOUND` deletes
+  nothing), `domain_due(tenant_id)` (pending rows and rows due a check or a deactivation, oldest
+  first), `domain_list(tenant_id)` (every custom row with its clocks). Each reaches only the
+  custom rows of the tenant it is given.
+- `handoff_staff(handoff_id)` (`0106`): the staff id and display name of a `support` hand-off,
+  read by the redeem route to write `tenant.staff_access` (§11).
+- `platform.reserved_subdomains` (migration `0105`, 439 names in six groups: platform, service,
+  mail, role, look-alike, brand) and `platform.subdomain_reserved(text)` (the list plus the
+  look-alike rule; `stable`, no app role may execute it) replace the five reserved labels of R31
+  in `platform.signup_insert` (both signup functions) and `provision_tenant`. `erp_admin` may only
+  read the table; `erp_client` has no privilege on it. The same rule in TypeScript
+  (`packages/db/src/reserved-subdomains.ts`) serves `resolveTenant`, `signup` and the staff
+  `tenants.create`. Migration `0125` completed the look-alike rule: the list is folded like the
+  name (generated columns `folded` and `skeleton`), so a listed name with a digit has look-alikes
+  too (`office-365`, `4uth0`), and a name with the digit `1` is also compared with `i` and `l` as
+  one letter (`m1crosoft`, `acme-adm1n`); a name of letters alone is reserved only when listed.
+- The harden pass (T01AS23) narrowed: `pg_temp` is last in the search_path of every function of
+  `platform` and `platform_api` (`0121`); `auth_session_insert` takes `support_staff_id` only with
+  a `handoff_id` (`AUTH_HANDOFF_REQUIRED`) of a hand-off of the same user, tenant and staff member,
+  redeemed less than two minutes ago, that has opened no session yet (`AUTH_HANDOFF_MISMATCH`;
+  `0122`, `0123`); `domain_request` reads its hostname rule the same under any
+  `standard_conforming_strings` (`0124`). It admitted the rest of the client surface (each is a
+  call of an allowed route or job), with narrowing recommended for several:
+  `docs/THREAT_MODEL.md`, rows CF-1 to CF-9, pinned by
+  `packages/server/test/isolation/client-functions.test.ts`.
 
 ### Tenant tables (`tenant`)
 
@@ -255,6 +311,12 @@ a migration.
 It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced policy binds the
 owner too) and deletes table by table in repeated passes, so tables that reference each other
 are emptied whatever their order.
+
+`tenant.staff_access` (migration `tenant/0110`, track T01A): `id`, `handoff_id` (unique per
+tenant), the staff member's id and display name (never the email or the reason), the user entered,
+`started_at`, `expires_at`; one row per support sign-in, written by the redeem route before the
+session exists (§11) and listed by `staffAccess.list` (§10). It is append-only for the app roles:
+both hold `SELECT, INSERT` and neither `UPDATE` nor `DELETE`.
 
 ### IDs, money, time
 
@@ -401,6 +463,27 @@ be registered. `previewTenant` (query `__tenant` or header `x-tenant`) is used o
 or blank counts as `production`); it then replaces the hostname with
 `<previewTenant>.<APP_DOMAIN>`, with no fall-back to the real hostname.
 
+Since track T01A (T01AS18, design part 1 section 2.8) workspaces live under their own domain,
+`TENANT_DOMAIN` (`tenantDomain()` in `packages/server/src/domain.ts`; unset or blank it equals
+`APP_DOMAIN`; compared without its port). A workspace is exactly one label directly under
+`TENANT_DOMAIN` that is not reserved (`platform.reserved_subdomains`, §3); `TENANT_DOMAIN` itself
+never resolves; when the two domains differ, nothing at or under `APP_DOMAIN` resolves to a
+tenant (`app.` and `admin.` stay there); the preview tenant becomes
+`<previewTenant>.<TENANT_DOMAIN>`; custom domains resolve as before. Provisioning, signup, the
+staff `tenants.create` and support sign-in build workspace hosts as
+`<subdomain>.<tenantDomain()>`, and `domains.request` refuses names at or under either domain
+(`RESERVED_HOSTNAME`). With `APP_ENV=production`, `TENANT_DOMAIN` must be set, differ from
+`APP_DOMAIN`, and neither may lie under the other (`domainSettingsProblem()`); `APP_DOMAIN` must
+be set as well and both must be hostnames (a value with a scheme, a path or an empty label
+matches no hostname and would switch the rule above off); the host's production deployment
+(`VERCEL_ENV=production`) counts as production here whatever `APP_ENV` says; otherwise both
+`createApp` and `createAdminApp` answer every route with `503 { ok: false, reason:
+'tenant-domain-invalid' }`, health included. The client API refuses the same way with
+`hosting-cname-missing` while `HOSTING_API_TOKEN` is set without `HOSTING_CNAME_TARGET` in
+production (`settingsRefusal()`, §5). Locally and in the browser suite `TENANT_DOMAIN` is
+`ws.localhost:<port>` (workspaces on `<name>.ws.localhost`). The online step
+`0100_launch_tenant_domain_hosts` gives every active tenant its `<subdomain>.<TENANT_DOMAIN>` row.
+
 Client API, one Hono app made by `createApp(deps)` in `packages/server/src/app.ts`, mounted at
 `/api` on every hostname; `apps/client/server/index.ts` serves it (and refuses to start with an
 unsafe database role). Order of middleware:
@@ -453,6 +536,18 @@ unsafe database role). Order of middleware:
    Requests without a tenant (app host, health, cron) and requests refused before item 3 are
    not counted.
 
+The read-only stage (track T01A, T01AS05, design part 1 section 2.5) replaces the lock check of
+item 6: the tenant state is `tenant_runtime` plus `billing_stage` (§12), read together under the
+same 30-second cache (`middleware/tenant-state.ts`), and `rpc.ts` makes one decision,
+`stageRefusal(meta, stage)`. Every procedure's `meta` names an `effect`: `read`, `change` or
+`spend` (`EFFECTS` in `packages/api-contract`; every procedure of the contract sets it, and
+`packages/server/test/billing-stage/matrix.test.ts` requires it). A `lockExempt` procedure always passes; in stage `shut` every other one answers
+`402 TENANT_LOCKED`; in stage `restricted` every one whose effect is not `read` answers
+`402 TENANT_READ_ONLY`, and a procedure without an `effect` counts as `change`, so it is refused.
+`runtime.locked` is no longer read for enforcement. In `restricted`, `config.resolved` returns a
+read-only view (no create, update or delete, every field read-only) and the client shows a banner
+naming the payer; accepting an invitation into a `restricted` or `shut` workspace answers `402`.
+
 Other routes of the client API are route modules listed in `packages/server/src/routes/index.ts`
 (`RouteModule`, stage `open`: mounted after item 2, before the host; stage `host`: after items 3
 and 9, without a session): `GET /api/health` and `GET` or `POST /api/internal/cron` (open; needs
@@ -464,6 +559,12 @@ because `branding.get` carries none). Anything else under `/api` is `404`. Stati
 start page are served by the host; `index.html` is never cached.
 (Part 4 added the host-stage route `GET /api/manifest.webmanifest`, the file kind `app_icon`
 and the cache of resolved configurations: section "Part 4 (track T04): one app per role".)
+
+The outbox job (`outboxJob` in `packages/server/src/cron.ts`, repair of T01AS15) takes batches
+of 50 (`OUTBOX_BATCH`) per workspace, batch after batch, while a batch comes back full and the
+call's budget lasts. Since track T02A merged it is no longer in `jobs`: the job queue delivers
+events (§20), and running both would deliver twice; it is kept for its tests. The cron route runs
+`domainRecheckJob` (custom domains, §5) among its jobs.
 
 ## 5. Write path, audit, outbox
 
@@ -516,6 +617,36 @@ permission first) and `readFile(db, id)` (through `read`);
 domains: the provider's API when `HOSTING_API_TOKEN` is set, otherwise a mock driven by
 `setMockDomains`; `addDomain` and `checkDomain` answer `{ record, verified }`, the DNS record to
 create and whether it verifies).
+
+Custom domains (R61, S097; safety rules of track T01A, design part 1 section 2.7, decision 015):
+a pending request holds its name against every other tenant until it is verified or expires 7
+days after `requested_at`; every connected domain is checked about every 60 minutes; the first
+failed check sets `failing_since` and warns the tenant's admins; a domain failing for 48 hours is
+deactivated: `domain_deactivate` deletes the row and ends every session of that tenant created on
+that host (`auth.session.host`, §11), so a cookie of the name stays refused if it is connected
+again, while the workspace's own address always works. The clock rules are `domainAction` in
+`packages/server/src/domain-rules.ts`; the job is `domainRecheckJob`
+(`packages/server/src/custom-domains.ts`) in the every-minute cron route: it works from
+`domain_due`, at most 5 domains per tenant per call, writes the audit row and event first
+(`domain.expire`, `domain.warn`, `domain.deactivate`), then removes the name at the hosting and
+calls `domain_deactivate`; one failing domain does not stop the others. An adapter error records
+nothing. The domains page shows a pending domain's expiry and a failing domain's start and
+disconnect time (`failingSince`, `expiresAt` in `domainSchema`). `HOSTING_CNAME_TARGET`, when set,
+is the DNS record shown to tenants, never the provider's recommendation; in production it is
+required once `HOSTING_API_TOKEN` is set (`hosting-cname-missing`, §4); outside production the
+default is `cname.vercel-dns.com`.
+
+Outbox handlers (`outboxHandlers` in `packages/server/src/cron.ts`, added by track T01A):
+`staff_access.started` (`staffAccessStarted`, `packages/server/src/staff-access.ts`) and
+`domains.expired`, `domains.failing`, `domains.deactivated` (`packages/server/src/domain-events.ts`).
+Each emails the tenant's admins from `tenantAdmins(tenantId)` (members holding the grant
+`manageMembers`, or the billing user when there is none); every admin is tried, and a failed send
+throws afterwards so the outbox retries the event (an admin may get a second copy). Each entry runs on the
+job queue as the job `on.<key>` (§20), with its isolation case in
+`packages/server/test/isolation-jobs/` (`staff-access.ts`, `domains.ts`). Each message is
+platform mail (`platform: true`, track T09C: the platform's own notice, from `EMAIL_FROM`, never
+from the tenant's sender) sent with the event's tenant (`EmailMessage.tenantId`), so it counts as
+that tenant's `emails_sent` (§12).
 
 The actions `email.send`, `email.status` and `email.prune` and the event `email.status` belong to tenant email (section "Email from the tenant's domain (track T09C)" at the end): the tenant path writes `email.send` with event `email.status`, the delivery events route `email.status`, and the job `email-daily` `email.prune`, each through `commitChange`.
 
@@ -1080,7 +1211,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
 | --- | --- |
-| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `support`) |
+| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `support`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
 | `signup` (scope `app`) | `start`, `status` |
 | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
@@ -1096,6 +1227,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `emailLog` (feature `email.domains`, grant `customize`) | `list` |
 | `emailSuppressions` (feature `email.domains`, grant `customize`) | `check`, `remove` |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
+| `staffAccess` (grant `manageMembers`) | `list` (each support sign-in of staff into the workspace, newest first: `id`, `staffName`, `userId`, `userName`, `startedAt`, `expiresAt`; `cursor?`, `limit?` 1 to 100, default 50; rows of `tenant.staff_access`, written before the support session exists) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
 | `org` (feature `org.units`, grant `manageMembers`) | `unitSave`, `membershipGet`, `membershipSet`, `groupSave`, `groupMembersSet` |
 | `builder` (feature `builder`; grants by procedure, design part 4, 4.5: `draftGet`, `versions` any of the five `config.*` keys, `draftApply` any of the four edit keys and then per operation, `draftDiscard`, `publish`, `rollback` `config.publish`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
@@ -1161,6 +1293,32 @@ field, or adds a required input, relative to any export of the last 30 days.
   host redeems it into a session with `support_staff_id` set and an expiry of at most one
   hour that is never extended. `me.get` reports it, the client shows a banner, and
   `actor.staffId` goes into every audit row.
+- Function adapter (track T01A, F-01, design part 1 section 2.1): the client instance runs on
+  `functionAdapter()` (`packages/server/src/auth/adapter-functions.ts`), which reaches schema
+  `auth` only through the keyed `platform_api.auth_*` functions (§3). `AUTH_KEYS` in
+  `packages/server/src/auth/keys.ts` lists, per model, the key columns the library may look rows
+  up by and the function serving each, plus the write functions. Every operation calls the
+  function of the first `eq`/`in` condition on such a key (lists page by page, arrays in chunks
+  of 200), then applies the other conditions, sort, offset, limit and select in JavaScript. A
+  query with no key condition throws `AuthKeyRequiredError` (`AUTH_KEY_REQUIRED`) before any SQL,
+  and a write the model has no function for throws `AUTH_WRITE_NOT_ALLOWED`; the library's keyless
+  clean-up of expired codes is replaced by `sweepExpiredVerifications()`. The census: with
+  `AUTH_CENSUS_FILE` set, each keyed call appends `{model, operation, key}`; the committed
+  `packages/server/test/auth/census.json` is the result of the server suites and four browser
+  specs, and `census.test.ts` fails for a key not in `AUTH_KEYS`. Rate limits, member counts and
+  the Stripe store go through the same functions; the staff instance keeps its own adapter.
+- `auth.session.host` (T01AS08): every session records the normalised host it was created on
+  (`normaliseHost`, lower case, no port, no trailing dot; null for a server call without a
+  request; the hand-off gives the redeeming host). `domain_deactivate` ends exactly the sessions
+  of a disconnected custom domain (§5).
+- Support sign-in and staff access (T01AS07, T01AS20, design part 1 section 2.10): `support.start`
+  stores the staff member's display name on the hand-off (`staffDisplayName()`, never the email).
+  The redeem route reads it with `handoff_staff` and writes the tenant's `tenant.staff_access` row
+  through `commitChange` (audit `staff_access.start`, event `staff_access.started`) before the
+  session is created; when that row cannot be written, or the hand-off has no staff name, there
+  is no session. The event emails the tenant's admins (§5), and members holding `manageMembers`
+  read the list at `/settings/staff-access` (`staffAccess.list`, §10). A support session must name
+  its hand-off, which opens one session only (§3, T01AS23).
 
 ## 12. Billing, plans, usage, funnel
 
@@ -1222,6 +1380,19 @@ field, or adds a required input, relative to any export of the last 30 days.
   plugin's `membershipLimit` uses the same limit.
 - Usage metrics in `usage_daily`: `api_calls` (one batch per request, §4), `seats` and
   `records` (daily sweep).
+- Billing stages (track T01A, T01AS05, T01AS22, design part 1 section 2.5): `billing_stage` (§3)
+  gives four stages and two dates. `restricted_at = coalesce(grace_until, past_due_since +
+  grace_days)` and `shut_at = coalesce(shut_until, restricted_at + greatest(shut_days -
+  grace_days, 0))`, with the defaults 14 and 30 days. `ok` has no `past_due_since` (both dates
+  null); `past_due` lasts until `restricted_at` (members work, the payer is alerted);
+  `restricted` until `shut_at` (read, search and export, every change refused with
+  `TENANT_READ_ONLY`, §4); then `shut` (`TENANT_LOCKED`; only the lock-exempt `me` and `billing`
+  answer, so the payer reaches the payment page). A grace extension moves both dates. The same
+  formula is `stageOf()` in `billing/grace.ts`. `me.get` and `billing.status` carry `stage`,
+  `readOnlyAt` and `shutAt`, and `locked` means stage `shut`. Staff set the shut date in
+  `overrides.setGrace` with `shutDays` (days after the start of the overdue payment, 0 to 3650)
+  or `shutUntil` (a date, or null to clear it); `overrides.get` returns `shutDays`, `shutUntil`,
+  `stage`, `restrictedAt` and `shutAt` inside `billing`.
 - Service credits (track T11C; `packages/server-admin/src/credits/`): a month that falls below a
   band of `platform.credit_schedule` earns each paying tenant a credit, applied as a negative
   Stripe customer balance that Stripe takes off the next invoice.
@@ -1507,6 +1678,19 @@ projects. Section 20.9 describes the drain; `docs/THREAT_MODEL.md` has the row.
   and restores it into `erp_rehearsal_copy` as the local superuser, compares every table's row
   count, then exports, closes and deletes tenant `acme` and checks that `globex` is unchanged.
   Both rehearsals use `erp_rehearsal`: run them one after the other, never together.
+- Track T01A (part 1, block `01NN`) added: platform `0100_launch_auth_functions`,
+  `0101_launch_auth_revoke`, `0102_launch_branding_revoke`, `0103_launch_billing_stage`,
+  `0104_launch_domain_safety`, `0105_launch_tenant_domain`, `0106_launch_staff_access`,
+  `0107_launch_auth_functions_org`, `0108_launch_auth_functions_keys` and
+  `0120_launch_auth_functions_search_path`; the repair migrations of the harden pass
+  `0121_launch_platform_api_search_path`, `0122_launch_session_handoff_link`,
+  `0123_launch_handoff_session_once` and `0124_launch_domain_request_hostname`; after merging
+  track TSEC1, `0126_launch_definer_types` (type names of T01A's definer functions qualified,
+  and T01A's versions kept on a database that got TSEC1's `0090` after them); tenant
+  `0110_launch_staff_access`; and the online step `0100_launch_tenant_domain_hosts` (needs
+  `APP_DOMAIN` and `TENANT_DOMAIN` in the shell; `tools/domains/backfill.ts`). `0105` stops with
+  `RESERVED_SUBDOMAIN_IN_USE` while a tenant holds a newly reserved name. CI runs no online step:
+  after a release that adds one, `pnpm db:online` is run by hand (`docs/RUNBOOK.md`).
 - `pnpm rehearse:recovery [--log]` (`tools/rehearse/recovery.mjs`, track T01C) runs the written
   procedure of `docs/RUNBOOK.md` ("Come back at another host from the nightly copy") on one
   machine: it rebuilds `erp_rehearsal`, copies it with `backupDatabase` into a store under
@@ -1701,6 +1885,16 @@ skipped, `fixme`, `fail` or `only` test under `e2e/`, `retries: 0`, no `grep` or
 exception is an entry of `tools/e2e-gate-allow.json` (file, test, form, reason, review report;
 empty today), whose reviews `node tools/checks/e2e-gate.mjs --reviewed` checks at acceptance
 (suite `e2e-gate:reviewed`) and on pull requests into `main`.
+
+Since track T01A (T01AS14, design part 1 section 2.11) the workflow has a fourth job, `deploy`
+(pushes to `main` only): it needs `verify`, `e2e` and `migrate`, shares the concurrency group
+`release-<ref>` with `migrate` (no cancelling, so two pushes never interleave a migration and a
+deployment), refuses to run when `migrate` did not run (its output `ran`), and deploys the tested
+commit to both Vercel projects with the Vercel command line (`vercel@68.9.0`: `pull`, `build`,
+`deploy --prebuilt`). It skips itself while the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`,
+`VERCEL_CLIENT_PROJECT_ID` and `VERCEL_ADMIN_PROJECT_ID` are missing. Vercel's own Git deployment of
+`main` is off (`git.deploymentEnabled.main` false in both `vercel.json` files); checks
+`ci-workflow` and `deploy-config` hold both rules. The job runs no online step.
 
 Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
 `admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field
@@ -1903,6 +2097,15 @@ calls; the admin page `/connectors` lists the approved connector types read-only
 (`connectorTypes.list`, permission `tenants.read`).
 
 `RECORD_INDEX` (both client and server-admin; `off` forces the plan without the record index).
+
+Added by track T01A: `TENANT_DOMAIN` (both projects; the domain workspaces live under, §4; unset it
+equals `APP_DOMAIN`, and in production it must be set and apart from `APP_DOMAIN`, or both APIs
+answer 503 `tenant-domain-invalid`); `HOSTING_CNAME_TARGET` (client; the DNS target shown to
+tenants for custom domains, §5; required in production once `HOSTING_API_TOKEN` is set, or the
+client API answers 503 `hosting-cname-missing`); `AUTH_CENSUS_FILE` (tests only; the file the
+sign-in adapter's census appends to, §11; empty writes nothing). The CI job `deploy` reads the
+secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`
+(§16).
 
 Track T11C adds three variables for the admin project only: `UPTIME_SOURCE` (`file:<path>` to a
 JSON file `{ "YYYY-MM": <percent> }`, which wins over Better Stack; empty with no token: staff type

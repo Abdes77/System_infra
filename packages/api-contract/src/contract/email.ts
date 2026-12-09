@@ -48,7 +48,7 @@ const domainInput = z.object({ domain: z.string() });
 
 export const emailDomains = {
   /** The tenant's sending domains by name, and how many it may hold (`email.domains_max`). */
-  list: procedure(manage).output(
+  list: procedure({ ...manage, effect: 'read' }).output(
     z.object({ items: z.array(emailDomainSchema), limit: z.number().int() }),
   ),
   /**
@@ -56,15 +56,19 @@ export const emailDomains = {
    * `invalid_domain`, `reserved_domain`, `too_many_domains`, `trial_no_domain`, `provider_error`
    * (nothing is kept); `CONFLICT` (reason `domain_taken`) when any workspace holds it.
    */
-  add: procedure(manage).input(domainInput).output(emailDomainSchema),
+  add: procedure({ ...manage, effect: 'change' })
+    .input(domainInput)
+    .output(emailDomainSchema),
   /**
    * Asks the provider to verify the domain, reads its status and records, and checks DMARC. At
    * most 20 checks an hour per domain (`VALIDATION` `rate_limited`); `provider_error` when the
    * provider could not be asked; `NOT_FOUND` for a domain the tenant does not hold.
    */
-  check: procedure(manage).input(domainInput).output(emailDomainSchema),
+  check: procedure({ ...manage, effect: 'change' })
+    .input(domainInput)
+    .output(emailDomainSchema),
   /** Removes the domain and its senders; `NOT_FOUND` for a domain the tenant does not hold. */
-  remove: procedure(manage)
+  remove: procedure({ ...manage, effect: 'change' })
     .input(domainInput)
     .output(z.object({ ok: z.literal(true) })),
 };
@@ -86,7 +90,9 @@ const okOutput = z.object({ ok: z.literal(true) });
 
 export const emailSenders = {
   /** The tenant's senders by address, each with the status of its domain. */
-  list: procedure(manage).output(z.object({ items: z.array(emailSenderSchema) })),
+  list: procedure({ ...manage, effect: 'read' }).output(
+    z.object({ items: z.array(emailSenderSchema) }),
+  ),
   /**
    * Adds a sender under a client-made `id` (a repeat of the same id and address answers the same
    * `{ id }`). `VALIDATION`: `domain_not_verified` (path `domain`: no domain of the workspace, or
@@ -94,7 +100,7 @@ export const emailSenders = {
    * `replyTo`), `invalid_id` or `id_taken` (path `id`); `CONFLICT` `address_taken`. `isDefault` makes it the one
    * default in the same change.
    */
-  create: procedure(manage)
+  create: procedure({ ...manage, effect: 'change' })
     .input(
       z.object({
         id: z.string(),
@@ -107,7 +113,7 @@ export const emailSenders = {
     )
     .output(senderId),
   /** Changes the name, reply address (null clears it) or default flag; `NOT_FOUND` for no sender. */
-  update: procedure(manage)
+  update: procedure({ ...manage, effect: 'change' })
     .input(
       z.object({
         id: z.string(),
@@ -118,7 +124,9 @@ export const emailSenders = {
     )
     .output(okOutput),
   /** Removes the sender; `NOT_FOUND` for a sender the tenant does not hold. */
-  remove: procedure(manage).input(senderId).output(okOutput),
+  remove: procedure({ ...manage, effect: 'change' })
+    .input(senderId)
+    .output(okOutput),
 };
 
 /** What `sendEmail` answers (design 4.4): `EmailResult`. */
@@ -152,13 +160,13 @@ export const emailSettingsSchema = z.object({
 });
 
 export const emailSettings = {
-  get: procedure(manage).output(emailSettingsSchema),
+  get: procedure({ ...manage, effect: 'read' }).output(emailSettingsSchema),
   /**
    * Sets the reply and/or alert address (null clears; a member left out stays). `expectedVersion`
    * is 0 while no row exists, else the row's version (`CONFLICT` `stale_version`). `VALIDATION`
    * `invalid_address` on path `replyTo` or `alertEmail`.
    */
-  set: procedure(manage)
+  set: procedure({ ...manage, effect: 'change' })
     .input(
       z.object({
         replyTo: z.string().nullable().optional(),
@@ -172,7 +180,7 @@ export const emailSettings = {
    * `member`), from the sender `senderId` names (`NOT_FOUND` when the tenant holds none) or the
    * usual choice. At most 10 an hour per caller (`VALIDATION` path `senderId`, `rate_limited`).
    */
-  sendTest: procedure(manage)
+  sendTest: procedure({ ...manage, effect: 'change' })
     .input(z.object({ senderId: z.string().optional() }))
     .output(emailResultSchema),
 };
@@ -216,7 +224,7 @@ export const emailLog = {
    * ignored). `cursor` is the `nextCursor` of the page before; one that is not is `VALIDATION`
    * (path `cursor`, code `invalid_cursor`). `limit` defaults to 50.
    */
-  list: procedure(manage)
+  list: procedure({ ...manage, effect: 'read' })
     .input(
       z.object({
         status: emailMessageStatusSchema.optional(),
@@ -237,7 +245,7 @@ export const emailSuppressions = {
    * and since when. `VALIDATION` (path `address`, code `invalid_address`) for a text that is no
    * single address.
    */
-  check: procedure(manage)
+  check: procedure({ ...manage, effect: 'read' })
     .input(addressInput)
     .output(
       z.object({
@@ -250,7 +258,7 @@ export const emailSuppressions = {
    * Lifts the suppression (audit action `email_suppression.remove`, the fingerprint as object id);
    * `ok` is false when the address was not suppressed. Same `VALIDATION` as `check`.
    */
-  remove: procedure(manage)
+  remove: procedure({ ...manage, effect: 'change' })
     .input(addressInput)
     .output(z.object({ ok: z.boolean() })),
 };

@@ -5,10 +5,10 @@
 // entry falls back to English, so labels and tenant data are allowed to stay unwrapped.
 import { expect, type Page, test } from '@playwright/test';
 import { ADMIN, signInStaff } from './admin/helpers';
-import { call, signIn } from './helpers';
+import { call, signIn, tenantHost } from './helpers';
 
-const ACME = 'acme.localhost:3000';
-const GALLERY = 'gallery.localhost:3000';
+const ACME = tenantHost('acme');
+const GALLERY = tenantHost('gallery');
 const LANG = 'ar-XB';
 
 /** Every string anywhere in a JSON value (configured labels, record values, names). */
@@ -142,10 +142,14 @@ test("the builder's page editor in the test language", async ({ page }) => {
 test('the admin tenants page in the test language', async ({ page }) => {
   await signInStaff(page, 'owner');
   await page.goto(`http://${ADMIN}/tenants`);
-  await expect(page.locator('[data-tenant="acme"]')).toBeVisible();
+  // The newest tenants come first, 20 to a page (`PAGE_SIZE` of apps/admin/src/api.ts): after a
+  // full run of the suite, the seeded ones can be on a later page, so the test waits for the first
+  // row, not for acme.
+  await expect(page.locator('[data-tenant]').first()).toBeVisible();
   await useTestLanguage(page);
   await expectSidebarOnTheRight(page);
-  // Tenants other tests made are tenant data too: the names and subdomains the list shows.
+  // Tenants other tests made are tenant data too: the names and subdomains the list shows, and
+  // no others (the page's own call: the first 20, newest first).
   const listed = (await call(page, ADMIN, 'tenants.list', { limit: 20, offset: 0 })).data
     .tenants as { name: string; subdomain: string }[];
   await expectAllWrapped(page, [
