@@ -69,6 +69,19 @@ function kind(value: unknown): string {
   return typeof value;
 }
 
+/**
+ * A value as a message shows it, never throwing (`JSON.stringify` throws on a BigInt or a cycle):
+ * a string quoted, a number, boolean, null or undefined as itself, a BigInt with `n`, else its type.
+ */
+function shown(value: unknown): string {
+  if (typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'bigint') return `${String(value)}n`;
+  if (value === null || ['undefined', 'number', 'boolean'].includes(typeof value)) {
+    return String(value);
+  }
+  return kind(value);
+}
+
 /** An object member: null or undefined is absent (null); an array or a value of another type is a RangeError. */
 function objectOf<T>(value: T | null | undefined, what: string): T | null {
   if (value === null || value === undefined) return null;
@@ -82,11 +95,13 @@ function objectOf<T>(value: T | null | undefined, what: string): T | null {
 function listOf<T>(value: readonly T[] | null | undefined, what: string): readonly T[] {
   if (value === null || value === undefined) return [];
   if (!Array.isArray(value)) throw new RangeError(`${what} must be an array, got ${kind(value)}`);
-  value.forEach((entry: unknown, i) => {
+  // An indexed walk, not `forEach`: a hole of a sparse array is an entry too (undefined), never skipped.
+  for (let i = 0; i < value.length; i++) {
+    const entry: unknown = value[i];
     if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
       throw new RangeError(`${what}[${i}] must be an object, got ${kind(entry)}`);
     }
-  });
+  }
   return value;
 }
 
@@ -96,16 +111,14 @@ function amountLeaf(name: string, value: number, ctx: Ctx, what: string): XmlNod
 
 function checkQuantity(text: string, what: string): string {
   if (typeof text !== 'string' || !QUANTITY.test(text)) {
-    throw new RangeError(`${what} must be decimal text, got ${JSON.stringify(text)}`);
+    throw new RangeError(`${what} must be decimal text, got ${shown(text)}`);
   }
   return text;
 }
 
 function checkRate(text: string, what: string): string {
   if (typeof text !== 'string' || !RATE.test(text)) {
-    throw new RangeError(
-      `${what} must be a non-negative decimal text, got ${JSON.stringify(text)}`,
-    );
+    throw new RangeError(`${what} must be a non-negative decimal text, got ${shown(text)}`);
   }
   return text;
 }
@@ -299,7 +312,7 @@ export function toUbl(doc: EInvoice, format = 'peppol-bis-3'): string {
   const chosen = EINVOICE_FORMATS.find((f) => f.id === format);
   if (!chosen) {
     const known = EINVOICE_FORMATS.map((f) => f.id).join(', ');
-    throw new RangeError(`format ${JSON.stringify(format)} is not written (known: ${known})`);
+    throw new RangeError(`format ${shown(format)} is not written (known: ${known})`);
   }
   if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) {
     throw new RangeError(`the document must be an object, got ${kind(doc)}`);

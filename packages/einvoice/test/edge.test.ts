@@ -51,6 +51,17 @@ function first(xml: string, name: string): string | null {
   return m ? (m[1] as string) : null;
 }
 
+const HOLE = Symbol('hole');
+
+/** `items` as an array with a hole (an index never assigned) wherever `HOLE` stands. */
+function sparse(items: unknown[]): unknown[] {
+  const out: unknown[] = new Array(items.length);
+  items.forEach((v, i) => {
+    if (v !== HOLE) out[i] = v;
+  });
+  return out;
+}
+
 const NUMBER_SEK = 'currencyID="SEK"';
 
 describe('deeply frozen samples', () => {
@@ -301,6 +312,56 @@ describe('toUbl: members of the wrong type', () => {
       expect(() => toUbl(loose(f)), message).toThrow(new RangeError(message));
       expect(() => checkInvoice(loose(f)), message).not.toThrow();
     }
+  });
+
+  it('a hole in a sparse lines or taxRows array is an entry that is not an object, not skipped', () => {
+    const cases: [(d: Record<string, unknown>) => void, string][] = [
+      [
+        (d) => (d.lines = sparse([(d.lines as unknown[])[0], HOLE, (d.lines as unknown[])[0]])),
+        'lines[1] must be an object, got undefined',
+      ],
+      [
+        (d) => (d.taxRows = sparse([HOLE, ...(d.taxRows as unknown[])])),
+        'taxRows[0] must be an object, got undefined',
+      ],
+    ];
+    for (const [f, message] of cases) {
+      expect(() => toUbl(loose(f)), message).toThrow(new RangeError(message));
+      expect(() => checkInvoice(loose(f)), message).not.toThrow();
+    }
+  });
+
+  it('a quantity, rate or format id that JSON cannot print (BigInt, cycle) is a RangeError, not a TypeError', () => {
+    const cycle: Record<string, unknown> = {};
+    cycle.self = cycle;
+    const cases: [(d: Record<string, unknown>) => void, string][] = [
+      [
+        (d) =>
+          (((d.lines as Record<string, unknown>[])[0] as Record<string, unknown>).quantity = 10n),
+        'lines[0].quantity must be decimal text, got 10n',
+      ],
+      [
+        (d) =>
+          (((d.lines as Record<string, unknown>[])[0] as Record<string, unknown>).quantity = cycle),
+        'lines[0].quantity must be decimal text, got object',
+      ],
+      [
+        (d) => (((d.lines as Record<string, unknown>[])[0] as Record<string, unknown>).rate = 25n),
+        'lines[0].rate must be a non-negative decimal text, got 25n',
+      ],
+      [
+        (d) =>
+          (((d.taxRows as Record<string, unknown>[])[0] as Record<string, unknown>).rate = cycle),
+        'taxRows[0].rate must be a non-negative decimal text, got object',
+      ],
+    ];
+    for (const [f, message] of cases) {
+      expect(() => toUbl(loose(f)), message).toThrow(new RangeError(message));
+      expect(() => checkInvoice(loose(f)), message).not.toThrow();
+    }
+    expect(() => toUbl(sample(), 3n as unknown as string)).toThrow(
+      new RangeError('format 3n is not written (known: peppol-bis-3)'),
+    );
   });
 
   it('a fourth address line is a RangeError, not dropped', () => {
