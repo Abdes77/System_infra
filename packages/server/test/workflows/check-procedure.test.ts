@@ -310,6 +310,15 @@ describe('workflows.check: the answer', () => {
       },
     ]);
     try {
+      // The control: the preview really is in effect and widens the request's policy (companies
+      // can be read with the header, not without), so the equal answers below prove something.
+      const companies = { typeId: COMPANY };
+      expect((await g.call(g.ws.mover, 'records.list', companies)).status).not.toBe(200);
+      for (const value of ['1', 'live']) {
+        const headers = { [PREVIEW_HEADER]: value };
+        const list = await g.call(g.ws.mover, 'records.list', companies, headers);
+        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(200);
+      }
       for (const value of ['1', 'live']) {
         const previewed = await answered(body, { headers: { [PREVIEW_HEADER]: value } });
         expect(previewed, value).toEqual(plain);
