@@ -12,4 +12,7 @@ export type {
   TaxRow,
   Totals,
 } from './model.ts';
+export { ocrOk, swedishOcr } from './ocr.ts';
+export type { ParticipantId } from './participant.ts';
+export { parseParticipantId, participantOf } from './participant.ts';
 export { escapeXml } from './xml.ts';
