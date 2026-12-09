@@ -1,105 +1,182 @@
-# TOBS04 · Acceptance of track TOBS
+# TOBS04 · The admin API and both cron routes report through the one reporter; a test proves every process does
 
 ## Outcome
 
-The track's acceptance commands pass on this machine and `docs/BUILD_REPORT.md` says what the
-track did, what was measured and what is left to others. This step repairs nothing: the code of
-TOBS01 to TOBS03 was reviewed independently and is not yours to change.
+After this step every process of the product hands its errors to the one reporter of
+`packages/server/src/middleware/report.ts`, and a test fails the day one of them stops doing so.
+The client API already does, in `app.onError` and in the oRPC interceptor of
+`packages/server/src/middleware/rpc.ts` lines 89 to 110. The job runs and the workers do since
+TOBS02 and TOBS03. Four places are left.
 
-**1. Run** the commands under "Done when", one at a time, and note each result. If one fails, for
-a reason inside or outside this track (a browser test, a check): change nothing, report
-`STATUS: BLOCKED` with the command and the last thirty lines of its output. Never weaken a test or
-a check.
+1. **The admin API's `onError`** (`createAdminApp`, `packages/server-admin/src/app.ts` lines 140
+   to 195) only writes a console line.
+   - Its default reporter becomes: the same console line as today (unchanged; F-12's test counts
+     it), then `return reportError(error, info)`, with `reportError` from `@erp/server`.
+   - Type `AdminDeps.reportError` as `ErrorReporter`.
+   - Call it so that neither a synchronous throw nor a rejection escapes:
+     `try { void Promise.resolve(report(error, { requestId })).catch(() => {}); } catch {}`.
+2. **The admin oRPC handler** (`new RPCHandler(deps.router ?? procedures)`, line 274) answers 500
+   for an error of a staff procedure itself, so `onError` never sees it.
+   - Give it the same interceptor as the client's `rpcStage`: report when the error is not an
+     `ORPCError` or its status is >= 500, not awaited, failures swallowed, then rethrow.
+   - Write the one-line predicate locally (staff code may import `@erp/server`, but `reportable`
+     is not exported and `rpc.ts` is not this step's).
+3. **The admin cron route** (`/api/internal/cron`, lines 238 to 268) reports the raw error of a
+   failed drain.
+   - Instead, write a console line `admin cron: drain failed` with `scrubError(error)` from
+     `@erp/server/adapters`.
+   - Report only `reportableError(error, 'admin cron: drain failed')` through
+     `throttledReport(report, 'admin-cron:drain', …, { requestId })`.
+   - `await settleReports()` before answering.
+4. **The client cron route** (`packages/server/src/routes/cron.ts`) only logs its failures.
+   - Add `report?: ErrorReporter` to `CronRouteOptions` (default `reportError`; a seam like
+     `drain`). Keep both console lines as they are.
+   - Drain failure: `throttledReport(report, 'cron:drain', reportableError(error, 'cron: drain
+     failed'), { requestId })`.
+   - Sweep job failures: count them per `(job.name, code)` during the call. `code` is the error's
+     `code` when it is a string matching `/^[A-Za-z0-9_.-]{1,64}$/`, else `error`; keep the first
+     error of each pair. After the sweep, send one report per pair:
+     `reportableError(<first error>, 'cron job <name> failed (<code>) for <n> tenants')`, key
+     `cron:<name>:<code>`. Three failing tenants give one report, not three.
+   - No tenant id and no text of an error in any report.
+   - `await settleReports()` before answering.
 
-**2. Write** the section `## Final build, track TOBS` at the very end of `docs/BUILD_REPORT.md`,
-in the shape of the section `## Final build, track TCI`:
+Use `reportableError`, `throttledReport` and `settleReports` from `@erp/jobs`. Together with
+TOBS02 this means:
+- the background paths send at most one report per job or route and code per 10 minutes per
+  process;
+- API 500s are not throttled.
 
-- one paragraph: what was wrong (error reports reached the owner's Sentry project, but with the
-  stack only as text in `extra.stack`, so Sentry showed no stack frames; the admin API, the cron
-  routes, the job runs and the workers' stray errors did not report at all, or only to the
-  console), what changed (the envelope carries stack frames, oldest first with `in_app`, and the
-  release from `VERCEL_GIT_COMMIT_SHA`, still built by the reporter itself without the Sentry
-  SDK; every process reports through the one reporter; background reports keep the error's name
-  and frames and withhold its message), and that nothing visible in the app changed;
-- the step table (`| Step | Title | Status |`, TOBS01 to TOBS05, titles from
-  `autobuild/plan.json`); TOBS05 runs after this step, so its status is `not run yet`;
-- a table `| Command | Result |`: each acceptance command, its exit code, the date, and for the
-  browser suite the count of passed tests;
-- the track measure, one line: `Error paths that report through the one reporter: <n> of 6`
-  (client API, admin API, cron route, a job run under `registerServerJobs`, one under
-  `registerStaffJobs`, a stray worker error), read from the test files named in the KPI `KOBS` of
-  `autobuild/plan.json` and their results in command 1; add that `autobuild/kpi.json` is not
-  written and K1 to K8 keep `main`'s readings (no tenant table, procedure, migration or screen
-  changed);
-- a paragraph that starts `Not verified`: an event in the real Sentry project (this machine has
-  no DSN and cannot reach Sentry; the owner runs `pnpm test:live sentry` with `SENTRY_DSN`, item
-  9.3 of `docs/HUMAN_TODO.md` after TOBS05); the `release` on hosts outside Vercel (the workers
-  send none); GitHub's checks of the pull request;
-- a paragraph `Left to the chain session`: every item of the lists "For the chain session" in the
-  reports of TOBS01 to TOBS03 and their reviews, or "nothing".
+**The test over every process**, `packages/server/test/request-path/one-reporter.test.ts` (new).
 
-The words `stack frames`, `VERCEL_GIT_COMMIT_SHA`, `pnpm test:e2e` and `pnpm test:live sentry`
-appear in the section. In your tables and lines the first cell or word is never a bare suite, KPI
-or requirement id (`verify`, `test:e2e`, `K1`, `QOBS.1`): write the command or the words in full.
-The report check takes the first row that starts with such an id.
+Set-up:
+- A local Sentry stand-in: a `node:http` server on `127.0.0.1`, port 0. It records the body of
+  every POST and answers 200; close it in `afterAll`.
+- `SENTRY_DSN` = `http://k@127.0.0.1:<port>/1` (`vi.stubEnv`; `.env.test` has it empty).
+- Nothing stubs `fetch` or passes a reporter.
+- Reports are not awaited, so poll the stand-in with `vi.waitFor` until the expected count, and run
+  every "absent" assertion after that wait.
+- `resetReportThrottle()` before each case.
+
+Cases:
+
+- **Client API, Hono:** an `open` route whose handler calls a named function that throws. The
+  answer is 500, and one envelope arrives at `/api/1/envelope/?sentry_key=k&sentry_version=7`:
+  - its `tags.requestId` equals the answer's `x-request-id`;
+  - its last frame names that function.
+- **Client API, oRPC:** a procedure handler that throws. Do it as
+  `packages/server/test/request-path/errors.test.ts` lines 40 to 100 do, with `impl` and
+  `procedures`. The answer is 500 and one envelope with frames arrives.
+- **Client cron route:**
+  - Set-up: `testApp({ routes: [cronRoute({ cursor: <own>, drain: <throws>, jobs: [<a job that
+    throws a TypeError naming a planted value, for this file's three tenants only>] })] })`,
+    called with the secret the way `packages/server/test/background/cron.test.ts` does.
+  - Exactly one `cron: drain failed` envelope arrives.
+  - Exactly one `cron job <name> failed (error) for 3 tenants` envelope arrives, with frames.
+  - The planted value and the tenant ids are in no body.
+  - A second call within the window sends no new envelope.
+- **The process entries,** read as text from the repository root. Each assertion names its file:
+  - `apps/client/server/index.ts` calls `createApp(` with no `reportError` key;
+  - `apps/admin/server/index.ts` calls `createAdminApp(` with none;
+  - `apps/worker/src/main.ts` calls `registerServerJobs()` and then `startWorker(` and
+    `stopOnSignal(`;
+  - `apps/admin/server/worker.ts` does the same with `registerStaffJobs()`;
+  - `packages/server/src/routes/cron.ts` calls `registerServerJobs()` before `drainOnce(`;
+  - `packages/server-admin/src/app.ts` calls `registerStaffJobs()` before `drainOnce(`.
+
+**`packages/server-admin/test/report/api-report.test.ts`** (new), with the same kind of stand-in:
+
+- **Admin API, `onError`:** the case of `packages/server-admin/test/gate/gate.test.ts` "maps an
+  error no handler answered to 500 without its text", without `reportError`.
+  - The answer is 500.
+  - The console line is still written once (`vi.spyOn(console, 'error')`).
+  - One envelope arrives, with frames and the answer's request id.
+- **Admin API, oRPC:** `createAdminApp({ getStaffSession: <owner>, router: <a router whose
+  staff.me handler calls a named function that throws> })`.
+  - The answer is 500.
+  - One envelope arrives whose last frame names that function.
+- **Admin cron drain:** a drain that throws, with `CRON_SECRET` stubbed and the dispatch URL
+  configured.
+  - To make it throw, use `cronDrainSeams: { databaseIds: ['no-such-database'] }`; check that
+    `drainOnce` refuses it (`packages/jobs/src/drain.ts` around line 117), or use another seam.
+  - One `admin cron: drain failed` envelope arrives, with frames and none of the error's text.
+  - The console line holds the scrubbed error.
+- **Failing reporters:** a reporter that throws and one that rejects. The answer is still 500 and
+  no unhandled rejection occurs.
+
+This step changes neither sign-in, nor the gate, nor roles. Only what happens to an error that no
+handler answered changes.
 
 ## Read
 
-- `autobuild/SPEC.md`; `autobuild/plan.json` (titles, the KPI `KOBS`, the checks of this step)
-- `autobuild/reports/TOBS01.md` to `TOBS03.md` and their `.review.md` files: status, deviations,
-  the lists "For the chain session"
-- `docs/BUILD_REPORT.md` from the line `## Final build, track TCI` to the next `## ` heading (the
-  shape), and its last 20 lines
+- `packages/server-admin/src/app.ts` lines 50 to 80, 140 to 195, 238 to 300
+- `packages/server/src/middleware/rpc.ts` lines 40 to 50 and 89 to 110
+- `packages/server/src/routes/cron.ts` lines 1 to 140
+- `packages/server/test/request-path/errors.test.ts` lines 1 to 100
+- `packages/server/test/background/cron.test.ts` lines 1 to 60
+- `packages/server-admin/test/gate/gate.test.ts` lines 200 to 220
+- `packages/server-admin/test/cron/cron.test.ts` lines 1 to 90
+- `packages/server-admin/test/security/F-12-reporter.test.ts`
+- `packages/jobs/src/report.ts` (TOBS02)
+- the four entry files named above (their first 40 lines)
 
-Rule 14 of `autobuild/RULES.md` does not come into play: no code is written.
+Rule 14 does not come into play: this is wiring, and the stand-in is a few lines of `node:http`.
 
 ## Owns
 
-- `docs/BUILD_REPORT.md` (the new section at the end only)
-- `docs/DECISIONS.md`: a line `- TOBS04: …` at the very end, only if you decided something
+- `packages/server-admin/src/app.ts`: the default reporter, `onError`, the oRPC interceptor and
+  the cron catch
+- `packages/server/src/routes/cron.ts`: `report`, the two catches and the settle
+- `packages/server/test/request-path/one-reporter.test.ts` (new)
+- `packages/server-admin/test/report/api-report.test.ts` (new)
+- `docs/DECISIONS.md`: a `- TOBS04:` line at the end for the per-call grouping of sweep failures
 
 ## Do not change
 
-- Everything under `packages/`, `apps/`, `tools/`, `e2e/`, `templates/`; `docs/contracts/**`;
-  `docs/security/**`; `docs/acceptance/**` (run no `pnpm accept:run`; `main`'s entries stay);
-  `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md`, `docs/HOWTO.md`, `docs/HUMAN_TODO.md` (TOBS05);
-  `.env.example`, `THIRD_PARTY.md`.
+- These tests must pass unchanged:
+  - `packages/server-admin/test/gate`, `boundary`, `cron` and `security`;
+  - `packages/server/test/background/cron*.test.ts`;
+  - `packages/server/test/request-path/errors.test.ts`;
+  - `packages/server/test/isolation/**`.
+- `packages/jobs/**`, `packages/server/src/middleware/report.ts` and its test, and the wiring of
+  TOBS03 (`packages/server/src/jobs/index.ts`, `packages/server-admin/src/jobs/index.ts`,
+  `packages/server/src/index.ts` and their tests). If one does not do what you need, report
+  `STATUS: BLOCKED` and say why.
+- `apps/**` stays as it is unless the entry test shows a bypass. Then make the smallest wiring
+  change and say so in the report.
+- Also: `packages/db/**`, `tools/**`, `e2e/**` and the frozen contract files.
 
 ## Interfaces
 
-- Consumes: everything the track built.
-- Provides: the section the track's pull request is written from, and in your report the list
-  "For the chain session".
+- Consumes:
+  - `reportError` and `ErrorReporter` from `@erp/server`;
+  - `reportableError`, `throttledReport` and `settleReports` from `@erp/jobs`;
+  - `resetReportThrottle` from `@erp/jobs/testing`.
+- Provides:
+  - `CronRouteOptions.report`;
+  - `AdminDeps.reportError: ErrorReporter`, defaulting to the console line plus `reportError`.
 
 ## Done when
 
-Before the commands: `pg_ctlcluster 16 main start`. The gate runs every command below again, the
-browser suite included. The browser suite takes up to half an hour: start it first, in the
-background, `mkdir -p .tmp && (pnpm test:e2e > .tmp/tobs-e2e.log 2>&1; echo "exit=$?" >> .tmp/tobs-e2e.log) &`,
-and wait for it with
-`timeout 540 sh -c 'until grep -q "^exit=" .tmp/tobs-e2e.log; do sleep 20; done'`, repeated until
-it returns 0. Run nothing else that starts servers until it has ended; never `playwright install`;
-stop every server you started.
+Before any test, run `pg_ctlcluster 16 main start`. Then run `pnpm verify` and your two new test
+files; the gate runs the wider suites.
 
 - `pnpm verify` exits 0
-- `pnpm test:e2e` exits 0 with at least as many passed tests as `minPassed` of `test:e2e` in
-  `tools/accept/suites.json` and no failed, flaky, skipped or not-run test
-- `pnpm test packages/server/test/request-path packages/server/test/security/F-12-scrub.test.ts packages/server/test/background packages/jobs/test packages/server-admin/test/report packages/server-admin/test/gate`
-  passes (command 1)
-- The envelope check and the `reportableError` check pass (checks 2 and 3 of this step:
-  `node -e 'console.log(require("./autobuild/plan.json").steps[3].checks[1])' | sh`, and
-  `checks[2]` the same way)
-- No `@sentry/` dependency and no DSN in the tree (checks 4 and 5)
-- `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed` exit 0
-- `pnpm test:live sentry` without `SENTRY_DSN` ends without a failure (skipped)
-- `docs/BUILD_REPORT.md` ends with the section `## Final build, track TOBS` holding the words
-  above; `git status --short` shows only paths under "Owns" and your report, and the report gives
-  each command with its result
+- `pnpm test packages/server/test/request-path/one-reporter.test.ts` passes
+- `pnpm test packages/server-admin/test/report/api-report.test.ts` passes
+- No `@sentry/` dependency in any `package.json`
+
+## Review focus (the independent review of `docs/REQUIREMENTS.md` section 12)
+
+The opus reviewer did not see this work. A sweep job runs for every tenant, and its error may
+quote that tenant's data. The reviewer:
+- plants a tenant value in a failing sweep job and a failing drain and confirms it reaches no
+  stand-in body;
+- confirms that the grouping sends one report per job and code per call and per 10 minutes;
+- confirms that the admin interceptor reports no 4xx `ORPCError` and changes no answer.
 
 ## Out of scope
 
-- The merge of `main`, the pull request, a second run of the suites after the merge and GitHub's
-  checks: the track session does them after this step (`autobuild/CHAIN.md`).
-- The documents that describe what is built (runbook, architecture, the owner's check): TOBS05.
-- K1 to K8: the track touches no tenant table, procedure, migration, list or screen; `main`'s
-  readings stand.
+- Reporting errors that a handler answered (4xx), the client API's `settingsRefusal` line, and the
+  browser's own errors.
+- The documents (TOBS06).
