@@ -4,7 +4,16 @@
   "started_at": "2026-12-09T02:15:44Z",
   "runner": "016VpDmn1bV8URiEWnFQWnVf",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T07AS13",
+    "phase": "review",
+    "attempt": 2,
+    "base": "a9d056a2d9ad3e9518a519f18cf555c041c2f275",
+    "issued": false,
+    "issued_at": "2026-12-09T11:07:55Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T07AS01": {
       "status": "done",
@@ -104,7 +113,7 @@
     },
     "T07AS13": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T07AS14": {
       "status": "todo",
@@ -145,5 +154,13 @@
   ],
   "watchdog": "trig_0187gfubtDDBoUxb91DUXJKZ",
   "runner_started_at": "2026-12-09T02:15:51Z",
-  "taken_over_at": "2026-12-09T09:26:49Z"
+  "taken_over_at": "2026-12-09T09:26:49Z",
+  "last_failure": {
+    "id": "T07AS13",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -q '^Plan changes needed:' autobuild/reports/T07AS13.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T07AS13.build.1.log",
+    "at": "2026-12-09T11:07:55Z"
+  }
 }
