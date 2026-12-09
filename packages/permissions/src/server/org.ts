@@ -224,13 +224,16 @@ async function closureAdd(tx: SqlRunner, id: string, parentId: string | null): P
  * of the new parent's ancestors (its self row included) and the subtree, with summed depths.
  */
 async function closureMove(tx: SqlRunner, id: string, parentId: string | null): Promise<void> {
+  // The subtree is read once (materialized): for a new tenant the planner has no statistics,
+  // guesses one row and otherwise re-scans the tenant's closure once per closure row.
   await tx.query(
-    `delete from tenant.org_unit_closure c
+    `with subtree as materialized (
+       select s.descendant_id from tenant.org_unit_closure s
+        where s.tenant_id = $1::uuid and s.ancestor_id = $2::uuid)
+     delete from tenant.org_unit_closure c
       where c.tenant_id = $1::uuid
-        and c.descendant_id in (select s.descendant_id from tenant.org_unit_closure s
-                                 where s.tenant_id = $1::uuid and s.ancestor_id = $2::uuid)
-        and c.ancestor_id not in (select s.descendant_id from tenant.org_unit_closure s
-                                   where s.tenant_id = $1::uuid and s.ancestor_id = $2::uuid)`,
+        and c.descendant_id in (select descendant_id from subtree)
+        and c.ancestor_id not in (select descendant_id from subtree)`,
     [tx.tenantId, id],
   );
   if (parentId === null) return;

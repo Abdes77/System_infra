@@ -146,8 +146,11 @@ export async function lockEntityCurrency(tx: TenantWriteTx, id: string): Promise
   );
 }
 
-/** Thrown inside a change that finds the work already done; the change writes nothing. */
-class AlreadyDefault extends Error {}
+/**
+ * Thrown inside a change that finds the row it read no longer fit (made default meanwhile, or its
+ * code changed); the change writes nothing and the caller reads anew.
+ */
+class LostRace extends Error {}
 
 const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505';
@@ -179,7 +182,7 @@ export async function ensureDefaultEntity(
         : await insertDefault(db, actor, { name: init.name, code, baseCurrency });
     } catch (error) {
       // The change's transaction is over here: the loser of a race reads the winner's row anew.
-      if (!(error instanceof AlreadyDefault) && !isUniqueViolation(error)) throw error;
+      if (!(error instanceof LostRace) && !isUniqueViolation(error)) throw error;
       const winner = await defaultEntity(db);
       if (winner) return winner;
       if (attempt >= ENSURE_ATTEMPTS) throw error;
@@ -188,6 +191,8 @@ export async function ensureDefaultEntity(
 }
 
 function makeDefault(db: TenantDb, actor: Actor, entity: LegalEntity): Promise<LegalEntity> {
+  // The archive time the change clears, as it was under the row lock (not as first read).
+  let archivedBefore: string | null = null;
   return commitChange<LegalEntity>(db, {
     actor,
     action: 'money.entity.default',
@@ -195,20 +200,28 @@ function makeDefault(db: TenantDb, actor: Actor, entity: LegalEntity): Promise<L
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
+      const locked = await tx.query<{ archived_at: Date | string | null }>(
+        `select archived_at from tenant.legal_entities
+          where tenant_id = $1::uuid and id = $2::uuid and code = $3 and not is_default
+          for update`,
+        [tx.tenantId, entity.id, entity.code],
+      );
+      if (!locked[0]) throw new LostRace('the entity was made default or renamed meanwhile');
+      archivedBefore = isoOrNull(locked[0].archived_at);
       const rows = await tx.query<EntityRow>(
         `update tenant.legal_entities
             set is_default = true, archived_at = null,
                 version = version + 1, updated_at = now()
-          where tenant_id = $1::uuid and id = $2::uuid and not is_default
+          where tenant_id = $1::uuid and id = $2::uuid
           returning ${COLUMNS}`,
         [tx.tenantId, entity.id],
       );
-      if (!rows[0]) throw new AlreadyDefault('the entity was made default meanwhile');
+      if (!rows[0]) throw new Error(`legal entity ${entity.id} was not updated`);
       return entityOf(rows[0]);
     },
     audit: (after) => {
       const changes: JsonObject = { isDefault: [false, true] };
-      if (entity.archivedAt !== null) changes.archivedAt = [entity.archivedAt, after.archivedAt];
+      if (archivedBefore !== null) changes.archivedAt = [archivedBefore, after.archivedAt];
       return { changes };
     },
     events: (after) => [{ topic: 'money.entity.updated', payload: { id: after.id } }],

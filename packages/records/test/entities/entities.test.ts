@@ -185,6 +185,92 @@ describe('ensureDefaultEntity', () => {
     expect(await trace(t)).toEqual({ entities: 1, audit: 1, events: 1 });
   });
 
+  /** A handle whose first read is followed by `meanwhile`: another writer acts in between. */
+  function raced(t: TestTenant, meanwhile: () => Promise<unknown>): TenantDb {
+    const db = getTenantDb(t.tenantId);
+    const read = db.read.bind(db);
+    let first = true;
+    db.read = async (fn) => {
+      const result = await read(fn);
+      if (first) {
+        first = false;
+        await meanwhile();
+      }
+      return result;
+    };
+    return db;
+  }
+
+  it('returns the winner when a default appears between its read and its insert', async () => {
+    const { t } = await fresh();
+    let winner = '';
+    const db = raced(t, async () => {
+      winner = newId();
+      await admin(
+        t,
+        `insert into tenant.legal_entities (tenant_id, id, code, name, base_currency, is_default)
+         values ($1::uuid, $2::uuid, 'MAIN', 'Winner', 'EUR', true)`,
+        [t.tenantId, winner],
+        true,
+      );
+    });
+    const made = await ensureDefaultEntity(db, actor, { name: 'Loser' });
+    expect(made).toMatchObject({ id: winner, name: 'Winner', isDefault: true, version: 1 });
+    expect(await trace(t)).toEqual({ entities: 1, audit: 0, events: 0 });
+  });
+
+  it('makes a same-code row inserted meanwhile the default after the refused insert', async () => {
+    const { t } = await fresh();
+    let other = '';
+    const db = raced(t, async () => {
+      other = await seed(t, 'MAIN');
+    });
+    const made = await ensureDefaultEntity(db, actor, { name: 'Loser' });
+    expect(made).toMatchObject({ id: other, isDefault: true, version: 2 });
+    expect(await trace(t)).toEqual({ entities: 1, audit: 1, events: 1 });
+  });
+
+  it('returns the row when it is made default between its read and its update', async () => {
+    const { t } = await fresh();
+    const id = await seed(t, 'MAIN');
+    const db = raced(t, () =>
+      admin(
+        t,
+        `update tenant.legal_entities set is_default = true where tenant_id = $1::uuid and id = $2::uuid`,
+        [t.tenantId, id],
+        true,
+      ),
+    );
+    const made = await ensureDefaultEntity(db, actor, { name: 'Loser' });
+    expect(made).toMatchObject({ id, isDefault: true, version: 1 });
+    expect(await trace(t)).toEqual({ entities: 1, audit: 0, events: 0 });
+  });
+
+  it('audits the archive time it clears as it is under the lock', async () => {
+    const { t } = await fresh();
+    const id = await seed(t, 'MAIN');
+    const db = raced(t, () =>
+      admin(
+        t,
+        `update tenant.legal_entities set archived_at = '2026-01-02T03:04:05Z'
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [t.tenantId, id],
+        true,
+      ),
+    );
+    const made = await ensureDefaultEntity(db, actor, { name: 'Ignored' });
+    expect(made).toMatchObject({ id, isDefault: true, archivedAt: null });
+    const [audit] = await admin(
+      t,
+      `select detail from tenant.audit_log where object_kind = 'legal_entity'`,
+    );
+    expect(audit).toEqual({
+      detail: {
+        changes: { isDefault: [false, true], archivedAt: ['2026-01-02T03:04:05.000Z', null] },
+      },
+    });
+  });
+
   it('rethrows an error that is not a lost race', async () => {
     const { t, db } = await fresh();
     await expect(
