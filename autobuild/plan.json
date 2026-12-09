@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "requirements": {
     "Q8.30": "OBJECT_KINDS holds workflow, checked by workflowBodySchema (invalid_shape at objects.<id>); patch units of design 4.3 pass part 4's laws L1 to L5; resolveConfig returns no workflow; effectiveConfig lists workflows last; every stored format-2 document still opens; the frozen format, resolve and fixtures tests pass unchanged; fixtures/v2/tenant-workflows.json opens",
@@ -28,109 +27,114 @@
       "name": "Tenant isolation leaks",
       "target": "0 leaks; every tenant procedure covered, workflows.check included",
       "how": "pnpm accept:run --only kpi:k1 --strict (as pnpm kpi:k1 --gate)",
-      "step": "T08CS09"
+      "step": "T08CS10"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 % of the frozen matrix, the preview matrix and workflow-principal-matrix.test.ts, each with its minimum of cases",
       "how": "pnpm accept:run --only kpi:k2 --strict (as pnpm kpi:k2 --gate)",
-      "step": "T08CS09"
+      "step": "T08CS10"
     },
     {
       "id": "K7",
       "name": "Configuration fixtures and conversion",
-      "target": "100 %, not fewer cases than at the start (65), tenant-workflows.json opens",
+      "target": "100 %, at least 67 cases (65 at the start, the new fixture and the workflow conversion case), tenant-workflows.json opens",
       "how": "pnpm accept:run --only kpi:k7 --strict",
-      "step": "T08CS09"
+      "step": "T08CS10"
     },
     {
       "id": "K3",
       "name": "Speed at volume",
       "target": "not worse than at the start (list p95 <= 300 ms, grouped total <= 1000 ms); a reading without a ready record index is recorded as not measured",
       "how": "pnpm accept:run --only kpi:k3, index readiness read from erp_perf",
-      "step": "T08CS09"
+      "step": "T08CS10"
     },
     {
       "id": "K4",
       "name": "Upgrade under load",
       "target": "not worse: 0 failed of >= 5000 requests",
       "how": "pnpm accept:run --only kpi:k4",
-      "step": "T08CS09"
+      "step": "T08CS10"
     },
     {
       "id": "K5",
       "name": "Signup and provisioning",
       "target": "not worse: signup <= 60 s, provisioning <= 5 s",
       "how": "pnpm accept:run --only kpi:k5",
-      "step": "T08CS09"
+      "step": "T08CS10"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse: passes, shell <= 278.16 kB (start, this machine), navigation p95 <= 90.6 ms (start 69.7 ms + 30 %)",
       "how": "pnpm accept:run --only kpi:k6",
-      "step": "T08CS09"
+      "step": "T08CS10"
     },
     {
       "id": "KP",
       "name": "Procedure cases 1 to 5 of design section 5",
       "target": "all pass",
       "how": "suite workflow-permissions of pnpm accept:run (packages/server/test/workflows/permissions.test.ts among its files)",
-      "step": "T08CS09"
+      "step": "T08CS10"
     },
     {
       "id": "KA",
       "name": "Browser and accessibility suites",
       "target": "100 % pass, at least minPassed tests, none failed or flaky",
       "how": "pnpm accept:run --only test:e2e,test:a11y --strict; node tools/accept/run.mjs --floor",
-      "step": "T08CS09"
+      "step": "T08CS10"
     }
   ],
   "milestones": [
     {
       "id": "M1",
-      "title": "Workflows in the configuration format: kind, action, units, checks"
+      "title": "Workflows in the configuration format: kind, action, units"
     },
     {
       "id": "M2",
-      "title": "Who may attach and edit: service policy, cover, grant and keys, publish check"
+      "title": "Checks and rights: formula checks, service policy and cover, editing grant and keys"
     },
     {
       "id": "M3",
-      "title": "The check procedure, hardening, acceptance and documents"
+      "title": "Publish check, check procedure, hardening, acceptance and documents"
     }
   ],
   "steps": [
     {
       "id": "T08CS01",
-      "title": "The workflow kind and the runWorkflow action",
+      "title": "The workflow kind",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Touches the frozen format and every table keyed by the object kinds (contract, schema, refs, merge table, fixtures, runtime, the grant table its test demands) and writes the clause changes, so it needs judgment about what may and may not change; opus at high, reviewed by opus at high because the frozen tests and the shell check catch most mistakes and the one permission line is reviewed again on Fable in T08CS05.",
+      "why": "Touches the frozen format and every table keyed by object kind (contract, schemas of both packages, refs, merge table, fixtures, i18n, the grant row its test demands) and writes clause changes, so it needs judgment on what may change; opus at high. The independent review is opus at high by an agent that did not see the work (the grant row is a permission change; its Fable look is logged in autobuild/FABLE_OWED.md under T08CS06).",
       "depends_on": [],
       "covers": [
         "Q8.30",
-        "Q8.31",
         "Q8.38"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/config packages/runtime/test/render/actions.test.tsx packages/builder/test/forms/action-editor.test.tsx packages/server/test/permissions/builder-grants.test.ts",
+          "cmd": "pnpm test packages/config packages/api-contract packages/server/test/permissions/builder-grants.test.ts packages/server/test/procedures/builder.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test:contract packages/config/test/contract",
-          "timeout_s": 600
+          "cmd": "pnpm test:contract packages/config/test/contract packages/server-admin/test/contract",
+          "timeout_s": 900
         },
-        "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7",
+        "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7 && node -e \"const k=require('./autobuild/kpi.json').K7;const m=/(\\d+) of (\\d+) fixture cases/.exec(k.detail||'');if(!m||m[1]!==m[2]||Number(m[2])<66){console.error('K7 must open all of at least 66 cases: '+k.detail);process.exit(1)}\"",
+        "pnpm check:contract",
         {
           "cmd": "node autobuild/steps/shell-check.mjs",
           "timeout_s": 600
         },
+        {
+          "cmd": "pnpm test:e2e e2e/builder-flow.spec.ts e2e/connections.spec.ts",
+          "timeout_s": 1500
+        },
         "node -e \"const p=require('./packages/config/package.json');if(p.sideEffects!==false||(p.dependencies||{})['@erp/workflow']!=='workspace:*'){console.error('packages/config/package.json: sideEffects false and @erp/workflow workspace:* expected');process.exit(1)}\"",
+        "node -e \"const e=require('./packages/i18n/locales/en.json');if(!e.admin.upgradesPage.kind.workflow){console.error('en.json: admin.upgradesPage.kind.workflow missing');process.exit(1)}\" && cp packages/i18n/locales/ar-XB.json .t08c-arxb.json && pnpm -s i18n:test-language && cmp -s .t08c-arxb.json packages/i18n/locales/ar-XB.json; r=$?; rm -f .t08c-arxb.json; exit $r",
         "test \"$(grep -c '^## Final build, track T08C$' docs/DECISIONS.md)\" = 1 && grep -q '^- CONTRACT .*docs/contracts/configuration.md.*review: autobuild/reports/T08CS01.review.md' docs/DECISIONS.md"
       ],
       "protect": [
@@ -139,12 +143,16 @@
         "packages/records/test/contract",
         "packages/server/test/contract",
         "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
         "packages/config/fixtures/v1",
         "packages/config/fixtures/convert",
         "packages/workflow",
         "packages/formula",
         "packages/records/src",
         "packages/permissions/src",
+        "packages/runtime",
+        "packages/builder",
         "docs/contracts/permissions.md",
         "docs/contracts/records.md",
         "docs/contracts/tenancy.md",
@@ -152,9 +160,7 @@
         "tools/checks",
         "tools/kpi",
         "tools/accept",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
+        "tools/bundle",
         "CLAUDE.md",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -162,7 +168,10 @@
         "docs/plan",
         "autobuild/archive",
         "autobuild/specs",
-        "autobuild/steps"
+        "autobuild/steps",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json"
       ],
       "review": {
         "model": "opus",
@@ -171,12 +180,79 @@
     },
     {
       "id": "T08CS02",
+      "title": "The runWorkflow action",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A seventh member of an existing union, fully specified (type, two schemas, one reference row, a runtime warning, an editor case) and caught by typecheck and the tests named; sonnet at high, with an independent opus review at high because it changes a frozen clause.",
+      "depends_on": [
+        "T08CS01"
+      ],
+      "covers": [
+        "Q8.31",
+        "Q8.38"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/config packages/api-contract packages/runtime/test/render/actions.test.tsx packages/builder/test/forms/action-editor.test.tsx packages/server/test/procedures/config.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/config/test/contract",
+          "timeout_s": 600
+        },
+        "pnpm check:contract",
+        {
+          "cmd": "node autobuild/steps/shell-check.mjs",
+          "timeout_s": 600
+        },
+        "grep -q '^- CONTRACT .*docs/contracts/configuration.md.*review: autobuild/reports/T08CS02.review.md' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/fixtures",
+        "packages/config/test/workflow-kind.test.ts",
+        "packages/config/src/merge.ts",
+        "packages/workflow",
+        "packages/formula",
+        "packages/records",
+        "packages/permissions",
+        "packages/server/src",
+        "docs/contracts/permissions.md",
+        ".dependency-cruiser.cjs",
+        "tools",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08CS03",
       "title": "Patch units of a workflow: one per step, start apart",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The merge functions are intricate (part 4 built them at xhigh) but the unit design is fixed by design 4.3 and the five laws on 2000 generated cases per kind check any mistake, so opus at high; reviewed by opus at high because the generator that feeds the laws is written by the same agent.",
+      "why": "The merge functions are intricate (part 4 built them at xhigh) but the unit design is fixed by design 4.3 and the five laws on 2000 generated cases per kind catch mistakes, so opus at high; reviewed by opus at high because the generator that feeds the laws is written by the same agent.",
       "depends_on": [
         "T08CS01"
       ],
@@ -196,15 +272,23 @@
           "cmd": "pnpm test:contract packages/config/test/contract packages/server-admin/test/contract",
           "timeout_s": 900
         },
-        "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7"
+        "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7 && node -e \"const k=require('./autobuild/kpi.json').K7;const m=/(\\d+) of (\\d+) fixture cases/.exec(k.detail||'');if(!m||m[1]!==m[2]||Number(m[2])<67){console.error('K7 must open all of at least 67 cases: '+k.detail);process.exit(1)}\""
       ],
       "protect": [
         "packages/config/test/workflow-kind.test.ts",
-        "packages/config/fixtures",
+        "packages/config/fixtures/v1",
+        "packages/config/fixtures/v2/apps-template-v1.json",
+        "packages/config/fixtures/v2/apps-template-v2.json",
+        "packages/config/fixtures/v2/tenant-workflows.json",
         "packages/config/src/contract.ts",
         "packages/config/src/format",
         "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
         "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
         "packages/workflow",
         "packages/formula",
         "packages/records",
@@ -213,15 +297,17 @@
         "docs/contracts",
         ".dependency-cruiser.cjs",
         "tools",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
         "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
         "docs/design",
         "docs/plan",
         "autobuild/archive",
         "autobuild/specs",
-        "autobuild/steps"
+        "autobuild/steps",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json"
       ],
       "review": {
         "model": "opus",
@@ -229,13 +315,13 @@
       }
     },
     {
-      "id": "T08CS03",
+      "id": "T08CS04",
       "title": "Formula and tree checks of a workflow in the draft",
-      "milestone": "M1",
+      "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Building the scope of design 2.21 on formulaEnv (inputs and connector outputs as record-like variables, the expected types), mapping issues to codes and a cache that provably plans nothing on a repeat need judgment; opus at high, reviewed by opus at high since the hidden-field rule that is security-relevant is used and reviewed on Fable in T08CS06 and T08CS07.",
+      "why": "Building the scope of design 2.21 on formulaEnv, mapping issues to codes, a cache that provably plans nothing on a repeat and keeping the parser out of the client shell need judgment; opus at high, with an independent opus review at high (the hidden-field option it provides is security-relevant and is reviewed again where it is used, in T08CS07 to T08CS09).",
       "depends_on": [
         "T08CS01"
       ],
@@ -245,47 +331,57 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/config packages/server/test/workflows/env.test.ts",
+          "cmd": "pnpm test packages/config packages/server/test/workflows/env.test.ts tools/bundle tools/kpi/test/k6.test.ts",
           "timeout_s": 900
         },
         {
           "cmd": "pnpm test:contract packages/config/test/contract",
           "timeout_s": 600
         },
-        "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7",
+        "pnpm kpi:k7 && node tools/kpi/validate.mjs --pass K7 && node -e \"const k=require('./autobuild/kpi.json').K7;const m=/(\\d+) of (\\d+) fixture cases/.exec(k.detail||'');if(!m||m[1]!==m[2]||Number(m[2])<67){console.error('K7 must open all of at least 67 cases: '+k.detail);process.exit(1)}\"",
         "pnpm check:imports",
         {
           "cmd": "node autobuild/steps/shell-check.mjs",
           "timeout_s": 600
         },
         "! grep -rnE \"from '(@erp/records/formula/server|@erp/db)\" packages/config/src --include=*.ts | grep -v '^packages/config/src/server/'",
-        "grep -q '^- CONTRACT .*docs/contracts/configuration.md.*review: autobuild/reports/T08CS03.review.md' docs/DECISIONS.md"
+        "! grep -rlE \"from '@erp/formula/(parse|check)'\" packages/config/src --include=*.ts | grep -v '^packages/config/src/workflow-check.ts$'",
+        "grep -q '^- CONTRACT .*docs/contracts/configuration.md.*review: autobuild/reports/T08CS04.review.md' docs/DECISIONS.md"
       ],
       "protect": [
         "packages/config/test/workflow-kind.test.ts",
         "packages/config/test/gen.ts",
         "packages/config/test/merge-laws.test.ts",
         "packages/config/src/merge.ts",
-        "packages/config/test/contract",
         "packages/config/fixtures/v1",
         "packages/config/fixtures/convert",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
         "packages/workflow",
         "packages/formula",
         "packages/records",
         "packages/permissions",
         "docs/contracts/permissions.md",
         "tools/checks",
-        "tools/kpi",
+        "tools/kpi/k6.mjs",
+        "tools/kpi/lib.mjs",
         "tools/accept",
-        "vitest.config.ts",
-        "biome.json",
-        "tsconfig.base.json",
         "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
         "docs/design",
         "docs/plan",
         "autobuild/archive",
         "autobuild/specs",
-        "autobuild/steps"
+        "autobuild/steps",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json"
       ],
       "review": {
         "model": "opus",
@@ -293,13 +389,13 @@
       }
     },
     {
-      "id": "T08CS04",
+      "id": "T08CS05",
       "title": "Service policy and covering a role",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "New permission code whose conservative rules decide who may let a workflow act as a role; opus at high builds it against a precise rule list and the frozen matrix, and an agent that did not see the work reviews it on Fable at high (docs/REQUIREMENTS.md section 12).",
+      "why": "New permission code whose rules the brief and the clauses fix exactly (the never-true rule of user.id, the cover rules), so no security decision is left to the builder; opus at high against the frozen matrix, and an independent review at opus high by an agent that did not see the work (docs/REQUIREMENTS.md section 12; the Fable look is logged in autobuild/FABLE_OWED.md).",
       "depends_on": [],
       "covers": [
         "Q8.33",
@@ -320,7 +416,7 @@
           "timeout_s": 900
         },
         "node -e \"const k=require('./autobuild/kpi.json').K2;const m=/workflow principal matrix (\\d+)/.exec(k.detail||'');if(!m||Number(m[1])<700){console.error('K2 detail must name the workflow principal matrix with at least 700 cases: '+k.detail);process.exit(1)}\"",
-        "grep -q '^- CONTRACT .*docs/contracts/permissions.md.*review: autobuild/reports/T08CS04.review.md' docs/DECISIONS.md"
+        "grep -q '^- CONTRACT .*docs/contracts/permissions.md.*review: autobuild/reports/T08CS05.review.md' docs/DECISIONS.md"
       ],
       "protect": [
         "packages/permissions/test/contract",
@@ -338,28 +434,31 @@
         "tools/kpi/validate.mjs",
         "tools/checks",
         "tools/accept",
-        "vitest.config.ts",
-        "biome.json",
         "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
         "docs/design",
         "docs/plan",
         "autobuild/archive",
         "autobuild/specs",
-        "autobuild/steps"
+        "autobuild/steps",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
     {
-      "id": "T08CS05",
+      "id": "T08CS06",
       "title": "Editing workflows: grant, feature keys and the connections grant",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A permission change on the builder's write path and on seven connection procedures, with the per-operation feature rule; opus at high against part 4's existing checks, and an agent that did not see the work reviews it (and T08CS01's grant row) on Fable at high.",
+      "why": "A permission change on the builder's write path and on seven connection procedures, with the per-operation feature rule; opus at high against part 4's existing checks, and an independent review at opus high by an agent that did not see the work, which also reads T08CS01's grant row (the Fable look is logged in autobuild/FABLE_OWED.md).",
       "depends_on": [
         "T08CS01"
       ],
@@ -381,14 +480,22 @@
           "timeout_s": 900
         },
         "pnpm check:contract",
+        {
+          "cmd": "pnpm test:e2e e2e/connections.spec.ts e2e/a11y/connections.spec.ts",
+          "timeout_s": 1500
+        },
         "node -e \"const fs=require('fs');const f=fs.readFileSync('packages/config/src/features.ts','utf8');for(const k of ['workflows.core','workflows.schedule','workflows.incoming','workflows.approvals','workflows.connectors'])if(!f.includes(\\\"key: '\\\"+k+\\\"'\\\")){console.error('missing feature key '+k);process.exit(1)}\"",
         "grep -q \"grant: 'config.edit.workflows'\" packages/api-contract/src/contract/connections.ts && ! grep -q \"grant: 'customize'\" packages/api-contract/src/contract/connections.ts && ! grep -q 'grants.customize' apps/client/src/views/settings/connections.tsx && ! grep -q \"connectors.core') && me.data.grants.customize\" apps/client/src/views/shell.tsx",
-        "grep -q '^- CONTRACT .*docs/contracts/permissions.md.*review: autobuild/reports/T08CS05.review.md' docs/DECISIONS.md"
+        "grep -q '^- CONTRACT .*docs/contracts/permissions.md.*review: autobuild/reports/T08CS06.review.md' docs/DECISIONS.md"
       ],
       "protect": [
-        "packages/permissions/test/contract",
         "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
         "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
         "packages/permissions/src",
         "packages/config/src/format",
         "packages/config/src/merge.ts",
@@ -400,40 +507,44 @@
         "tools/checks",
         "tools/kpi",
         "tools/accept",
-        "vitest.config.ts",
-        "biome.json",
         "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
         "docs/design",
         "docs/plan",
         "autobuild/archive",
         "autobuild/specs",
-        "autobuild/steps"
+        "autobuild/steps",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
     {
-      "id": "T08CS06",
+      "id": "T08CS07",
       "title": "Publishing and rolling back check the rights",
-      "milestone": "M2",
+      "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The check must run inside both storages' publish and rollback transactions with the published holder and every way a workflow or role changes, a subtle authorization path; opus at high builds it against procedure cases 2 to 5, and an agent that did not see the work reviews it on Fable at high.",
+      "why": "The check runs inside both storages' publish and rollback transactions with the published holder, the staff path and every way a workflow or role changes: a subtle authorization path, so opus at high against procedure cases 2 to 5, with an independent review at opus high by an agent that did not see the work (the Fable look is logged in autobuild/FABLE_OWED.md).",
       "depends_on": [
-        "T08CS03",
         "T08CS04",
-        "T08CS05"
+        "T08CS05",
+        "T08CS06"
       ],
       "covers": [
-        "Q8.36"
+        "Q8.36",
+        "Q8.38"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/workflows packages/server/test/procedures/builder.test.ts packages/config/test/server packages/permissions",
-          "timeout_s": 900
+          "cmd": "pnpm test packages/server/test/workflows packages/server/test/procedures/builder.test.ts packages/config/test/server packages/server-admin/test packages/permissions",
+          "timeout_s": 1200
         },
         {
           "cmd": "pnpm test:contract packages/config/test/contract packages/server-admin/test/contract",
@@ -443,12 +554,17 @@
           "cmd": "pnpm kpi:k1 --gate && node tools/kpi/validate.mjs --pass K1",
           "timeout_s": 900
         },
-        "for c in 'run_as_exceeds' 'invalid_formula' 'too_many_active'; do grep -q \"$c\" packages/server/test/workflows/permissions.test.ts || { echo \"permissions.test.ts has no case for $c\"; exit 1; }; done"
+        "for c in 'case 2' 'case 3' 'case 4' 'case 5' 'run_as_exceeds' 'invalid_formula' 'too_many_active'; do grep -q \"$c\" packages/server/test/workflows/permissions.test.ts || { echo \"permissions.test.ts has no $c\"; exit 1; }; done",
+        "grep -q '^- CONTRACT .*docs/contracts/configuration.md.*review: autobuild/reports/T08CS07.review.md' docs/DECISIONS.md"
       ],
       "protect": [
         "packages/config/test/contract",
-        "packages/server-admin/test/contract",
         "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
         "packages/permissions/src",
         "packages/permissions/test",
         "packages/config/src/format",
@@ -459,36 +575,39 @@
         "packages/workflow",
         "packages/formula",
         "packages/records",
-        "docs/contracts",
+        "docs/contracts/permissions.md",
         "tools/checks",
         "tools/kpi",
         "tools/accept",
-        "vitest.config.ts",
-        "biome.json",
         "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
         "docs/design",
         "docs/plan",
         "autobuild/archive",
         "autobuild/specs",
-        "autobuild/steps"
+        "autobuild/steps",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
     {
-      "id": "T08CS07",
+      "id": "T08CS08",
       "title": "The workflows.check procedure",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "One read-only procedure built from parts that exist (the check of T08CS03, the published holder of T08CS06) in the pattern of connections.*; opus at medium is enough, and as a new tenant procedure with a hidden-field rule it is reviewed on Fable at high by an agent that did not see the work.",
+      "effort": "high",
+      "why": "One read-only procedure built from existing parts (the check of T08CS04, the holder and hidden predicate of T08CS07), but its answer must not tell a hidden field from a missing one, so opus at high; as a new tenant procedure it gets an independent review at opus high by an agent that did not see the work (the Fable look is logged in autobuild/FABLE_OWED.md).",
       "depends_on": [
-        "T08CS03",
-        "T08CS05",
-        "T08CS06"
+        "T08CS04",
+        "T08CS06",
+        "T08CS07"
       ],
       "covers": [
         "Q8.37"
@@ -508,7 +627,13 @@
       ],
       "protect": [
         "packages/server/test/isolation",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
         "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
         "packages/permissions",
         "packages/config/src",
         "packages/config/test",
@@ -519,31 +644,34 @@
         "tools/checks",
         "tools/kpi",
         "tools/accept",
-        "vitest.config.ts",
-        "biome.json",
         "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
         "docs/design",
         "docs/plan",
         "autobuild/archive",
         "autobuild/specs",
-        "autobuild/steps"
+        "autobuild/steps",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
     {
-      "id": "T08CS08",
+      "id": "T08CS09",
       "title": "Harden: every way a workflow or role changes reaches the checks",
       "milestone": "M3",
       "kind": "harden",
       "model": "opus",
-      "effort": "high",
-      "why": "Reads the permission paths end to end, closes what earlier reviews left open and writes the threat-model row: judgment with a clear list, so opus at high; the security-relevant result is reviewed on Fable at high by an agent that did not see the work.",
+      "effort": "xhigh",
+      "why": "Tracing every path by which a workflow or role reaches a published version, through two storages, the staff API and the upgrade, and finding what earlier reviews missed, is the search where a gap costs most; opus at xhigh (the coordinator's choice, about half the price of Fable at the same effort), with an independent review at opus high by an agent that did not see the work (the Fable look is logged in autobuild/FABLE_OWED.md).",
       "depends_on": [
-        "T08CS06",
-        "T08CS07"
+        "T08CS07",
+        "T08CS08"
       ],
       "covers": [
         "Q8.33",
@@ -555,8 +683,8 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/workflows packages/permissions packages/config/test/workflow-kind.test.ts packages/config/test/workflow-check.test.ts",
-          "timeout_s": 900
+          "cmd": "pnpm test packages/server/test/workflows packages/permissions packages/config/test/workflow-kind.test.ts packages/config/test/workflow-check.test.ts packages/server-admin/test",
+          "timeout_s": 1200
         },
         {
           "cmd": "pnpm kpi:k1 --gate && node tools/kpi/validate.mjs --pass K1",
@@ -569,35 +697,41 @@
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/findings.mjs --schema",
         "grep -q '^| Workflows acting for a person or a role (part 8) |' docs/THREAT_MODEL.md",
-        "grep -q '^## Paths$' autobuild/reports/T08CS08.md"
+        "grep -q '^## Paths$' autobuild/reports/T08CS09.md"
       ],
       "protect": [
         "packages/config/test/contract",
         "packages/permissions/test/contract",
+        "packages/records/test/contract",
         "packages/server/test/contract",
         "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
         "packages/workflow",
         "packages/formula",
         "docs/contracts",
         "tools/checks",
         "tools/kpi",
         "tools/accept",
-        "vitest.config.ts",
-        "biome.json",
         "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
         "docs/design",
         "docs/plan",
         "autobuild/archive",
         "autobuild/specs",
-        "autobuild/steps"
+        "autobuild/steps",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
     {
-      "id": "T08CS09",
+      "id": "T08CS10",
       "title": "Acceptance: run and record the track's suites and readings",
       "milestone": "M3",
       "kind": "accept",
@@ -612,7 +746,8 @@
         "T08CS05",
         "T08CS06",
         "T08CS07",
-        "T08CS08"
+        "T08CS08",
+        "T08CS09"
       ],
       "covers": [
         "Q8.30",
@@ -625,18 +760,20 @@
         "Q8.37"
       ],
       "checks": [
+        "node -e \"const l=require('./tools/accept/suites.json');const s=l.suites.find(x=>x.id==='workflow-permissions');const k7=l.suites.find(x=>x.id==='kpi:k7');const want='pnpm test packages/server/test/workflows/permissions.test.ts packages/server/test/workflows/publish-check.test.ts packages/server/test/workflows/check-procedure.test.ts packages/permissions/test/service.test.ts packages/permissions/test/cover.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/workflow-kind.test.ts packages/config/test/workflow-check.test.ts';if(!s||s.command!==want||s.step!=='T08CS09'||s.timeout!==90||s.extras||s.kpi||!k7||k7.timeout!==120){console.error(JSON.stringify([s,k7]));process.exit(1)}\"",
+        "node -e \"const cp=require('child_process');const u=require('util');const now=require('./tools/accept/suites.json');const was=JSON.parse(cp.execSync('git show HEAD:tools/accept/suites.json',{encoding:'utf8'}));const strip=l=>({...l,suites:l.suites.filter(s=>s.id!=='workflow-permissions').map(s=>s.id==='kpi:k7'?{...s,timeout:0}:s)});if(!u.isDeepStrictEqual(strip(now),strip(was))){console.error('tools/accept/suites.json changed beyond the workflow-permissions entry and the kpi:k7 time limit');process.exit(1)}\"",
+        "node tools/accept/run.mjs --check --extras",
         {
-          "cmd": "pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k7,workflow-permissions --strict",
+          "cmd": "mkdir -p .tmp && pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k7,workflow-permissions --strict",
           "timeout_s": 5400
         },
-        "node -e \"const l=require('./tools/accept/suites.json');const s=l.suites.find(x=>x.id==='workflow-permissions');const k7=l.suites.find(x=>x.id==='kpi:k7');const e=require('./docs/acceptance/suites.json').find(x=>x.id==='workflow-permissions');if(!s||s.step!=='T08CS08'||s.timeout!==90||s.extras||s.kpi||!s.command.includes('packages/server/test/workflows/permissions.test.ts')||!k7||k7.timeout!==120||!e||e.result!=='pass'){console.error(JSON.stringify([s,k7,e]));process.exit(1)}\"",
-        "node -e \"const cp=require('child_process');const u=require('util');const now=require('./tools/accept/suites.json');const was=JSON.parse(cp.execSync('git show HEAD:tools/accept/suites.json',{encoding:'utf8'}));const strip=l=>({...l,suites:l.suites.filter(s=>s.id!=='workflow-permissions').map(s=>s.id==='kpi:k7'?{...s,timeout:0}:s)});if(!u.isDeepStrictEqual(strip(now),strip(was))){console.error('tools/accept/suites.json changed beyond the workflow-permissions entry and the kpi:k7 time limit');process.exit(1)}\"",
+        "node -e \"const e=require('./docs/acceptance/suites.json').find(x=>x.id==='workflow-permissions');if(!e||e.result!=='pass'){console.error(JSON.stringify(e));process.exit(1)}\"",
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K7",
         "node tools/accept/run.mjs --floor",
-        "node tools/accept/run.mjs --check --extras",
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/e2e-gate.mjs --reviewed",
-        "grep -q '^| K3 |' autobuild/reports/T08CS09.md && grep -q '^| K6 |' autobuild/reports/T08CS09.md"
+        "grep -q '^| K3 |' autobuild/reports/T08CS10.md && grep -q '^| K6 |' autobuild/reports/T08CS10.md",
+        "ready=\"$(su postgres -c \\\"psql -d erp_perf -Atc 'select count(*) filter (where ready) = count(*) and count(*) > 0 from tenant.record_index_fields'\\\" 2>/dev/null)\"; if [ \"$ready\" = t ] && [ \"${RECORD_INDEX:-}\" != off ]; then exit 0; fi; node -e \"const cp=require('child_process');const u=require('util');const now=require('./autobuild/kpi.json').K3;const was=JSON.parse(cp.execSync('git show HEAD:autobuild/kpi.json',{encoding:'utf8'})).K3;if(!u.isDeepStrictEqual(now,was)){console.error('the record index is not ready, so K3 must stay as HEAD has it');process.exit(1)}\" && grep -Eq '^\\| K3 \\|.*not measured' autobuild/reports/T08CS10.md"
       ],
       "protect": [
         "packages",
@@ -650,12 +787,11 @@
         "tools/db",
         "tools/e2e",
         "tools/perf",
+        "tools/bundle",
         "tools/verify.mjs",
         "tools/e2e-gate-allow.json",
         "playwright.config.ts",
         "docs/contracts",
-        "docs/design",
-        "docs/plan",
         "docs/ARCHITECTURE.md",
         "docs/HOWTO.md",
         "docs/BUILD_REPORT.md",
@@ -664,33 +800,38 @@
         "CLAUDE.md",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
         "autobuild/archive",
         "autobuild/specs",
-        "autobuild/steps"
+        "autobuild/steps",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json"
       ],
       "review": null,
       "skip_verify": true
     },
     {
-      "id": "T08CS10",
+      "id": "T08CS11",
       "title": "Documents: architecture, decisions and the build report",
       "milestone": "M3",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added lines whose places and facts the brief names, each proved by a search and a deletions count, with every code path protected; sonnet at medium with a sonnet review at medium (the spec's choice) that reads each line against the code. It depends only on the hardening step so it still runs, with not-run rows, if acceptance is blocked; it is listed after acceptance.",
+      "why": "Added lines whose places and facts the brief names, each proved by a search and a deletions count, with every code path protected; sonnet at medium with an opus review at medium that reads each line against the code. It depends only on the hardening step so it still runs, with not-run rows, if acceptance is blocked; it is listed after acceptance.",
       "depends_on": [
-        "T08CS08"
+        "T08CS09"
       ],
       "covers": [
         "Q8.38"
       ],
       "checks": [
         "node tools/checks/report.mjs --extras",
-        "test \"$(grep -c '^### Workflows in the configuration (track T08C)$' docs/ARCHITECTURE.md)\" = 1 && sec=\"$(awk '/^### Workflows in the configuration \\(track T08C\\)$/{s=1;next} /^##/{s=0} s' docs/ARCHITECTURE.md)\" && for w in OBJECT_KINDS runWorkflow workflowBodySchema workflow-check.ts stackIssues invalid_formula buildServicePolicy coverIssues run_as_exceeds too_many_active workflowPublishIssues workflows.check config.edit.workflows sideEffects; do printf '%s' \"$sec\" | grep -qF \"$w\" || { echo \"ARCHITECTURE T08C section does not name $w\"; exit 1; }; done",
-        "grep -Eq '^config +->.*formula' docs/ARCHITECTURE.md",
-        "test \"$(grep -c '^## Final build, track T08C$' docs/BUILD_REPORT.md)\" = 1 && awk '/^## Final build, track T08C$/{s=1} s' docs/BUILD_REPORT.md | grep -q '^| workflow-permissions |' && test \"$(grep -c '^## Final build, track T08C$' docs/DECISIONS.md)\" = 1",
-        "git diff --numstat HEAD -- docs/HOWTO.md docs/README.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/ARCHITECTURE.md docs/THREAT_MODEL.md | awk '{ if ($3==\"docs/ARCHITECTURE.md\") { if ($2>3) bad=1 } else if ($3==\"docs/BUILD_REPORT.md\") { if ($2>8) bad=1 } else if ($2>0) bad=1 } END { exit bad }'"
+        "test \"$(grep -c '^### Workflows in the configuration (track T08C)$' docs/ARCHITECTURE.md)\" = 1 && sec=\"$(awk '/^### Workflows in the configuration \\(track T08C\\)$/{s=1;next} /^#{2,3} /{s=0} s' docs/ARCHITECTURE.md)\" && for w in OBJECT_KINDS runWorkflow workflowBodySchema workflow-check.ts stackIssues invalid_formula buildServicePolicy coverIssues run_as_exceeds too_many_active workflowPublishIssues hiddenFor workflows.check config.edit.workflows sideEffects; do printf '%s' \"$sec\" | grep -qF \"$w\" || { echo \"ARCHITECTURE T08C section does not name $w\"; exit 1; }; done",
+        "grep -Eq '^config +->.*formula' docs/ARCHITECTURE.md && ! grep -q 'scope tenant, grant `customize`' docs/ARCHITECTURE.md",
+        "test \"$(grep -c '^## Final build, track T08C$' docs/BUILD_REPORT.md)\" = 1 && awk '/^## Final build, track T08C$/{s=1} s' docs/BUILD_REPORT.md | grep -q '^| workflow-permissions |' && test \"$(grep -c '^## Final build, track T08C$' docs/DECISIONS.md)\" = 1 && grep -q '^- T08CS11:' docs/DECISIONS.md",
+        "git diff --numstat HEAD -- docs/HOWTO.md docs/README.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/ARCHITECTURE.md docs/THREAT_MODEL.md | awk '{ if ($3==\"docs/ARCHITECTURE.md\") { if ($2>4) bad=1 } else if ($3==\"docs/BUILD_REPORT.md\") { if ($2>8) bad=1 } else if ($2>0) bad=1 } END { exit bad }'"
       ],
       "protect": [
         "packages",
@@ -703,20 +844,23 @@
         "autobuild/kpi.json",
         "docs/KPI_LOG.md",
         "docs/contracts",
-        "docs/design",
-        "docs/plan",
         "docs/THREAT_MODEL.md",
+        "docs/SPEC.md",
+        "docs/WORKFLOWS.md",
         "CLAUDE.md",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
-        "docs/SPEC.md",
-        "docs/WORKFLOWS.md",
+        "docs/design",
+        "docs/plan",
         "autobuild/archive",
         "autobuild/specs",
-        "autobuild/steps"
+        "autobuild/steps",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json"
       ],
       "review": {
-        "model": "sonnet",
+        "model": "opus",
         "effort": "medium"
       }
     }
