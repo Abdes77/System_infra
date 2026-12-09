@@ -626,7 +626,9 @@ Each emails the tenant's admins from `tenantAdmins(tenantId)` (members holding t
 `manageMembers`, or the billing user when there is none); every admin is tried, and a failed send
 throws afterwards so the outbox retries the event (an admin may get a second copy). Each entry runs on the
 job queue as the job `on.<key>` (§20), with its isolation case in
-`packages/server/test/isolation-jobs/` (`staff-access.ts`, `domains.ts`).
+`packages/server/test/isolation-jobs/` (`staff-access.ts`, `domains.ts`). Each message is sent
+with the event's tenant (`EmailMessage.tenantId`), so it counts as that tenant's `emails_sent`
+(§12).
 
 ## 6. Records and expressions
 

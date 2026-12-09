@@ -1,6 +1,8 @@
 // The email to a tenant's admins when staff sign in as one of its users (docs/design/part-01.md
 // 2.10, item 1.13): `tenantAdmins` (the `manageMembers` holders, else the person responsible for
-// payment), the outbox handler `staff_access.started` and the email it sends.
+// payment), the outbox handler `staff_access.started` and the email it sends. The email is sent
+// for the tenant: each message adds `emails_sent` 1 to it (design part 11, 2.19; found by the
+// review of the merge of `main` into T01A).
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -88,6 +90,18 @@ describe('staff access email', () => {
 
   const drain = () => processOutbox({ handlers: outboxHandlers, tenantId: ws.tenantId });
 
+  /** The tenant's `emails_sent`, every day together. */
+  const emailsSent = async (): Promise<number> => {
+    const rows = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select coalesce(sum(value), 0)::int as n from platform.usage_daily
+          where tenant_id = $1 and metric = 'emails_sent'`,
+        [ws.tenantId],
+      ),
+    );
+    return Number(rows[0]?.n);
+  };
+
   it('is the registered handler of staff_access.started', () => {
     expect(outboxHandlers['staff_access.started']).toBe(staffAccessStarted);
   });
@@ -112,6 +126,7 @@ describe('staff access email', () => {
     const beforeViewer = (await readFakeInbox(ws.members.viewer.email)).length;
     const started = Date.now();
     await signInAsUser(user.userId, 'Dana Support');
+    const sentBefore = await emailsSent();
 
     // The every-minute route, for this tenant only, with the registered handlers.
     const real = outboxJob();
@@ -145,6 +160,8 @@ describe('staff access email', () => {
     // Nobody else is told.
     expect(await readFakeInbox(user.email)).toHaveLength(beforeSales);
     expect(await readFakeInbox(ws.members.viewer.email)).toHaveLength(beforeViewer);
+    // The one message is counted for this tenant.
+    expect(await emailsSent()).toBe(sentBefore + 1);
   });
 
   it('a failing send is retried by the outbox', async () => {

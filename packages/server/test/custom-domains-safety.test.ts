@@ -437,6 +437,18 @@ describe('the limit and a failing run', () => {
 // ---------- who is told ----------
 
 describe('the outbox handlers', () => {
+  /** The tenant's `emails_sent`, every day together. */
+  const emailsSent = async (): Promise<number> => {
+    const rows = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select coalesce(sum(value), 0)::int as n from platform.usage_daily
+          where tenant_id = $1 and metric = 'emails_sent'`,
+        [ws.tenantId],
+      ),
+    );
+    return Number(rows[0]?.n);
+  };
+
   it('are registered beside staff_access.started', () => {
     for (const topic of ['domains.expired', 'domains.failing', 'domains.deactivated']) {
       expect(typeof outboxHandlers[topic]).toBe('function');
@@ -479,9 +491,12 @@ describe('the outbox handlers', () => {
     const before = new Map<string, number>();
     for (const to of [admin, ...others]) before.set(to, (await readFakeInbox(to)).length);
 
+    const sentBefore = await emailsSent();
     const drained = await processOutbox({ handlers: outboxHandlers, tenantId: ws.tenantId });
     expect(drained.failed).toBe(0);
     const mail = (await readFakeInbox(admin)).slice(before.get(admin));
+    // Each message is counted as `emails_sent` of this tenant (design part 11, 2.19).
+    expect(await emailsSent()).toBe(sentBefore + mail.length);
     const about = (name: string) => mail.filter((m) => m.subject.includes(name));
     expect(about(expiring)).toHaveLength(1);
     expect(about(expiring)[0]?.subject).toMatch(/expired/);
@@ -500,6 +515,7 @@ describe('the outbox handlers', () => {
     // Processed events are not sent again.
     await processOutbox({ handlers: outboxHandlers, tenantId: ws.tenantId });
     expect((await readFakeInbox(admin)).slice(before.get(admin))).toHaveLength(mail.length);
+    expect(await emailsSent()).toBe(sentBefore + mail.length);
   });
 
   it('refuse an event without a hostname, so the outbox keeps it', async () => {

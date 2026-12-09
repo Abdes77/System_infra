@@ -28,7 +28,7 @@
       "command": "pnpm test:a11y",
       "step": "S080",
       "timeout": 600,
-      "minPassed": 17
+      "minPassed": 19
     },
     {
       "id": "test:pwa",

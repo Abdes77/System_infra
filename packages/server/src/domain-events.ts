@@ -26,7 +26,9 @@ function domainNoticeHandler(kind: DomainNoticeKind, topic: string): OutboxHandl
     for (const admin of admins) {
       if (!admin.email) continue;
       try {
-        await sendEmail(await domainNoticeMessage(admin.email, { kind, hostname, deactivatesAt }));
+        const message = await domainNoticeMessage(admin.email, { kind, hostname, deactivatesAt });
+        // Sent for the event's tenant: counted as its `emails_sent` (design part 11, 2.19).
+        await sendEmail({ ...message, tenantId: event.tenantId });
       } catch (error) {
         failures.push(error);
       }

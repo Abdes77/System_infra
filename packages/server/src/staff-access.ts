@@ -2,7 +2,8 @@
 // as one of a tenant's users, each admin of the tenant gets an email naming the staff member, the
 // user and the time. The event carries the id of the `tenant.staff_access` row; the row is read
 // through `getTenantDb`. A failed send makes the outbox retry the whole event, so an admin who
-// already got the email may get a second copy (decided).
+// already got the email may get a second copy (decided). Every message sent is counted as
+// `emails_sent` of the event's tenant.
 import { getTenantDb, type OutboxDelivery } from '@erp/db';
 import { sendEmail } from './adapters/email.ts';
 import { listTenantMembers } from './auth/index.ts';
@@ -43,15 +44,15 @@ export async function staffAccessStarted(event: OutboxDelivery): Promise<void> {
   for (const admin of admins) {
     if (!admin.email) continue;
     try {
-      await sendEmail(
-        await staffAccessMessage(admin.email, {
-          staffName: row.staff_name,
-          userName: user?.name || user?.email || '',
-          userEmail: user?.email ?? '',
-          startedAt: new Date(row.started_at),
-          expiresAt: new Date(row.expires_at),
-        }),
-      );
+      const message = await staffAccessMessage(admin.email, {
+        staffName: row.staff_name,
+        userName: user?.name || user?.email || '',
+        userEmail: user?.email ?? '',
+        startedAt: new Date(row.started_at),
+        expiresAt: new Date(row.expires_at),
+      });
+      // Sent for the event's tenant: counted as its `emails_sent` (design part 11, 2.19).
+      await sendEmail({ ...message, tenantId: event.tenantId });
     } catch (error) {
       failures.push(error);
     }
