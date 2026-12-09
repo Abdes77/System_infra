@@ -357,3 +357,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | T04-close | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | TSEC1-close | K4 | 0 failed of 7267; old session worked; jobs 2180 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | TSEC1-close | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 302.7 s) |
+| 2026-12-09 | TK4-merge | KJ2 | p95 1.27 s | target met; pnpm kpi:jobs (whole run 302.7 s) |
+| 2026-12-09 | TK4-merge | KJ3 | p95 0.89 s | target met; pnpm kpi:jobs (whole run 302.7 s) |
+| 2026-12-09 | TK4-merge | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 13 ms, p95 45 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 12 ms, p95 46 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; latency p50 13 ms, p95 56 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 12 ms, p95 34 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 12 ms, p95 33 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 12 ms, p95 32 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; acceptance suite entry |

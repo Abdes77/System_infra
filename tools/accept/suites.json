@@ -21,7 +21,7 @@
       "command": "pnpm test:e2e",
       "step": "S044",
       "timeout": 1500,
-      "minPassed": 133
+      "minPassed": 155
     },
     {
       "id": "test:a11y",
