@@ -357,6 +357,24 @@ request id is in the `x-request-id` header of the answer and in the Vercel logs:
 the project, then Logs, and search for it. The staff audit log in the admin app shows who did
 what.
 
+What Sentry receives (track TOBS): an event is sent for a request that ends in a 500 in the client
+API or in the admin API (errors inside procedures too), for a failed drain or failed sweep job of
+the cron routes, for a job that failed on its last attempt (in the client worker, the staff worker
+and the cron drains), and for an unhandled rejection or uncaught exception in a worker. Each event
+holds the error's type, its stack frames (oldest first, the frame that threw last; frames outside
+`node_modules` and Node's internals are marked `in_app`), the `release` (the commit, from
+`VERCEL_GIT_COMMIT_SHA`; the worker hosts have none), the `environment` and the tag `requestId`
+(the request id, the queue job's id or the worker's id). The message is stated truthfully: for a
+background error it is withheld, and only the job or route name, the code and a count are sent;
+for an API error it is kept with addresses, tokens, keys and the query values of URLs removed, so
+an unmapped error that quotes a request value can still carry that value (`docs/DECISIONS.md`,
+TOBS01). An event never holds `server_name`, the raw stack text or a tenant id in a background
+report. Quota guard: at most one report per job or route and code every 10 minutes per process; a
+failing sweep job is one report per call, with the number of tenants. Not sent: errors a handler
+answered (4xx); a worker's own queue or database errors (see the worker's log lines and the
+heartbeat, "When the scheduled job stops"); jobs that expired (see `jobs.failures` in the staff
+app). To check it: `SENTRY_DSN=<dsn> pnpm test:live sentry` (`docs/HUMAN_TODO.md` item 9.3).
+
 ## Exchange rates: the hourly fetch and repairs
 
 The scheduled job ("When the scheduled job stops") fetches the European Central Bank's reference rates once an
@@ -855,6 +873,7 @@ The Neon project exists, empty (created 9 December 2026): `vanyre-erp` (id `rest
 organisation Vanyre Group, region `aws-eu-central-1`, PostgreSQL 16, free plan. No roles,
 migrations or data yet; build sessions do not touch it. Setting it up (roles, `pnpm db:migrate`
 against it) is the owner's step at go-live (`docs/HUMAN_TODO.md`).
+
 ## Resume a workspace's paused email
 
 A workspace's external mail (anything to people outside it) pauses by itself when, in the last 7 days, at least 100 of its external messages reached a final status and more than 5 % bounced or more than 0.1 % were complaints. Mail to its own members keeps going. The workspace's alert address gets an email, and the Email page of the workspace shows a banner. Staff can also pause one by hand.

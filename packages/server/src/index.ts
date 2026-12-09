@@ -28,6 +28,7 @@ export type {
   UserInfo,
 } from './middleware/context.ts';
 export { tenantContext, tenantOf } from './middleware/context.ts';
+export { type ErrorReporter, reportError } from './middleware/report.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,

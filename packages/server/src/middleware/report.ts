@@ -1,7 +1,7 @@
 // Error reporting (docs/ARCHITECTURE.md section 4, item 1): active only when SENTRY_DSN is set.
 // The error is sent to Sentry as an event envelope over HTTPS with `fetch`: the SDK pulls in
 // packages whose licences `pnpm check:licences` does not allow.
-import { scrubSecrets } from '../adapters/scrub.ts';
+import { messageText, parseStack } from './stack.ts';
 
 export type ErrorReporter = (error: unknown, info: { requestId: string }) => void | Promise<void>;
 
@@ -29,16 +29,28 @@ export function envelopeUrl(dsn: string): Dsn | null {
 /** The envelope text of one error event. */
 export function envelopeOf(error: unknown, requestId: string, dsn: string): string {
   const eventId = crypto.randomUUID().replaceAll('-', '');
-  const err = error instanceof Error ? error : new Error(String(error));
+  const thrown = error instanceof Error;
+  const err = thrown ? error : new Error(String(error));
+  // A thrown non-Error has only the reporter's own frames: no stacktrace for it.
+  const frames = thrown ? parseStack(err) : [];
+  const release = process.env.VERCEL_GIT_COMMIT_SHA?.trim();
   const event = {
     event_id: eventId,
     timestamp: Date.now() / 1000,
     platform: 'node',
     level: 'error',
     environment: process.env.APP_ENV,
+    ...(release ? { release } : {}),
     tags: { requestId },
-    exception: { values: [{ type: err.name, value: scrubSecrets(err.message) }] },
-    extra: { stack: err.stack === undefined ? undefined : scrubSecrets(err.stack) },
+    exception: {
+      values: [
+        {
+          type: err.name,
+          value: messageText(err.message),
+          ...(frames.length > 0 ? { stacktrace: { frames } } : {}),
+        },
+      ],
+    },
   };
   const header = { event_id: eventId, sent_at: new Date().toISOString(), dsn };
   return [header, { type: 'event' }, event].map((part) => JSON.stringify(part)).join('\n');
