@@ -2,12 +2,17 @@
 // and 4.2). A tenant administrator lists the connector types, adds, changes, tests and removes
 // connections and reads their recent calls. Secrets are write-only: no procedure returns a
 // value, `list` only says which names are set. Needs the feature `connectors.core` and the
-// grant `customize` (design 2.16: `GRANT_KEYS` has no `config.edit.workflows` yet).
+// grant `config.edit.workflows` (design 2.16: the grant that edits workflows; `customize`
+// implies it), so who may make the platform call outside sits in one grant.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { jsonObjectSchema } from '../schemas/config.ts';
 
-const manage = { feature: 'connectors.core', scope: 'tenant', grant: 'customize' } as const;
+const manage = {
+  feature: 'connectors.core',
+  scope: 'tenant',
+  grant: 'config.edit.workflows',
+} as const;
 
 /** A setting of a connector or an input of an operation; labels are catalog keys (`connectors`). */
 export const connectorFieldSchema = z.object({

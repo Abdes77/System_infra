@@ -93,6 +93,28 @@ export const FEATURES = [
     description:
       'Org units (branches, departments, teams) and groups of members, with their settings pages; off unless granted',
   },
+  {
+    key: 'workflows.core',
+    description:
+      'Workflows in the builder: record and button triggers, every step but approvals and connectors, run history; off unless granted',
+  },
+  {
+    key: 'workflows.schedule',
+    description: 'Workflows started on a schedule; off unless granted',
+  },
+  {
+    key: 'workflows.incoming',
+    description: 'Workflows started by an incoming call to their own address; off unless granted',
+  },
+  {
+    key: 'workflows.approvals',
+    description: 'The approval step of a workflow and the Approvals page; off unless granted',
+  },
+  {
+    key: 'workflows.connectors',
+    description:
+      'The workflow step that calls a connection (with connectors.core and the connector key); off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

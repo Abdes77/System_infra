@@ -398,7 +398,8 @@ describe('the fair-use limits come from the plan and the override of the request
 describe('a workflow in the draft (part 8, configuration.md §2.10, §7.3)', () => {
   let g: GrantWorkspace;
   beforeAll(async () => {
-    g = await grantWorkspace();
+    // A workflow needs the feature `workflows.core` besides the grant (design part 8, 2.29).
+    g = await grantWorkspace({ features: { 'workflows.core': true } });
   }, 120_000);
   afterAll(async () => {
     await g.discard();

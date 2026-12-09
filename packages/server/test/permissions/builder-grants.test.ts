@@ -96,9 +96,10 @@ async function moverApply(ops: unknown[]) {
 }
 
 beforeAll(async () => {
-  // Theme objects need the feature `builder.theme` besides the grant (design part 4, 4.5); with
-  // it on, only the grants decide here. Its refusal is tested in test/branding.
-  g = await grantWorkspace({ features: { 'builder.theme': true } });
+  // Theme objects need the feature `builder.theme` besides the grant (design part 4, 4.5), and
+  // workflow objects `workflows.core` (part 8, 2.29); with both on, only the grants decide here.
+  // Their refusals are tested in test/branding and test/workflows/permissions.test.ts.
+  g = await grantWorkspace({ features: { 'builder.theme': true, 'workflows.core': true } });
 }, 120_000);
 afterAll(async () => {
   await g.discard();

@@ -147,7 +147,8 @@ export function TenantShell() {
                 },
               ]
             : []),
-          ...(me.data.features.includes('connectors.core') && me.data.grants.customize === true
+          ...(me.data.features.includes('connectors.core') &&
+          me.data.grants['config.edit.workflows'] === true
             ? [
                 {
                   key: 'connections',

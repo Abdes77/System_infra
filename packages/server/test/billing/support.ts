@@ -50,6 +50,7 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'calendar.view' &&
         k !== 'staff' &&
         !k.startsWith('connectors.') &&
+        !k.startsWith('workflows.') &&
         k !== 'org.units',
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
