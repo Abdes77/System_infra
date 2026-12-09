@@ -15,7 +15,7 @@ export function specifiers(source: string): { spec: string; json: boolean }[] {
   source = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const patterns = [
     /\b(?:import|export)\s+(?:type\s+)?(?:[^'"();]*?\s+from\s+)?['"]([^'"]+)['"](\s+with\s*\{\s*type\s*:\s*['"]json['"]\s*\})?/g,
-    /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+    /\bimport\s*\(\s*['"`]([^'"`]+)['"`]\s*[,)]/g,
     /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
   ];
   for (const re of patterns) {
@@ -152,6 +152,18 @@ describe('imports of packages/country-packs/src', () => {
   it('refuses a dynamic import and a require', () => {
     expect(importViolations({ 'src/a.ts': "const m = await import('@erp/db');" })).toHaveLength(1);
     expect(importViolations({ 'src/a.ts': "const m = require('fs');" })).toHaveLength(1);
+  });
+
+  it('refuses a dynamic import with options or a template literal', () => {
+    expect(
+      importViolations({ 'src/a.ts': "const m = await import('@erp/db', { with: {} });" }),
+    ).toHaveLength(1);
+    expect(importViolations({ 'src/a.ts': 'const m = await import(`node:fs`);' })).toHaveLength(1);
+    expect(
+      importViolations({
+        'src/a.ts': "const d = await import('../data/x.json', { with: { type: 'json' } });",
+      }),
+    ).toHaveLength(1);
   });
 
   it('refuses an absolute path', () => {
