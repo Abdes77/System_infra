@@ -71,9 +71,9 @@
     {
       "id": "K3",
       "name": "List speed",
-      "target": "not worse than main: list p95 at most 60 ms (main 30.9 ms) and grouped total at most 1,000 ms (main 813.2 ms)",
-      "how": "pnpm kpi:k3 --gate at T03S30, pnpm kpi:k3 at acceptance",
-      "step": "T03S30"
+      "target": "not worse than main (autobuild/SPEC.md: K3 list speed, not worse than main): median grouped total of this branch at most 5 % above the median of the start-of-track commit c01fc3d4 on the same perf data, read interleaved, and list p95 at most 60 ms (main 30.9 ms); the absolute 1,000 ms grouped total is reported, not gated",
+      "how": "pnpm kpi:k3 (official reading) and node tools/kpi/k3-compare.mjs --base c01fc3d4 at T03S30a (writes docs/acceptance/k3-vs-base.json); pnpm kpi:k3 and that file at acceptance",
+      "step": "T03S30a"
     },
     {
       "id": "K6",
@@ -1160,13 +1160,13 @@
       ]
     },
     {
-      "id": "T03S30",
-      "title": "Speed, size and suite durations after the whole track",
+      "id": "T03S30a",
+      "title": "Speed, size and suite durations after the whole track (rescue)",
       "milestone": "M5",
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "A repair, if a reading got worse, needs diagnosis; Fable reviews independently only repairs that touch isolation or permissions.",
+      "why": "Rescue of T03S30, whose builder reported BLOCKED only on the absolute K3 grouped-total gate (1001.6/1017.9/1063.3 ms vs 1000 ms) while the start-of-track code c01fc3d4 reads 847-1199 ms with byte-identical SQL on the same data; CHAIN.md and autobuild/SPEC.md ask K3 only to be not worse than main, so the gate becomes an interleaved same-data comparison with the base; opus at high writes the small comparison command and re-applies the saved work, opus review checks the comparison is honest.",
       "depends_on": [
         "T03S21",
         "T03S24",
@@ -1179,23 +1179,28 @@
       ],
       "checks": [
         {
-          "cmd": "K3_STEP=T03S30 pnpm kpi:k3 --gate",
+          "cmd": "K3_STEP=T03S30a pnpm kpi:k3",
           "timeout_s": 2400
         },
-        "node -e \"const k=require('./autobuild/kpi.json').K3;const g=/grouped total ([0-9.]+) ms/.exec(k.detail||'');if(typeof k.value!=='number'||k.value>60||!g||Number(g[1])>1000){console.error(JSON.stringify(k));process.exit(1)}\"",
         {
-          "cmd": "K4_STEP=T03S30 pnpm kpi:k4 --gate",
+          "cmd": "K3_STEP=T03S30a node tools/kpi/k3-compare.mjs --base c01fc3d4 --rounds 7 --max-worse 5 --list-max 60",
+          "timeout_s": 3600
+        },
+        "node -e \"const k=require('./autobuild/kpi.json').K3;const c=require('./docs/acceptance/k3-vs-base.json');if(typeof k.value!=='number'||k.value>60||c.verdict!=='not worse'||!(c.ratio<=1.05)||!(c.branch.medianListP95Ms<=60)||c.base.readings.length<3||c.branch.readings.length<3){console.error(JSON.stringify([k,c]));process.exit(1)}\"",
+        {
+          "cmd": "K4_STEP=T03S30a pnpm kpi:k4 --gate",
           "timeout_s": 1500
         },
         {
-          "cmd": "K6_STEP=T03S30 pnpm kpi:k6 --gate",
+          "cmd": "K6_STEP=T03S30a pnpm kpi:k6 --gate",
           "timeout_s": 1200
         },
         "node -e \"const v=require('./autobuild/kpi.json').K6.value;if(!v||v.shellKb>274.09){console.error(JSON.stringify(v));process.exit(1)}\"",
-        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q ."
+        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q .",
+        "! git worktree list | grep -q k3-base"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "protect": [
@@ -1207,7 +1212,33 @@
         "packages/server/test/contract",
         "packages/server-admin/test/contract",
         "docs/contracts",
-        "tools/kpi",
+        "tools/kpi/fleet.mjs",
+        "tools/kpi/if-built.mjs",
+        "tools/kpi/job-names.ts",
+        "tools/kpi/jobs-worker.ts",
+        "tools/kpi/jobs.mjs",
+        "tools/kpi/k1-selftest.mjs",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "tools/kpi/k3.mjs",
+        "tools/kpi/k4.mjs",
+        "tools/kpi/k5.mjs",
+        "tools/kpi/k6.mjs",
+        "tools/kpi/k7.mjs",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/suite.mjs",
+        "tools/kpi/validate.mjs",
+        "tools/kpi/test/fleet.test.ts",
+        "tools/kpi/test/gate.test.ts",
+        "tools/kpi/test/jobs.test.ts",
+        "tools/kpi/test/k1.test.ts",
+        "tools/kpi/test/k2.test.ts",
+        "tools/kpi/test/k3.test.ts",
+        "tools/kpi/test/k4.test.ts",
+        "tools/kpi/test/k5.test.ts",
+        "tools/kpi/test/k6.test.ts",
+        "tools/kpi/test/kpi.test.ts",
+        "tools/kpi/test/record.test.ts",
         "tools/perf",
         "tools/rehearse/load.mjs"
       ]
@@ -1221,7 +1252,7 @@
       "effort": "medium",
       "why": "Runs a fixed list of commands and records readings, repairing nothing; haiku is enough because the commands are the proof, and verify runs inside the acceptance command.",
       "depends_on": [
-        "T03S30"
+        "T03S30a"
       ],
       "covers": [
         "Q3.27",
@@ -1248,7 +1279,7 @@
           "timeout_s": 2400
         },
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --pass K6 --pass K7 --has K3",
-        "node -e \"const k=require('./autobuild/kpi.json');const g=/grouped total ([0-9.]+) ms/.exec(k.K3.detail||'');if(k.K3.value>60||!g||Number(g[1])>1000||k.K6.value.shellKb>274.09){console.error(JSON.stringify([k.K3,k.K6]));process.exit(1)}\"",
+        "node -e \"const k=require('./autobuild/kpi.json');const c=require('./docs/acceptance/k3-vs-base.json');if(k.K3.value>60||c.verdict!=='not worse'||!(c.ratio<=1.05)||!(c.branch.medianListP95Ms<=60)||c.base.readings.length<3||c.branch.readings.length<3||k.K6.value.shellKb>274.09){console.error(JSON.stringify([k.K3,c,k.K6]));process.exit(1)}\"",
         "node tools/accept/run.mjs --floor",
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
         "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q ."

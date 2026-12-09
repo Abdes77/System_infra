@@ -219,7 +219,8 @@
     },
     "T03S30": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T03S31": {
       "status": "todo",
@@ -251,6 +252,11 @@
       "model": "opus",
       "effort": "high",
       "review": "dropped"
+    },
+    "T03S30a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -279,10 +285,18 @@
     "T03S24",
     "T03S33a",
     "T03S33b",
-    "T03S30",
+    "T03S30a",
     "T03S31",
     "T03S32"
   ],
   "watchdog": "trig_01Ck2coqnQa5yKeVjW5Xb2ze",
-  "runner_started_at": "2026-12-08T22:06:00Z"
+  "runner_started_at": "2026-12-08T22:06:00Z",
+  "last_failure": {
+    "id": "T03S30",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T03S30.md) says:\n# T03S30: speed, size and suite durations after the whole track\n\nThe K3 gate fails on its grouped total: three official readings of 1,001.6, 1,017.9 and 1,063.3 ms, against a limit of 1,000 ms. The profile below finds no cause in the product code. On the same database, the code from the start of the track runs the byte-identical SQL in the same time and also goes over 1,000 ms (1,070.8 and 1,198.6 ms in the last pair of runs). The cause is how fast this machine is right now. No repair in this track's code can move the number. The other two gates, K4 and K6, pass. `pnpm verify` and `pnpm test:e2e` pass.\n\n## Done when\n\n| Item | Command | Result |\n| --- | --- | --- |\n| `pnpm verify` exits 0 | `pnpm verify` (background, output in `.tmp/verify2.out`) | `verify: ok`, exit 0, 576 s (the run after the last edit; an earlier run before the limit edit gave exit 0 in 542 s) |\n| K3 gate: list p95 at most 60 ms, grouped total at most 1,000 ms | `K3_STEP=T03S30 pnpm kpi:k3 --gate` (3 runs) | **fails**: run 1 list p95 44.8 ms, total 1,001.6 ms (fresh seed); run 2 list p95 44 ms, total 1,017.9 ms; run 3 list p95 55.7 ms, total 1,063.3 ms. Each exited 1 with \"target missed\". The list part (at most 6",
+    "log": null,
+    "at": "2026-12-09T23:25:42Z"
+  }
 }
