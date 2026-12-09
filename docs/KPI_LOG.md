@@ -251,3 +251,16 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | TK4S01 | K4 | 0 failed of 5889; old session worked; jobs 1768 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; before the repair |
 | 2026-12-09 | TK4S01 | K4 | 0 failed of 5762; old session worked; jobs 1729 events, 120 lost, 0 twice | target missed; pnpm rehearse:upgrade; before the repair |
 | 2026-12-09 | TK4S01 | K4 | 0 failed of 5522; old session worked; jobs 1657 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; before the repair |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 6061; old session worked; jobs 1819 events, 0 lost, 0 twice; latency p50 11365 ms, p95 16242 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade; builder trial |
+| 2026-12-09 | TK4S03 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 311.6 s) |
+| 2026-12-09 | TK4S03 | KJ2 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 311.6 s) |
+| 2026-12-09 | TK4S03 | KJ3 | p95 0.8 s | target met; pnpm kpi:jobs (whole run 311.6 s) |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5830; old session worked; jobs 1750 events, 0 lost, 0 twice; latency p50 10007 ms, p95 12121 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade; builder trial |
+| 2026-12-09 | TK4S03 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 310.0 s) |
+| 2026-12-09 | TK4S03 | KJ2 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 310.0 s) |
+| 2026-12-09 | TK4S03 | KJ3 | p95 1.16 s | target met; pnpm kpi:jobs (whole run 310.0 s) |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5533; old session worked; jobs 1660 events, 0 lost, 0 twice; latency p50 6064 ms, p95 6928 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code 8ebfc345c2a7, run 1 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 6135; old session worked; jobs 1840 events, 0 lost, 0 twice; latency p50 12319 ms, p95 18749 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code 8ebfc345c2a7, run 2 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5470; old session worked; jobs 1642 events, 0 lost, 0 twice; latency p50 6257 ms, p95 7477 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code 8ebfc345c2a7, run 3 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5704; old session worked; jobs 1711 events, 0 lost, 0 twice; latency p50 7853 ms, p95 10899 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade; code 8ebfc345c2a7, run 4 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5761; old session worked; jobs 1729 events, 0 lost, 0 twice; latency p50 8739 ms, p95 11659 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code 8ebfc345c2a7, run 5 of 5 |
