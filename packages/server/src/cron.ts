@@ -4,6 +4,7 @@
 import { type OutboxHandler, processOutbox } from '@erp/db';
 import { domainRecheckJob } from './custom-domains.ts';
 import { emailDailyJob } from './email/daily.ts';
+import { fxFetchJob } from './money/fx-fetch.ts';
 import { recordIndexFillJob } from './record-index-fill.ts';
 import { usageSweepJob } from './usage-sweep.ts';
 
@@ -19,12 +20,17 @@ export interface CronJob {
 }
 
 /**
- * The outbox handlers, by topic (a key ending in `.*` takes every topic with that prefix). A row
- * whose topic has no handler is marked processed (docs/contracts/tenancy.md section 5.4).
+ * The outbox handlers, by topic (a key ending in `.*` takes every topic with that prefix, a key
+ * `job.<name>` the jobs queued as `<name>`). Each entry runs on the job queue as the job
+ * `on.<key>` (`registerServerJobs`, docs/contracts/tenancy.md sections 5.4 and 5.5); an event
+ * no job takes is settled.
  */
 export const outboxHandlers: Record<string, OutboxHandler> = {};
 
-/** Delivers the due outbox rows of a tenant. */
+/**
+ * Delivers the due outbox rows of a tenant with `processOutbox`. Not in `jobs`: the job queue
+ * delivers events now, and running both would deliver twice. Kept for its tests.
+ */
 export function outboxJob(handlers: Record<string, OutboxHandler> = outboxHandlers): CronJob {
   return {
     name: 'outbox',
@@ -35,9 +41,9 @@ export function outboxJob(handlers: Record<string, OutboxHandler> = outboxHandle
 }
 
 export const jobs: readonly CronJob[] = [
-  outboxJob(),
   usageSweepJob(),
   domainRecheckJob(),
   emailDailyJob(),
   recordIndexFillJob(),
+  fxFetchJob(),
 ];

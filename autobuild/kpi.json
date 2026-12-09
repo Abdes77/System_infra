@@ -3,46 +3,46 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "484 cases, 0 failed; tenant tables covered 15 of 15; tenant procedures covered 49 of 49"
+    "detail": "565 cases, 0 failed; tenant tables covered 21 of 21; tenant procedures covered 50 of 50; tenant jobs covered 1 of 1"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "737 of 737 matrix cases pass, 0 fail"
+    "detail": "6627 of 6627 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890)"
   },
   "K3": {
-    "value": 35.6,
+    "value": 30.9,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 35.6 ms, grouped total 949.6 ms (2000000 records, page 50; with the read condition; page 1 p95 35.6 ms; page 21 p95 32.5 ms; count and money sum by status 949.6 ms; count by month 939.4 ms)"
+    "detail": "list p95 30.9 ms, grouped total 813.2 ms (2000000 records, page 50; with the read condition; page 1 p95 30.9 ms; page 21 p95 25.1 ms; count and money sum by status 813.2 ms; count by month 719.1 ms)"
   },
   "K4": {
     "value": 0,
-    "target": "0 failed of >= 5000",
+    "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 7449 requests (60/s over 174 s; A 1153, B 6296; latency p50 29431 ms, p95 48872 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 2564 ms"
+    "detail": "0 failed of 5109 requests (60/s over 85 s; A 398, B 4711; latency p50 16 ms, p95 113 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 1 open request(s) in 41 ms; jobs: 1534 events counted, 0 lost, 0 run twice"
   },
   "K5": {
-    "value": 3.47,
+    "value": 3.25,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 3.47 s end to end, provisioning 0.63 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 3.25 s end to end, provisioning 0.56 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 84.1,
-      "shellKb": 275.72
+      "navP95Ms": 69.7,
+      "shellKb": 271.56
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 84.1 ms (visited 46.4 ms over 60, hovered 84.1 ms over 20, 7 pages); shell 275.72 kB gzip (production build)"
+    "detail": "navigation p95 69.7 ms (visited 29.7 ms over 60, hovered 69.7 ms over 20, 7 pages); shell 271.56 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
     "target": "100% of fixtures",
     "pass": true,
-    "detail": "13 of 13 fixture cases open, 0 fail"
+    "detail": "65 of 65 fixture cases open, 0 fail"
   },
   "K8": {
     "value": null,
@@ -55,5 +55,26 @@
     "target": "p95 <= 200 ms at 5,000 tenants",
     "pass": true,
     "detail": "p95 at 5,000: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms; at 50,000 (no target): first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
+  },
+  "KJ1": {
+    "value": {
+      "lost": 0,
+      "twice": 0
+    },
+    "target": "0 lost, 0 effects twice: 2000 events x 2 jobs, worker killed 5 times",
+    "pass": true,
+    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 7016 (51 effects), 7065 (16 effects), 7105 (32 effects), 7146 (39 effects), 7186 (40 effects); 0 lost, 0 database effects twice; all in after 254 s"
+  },
+  "KJ2": {
+    "value": 1.33,
+    "target": "p95 commit to handler start <= 3 s over 500 events",
+    "pass": true,
+    "detail": "p95 1.33 s, p50 0.93 s, max 1.44 s from commit to handler start over 500 events (100 ms apart, one worker)"
+  },
+  "KJ3": {
+    "value": 1.13,
+    "target": "p95 wait <= 5 s for another tenant's 100 events beside 2000 queued automation jobs",
+    "pass": true,
+    "detail": "p95 1.13 s, p50 1.09 s, max 2.04 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1800 not yet started at the end)"
   }
 }

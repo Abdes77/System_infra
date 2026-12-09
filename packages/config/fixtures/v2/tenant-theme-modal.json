@@ -1,0 +1,87 @@
+{
+  "about": "A tenant override of the template theme and a tenant page whose list opens a page as a modal, on version 2 of the apps template.",
+  "on": ["apps-template-v2.json"],
+  "doc": {
+    "schemaVersion": 2,
+    "objects": [
+      {
+        "id": "0190f100-0000-7000-8000-000000003701",
+        "kind": "theme",
+        "key": "theme",
+        "rev": 2,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a004",
+          "rev": 2
+        },
+        "body": {
+          "appName": "Acme support",
+          "shortName": "Acme",
+          "colors": {
+            "primary": "#be123c",
+            "accent": "#f59e0b"
+          },
+          "logoFileId": "0190f100-0000-7000-8000-000000003805"
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003a11",
+        "kind": "nav_item",
+        "key": "x_quick",
+        "rev": 1,
+        "body": {
+          "label": {
+            "en": "Quick view"
+          },
+          "order": 30,
+          "pageId": "0190f100-0000-7000-8000-000000003b11"
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003b11",
+        "kind": "page",
+        "key": "x_quick",
+        "rev": 1,
+        "body": {
+          "title": {
+            "en": "Quick view"
+          },
+          "params": [],
+          "vars": [],
+          "root": {
+            "id": "0190f100-0000-7000-8000-000000003b31",
+            "type": "container",
+            "v": 1,
+            "settings": {
+              "layout": "stack"
+            },
+            "children": [
+              {
+                "id": "0190f100-0000-7000-8000-000000003b32",
+                "type": "list",
+                "v": 1,
+                "settings": {
+                  "typeId": "0190f100-0000-7000-8000-000000003101",
+                  "columns": [
+                    "0190f100-0000-7000-8000-000000003201",
+                    "0190f100-0000-7000-8000-000000003203"
+                  ]
+                },
+                "on": {
+                  "rowClick": {
+                    "do": "openModal",
+                    "pageId": "0190f100-0000-7000-8000-000000003403",
+                    "params": {
+                      "id": {
+                        "field": "id"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,11 +1,11 @@
 // pnpm seed:platform: copies FEATURES (packages/config/src/features.ts) into platform.features,
 // creates the plan `standard` with `core`, `builder` and the six extras (`editor.visual`,
 // `records.csv`, `ai.chat`, `domains.custom`, `records.pdf`, `records.search`), and writes the
-// staff roles `owner` and `support` with their permissions (ARCHITECTURE §13). The tenant key
+// missing staff roles `owner` and `support` with their permissions (ARCHITECTURE §13). The tenant key
 // `staff` and the staff key `admin.core` are in no plan. Safe to run again: a known feature gets
 // the current description, an existing plan keeps its name, limits and price, only missing plan
-// features are added (never removed), and a staff role is set to the current list. Runs as erp_admin
-// on the platform database.
+// features are added (never removed), and a staff role that exists is never touched, so an edit
+// made by staff stays. Runs as erp_admin on the platform database.
 import { fileURLToPath } from 'node:url';
 import { STAFF_ROLES } from '../../packages/api-contract-admin/src/roles.ts';
 import { FEATURES } from '../../packages/config/src/features.ts';
@@ -26,6 +26,29 @@ export const STANDARD_PLAN = {
     'records.search',
   ],
 };
+
+/**
+ * The display names migration `platform/1200` gives the two seeded roles. A role the seed inserts
+ * (after 1200 that is only a `support` that staff removed) gets the same name, never an empty one.
+ */
+export const STAFF_ROLE_NAMES = { owner: 'Owner', support: 'Support' };
+
+/**
+ * Inserts the roles that are missing from `staff.roles` (`roles` maps a key to its permissions) and
+ * touches no row that exists: an edit made by staff is never undone. An inserted role is named
+ * from `names`, or by its key when `names` does not hold it. `tx` is a postgres.js transaction or
+ * client.
+ */
+export async function seedStaffRoles(tx, roles = STAFF_ROLES, names = STAFF_ROLE_NAMES) {
+  for (const [key, permissions] of Object.entries(roles)) {
+    const name = Object.hasOwn(names, key) ? names[key] : key;
+    await tx.unsafe(
+      `insert into staff.roles (key, name, permissions) values ($1, $2, $3)
+       on conflict (key) do nothing`,
+      [key, name, permissions],
+    );
+  }
+}
 
 /**
  * Seeds features and a plan (by default the standard plan) in one transaction on `sql` (a
@@ -51,13 +74,7 @@ export async function seedPlatform(sql, plan = STANDARD_PLAN) {
         [plan.key, feature],
       );
     }
-    for (const [key, permissions] of Object.entries(STAFF_ROLES)) {
-      await tx.unsafe(
-        `insert into staff.roles (key, permissions) values ($1, $2)
-         on conflict (key) do update set permissions = excluded.permissions`,
-        [key, permissions],
-      );
-    }
+    await seedStaffRoles(tx);
     return {
       features: FEATURES.length,
       plan: plan.key,

@@ -1,12 +1,15 @@
 // The callers of `sendEmail` that know their tenant pass it (T11BS03): the sign-in code email on a
 // tenant's host and the default invitation email add `emails_sent` 1 to that tenant's UTC day.
+// The invitation email is the job `auth.invitation.email` (T02A), so that case runs the jobs.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTestTenant } from '@erp/db/testing';
+import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as email from '../../src/adapters/email.ts';
 import { authRouter } from '../../src/auth/index.ts';
+import { registerServerJobs } from '../../src/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace } from '../procedures/support.ts';
 import { post, sql, unique } from './support.ts';
@@ -70,6 +73,15 @@ describe('the sign-in code email', () => {
 });
 
 describe('the invitation email', () => {
+  beforeAll(() => {
+    resetJobs();
+    registerServerJobs();
+  });
+  afterAll(async () => {
+    await closeJobsHarness();
+    resetJobs();
+  }, 30_000);
+
   it('sent through members.invite with the default sender adds emails_sent 1 to its tenant', async () => {
     const day = today();
     const ws = await crmWorkspace();
@@ -81,6 +93,7 @@ describe('the invitation email', () => {
         .call('members.invite', { email: guest, roleIds: [] }),
     );
     expect(made.status).toBe(200);
+    await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
     expect(await email.readFakeInbox(guest)).toHaveLength(1);
     expect(callsTo(guest).map(([m]) => m.tenantId)).toEqual([ws.tenantId]);
     expect(await sentOf(ws.tenantId, day)).toBe(before + 1);

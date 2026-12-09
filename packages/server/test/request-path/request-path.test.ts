@@ -295,7 +295,12 @@ describe('session and membership (item 5)', () => {
     const res = await testApp().as(null, host).call('branding.get');
     expect(res).toEqual({
       status: 200,
-      data: { name: `Test ${tenant.subdomain}`, logoUrl: null },
+      // `shortName` (T04S21): the name, as the tenant has no published theme.
+      data: {
+        name: `Test ${tenant.subdomain}`,
+        logoUrl: null,
+        shortName: `Test ${tenant.subdomain}`,
+      },
     });
   });
 });

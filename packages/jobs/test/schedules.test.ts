@@ -1,0 +1,388 @@
+// T02AS15: schedules (docs/design/part-02.md section 2.9). On a scratch queue in database `main`,
+// with the test's own tenants and schedule names (`jobs.schedules` is shared by parallel test
+// files): `syncSchedules` twice leaves one row and keeps `next_run_at`; a due schedule queues one
+// job per active tenant and none for a closed one; the handler sees no event and an idempotency
+// key with the scheduled time; a due row this process did not register is never claimed; two
+// workers, and twenty concurrent `runSchedules` calls, run a schedule once per tenant and time; an
+// earlier run that still waits keeps the next one away; with `tenantIds` and no `scheduleNames`
+// nothing is claimed; the staff worker claims none. Under `pnpm test:split` a tenant of database
+// `b` is queued in `b`'s queue only.
+import { newId } from '@erp/db/id';
+import type { Queue, QueueJob } from '@erp/db/queue';
+import {
+  createTestTenant,
+  purgeTenant,
+  type ScratchQueue,
+  scratchQueue,
+  type TestTenant,
+  tenantDatabases,
+  withConn,
+} from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  defineJob,
+  defineSchedule,
+  type JobDef,
+  runJob,
+  runSchedules,
+  type StartWorkerOptions,
+  startWorker,
+  syncSchedules,
+  type WorkerHandle,
+} from '../src/index.ts';
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const split = tenantDatabases().length > 1;
+const suffix = newId().replaceAll('-', '').slice(-12);
+let counter = 0;
+/** A schedule or job name unique to this run of the file. */
+const uniqueName = (what: string) => `schedtest.${suffix}.${what}${++counter}`;
+
+/** One run a handler saw. */
+interface Seen {
+  tenantId: string;
+  event: unknown;
+  key: string;
+}
+
+async function until<T>(what: string, probe: () => Promise<T | null>, ms = 20_000): Promise<T> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await probe();
+    if (v !== null) return v;
+    if (Date.now() > end) throw new Error(`${what}: not within ${ms} ms`);
+    await sleep(200);
+  }
+}
+
+/** Creates the plan with feature `core` that the test tenants use. */
+async function corePlan(): Promise<string> {
+  const plan = `schedtestplan${suffix}`;
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query('insert into platform.plans (key, name) values ($1, $1) on conflict do nothing', [
+      plan,
+    ]);
+    await c.query(`insert into platform.features (key) values ('core') on conflict do nothing`);
+    await c.query(
+      `insert into platform.plan_features (plan_key, feature_key) values ($1, 'core')
+       on conflict do nothing`,
+      [plan],
+    );
+  });
+  return plan;
+}
+
+/** A job that records each run, and a schedule of it every `everySeconds`. */
+function scheduled(everySeconds = 60): { name: string; job: JobDef; seen: Seen[] } {
+  const seen: Seen[] = [];
+  const job = defineJob({
+    name: uniqueName('job'),
+    queue: 'interactive',
+    feature: 'core',
+    async handler(ctx) {
+      seen.push({ tenantId: ctx.tenantId, event: ctx.event, key: ctx.idempotencyKey });
+    },
+  });
+  const name = uniqueName('every');
+  defineSchedule({ name, job, everySeconds });
+  return { name, job, seen };
+}
+
+/** The row of schedule `name` in `jobs.schedules` of `target`. */
+async function scheduleRow(name: string, target: TestTenant['target'] = 'tenant') {
+  const rows = await withConn('dispatch', target, (c) =>
+    c.query<{ job: string; every_seconds: number; next_run_at: Date; last_run_at: Date | null }>(
+      'select job, every_seconds, next_run_at, last_run_at from jobs.schedules where name = $1',
+      [name],
+    ),
+  );
+  return rows;
+}
+
+/** Makes schedule `name` due again (the interval has passed). */
+async function makeDue(name: string, target: TestTenant['target'] = 'tenant'): Promise<void> {
+  await withConn('dispatch', target, (c) =>
+    c.query(`update jobs.schedules set next_run_at = now() - interval '1 second' where name = $1`, [
+      name,
+    ]),
+  );
+}
+
+/** The waiting jobs of `job` in the queue's `interactive` queue (fetched, so they become active). */
+async function fetchJobs(queue: Queue, job: JobDef): Promise<QueueJob[]> {
+  const out: QueueJob[] = [];
+  for (;;) {
+    const jobs = await queue.fetch('interactive', { batchSize: 50 });
+    if (jobs.length === 0) return out;
+    out.push(...jobs.filter((j) => (j.data as { job: string }).job === job.name));
+  }
+}
+
+const cleanupSchedules = async (target: TestTenant['target']) => {
+  await withConn('dispatch', target, (c) =>
+    c.query('delete from jobs.schedules where name like $1', [`schedtest.${suffix}.%`]),
+  );
+};
+
+describe('schedules', () => {
+  let scratch: ScratchQueue;
+  let queue: Queue;
+  let a: TestTenant;
+  let b: TestTenant;
+  let closed: TestTenant;
+  let tenantIds: string[];
+  const workers: WorkerHandle[] = [];
+
+  const start = async (options: Partial<StartWorkerOptions>): Promise<WorkerHandle> => {
+    const w = await startWorker({
+      role: 'client',
+      kind: 'worker',
+      queues: ['interactive'],
+      dispatch: true,
+      schema: scratch.schema,
+      databaseIds: ['main'],
+      tenantIds,
+      superviseIntervalSeconds: 1,
+      stopGraceMs: 3_000,
+      ...options,
+    });
+    workers.push(w);
+    return w;
+  };
+
+  beforeAll(async () => {
+    scratch = await scratchQueue({ retryDelay: 0 });
+    queue = scratch.queue;
+    const planKey = await corePlan();
+    a = await createTestTenant({ planKey });
+    b = await createTestTenant({ planKey });
+    closed = await createTestTenant({ planKey, status: 'closed' });
+    tenantIds = [a.tenantId, b.tenantId, closed.tenantId];
+  }, 30_000);
+
+  afterAll(async () => {
+    await Promise.allSettled(workers.map((w) => w.stop()));
+    await cleanupSchedules('tenant');
+    await withConn('dispatch', 'tenant', async (c) => {
+      await c.query('delete from jobs.workers where id = any($1::uuid[])', [
+        workers.map((w) => w.id),
+      ]);
+      await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [tenantIds ?? []]);
+    });
+    for (const id of tenantIds ?? []) await purgeTenant(id);
+    await scratch?.drop();
+  }, 30_000);
+
+  it('syncSchedules twice leaves one row and keeps next_run_at', async () => {
+    const s = scheduled(120);
+    await syncSchedules(queue, { scheduleNames: [s.name] });
+    const [first] = await scheduleRow(s.name);
+    expect(first).toMatchObject({ job: s.job.name, every_seconds: 120, last_run_at: null });
+    // Not due any more: a second sync must not make it due again.
+    await withConn('dispatch', 'tenant', (c) =>
+      c.query(`update jobs.schedules set next_run_at = now() + interval '1 hour' where name = $1`, [
+        s.name,
+      ]),
+    );
+    const [moved] = await scheduleRow(s.name);
+    await syncSchedules(queue, { scheduleNames: [s.name] });
+    const rows = await scheduleRow(s.name);
+    expect(rows).toHaveLength(1);
+    expect(new Date(rows[0]?.next_run_at as Date).getTime()).toBe(
+      new Date(moved?.next_run_at as Date).getTime(),
+    );
+    expect(await runSchedules(queue, { tenantIds, scheduleNames: [s.name] })).toEqual({
+      claimed: 0,
+      sent: 0,
+      waiting: 0,
+    });
+  });
+
+  it('a due schedule queues one job per active tenant and none for a closed one; the handler sees no event and the scheduled time', async () => {
+    const s = scheduled();
+    await syncSchedules(queue, { scheduleNames: [s.name] });
+    const before = Date.now();
+    const counts = await runSchedules(queue, { tenantIds, scheduleNames: [s.name] });
+    expect(counts).toEqual({ claimed: 1, sent: 2, waiting: 0 });
+    const jobs = await fetchJobs(queue, s.job);
+    expect(jobs.map((j) => j.data)).toEqual(
+      expect.arrayContaining([
+        { v: 1, job: s.job.name, tenantId: a.tenantId, ref: null, n: 0 },
+        { v: 1, job: s.job.name, tenantId: b.tenantId, ref: null, n: 0 },
+      ]),
+    );
+    expect(jobs).toHaveLength(2);
+    for (const j of jobs) expect(await runJob(j, { queue, role: 'client' })).toBe('done');
+    const after = Date.now();
+    expect(s.seen.map((x) => x.tenantId).sort()).toEqual([a.tenantId, b.tenantId].sort());
+    for (const seen of s.seen) {
+      expect(seen.event).toBeUndefined();
+      const prefix = `${s.job.name}:${seen.tenantId}:`;
+      expect(seen.key.startsWith(prefix)).toBe(true);
+      const at = new Date(seen.key.slice(prefix.length));
+      expect(at.toISOString()).toBe(seen.key.slice(prefix.length));
+      expect(at.getTime()).toBeGreaterThanOrEqual(before - 5_000);
+      expect(at.getTime()).toBeLessThanOrEqual(after + 5_000);
+    }
+    // Claimed: the next run is an interval away.
+    const [row] = await scheduleRow(s.name);
+    expect(row?.last_run_at).not.toBeNull();
+    expect(new Date(row?.next_run_at as Date).getTime()).toBeGreaterThan(Date.now() + 50_000);
+    expect((await runSchedules(queue, { tenantIds, scheduleNames: [s.name] })).claimed).toBe(0);
+  });
+
+  it('never claims a due row of a name this process did not register', async () => {
+    const foreign = uniqueName('foreign');
+    await withConn('dispatch', 'tenant', (c) =>
+      c.query(
+        `insert into jobs.schedules (name, job, every_seconds, next_run_at)
+         values ($1, 'schedtest.unknown', 60, now() - interval '1 minute')`,
+        [foreign],
+      ),
+    );
+    const [before] = await scheduleRow(foreign);
+    const s = scheduled();
+    await syncSchedules(queue, { scheduleNames: [s.name, foreign] });
+    expect(
+      await runSchedules(queue, { tenantIds: [a.tenantId], scheduleNames: [foreign, s.name] }),
+    ).toEqual({ claimed: 1, sent: 1, waiting: 0 });
+    const [after] = await scheduleRow(foreign);
+    expect(after?.last_run_at).toBeNull();
+    expect(new Date(after?.next_run_at as Date).getTime()).toBe(
+      new Date(before?.next_run_at as Date).getTime(),
+    );
+    expect(after?.job).toBe('schedtest.unknown');
+    const jobs = await fetchJobs(queue, s.job);
+    expect(jobs).toHaveLength(1);
+    for (const j of jobs) expect(await runJob(j, { queue, role: 'client' })).toBe('done');
+  });
+
+  it('with tenantIds and no scheduleNames nothing is synced or claimed, by runSchedules, a worker or a staff worker', async () => {
+    const s = scheduled();
+    await syncSchedules(queue, { scheduleNames: [s.name] });
+    expect(await runSchedules(queue, { tenantIds })).toEqual({ claimed: 0, sent: 0, waiting: 0 });
+    const w = await start({});
+    const staff = await start({
+      role: 'admin',
+      kind: 'staff',
+      queues: ['staff'],
+      scheduleNames: [s.name],
+    });
+    await sleep(2_000);
+    await w.stop();
+    await staff.stop();
+    const [row] = await scheduleRow(s.name);
+    expect(row?.last_run_at).toBeNull();
+    expect(s.seen).toEqual([]);
+  }, 20_000);
+
+  it('two workers on one queue run a schedule once per tenant, and once more after the interval', async () => {
+    const s = scheduled();
+    const options = { scheduleNames: [s.name] };
+    await start(options);
+    await start(options);
+    const runsOf = (n: number) =>
+      until(`${n} runs`, async () => (s.seen.length >= n ? [...s.seen] : null));
+    await runsOf(2);
+    // A further pass of either worker within the interval runs nothing.
+    await sleep(2_000);
+    expect(s.seen.map((x) => x.tenantId).sort()).toEqual([a.tenantId, b.tenantId].sort());
+
+    await makeDue(s.name);
+    await runsOf(4);
+    await sleep(2_000);
+    for (const w of workers) await w.stop();
+    expect(s.seen).toHaveLength(4);
+    for (const t of [a, b]) {
+      const keys = s.seen.filter((x) => x.tenantId === t.tenantId).map((x) => x.key);
+      expect(keys).toHaveLength(2);
+      expect(new Set(keys).size).toBe(2);
+    }
+  }, 40_000);
+
+  it('twenty concurrent runSchedules claim once; a run that still waits keeps the next one away', async () => {
+    const s = scheduled();
+    await syncSchedules(queue, { scheduleNames: [s.name] });
+    const round = async () => {
+      const all = await Promise.all(
+        Array.from({ length: 20 }, () =>
+          runSchedules(queue, { tenantIds, scheduleNames: [s.name] }),
+        ),
+      );
+      return all.reduce(
+        (sum, c) => ({
+          claimed: sum.claimed + c.claimed,
+          sent: sum.sent + c.sent,
+          waiting: sum.waiting + c.waiting,
+        }),
+        { claimed: 0, sent: 0, waiting: 0 },
+      );
+    };
+    expect(await round()).toEqual({ claimed: 1, sent: 2, waiting: 0 });
+    const first = await fetchJobs(queue, s.job);
+    expect(first).toHaveLength(2);
+
+    // The interval passes while the first runs are still active: nothing new for either tenant.
+    await makeDue(s.name);
+    expect(await round()).toEqual({ claimed: 1, sent: 0, waiting: 2 });
+    for (const j of first) expect(await runJob(j, { queue, role: 'client' })).toBe('done');
+
+    await makeDue(s.name);
+    expect(await round()).toEqual({ claimed: 1, sent: 2, waiting: 0 });
+    const second = await fetchJobs(queue, s.job);
+    expect(second).toHaveLength(2);
+    for (const j of second) expect(await runJob(j, { queue, role: 'client' })).toBe('done');
+    expect(s.seen).toHaveLength(4);
+    for (const t of [a, b]) {
+      expect(s.seen.filter((x) => x.tenantId === t.tenantId)).toHaveLength(2);
+    }
+  }, 30_000);
+});
+
+describe.skipIf(!split)('schedules per tenant database (pnpm test:split)', () => {
+  const scratch: ScratchQueue[] = [];
+  let a: TestTenant;
+  let b: TestTenant;
+
+  beforeAll(async () => {
+    const planKey = await corePlan();
+    a = await createTestTenant({ planKey });
+    b = await createTestTenant({ planKey, database: 'b' });
+  }, 30_000);
+
+  afterAll(async () => {
+    for (const s of scratch) await s.drop();
+    for (const target of ['tenant', 'tenant:b'] as const) await cleanupSchedules(target);
+    for (const t of [a, b].filter(Boolean)) await purgeTenant(t.tenantId);
+  }, 30_000);
+
+  it("queues a tenant of database b once, in b's queue, and not in main's", async () => {
+    const main = await scratchQueue({ databaseId: 'main', retryDelay: 0 });
+    scratch.push(main);
+    const other = await scratchQueue({ databaseId: 'b', retryDelay: 0 });
+    scratch.push(other);
+    const s = scheduled();
+    const options = { tenantIds: [a.tenantId, b.tenantId], scheduleNames: [s.name] };
+    await syncSchedules(main.queue, options);
+    await syncSchedules(other.queue, options);
+    expect(await scheduleRow(s.name, 'tenant')).toHaveLength(1);
+    expect(await scheduleRow(s.name, 'tenant:b')).toHaveLength(1);
+
+    expect(await runSchedules(main.queue, options)).toEqual({ claimed: 1, sent: 1, waiting: 0 });
+    expect(await runSchedules(other.queue, options)).toEqual({ claimed: 1, sent: 1, waiting: 0 });
+    // Claimed in both databases: neither queues again.
+    expect((await runSchedules(main.queue, options)).claimed).toBe(0);
+    expect((await runSchedules(other.queue, options)).claimed).toBe(0);
+
+    const inMain = await fetchJobs(main.queue, s.job);
+    const inOther = await fetchJobs(other.queue, s.job);
+    expect(inMain.map((j) => j.data)).toEqual([
+      { v: 1, job: s.job.name, tenantId: a.tenantId, ref: null, n: 0 },
+    ]);
+    expect(inOther.map((j) => j.data)).toEqual([
+      { v: 1, job: s.job.name, tenantId: b.tenantId, ref: null, n: 0 },
+    ]);
+    for (const j of inOther) expect(await runJob(j, { queue: other.queue })).toBe('done');
+    expect(s.seen.map((x) => x.tenantId)).toEqual([b.tenantId]);
+  }, 30_000);
+});

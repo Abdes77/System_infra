@@ -2,6 +2,16 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 16:10 UTC
+
+The account's weekly usage limit stopped every session from about 13:50 to 16:00 UTC; the
+tracks resume through their hourly check-ins. As the rule says after a second stop, at most
+nine tracks now run at once (was ten). The repository is public and GitHub's checks run again:
+a track is merged when its pull request's GitHub checks are green against the current main.
+If the build were paused now, main would also hold fast lists (T01B), the tenant list (T11B),
+the formula language (T07B), the workflow format (T08B), the print engine (T10P), the calendar
+block and form defaults (T10C) and the money package (T14P).
+
 ## 8 December 2026, 11:30 UTC
 
 T11B (tenant list for thousands of tenants, two usage meters, isolation probe) and T01B (fast

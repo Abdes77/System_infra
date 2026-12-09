@@ -150,16 +150,46 @@ describe('buildAccessPolicy', () => {
 });
 
 describe('grantsOf', () => {
+  const none = {
+    customize: false,
+    manageMembers: false,
+    'config.edit.pages': false,
+    'config.edit.data': false,
+    'config.edit.workflows': false,
+    'config.edit.roles': false,
+    'config.publish': false,
+  };
   it('a grant is true when one role has it true (§2.8, §1.2)', () => {
     const roles: RoleDef[] = [
       { id: R1, grants: { customize: false }, rules: {} },
       { id: R2, grants: { manageMembers: true }, rules: {} },
     ];
-    expect(grantsOf([])).toEqual({ customize: false, manageMembers: false });
-    expect(grantsOf(roles)).toEqual({ customize: false, manageMembers: true });
+    expect(grantsOf([])).toEqual(none);
+    expect(grantsOf(roles)).toEqual({ ...none, manageMembers: true });
     expect(grantsOf([...roles, { id: R3, grants: { customize: true }, rules: {} }])).toEqual({
       customize: true,
       manageMembers: true,
+      'config.edit.pages': true,
+      'config.edit.data': true,
+      'config.edit.workflows': true,
+      'config.edit.roles': true,
+      'config.publish': true,
+    });
+  });
+
+  it('customize implies the five builder keys, a builder key does not imply customize (§2.8)', () => {
+    expect(grantsOf([{ id: R1, grants: { customize: true }, rules: {} }])).toEqual({
+      ...none,
+      customize: true,
+      'config.edit.pages': true,
+      'config.edit.data': true,
+      'config.edit.workflows': true,
+      'config.edit.roles': true,
+      'config.publish': true,
+    });
+    expect(grantsOf([{ id: R1, grants: { 'config.publish': true }, rules: {} }])).toEqual({
+      ...none,
+      'config.publish': true,
     });
   });
 });

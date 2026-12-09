@@ -1,20 +1,10 @@
 // The staff sign-in screens of the admin app (step S071): the email code, then the authenticator
 // code of the seeded `owner@staff.test`; a first sign-in shows the enrolment QR code.
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { literal, psql } from '../../tools/db/lib.mjs';
 import { call, unique } from '../helpers';
-import { emailedCode, messagesTo } from '../ui';
-import { ADMIN, STAFF, totpCode } from './helpers';
-
-/** Fills in the email and the emailed code; ends on the page after the code. */
-async function emailStep(page: Page, email: string): Promise<void> {
-  await page.goto(`http://${ADMIN}/login`);
-  const before = messagesTo(email).length;
-  await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Send code' }).click();
-  await page.getByLabel('Code from your email').fill(await emailedCode(email, before));
-  await page.getByRole('button', { name: 'Continue' }).click();
-}
+import { messagesTo } from '../ui';
+import { ADMIN, emailStep, STAFF, totpCode } from './helpers';
 
 test('a visitor without a session is sent to the sign-in page', async ({ page }) => {
   await page.goto(`http://${ADMIN}/tenants`);

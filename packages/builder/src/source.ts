@@ -2,8 +2,16 @@
 // `DraftSource`: for a tenant it is the draft of the `builder` procedures (`tenantSource`); the
 // admin app passes another source for a template draft.
 import type { TenantContract } from '@erp/api-contract';
-import type { ConfigDoc, ConfigLayer, DraftOp } from '@erp/config';
+import {
+  type ConfigDoc,
+  type ConfigLayer,
+  type ConfigLimits,
+  DEFAULT_CONFIG_LIMITS,
+  type DraftOp,
+  type Grants,
+} from '@erp/config';
 import type { ContractRouterClient } from '@orpc/contract';
+import { noGrants } from './access.ts';
 
 type TenantApi = ContractRouterClient<TenantContract>;
 
@@ -27,6 +35,21 @@ export interface DraftState {
   doc: ConfigDoc;
   layers: ConfigLayer[];
   issues: DraftIssue[];
+  /**
+   * The fair-use limits of the tenant (configuration.md §6.7), from the draft view; absent: the
+   * defaults. A template source sets none that bind (a template is not limited).
+   */
+  limits?: ConfigLimits;
+  /**
+   * The user's grants: which sections show and whether publishing, discarding and rolling back
+   * do. For a tenant the published grants of `me.get`; a staff or template source: every key.
+   */
+  grants: Grants;
+}
+
+/** The fair-use limits the editors keep to: the state's, else the defaults. */
+export function limitsOf(state: Pick<DraftState, 'limits'> | null | undefined): ConfigLimits {
+  return state?.limits ?? DEFAULT_CONFIG_LIMITS;
 }
 
 /** A published version of the workspace's configuration, as the version history lists it. */
@@ -61,8 +84,20 @@ export interface DraftSource {
   rollback?(toVersion: number, note?: string): Promise<void>;
 }
 
-/** The tenant's draft through the API (`builder.draftGet`, `draftApply`, `draftDiscard`, `publish`). */
-export function tenantSource(api: Pick<BuilderApi, 'builder' | 'members'>): DraftSource {
+export interface TenantSourceOptions {
+  /** The grants to use instead of the ones `api.me.get()` answers (staff: every key). */
+  grants?: Grants;
+}
+
+/**
+ * The tenant's draft through the API (`builder.draftGet`, `draftApply`, `draftDiscard`,
+ * `publish`). The grants of the state come from `api.me.get()` (the user's published grants),
+ * read on every load, unless `options.grants` names them; without either, none.
+ */
+export function tenantSource(
+  api: Pick<BuilderApi, 'builder' | 'members'> & Partial<Pick<BuilderApi, 'me'>>,
+  options: TenantSourceOptions = {},
+): DraftSource {
   const view = (
     d: {
       open: boolean;
@@ -70,8 +105,10 @@ export function tenantSource(api: Pick<BuilderApi, 'builder' | 'members'>): Draf
       rev: number;
       doc: unknown;
       issues: DraftIssue[];
+      limits?: ConfigLimits | undefined;
     },
     layers: ConfigLayer[],
+    grants: Grants,
   ): DraftState => ({
     open: d.open,
     baseVersion: d.baseVersion,
@@ -79,20 +116,32 @@ export function tenantSource(api: Pick<BuilderApi, 'builder' | 'members'>): Draf
     doc: d.doc as ConfigDoc,
     layers,
     issues: d.issues,
+    ...(d.limits ? { limits: d.limits } : {}),
+    grants,
   });
+  const grantsNow = async (): Promise<Grants> => {
+    if (options.grants) return { ...options.grants };
+    if (!api.me) return noGrants();
+    return { ...noGrants(), ...(await api.me.get()).grants };
+  };
   return {
     async load() {
-      const { draft, layers } = await api.builder.draftGet();
-      return view(draft, layers);
+      const [{ draft, layers }, grants] = await Promise.all([api.builder.draftGet(), grantsNow()]);
+      return view(draft, layers, grants);
     },
     async apply(state, ops) {
       return view(
         await api.builder.draftApply({ expectedRev: state.rev, ops: ops as never }),
         state.layers,
+        state.grants,
       );
     },
     async discard(state) {
-      return view(await api.builder.draftDiscard({ expectedRev: state.rev }), state.layers);
+      return view(
+        await api.builder.draftDiscard({ expectedRev: state.rev }),
+        state.layers,
+        state.grants,
+      );
     },
     async publish(state, note) {
       await api.builder.publish({

@@ -1,4 +1,4 @@
-// The action editor: one of the five actions with its parameters.
+// The action editor: one of the six actions with its parameters.
 import type { Action } from '@erp/config';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -45,11 +45,11 @@ async function show(initial: Action) {
 const last = (seen: Action[]) => seen.at(-1) as Action;
 
 describe('the action editor', () => {
-  it('offers exactly the five actions', async () => {
+  it('offers exactly the six actions', async () => {
     await show(newAction('openPage'));
     const select = byLabel(view.host, 'Action') as HTMLSelectElement;
     expect([...select.options].map((o) => o.value)).toEqual([...ACTION_DOS]);
-    expect(ACTION_DOS).toHaveLength(5);
+    expect(ACTION_DOS).toHaveLength(6);
   });
 
   it('openPage and openDrawer: a page and named parameters', async () => {
@@ -76,6 +76,25 @@ describe('the action editor', () => {
     expect(last(seen)).toEqual({ do: 'openDrawer', pageId: '' });
     await setValue(byLabel(view.host, 'Page'), PAGE);
     expect(last(seen)).toEqual({ do: 'openDrawer', pageId: PAGE });
+  });
+
+  it('openModal: a page and named parameters, offered as "open in a window"', async () => {
+    const seen = await show(newAction('openPage'));
+    const select = byLabel(view.host, 'Action') as HTMLSelectElement;
+    const option = [...select.options].find((o) => o.value === 'openModal');
+    expect(option?.textContent).toBe('Open a page in a window');
+    await setValue(select, 'openModal');
+    expect(last(seen)).toEqual({ do: 'openModal', pageId: '' });
+    await setValue(byLabel(view.host, 'Page'), PAGE_2);
+    await click(button(view.host, 'Add'));
+    await setValue(byLabel(view.host, 'Parameter name'), 'item');
+    await setValue(byLabel(view.host, 'Kind'), 'var');
+    await setValue(byLabel(view.host, 'Page variable'), 'page.item');
+    expect(last(seen)).toEqual({
+      do: 'openModal',
+      pageId: PAGE_2,
+      params: { item: { var: 'page.item' } },
+    });
   });
 
   it('createRecord: a record type and a value for each field', async () => {

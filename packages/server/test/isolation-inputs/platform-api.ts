@@ -242,4 +242,20 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => 'k1_refused' },
     ],
   },
+  // The reference rates take no tenant id and store public data only. A's tenant id rides in the
+  // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
+  // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
+  // answers nothing of B. The valid calls are part 14 case 1 (isolation/part-14.test.ts).
+  fx_rates_put: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'jsonb', value: () => [] },
+    ],
+  },
+  fx_rates_on: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'date', value: () => '2026-01-02' },
+    ],
+  },
 };

@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-08T20:12:34Z",
+  "runner": "016VpDmjqRzVuCS5iFbCHxwp",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TSEC1S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T20:42:44Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TSEC1S02": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "mkdir -p .tmp && rm -f .tmp/tsec1-suite.json; timeout 840 pnpm test:contract packages/server/test/isolation packages/db/test --reporter=json --outputFile=.tmp/tsec1-suite.json >/dev/null 2>&1; node -e 'const r = JSON.parse(require(\"fs\").readFileSync(\".tmp/tsec1-suite.json\", \"utf8\")); const all = r.testResults.flatMap((f) => f.assertionResults); const failed = all.filter((a) => a.status === \"failed\").map((a) => a.title); const bad = []; if (failed.length !== 1 || !/^definer functions ignore the caller.s temporary types$/.test(failed[0])) bad.push(\"only the new case may fail; failed: \" + (failed.join(\"; \") || \"none\")); for (const f of r.testResults) if (f.status === \"failed\" && f.assertionResults.every((a) => a.status !== \"failed\")) bad.push(\"a test file failed to load: \" + f.name); if (all.length < 700) bad.push(\"only \" + all.length + \" cases ran\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'"
+      ],
+      "done_at": "2026-12-08T21:09:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSEC1S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T22:27:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSEC1S04": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-08T23:28:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSEC1S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T00:18:10Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TSEC1S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T00:45:10Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TSEC1S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T01:13:30Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TSEC1S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T02:19:59Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TSEC1S01",
+    "TSEC1S02",
+    "TSEC1S03",
+    "TSEC1S04",
+    "TSEC1S05",
+    "TSEC1S06",
+    "TSEC1S07",
+    "TSEC1S08"
+  ],
+  "watchdog": "trig_01M1MUQuK2ATreCgqgcrDA6f",
+  "runner_started_at": "2026-12-08T20:12:39Z",
+  "finished_at": "2026-12-09T02:20:03Z"
+}

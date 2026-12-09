@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/domain`, `/settings/email` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView } from '@erp/runtime';
 import {
   createRootRoute,
@@ -10,11 +10,13 @@ import {
   Outlet,
   redirect,
 } from '@tanstack/react-router';
+import { lazy, Suspense } from 'react';
 import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
 import { isAppHost } from './host';
 import { BillingPage } from './views/billing/billing';
 import { BuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
+import { Home } from './views/home';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
@@ -22,9 +24,16 @@ import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
 import { DomainPage } from './views/settings/domain';
 import { MembersPage } from './views/settings/members';
-import { TenantShell, Welcome } from './views/shell';
+import { orgDeps } from './views/settings/org-deps';
+import { OrganisationRoute } from './views/settings/org-pages';
+import { TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
+
+// The groups page is its own chunk; it checks the feature and `manageMembers` itself.
+const LazyGroups = lazy(async () => ({
+  default: (await import('./views/settings/groups')).GroupsPage,
+}));
 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
@@ -37,6 +46,11 @@ async function hasSession(): Promise<boolean> {
     throw error;
   }
 }
+
+// The Connections page is its own chunk, so the shell does not grow (K6).
+const ConnectionsPage = lazy(async () => ({
+  default: (await import('./views/settings/connections')).ConnectionsPage,
+}));
 
 const rootRoute = createRootRoute({ component: Root });
 
@@ -72,7 +86,7 @@ const authRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/',
-  component: () => (isAppHost() ? <TenantPicker /> : <Welcome />),
+  component: () => (isAppHost() ? <TenantPicker /> : <Home />),
 });
 
 const pageRoute = createRoute({
@@ -94,6 +108,25 @@ const membersRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <MembersPage />),
 });
 
+const organisationRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/organisation',
+  component: () => (isAppHost() ? <NotFound /> : <OrganisationRoute />),
+});
+
+const groupsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/groups',
+  component: () =>
+    isAppHost() ? (
+      <NotFound />
+    ) : (
+      <Suspense fallback={null}>
+        <LazyGroups deps={orgDeps} />
+      </Suspense>
+    ),
+});
+
 const domainRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/domain',
@@ -107,6 +140,19 @@ const emailRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/email',
   component: () => (isAppHost() ? <NotFound /> : <LazyEmailPage />),
+});
+
+const connectionsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/connections',
+  component: () =>
+    isAppHost() ? (
+      <NotFound />
+    ) : (
+      <Suspense fallback={null}>
+        <ConnectionsPage />
+      </Suspense>
+    ),
 });
 
 const billingRoute = createRoute({
@@ -165,8 +211,11 @@ export const router = createRouter({
       pageRoute,
       builderRoute,
       membersRoute,
+      organisationRoute,
+      groupsRoute,
       domainRoute,
       emailRoute,
+      connectionsRoute,
       billingRoute,
     ]),
   ]),

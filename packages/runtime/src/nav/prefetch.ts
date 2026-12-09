@@ -1,8 +1,10 @@
 // Prefetch of a page: when its navigation item is hovered or focused, the chunks of its blocks
 // are loaded and the data they declare (`BlockDefinition.data`) is read into the query cache
 // under the keys the data hooks use, so that a click shows the page at once. A prefetch only
-// warms the cache: it never throws, and a failed read is simply read again by the block.
-import { type BlockNode, type DataNeed, migrateNode, preloadBlock } from '@erp/blocks';
+// warms the cache: it never throws, and a failed read is simply read again by the block. A list
+// is read with the sort the list block reads it with (`knownSort`): a sort on a field the user's
+// record type does not have is refused by the record store, and would warm a key no block reads.
+import { type BlockNode, type DataNeed, knownSort, migrateNode, preloadBlock } from '@erp/blocks';
 import type { QueryClient } from '@tanstack/react-query';
 import { ME_KEY } from '../data/keys.ts';
 import { listOptions, recordOptions, totalsOptions } from '../data/queries.ts';
@@ -28,7 +30,10 @@ function prefetchNeed(rt: RuntimeShared, client: QueryClient, tenantId: string, 
   const staleTime = PREFETCH_STALE_MS;
   switch (need.kind) {
     case 'list': {
-      const { source: _s, kind: _k, ...query } = need;
+      const { source: _s, kind: _k, ...declared } = need;
+      const type = rt.config.recordTypes.find((t) => t.id === declared.typeId);
+      const query =
+        type && declared.sort ? { ...declared, sort: knownSort(type, declared.sort) } : declared;
       void client
         .prefetchInfiniteQuery({ ...listOptions(rt.api, tenantId, query), staleTime })
         .catch(ignore);

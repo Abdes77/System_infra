@@ -2,16 +2,42 @@
 // `Authorization: Bearer` equal to CRON_SECRET, walks the active tenants in pages and runs every job for each tenant within a
 // time budget. The position is kept with `job_cursor_get` and `job_cursor_set`, so the next call
 // continues where this one stopped; a walk that reached the end starts again from the beginning.
+// Before the sweep, while no worker host exists, the call does the worker's job in one bounded
+// pass ("drain mode", docs/design/part-02.md section 2.7): when the dispatch URL is set and no
+// `worker` heartbeat is younger than 30 seconds. With a live worker the drain does not touch the
+// queue. The sweep gets what is left of the 20 seconds.
 import { timingSafeEqual } from 'node:crypto';
 import { platformApi } from '@erp/db';
+import { dispatchConfigured } from '@erp/db/queue';
+import { type DrainResult, drainOnce } from '@erp/jobs';
 import { scrubError } from '../adapters/scrub.ts';
 import { type Budget, type CronJob, jobs as defaultJobs } from '../cron.ts';
+import { registerServerJobs } from '../jobs/index.ts';
 import { errorResponse } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
 
 export const CRON_BUDGET_MS = 20_000;
 export const CRON_CURSOR = 'cron.sweep';
+/** The part of the call's budget the drain may use. */
+export const DRAIN_BUDGET_MS = 12_000;
 const PAGE = 100;
+
+/** What the answer says about the drain. */
+export type CronDrainSummary = Pick<DrainResult, 'ran' | 'jobs' | 'failed'>;
+/** Runs one drain pass within `budgetMs`. */
+export type CronDrain = (budgetMs: number) => Promise<CronDrainSummary>;
+
+/** The drain of the client API: the product's jobs on the four client queues, as `erp_client`. */
+const clientDrain: CronDrain = (budgetMs) => {
+  registerServerJobs();
+  return drainOnce({
+    budgetMs,
+    role: 'client',
+    kind: 'worker',
+    queues: ['interactive', 'automation', 'bulk', 'pdf'],
+    dispatch: true,
+  });
+};
 
 export interface CronRouteOptions {
   jobs?: readonly CronJob[];
@@ -19,17 +45,28 @@ export interface CronRouteOptions {
   budgetMs?: number;
   /** The clock in milliseconds; tests replace it. */
   now?: () => number;
+  /** The drain before the sweep; `false` switches it off (tests). Default: the client drain. */
+  drain?: false | CronDrain;
+  /**
+   * The name of the sweep's cursor; default `cron.sweep`. Tests give each file its own, since the
+   * files run in parallel on one test database and a shared cursor would move under them.
+   */
+  cursor?: string;
 }
 
 /** The secret from `x-cron-secret`, or from the host's own `Authorization: Bearer <secret>`. */
-function givenSecret(header: (name: string) => string | undefined): string | undefined {
+export function givenSecret(header: (name: string) => string | undefined): string | undefined {
   const direct = header('x-cron-secret');
   if (direct !== undefined) return direct;
   const bearer = /^Bearer (.+)$/.exec(header('authorization') ?? '');
   return bearer?.[1];
 }
 
-function secretMatches(given: string | undefined): boolean {
+/**
+ * True when `given` equals CRON_SECRET (constant-time compare). An unset or empty CRON_SECRET
+ * refuses everyone.
+ */
+export function secretMatches(given: string | undefined): boolean {
   const secret = process.env.CRON_SECRET ?? '';
   if (secret === '' || given === undefined) return false;
   const a = Buffer.from(given);
@@ -56,8 +93,19 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
           remainingMs: () => Math.max(0, budgetMs - (now() - started)),
           expired: () => now() - started >= budgetMs,
         };
+        // The drain first; one that throws is logged and the sweep still runs.
+        let drain: CronDrainSummary = { ran: false, jobs: 0, failed: 0 };
+        if (options.drain !== false && dispatchConfigured()) {
+          try {
+            const r = await (options.drain ?? clientDrain)(Math.min(DRAIN_BUDGET_MS, budgetMs));
+            drain = { ran: r.ran, jobs: r.jobs, failed: r.failed };
+          } catch (error) {
+            console.error('cron: drain failed', scrubError(error));
+          }
+        }
         const api = platformApi();
-        let after = (await api.job_cursor_get(CRON_CURSOR)) || null;
+        const cursorName = options.cursor ?? CRON_CURSOR;
+        let after = (await api.job_cursor_get(cursorName)) || null;
         let tenants = 0;
         let failures = 0;
         let done = false;
@@ -84,9 +132,9 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
             }
           }
         } finally {
-          await api.job_cursor_set(CRON_CURSOR, done ? '' : (after ?? ''));
+          await api.job_cursor_set(cursorName, done ? '' : (after ?? ''));
         }
-        return c.json({ done, tenants, failures });
+        return c.json({ done, tenants, failures, drain });
       });
     },
   };

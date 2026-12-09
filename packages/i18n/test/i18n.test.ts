@@ -27,6 +27,8 @@ describe('catalogs', () => {
       'billing',
       'admin',
       'emails',
+      'connectors',
+      'calendar',
       'formula',
       'email',
     ]);

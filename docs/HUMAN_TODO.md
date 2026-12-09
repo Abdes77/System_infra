@@ -62,6 +62,9 @@ order. Several items change frozen contract files: the owner gave standing conse
    - (from T01C) Built in step T01CS01: `STANDARD_PLAN` in `tools/seed/platform.mjs` holds `core`,
      `builder` and the six extras, and `pnpm seed:platform` adds any that are missing. Confirm with
      `pnpm test tools/seed` and `pnpm test:e2e e2e/extras`; what is left for you is item 8.1.
+   - (from T12B) Decide which plans hold the feature key `org.units` (the Organisation and Groups
+     pages; nobody's access changes until track T12C), and how to give it to one customer
+     meanwhile (an override in the admin app). Confirm with `pnpm check`.
 1.7 **Nothing to do for F-06 and F-13** (the one-time support link): accepted as they are.
 1.8 **A read-only stage before the full lock when a customer has not paid**
    (`docs/REQUIREMENTS.md` section 9). Today a workspace locks completely 14 days after a failed
@@ -179,6 +182,9 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    `PDF_RENDERER_AUTH` in the worker's environment (and the client API's). Then run
    `pnpm test:live pdf`. Steps: `docs/RUNBOOK.md`, "Run the PDF renderer".
    - Confirm: `pnpm test:live pdf` passes.
+2.10 (T02A) **A container host for the job workers** (Render, as `docs/plan/STACK.md` plans). Two background workers from this repository: `pnpm worker` and `pnpm worker:staff`, with `DISPATCH_TENANT_DATABASE_URL` (direct URL) on both.
+   Variables: those of the client project for the first, those of the admin project for the second. Until then jobs run once a minute inside the cron route (`docs/RUNBOOK.md`, "Run the job workers").
+   - Confirm: the staff page Operations shows both workers seen less than 30 seconds ago.
 
 ## 3. Database roles and the direct URL for migrations
 
@@ -188,6 +194,8 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    a superuser or has `BYPASSRLS`; `erp_client` and `erp_admin` own no table (the migrations make
    `erp_migrator` the owner and grant the rest). Both APIs refuse to start, and `/api/health`
    answers `503`, otherwise (`docs/RUNBOOK.md`, "First deployment", lists each reason and its fix).
+   - (T02A) Create a fourth role, `erp_dispatch` (not a superuser, no `BYPASSRLS`, owns nothing), before the first migration: migration 0201 stops without it.
+   - (TSEC1) On each database (platform and tenant), connected as the role that owns the database (at Neon the project's owner role, not `erp_migrator`), run `REVOKE TEMPORARY ON DATABASE <database name> FROM PUBLIC` once, and again after a restore into a new database; migration 0095 does it only where `erp_migrator` owns the database. Confirm: connected as `erp_client`, `select has_database_privilege(current_user, current_database(), 'TEMP')` answers `f`.
 3.2 Copy three connection strings from Connection Details:
    - the **pooled** URL (host name contains `-pooler`) of `erp_client`, for the client project;
    - the **pooled** URL of `erp_admin`, for the admin project;
@@ -197,6 +205,7 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    - (from T01C) Also create the role `erp_backup` (login, `BYPASSRLS`, member of `pg_read_all_data`)
      and copy its **direct** (non-pooled) URL. It is used by the nightly copy job only (item 1.12):
      put it into the job's secret `BACKUP_DATABASES`, never into a hosting project.
+   - (T02A) Copy the pooled URL of `erp_dispatch` for the client and the admin project (`DISPATCH_TENANT_DATABASE_URL`), and its direct URL for the job workers (item 2.10).
 
 ## 4. Domain, wildcard subdomain and nameservers
 
@@ -239,6 +248,14 @@ explains each one in one line. Make each secret fresh, for example with
    `ADMIN_AUTH_SECRET` in the admin project's environment only. The seeded users
    `owner@staff.test` and `support@staff.test` and their known test secrets are for local and
    test databases only: never run `pnpm seed` against a hosted database.
+   - (from T11C) Also set `BETTERSTACK_API_TOKEN` (a secret: the Better Stack API token of item
+     12.12) and `BETTERSTACK_MONITOR_IDS` (the ids of the customer-facing monitors of
+     `tools/uptime/monitors.json`, comma-separated) in the admin project: the service credits read
+     each month's availability from them. Not verified in the build: check Better Stack's SLA
+     endpoint, its field names and the time zone of its dates (the code sends `from` and `to` as
+     UTC dates, and reads `data.attributes.availability` and `total_downtime`; the path version,
+     `/api/v2` or `/api/v4`, is also unconfirmed) against
+     `packages/server-admin/src/credits/uptime.ts`. Until then staff type each month's figure.
 5.3 (from S068) **Stripe for signup and billing.** Signup, payment, provisioning, seat limits and
    non-payment run end to end against the local stand-in (`tools/stripe-mock`). To take real
    payments, do these in test mode first, then again in live mode (item 12.1):
@@ -270,6 +287,8 @@ explains each one in one line. Make each secret fresh, for example with
    once-per-minute schedule needs the Pro plan (item 2.1).
    - Confirm (after item 6): Settings, Cron Jobs of the client project lists `/api/internal/cron`
      and its last run succeeded.
+   - (T02A) `CRON_SECRET` and the cron entry now belong to both projects: the admin project also calls `/api/internal/cron` every minute (`apps/admin/vercel.json`), to run the staff jobs while no staff worker is alive. Set the same value of `CRON_SECRET` in both projects, long and random (`openssl rand -base64 48`). The admin project also needs the Pro plan for the every-minute entry.
+   - Confirm (after item 6): Settings, Cron Jobs of the admin project lists `/api/internal/cron` and its last run succeeded.
 
 5.5 (from S096, S097, S100) **Variables of the extras**, set only if you switch the extra on:
    - `ANTHROPIC_API_KEY` and `AI_MODEL` in the client project, for the `ai.chat` feature (key from
@@ -280,8 +299,21 @@ explains each one in one line. Make each secret fresh, for example with
      project. Also `HOSTING_CNAME_TARGET`, the name under your main domain that tenants point
      their DNS at (item 1.10).
    - Confirm: the live checks of items 9.6 and 9.7 pass.
+5.6 (T02A) `DISPATCH_TENANT_DATABASE_URL` in both projects: the pooled URL of `erp_dispatch` (item 3.2); the job workers get its direct URL. Without it nothing runs the jobs of that project, and invitation emails are not sent.
+   - Confirm: after item 6, Operations shows no waiting pointer older than two minutes.
+5.7 (from T14R) **Reference exchange rates.** In the client project: `FX_SOURCE` (`ecb` in production, the default there and everywhere except `APP_ENV` `development` or `test`; `fixture`; `off`) and `FX_ECB_URL` (only to point at a mirror).
+5.T04-1 (from T04S26, part 4) **`MIN_CLIENT_BUILD` with the release of part 4.** When the build of
+   part 4 is deployed (item 6.T04-1), set `MIN_CLIENT_BUILD` in the client project to that
+   build's id (Deployments, the deployment, its build id such as `20261205T101500Z-ab12cd3`)
+   and redeploy the client project once (`docs/RUNBOOK.md`, "Release a new build and require
+   clients to refresh"). Everyone gets one refresh prompt, so no open page keeps an old build
+   that does not know modal windows.
+   - Confirm: an app tab opened before the release shows the refresh prompt and works after it.
 
-5.6 (from T09CS15, track T09C) **Tenant email variables.** In the client project set
+5.6 (from T08AS15) Create TENANT_SECRETS_KEYS with pnpm secrets:key (prints k1:<base64>) and set it in the client API and worker projects only, never in the admin project. Keep a copy in the password manager: without it no connection secret can be read.
+   - Confirm: saving a secret in Settings, Connections works; the admin project has no such variable.
+
+5.8 (from T09CS15, track T09C) **Tenant email variables.** In the client project set
    `EMAIL_WEBHOOK_SECRET` from the webhook you create in Resend for
    `https://app.<domain>/api/email/events` (events sent, delivered, delayed, bounced, complained).
    Set `FALLBACK_EMAIL_DOMAIN` once the fallback domain is bought and verified in Resend,
@@ -311,30 +343,43 @@ explains each one in one line. Make each secret fresh, for example with
    Each project reads its `vercel.json`: functions in Frankfurt (`fra1`), static build, one
    function for `/api/*`.
    - Confirm: item 9.4.
+6.5 (T02A) After the first deployment that contains the job workers, run `pnpm jobs:rebuild` once, and `pnpm jobs:rebuild --staff` once, so that events written before it are delivered (`docs/RUNBOOK.md`, "Rebuild the job queue").
+   - Confirm: each ends with `jobs:rebuild ok`, and Operations shows no waiting pointer a minute later.
+6.T04-1 (from T04S26, part 4) **The configuration storage steps.** After the release of part 4
+   is live (migrations first, then the deploy), run
+   `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:online`
+   (steps `0400_config_object_rows`, `0401_config_overrides`) and read its last lines: tenants
+   listed as failed or skipped keep working in the old form; report them to Claude Code, which
+   moves each with `tools/config/storage.ts` (`docs/RUNBOOK.md`, "The configuration storage
+   steps (0400 and 0401)").
+   - Confirm: with the same variables, `pnpm exec tsx tools/config/storage.ts --check rows` and
+     `pnpm exec tsx tools/config/storage.ts --check patches` both exit 0.
 
 ## 7. Create the first staff owner and enrol the authenticator
 
-7.1 (Claude Code, once) There is no screen or packaged command to create the very first staff user
-   on a hosted database. Claude Code runs this one-off with your email and name, as `erp_admin`,
-   with the same `ADMIN_AUTH_SECRET` as the admin project (it encrypts the authenticator data):
+7.1 (Claude Code, once) Claude Code creates the very first staff user on a hosted database with
+   the packaged command, with your email and name, as `erp_admin`, with the same
+   `ADMIN_AUTH_SECRET` as the admin project (it encrypts the authenticator data):
 
    ```sh
    PLATFORM_DATABASE_URL='<erp_admin URL>' TENANT_DATABASE_URL='<erp_admin URL>' \
    ADMIN_PLATFORM_DATABASE_URL='<erp_admin URL>' ADMIN_TENANT_DATABASE_URL='<erp_admin URL>' \
    APP_ENV=production APP_DOMAIN='<domain>' AUTH_SECRET='<admin project AUTH_SECRET>' \
    ADMIN_AUTH_SECRET='<admin project ADMIN_AUTH_SECRET>' \
-   pnpm exec tsx -e "import('./packages/server-admin/src/auth/index.ts').then(async (s) => { console.log(await s.ensureStaffUser({ email: 'you@yourcompany.com', name: 'Your name', roleKey: 'owner', totpSecret: null })); process.exit(0); })"
+   pnpm staff:owner -- --email you@yourcompany.com --name 'Your name'
    ```
 
-   It prints the new staff user's id; running it again changes nothing. This uses the same
-   function as the local seed but was not run against a hosted database in the build.
+   It prints the new staff user's id and the database host it wrote to, and leaves a `staff:owner`
+   row in `platform.staff_audit`. It refuses when an owner exists already (`--another` adds one;
+   `docs/RUNBOOK.md`). It was not run against a hosted database in the build.
 7.2 Enrol your authenticator: open `https://admin.<domain>`, enter your email, then the six-digit
    code from the email. A staff user without an authenticator is asked to enrol one at the first
    sign-in: scan the code with an authenticator app (for example Google Authenticator, 1Password)
    and type the six digits it shows.
    - Confirm: sign out, sign in again with the email code and the authenticator code, and the
      Tenants screen opens. Staff sessions last 12 hours.
-7.3 Optional: create one `support` staff user for a colleague the same way (`roleKey: 'support'`).
+7.3 Optional: further staff users and roles are made in the admin app under Staff (`/staff/users`,
+   `/staff/roles`), for example one `support` user for a colleague.
 
 ## 8. Create tenant number one for your own company
 
@@ -364,6 +409,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the command passes.
    - (from T01C) `pnpm test:live stripe` now expects a tax line: it creates a Swedish customer and
      needs the settings of item 5.3 first.
+   - (from T11C) `pnpm test:live stripe` now also makes a balance transaction in test mode
+     (`packages/server-admin/test/live/stripe.live.test.ts`): a credit on a test customer, as the
+     service credits make it.
 9.3 (from S039) **Error reports reach Sentry.** Set `SENTRY_DSN` in both projects. Claude Code can
    check it locally: start a server with `SENTRY_DSN=<dsn>` and make a route throw, as described
    in the S039 report.
@@ -397,6 +445,10 @@ Each needs an account from item 2. The commands run from a computer with the rep
    against it; if an answer differs, fix `packages/server/src/adapters/hosting.ts`. Skipped in the
    build because no hosting account exists.
    - Confirm: the command passes and the verified name opens the workspace.
+9.8 (from T08AS12) **Live gate check from a hosted machine.** On a machine without a proxy (a deployed function or the worker host, or a computer outside a company proxy), set LIVE_EGRESS=1 and run pnpm test:live egress: it calls https://example.com through the gate and confirms that http://169.254.169.254 is refused.
+   - Confirm: the command passes.
+9.9 (from T08AS12) **Live Slack check.** Create an incoming webhook in a Slack test workspace, set LIVE_SLACK_WEBHOOK_PATH to its path (starting /services/) and run pnpm test:live slack.
+   - Confirm: the command passes and the message arrives in the channel.
 9.8 (from T11BS07) **Isolation probe on the hosted database.** After the first migration of the hosted database (item 6), set the admin project's database URLs (`PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL`, admin role) and run `pnpm isolation:probe --role admin` (`docs/RUNBOOK.md`, "Check tenant isolation on a running database"); it must exit 0.
 9.9 (from T10PS11) **Live lock-down check of the PDF renderer.** `pnpm test:live pdf` renders the
    hostile document against the real renderer. Set `LIVE_PDF_CANARY_URL` to an address you watch
@@ -414,8 +466,34 @@ Each needs an account from item 2. The commands run from a computer with the rep
    fields of `packages/server/src/adapters/pdf.ts` must match the Gotenberg documentation of that
    version (the flags were written from memory and compared only with the 8.x configuration page).
    - Confirm: the image builds, and `pnpm test:live pdf` passes.
+9.13 (T02A) **Log alert for the job system.** In the log tool of both hosting projects (and of the container host) set an alert on the lines `job.failed`, `tx.timeout` and `drain.run` (the last one means no worker is alive; `docs/RUNBOOK.md`, "Failed jobs" and "When no worker is alive (drain mode)"). Skipped in the build because no log tool exists.
+   - Confirm: a test line with each name raises the alert.
+9.14 (from T14R) **Live exchange-rate check.** Run `FX_SOURCE=ecb pnpm test:live fx` from the hosting region. If it fails, the ECB file names or format changed: correct `packages/server/src/adapters/fx.ts`. Skipped in the build's own run because it needs the network of the hosting region.
+   - Confirm: the command passes.
+9.15 (from T14R) **Load the rate history.** After the first deployment, run `FX_SOURCE=ecb pnpm fx:load --history` once if rates older than 90 days are wanted (with the migrator's direct URL, item 3.2).
+9.16 (from T15TS03) **Starter tax rates.** Compare the starter rates in `packages/tax/src/starter.ts`
+   (read on `STARTER_CHECKED_ON`, 2026-12-08) with Skatteverket and the European Commission's VAT
+   rates table; add a dated rate where a change applies. Sweden's rates were read on
+   skatteverket.se; every other state's rate and start day were written from memory.
+   - Confirm: each rate and start day matches, or the differences are corrected in `starter.ts`.
+9.17 (from T15TS02) **VAT-number shapes.** Compare the shapes in `packages/tax/src/vat-number.ts` with
+   the VIES page on VAT number formats.
+   - Confirm: every state's shape matches the page, or the differences are corrected in `vat-number.ts`.
+9.18 (from T15TS03) **Exemption identifiers.** Compare the `VATEX-EU-...` identifiers of
+   `EXEMPTION_CODES` in `packages/tax/src/categories.ts` with the EN 16931 VATEX code list of the
+   European Commission (CEF eInvoicing); they were written from memory.
+   - Confirm: every identifier is on the list, or the differences are corrected in `categories.ts`.
+9.T04-1 (from T04S26, part 4) **The installed app carries the tenant's name and icon.** Needs a
+   hosted deployment (item 9.4), an Android phone and an iPhone. In tenant number one, turn on
+   `builder.theme` (admin app, the tenant's plan tab, feature override), publish a theme with a
+   name, a short name and the three icons in Customize, Theme. Then open
+   `https://<tenant>.<domain>` on each phone and install it (Android: Chrome, "Install app";
+   iPhone: Safari, Share, "Add to Home Screen"). `pnpm test:pwa` proves the manifest locally;
+   no build step can install on a phone.
+   - Confirm: on both phones the home-screen name and icon are the tenant's;
+     `curl -s https://<tenant>.<domain>/api/manifest.webmanifest` shows the same name.
 
-9.13 (from T09CS15, track T09C) **Live check of a sending domain.** Needs `RESEND_API_KEY`, a domain
+9.19 (from T09CS15, track T09C) **Live check of a sending domain.** Needs `RESEND_API_KEY`, a domain
    you control (`LIVE_EMAIL_DOMAIN`) and an address that receives one message (`LIVE_EMAIL_TO`).
    Run `pnpm test:live email-domain`: it adds the domain, prints the records to create, and after
    you created them verifies it and sends one message from `check@<domain>` to `LIVE_EMAIL_TO`,
@@ -461,7 +539,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    webhook signature. The build could not reach the documentation. `docs/DECISIONS.md` (T09CS03)
    records the shapes and the signature scheme as confirmed against the published `resend` SDK
    6.43.0 and `standardwebhooks` 1.4.2 (both MIT, read from the npm packages), not as kept from
-   memory; what that cannot show is the live service's own answers, which item 9.13 covers.
+   memory; what that cannot show is the live service's own answers, which item 9.19 covers.
    - Confirm: you compared the page and the file and wrote down any difference, or that there is none.
 
 ## 12. Before the first paying customer
@@ -484,6 +562,10 @@ Each needs an account from item 2. The commands run from a computer with the rep
    measured (from outside, item 12.12), the credit for each shortfall, and a cap of one month's
    fee on the credit for a month. The providers underneath promise less, so the credits are your
    own cost.
+   - (from T11C) The terms state the bands of `platform.credit_schedule`: below 99.9 % the credit
+     is 10 % of the month's fee, below 99.0 % 25 %, below 95.0 % 50 %, never more than the month's
+     fee; and that only monthly prices are credited. If the terms differ, change the table on the
+     page Service credits (`/credits` in the admin app).
 12.4 **Privacy notice**, drafted by Claude, published (data hosted in the EU, Frankfurt;
    sub-processors: Vercel, Neon, Stripe, Resend, Sentry, the backup storage provider (item 2.7),
    the uptime-monitoring service (item 12.12), and the AI provider once AI chat is on;
@@ -525,16 +607,41 @@ Each needs an account from item 2. The commands run from a computer with the rep
    status page at `status.<domain>`, and alerts to your phone. This is the measurement the
    credits of item 12.3 rest on.
    - Confirm: stopping a test deployment turns the status page red and your phone rings.
+12.13 (from T08AS15) **Local stack and connectors.** Connector calls from a local stack go to the fake unless FAKE_EGRESS_DIR is unset.
+   - Note: `pnpm dev:stack` always sets FAKE_EGRESS_DIR (default `.tmp/egress-<target>`), so its calls never leave the machine; only an API started on its own without FAKE_EGRESS_DIR calls outside hosts.
+12.14 (from T08AS15) **Fixed outbound address.** Workflow and connector calls leave from the hosting provider's shared addresses; a customer that allow-lists caller addresses needs a fixed outbound address (a paid hosting option), not built.
    - (from T01C) Create the monitors of `tools/uptime/monitors.json` (`docs/RUNBOOK.md`, "Uptime from
      outside") and put the two heartbeat addresses (`BACKUP_HEARTBEAT_URL` and
      `BACKUP_VERIFY_HEARTBEAT_URL`) into the nightly job.
+   - (from T11C) Once the monitors exist, set their ids as `BETTERSTACK_MONITOR_IDS` with the API
+     token as `BETTERSTACK_API_TOKEN` in the admin project (item 5.2); until then staff type each
+     month's figure on the page Service credits.
+- [x] Autobuild could not build step T11CS07a "Acceptance with a like-for-like K3 start reading": its builder reported BLOCKED again after a rescue. K1: 0 leaks over 361 cases (start 0); pass. Left out because they depend on it: T11CS08. Brief: autobuild/steps/T11CS07a.md. Its partial work is saved as autobuild/failed/T11CS07a.patch (apply with "git apply"). Resolved: rerun as T11CS07b with the corrected check.
+12.13 **Give customers the calendar.** The calendar block is built but off for everyone. To
+   give it to customers, add the key `calendar.view` to the standard plan, or grant it to one
+   customer in the admin app. Printing a calendar needs `records.pdf` as well.
+   - Confirm: a customer with the key sees the `calendar` block on a page; one without it sees nothing.
+12.14 (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
 
-12.13 (from T09CS15, track T09C) **Ask Resend about reputation (E2).** Ask Resend whether a tenant
+12.T04-1 (from T04S26, part 4) **Plan values of part 4.** Decide the plan values of
+   `config.objects`, `config.rolesPerItem`, `config.pageNodes`, `config.navDepth` and which plans
+   get `builder.role_apps`, `builder.role_preview`, `builder.theme`. Until then the defaults
+   (5000, 500, 2000, 8) apply and the three keys are off for every plan. The admin app sets
+   them only per customer (the tenant's plan tab: feature and limit overrides); values for a
+   whole plan go into `platform.plans.limits` and `platform.plan_features`: SQL statements
+   Claude Code writes, run as `erp_admin` in the Neon SQL editor (as item 6.3), because
+   `pnpm seed:platform` keeps an existing plan's limits.
+   - Confirm: the plan tab of a tenant on each plan lists the four `config.*` limits with the
+     values decided and the three feature keys on or off as decided.
+
+- [x] (Resolved at the closing of track T02A, 8 December 2026: after main was merged, the acceptance suites pass with `pnpm accept:run --only`, the a11y scans and K3 pass, and T02AS21 was built; see autobuild/archive/T02A/reports/merge-main.md and T02AS21.md.) Autobuild could not build step T02AS20b "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Form: the runner has no `--only` (`grep -c -e "--only" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running). Left out because they depend on it: T02AS21. Brief: autobuild/steps/T02AS20b.md. Its partial work is saved as autobuild/failed/T02AS20b.patch (apply with "git apply").
+
+12.T09C-1 (from T09CS15, track T09C) **Ask Resend about reputation (E2).** Ask Resend whether a tenant
    domain's sending reputation is kept apart from the others on one account (`docs/OPEN_QUESTIONS.md`,
    E2). If not, plan the switch of `EmailProvider` to Amazon SES. Check the account's request rate
    limit and raise it before many tenants send.
    - Confirm: you have Resend's answer in writing, and the rate limit is raised if needed.
-12.14 (from T09CS15, track T09C) **Resend's domain count.** Resend's Scale plan holds 1,000 domains,
+12.T09C-2 (from T09CS15, track T09C) **Resend's domain count.** Resend's Scale plan holds 1,000 domains,
    then $20 a month per 100 more: watch the count on the staff Email page; after deleting tenants
    run `pnpm email:orphans --remove` (`docs/RUNBOOK.md`, "Orphan domains at the email provider").
    - Confirm: the count on the staff Email page is well under the plan's domains.

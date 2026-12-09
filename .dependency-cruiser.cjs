@@ -1,10 +1,11 @@
-// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all seventeen
-// folders. Used by tools/checks/imports.mjs (`pnpm check:imports`), which also fails when an
+// Import rules of docs/ARCHITECTURE.md section 2, generated from one list of all app and package folders.
+// Used by tools/checks/imports.mjs (`pnpm check:imports`), which also fails when an
 // app or package folder is missing from `folders`.
 
 const folders = [
   'apps/client',
   'apps/admin',
+  'apps/worker',
   'packages/api-contract',
   'packages/api-contract-admin',
   'packages/blocks',
@@ -12,14 +13,18 @@ const folders = [
   'packages/builder',
   'packages/config',
   'packages/db',
+  'packages/egress',
   'packages/formula',
   'packages/i18n',
+  'packages/jobs',
+  'packages/money',
   'packages/permissions',
   'packages/print',
   'packages/records',
   'packages/runtime',
   'packages/server',
   'packages/server-admin',
+  'packages/tax',
   'packages/ui',
   'packages/workflow',
 ];
@@ -43,15 +48,20 @@ const any = {};
 const T = (name, opts = any) => [p(name), opts];
 const allowed = {
   'packages/db': [],
+  'packages/egress': [],
   'packages/formula': [],
   'packages/i18n': [],
+  'packages/money': [],
+  'packages/tax': [],
   'packages/ui': [T('i18n')],
-  'packages/records': [T('db'), T('formula')],
+  'packages/jobs': [T('db')],
+  'packages/records': [T('db'), T('formula'), T('money')],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: exprModel }),
     T('permissions'),
     T('db', { fromSub: 'server' }),
+    T('money'),
     T('workflow'),
   ],
   'packages/print': [T('records', { subs: exprModel }), T('config')],
@@ -64,6 +74,8 @@ const allowed = {
     T('config'),
     T('print'),
     T('db', { subs: idOnly }),
+    T('money'),
+    T('tax'),
   ],
   'packages/runtime': [
     T('formula', browserFormula),
@@ -75,6 +87,8 @@ const allowed = {
     T('api-contract'),
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
+    T('money'),
+    T('tax'),
   ],
   'packages/builder': [
     T('formula', browserFormula),
@@ -87,22 +101,29 @@ const allowed = {
     T('api-contract'),
     T('records', { subs: exprModel }),
     T('db', { subs: idOnly }),
+    T('money'),
     T('workflow'),
+    T('tax'),
   ],
   'packages/server': [
     T('db'),
+    T('jobs'),
     T('records'),
     T('formula'),
     T('permissions'),
     T('config'),
     T('print'),
     T('api-contract'),
+    T('money'),
     T('workflow'),
+    T('egress'),
+    T('tax'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
     T('server'),
     T('db'),
+    T('jobs'),
     T('records'),
     T('formula'),
     T('permissions'),
@@ -112,6 +133,8 @@ const allowed = {
   ],
   'packages/blocks-staff': [T('blocks')],
   'packages/workflow': [],
+  // The client worker runs the product's jobs: it reaches the queue, the jobs and the server.
+  'apps/worker': [T('db'), T('jobs'), T('server')],
   'apps/client': [], // filled below
   'apps/admin': [], // filled below
 };
@@ -121,11 +144,15 @@ const staff = [
   'packages/server-admin',
   'apps/admin',
 ];
+// No app imports the worker entry, nor a server-only package (browser code).
+const serverOnly = ['apps/worker', 'packages/egress'];
 for (const f of folders) {
   if (f === 'apps/client') {
-    allowed[f] = folders.filter((x) => x !== f && !staff.includes(x)).map((x) => [x, any]);
+    allowed[f] = folders
+      .filter((x) => x !== f && !serverOnly.includes(x) && !staff.includes(x))
+      .map((x) => [x, any]);
   } else if (f === 'apps/admin') {
-    allowed[f] = folders.filter((x) => x !== f).map((x) => [x, any]);
+    allowed[f] = folders.filter((x) => x !== f && !serverOnly.includes(x)).map((x) => [x, any]);
   }
 }
 
@@ -199,6 +226,19 @@ forbidden.push({
   severity: 'error',
   from: { path: '^apps/client/' },
   to: { path: `^(${staff.map(inFolder).join('|')})` },
+});
+
+// The staff side can never open a box (design 2.14): no secret box, connector call, connection
+// store or egress adapter, by path or through an `@erp/server` subpath.
+forbidden.push({
+  name: 'staff-opens-no-box',
+  comment:
+    'the staff packages import neither connectors/secret-box, call, store nor adapters/egress of packages/server',
+  severity: 'error',
+  from: { path: `^(${staff.map(esc).join('|')})/` },
+  to: {
+    path: '^(packages/server/src/(connectors/(secret-box|call|store)|adapters/egress)([/.]|$)|@erp/server/(connectors/(secret-box|call|store)|adapters/egress)(/|$))',
+  },
 });
 
 // Blocks reach data only through the hook context.

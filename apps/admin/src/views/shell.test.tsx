@@ -1,0 +1,138 @@
+// The sidebar of the admin app against a fake staff session: Tenants, Templates, Upgrades and
+// Connectors (track T08A) are always there; Operations needs `jobs.read`, Service credits `credits.read` and Staff
+// `staff.manage`. Staff roles are rows that staff edit (track T12A), so a role can hold any mix of
+// these, also none: an entry whose page would only answer "not allowed" is not offered.
+import { readFileSync } from 'node:fs';
+import { adminContract, contractToJson } from '@erp/api-contract-admin';
+import { I18nextProvider, initI18n } from '@erp/i18n';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+(globalThis as { __APP_ENV__?: string }).__APP_ENV__ = 'production';
+
+const fake = vi.hoisted(() => ({ permissions: [] as string[], roleKey: 'owner' }));
+
+vi.mock('../api', () => ({
+  meQuery: () => ({
+    queryKey: ['me'],
+    queryFn: async () => ({
+      staffId: 'staff-1',
+      roleKey: fake.roleKey,
+      permissions: fake.permissions,
+    }),
+  }),
+  signOut: async () => {},
+}));
+
+vi.mock('@tanstack/react-router', () => ({
+  Outlet: () => null,
+  useRouter: () => ({ navigate: async () => {} }),
+  useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) =>
+    select({ location: { pathname: '/tenants' } }),
+}));
+
+const { StaffShell } = await import('./shell');
+
+const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
+const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
+
+let host: HTMLElement;
+let root: Root;
+let client: QueryClient;
+
+/** Renders the shell for a staff session with these permissions; the hrefs of its sidebar links. */
+async function entries(permissions: string[], roleKey = 'custom'): Promise<string[]> {
+  fake.permissions = permissions;
+  fake.roleKey = roleKey;
+  await act(async () => {
+    root.render(
+      <QueryClientProvider client={client}>
+        <I18nextProvider i18n={i18n}>
+          <StaffShell />
+        </I18nextProvider>
+      </QueryClientProvider>,
+    );
+  });
+  for (let i = 0; i < 5; i++) {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  }
+  const sidebar = host.querySelector('[data-slot="sidebar"]');
+  expect(sidebar, 'the sidebar').not.toBeNull();
+  return [...(sidebar as Element).querySelectorAll('a[href]')].map(
+    (a) => a.getAttribute('href') as string,
+  );
+}
+
+beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  client.clear();
+});
+
+const ALWAYS = ['/tenants', '/templates', '/upgrades', '/connectors'];
+
+/** The permission a procedure of the staff contract names. */
+const permissionOf = (path: string): string | undefined =>
+  (
+    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta as
+      | { permission?: string }
+      | undefined
+  )?.permission;
+
+describe('the sidebar of the admin app', () => {
+  it('offers neither Operations, Service credits nor Staff to a role that holds none of the three', async () => {
+    expect(await entries(['tenants.read', 'usage.read'])).toEqual(ALWAYS);
+  });
+
+  it.each([
+    ['jobs.read', '/operations'],
+    ['credits.read', '/credits'],
+    ['staff.manage', '/staff'],
+  ])('offers the entry of %s, and only that one, to a role that holds it', async (name, href) => {
+    expect(await entries([name])).toEqual([...ALWAYS, href]);
+  });
+
+  it('does not take the manage names for the read names', async () => {
+    expect(await entries(['jobs.manage', 'credits.manage'])).toEqual(ALWAYS);
+  });
+
+  it('offers all seven, in order, to a role that holds the three', async () => {
+    expect(await entries(['jobs.read', 'credits.read', 'staff.manage'], 'owner')).toEqual([
+      ...ALWAYS,
+      '/operations',
+      '/credits',
+      '/staff',
+    ]);
+  });
+
+  // Connectors has no condition of its own in the shell. That is right only while its page reads
+  // through the permission `staff.me` names: the router loads `staff.me` before the shell, so a
+  // role without that permission never gets a sidebar, and no role is offered an entry whose page
+  // would only answer "not allowed". A permission of its own for `connectorTypes.list` needs a
+  // condition in the shell, as Operations has.
+  it('offers Connectors without a condition because its page needs the permission of staff.me', () => {
+    expect(permissionOf('connectorTypes.list')).toBe('tenants.read');
+    expect(permissionOf('staff.me')).toBe(permissionOf('connectorTypes.list'));
+  });
+
+  it('labels the three entries from the catalog', async () => {
+    await entries(['jobs.read', 'credits.read', 'staff.manage'], 'owner');
+    const label = (href: string) =>
+      host.querySelector(`[data-slot="sidebar"] a[href="${href}"]`)?.textContent;
+    expect(label('/operations')).toBe(i18n.t('admin:operations.nav'));
+    expect(label('/credits')).toBe(i18n.t('admin:credits'));
+    expect(label('/staff')).toBe(i18n.t('admin:staff'));
+  });
+});

@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-08T08:04:38Z",
+  "runner": "016VpDmngGR5RW5Vuf2tC3Kv",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T11CS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T08:25:12Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T11CS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T08:46:58Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11CS03": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live stripe",
+          "missing": [
+            "STRIPE_SECRET_KEY"
+          ]
+        }
+      ],
+      "done_at": "2026-12-08T09:27:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11CS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T09:54:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11CS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T10:29:15Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11CS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T10:57:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T11CS07": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T11CS08": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T11CS07a, which was not built"
+    },
+    "T11CS07a": {
+      "status": "blocked",
+      "attempts": 2,
+      "rescue_child": true,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live stripe",
+          "missing": [
+            "STRIPE_SECRET_KEY"
+          ]
+        }
+      ],
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "partial_work": "autobuild/failed/T11CS07a.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. K1: 0 leaks over 361 cases (start 0); pass.",
+      "blocked_at": "2026-12-08T12:46:48Z"
+    },
+    "T11CS07b": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live stripe",
+          "missing": [
+            "STRIPE_SECRET_KEY"
+          ]
+        }
+      ],
+      "done_at": "2026-12-08T13:57:38Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "T11CS08b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-08T16:22:02Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T11CS01",
+    "T11CS02",
+    "T11CS03",
+    "T11CS04",
+    "T11CS05",
+    "T11CS06",
+    "T11CS07a",
+    "T11CS08",
+    "T11CS07b",
+    "T11CS08b"
+  ],
+  "watchdog": "trig_01NfuJmJa2JGAjySPVQ5YLYM",
+  "runner_started_at": "2026-12-08T08:04:46Z",
+  "finished_at": "2026-12-08T16:33:28Z"
+}

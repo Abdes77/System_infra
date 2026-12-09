@@ -36,7 +36,9 @@ catalog:
   "drizzle-orm": 0.45.4
   "happy-dom": 21.0.4
   "hono": 4.13.23
+  "pg-boss": 12.41.0
   "i18next": 27.2.11
+  "image-dimensions": 2.6.0
   "license-checker-rseidelsohn": 5.0.1
   "postgres": 4.2.0
   "qrcode-generator": 2.0.4

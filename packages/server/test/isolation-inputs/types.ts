@@ -42,6 +42,8 @@ export interface TenantIds {
   spareRecordId: string;
   /** A stored file (the logo). */
   fileId: string;
+  /** An `http` connection of this tenant alone, with a secret (`connections.*`). */
+  connectionId: string;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */
@@ -50,6 +52,14 @@ export interface TenantIds {
   latestVersion: number;
   /** Read again before every call: the `version` of `recordId`. */
   recordVersion: number;
+  /** An org unit of this tenant alone; `memberId` belongs to it. */
+  orgUnitId: string;
+  /** Read again before every call: the `version` of `orgUnitId`. */
+  orgUnitVersion: number;
+  /** A group of this tenant alone, key `k1_group` in every tenant; `memberId` is in it. */
+  groupId: string;
+  /** Read again before every call: the `version` of `groupId`. */
+  groupVersion: number;
 }
 export type IdKind = keyof TenantIds;
 
@@ -77,7 +87,7 @@ export type ProcedureInputs = Record<string, ProcedureEntry>;
 /** One argument of a `platform_api` function, in SQL order. */
 export interface PlatformArg {
   /** The SQL type the parameter is cast to. */
-  type: 'uuid' | 'text' | 'int' | 'jsonb' | 'timestamptz';
+  type: 'uuid' | 'text' | 'int' | 'jsonb' | 'timestamptz' | 'date';
   /** The value of a valid call as the tenant whose ids are given. */
   value: (ids: TenantIds) => unknown;
   /** The id of tenant A that `value` reads; swapped for each id of tenant B in `swap`. */
@@ -97,3 +107,14 @@ export interface PlatformEntry {
   trusted?: IdKind[];
 }
 export type PlatformInputs = Record<string, PlatformEntry>;
+
+/**
+ * One `SECURITY DEFINER` function that `erp_client` may not execute (an admin-only one, or one
+ * of a tenant database), keyed `<schema>.<function>`: the arguments the attack case of
+ * definer-temp-types.test.ts calls it with. Client functions of `platform_api` stay in
+ * `functions` (platform-api.ts).
+ */
+export interface DefinerEntry {
+  args: PlatformArg[];
+}
+export type DefinerInputs = Record<string, DefinerEntry>;

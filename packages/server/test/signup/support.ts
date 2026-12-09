@@ -17,11 +17,11 @@ export const DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 
 const actor = { userId: null, staffId: null, requestId: 'signup-tests' };
 
-/** The newest CRM template published (another test file may be doing the same; the second try finds it). */
+/** The newest CRM template published (another test file may be doing the same; seedTemplate waits for it). */
 export async function ensureCrmTemplate(): Promise<void> {
-  const seed = () =>
-    withConn('admin', 'platform', (conn) => seedTemplate(conn, actor, join(templatesDir, 'crm')));
-  await seed().catch(() => seed());
+  await withConn('admin', 'platform', (conn) =>
+    seedTemplate(conn, actor, join(templatesDir, 'crm')),
+  );
 }
 
 export type StripeMock = Awaited<ReturnType<typeof startStripeMock>>;

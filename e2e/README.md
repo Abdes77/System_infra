@@ -21,8 +21,10 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
 | --- | --- | --- |
 | acme (CRM, logo and colours) | `acme.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
 | globex (CRM) | `globex.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
-| gallery (CRM + `item`, 30 items) | `gallery.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
+| gallery (CRM + `item`, 30 items, has `calendar.view`) | `gallery.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
 | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
+
+acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them.
 
 Ten records per record type in acme and globex. The gallery has one page per file in
 `e2e/fixtures/gallery/`; see the README there.

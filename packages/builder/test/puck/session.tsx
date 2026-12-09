@@ -11,7 +11,13 @@ import {
   type PageBody,
 } from '@erp/config';
 import { act } from 'react';
-import { type DraftSource, type DraftState, type DraftStore, useDraftStore } from '../../src';
+import {
+  allGrants,
+  type DraftSource,
+  type DraftState,
+  type DraftStore,
+  useDraftStore,
+} from '../../src';
 import { type PuckData, toPuck } from '../../src/puck/convert.ts';
 import { type SaveResult, saveVisual, textWrapper } from '../../src/puck/save.ts';
 import { type Mounted, mount } from '../forms/helpers.tsx';
@@ -38,6 +44,7 @@ export function memorySource(page: PageBody) {
     doc: { schemaVersion: 1, objects: [] },
     layers: [layer],
     issues: [],
+    grants: allGrants(),
   };
   const calls: DraftOp[][] = [];
   const source: DraftSource & { calls: DraftOp[][]; stored(): PageBody } = {

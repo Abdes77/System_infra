@@ -11,6 +11,8 @@ export const NAMESPACES = [
   'billing',
   'admin',
   'emails',
+  'connectors',
+  'calendar',
   'formula',
   'email',
 ] as const;

@@ -1,7 +1,7 @@
 // Upgrades in the admin app (step S073, R17): the test makes two tenants, one that added a field to
 // companies and edited the dashboard and one that changed nothing, publishes a newer version of the
 // CRM template (a field on companies, a changed dashboard) and upgrades both through the screens in
-// one go: the change list says what is added, changed and kept; afterwards the tenant that changed
+// one go: the change list says what is added, changed and merged; afterwards the tenant that changed
 // things has both fields and its own dashboard. Its upgrade is then rolled back from its
 // configuration tab. The seeded tenants keep their pins: the test selects only its own two.
 import { randomUUID } from 'node:crypto';
@@ -129,21 +129,25 @@ test('two tenants are upgraded at once with their change lists; one is rolled ba
   await page.getByRole('checkbox', { name: `Select ${plain.name}` }).click();
   await page.getByRole('button', { name: 'Show changes' }).click();
 
-  // The tenant that changed things: the new field is added, its dashboard is kept.
+  // The tenant that changed things: the new field is added; its dashboard (stored as a patch on
+  // the template's page) is merged with the template's change, unit by unit (T04S16).
   const first = page.locator(`[data-slot="upgrade-plan"][data-tenant-name="${acme.name}"]`);
   await expect(first).toBeVisible();
   const group = (plan: ReturnType<Page['locator']>, name: string) =>
     plan.locator(`[data-slot="change-group"][data-group="${name}"]`);
   await expect(group(first, 'added').locator(`[data-key="${newKey}"]`)).toHaveCount(1);
-  await expect(group(first, 'kept').locator('[data-key="dashboard"]')).toContainText(
-    "the tenant's own version stays",
+  await expect(group(first, 'merged').locator('[data-key="dashboard"]')).toHaveCount(1);
+  await expect(group(first, 'merged').locator('h4')).toHaveText(
+    "Merged, the tenant's changes are kept (1)",
   );
+  await expect(group(first, 'kept').locator('[data-slot="change-item"]')).toHaveCount(0);
   await expect(group(first, 'changed').locator('[data-slot="change-item"]')).toHaveCount(0);
   // The other one takes both changes of the template.
   const second = page.locator(`[data-slot="upgrade-plan"][data-tenant-name="${plain.name}"]`);
   await expect(group(second, 'added').locator(`[data-key="${newKey}"]`)).toHaveCount(1);
   await expect(group(second, 'changed').locator('[data-key="dashboard"]')).toHaveCount(1);
   await expect(group(second, 'kept').locator('[data-slot="change-item"]')).toHaveCount(0);
+  await expect(group(second, 'merged').locator('[data-slot="change-item"]')).toHaveCount(0);
   // Nothing was written by looking.
   expect(await crmPin(page, acme.id)).toBe(before);
 

@@ -16,6 +16,7 @@ import {
 import { SignInCodeEmail, type SignInCodeEmailProps, signInCodeSubject } from './sign-in-code.tsx';
 import { TestEmail, type TestEmailProps, testSubject } from './test-message.tsx';
 
+export { serviceCreditText } from './service-credit.tsx';
 export { emailText } from './text.ts';
 export type {
   DomainFailedEmailProps,

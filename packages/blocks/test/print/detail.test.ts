@@ -78,7 +78,7 @@ describe('print in the standard blocks', () => {
       .filter((b) => b.print)
       .map((b) => b.type)
       .sort();
-    expect(withPrint).toEqual(['detail', 'text']);
+    expect(withPrint).toEqual(['calendar', 'detail', 'text']);
     expect(registry.get('list')?.print).toBeUndefined();
   });
 });

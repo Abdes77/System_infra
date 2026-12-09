@@ -1,0 +1,34 @@
+[
+  {
+    "file": "packages/server/src/adapters/email-provider.ts",
+    "reason": "Resend (T09C, the email provider): sends and manages sending domains at the fixed vendor host api.resend.com with the platform's own key; a tenant names a domain only as data in the request body, never the host"
+  },
+  {
+    "file": "packages/server/src/adapters/hosting.ts",
+    "reason": "Vercel domains API: calls the fixed vendor host api.vercel.com with the platform's own token; no tenant setting chooses the host"
+  },
+  {
+    "file": "packages/server/src/middleware/report.ts",
+    "reason": "Sentry: posts error envelopes to the host of the operator's SENTRY_DSN (environment, never tenant data)"
+  },
+  {
+    "file": "packages/server/src/adapters/pdf.ts",
+    "reason": "PDF renderer (Gotenberg): POST to the operator's PDF_RENDERER_URL (environment, usually a private service the gate would refuse), never a host a tenant setting chooses; redirects are refused"
+  },
+  {
+    "file": "packages/server-admin/src/credits/uptime.ts",
+    "reason": "Better Stack Uptime API: GET from the fixed vendor host uptime.betterstack.com with the platform's own token (staff service credits); no tenant setting chooses the host"
+  },
+  {
+    "file": "packages/server/src/adapters/fx.ts",
+    "reason": "ECB reference rates: GET of the public rate files from the fixed host www.ecb.europa.eu (or the operator's FX_ECB_URL, environment), no key and no tenant data; no tenant setting chooses the host; redirects only to the same origin"
+  },
+  {
+    "file": "packages/server/src/testing.ts",
+    "reason": "calls the app in process, no network (its fetch is a local function that calls app.fetch)"
+  },
+  {
+    "file": "packages/server-admin/src/testing.ts",
+    "reason": "calls the app in process, no network (its fetch is a local function that calls app.fetch)"
+  }
+]

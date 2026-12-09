@@ -13,6 +13,7 @@ import {
   Textarea,
 } from '@erp/ui';
 import { useCallback, useEffect, useState } from 'react';
+import { canPublish } from '../access.ts';
 import { useBuilder } from '../context.tsx';
 import type { VersionEntry } from '../source.ts';
 import { describeError } from '../store.ts';
@@ -22,6 +23,8 @@ const NOTE_MAX = 500;
 export function VersionsSection() {
   const { t, i18n } = useTranslation('builder');
   const { store, source } = useBuilder();
+  // Rolling back needs `config.publish`; without it the history is only read.
+  const mayRollBack = store.state ? canPublish(store.state.grants) : false;
   const [versions, setVersions] = useState<VersionEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [choice, setChoice] = useState<number | null>(null);
@@ -129,7 +132,7 @@ export function VersionsSection() {
                 <TableCell>{t(`versions.sources.${v.source}`)}</TableCell>
                 <TableCell>{v.note ?? ''}</TableCell>
                 <TableCell>
-                  {v.version === newest ? null : (
+                  {v.version === newest || !mayRollBack ? null : (
                     <Button
                       type="button"
                       size="sm"
@@ -151,7 +154,7 @@ export function VersionsSection() {
           </TableBody>
         </Table>
       )}
-      {choice !== null ? (
+      {choice !== null && mayRollBack ? (
         <fieldset
           aria-label={t('versions.confirmTitle', { version: choice })}
           data-slot="rollback-confirm"

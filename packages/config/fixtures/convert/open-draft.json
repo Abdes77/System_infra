@@ -1,0 +1,537 @@
+{
+  "about": "The R17 tenant with the drawer pages published, and an open draft that restores deal_list, renames a field, adds one and removes the navigation item settings.",
+  "on": ["crm-template-v1.json"],
+  "versions": [
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "provision",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-000000000301",
+            "kind": "nav_item",
+            "key": "home",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "removed": true
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000641",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000642",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000a01"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000643",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000a01",
+            "kind": "field",
+            "key": "x_priority",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "choice",
+              "name": {
+                "en": "Priority"
+              },
+              "order": 25,
+              "options": [
+                {
+                  "id": "low",
+                  "label": {
+                    "en": "Low"
+                  }
+                },
+                {
+                  "id": "high",
+                  "label": {
+                    "en": "High"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-000000000301",
+            "kind": "nav_item",
+            "key": "home",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "removed": true
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000641",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000642",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000a01"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000643",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000a01",
+            "kind": "field",
+            "key": "x_priority",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "choice",
+              "name": {
+                "en": "Priority"
+              },
+              "order": 25,
+              "options": [
+                {
+                  "id": "low",
+                  "label": {
+                    "en": "Low"
+                  }
+                },
+                {
+                  "id": "high",
+                  "label": {
+                    "en": "High"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000b01",
+            "kind": "page",
+            "key": "x_quick_list",
+            "rev": 1,
+            "body": {
+              "title": {
+                "en": "Quick"
+              },
+              "params": [],
+              "vars": [
+                {
+                  "name": "open",
+                  "type": "boolean",
+                  "initial": false
+                }
+              ],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000b11",
+                "type": "list",
+                "v": 1,
+                "settings": {
+                  "typeId": "0190f100-0000-7000-8000-000000000102"
+                },
+                "on": {
+                  "rowClick": {
+                    "do": "openDrawer",
+                    "pageId": "0190f100-0000-7000-8000-000000000b02",
+                    "params": {
+                      "dealId": {
+                        "field": "id"
+                      },
+                      "from": {
+                        "value": "quick"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000b02",
+            "kind": "page",
+            "key": "x_quick_view",
+            "rev": 1,
+            "body": {
+              "title": {
+                "en": "Deal"
+              },
+              "params": [
+                {
+                  "name": "dealId",
+                  "type": "id",
+                  "required": true
+                },
+                {
+                  "name": "from",
+                  "type": "text"
+                }
+              ],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000b21",
+                "type": "record_detail",
+                "v": 1,
+                "settings": {
+                  "typeId": "0190f100-0000-7000-8000-000000000102",
+                  "recordId": {
+                    "var": "page.dealId"
+                  }
+                },
+                "visibleWhen": {
+                  "v": 1,
+                  "root": {
+                    "op": "not",
+                    "arg": {
+                      "op": "empty",
+                      "arg": {
+                        "var": "page.dealId"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000b03",
+            "kind": "nav_item",
+            "key": "x_quick",
+            "rev": 1,
+            "body": {
+              "label": {
+                "en": "Quick deals"
+              },
+              "order": 15,
+              "parentId": "0190f100-0000-7000-8000-000000000302",
+              "pageId": "0190f100-0000-7000-8000-000000000b01",
+              "roles": ["0190f100-0000-7000-8000-000000000502"]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "draft": {
+    "baseVersion": 2,
+    "pins": [
+      {
+        "templateId": "0190f100-0000-7000-8000-00000000a001",
+        "version": 1
+      }
+    ],
+    "rev": 5,
+    "doc": {
+      "schemaVersion": 1,
+      "objects": [
+        {
+          "id": "0190f100-0000-7000-8000-000000000301",
+          "kind": "nav_item",
+          "key": "home",
+          "rev": 1,
+          "base": {
+            "layer": "0190f100-0000-7000-8000-00000000a001",
+            "rev": 1
+          },
+          "removed": true
+        },
+        {
+          "id": "0190f100-0000-7000-8000-000000000304",
+          "kind": "nav_item",
+          "key": "settings",
+          "rev": 1,
+          "base": {
+            "layer": "0190f100-0000-7000-8000-00000000a001",
+            "rev": 1
+          },
+          "removed": true
+        },
+        {
+          "id": "0190f100-0000-7000-8000-000000000a01",
+          "kind": "field",
+          "key": "x_priority",
+          "rev": 1,
+          "body": {
+            "typeId": "0190f100-0000-7000-8000-000000000102",
+            "type": "choice",
+            "name": {
+              "en": "Urgency"
+            },
+            "order": 25,
+            "options": [
+              {
+                "id": "low",
+                "label": {
+                  "en": "Low"
+                }
+              },
+              {
+                "id": "high",
+                "label": {
+                  "en": "High"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "0190f100-0000-7000-8000-000000000b01",
+          "kind": "page",
+          "key": "x_quick_list",
+          "rev": 1,
+          "body": {
+            "title": {
+              "en": "Quick"
+            },
+            "params": [],
+            "vars": [
+              {
+                "name": "open",
+                "type": "boolean",
+                "initial": false
+              }
+            ],
+            "root": {
+              "id": "0190f100-0000-7000-8000-000000000b11",
+              "type": "list",
+              "v": 1,
+              "settings": {
+                "typeId": "0190f100-0000-7000-8000-000000000102"
+              },
+              "on": {
+                "rowClick": {
+                  "do": "openDrawer",
+                  "pageId": "0190f100-0000-7000-8000-000000000b02",
+                  "params": {
+                    "dealId": {
+                      "field": "id"
+                    },
+                    "from": {
+                      "value": "quick"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190f100-0000-7000-8000-000000000b02",
+          "kind": "page",
+          "key": "x_quick_view",
+          "rev": 1,
+          "body": {
+            "title": {
+              "en": "Deal"
+            },
+            "params": [
+              {
+                "name": "dealId",
+                "type": "id",
+                "required": true
+              },
+              {
+                "name": "from",
+                "type": "text"
+              }
+            ],
+            "vars": [],
+            "root": {
+              "id": "0190f100-0000-7000-8000-000000000b21",
+              "type": "record_detail",
+              "v": 1,
+              "settings": {
+                "typeId": "0190f100-0000-7000-8000-000000000102",
+                "recordId": {
+                  "var": "page.dealId"
+                }
+              },
+              "visibleWhen": {
+                "v": 1,
+                "root": {
+                  "op": "not",
+                  "arg": {
+                    "op": "empty",
+                    "arg": {
+                      "var": "page.dealId"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190f100-0000-7000-8000-000000000b03",
+          "kind": "nav_item",
+          "key": "x_quick",
+          "rev": 1,
+          "body": {
+            "label": {
+              "en": "Quick deals"
+            },
+            "order": 15,
+            "parentId": "0190f100-0000-7000-8000-000000000302",
+            "pageId": "0190f100-0000-7000-8000-000000000b01",
+            "roles": ["0190f100-0000-7000-8000-000000000502"]
+          }
+        },
+        {
+          "id": "0190f100-0000-7000-8000-000000000c11",
+          "kind": "field",
+          "key": "x_source",
+          "rev": 1,
+          "body": {
+            "typeId": "0190f100-0000-7000-8000-000000000101",
+            "type": "text",
+            "name": {
+              "en": "Source"
+            },
+            "order": 40
+          }
+        }
+      ]
+    }
+  }
+}

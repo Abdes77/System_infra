@@ -1,0 +1,54 @@
+// @erp/jobs: background work behind a small interface (docs/design/part-02.md section 10).
+// Imports `@erp/db` only.
+
+export { type ConsumeDeadOptions, consumeDead } from './dead.ts';
+export {
+  DISPATCH_MAX_TRIES,
+  type DispatchCounts,
+  type DispatchOptions,
+  dispatchOnce,
+  LIVE_BUILD_SECONDS,
+} from './dispatch.ts';
+export {
+  DRAIN_LIVE_SECONDS,
+  DRAIN_MIN_START_MS,
+  type DrainOptions,
+  type DrainResult,
+  drainOnce,
+} from './drain.ts';
+export { cancelJob, enqueueJob, jobEvent } from './enqueue.ts';
+export { type RebuildOptions, type RebuildResult, rebuildPointers } from './rebuild.ts';
+export {
+  configureJobs,
+  defineJob,
+  defineSchedule,
+  type JobContext,
+  type JobDef,
+  type JobResult,
+  jobByName,
+  onEvent,
+  type QueueName,
+  registeredJobs,
+  registeredSchedules,
+  registerOutboxHandlers,
+  type ScheduleDef,
+  scrubMessage,
+  subscribersOf,
+} from './registry.ts';
+export { RUN_LIMIT_MS, type RunJobOptions, type RunOutcome, runJob } from './run.ts';
+export {
+  runSchedules,
+  SCHEDULE_EVERY_MS,
+  type ScheduleCounts,
+  type ScheduleOptions,
+  syncSchedules,
+} from './schedules.ts';
+export {
+  BEAT_MS,
+  DISPATCH_EVERY_MS,
+  STOP_GRACE_MS,
+  type StartWorkerOptions,
+  startWorker,
+  stopOnSignal,
+  type WorkerHandle,
+} from './worker.ts';

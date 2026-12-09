@@ -41,5 +41,8 @@
     "intro": "The email provider could no longer verify the DNS records of {{domain}}, the sending domain of {{tenant}}.",
     "fallback": "Until the domain verifies again, the email of {{tenant}} goes out from the platform's fallback address instead of your own addresses.",
     "action": "Open the email settings, check that the DNS records of the domain are still in place, and choose \"Check now\"."
+  },
+  "serviceCredit": {
+    "description": "Service credit {{month}}"
   }
 }
