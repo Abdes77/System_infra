@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TFX1S03",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "a47a8f229b6220d5fc06298f77cdf284875e12c2",
     "issued": false,
-    "issued_at": "2026-12-09T15:49:10Z"
+    "issued_at": "2026-12-09T15:49:26Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TFX1S01": {
@@ -91,7 +93,7 @@
     "TFX1S07",
     "TFX1S08"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01CU6X6QhiUQEsZsfnhfbsJg",
   "runner_started_at": "2026-12-09T07:37:56Z",
   "taken_over_at": "2026-12-09T15:49:14Z"
 }
