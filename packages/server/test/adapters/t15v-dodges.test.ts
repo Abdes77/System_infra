@@ -678,6 +678,35 @@ it('dodge: config — a STORECOVE_URL that holds the key is not_configured witho
   }
 });
 
+it('dodge: config — a STORECOVE_URL with the key percent-encoded beside a malformed escape, or encoded twice, is not_configured', () => {
+  const encoded = KEY.replace(/-/g, '%2D');
+  for (const STORECOVE_URL of [
+    `https://api.storecove.example/%ZZ/${encoded}/api/v2`,
+    `https://api.storecove.example/api/v2/${encoded}%E0%A4%A`,
+    `https://api.storecove.example/${encoded.replace(/%/g, '%25')}/api/v2`,
+  ]) {
+    let thrown: unknown;
+    try {
+      einvoiceAdapter({ EINVOICE_SOURCE: 'storecove', STORECOVE_URL, STORECOVE_API_KEY: KEY });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown, STORECOVE_URL).toBeInstanceOf(EInvoiceError);
+    expect((thrown as EInvoiceError).code).toBe('not_configured');
+    expect((thrown as EInvoiceError).message).toContain('STORECOVE_URL');
+    expectNoKey(thrown);
+    expect((thrown as Error).message).not.toContain(encoded);
+  }
+  // A URL with a malformed escape and no key stays usable.
+  expect(
+    einvoiceAdapter({
+      EINVOICE_SOURCE: 'storecove',
+      STORECOVE_URL: 'https://api.storecove.example/%ZZ/api/v2',
+      STORECOVE_API_KEY: KEY,
+    })?.provider,
+  ).toBe('storecove');
+});
+
 // ---------- 5. the key ----------
 
 it('dodge: key — a fetch that rejects with an object, a string or a broken answer leaves the key in no error', async () => {

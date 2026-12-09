@@ -216,17 +216,25 @@ function urlOf(env: Record<string, string | undefined>): URL {
   return url;
 }
 
-/** The key, trimmed; `not_configured` naming the variable (never its value) when unusable. */
-/** True when `text`, as written or percent-decoded, holds the key. */
+/**
+ * True when `text`, as written or percent-decoded (each `%XX` of an ASCII byte on its own, so that
+ * a malformed sequence elsewhere does not stop the decoding, and up to four rounds for a key
+ * encoded more than once), holds the key. The key is printable ASCII (`KEY_SHAPE`).
+ */
 function holdsKey(text: string, key: string): boolean {
-  if (text.includes(key)) return true;
-  try {
-    return decodeURIComponent(text).includes(key);
-  } catch {
-    return false;
+  let seen = text;
+  for (let round = 0; round < 4; round += 1) {
+    if (seen.includes(key)) return true;
+    const next = seen.replace(/%([0-7][0-9A-Fa-f])/g, (_match, hex: string) =>
+      String.fromCharCode(Number.parseInt(hex, 16)),
+    );
+    if (next === seen) return false;
+    seen = next;
   }
+  return seen.includes(key);
 }
 
+/** The key, trimmed; `not_configured` naming the variable (never its value) when unusable. */
 function keyOf(env: Record<string, string | undefined>): string {
   const key = (env.STORECOVE_API_KEY ?? '').trim();
   if (!KEY_SHAPE.test(key)) {
