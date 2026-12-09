@@ -30,6 +30,8 @@ export interface TenantIds {
   nameFieldId: string;
   /** A text field of `sharedTypeId` marked `unique` (same id in every tenant). */
   uniqueFieldId: string;
+  /** A text field of `sharedTypeId` with `autoNumber` (same id in every tenant). */
+  numberFieldId: string;
   /** A record type of this tenant alone. */
   typeId: string;
   /** A field of this tenant alone (on `typeId`). */

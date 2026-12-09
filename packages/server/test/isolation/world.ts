@@ -32,6 +32,8 @@ export interface Tenant {
   /** The owner, signed in on `app.<domain>`. */
   ownerApp: TestSession;
   ownerEmail: string;
+  /** The address of the member `ids.memberId` (holds the shared role, as the owner does). */
+  memberEmail: string;
   /** Ids of this tenant alone (not shared with the other tenant): an answer to A never holds one. */
   ownIds: string[];
   /** A record type that exists only in the tenant's open draft. */
@@ -49,6 +51,12 @@ export interface World {
     nameFieldId: string;
     uniqueFieldId: string;
     refFieldId: string;
+    /** A `multiReference` field of the shared type, pointing at the shared type (part 03). */
+    multiRefFieldId: string;
+    /** A `reference` field of the shared type with `onDelete: 'cascade'` (part 03). */
+    cascadeFieldId: string;
+    /** A `text` field of the shared type with `autoNumber` (part 03). */
+    numberFieldId: string;
     roleId: string;
   };
 }
@@ -123,6 +131,46 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
           name: en('Link'),
           order: 20,
           targetTypeId: shared.sharedTypeId,
+        },
+      },
+      {
+        id: shared.multiRefFieldId,
+        kind: 'field',
+        key: 'x_links',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'multiReference',
+          name: en('Links'),
+          order: 25,
+          targetTypeId: shared.sharedTypeId,
+        },
+      },
+      {
+        id: shared.cascadeFieldId,
+        kind: 'field',
+        key: 'x_parent',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'reference',
+          name: en('Parent'),
+          order: 30,
+          targetTypeId: shared.sharedTypeId,
+          onDelete: 'cascade',
+        },
+      },
+      {
+        id: shared.numberFieldId,
+        kind: 'field',
+        key: 'x_number',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'text',
+          name: en('Number'),
+          order: 35,
+          autoNumber: { prefix: 'N-', digits: 5 },
         },
       },
       {
@@ -332,6 +380,7 @@ async function buildTenant(
     sharedTypeId: shared.sharedTypeId,
     nameFieldId: shared.nameFieldId,
     uniqueFieldId: shared.uniqueFieldId,
+    numberFieldId: shared.numberFieldId,
     typeId: own.typeId,
     fieldId: own.fieldId,
     pageId: own.pageId,
@@ -351,6 +400,7 @@ async function buildTenant(
     owner,
     ownerApp,
     ownerEmail,
+    memberEmail: email('member'),
     ownIds: [
       ids.tenantId,
       ids.ownerId,
@@ -402,6 +452,9 @@ export async function createWorld(app: TestApp): Promise<World> {
     nameFieldId: newId(),
     uniqueFieldId: newId(),
     refFieldId: newId(),
+    multiRefFieldId: newId(),
+    cascadeFieldId: newId(),
+    numberFieldId: newId(),
     roleId: newId(),
   };
   const dualEmail = `dual.k1${run}@example.test`;
