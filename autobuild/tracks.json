@@ -961,7 +961,7 @@
    "groups": "L2",
    "needs": [],
    "steps_estimate": 8,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t15t",
    "session": "session_016VpDmkpJ4eiEHoC14tjBMv",
    "pr": 22,

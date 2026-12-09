@@ -42,6 +42,11 @@ because the open-loop load keeps all 128 sockets of API A busy while build B is 
   report: `packages/db/test/ping.test.ts` (timeout race). Repair it if it is in the queue or db
   package you change, by making it deterministic, never by a longer timeout or a retry.
 
+- **QK4.6 The browser test `e2e/blocks-actions.spec.ts:61` is stable** (added 9 December 2026,
+  owner's conversation): it waits for the save to commit before it reads the list (the response
+  of `records.create`, or a committed marker), never a longer timeout or a retry; it passes 10
+  runs in a row.
+
 ## KPIs of this track
 
 | KPI | Target | Command |
