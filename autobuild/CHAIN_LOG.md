@@ -145,3 +145,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-09T14:37Z T15X paused (waits for TAB1 ab.mjs fix, owner's conversation chose b); T14C started (session_016VpDmkhiRXic2JMWoRmMWJ); TAB1 fix agent working
 - 2026-12-09T16:11Z TAB1 merged 3648cd0 (PR 30); T15X told to resume; units.test.ts flake added to TFX1
 - 2026-12-09T19:21Z T07A merged 45a6628 (PR 31)
+- 2026-12-09T21:10Z accounting paused (owner): T14E T14C T15X T15V pause after current step; freed places stay empty until T03 merges, then T07C T07D T10A T12C, then T08E T10B T10D T12D; weekly rule kept (owner's conversation)
