@@ -126,14 +126,15 @@ export interface DeviceBoot {
    */
   drawn(): Promise<void>;
   /**
-   * Applies a new `me` answer of the profile's user while the app runs (design 2.9): without
+   * Applies a new `me` answer while the app runs (design 2.9): of another user or tenant, without
    * `device.copy`, or in a support session, the profile is wiped and nothing is written any more;
-   * under a new `permissionsVersion` or `configVersion` the entries stored under the old ones are
-   * dropped and the index is written again. From then on only clients whose `me` carries the new
-   * versions write. A `me` of another user or tenant changes nothing (the next start decides).
-   * Never rejects.
+   * with other features the stored configuration is dropped; under a new `permissionsVersion` or
+   * `configVersion` the entries stored under the old ones are dropped and the index is written
+   * again. From then on only clients whose `me` carries the new versions write. Never rejects.
    */
   follow(me: DeviceMe): Promise<void>;
+  /** True once the profile was wiped (`wipe`, or by `follow`): nothing is written any more. */
+  readonly wiped: boolean;
   /** Stops every `attach` and deletes the profile and its entries. */
   wipe(): Promise<void>;
 }

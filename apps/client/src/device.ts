@@ -301,25 +301,35 @@ const allowsCopy = (me: Me) => me.features.includes(DEVICE_FEATURE) && me.suppor
 /**
  * Writes `client`'s `me` and configuration into the profile (the boot's store and rules), and the
  * branding whenever `brandingQuery` succeeds; hands every new `me` of `client` to the boot: one
- * that allows no copy lets the boot go (its profile is wiped), new versions drop the old entries.
+ * of another user or that allows no copy lets the boot go (its profile is wiped), new versions
+ * drop the old entries.
  */
 function follow(client: QueryClient, boot: DeviceBoot): void {
   stopApp?.();
-  const stopWriting = boot.persist(client);
+  // Subscribed before the writer: a `me` under new versions is followed first, so the writer
+  // stores that very answer under them.
   const unsubscribe = client.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'success') return;
     const data = event.query.state.data;
     if (sameKey(event.query.queryKey, ME_KEY) && data) {
       if (current !== boot) return;
       const me = data as Me;
-      if (me.tenant.id !== boot.me.tenant.id || me.user.id !== boot.me.user.id) return;
-      if (!allowsCopy(me)) void releaseBoot(true);
-      else void boot.follow(me as DeviceMe);
+      // Another user or tenant (another tab signed in), no copy allowed, or a profile the
+      // runtime's `me` already wiped: the boot goes; the next `me` that allows a copy opens one.
+      if (
+        me.tenant.id !== boot.me.tenant.id ||
+        me.user.id !== boot.me.user.id ||
+        !allowsCopy(me) ||
+        boot.wiped
+      ) {
+        void releaseBoot(true);
+      } else void boot.follow(me as DeviceMe);
       return;
     }
     if (event.action.manual || !sameKey(event.query.queryKey, BRANDING_KEY)) return;
     void boot.store.setBranding(data as Branding).catch(() => undefined);
   });
+  const stopWriting = boot.persist(client);
   stopApp = () => {
     stopWriting();
     unsubscribe();

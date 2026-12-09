@@ -178,14 +178,57 @@ describe('DeviceBoot.follow', () => {
     expect(await indexIds(raw)).toEqual([]);
   });
 
-  it('keeps everything for the same versions and for a me of another user', async () => {
+  it('keeps everything for the same versions and features', async () => {
     const { boot } = await startBoot();
     await store(boot, 'a', V1);
     await boot.follow(meWith({}));
-    await boot.follow(meWith({ user: { ...ME.user, id: 'u2' }, features: ['core'] }));
-    await boot.follow(meWith({ tenant: { ...ME.tenant, id: 't2' }, permissionsVersion: 9 }));
+    await boot.follow(meWith({ features: ['device.copy', 'core', 'core'] }));
     expect(await entries()).toHaveLength(1);
     expect((await profiles()).map((p) => p.profile)).toEqual([PROFILE]);
+    expect(boot.wiped).toBe(false);
+  });
+
+  // T13AS11 (review of T13AS08, open point 1): the profile of the page's user is not this
+  // address's one any more once a `me` of someone else arrives (another tab signed in).
+  for (const [who, other] of [
+    ['user', meWith({ user: { ...ME.user, id: 'u2' } })],
+    ['tenant', meWith({ tenant: { ...ME.tenant, id: 't2' } })],
+  ] as const) {
+    it(`wipes the profile and stops writing for a me of another ${who}`, async () => {
+      const { boot } = await startBoot();
+      await store(boot, 'a', V1);
+      const client = new QueryClient();
+      client.setQueryData(ME_KEY, ME);
+      const stop = boot.attach(client);
+
+      await boot.follow(other);
+      expect(boot.wiped).toBe(true);
+      expect(await rawRows()).toEqual({ profiles: [], entries: [] });
+      await client.fetchQuery({
+        queryKey: recordKey(TENANT, TASK, 'b'),
+        queryFn: async () => ({ ...row('b'), typeId: TASK }),
+      });
+      await vi.advanceTimersByTimeAsync(PERSIST_INTERVAL_MS * 2);
+      await turns();
+      expect(await rawRows()).toEqual({ profiles: [], entries: [] });
+      stop();
+    });
+  }
+
+  // T13AS11 (review of T13AS06): the stored configuration was resolved under the features of its
+  // time; a change of features moves neither version, so the configuration is dropped.
+  it('drops the stored configuration, and nothing else, when the features change', async () => {
+    const { boot } = await startBoot();
+    await store(boot, 'a', V1);
+    const stored = { ...V1, items: [], digest: null };
+    expect(await boot.store.put(['config'], 'config', null, { pages: [] }, stored)).toBe(true);
+    expect(await boot.store.put(ME_KEY, 'me', null, ME, stored)).toBe(true);
+    const kinds = async () => (await entries()).map((e) => e.kind).sort();
+    expect(await kinds()).toEqual(['config', 'me', 'record']);
+
+    await boot.follow(meWith({ features: ['core', 'device.copy', 'reports'] }));
+    expect(await kinds()).toEqual(['me', 'record']);
+    expect(boot.wiped).toBe(false);
   });
 
   it('writes after new versions only from a client whose me carries them', async () => {

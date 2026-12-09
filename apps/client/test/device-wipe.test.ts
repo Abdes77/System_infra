@@ -7,8 +7,10 @@
 // (fake-indexeddb, through the runtime's test helper). Each test loads the app's modules afresh.
 import {
   type DeviceEntryRow,
+  type DeviceMe,
   type DeviceProfileRow,
   importDeviceKey,
+  listDeviceProfiles,
   openDeviceStore,
   wipeAllDeviceCopies,
 } from '@erp/runtime';
@@ -154,7 +156,11 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.useRealTimers();
   // The boot of this test is let go, so that its listeners do nothing in the next test.
+  const boot = loaded?.device.currentDeviceBoot();
   loaded?.app.emitAppEvent('signed-out');
+  // Its store runs one operation at a time: once this wipe is done, so is every write (a flush,
+  // the index) and the wipe queued before it, which would otherwise land in the next test.
+  await boot?.wipe().catch(() => undefined);
   await turns();
   await wipeAllDeviceCopies();
   vi.unstubAllGlobals();
@@ -184,6 +190,26 @@ describe('signing out', () => {
     );
     loaded = await loadApp();
     await expect(loaded.app.signOut()).rejects.toThrow('network down');
+    expect(await rawRows()).toEqual({ profiles: [], entries: [] });
+  });
+
+  it('wipes every profile when IndexedDB refuses the transaction of the wipe', async () => {
+    await seedProfile(PROFILE);
+    await seedProfile('t2:u2');
+    loaded = await loadApp();
+    const real = IDBDatabase.prototype.transaction;
+    const refused = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+      this: IDBDatabase,
+      ...args: Parameters<typeof real>
+    ) {
+      if (args[1] === 'readwrite') {
+        throw new DOMException('The connection is closing.', 'InvalidStateError');
+      }
+      return real.apply(this, args);
+    });
+    await loaded.app.signOut();
+    refused.mockRestore();
+    expect(await listDeviceProfiles()).toEqual([]);
     expect(await rawRows()).toEqual({ profiles: [], entries: [] });
   });
 
@@ -297,6 +323,63 @@ describe("the app's me", () => {
     expect(device.currentDeviceBoot()).toBeNull();
     await eventually(emptied);
     expect(await rawRows()).toEqual({ profiles: [], entries: [] });
+  });
+
+  // T13AS11 (review of T13AS08, open point 1): one profile per address, and it is not this one.
+  it('of another user lets the boot go and wipes the copy; a profile of that user opens', async () => {
+    const { app, device } = await startFromCopy();
+    const boot = device.currentDeviceBoot();
+    const other = meOf({ user: { id: 'u2', email: 'b@b.c', name: 'B' } });
+    fake.api.me.get.mockResolvedValue(other);
+    fake.api.device.open.mockResolvedValueOnce(
+      answer(rawKey().raw, { fresh: true, storeId: 'BBBBBBBBBBBBBBBBBBBBBB', me: other }),
+    );
+    await app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 });
+    expect(boot?.wiped).toBe(true);
+    expect(device.deviceBootFor(ME)).toBeNull();
+    await eventually(async () => device.deviceBootFor(other) !== null);
+    expect(device.deviceBootFor(other)).not.toBe(boot);
+    const rows = await rawRows();
+    expect((rows.profiles as DeviceProfileRow[]).map((p) => p.profile)).toEqual(['t1:u2']);
+    // Nothing of the first user's copy is left.
+    expect(rows.entries).toEqual([]);
+  });
+
+  // T13AS11 (review of T13AS08, open point 3): the runtime's `me` wiped the profile, the app's
+  // `me` still lists the feature: the page does not go on without a copy until it is reloaded.
+  it('lets go a boot the runtime already wiped and opens a new profile', async () => {
+    const { app, device } = await startFromCopy();
+    const boot = device.currentDeviceBoot();
+    await boot?.follow(meOf({ features: ['core'] }) as DeviceMe);
+    expect(boot?.wiped).toBe(true);
+    await eventually(emptied);
+    fake.api.device.open.mockResolvedValueOnce(
+      answer(rawKey().raw, { fresh: true, storeId: 'BBBBBBBBBBBBBBBBBBBBBB' }),
+    );
+    await app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 });
+    await eventually(async () => (device.currentDeviceBoot() ?? boot) !== boot);
+    expect(device.currentDeviceBoot()).not.toBeNull();
+    expect(device.currentDeviceBoot()?.wiped).toBe(false);
+    expect(((await rawRows()).profiles as DeviceProfileRow[]).map((p) => p.storeId)).toEqual([
+      'BBBBBBBBBBBBBBBBBBBBBB',
+    ]);
+  });
+
+  // T13AS11 (review of T13AS08, open point 2): the answer that brings the new versions is the
+  // one written under them, not the one of the next poll.
+  it('under new versions writes that very me under them', async () => {
+    const { app } = await startFromCopy();
+    fake.api.me.get.mockResolvedValue(meOf({ permissionsVersion: 2 }));
+    await app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 });
+    const written = async () =>
+      ((await rawRows()).entries as DeviceEntryRow[]).map((e) => [
+        e.kind,
+        e.permissionsVersion,
+        e.configVersion,
+      ]);
+    await eventually(async () => (await written()).length === 1, 6000);
+    expect(await written()).toEqual([['me', 2, 1]]);
+    expect(fake.api.me.get).toHaveBeenCalledTimes(1);
   });
 
   it('under new versions drops only the entries of the old ones', async () => {

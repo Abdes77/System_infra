@@ -16,7 +16,7 @@ import type { AppEnv, RequestContext } from './middleware/context.ts';
 import { errorResponse, fail, internalError, tooLarge } from './middleware/errors.ts';
 import { hostnameOf, hostStage } from './middleware/host.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
-import { rpcStage } from './middleware/rpc.ts';
+import { RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
 import { type RuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
 import { usageStage } from './middleware/usage.ts';
 import { procedures } from './procedures/index.ts';
@@ -79,6 +79,12 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     c.res.headers.set('x-request-id', requestId);
     for (const [name, value] of SECURITY_HEADERS) {
       if (!c.res.headers.has(name)) c.res.headers.set(name, value);
+    }
+    // No answer of a procedure is ever cached (design part 13, 4.1; the device key travels in
+    // one): also a refusal written before the procedure stage (foreign origin, body too large,
+    // build check, unknown host) and a 500 of `onError` for an error thrown outside a handler.
+    if (c.req.path.startsWith(`${RPC_PREFIX}/`) && !c.res.headers.has('cache-control')) {
+      c.res.headers.set('cache-control', 'no-store');
     }
   });
   // State-changing calls started from another hostname are refused before anything runs (F-08);

@@ -214,14 +214,29 @@ export async function listDeviceProfiles(): Promise<DeviceProfileRow[]> {
   );
 }
 
+/**
+ * Deletes the whole database: the wipe of last resort when IndexedDB refuses or fails the
+ * transaction of a wipe, so that every trigger of design 2.9 still empties the copy. The page's
+ * connection is closed first; another tab's closes on `versionchange`.
+ */
+async function deleteDatabase(): Promise<void> {
+  const open = connection;
+  connection = null;
+  (await open?.catch(() => null))?.close();
+  await req(indexedDB.deleteDatabase(DEVICE_DB));
+}
+
 /** Deletes every profile and every entry of the database (sign-out, design 2.9). */
 export async function wipeAllDeviceCopies(): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
-  const db = await database();
-  await transact(db, [PROFILES, ENTRIES], 'readwrite', async (tx) => {
-    await req(tx.objectStore(PROFILES).clear());
-    await req(tx.objectStore(ENTRIES).clear());
-  });
+  await database()
+    .then((db) =>
+      transact(db, [PROFILES, ENTRIES], 'readwrite', async (tx) => {
+        await req(tx.objectStore(PROFILES).clear());
+        await req(tx.objectStore(ENTRIES).clear());
+      }),
+    )
+    .catch(deleteDatabase);
 }
 
 /**
@@ -275,6 +290,15 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
     byHash.clear();
     screenHashes = new Set();
   };
+  /** A wipe or drop that IndexedDB fails deletes the whole database instead (design 2.9). */
+  const orDeleteAll = (work: Promise<unknown>): Promise<void> =>
+    work.then(
+      () => undefined,
+      () => {
+        forgetAll();
+        return deleteDatabase();
+      },
+    );
 
   /** Runs `work` over both stores and adds `delta` (what it returns) to the profile's bytes. */
   const change = (
@@ -595,10 +619,12 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
     },
 
     dropVersions(keep) {
-      return deleteWhere(
-        (row) =>
-          row.permissionsVersion !== keep.permissionsVersion ||
-          row.configVersion !== keep.configVersion,
+      return orDeleteAll(
+        deleteWhere(
+          (row) =>
+            row.permissionsVersion !== keep.permissionsVersion ||
+            row.configVersion !== keep.configVersion,
+        ),
       );
     },
 
@@ -618,24 +644,28 @@ function createStore(db: IDBDatabase, name: string, initialKey: CryptoKey | null
     },
 
     async dropOtherProfiles() {
-      await transact(db, [PROFILES, ENTRIES], 'readwrite', async (tx) => {
-        const profiles = tx.objectStore(PROFILES);
-        const entries = tx.objectStore(ENTRIES);
-        const names = new Set((await req(profiles.getAllKeys())).map(String));
-        for (const k of await req(entries.getAllKeys())) names.add(String((k as unknown[])[0]));
-        names.delete(name);
-        for (const other of names) {
-          await req(profiles.delete(other));
-          await req(entries.delete(rangeOf(other)));
-        }
-      });
+      await orDeleteAll(
+        transact(db, [PROFILES, ENTRIES], 'readwrite', async (tx) => {
+          const profiles = tx.objectStore(PROFILES);
+          const entries = tx.objectStore(ENTRIES);
+          const names = new Set((await req(profiles.getAllKeys())).map(String));
+          for (const k of await req(entries.getAllKeys())) names.add(String((k as unknown[])[0]));
+          names.delete(name);
+          for (const other of names) {
+            await req(profiles.delete(other));
+            await req(entries.delete(rangeOf(other)));
+          }
+        }),
+      );
     },
 
     async wipe() {
-      await transact(db, [PROFILES, ENTRIES], 'readwrite', async (tx) => {
-        await req(tx.objectStore(PROFILES).delete(name));
-        await req(tx.objectStore(ENTRIES).delete(rangeOf(name)));
-      });
+      await orDeleteAll(
+        transact(db, [PROFILES, ENTRIES], 'readwrite', async (tx) => {
+          await req(tx.objectStore(PROFILES).delete(name));
+          await req(tx.objectStore(ENTRIES).delete(rangeOf(name)));
+        }),
+      );
       forgetAll();
     },
 

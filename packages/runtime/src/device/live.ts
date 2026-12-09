@@ -52,6 +52,10 @@ function whenIdle(run: () => void): () => void {
   return () => clearTimeout(timer);
 }
 
+/** The features of a `me`, as one comparable text. */
+const featuresOf = (me: DeviceMe): string =>
+  JSON.stringify(Array.isArray(me.features) ? [...new Set(me.features)].sort() : []);
+
 const currentPath = (): string | null =>
   typeof location === 'undefined' ? null : location.pathname + location.search;
 
@@ -68,6 +72,8 @@ export function makeBoot(parts: BootParts): DeviceBoot {
   let wiped = false;
   /** The versions of the last `me` followed: only clients under them write. */
   let followed: Versions = versionsOf(me);
+  /** The features of the last `me` followed, sorted. */
+  let features = featuresOf(me);
   /** The drops of old versions, one after another. */
   let following: Promise<void> = Promise.resolve();
   /** The unsealed entries of the last screen, held only while they may still be shown. */
@@ -107,10 +113,12 @@ export function makeBoot(parts: BootParts): DeviceBoot {
     if (!type || type.digest !== entry.digest) return undefined;
     const held = new Map<string, number>();
     for (const item of entry.items) if (item.t === typeId) held.set(item.i, item.v);
+    // An id that came back changed is shown only as the returned row (a label of it is not).
     const kept = (id: string, version: number | undefined) =>
       version !== undefined &&
       held.get(id) === version &&
       same.has(idOf(typeId, id)) &&
+      !changed.has(idOf(typeId, id)) &&
       sent.get(idOf(typeId, id)) === version;
     const take = (row: unknown): unknown | undefined => {
       if (!isRow(row)) return undefined;
@@ -291,25 +299,44 @@ export function makeBoot(parts: BootParts): DeviceBoot {
     await store.wipe();
   };
 
-  const follow = (next: DeviceMe): Promise<void> => {
-    if (wiped || typeof next !== 'object' || next === null) return Promise.resolve();
-    // Another user or tenant: that is the next start's to decide; nothing of theirs is written.
-    if (next.tenant?.id !== me.tenant.id || next.user?.id !== me.user.id) return Promise.resolve();
-    if (!keepsCopy(next)) return wipe().catch(() => undefined);
-    const versions = versionsOf(next);
-    if (sameVersions(versions, followed)) return following;
-    followed = versions;
+  /** Runs `work` after the drops before it, unless the profile was wiped meanwhile. */
+  const inOrder = (work: () => Promise<unknown>): Promise<void> => {
     following = following
       .then(async () => {
-        if (wiped) return;
-        await store.dropVersions(versions);
-        await store.writeIndex();
+        if (!wiped) await work();
       })
       .catch(() => undefined);
     return following;
   };
 
+  const follow = (next: DeviceMe): Promise<void> => {
+    if (wiped || typeof next !== 'object' || next === null) return Promise.resolve();
+    // Another user or tenant in this page (another tab signed in as someone else): one profile
+    // per address, and it is not this one any more (design 2.9). Without `device.copy`, or in a
+    // support session, nothing is kept either.
+    if (next.tenant?.id !== me.tenant.id || next.user?.id !== me.user.id || !keepsCopy(next)) {
+      return wipe().catch(() => undefined);
+    }
+    // Other features: the stored configuration was resolved under the old ones (it drops pages
+    // by feature) and neither version moved, so the next start must not reuse it.
+    const now = featuresOf(next);
+    if (now !== features) {
+      features = now;
+      void inOrder(() => store.drop([CONFIG_KEY]));
+    }
+    const versions = versionsOf(next);
+    if (sameVersions(versions, followed)) return following;
+    followed = versions;
+    return inOrder(async () => {
+      await store.dropVersions(versions);
+      await store.writeIndex();
+    });
+  };
+
   return {
+    get wiped() {
+      return wiped;
+    },
     me,
     config: parts.config,
     branding: parts.branding,
