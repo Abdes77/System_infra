@@ -94,6 +94,15 @@ You build one step of an unattended software build. Nobody is watching and nobod
     branch, that commit, licence "owner's own code", changes made. Files that repository took
     from third parties keep their own licence and pass rule 14.
 
+16. **No effort on the look of the app** (owner, 9 December 2026: the UI will be changed at the
+    end). Build the plain, working screen a feature needs to be used and tested end to end, with
+    the existing blocks and components as they are. No styling, theming, layout polish,
+    animations, visual redesign, icons, screenshots or visual-regression work. Existing tests
+    and checks stay as they are (accessibility and browser suites included, never loosened); add
+    a UI test only where a feature needs one to prove it works. A step or part of a step that is
+    only about the look is skipped and listed in the trunk's `autobuild/UI_DEFERRED.md` (track,
+    step, what) through the step report.
+
 ## Environment
 
 - Runtime: Node 22, pnpm 10. Verify command: `pnpm verify` (about four minutes, no secret).
