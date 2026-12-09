@@ -83,8 +83,12 @@
       "review": "applied"
     },
     "T02BS09": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T13:13:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "T02BS10": {
       "status": "todo",

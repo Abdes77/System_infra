@@ -2275,3 +2275,208 @@ Each is a line of `docs/DECISIONS.md` under "Final build, track T02A".
   checks that the case ran.
 - **Not measured on a host.** KJ1 to KJ3 and K4 ran with real worker processes on one machine,
   not at a container host; no container host exists yet (`docs/HUMAN_TODO.md`, item 2.10).
+
+## Record storage and large lists (track T02B)
+
+The records of `json` types live in one of two layouts per tenant: the old tables
+`tenant.records` and `tenant.record_index`, or the split tables `tenant.records_v2` and
+`tenant.record_index_v2`, cut into 32 parts by a hash of the tenant id. A tenant moves from the
+one to the other while people keep working, through an online step; nothing is dropped or
+renamed, and the old tables keep their rows. Design: `docs/design/part-02.md` 2.13 to 2.15 and
+2.20, sections 3 and 4 (T02B); contracts `tenancy.md` §1.4, §4.1, §8, §9 and `records.md` §1.1,
+§1.3, §1.4, §1.7, §5. This section describes what is built; later sub-sections add the guards,
+the counts, the index and its fill.
+
+### 1. The two layouts and the state
+
+| State | Records read and written in | Old tables |
+| --- | --- | --- |
+| `legacy` | `tenant.records`, `tenant.record_index` | written as always |
+| `copying` | `tenant.records`, `tenant.record_index` | written; every changed record id is noted in `tenant.records_copy_dirty` |
+| `split` | `tenant.records_v2`, `tenant.record_index_v2` | refused for the app roles; only the migrator writes them |
+
+- **Where the state lives** (migration `0250_records_storage_state.sql`). `storage.defaults` (key
+  `records`, value `legacy` or `split`) is the default of one tenant database; a database is never
+  `copying`. `tenant.storage_state` (key `records`) holds the state of one tenant and wins over the
+  default; most tenants have no row until the online step writes one. The app roles may read both
+  and write neither; `tenant.records_copy_dirty` they may only insert into (through the triggers).
+- **New databases start `split`.** Migration 0250 writes the default `legacy` (it held the switch
+  back until the store served both layouts); migration `0253_records_storage_default.sql` turns
+  it into `split` when `pg_relation_size('tenant.records') = 0`, a database whose old table never
+  held a row (the migrator cannot count rows under forced row-level security). A table that ever
+  held a row keeps its pages, so such a database stays `legacy` until the online step moves it.
+- **Every tenant transaction reads the state once**, in its prologue (`packages/db/src/tenant-db.ts`):
+  the state row and the default row as two sub-selects. It is frozen for the transaction as
+  `tx.storage` (`{ records: 'legacy' | 'copying' | 'split' }`, on both `TenantReadTx` and
+  `TenantWriteTx`). `currentTenantStorage()` (`@erp/db`) returns the same object for the running
+  tenant transaction and throws outside one or after it ended; it is kept in one
+  `AsyncLocalStorage` on `globalThis`, so an online step that loads its own copy of `@erp/db`
+  reads the same transactions. Nested transactions of two tenants each keep their own state.
+- **Helpers** (`@erp/db/storage`, `packages/db/src/storage.ts`, migrator only, for tools and
+  tests): `setRecordStorage(tenantId, value | null)` (one `commitChange`, audit action
+  `record_storage.set`, event `record_storage.changed`), `recordStorageDefault(databaseId)` and
+  `setRecordStorageDefault(databaseId, value)`.
+
+### 2. The shared lock of write transactions
+
+A `read write` transaction of `client` or `admin` runs three statements before its work:
+`app.tenant_id` with its time limits (`statement_timeout`, and `idle_in_transaction_session_timeout`
+when it has a deadline); then `pg_advisory_xact_lock_shared(hashtextextended('erp.records:' ||
+tenant_id, 0))`; then the state, so a state committed while the write waited for the lock is the
+one it sees. The online step and `pnpm db:storage revert` take the same key exclusively; writers
+of that tenant wait meanwhile, within their statement timeout (SQLSTATE `57014`) or their
+deadline (`TransactionTimeoutError`). Reads take no lock and read the state in their second
+statement. Migrator transactions take no shared lock and have no limits.
+
+### 3. The triggers on the old tables
+
+Function `tenant_fn.records_legacy_guard()` with statement-level `after` triggers
+`records_legacy_guard_ins`, `_upd` and `_del` on `tenant.records` and on `tenant.record_index`
+(transition tables; on the index table they note `record_id`). It reads the state of the
+transaction's tenant: `legacy` does nothing; `copying` inserts the changed record ids into
+`tenant.records_copy_dirty`; `split` raises `records of this tenant moved to the split table`
+unless `current_user` is `erp_migrator`. So an old build that still writes the old table while
+its tenant is being copied loses nothing, and a forgotten code path that names the old table
+after the move fails loudly instead of writing rows nobody reads.
+
+### 4. `records_v2`, `record_index_v2` and schema `tenant_part`
+
+- **`tenant.records_v2`** (`0251_records_v2.sql`): the columns and check constraints of
+  `tenant.records` in the same order, then `data_long jsonb not null default '{}'` (an object);
+  primary key `(tenant_id, id)`; `partition by hash (tenant_id)` into
+  `tenant_part.records_v2_p00` to `_p31`. Partial indexes (`where deleted_at is null`) by type and
+  id, by type, owner and id, by type, creation time and id, plus a twin of every other index of
+  `tenant.records`.
+- **`tenant.record_index_v2`** (`0252_record_index_v2.sql`): the columns, primary key
+  `(tenant_id, type_id, record_id, field_id)` and the five partial indexes of
+  `tenant.record_index`, parts `tenant_part.record_index_v2_p00` to `_p31`.
+  `tenant.record_index_fields` (one row per field) is not split.
+- **Schema `tenant_part`** holds the 64 parts. No app role holds anything on it, so the parts are
+  reached only through their parent, whose policy and grants apply (`records_v2`: the four verbs
+  for `erp_client` and `erp_admin`; `record_index_v2`: the four verbs for `erp_client`, `select`
+  for `erp_admin`, as on the old tables). Each parent and each part is protected with
+  `tenant_fn.protect`. `packages/db/test/partitions.test.ts` checks the catalog (no grant, no
+  column grant, `42501` on every part for every app role); `records-v2-twins.test.ts` compares the
+  twins column by column and index by index, so an index added to an old table fails it until
+  its twin exists.
+
+### 5. The seam: one way to name a record table
+
+The record store names its tables only through `packages/records/src/store/get.ts`:
+
+| Name | Returns |
+| --- | --- |
+| `tableOf(type)` | a `json` type: `tenant.records_v2` in `split`, `tenant.records` in `legacy` and `copying`; a typed type: its own table |
+| `jsonRecordTable()` | the table of every `json` type, for code with no type at hand |
+| `indexTableOf()` | `tenant.record_index_v2` in `split`, `tenant.record_index` otherwise |
+| `rowColumns(type)` | the select list of a `RecordRow` over alias `r`; in `split` the values are `(r.data \|\| r.data_long)` when the type has a long-text field |
+
+All of them read `currentTenantStorage()` and **throw outside a tenant transaction**, so every
+statement that names a record table is built inside the transaction that runs it, and no SQL text
+that names one is kept from one transaction to the next. `get`, `getMany`, `labels`, `totals` and
+`list` build their SQL inside `db.read`; the writes (`write.ts`, `holdsOn` in `access.ts`,
+`maintainIndex`), the index fill (`index-fill.ts`) and `insertRawRecord` build it in the
+callbacks of their `commitChange`. `list` and `totals` check their query once before the database
+is touched (the refusals keep their order) and compile it again inside the transaction. Code
+outside the store (CSV, AI, search and its backfill, the usage sweep, the index-fill step) reaches
+records only through the store. The staff export (`tenants.export`) archives the record table of
+the tenant's state only (`records_v2` for `split`, `records` otherwise); `pnpm rehearse:restore`
+follows the same rule.
+
+### 6. Long text in `data_long`
+
+In the `split` layout a save writes the values of `longText` fields into `data_long` and removes
+them from `data`; a patch of other fields leaves `data_long` alone, a clear removes the key from
+both columns. A read takes `coalesce(r.data_long -> id, r.data -> id)` (`fieldSql` in
+`packages/records/src/sql/field-sql.ts`), so a value copied by the online step, still in `data`,
+reads correctly and moves the next time its record is saved; the copy needs no configuration.
+Reads pass the type as the caller sees it (`ReadAccess.visible`), writes and the audit's old
+values the whole type. Outside a tenant transaction `fieldSql` gives the `legacy` SQL, which is
+exact for values in `data` (docs/DECISIONS.md, T02BS05). `legacy` and `copying` tenants keep
+long text in `data` as before.
+
+### 7. The online step `0250_records_split` and `pnpm db:storage`
+
+The step (`packages/db/online/0250_records_split.ts`) calls the engine `splitRecords` of
+`packages/db/src/records-split.ts` with `stepSplitOptions(ctx)`: every tenant of
+`platform.tenants` whatever its status (`ctx.forEachTenant(fn, { all: true })`), as the migrator,
+one tenant at a time. Each stage that writes is one `commitChange` (object `tenant_storage`,
+audit actions `record_storage.begin`, `.copy`, `.catch_up`, `.flip`, `.repair`, event
+`record_storage.changed`):
+
+1. **Begin.** Under the exclusive tenant lock (`lock_timeout` 500 ms, retried after 100 ms, up to
+   600 times): state `copying`. A tenant already `split` is skipped.
+2. **Copy.** Batches of 1,000 old rows by id (`for share`), each into `records_v2` with `on
+   conflict … do update … where version < excluded.version`, with the index rows of those records;
+   `data_long` starts empty. The progress is saved after every batch (`ctx.saveState`).
+3. **Catch up.** While more than 200 ids are noted, 1,000 noted rows at a time are taken out of
+   `records_copy_dirty` and copied again in the same transaction (an id with no old row left is
+   deleted in v2).
+4. **Flip.** Under the exclusive lock: the remaining noted ids, then state `split`.
+5. **Check.** In batches: every old row has a v2 row with the same or a higher version; one that
+   has not is copied by the same rule and counted as `repaired`.
+
+Per database: the tenants are walked until a full walk finds none to move; then
+`storage.defaults` becomes `split`, and one more walk adopts each tenant without a state row
+(made between the last walk and the default change): under the exclusive lock its old rows that
+v2 does not hold are copied with `on conflict do nothing`, then state `split`. A stopped run
+continues where it was; a second run on a finished database changes nothing. Retried SQLSTATEs:
+`55P03` (lock wait) and `40P01` (deadlock). The **log lines** (read by the K3 and rehearsal tools;
+the format is fixed):
+
+```
+records-split: tenant <uuid>: <rows> rows in <ms> ms, longest lock <ms> ms, repaired <n>
+records-split: database <id>: default split after walk <n>
+records-split: done: <tenants> tenants, <rows> rows in <ms> ms, longest lock <ms> ms, repaired <n>
+```
+
+"Longest lock" is the time the exclusive lock was held, from granted to commit, not the wait.
+
+**`pnpm db:storage`** (`tools/db/storage.mjs`, `--target dev|test|split|e2e|perf`):
+
+- `status` reads only. With one tenant database it prints `default <value>`, then `legacy <n>`,
+  `copying <n>`, `split <n>` (the tenants of `platform.tenants` by their effective state); with
+  several, the same under `database <id>: default <value>`. Engine function
+  `recordStorageStatus`.
+- `revert --tenant <uuid>` puts one `split` tenant back on the old tables, an emergency tool
+  (`revertTenantRecords`): one `commitChange` (audit action `record_storage.revert`) under the
+  exclusive lock, waited for up to 10 seconds. Every v2 row goes into `tenant.records` with `data
+  || data_long` as `data` when the old row is missing or older; an old row the split table no
+  longer holds is removed (only for a tenant with a state row); the old index rows are replaced by
+  the v2 ones; state `legacy`. The split tables keep their rows. A `copying` tenant is refused; a
+  `legacy` one is left as it is. A reverted tenant stays `legacy`: the online step does not run
+  again once done.
+
+Order at a release: migrate, deploy the build that reads the state, let the old build end its
+requests, then `pnpm db:online`; confirm with `pnpm db:storage status` (`default split`,
+`legacy 0`, `copying 0`).
+
+### 8. The test layouts
+
+Test databases start `split`. `RECORDS_TEST_LAYOUT=legacy` makes a run `legacy`: the global
+setup (`tools/db/global-setup.mjs`) sets `storage.defaults` of the test tenant databases to the
+run's layout, and `createTestTenant` writes each new tenant's state row with it by one migrator
+statement (not `setRecordStorage`, whose audit and outbox rows tests would count).
+`testRecordLayout()` (`@erp/db/testing`) names the run's layout; `testRecordTable()` and
+`testIndexTable()` (`@erp/records/testing`) the run's tables, for test SQL outside a tenant
+transaction; `recordTablesOf(db)` the tables of one tenant's own state; `insertRawRecord` writes
+the table of the tenant's state. `pnpm test:legacy` runs `packages/records`, the frozen
+permission contract and `packages/server/test/isolation` in the `legacy` layout (`pnpm verify`
+runs everything in `split`). Tests that need both layouts pin their own tenants with
+`setRecordStorage`, and never change the shared database's default or run the step over every
+tenant: the engine takes its tenants and an in-memory default as parameters.
+
+### 9. The check `record-tables`
+
+`pnpm check:record-tables` (`tools/checks/record-tables.mjs`, part of `pnpm check`) fails when a
+file names `tenant.records`, `tenant.records_v2`, `tenant.record_index` or
+`tenant.record_index_v2` outside the seam: in TypeScript and JavaScript the contents of strings
+and template literals, in SQL the text without `--` comments, under `apps`, `packages`, `tools`
+and `templates`. Allowed: `packages/records/src/`, `packages/db/src/records-split.ts`,
+`packages/db/migrations/`, `tools/perf/`, `tools/records/`, `tools/rehearse/`,
+`tools/kpi/k1-selftest.mjs`, `tools/checks/`, and tests (a path segment `test`, `tests`, `e2e` or
+`__tests__`, or a file `*.test.*` or `*.spec.*`). Other tables whose names start the same
+(`record_index_fields`, `records_copy_dirty`, `record_counts`) do not match. One error per hit:
+`<path>:<line>: names <table> outside the record seam (use tableOf / indexTableOf of
+@erp/records)`. Six fixtures under `tools/checks/fixtures/record-tables/` each fail with exactly
+the line of their `expect.txt`.

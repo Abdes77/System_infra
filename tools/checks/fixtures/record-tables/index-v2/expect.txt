@@ -1,1 +1,1 @@
-record-tables check failed
+apps/admin/server/y.ts:1: names record_index_v2 outside the record seam (use tableOf / indexTableOf of @erp/records)
