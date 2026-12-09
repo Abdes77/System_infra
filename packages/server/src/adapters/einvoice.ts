@@ -83,7 +83,8 @@
 // `refused`; 5xx `unavailable`; a VendorHttpError's kind `timeout` → `timeout`, `network` →
 // `unavailable`, `redirect` → `redirect_refused`, `too_large` → `too_large`; a 2xx body that is not
 // the expected JSON `bad_answer`. A message carries the code, the HTTP status, the method and the
-// path (no query) and at most the provider's error code when it matches `^[A-Za-z0-9_.-]{1,64}$`.
+// path (no query) and at most the provider's error code when it matches `^[A-Za-z0-9_.-]{1,64}$`
+// (never for a 401 or 403, and never a code that is or is part of the key: T15VS05).
 
 import { createHash } from 'node:crypto';
 import { VendorHttpError, vendorRequest } from './vendor-http.js';
@@ -468,6 +469,11 @@ function providerCode(text: string): string | undefined {
   return undefined;
 }
 
+/** True when either text holds the other (a provider code that is, or is part of, the key). */
+function overlaps(code: string, key: string): boolean {
+  return key.includes(code) || code.includes(key);
+}
+
 function storecoveAdapter(
   key: string,
   base: URL,
@@ -503,7 +509,13 @@ function storecoveAdapter(
     }
     if (answer.status < 200 || answer.status >= 300) {
       const code = codeForStatus(answer.status);
-      const vendor = providerCode(answer.text);
+      // A provider that echoes the credential must not get it into a message: the code of a
+      // 401 or 403 is never shown, and any other code only when it holds no part of the key.
+      const echoed = providerCode(answer.text);
+      const vendor =
+        code === 'unauthorized' || (echoed !== undefined && overlaps(echoed, key))
+          ? undefined
+          : echoed;
       throw new EInvoiceError(
         code,
         `HTTP ${answer.status} ${where}${vendor ? ` provider code ${vendor}` : ''}`,
