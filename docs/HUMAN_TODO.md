@@ -522,7 +522,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
 9.19 (from T13A) Switch `device.copy` on for tenant number one and check a warm start on a phone (open, close, open again).
    - Confirm: the second open shows the last screen at once, then refreshes it; signing out clears it.
 
-9.19 (from T09CS15, track T09C) **Live check of a sending domain.** Needs `RESEND_API_KEY`, a domain
+9.20 (from T09CS15, track T09C) **Live check of a sending domain.** Needs `RESEND_API_KEY`, a domain
    you control (`LIVE_EMAIL_DOMAIN`) and an address that receives one message (`LIVE_EMAIL_TO`).
    Run `pnpm test:live email-domain`: it adds the domain, prints the records to create, and after
    you created them verifies it and sends one message from `check@<domain>` to `LIVE_EMAIL_TO`,
