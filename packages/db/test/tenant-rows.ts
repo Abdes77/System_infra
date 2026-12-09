@@ -166,4 +166,5 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
+  device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
 };

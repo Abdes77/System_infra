@@ -1,0 +1,23 @@
+{
+  "title": { "en": "Rows" },
+  "params": [],
+  "vars": [],
+  "root": {
+    "id": "01a25871-026d-7405-ad6a-eda20c92bad9",
+    "type": "list",
+    "v": 1,
+    "settings": {
+      "typeId": "$id:x_item",
+      "columns": [
+        { "field": "$id:x_title" },
+        { "field": "$id:x_quantity" },
+        { "field": "$id:x_price" },
+        { "field": "$id:x_status" },
+        { "field": "$id:x_due" }
+      ],
+      "sort": [{ "field": "$id:x_title", "dir": "asc" }],
+      "pageSize": 50,
+      "userFilter": false
+    }
+  }
+}

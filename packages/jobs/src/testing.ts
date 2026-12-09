@@ -15,7 +15,13 @@ import { type ScratchQueue, scratchQueue } from '@erp/db/testing';
 import { consumeDead } from './dead.ts';
 import { dispatchOnce } from './dispatch.ts';
 import { clearRegistry } from './registry.ts';
+import { clearReportThrottle } from './report.ts';
 import { type RunOutcome, runJob } from './run.ts';
+
+/** Empties the throttle of background reports (one per key every 10 minutes). */
+export function resetReportThrottle(): void {
+  clearReportThrottle();
+}
 
 /** Empties the registries of jobs, subscriptions and schedules. */
 export function resetJobs(): void {

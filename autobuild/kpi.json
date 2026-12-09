@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "922 cases, 0 failed; tenant tables covered 26 of 26; tenant procedures covered 65 of 65; tenant jobs covered 5 of 5"
+    "detail": "935 cases, 0 failed; tenant tables covered 27 of 27; tenant procedures covered 68 of 68; tenant jobs covered 5 of 5"
   },
   "K2": {
     "value": 100,
@@ -76,5 +76,17 @@
     "target": "p95 wait <= 5 s for another tenant's 100 events beside 2000 queued automation jobs",
     "pass": true,
     "detail": "p95 1.06 s, p50 0.86 s, max 1.61 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1380 not yet started at the end)"
+  },
+  "KI1": {
+    "value": 385,
+    "target": "warm p95 <= 1000 ms and warm median <= 60% of cold median (15 runs each, a list page of 50 rows, production build)",
+    "pass": true,
+    "detail": "warm p95 385 ms, warm median 329.2 ms, cold median 661.7 ms, warm/cold median 0.5 (at most 0.6); cold p95 731.9 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts)"
+  },
+  "KI2": {
+    "value": 103.6,
+    "target": "p95 <= 250 ms for 1,000 ids over 10 types (50 calls)",
+    "pass": true,
+    "detail": "p95 103.6 ms, median 88.1 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts)"
   }
 }

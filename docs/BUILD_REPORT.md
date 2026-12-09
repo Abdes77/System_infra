@@ -99,6 +99,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:k6 | `pnpm kpi:k6` | pass | 33.4 | K6 |
 | kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
 | kpi:fleet | `pnpm kpi:fleet` | pass | 19.1 | KF1 (track T11B): p95 of the staff tenant list at 5,000 tenants, first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms (target 200 ms); at 50,000 recorded only, search 116.8 ms; the fleet rows are removed afterwards |
+| kpi:device | `pnpm kpi:device --gate` | pass | 134.2 | KI1 and KI2 (track T13A): the warm start from the device copy, warm p95 387.3 ms with warm/cold median 0.49 (targets 1,000 ms and 0.6), and `device.open` for 1,000 ids over 10 types, p95 117.6 ms (target 250 ms) |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
 | frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
@@ -1461,6 +1462,41 @@ Left to the chain session: T14R's `fx_rates_put` and `fx_rates_on` (migrations `
 Merge of `main` at the track's closing (9 December 2026): the shared documents keep both sides; `autobuild/kpi.json` keeps main's readings, then K1 and K4 were measured again. The catalog test named T14R's `platform_api.fx_rates_put` and `fx_rates_on` (path `pg_catalog, platform`): `packages/db/migrations/platform/1402_fx_rates_search_path_pg_temp.sql` re-creates them with `pg_temp` last, bodies and grants of `1401`. The two cases of `packages/db/test/platform/fx-rates.test.ts` that make temporary objects as `erp_client` use `withTempObjects`; the attack case knows T14R's argument type `date`. No frozen file changed in the merge; F-17 and F-18 were free on main. After the merge: `pnpm verify` exit 0 (17913 tests passed); `pnpm test:split packages/db/test` exit 0 (591 passed); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 535 cases); `pnpm kpi:k2 --gate` exit 0 (737 of 737); `K4_STEP=TSEC1-close pnpm kpi:k4 --gate` exit 0 (0 failed of 7267 requests, jobs 2180 events, 0 lost, 0 run twice); `pnpm test:e2e` exit 0 (133 passed, none failed or flaky); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0. Migration `1402` changes two functions the client and the admin role may call: it needs the independent review of `CLAUDE.md` (it only adds `pg_temp` to their path).
 
 Second merge of `main` at the track's closing (9 December 2026, track T04 merged on main): the shared documents keep both sides (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`: main's T04 section, then this track's; `docs/KPI_LOG.md`: every row); `autobuild/kpi.json` keeps main's readings, then K1 and K4 were measured again. T04 adds two tenant migrations (`0400`, `0401`) with tables only: no function, no fixed search path, no temporary object, so nothing needed repair; the catalog test and the attack case pass unchanged. `pnpm contract:record` had nothing to record; `minPassed` is 133 on both sides; F-17 and F-18 are still free on main. After the merge: `pnpm verify` exit 0 (18989 tests passed); `pnpm test:split packages/db/test` exit 0 (593 passed); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 565 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627, frozen matrix 737); `K4_STEP=TSEC1-close pnpm kpi:k4 --gate` exit 0 (0 failed of 5109 requests, jobs 1534 events, 0 lost, 0 run twice); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0; `pnpm test:e2e` exit 0 (155 passed, none failed or flaky). Earlier full browser runs of the same code each had one failure in a test this track does not touch, and each passed when run alone: `e2e/builder-page.spec.ts:30` once (the draft's first block was not the new text block within 5 s) and `e2e/blocks-board.spec.ts:68` twice (a fourth column "No value" on the board); written down for the chain session, not repaired here.
+
+## Final build, track TOBS
+
+Error reports reached the owner's Sentry project with the stack only as text in `extra.stack`, so Sentry showed no stack frames. The admin API (its `onError` and its oRPC handler), the cron routes, the job runs and the workers' stray errors did not report, or reported only to the console. Now the envelope carries stack frames, oldest first and with `in_app`, and the release from `VERCEL_GIT_COMMIT_SHA`; URLs lose their query values; the reporter still builds the envelope itself, without the Sentry SDK. Every process reports through the one reporter. Background reports keep the error's name and frames, withhold its message, and are sent at most once per job or route and code per 10 minutes. Nothing visible in the app changed.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TOBS01 | Stack frames, release and query-free text in the Sentry envelope, with its unit tests and a live check | done |
+| TOBS02 | The jobs package reports: reportableError, a throttled reporter, final job failures and stray worker errors | done |
+| TOBS03 | Wiring: registerServerJobs and registerStaffJobs hand over the one reporter, proved end to end with planted tenant values | done |
+| TOBS04 | The admin API (onError and its oRPC handler) and both cron routes report through the one reporter; a test proves every process does | done |
+| TOBS05 | Acceptance of track TOBS | done |
+| TOBS06 | Documents: what Sentry receives (runbook, architecture, threat model, the owner's check) | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 9 December 2026 |
+| Command 1 of this step (the six new test files and the suites around them) | exit 0, 38 files passed and 1 skipped, 305 tests passed and 3 skipped, 9 December 2026 |
+| The envelope check, the `reportableError` and throttle check, the guards against a Sentry SDK dependency and a DSN in the tree | exit 0 each, 9 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 9 December 2026 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 9 December 2026 |
+| `pnpm kpi:k1 --gate` | exit 0, 9 December 2026 |
+| `SENTRY_DSN= pnpm test:live sentry` | exit 0, the case skipped, 9 December 2026 |
+| `pnpm test:e2e` | run by the gate of TOBS05; at closing, after `main` was merged: exit 0, 184 passed, 9 December 2026 |
+
+Error paths that report through the one reporter: 6 of 6
+
+Read from the six test files (sentry-envelope, report, job-report, jobs-report, one-reporter, api-report), all passed in command 1.
+
+Isolation (K1 reading, pnpm kpi:k1 --gate): 0 leaks over 789 cases. At closing, after `main` was merged: 0 leaks over 935 cases (27 of 27 tenant tables, 68 of 68 procedures, 5 of 5 jobs); `pnpm verify` exit 0. K2 to K8 keep `main`'s readings.
+
+Not verified: an event in the real Sentry project. This machine has no DSN and cannot reach Sentry; the owner runs `pnpm test:live sentry` with `SENTRY_DSN` (`docs/HUMAN_TODO.md` item 9.3, after TOBS06). The `release` on hosts outside Vercel: the workers send none. GitHub's checks of the pull request.
+
+Left to the chain session: the reports of TOBS01 to TOBS04 and their reviews hold no list "For the chain session"; the points they raise are these. `AdminDeps.reportError` is typed `(error, info) => unknown` because the frozen gate tests pass a reporter that returns a number. `scrubMessage` falls back to a fixed withheld text when no scrubber is configured, so dropping `scrub` from `registerServerJobs` leaves `queue.test.ts` green; the scrub is a second guard. `packages/server-admin/src/jobs/index.ts` also calls `configureJobs({ scrub })`: in a process that loads both server modules, the last call decides, so a later call without `report` clears the reporter. A refused queue datum is reported on its last attempt with no frames. No flake was seen in this step. The guard against a Sentry SDK dependency and against a DSN in the tree runs only in this track's gates; a permanent check in `pnpm check` (a `tools/checks` file) is left to the chain session.
+
 ## Final build, track T09C
 
 Track T09C made every send choose whose mail it is: `EmailMessage` is a union of platform mail and tenant mail, and tenant mail goes through one path that logs each message, picks the sender (the workspace's verified domain, else a fixed fallback), refuses by rule (trial, suppression, daily limit, pause) and takes delivery events from the provider at `POST /api/email/events`. Workspaces manage sending domains, senders, settings, the log and suppressions on a new Email page; staff see domains across workspaces and pause or resume a workspace; `pnpm email:orphans` finds provider domains nothing owns. Its design is `docs/design/part-09.md`; "Email from the tenant's domain (track T09C)" in `docs/ARCHITECTURE.md` describes the code. Every suite of `docs/acceptance/suites.json` already had a row in "Suites", so none was added.
@@ -1510,3 +1546,57 @@ Not verified:
 - The reputation question E2: whether Resend keeps each tenant domain's reputation apart (`docs/HUMAN_TODO.md`, item 12.T09C-1); the per-tenant pause is the build's answer, not a proof.
 - KC5 is run by `pnpm verify` and by hand, but is kept out of `tools/accept/suites.json`, so the acceptance run does not repeat it.
 - The provider's request rate limit and its domain count at the hosted account (`docs/HUMAN_TODO.md`, item 12.T09C-2).
+
+## Final build, track T13A
+
+Track T13A added the device copy: with the feature `device.copy` (off in every plan) the browser
+keeps a sealed copy of the answers a user last saw, and a later start shows the last screen after one
+short request (`device.open`), then refreshes it in the background. It adds the table
+`tenant.device_settings`, the procedures `device.open`, `device.settingsGet` and `device.settingsSet`,
+`cache-control: no-store` on every answer below `/api/rpc/`, the sealed store in
+`packages/runtime/src/device/`, the boot in `apps/client/src/device.ts`, the wider prefetch `warmApp`,
+the page Settings, "Data on devices", and the measurement `pnpm kpi:device`.
+
+What changes for people using the app: at the release, nothing (`device.copy` is in no plan). When staff
+switch it on for a tenant, the first start after a sign-in is as today; later starts show the last screen
+after one short request, then refresh it; the home page and main menu targets are warmed while the browser
+is idle; signing out clears the browser's copy. A tenant admin can choose "keep nothing on devices". Support
+sign-ins never write a copy.
+
+Readings come from `autobuild/kpi.json`, `docs/acceptance/suites.json` and `autobuild/reports/T13AS12.md`.
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 351 cases, 11 of 11 tables, 35 of 35 procedures | 0 leaks, 364 cases; 12 of 12 tables, 38 of 38 procedures | pass (one table and three procedures more, all covered) |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 737 of 737 | 100 %, 737 of 737 | pass, unchanged (the matrix of procedure grants is not on this branch) |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 26 ms, total 674.3 ms | list p95 38.5 ms, total 992.3 ms | pass, borderline: the same code measures 808 to 1,073 ms on this machine, which is slower than the one of the plan commit; no query changed |
+| K4 migration under load | 0 failed of >= 5000 | 0 of 5226 | 0 of 6915; the old session kept working | pass |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | 3.25 s, 0.56 s | 4.55 s, 0.75 s | pass |
+| K6 navigation and shell | navigation p95 <= 150 ms, shell <= 350 kB gzip | 65.5 ms, 266.18 kB | 107.1 ms, 274.02 kB | pass; the shell grew by 7.84 kB, within the +8 kB the track allows (lazy routes and a lazy `live.ts`) |
+| K7 template fixtures | 100 % of fixtures | 13 of 13 | 13 of 13 | pass |
+| KI1 warm start | warm p95 <= 1000 ms and warm median <= 60 % of cold median | not applicable (new) | warm p95 387.3 ms, warm median 329.8 ms, cold median 669.2 ms, ratio 0.49 | pass |
+| KI2 `device.open` | p95 <= 250 ms for 1,000 ids over 10 types | not applicable (new) | p95 117.6 ms, median 98.7 ms | pass |
+| KI3 device browser tests | all device browser tests pass | not applicable (new) | 14 of 14 pass (at rest 2, wipes 7) | pass |
+| Browser suite | `pnpm test:e2e` | not run | 119 passed, none failed, flaky or skipped | pass |
+| Accessibility | `pnpm test:a11y` | not run | 14 passed, including the page "Data on devices" | pass |
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T13AS01 | Table, feature key and the two settings procedures | done |
+| T13AS02 | Device key, sealed index and type digest on the server | done |
+| T13AS03 | device.open, buildMe, no-store answers and permissions section 5.3 | done |
+| T13AS04 | The browser's sealed store | done |
+| T13AS05 | Writing the copy: persistQueries | done |
+| T13AS06 | Start from the copy in the runtime: bootDevice, hydrate, attach | done |
+| T13AS07 | The client's boot: startDevice, seeding, the background start | done |
+| T13AS08 | Wipes while the app runs, and the browser proof | done |
+| T13AS09 | Wider prefetch (warmApp) and the settings page Data on devices | done |
+| T13AS10 | Measurements KI1 and KI2: pnpm kpi:device | done |
+| T13AS11 | Harden the whole flow, threat model | done |
+| T13AS12 | Acceptance run of track T13A | done |
+| T13AS13 | Documents describe the device copy as built | done |
+
+Not verified: a phone. No phone exists on the build machine and the browser tests run desktop Chromium
+only; `docs/HUMAN_TODO.md` item 9.19 holds the check (switch `device.copy` on for tenant number one, open,
+close, open again). No live check was skipped in the track's steps. K3's total is near its limit on this
+machine (see the table); the gate measures it again.

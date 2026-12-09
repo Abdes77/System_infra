@@ -14,7 +14,8 @@
 //   lean on|off           use the lean agent types, or the general-purpose agent
 //   next                  print the next action as JSON (build, review, rescue, finish, ...)
 //   gate [--wait N]       check the action just issued: report, verify command, step checks
-//   replan                re-validate after the plan was edited (rescue or milestone refresh)
+//   replan                re-validate after the plan was edited (rescue, a rescue child that has
+//                         not passed yet, or milestone refresh)
 //   retry                 rescue option: one more attempt on the strongest model
 //   block "<reason>"      rescue option: give up on the step; its dependents are skipped
 //   pause "<reason>"      stop issuing actions (also lets the Stop hook release the session)
@@ -528,10 +529,32 @@ function cmdReplan() {
   if (errors.length) { out({ result: 'invalid', errors, warnings, hint: 'Fix the plan and run replan again. The run does not continue until the plan is valid.' }); process.exit(1); }
   const s = loadState() || die(`No ${P.state}. Run init first.`);
   if (notRunner(s)) die(notRunner(s));
-  if (s.current && s.current.phase !== 'rescue') die(`Step ${s.current.id} is in progress (${s.current.phase}). Finish it with next and gate before changing the plan.`);
+  // A step that a rescue replan created and that has not passed yet may itself be corrected
+  // once (for instance given the tests-first skip_verify it was written without), and only
+  // while the run is paused: it is un-issued, and after resume next issues it fresh. Any other
+  // step in progress refuses, as before.
+  const child = s.current && s.current.phase !== 'rescue' && (s.steps[s.current.id] || {}).rescue_child && (s.steps[s.current.id] || {}).status !== 'done' ? s.current.id : null;
+  if (s.current && s.current.phase !== 'rescue' && !child) die(`Step ${s.current.id} is in progress (${s.current.phase}). Finish it with next and gate before changing the plan.`);
+  if (child) {
+    if ((s.steps[child].corrected || 0) >= 1) die(`Step ${child} is a rescue child that was already corrected once by replan. It cannot be corrected again: let it finish, run "${ME} block <reason>" when it fails, or ask the owner.`);
+    if (s.status !== 'paused') die(`Step ${child} is a rescue child in progress. Replan corrects it only while the run is paused: run "${ME} pause <reason>" first, make sure no agent is still running for it, edit the plan, run replan, then "${ME} resume".`);
+    const p = readJSON(PID);
+    if (p && alive(p.pid)) die(`The checks of step ${child} are still running. Run "${ME} gate --wait 540" first, then replan.`);
+  }
   const fresh = plan.steps.map((x) => x.id).filter((id) => !(s.known || []).includes(id));
   let parked = null;
-  if (s.current) {
+  if (child) {
+    // Un-issue the rescue child: park its agent's partial work, keep its rescue_child mark
+    // (it is still blocked if it fails again) and let next issue it fresh in the build phase
+    // once the run is resumed. The run stays paused, as pause and resume are explicit.
+    parked = park(`autobuild: ${child} corrected by replan`, `${P.failed}/${child}.patch`);
+    // Steps added by the correction count as corrected too, so the one correction is not renewed.
+    for (const f of fresh) Object.assign(st(s, f), { rescue_child: true, corrected: 1 });
+    if (stepIndex(plan, child) >= 0) { const x = st(s, child); x.attempts = 0; x.corrected = (x.corrected || 0) + 1; }
+    s.current = null;
+    fs.rmSync(RESULT, { force: true });
+    fs.rmSync(TRIES, { force: true });
+  } else if (s.current) {
     const id = s.current.id;
     parked = park(`autobuild: ${id} replaced by replan`, `${P.failed}/${id}.patch`);
     for (const f of fresh) st(s, f).rescue_child = true;
@@ -541,6 +564,7 @@ function cmdReplan() {
   s.known = plan.steps.map((x) => x.id);
   saveState(s);
   commit('autobuild: replan', plan);
+  if (child) { out({ result: 'replanned', new_steps: fresh, corrected: child, partial_work: parked, warnings, paused: true, then: `${ME} resume` }); return; }
   emit({ result: 'replanned', new_steps: fresh, partial_work: parked, warnings, then: `${ME} next` });
 }
 

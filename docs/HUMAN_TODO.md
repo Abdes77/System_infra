@@ -444,6 +444,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
    in the S039 report.
    - Confirm: the event shows under Issues in the Sentry project, with no email address, token or
      key in it.
+   - (from TOBS) Confirm: an issue shows the stack frames of our code (file and line, the frame that
+     threw at the bottom) and the release (the commit). From a machine with the DSN,
+     `SENTRY_DSN=<dsn> pnpm test:live sentry` sends one test event.
 9.4 (from S085) **Hosted deployment answers.** After the first deploy:
    `curl -i https://app.<domain>/api/health` and `curl -i https://admin.<domain>/api/health`.
    - Confirm: both answer `200`. A `503` names the database role problem to fix
@@ -519,6 +522,8 @@ Each needs an account from item 2. The commands run from a computer with the rep
    no build step can install on a phone.
    - Confirm: on both phones the home-screen name and icon are the tenant's;
      `curl -s https://<tenant>.<domain>/api/manifest.webmanifest` shows the same name.
+9.19 (from T13A) Switch `device.copy` on for tenant number one and check a warm start on a phone (open, close, open again).
+   - Confirm: the second open shows the last screen at once, then refreshes it; signing out clears it.
 
 9.19 (from T09CS15, track T09C) **Live check of a sending domain.** Needs `RESEND_API_KEY`, a domain
    you control (`LIVE_EMAIL_DOMAIN`) and an address that receives one message (`LIVE_EMAIL_TO`).

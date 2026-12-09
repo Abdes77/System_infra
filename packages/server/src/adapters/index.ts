@@ -88,4 +88,4 @@ export {
   readFakePdfs,
   renderPdf,
 } from './pdf.ts';
-export { scrubSecrets } from './scrub.ts';
+export { scrubError, scrubSecrets } from './scrub.ts';

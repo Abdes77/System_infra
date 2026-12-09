@@ -40,7 +40,12 @@ import {
   stopOnSignal,
   syncSchedules,
 } from '@erp/jobs';
-import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import {
+  closeJobsHarness,
+  resetJobs,
+  resetReportThrottle,
+  runJobsUntilIdle,
+} from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JOB_MESSAGE_WITHHELD, registerServerJobs } from '../../src/index.ts';
 
@@ -209,6 +214,24 @@ async function scratchRowsText(): Promise<string> {
   });
 }
 
+/** Stands in for Sentry: the DSN is set and `fetch` records the bodies it is given. */
+function stubSentry(): string[] {
+  const bodies: string[] = [];
+  vi.stubEnv('SENTRY_DSN', 'https://k@sentry.test/1');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: unknown, init?: { body?: unknown }) => {
+      bodies.push(String(init?.body ?? ''));
+      return new Response('{}', { status: 200 });
+    }),
+  );
+  return bodies;
+}
+function unstubSentry(): void {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+}
+
 beforeAll(async () => {
   resetJobs();
   // The product's configuration of jobs: its scrubber of failure messages.
@@ -369,35 +392,47 @@ describe('queue jobs between tenants', () => {
         });
       },
     });
-    const ref = await queueingOf(a, job.name, { email, value });
-    const id = await queue.send('interactive', dataOf(a, job.name, ref));
-    for (let run = 1; run <= ATTEMPTS; run++) {
-      const [fetched] = await fetchWithin('interactive');
-      expect([fetched?.id, fetched?.attempt]).toEqual([id, run]);
-      expect(await runJob(fetched as QueueJob, { queue, role: 'client' })).toBe('failed');
+    resetReportThrottle();
+    const sent = stubSentry();
+    try {
+      const ref = await queueingOf(a, job.name, { email, value });
+      const id = await queue.send('interactive', dataOf(a, job.name, ref));
+      for (let run = 1; run <= ATTEMPTS; run++) {
+        const [fetched] = await fetchWithin('interactive');
+        expect([fetched?.id, fetched?.attempt]).toEqual([id, run]);
+        expect(await runJob(fetched as QueueJob, { queue, role: 'client' })).toBe('failed');
+      }
+      expect(await consumeDead(queue)).toBe(1);
+      const failures = await withConn('dispatch', 'tenant', (c) =>
+        c.query<{ row: string; code: string }>(
+          'select f::text as row, code from jobs.failures f where id = $1::uuid',
+          [id],
+        ),
+      );
+      expect(failures).toHaveLength(1);
+      expect(failures[0]?.code).toBe('k1queue_failed');
+      const kept = [failures[0]?.row ?? '', await scratchRowsText()].join('\n');
+      expect(kept).toContain(String(id));
+      expect(kept).not.toContain(email);
+      expect(kept).not.toContain(value);
+      const lines = logged.filter((l) => l.startsWith('job.failed '));
+      expect(lines).toHaveLength(ATTEMPTS);
+      const all = logged.join('\n');
+      expect(all).not.toContain(email);
+      expect(all).not.toContain(value);
+      expect(all).not.toContain(email.split('@')[0]);
+      // The one report of the final failure reached the stand-in without the planted values.
+      await vi.waitFor(() => expect(sent).toHaveLength(1));
+      const sentText = sent.join('\n');
+      expect(sentText).not.toContain(email);
+      expect(sentText).not.toContain(value);
+      expect(sentText).not.toContain(email.split('@')[0]);
+    } finally {
+      unstubSentry();
     }
-    expect(await consumeDead(queue)).toBe(1);
-    const failures = await withConn('dispatch', 'tenant', (c) =>
-      c.query<{ row: string; code: string }>(
-        'select f::text as row, code from jobs.failures f where id = $1::uuid',
-        [id],
-      ),
-    );
-    expect(failures).toHaveLength(1);
-    expect(failures[0]?.code).toBe('k1queue_failed');
-    const kept = [failures[0]?.row ?? '', await scratchRowsText()].join('\n');
-    expect(kept).toContain(String(id));
-    expect(kept).not.toContain(email);
-    expect(kept).not.toContain(value);
-    const lines = logged.filter((l) => l.startsWith('job.failed '));
-    expect(lines).toHaveLength(ATTEMPTS);
-    const all = logged.join('\n');
-    expect(all).not.toContain(email);
-    expect(all).not.toContain(value);
-    expect(all).not.toContain(email.split('@')[0]);
   }, 30_000);
 
-  it("T02A attack 5: an error of a job that reaches the worker process itself (a rejection nobody waited for, an exception thrown outside the run) leaves neither the email address nor the field value in the worker's log line", () => {
+  it("T02A attack 5: an error of a job that reaches the worker process itself (a rejection nobody waited for, an exception thrown outside the run) leaves neither the email address nor the field value in the worker's log line", async () => {
     const email = `leak.${newId().slice(0, 8)}@example.com`;
     const value = `FieldValue${newId().replaceAll('-', '')}`;
     type Listener = (...args: unknown[]) => void;
@@ -407,6 +442,8 @@ describe('queue jobs between tenants', () => {
     const had = new Map(events.map((event) => [event, listeners(event)]));
     const added = (event: (typeof events)[number]) =>
       listeners(event).filter((l) => !had.get(event)?.includes(l));
+    resetReportThrottle();
+    const sent = stubSentry();
     // The worker ends its process on an uncaught exception; this one is the test's.
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
     // What an error of a job may hold of its tenant: in the message, in a code that is no code,
@@ -431,8 +468,15 @@ describe('queue jobs between tenants', () => {
         onRejection?.(error, Promise.resolve());
         onException?.(error, 'uncaughtException');
       }
-      expect(exit.mock.calls).toEqual(errors.map(() => [1]));
+      // The exit follows the report (2 s at most): wait for it, never assume it.
+      await vi.waitFor(() => expect(exit.mock.calls).toEqual(errors.map(() => [1])));
+      expect(sent.length).toBeGreaterThan(0);
+      const sentText = sent.join('\n');
+      expect(sentText).not.toContain(email);
+      expect(sentText).not.toContain(value);
+      expect(sentText).not.toContain(email.split('@')[0]);
     } finally {
+      unstubSentry();
       for (const event of events) {
         for (const l of added(event)) process.removeListener(event, l as never);
       }

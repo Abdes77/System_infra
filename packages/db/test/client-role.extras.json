@@ -38,5 +38,6 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.email_suppressions",
   "USAGE on schema jobs",
   "INSERT on jobs.due",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done",
+  "SELECT, INSERT, UPDATE on tenant.device_settings"
 ]
