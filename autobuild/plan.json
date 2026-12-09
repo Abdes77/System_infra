@@ -1443,6 +1443,97 @@
     "docs/BLOCKS.md"
    ],
    "review": null
+  },
+  {
+   "id": "T09CS17",
+   "title": "Email definer functions: pg_temp last, qualified types",
+   "milestone": "M4",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Security rule from the chain session (until TSEC1 is merged): this track's SECURITY DEFINER functions must end search_path with pg_temp and qualify every type, or erp_client can run code as the owner through a temporary type. Added after the planned steps because the plan could only change once no step was in progress. Opus at high for the catalog and attack tests; Fable reviews independently because it is tenant isolation (docs/REQUIREMENTS.md section 12).",
+   "depends_on": [
+    "T09CS15"
+   ],
+   "covers": [
+    "Q9.50",
+    "Q9.66"
+   ],
+   "checks": [
+    "pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target test",
+    "pnpm check:migrations",
+    {
+     "cmd": "pnpm test packages/db/test packages/server/test/isolation/platform-api.test.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "K4_STEP=T09CS17 pnpm kpi:k4 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    }
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "contracts",
+    "tools/checks",
+    "tools/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/contract-pending.json",
+    "tools/e2e-gate-allow.json",
+    "playwright.config.ts",
+    "playwright.pwa.config.ts",
+    "playwright.perf.config.ts",
+    ".github",
+    ".dependency-cruiser.cjs",
+    "docs/ARCHITECTURE.md",
+    "docs/RUNBOOK.md",
+    "docs/HOWTO.md",
+    "docs/BUILD_REPORT.md",
+    "docs/HUMAN_TODO.md",
+    "docs/SPEC.md",
+    "docs/THREAT_MODEL.md",
+    "docs/BLOCKS.md",
+    "docs/acceptance",
+    "docs/security",
+    "tools/accept",
+    "tools/kpi",
+    "apps",
+    "e2e",
+    "packages/server/src",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/config",
+    "packages/db/migrations/tenant",
+    "packages/i18n",
+    "packages/server-admin/src/auth",
+    "packages/server-admin/src/config",
+    "packages/server-admin/src/app.ts",
+    "packages/server-admin/src/gate.ts",
+    "packages/server-admin/src/audit.ts"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   }
   }
  ]
 }
