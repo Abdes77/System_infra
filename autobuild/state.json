@@ -85,7 +85,8 @@
     },
     "T15XS11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 3,
+      "rescued": true
     },
     "T15XS12": {
       "status": "todo",
@@ -121,6 +122,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T15XS11a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -135,17 +141,17 @@
     "T15XS08",
     "T15XS09",
     "T15XS10a",
-    "T15XS11",
+    "T15XS11a",
     "T15XS12"
   ],
   "watchdog": "trig_01MJHjf2KPjCv6EwbhVPW9jH",
   "runner_started_at": "2026-12-09T12:38:51Z",
   "last_failure": {
-    "id": "T15XS10",
+    "id": "T15XS11",
     "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15XS10.md) says:\n# T15XS10 · Harden @erp/einvoice: escaping under a fuzz test, open review items, public surface\n\n## Why BLOCKED\n\nThe agreed public surface cannot be built without changing a frozen test.\n\n- The brief and plan check 2 require `src/index.ts` to export exactly `EINVOICE_FORMATS, RULE_IDS, checkInvoice, escapeXml, ocrOk, parseParticipantId, participantOf, swedishOcr, toUbl`. That list leaves out `CUSTOMIZATION_ID` and `PROFILE_ID`.\n- The frozen `packages/einvoice/test/ubl.test.ts` (line 7) imports exactly those two names from the index: `import { CUSTOMIZATION_ID, PROFILE_ID, toUbl } from '../src/index.ts';`. Its first two `toUbl: header` tests assert their values.\n- I proved the conflict, then restored the index:\n  - Without the two names, plan check 2 exits 0, but `pnpm exec vitest run packages/einvoice/test/ubl.test.ts` gives `Tests 2 failed | 118 passed`:\n    - \"fixes CustomizationID and ProfileID\": `expected undefined to be 'urn:cen.eu:en16931:2017#compliant#urn…'`\n    - \"writes the same identifiers whatever the document holds\"\n  - That would also fail `pnpm verify`.\n- The left-out names are runtime values, so nothing at module level can satisfy both. Any trick would be special-ca",
+    "attempt": 3,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15XS11.md) says:\nBlocked under the brief's rule: on a retry after a gate command failed for a cause in files this step\nmay not change, write `STATUS: BLOCKED` at once with the command and the end of its output.\n\nFailing gate command (attempt 2):\n`pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`\nIt hit the orchestrator's limit of 2400 s. No suite failed; the run never finished. Last output\n(autobuild/logs/T15XS11.build.2.log; the runner prints nothing until a suite ends):\n\n```\n$ pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict\n\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict\n```\n\nCause: the time budget, not the code. Evidence:\n- docs/acceptance/suites.json (written by the runner while the run was going) records `verify` as\n  `pass` in 518.6 s at 2026-12-09T20:54:32Z. After that the runner started `test:e2e`, which\n  never wrote a result before the 2400 s limit stopped it.\n- The last full `test:e2e` run on this branch took 1347.6 s (suites.json, 2026-12-09T10:02Z), and\n  the suite has grown since. 518.6 ",
     "log": null,
-    "at": "2026-12-09T19:16:30Z"
+    "at": "2026-12-09T21:26:58Z"
   }
 }

@@ -26,21 +26,21 @@
       "name": "E-invoice golden files and planted faults",
       "target": "100 % of the six golden files equal byte for byte; 100 % of at least 40 planted faults caught by their named rule",
       "how": "pnpm test packages/einvoice and the KX1 check of T15XS11 (compares toUbl of each sample with its golden file and applies every fault); one KX1 row in docs/KPI_LOG.md (not written to autobuild/kpi.json: the id KX1 is also used by part 13)",
-      "step": "T15XS11"
+      "step": "T15XS11a"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse than on main (no code outside the package changes); at target with --gate",
       "how": "pnpm kpi:k6 --gate in the gate of T15XS11; main's readings from autobuild/kpi.json and the last K6 row of docs/KPI_LOG.md, and the diff outside the package, in the T15XS11 report; verdict in T15XS12",
-      "step": "T15XS11"
+      "step": "T15XS11a"
     },
     {
       "id": "E2E",
       "name": "Browser suite",
       "target": "100 % pass, none skipped, at least the floor of tools/accept/suites.json",
       "how": "test:e2e in the strict acceptance run of T15XS11 and node tools/accept/run.mjs --floor",
-      "step": "T15XS11"
+      "step": "T15XS11a"
     }
   ],
   "milestones": [
@@ -1314,7 +1314,7 @@
       }
     },
     {
-      "id": "T15XS11",
+      "id": "T15XS11a",
       "title": "Acceptance run of track T15X",
       "milestone": "M5",
       "kind": "accept",
@@ -1347,11 +1347,11 @@
         "node --input-type=module -e 'const m = await import(\"./packages/einvoice/src/index.ts\"); const want = [\"EINVOICE_FORMATS\", \"RULE_IDS\", \"checkInvoice\", \"escapeXml\", \"ocrOk\", \"parseParticipantId\", \"participantOf\", \"swedishOcr\", \"toUbl\"]; const got = Object.keys(m).sort(); if (JSON.stringify(got) !== JSON.stringify(want)) { console.error(\"src/index.ts exports \" + got.join(\",\") + \"; the agreed list is \" + want.join(\",\")); process.exit(1); }' && ! grep -rn 'export \\*' packages/einvoice/src",
         "node --input-type=module -e 'const fs = await import(\"node:fs\"); const p = JSON.parse(fs.readFileSync(\"packages/einvoice/package.json\", \"utf8\")); const bad = []; if (p.name !== \"@erp/einvoice\") bad.push(\"name\"); if (p.sideEffects !== false) bad.push(\"sideEffects\"); if (JSON.stringify(p.exports) !== JSON.stringify({ \".\": \"./src/index.ts\" })) bad.push(\"exports\"); if (p.dependencies && Object.keys(p.dependencies).length) bad.push(\"dependencies\"); if (p.peerDependencies && Object.keys(p.peerDependencies).length) bad.push(\"peerDependencies\"); if (JSON.stringify(Object.keys(p.devDependencies || {}).sort()) !== JSON.stringify([\"typescript\", \"vitest\"])) bad.push(\"devDependencies\"); for (const [n, v] of Object.entries(p.devDependencies || {})) if (v !== \"catalog:\") bad.push(\"devDependency \" + n); if (!p.scripts || p.scripts.typecheck !== \"tsc --noEmit\") bad.push(\"typecheck script\"); const t = JSON.parse(fs.readFileSync(\"packages/einvoice/tsconfig.json\", \"utf8\")); if (t.extends !== \"../../tsconfig.base.json\") bad.push(\"tsconfig extends\"); if (JSON.stringify(t.include) !== JSON.stringify([\"src\", \"test\"])) bad.push(\"tsconfig include\"); if (JSON.stringify((t.compilerOptions || {}).types) !== JSON.stringify([\"node\"])) bad.push(\"tsconfig types\");  if (bad.length) { console.error(bad.join(\"; \")); process.exit(1); } console.log(\"package.json and tsconfig.json ok\");'",
         "node tools/checks/kpi-log.mjs KX1 && test \"$(grep -c '| T15XS11 | KX1 |' docs/KPI_LOG.md)\" = 1",
-        "for l in 'KX1:' 'Before (main):' 'Code outside the package:' 'Exports:' 'Packages importing @erp/einvoice:' 'Sources:' 'Settled details:' 'For the chain session:' 'taxRegistrationId'; do grep -qF \"$l\" autobuild/reports/T15XS11.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "for l in 'KX1:' 'Before (main):' 'Code outside the package:' 'Exports:' 'Packages importing @erp/einvoice:' 'Sources:' 'Settled details:' 'For the chain session:' 'taxRegistrationId'; do grep -qF \"$l\" autobuild/reports/T15XS11a.md || { echo \"report lacks $l\"; exit 1; }; done",
         "! git grep -n -I '@erp/einvoice' -- apps packages ':!packages/einvoice'",
         {
           "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
-          "timeout_s": 2400
+          "timeout_s": 4800
         },
         "node tools/accept/run.mjs --floor",
         {
@@ -1404,7 +1404,7 @@
       "effort": "medium",
       "why": "Reading six public pages for dates and adding lines in five documents with every place and fact named in the brief and the readings read from files; checks prove nothing was removed since the acceptance commit and every name and reading is present, and an opus review at medium compares the text with the code, the readings and the reports.",
       "depends_on": [
-        "T15XS11"
+        "T15XS11a"
       ],
       "covers": [
         "Q15.16"
