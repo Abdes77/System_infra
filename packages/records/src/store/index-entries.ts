@@ -1,5 +1,6 @@
 // The shared record index (docs/design/part-01.md §2.3, §3.2, §4.7): the one place that decides
-// which fields are indexed and how. A `tenant.record_index` row holds the value of one field of
+// which fields are indexed and how. A row of the index table (`indexTableOf()`: `record_index`, or
+// `record_index_v2` in the split layout of design part-02 2.15) holds the value of one field of
 // one record in the typed column of the field's kind; a `tenant.record_index_fields` row says the
 // index keeps that field. The entries are a copy of record data keyed by tenant, type and record
 // id: a reader takes only ids from them and gets the rows from the record store.
@@ -11,9 +12,9 @@
 import type { TenantWriteTx } from '@erp/db';
 import type { FieldDef, FieldTypeKey, RecordTypeDef } from '../contract.ts';
 import { fieldSql } from '../sql/field-sql.ts';
-import { tableOf } from './get.ts';
+import { indexTableOf, tableOf } from './get.ts';
 
-/** The value columns of `tenant.record_index`. */
+/** The value columns of the index table. */
 export type IndexColumn = 'v_num' | 'v_date' | 'v_time' | 'v_text' | 'v_id';
 
 const COLUMN_OF: Partial<Record<FieldTypeKey, IndexColumn>> = {
@@ -97,6 +98,7 @@ export async function maintainIndex(
     return `($${params.length}::uuid, ${values.join(', ')})`;
   });
   const list = COLUMNS.join(', ');
+  const index = indexTableOf();
   await tx.query(
     `with vals as (
        select v.field_id, ${COLUMNS.map((c) => `v.${c}`).join(', ')}
@@ -114,12 +116,12 @@ export async function maintainIndex(
                              and s.field_id = vals.field_id))
      ),
      gone as (
-       delete from tenant.record_index i
+       delete from ${index} i
         where i.tenant_id = $1::uuid and i.type_id = $2::uuid and i.record_id = $3::uuid
           and not exists (select 1 from kept where kept.field_id = i.field_id)
           and (i.field_id = any($5::uuid[]) or not exists (select 1 from vals))
      )
-     insert into tenant.record_index (tenant_id, type_id, record_id, field_id, ${list})
+     insert into ${index} (tenant_id, type_id, record_id, field_id, ${list})
      select $1::uuid, $2::uuid, $3::uuid, kept.field_id, ${COLUMNS.map((c) => `kept.${c}`).join(', ')}
        from kept
      on conflict (tenant_id, type_id, record_id, field_id)

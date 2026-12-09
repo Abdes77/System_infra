@@ -26,7 +26,6 @@ import {
   type Sort,
   ValidationError,
 } from '../src/index.ts';
-import { tableOf } from '../src/store/get.ts';
 import { indexColumnOf, indexValueSql } from '../src/store/index-entries.ts';
 import {
   type IndexPlanCounts,
@@ -38,7 +37,7 @@ import {
   setIndexPlanLimits,
 } from '../src/store/index-plan.ts';
 import { systemPolicy } from '../src/system.ts';
-import { insertRawRecord, sampleSchema } from '../src/testing.ts';
+import { insertRawRecord, recordTablesOf, sampleSchema } from '../src/testing.ts';
 import table from './contract/store-cases.json';
 import { valuesById, withIds } from './contract/support.ts';
 
@@ -194,6 +193,7 @@ async function read<T>(tenantId: string, text: string, params: unknown[] = []): 
 function indexStatements(
   tenantId: string,
   type: RecordTypeDef,
+  table: string,
   keys: readonly string[],
   ready: boolean,
   only = 'true',
@@ -206,7 +206,7 @@ function indexStatements(
     const value = indexValueSql(type, field);
     out.push([
       `insert into tenant.record_index (tenant_id, type_id, record_id, field_id, ${column})
-       select r.tenant_id, r.type_id, r.id, $3::uuid, ${value} from ${tableOf(type)} r
+       select r.tenant_id, r.type_id, r.id, $3::uuid, ${value} from ${table} r
         where r.tenant_id = $1::uuid and r.type_id = $2::uuid and r.deleted_at is null
           and ${value} is not null and (${only})
        on conflict (tenant_id, type_id, record_id, field_id)
@@ -222,6 +222,11 @@ function indexStatements(
     ]);
   }
   return out;
+}
+
+/** The record table of `type` in the tenant's layout (`recordTablesOf`); a typed type keeps its own. */
+async function tableIn(db: TenantDb, type: RecordTypeDef): Promise<string> {
+  return type.storage === 'json' ? (await recordTablesOf(db)).records : `tenant."${type.table}"`;
 }
 
 /** Updates the planner statistics of the record and index tables (as their owner). */
@@ -392,11 +397,12 @@ async function seedRecords(db: TenantDb, type: RecordTypeDef, specs: Spec[]): Pr
     ...new Set(['tenant_id', 'data', 'extra', ...objects.flatMap((o) => Object.keys(o))]),
   ].filter((c) => (type.storage === 'json' ? c !== 'extra' : c !== 'data'));
   const list = columns.join(', ');
+  const table = await tableIn(db, type);
   const statements: [string, unknown[]][] = [];
   for (let start = 0; start < objects.length; start += 800) {
     statements.push([
-      `insert into ${tableOf(type)} (${list})
-       select ${list} from jsonb_populate_recordset(null::${tableOf(type)}, $1::jsonb)`,
+      `insert into ${table} (${list})
+       select ${list} from jsonb_populate_recordset(null::${table}, $1::jsonb)`,
       [JSON.stringify(objects.slice(start, start + 800))],
     ]);
   }
@@ -578,11 +584,13 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
     // an even seed position: `created_at` is one second per position) and is not ready, so a plan
     // that used it would lose rows. (Ids are UUIDv7 and all start with the same time digits, so
     // a condition on their text would not pick half.)
+    const table = await tableIn(db, type);
     await rawWrite(db, [
-      ...indexStatements(tenant.tenantId, type, READY, true),
+      ...indexStatements(tenant.tenantId, type, table, READY, true),
       ...indexStatements(
         tenant.tenantId,
         type,
+        table,
         [NOT_READY],
         false,
         `extract(epoch from r.created_at)::bigint % 2 = 0`,
@@ -597,10 +605,11 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
   });
 
   it('is seeded with at least 3,000 records, ties, missing values and deleted records', async () => {
+    const table = await tableIn(db, type);
     const [counts] = await read<{ total: number; live: number; entries: number; ready: number }>(
       tenant.tenantId,
-      `select (select count(*)::int from ${tableOf(type)} where type_id = $1) as total,
-              (select count(*)::int from ${tableOf(type)}
+      `select (select count(*)::int from ${table} where type_id = $1) as total,
+              (select count(*)::int from ${table}
                 where type_id = $1 and deleted_at is null) as live,
               (select count(*)::int from tenant.record_index where type_id = $1) as entries,
               (select count(*)::int from tenant.record_index_fields
@@ -615,7 +624,7 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
     const user = fieldOf(type, NOT_READY);
     const [partial] = await read<{ withValue: number; entries: number }>(
       tenant.tenantId,
-      `select (select count(*)::int from ${tableOf(type)} r
+      `select (select count(*)::int from ${table} r
                 where r.type_id = $1 and r.deleted_at is null
                   and ${indexValueSql(type, user)} is not null) as "withValue",
               (select count(*)::int from tenant.record_index
@@ -908,7 +917,10 @@ describe.each(STORAGES)('the frozen read cases of store-cases.json on %s storage
       });
     }
     // Under `pnpm test:contract:indexed` `insertRawRecord` wrote the ready entries itself.
-    if (!forced) await rawWrite(db, indexStatements(tenant.tenantId, type, SUPPORTED_KEYS, true));
+    if (!forced) {
+      const table = await tableIn(db, type);
+      await rawWrite(db, indexStatements(tenant.tenantId, type, table, SUPPORTED_KEYS, true));
+    }
     store = createRecordStore({
       db,
       schema: forced ? sampleSchema() : viewWith(type.id, ALL_KEYS),

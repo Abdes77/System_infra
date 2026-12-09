@@ -9,6 +9,7 @@ import {
   type MeasureValue,
   type MoneyTotal,
   type Period,
+  type RecordTypeDef,
   TOTALS_GROUPS_MAX,
   type TotalsGroup,
   type TotalsQuery,
@@ -181,10 +182,18 @@ function totalsSql(base: string, key: Key | null, measures: Checked[]): string {
   );
 }
 
-/** records.md §6.7. */
-export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsResult> {
-  const type = typeOf(ctx, q?.typeId);
-  const access = readAccess(ctx, type);
+/**
+ * The checked measures and key and the conditions and columns of the base query, with their
+ * parameters. Every refusal of §6.7 is thrown here, before any SQL runs. `totals` calls it once
+ * before the database is touched and once more inside its read transaction, where the SQL it runs
+ * is built (design part-02 2.15); the text of the first call never reaches the database.
+ */
+function totalsParts(
+  ctx: StoreContext,
+  q: TotalsQuery,
+  type: RecordTypeDef,
+  access: ReadAccess,
+): { measures: Checked[]; key: Key | null; params: unknown[]; where: string[]; columns: string[] } {
   const measures = checkMeasures(access, q.measures);
 
   const params: unknown[] = [type.id];
@@ -219,12 +228,25 @@ export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsR
     columns.push(`${m.f.sql} as v${i}`);
     if (m.f.currencySql) columns.push(`${m.f.currencySql} as c${i}`);
   }
-  const base = `select ${columns.join(', ')} from ${tableOf(type)} r where ${where.join(' and ')}`;
-  const text = totalsSql(base, key, measures);
+  return { measures, key, params, where, columns };
+}
+
+/** records.md §6.7. */
+export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsResult> {
+  const type = typeOf(ctx, q?.typeId);
+  const access = readAccess(ctx, type);
+  // The refusals, before the database is touched; the SQL text of this call is not used.
+  const { measures } = totalsParts(ctx, q, type, access);
 
   const raw = await ctx.db.read(async (tx) => {
     await readSettings(tx, { hashGroups: true });
-    return tx.query<Record<string, unknown>>(text, params);
+    // The statement is built here, in the transaction that runs it.
+    const parts = totalsParts(ctx, q, type, access);
+    const base = `select ${parts.columns.join(', ')} from ${tableOf(type)} r where ${parts.where.join(' and ')}`;
+    return tx.query<Record<string, unknown>>(
+      totalsSql(base, parts.key, parts.measures),
+      parts.params,
+    );
   });
   const groups: TotalsGroup[] = raw.slice(0, TOTALS_GROUPS_MAX).map((r) => ({
     key: (r.key ?? null) as KeyValue,

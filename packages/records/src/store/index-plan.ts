@@ -27,6 +27,7 @@ import type {
   SchemaView,
   Sort,
 } from '../contract.ts';
+import { indexTableOf } from './get.ts';
 import {
   COLUMN_CAST,
   INDEX_FIELD_TYPES,
@@ -349,9 +350,10 @@ export function lookupStatement(
   const entries = entriesOf(base, step.field, step.column, add);
   const values = add(JSON.stringify(step.values), 'jsonb');
   const probeSize = add(lookupMax + 1, 'int');
+  const index = indexTableOf();
   const text =
     `with plan_probe as materialized (` +
-    `select i.record_id from tenant.record_index i where ${entries}` +
+    `select i.record_id from ${index} i where ${entries}` +
     ` and ${column} = any(array(select jsonb_array_elements_text(${values})::${COLUMN_CAST[step.column]}))` +
     ` limit ${probeSize}), ` +
     `plan_state as (select count(*)::int as plan_entries from plan_probe) ` +
@@ -411,14 +413,15 @@ export function walkStatement(
   const size = add(opts.size, 'int');
   const candSize = add(opts.size * opts.spreadFactor + 1, 'int');
   const bound = '(select plan_bound.plan_b from plan_bound)';
+  const index = indexTableOf();
   const text =
     `with plan_head as materialized (` +
-    `select ${column} as v from tenant.record_index i where ${entries}` +
+    `select ${column} as v from ${index} i where ${entries}` +
     ` order by ${column} ${step.dir} limit ${size}), ` +
     `plan_bound as (select count(*)::int as plan_left, ${asc ? 'max' : 'min'}(plan_head.v) as plan_b` +
     ` from plan_head), ` +
     `plan_cand as materialized (` +
-    `select i.record_id from tenant.record_index i where ${entries} and ${column} ${upTo} ${bound}` +
+    `select i.record_id from ${index} i where ${entries} and ${column} ${upTo} ${bound}` +
     ` limit ${candSize}), ` +
     `plan_state as (select plan_bound.plan_left,` +
     ` (select count(*)::int from plan_cand) as plan_cands from plan_bound) ` +

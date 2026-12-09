@@ -16,10 +16,9 @@ import {
   type RecordTypeDef,
   type SchemaView,
 } from '../src/index.ts';
-import { tableOf } from '../src/store/get.ts';
 import { indexColumnOf, indexValueSql, maintainIndex } from '../src/store/index-entries.ts';
 import { systemPolicy } from '../src/system.ts';
-import { insertRawRecord, sampleSchema } from '../src/testing.ts';
+import { insertRawRecord, recordTablesOf, sampleSchema } from '../src/testing.ts';
 
 const STORAGES = ['json', 'table'] as const;
 const ACTOR = { userId: newId(), staffId: null, requestId: 'test.index-fill' };
@@ -136,9 +135,14 @@ async function freshOf(
   key: string,
 ): Promise<Map<string, string>> {
   const field = fieldOf(type, key);
+  // The record table of the tenant's layout; a typed type keeps its own table.
+  const table =
+    type.storage === 'json'
+      ? (await recordTablesOf(getTenantDb(tenantId))).records
+      : `tenant."${type.table}"`;
   const rows = await read<{ id: string; v: string }>(
     tenantId,
-    `select r.id::text, (${indexValueSql(type, field)})::text as v from ${tableOf(type)} r
+    `select r.id::text, (${indexValueSql(type, field)})::text as v from ${table} r
       where r.type_id = $1::uuid and r.deleted_at is null
         and (${indexValueSql(type, field)}) is not null`,
     [type.id],

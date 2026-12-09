@@ -17,7 +17,6 @@ import {
   type RecordTypeDef,
   type SchemaView,
 } from '../src/index.ts';
-import { tableOf } from '../src/store/get.ts';
 import {
   type IndexPlanCounts,
   type IndexPlanLimits,
@@ -27,7 +26,7 @@ import {
   setIndexPlanLimits,
 } from '../src/store/index-plan.ts';
 import { systemPolicy } from '../src/system.ts';
-import { insertRawRecord, sampleSchema } from '../src/testing.ts';
+import { insertRawRecord, recordTablesOf, sampleSchema } from '../src/testing.ts';
 import { STORAGES, sampleType, valuesById } from './contract/support.ts';
 
 const COUNT = 240;
@@ -160,6 +159,7 @@ afterEach(() => {
 describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
   let tenant: TestTenant;
   let db: TenantDb;
+  let table: string;
   const type = sampleType(storage);
   const f = (key: string): string => {
     const field = type.fields.find((x) => x.key === key);
@@ -208,6 +208,8 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
   beforeAll(async () => {
     tenant = await createTestTenant();
     db = getTenantDb(tenant.tenantId);
+    // The record table of the tenant's layout; a typed type keeps its own table.
+    table = type.storage === 'json' ? (await recordTablesOf(db)).records : `tenant."${type.table}"`;
     // Ready entries and state rows of the six supported fields, written by insertRawRecord.
     vi.stubEnv('SAMPLE_FORCE_INDEXED', '1');
     try {
@@ -324,7 +326,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     for (const s of attempts) {
       expect(s.text).toContain(` r where ${page.where} and r.id in (select plan_`);
       expect(s.text).toContain(`order by ${page.order} limit ${page.limit})`);
-      expect(s.text).toContain(`from ${tableOf(type)} r where r.type_id = $1::uuid`);
+      expect(s.text).toContain(`from ${table} r where r.type_id = $1::uuid`);
       expect(s.params.slice(0, c.off.params.length)).toEqual(c.off.params);
       expectIndexConditions(s, tenant.tenantId, type);
     }

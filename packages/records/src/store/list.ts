@@ -14,6 +14,7 @@ import {
   type ListResult,
   type QueryScope,
   type RecordRow,
+  type RecordTypeDef,
   type Scope,
   SORT_KEYS_MAX,
   type Sort,
@@ -30,7 +31,6 @@ import {
   readSettings,
   rowColumns,
   type StoreContext,
-  selectRows,
   tableOf,
   toRow,
   typeOf,
@@ -202,12 +202,30 @@ export function scopeOf(ctx: StoreContext, q: { scope?: QueryScope }): Scope {
   };
 }
 
-/** records.md §6.2 to §6.5. */
-export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult> {
-  const type = typeOf(ctx, q?.typeId);
-  const access = readAccess(ctx, type);
-  const limit = limitOf(q.limit);
+/**
+ * The parts of the page statement that depend on the query: the parameters (`$1` the type id), the
+ * conditions, the sort keys and the cursor. Every refusal of §6.2 to §6.4 is thrown here, before
+ * any SQL runs. `list` calls it once before the database is touched (for the refusals, the
+ * fingerprint and the fields an index plan could use) and once more inside its read transaction,
+ * where the SQL it runs is built: field SQL may depend on the tenant's layout (design part-02
+ * 2.15), so no text of the first call reaches the database.
+ */
+interface ListParts {
+  params: unknown[];
+  where: string[];
+  filter: Expr | null;
+  keys: SortKey[];
+  atoms: Atom[];
+  fingerprint: string;
+  cursor: WalkCursor | null;
+}
 
+function listParts(
+  ctx: StoreContext,
+  q: ListQuery,
+  type: RecordTypeDef,
+  access: ReadAccess,
+): ListParts {
   const params: unknown[] = [type.id];
   const where = ['r.type_id = $1::uuid', 'r.deleted_at is null'];
   // The read condition is in every query (permissions.md §3.2) but is written last: PostgreSQL
@@ -250,58 +268,72 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     cursor = { value: values[0] ?? null, id: at.id };
   }
   where.push(...readCondition);
+  return { params, where, filter, keys, atoms, fingerprint, cursor };
+}
 
-  const order = [...atoms.map((a) => `${a.sql} ${a.dir} nulls last`), 'r.id asc'].join(', ');
-  params.push(limit + 1);
-  const limitRef = `$${params.length}`;
-  // The page is chosen by ids first and its rows are built after: the sort then carries only
-  // the id and its keys, and the row columns (times as text, typed columns as JSON) are
-  // computed for the rows of the page, not for every row that passes the filter (K3,
-  // docs/KPI_LOG.md). The outer order is the same order over the same rows.
-  const text =
-    `select ${rowColumns(type)} from ${tableOf(type)} r ` +
-    `where r.type_id = $1::uuid and r.id in (` +
-    `select r.id from ${tableOf(type)} r where ${where.join(' and ')} ` +
-    `order by ${order} limit ${limitRef}) ` +
-    `order by ${order}`;
+/** records.md §6.2 to §6.5. */
+export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult> {
+  const type = typeOf(ctx, q?.typeId);
+  const access = readAccess(ctx, type);
+  const limit = limitOf(q.limit);
+  // The refusals, before the database is touched; the SQL text of this call is not used.
+  const checked = listParts(ctx, q, type, access);
+  const { keys, fingerprint, cursor } = checked;
 
   // The index is considered only now, after `access.resolve` accepted the filter and the sort
   // (design §2.3 fork 5). Without a field it could use, `list` reads no state row.
   const planQuery: IndexPlanQuery = {
     typeId: type.id,
-    filter,
+    filter: checked.filter,
     sort: keys,
     cursorEmpty: cursor !== null && keys.length > 0 && cursor.value === null,
   };
   const fields = indexFieldsOf(ctx.schema, planQuery);
-  let answer: Answer;
-  if (fields.length === 0) {
-    answer = { raw: await selectRows(ctx, text, params), path: 'scan' };
-  } else {
+
+  const answer: Answer = await ctx.db.read(async (tx) => {
+    await readSettings(tx);
+    // Every statement below is built here, in the transaction that runs it.
+    const parts = listParts(ctx, q, type, access);
+    const { params, where, atoms } = parts;
+    const table = tableOf(type);
+    const columns = rowColumns(type);
+    const order = [...atoms.map((a) => `${a.sql} ${a.dir} nulls last`), 'r.id asc'].join(', ');
+    params.push(limit + 1);
+    const limitRef = `$${params.length}`;
+    // The page is chosen by ids first and its rows are built after: the sort then carries only
+    // the id and its keys, and the row columns (times as text, typed columns as JSON) are
+    // computed for the rows of the page, not for every row that passes the filter (K3,
+    // docs/KPI_LOG.md). The outer order is the same order over the same rows.
+    const text =
+      `select ${columns} from ${table} r ` +
+      `where r.type_id = $1::uuid and r.id in (` +
+      `select r.id from ${table} r where ${where.join(' and ')} ` +
+      `order by ${order} limit ${limitRef}) ` +
+      `order by ${order}`;
+    const scan = () => tx.query<RawPageRow>(text, params);
+    if (fields.length === 0) return { raw: await scan(), path: 'scan' };
+
     // The same rows as the scan's, through a page statement over candidate conditions.
     const base: AttemptBase = {
       tenantId: ctx.db.tenantId,
       params,
       rows: (extra) =>
-        `select ${rowColumns(type)}, row_number() over (order by ${order}) as plan_pos ` +
-        `from ${tableOf(type)} r where r.type_id = $1::uuid and r.id in (` +
-        `select r.id from ${tableOf(type)} r where ${[...where, ...extra].join(' and ')} ` +
+        `select ${columns}, row_number() over (order by ${order}) as plan_pos ` +
+        `from ${table} r where r.type_id = $1::uuid and r.id in (` +
+        `select r.id from ${table} r where ${[...where, ...extra].join(' and ')} ` +
         `order by ${order} limit ${limitRef})`,
     };
-    answer = await ctx.db.read(async (tx) => {
-      await readSettings(tx);
-      const ready = await readyIndexFields(tx, type.id, fields);
-      const choice = planList(ctx.schema, { ...planQuery, ready });
-      return attempt(tx, choice, {
-        base,
-        limit,
-        cursor,
-        oneKey: keys.length === 1,
-        sortSql: atoms[0]?.sql ?? '',
-        scan: () => tx.query<RawPageRow>(text, params),
-      });
+    const ready = await readyIndexFields(tx, type.id, fields);
+    const choice = planList(ctx.schema, { ...planQuery, sort: parts.keys, ready });
+    return attempt(tx, choice, {
+      base,
+      limit,
+      cursor: parts.cursor,
+      oneKey: parts.keys.length === 1,
+      sortSql: atoms[0]?.sql ?? '',
+      scan,
     });
-  }
+  });
   countIndexPlan(answer.path, answer.fallback);
   const raw = answer.raw;
 

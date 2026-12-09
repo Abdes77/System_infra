@@ -7,10 +7,9 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRecordStore, type RecordStore, type RecordTypeDef } from '../src/index.ts';
-import { tableOf } from '../src/store/get.ts';
 import { INDEX_FIELD_TYPES, indexColumnOf, indexValueSql } from '../src/store/index-entries.ts';
 import { systemPolicy } from '../src/system.ts';
-import { sampleSchema } from '../src/testing.ts';
+import { recordTablesOf, sampleSchema } from '../src/testing.ts';
 
 const STORAGES = ['json', 'table'] as const;
 const USER = newId();
@@ -129,12 +128,15 @@ describe.each(STORAGES)('index entries on %s storage', (storage) => {
   /** What `indexValueSql` reads from the stored row, for every supported field with a value. */
   const indexed = async (recordId: string, keys: readonly string[]) => {
     const out: Record<string, string> = {};
+    // The record table of the tenant's layout; a typed type keeps its own table.
+    const table =
+      base.storage === 'json' ? (await recordTablesOf(db)).records : `tenant."${base.table}"`;
     for (const key of keys) {
       const field = base.fields.find((x) => x.key === key);
       if (!field) throw new Error(`no field ${key}`);
       const [row] = await read<{ v: string | null }>((q) =>
         q(
-          `select (${indexValueSql(base, field)})::text as v from ${tableOf(base)} r
+          `select (${indexValueSql(base, field)})::text as v from ${table} r
             where r.type_id = $1::uuid and r.id = $2::uuid`,
           [base.id, recordId],
         ),

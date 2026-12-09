@@ -10,6 +10,7 @@ import type {
   SchemaView,
   Values,
 } from './contract.ts';
+import { indexTableOf, jsonRecordTable, tableOf } from './store/get.ts';
 import { indexColumnOf, maintainIndex } from './store/index-entries.ts';
 
 const FIELDS: [key: string, type: FieldTypeKey, column?: string][] = [
@@ -73,11 +74,23 @@ const json = (value: unknown) => JSON.stringify(value);
 const stamp = (value: string) => new Date(value).toISOString();
 
 /**
- * records.md §7.2: writes one row as it is given, without the store. With `SAMPLE_FORCE_INDEXED=1`
- * and no `opts.schema` (so a sample type, every field flagged `indexed`), the same `commitChange`
- * also writes the row's index entries of the supported fields, as the store's write path does
- * (none for a deleted row), and their state rows with `ready` true, so the frozen read suites
- * run through the index (records.md, Deviations §7.2).
+ * The record tables of the tenant of `db` as its storage state names them now: the table of the
+ * `json` types and the index table (`tenant.records` and `tenant.record_index` in `legacy` and
+ * `copying`, `tenant.records_v2` and `tenant.record_index_v2` in `split`). Read in a read
+ * transaction of `db`, so it follows the tenant's state, not the environment of the run. For
+ * tests that name a record table in SQL text outside the store; a typed type keeps its own table.
+ */
+export async function recordTablesOf(db: TenantDb): Promise<{ records: string; index: string }> {
+  return db.read(async () => ({ records: jsonRecordTable(), index: indexTableOf() }));
+}
+
+/**
+ * records.md §7.2: writes one row as it is given, without the store, to the table of the tenant's
+ * storage state. With `SAMPLE_FORCE_INDEXED=1` and no `opts.schema` (so a sample type, every field
+ * flagged `indexed`), the same `commitChange` also writes the row's index entries of the
+ * supported fields, as the store's write path does (none for a deleted row), and their state rows
+ * with `ready` true, so the frozen read suites run through the index (records.md, Deviations
+ * §7.2).
  */
 export async function insertRawRecord(
   db: TenantDb,
@@ -142,15 +155,12 @@ export async function insertRawRecord(
       add(field.column, '', value);
     }
   }
-  let table = 'records';
   if (type.storage === 'json') {
     add('data', '::jsonb', json(inJson));
   } else {
     if (!type.table || !NAME_RE.test(type.table)) throw new Error('insertRawRecord: bad table');
-    table = type.table;
     add('extra', '::jsonb', json(inJson));
   }
-  const text = `insert into tenant.${table} (${columns.join(', ')}) values (${marks.join(', ')})`;
 
   return commitChange(db, {
     actor: { userId: null, staffId: null, requestId: 'record.raw_insert' },
@@ -159,6 +169,8 @@ export async function insertRawRecord(
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
+      // The table of the tenant's layout (records.md §7.2), named inside this transaction.
+      const text = `insert into ${tableOf(type)} (${columns.join(', ')}) values (${marks.join(', ')})`;
       await tx.query(text, params);
       if (forceIndexed) {
         const kept = type.fields.filter((f) => indexColumnOf(f) !== null).map((f) => f.id);
