@@ -32,7 +32,8 @@
     },
     "T15XS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true
     },
     "T15XS05": {
       "status": "todo",
@@ -65,13 +66,24 @@
     "T15XS12": {
       "status": "todo",
       "attempts": 0
+    },
+    "T15XS04a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "T15XS04b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "T15XS01",
     "T15XS02",
     "T15XS03",
-    "T15XS04",
+    "T15XS04a",
+    "T15XS04b",
     "T15XS05",
     "T15XS06",
     "T15XS07",
@@ -82,5 +94,13 @@
     "T15XS12"
   ],
   "watchdog": "trig_01MJHjf2KPjCv6EwbhVPW9jH",
-  "runner_started_at": "2026-12-09T12:38:51Z"
+  "runner_started_at": "2026-12-09T12:38:51Z",
+  "last_failure": {
+    "id": "T15XS04",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15XS04.md) says:\nBlocked by a frozen check, not by the writer. `toUbl` is complete: both golden files come out byte\nfor byte, and every plan check, typecheck, lint and the whole unit suite pass. `pnpm verify` still\nfails at `pnpm check` on `tools/checks/no-crm-code.mjs`. `tools/**` is under \"Do not change\", so I\ncannot fix the check in this step.\n\nWhat is wrong:\n- `tools/checks/no-crm-code.mjs` fails a source file under `packages/*/src` when the word\n  `contact` (case-insensitive, word-bounded) appears in any string literal. The check is there to\n  keep CRM vocabulary in `templates/crm`.\n- The golden file `packages/einvoice/test/golden/domestic-se.xml` (frozen, lines 54 to 56) holds\n  the UBL 2.1 aggregate `<cac:Contact><cbc:ElectronicMail>` for the buyer's e-mail (BT-58). This\n  is the Peppol BIS path for BT-43/BT-58 (`cac:Party/cac:Contact/cbc:ElectronicMail`; T15XS03\n  `Peppol pages:`), and the plan's own order check lists `Contact` inside `Party`. So the writer\n  has to emit the element name `cac:Contact`.\n- The check reports: `packages/einvoice/src/ubl.ts:117: the word \"Contact\" in a string`. This is\n  a false positive: a fixed UBL schema element name, not CRM code.\n- The only ways to pass wit",
+    "log": null,
+    "at": "2026-12-09T14:32:33Z"
+  }
 }
