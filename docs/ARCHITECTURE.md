@@ -2323,6 +2323,9 @@ the rule.
   app role and calls every definer function the role may execute. A `platform_api` function takes
   its arguments from `functions` of `packages/server/test/isolation-inputs/platform-api.ts`, any
   other from `definers` in `packages/server/test/isolation-inputs/definer-functions.ts`.
+  A function that refuses the registry's arguments on its first line gets calls of its own in
+  the case, so its body is reached: `rateCalls` calls `fx_rates_put` and `fx_rates_on` as `ecb`
+  (the registry gives them a tenant id as the provider), with the outcome of each call fixed.
 - `withTempObjects` of `@erp/db/testing` (tenancy §9) runs a test as an app role in a transaction
   that may create temporary objects and always rolls back. Its uncommitted grant locks the
   database's row in `pg_database`, so a second session on the same database waits (30 seconds,

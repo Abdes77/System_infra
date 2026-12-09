@@ -8,7 +8,8 @@
 // app role `erp_…` that does not own the functions, every SECURITY DEFINER function the role may
 // execute is read from the catalog and called with the registry's valid arguments
 // (packages/server/test/isolation-inputs: `functions` for the client's `platform_api`
-// functions, `definers` for the others) and with null and malformed values of each argument:
+// functions, `definers` for the others) and with null and malformed values of each argument
+// (the reference-rate functions also as their provider `ecb`, see `rateCalls`):
 //
 //   - a baseline session (`withTempObjects`, no shadow) keeps each call's outcome;
 //   - two shadow sessions, one per form, plant the shadows and run the controls before any
@@ -160,6 +161,8 @@ interface Call {
   label: string;
   sql: string;
   params: (string | null)[];
+  /** The outcome the call has in every session, where it is known: success or the message. */
+  expected?: 'success' | 'INVALID_BATCH';
 }
 type Outcome = { ok: true } | { ok: false; code: string; message: string };
 interface CallResult {
@@ -260,11 +263,18 @@ async function readDatabase(target: DbTarget): Promise<Omit<Database, 'targets'>
   });
 }
 
+/** The statement that calls `d` with one parameter of each type, cast by its catalog name. */
+const statementOf = (d: Definer, types: ArgType[]): string =>
+  `select 1 as k1 from ${d.qualified}(${types
+    .map((t, i) => `$${i + 1}::${SQL_TYPE[t]}`)
+    .join(', ')})`;
+
 /** The calls of one function: the valid one, then null and bad values of each argument. */
 function callsOf(d: Definer, args: PlatformArg[], ids: TenantIds): Call[] {
-  const sql = `select 1 as k1 from ${d.qualified}(${args
-    .map((a, i) => `$${i + 1}::${SQL_TYPE[a.type]}`)
-    .join(', ')})`;
+  const sql = statementOf(
+    d,
+    args.map((a) => a.type),
+  );
   const valid = args.map((a) => encode(a, a.value(ids)));
   const calls: Call[] = [{ key: d.key, label: VALID, sql, params: valid }];
   args.forEach((a, index) => {
@@ -284,6 +294,68 @@ function callsOf(d: Definer, args: PlatformArg[], ids: TenantIds): Call[] {
     }
   }
   return calls;
+}
+
+const DAY_MS = 86_400_000;
+const shiftDay = (day: string, days: number): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+const isWeekday = (day: string): boolean => (new Date(`${day}T00:00:00Z`).getUTCDay() || 7) < 6;
+const FX_PUT = 'platform_api.fx_rates_put';
+const FX_ON = 'platform_api.fx_rates_on';
+
+/**
+ * The reference-rate functions (migrations 1400 to 1402) called as their one provider, `ecb`.
+ * The registry's calls carry a tenant id as the provider (the swap of the isolation suite), and
+ * both functions refuse that on their first line: no cast and no query of their bodies, and no
+ * value of `p_day`, is reached by them. These calls reach every part of both bodies. Their
+ * order matters and is the same in every session: a rate is stored, read on its day and on
+ * every other date, then `fx_rates_put` refuses or accepts a batch at each of its later checks.
+ * A session is one transaction that is rolled back, so nothing is stored; the code `QKA` and
+ * the weekdays 27 to 32 days back (UTC) are used by no other test.
+ */
+function rateCalls(definers: Definer[]): Call[] {
+  const put = definers.find((d) => d.key === FX_PUT);
+  const on = definers.find((d) => d.key === FX_ON);
+  let first = shiftDay(new Date().toISOString().slice(0, 10), -30);
+  while (!isWeekday(first)) first = shiftDay(first, -1);
+  let next = shiftDay(first, 1);
+  while (!isWeekday(next)) next = shiftDay(next, 1);
+  const batch = (day: string, rate: string) => JSON.stringify([{ day, currency: 'QKA', rate }]);
+  const putCall = (label: string, json: string, expected: Call['expected']): Call[] =>
+    put
+      ? [
+          {
+            key: FX_PUT,
+            label: `as ecb: ${label}`,
+            sql: statementOf(put, ['text', 'jsonb']),
+            params: ['ecb', json],
+            expected,
+          },
+        ]
+      : [];
+  const onCall = (label: string, day: string | null): Call[] =>
+    on
+      ? [
+          {
+            key: FX_ON,
+            label: `as ecb: ${label}`,
+            sql: statementOf(on, ['text', 'date']),
+            params: ['ecb', day],
+            expected: 'success',
+          },
+        ]
+      : [];
+  return [
+    ...putCall('a rate of twelve decimals', batch(first, '1.234567890123'), 'success'),
+    ...onCall('the day of the stored rate', first),
+    ...onCall('the day after it', next),
+    ...BAD.date.flatMap((bad) => onCall(`day = ${show(bad)}`, bad)),
+    ...putCall('a day that is no date', batch('2026-02-30', '1.3'), 'INVALID_BATCH'),
+    ...putCall('a rate of 0', batch(next, '0.000'), 'INVALID_BATCH'),
+    ...putCall('a rate over 50 % above the day before', batch(next, '9'), 'INVALID_BATCH'),
+    ...putCall('the next day, within 50 %', batch(next, '1.3'), 'success'),
+    ...putCall('the stored day again', batch(first, '1.234567890123'), 'success'),
+  ];
 }
 
 /** What the two sequences have counted so far. */
@@ -490,7 +562,7 @@ beforeAll(async () => {
         );
         continue;
       }
-      const calls = executable.flatMap((d) => callsFor(d) ?? []);
+      const calls = [...executable.flatMap((d) => callsFor(d) ?? []), ...rateCalls(executable)];
       visits.push({ db: database.db, role, target, definers: executable, calls });
     }
   }
@@ -574,6 +646,21 @@ describe('F-17: definer functions and the caller temporary types', () => {
         }
       });
     }
+    // A call whose outcome is known (the reference rates as `ecb`) has it in the baseline, and so,
+    // by the comparison above, in every session: one that ended otherwise, the same with and
+    // without the shadows, would not have reached the part of the body it is here for.
+    for (const r of runs.filter((b) => b.form === 'baseline')) {
+      for (const res of r.results) {
+        const want = res.call.expected;
+        if (want === undefined) continue;
+        const got = res.outcome.ok ? 'success' : res.outcome.message;
+        if (got === want) continue;
+        problems.push(
+          `${r.visit.db}, ${r.visit.role}, baseline: ${res.call.key}, ${res.call.label}: ` +
+            `${describeOutcome(res.outcome)} where ${want} was expected`,
+        );
+      }
+    }
     expect(problems.length, problems.join('\n')).toBe(0);
   }, 10_000);
 
@@ -604,6 +691,22 @@ describe('F-17: definer functions and the caller temporary types', () => {
         ).toEqual([]);
         expect(run?.results.length).toBe(visit.calls.length);
       }
+    }
+    // The reference-rate functions were called as `ecb` by the client and by the admin, in the
+    // baseline and in both forms: a rate was stored and read (see `rateCalls`).
+    for (const role of ['erp_client', 'erp_admin']) {
+      const asEcb = runs.filter(
+        (r) =>
+          r.visit.role === role &&
+          [FX_PUT, FX_ON].every((key) =>
+            r.results.some(
+              (res) => res.call.key === key && res.call.expected === 'success' && res.outcome.ok,
+            ),
+          ),
+      );
+      expect(asEcb.map((r) => r.form).sort(), `${role}: the rates as ecb`).toEqual(
+        ['baseline', ...FORMS].sort(),
+      );
     }
     const publicOnes = databases.flatMap((d) =>
       d.definers.filter((x) => x.publicExecutes).map((x) => `${d.db}: ${x.key}`),
