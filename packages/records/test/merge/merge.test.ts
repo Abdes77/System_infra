@@ -4,7 +4,14 @@
 // versions written since, judged from the history rows; otherwise `ConflictError`, with `fields`
 // after a clash. Case by case on both storage settings, the pure rule, and 200 generated pairs of
 // concurrent saves.
-import { type Actor, ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
+import {
+  type Actor,
+  ForbiddenError,
+  getTenantDb,
+  type TenantDb,
+  type TestTenant,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -12,6 +19,7 @@ import {
   type AccessPolicy,
   ConflictError,
   createRecordStore,
+  NotFoundError,
   type RecordRow,
   type RecordStore,
   type RecordTypeDef,
@@ -387,6 +395,50 @@ describe.each(STORAGES)('merging concurrent saves on %s storage', (storage) => {
       version: 3,
       values: byId({ text: 'free', choice: 'done', number: 1 }),
     });
+  });
+
+  it('an older save meets the refusals of permissions.md §4.3 in their order, before any merge', async () => {
+    // The rule: choice is todo. The other side moves the record out of it and renames it.
+    const todo = {
+      allow: true,
+      when: {
+        v: 1 as const,
+        root: { op: 'eq', left: { field: f('choice') }, right: { value: 'todo' } },
+      },
+    } as TypePolicy['update'];
+    const row = await mine().create(type.id, { values: byId({ text: 'One', choice: 'todo' }) });
+    await theirs().update(type.id, row.id, {
+      expectedVersion: 1,
+      values: byId({ choice: 'done', text: 'Theirs' }),
+    });
+    const attempt = (s: RecordStore, values: Record<string, unknown>) =>
+      refusedWithoutTrace(row.id, () =>
+        s.update(type.id, row.id, { expectedVersion: 1, values: byId(values) }),
+      );
+    // 1. The rule on the stored row, as it is now: a save that shares no field with the other
+    //    side is not merged, and one that shares a field is not answered with a conflict.
+    const ruled = store(typed({ update: todo }));
+    for (const values of [{ number: 1 }, { text: 'Mine' }]) {
+      const error = await attempt(ruled, values);
+      expect(error).toBeInstanceOf(ForbiddenError);
+      expect(error).not.toHaveProperty('current');
+      expect(error).not.toHaveProperty('fields');
+    }
+    // A record the caller may no longer read does not exist for them.
+    const reader = store(typed({ read: todo as TypePolicy['read'] }));
+    for (const values of [{ number: 1 }, { text: 'Mine' }]) {
+      expect(await attempt(reader, values)).toBeInstanceOf(NotFoundError);
+    }
+    // 2. Validation comes before the version: a clash is not told to a save that is not valid.
+    const invalid = await attempt(mine(), { text: 'Mine', choice: 'nope' });
+    expect(invalid).toBeInstanceOf(ValidationError);
+    expect((invalid as ValidationError).issues).toEqual([
+      { path: f('choice'), code: 'unknown_option' },
+    ]);
+    // 3. Only then the version: the same save without the invalid value is a clash.
+    const clash = await attempt(mine(), { text: 'Mine' });
+    expect(clash).toBeInstanceOf(ConflictError);
+    expect((clash as ConflictError).fields).toEqual([f('text')]);
   });
 
   // ---------- 200 generated pairs of concurrent saves ----------
