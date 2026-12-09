@@ -2,8 +2,9 @@
 
 ## Outcome
 
-Every acceptance command of the track passes with all repairs of TFX1S01 to TFX1S06 in the tree
-together. This step repairs nothing: the code of the earlier steps was reviewed and is not yours
+Every acceptance command of the track passes with all repairs of TFX1S01a, TFX1S01b and TFX1S02 to
+TFX1S06 in the tree together (TFX1S01 was replaced by replan with TFX1S01a and TFX1S01b; its report
+stays as the blocked first attempt). This step repairs nothing: the code of the earlier steps was reviewed and is not yours
 to change.
 
 The commands come in two kinds:
@@ -32,8 +33,9 @@ Rule 14 of `autobuild/RULES.md` does not come into play: no code is written.
 
 - `autobuild/SPEC.md` ("KPIs of this track")
 - `autobuild/plan.json`: the `checks` of this step
-- `autobuild/reports/TFX1S01.md` to `TFX1S06.md` and their `.review.md` files: status,
-  deviations, product bugs, anything listed for the chain session
+- `autobuild/reports/TFX1S01.md` (the blocked first attempt), `TFX1S01a.md`, `TFX1S01b.md` and
+  `TFX1S02.md` to `TFX1S06.md`, and their `.review.md` files: status, deviations, product bugs,
+  anything listed for the chain session
 
 ## Owns
 
@@ -50,10 +52,11 @@ Rule 14 of `autobuild/RULES.md` does not come into play: no code is written.
 - Consumes: everything the track built.
 - Provides: the report TFX1S08 writes from, with these headings: `Readings` (one line per command
   you ran, with the numbers), `Per test` (one line per repaired test: cause, repair, product bug
-  yes or no, from the step reports), `Not verified` (at least: GitHub's checks of the pull
-  request; that 20 runs cannot rule out a flake rarer than about 1 in 20; the long proofs, which
-  the gate runs after this report), and `For the chain session` (every item the reports of TFX1S01
-  to TFX1S06 and their reviews left for it, the TK4 finding above, anything you saw).
+  yes or no, from the step reports; for `e2e/blocks-board.spec.ts:88` TFX1S01b's outcome, which can
+  be "not reproduced, not verified"), `Not verified` (at least: GitHub's checks of the pull
+  request; :88 when TFX1S01b says `Reproduced: no`; that 20 runs cannot rule out a flake rarer than about 1 in 20; the long proofs, which
+  the gate runs after this report), and `For the chain session` (every item the reports of TFX1S01,
+  TFX1S01a, TFX1S01b and TFX1S02 to TFX1S06 and their reviews left for it, the TK4 finding above, anything you saw).
 
 ## Done when
 

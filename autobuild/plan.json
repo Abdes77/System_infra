@@ -23,7 +23,7 @@
    "id": "KFX1",
    "name": "Repaired tests, runs in a row under load",
    "target": "20 of 20 for each repaired test, no pass on a rerun",
-   "how": "autobuild/steps/tfx1-proof.mjs proof: Playwright --repeat-each 20 for the board and builder-page files, 20 pnpm test runs for each vitest file, with the server and database suites running in the background; in TFX1S01 to TFX1S05 and again in TFX1S07 (summaries in .tmp/tfx1-accept-*.log)",
+   "how": "autobuild/steps/tfx1-proof.mjs proof: Playwright --repeat-each 20 for the board and builder-page files, 20 pnpm test runs for each vitest file, with the server and database suites running in the background; in TFX1S01a, TFX1S01b and TFX1S02 to TFX1S05 and again in TFX1S07 (summaries in .tmp/tfx1-accept-*.log)",
    "step": "TFX1S07"
   },
   {
@@ -67,22 +67,25 @@
  ],
  "steps": [
   {
-   "id": "TFX1S01",
-   "title": "Board and builder-page browser tests made deterministic (board :68 first: it turned main red)",
+   "id": "TFX1S01a",
+   "title": "Board :68 and builder-page :30: the earlier attempt's repairs restored and proven (board :68 first: it turned main red)",
    "milestone": "M1",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Finding what a browser test races against, reproducing it on the old code and choosing a real event to wait for needs judgment across the board block, the builder and the server, so opus at high (the spec said medium; the plan review raised it); the 20-run proof under load and the guards are checks, and an opus review at high by an agent that did not see the work judges whether each wait is a real event and re-runs the reproduction against the old code.",
+   "why": "The first attempt (TFX1S01, blocked on :88 alone) repaired :68 (a test fault) and :30 (a product bug in the builder's draft store) with reproductions on the old code; this step restores that saved diff, confirms the unit reproduction, and runs the 20-run proofs and guards, which still needs judgment if a proof fails (a real cause versus a disguised delay), so opus at high, and an opus review at high by an agent that did not see the work re-runs a reproduction against the old code and judges each wait.",
    "depends_on": [],
    "covers": [
     "QFX1.1",
     "QFX1.4"
    ],
    "checks": [
-    "node autobuild/steps/tfx1-proof.mjs owned TFX1S01 && node autobuild/steps/tfx1-proof.mjs loosen TFX1S01 && node autobuild/steps/tfx1-proof.mjs kept TFX1S01",
+    "node autobuild/steps/tfx1-proof.mjs owned TFX1S01a && node autobuild/steps/tfx1-proof.mjs loosen TFX1S01a && node autobuild/steps/tfx1-proof.mjs kept TFX1S01a",
+    "for f in e2e/blocks-board.spec.ts packages/builder/src/store.ts packages/builder/test/store/stale-load.test.tsx; do test -n \"$(git status --porcelain -- $f)\" || { echo \"$f: the repair of the earlier attempt (autobuild/failed/TFX1S01.patch) is not in the tree\"; exit 1; }; done && mkdir -p .tmp && git show HEAD:e2e/blocks-board.spec.ts | awk 'index($0,\"the keyboard lifts a card\"){s=1} s{print} s&&/^}\\);/{exit}' > .tmp/tfx1-a-b88-head.txt && awk 'index($0,\"the keyboard lifts a card\"){s=1} s{print} s&&/^}\\);/{exit}' e2e/blocks-board.spec.ts > .tmp/tfx1-a-b88-now.txt && test -s .tmp/tfx1-a-b88-head.txt && cmp -s .tmp/tfx1-a-b88-head.txt .tmp/tfx1-a-b88-now.txt || { echo 'e2e/blocks-board.spec.ts: the keyboard test (:88) belongs to TFX1S01b and must be unchanged here'; exit 1; }",
+    "grep -Eqx 'Generalises: (yes|no)' autobuild/reports/TFX1S01a.md || { echo 'autobuild/reports/TFX1S01a.md: the line Generalises: yes or Generalises: no is missing'; exit 1; }",
+    "pnpm exec vitest run packages/builder/test/store/stale-load.test.tsx",
     {
-     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tfx1-proof.mjs proof e2e-files --runs 1 --load --assert playwright -- pnpm test:e2e e2e/blocks-board.spec.ts e2e/builder-page.spec.ts --repeat-each 20",
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tfx1-proof.mjs proof e2e-files-a --runs 1 --load --assert playwright -- pnpm test:e2e e2e/blocks-board.spec.ts e2e/builder-page.spec.ts --grep-invert \"the keyboard lifts a card\" --repeat-each 20",
      "timeout_s": 3600
     }
    ],
@@ -138,6 +141,93 @@
     "packages/server/test/background/cron.test.ts",
     "packages/db",
     "packages/permissions"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "TFX1S01b",
+   "title": "Board :88 (keyboard drop): one bounded reproduction by its cause; repaired and proven if it shows, recorded as not reproduced if not",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "About 61 runs on the old code did not show :88's failure, so this step is a bounded search for a cause with new leads (earlier failure records, CI logs, the No value column, shared-tenant rows and the 200-card page, overlay timing) and, if it shows, a repair by cause; that needs judgment, so opus at high, and an opus review at high by an agent that did not see the work judges whether the conditions tried were real leads and, if repaired, whether the wait is a real event; the checks hold the guards, the report and decision lines, and the 20-run proofs of :88 and the whole board file under load.",
+   "depends_on": [
+    "TFX1S01a"
+   ],
+   "covers": [
+    "QFX1.1",
+    "QFX1.4"
+   ],
+   "checks": [
+    "node autobuild/steps/tfx1-proof.mjs owned TFX1S01b && node autobuild/steps/tfx1-proof.mjs loosen TFX1S01b && node autobuild/steps/tfx1-proof.mjs kept TFX1S01b",
+    "r=autobuild/reports/TFX1S01b.md; grep -Eqx 'Reproduced: (yes|no)' $r && grep -Eqx 'Generalises: (yes|no)' $r || { echo \"$r: the lines Reproduced: yes|no and Generalises: yes|no are required\"; exit 1; }; t=$(git diff -U0 HEAD -- docs/DECISIONS.md | grep -E '^\\+- TFX1S01b:' | tr '\\n' ' '); for w in 'blocks-board.spec.ts:88' 'old code'; do printf '%s' \"$t\" | grep -qF -e \"$w\" || { echo \"docs/DECISIONS.md: no added line '- TFX1S01b: ...' names $w\"; exit 1; }; done; git diff --numstat HEAD -- docs/DECISIONS.md | awk '$2 != 0 { bad = 1 } END { exit bad }' || { echo 'docs/DECISIONS.md: lines were removed'; exit 1; }; if grep -qx 'Reproduced: no' $r; then git diff --quiet HEAD -- e2e packages apps && test -z \"$(git ls-files -o --exclude-standard -- e2e packages apps)\" || { echo 'Reproduced: no, so the test and the product stay unchanged (remove every temporary aid)'; exit 1; }; grep -qF 'not reproduced, not verified' $r || { echo \"$r: name :88 as 'not reproduced, not verified'\"; exit 1; }; fi",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tfx1-proof.mjs proof b88-gate --runs 1 --load --assert playwright -- pnpm test:e2e e2e/blocks-board.spec.ts -g \"the keyboard lifts a card\" --repeat-each 20",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tfx1-proof.mjs proof board-file-b --runs 1 --load --assert playwright -- pnpm test:e2e e2e/blocks-board.spec.ts --repeat-each 20",
+     "timeout_s": 3600
+    }
+   ],
+   "protect": [
+    "autobuild/steps/tfx1-proof.mjs",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "vitest.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "turbo.json",
+    ".env.e2e",
+    ".env.test",
+    ".env.test.split",
+    ".env.example",
+    "packages/db/migrations",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/server/test/contract",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "tools/contract-baseline.json",
+    "tools/contract-frozen.json",
+    "tools/contract-pending.json",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/FINDINGS.md",
+    ".github",
+    "tools",
+    "docs/acceptance",
+    "docs/BUILD_REPORT.md",
+    "docs/ARCHITECTURE.md",
+    "docs/HOWTO.md",
+    "docs/RUNBOOK.md",
+    "docs/HUMAN_TODO.md",
+    "e2e/README.md",
+    "autobuild/FABLE_OWED.md",
+    "packages/db/test/ping.test.ts",
+    "packages/permissions/test/org/units.test.ts",
+    "packages/db/test/isolation-probe.test.ts",
+    "packages/server/test/connectors/leak.test.ts",
+    "packages/server/test/background/cron.test.ts",
+    "packages/db",
+    "packages/permissions",
+    "e2e/builder-page.spec.ts",
+    "packages/builder"
    ],
    "review": {
     "model": "opus",
@@ -590,7 +680,8 @@
    "effort": "medium",
    "why": "The builder runs the short commands and reports; the long proofs run in the gate with their summaries written to .tmp/tfx1-accept-*.log for TFX1S08; nothing is repaired (the code is protected) and the checks are the acceptance commands themselves, so sonnet at medium without a review.",
    "depends_on": [
-    "TFX1S01",
+    "TFX1S01a",
+    "TFX1S01b",
     "TFX1S02",
     "TFX1S03",
     "TFX1S04",
@@ -705,7 +796,7 @@
    "kind": "docs",
    "model": "sonnet",
    "effort": "medium",
-   "why": "Added lines whose content comes from the reports of TFX1S01 to TFX1S07 and the acceptance logs, with the code protected and each addition proved by a search and by the report check, so sonnet at medium without a review; it depends on no step so that it runs (last, by order) even when a repair step blocked, and says so.",
+   "why": "Added lines whose content comes from the reports of TFX1S01a, TFX1S01b and TFX1S02 to TFX1S07 (and the blocked first attempt TFX1S01) and the acceptance logs, with the code protected and each addition proved by a search and by the report check, so sonnet at medium without a review; it depends on no step so that it runs (last, by order) even when a repair step blocked, and says so.",
    "depends_on": [],
    "covers": [
     "QFX1.1",
@@ -716,7 +807,7 @@
     "node autobuild/steps/tfx1-proof.mjs owned TFX1S08",
     "git diff --numstat HEAD -- docs/BUILD_REPORT.md docs/ARCHITECTURE.md docs/DECISIONS.md e2e/README.md autobuild/FABLE_OWED.md | awk '$2 != 0 { bad = 1 } END { exit bad }'",
     "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TFX1' && for w in 'TFX1S07' 'blocks-board.spec.ts' 'builder-page.spec.ts' 'ping.test.ts' 'units.test.ts' 'isolation-probe.test.ts' 'leak.test.ts' 'cron.test.ts' 'kpi:jobs' '20 runs in a row' 'Not verified' 'Left to the chain session'; do awk '/^## Final build, track TFX1$/{s=1} s' docs/BUILD_REPORT.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: missing $w\"; exit 1; }; done",
-    "if grep -qx 'Generalises: yes' autobuild/reports/TFX1S01.md 2>/dev/null; then git diff -U0 HEAD -- e2e/README.md | grep -E '^\\+[^+]' | grep -q 'TFX1' || { echo 'TFX1S01 says a cause generalises: e2e/README.md needs its rule line'; exit 1; }; fi",
+    "if cat autobuild/reports/TFX1S01a.md autobuild/reports/TFX1S01b.md 2>/dev/null | grep -qx 'Generalises: yes'; then git diff -U0 HEAD -- e2e/README.md | grep -E '^\\+[^+]' | grep -q 'TFX1' || { echo 'TFX1S01a or TFX1S01b says a cause generalises: e2e/README.md needs its rule line'; exit 1; }; fi",
     "grep -q '^| TFX1 | TFX1S03 |' autobuild/FABLE_OWED.md && grep -q '^| TFX1 | TFX1S05 |' autobuild/FABLE_OWED.md || { echo 'autobuild/FABLE_OWED.md: rows for TFX1S03 and TFX1S05 are missing'; exit 1; }",
     "t=$(git diff -U0 HEAD -- docs/DECISIONS.md | grep -E '^\\+- TFX1' | tr '\\n' ' '); for w in 'tools/checks/report.mjs' 'packages/db/test/isolation-probe.test.ts' 'exit' 'kpi:jobs' 'TFX1S08'; do printf '%s' \"$t\" | grep -qF -e \"$w\" || { echo \"docs/DECISIONS.md: the TFX1 lines do not name $w\"; exit 1; }; done",
     "node tools/checks/report.mjs && node tools/checks/report.mjs --extras && node tools/checks/findings.mjs --report"

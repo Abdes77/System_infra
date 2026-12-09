@@ -54,6 +54,22 @@ const STEPS = {
     deny: [LEAK, CRON],
     kept: [BOARD, BUILDER],
   },
+  // TFX1S01 was replaced by replan: TFX1S01a restores and proves its :68 and :30 repairs,
+  // TFX1S01b takes :88 alone.
+  TFX1S01a: {
+    allow: [BOARD, BUILDER, 'e2e/helpers.ts', 'packages/blocks/src/blocks/board/**',
+      'packages/blocks/test/board/**', 'packages/builder/src/**', 'packages/builder/test/**',
+      'packages/server/src/**', 'packages/server/test/**', 'packages/records/src/**', 'packages/records/test/**'],
+    deny: [LEAK, CRON],
+    kept: [BOARD, BUILDER],
+  },
+  TFX1S01b: {
+    allow: [BOARD, 'e2e/helpers.ts', 'packages/blocks/src/blocks/board/**', 'packages/blocks/src/hooks.ts',
+      'packages/blocks/test/board/**', 'packages/server/src/**', 'packages/server/test/**',
+      'packages/records/src/**', 'packages/records/test/**'],
+    deny: [LEAK, CRON],
+    kept: [BOARD],
+  },
   TFX1S02: {
     allow: [PING, 'packages/db/test/ping-*.test.ts', 'packages/db/src/platform-api.ts'],
     deny: [],

@@ -3,11 +3,56 @@
   "status": "running",
   "started_at": "2026-12-09T07:37:51Z",
   "runner": "016VpDmmeKKE5ia8MgBUjZjA",
-  "lean": false,
+  "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "TFX1S01": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TFX1S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TFX1S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TFX1S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TFX1S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TFX1S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TFX1S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TFX1S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TFX1S01a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TFX1S01b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    }
+  },
   "known": [
-    "TFX1S01",
+    "TFX1S01a",
+    "TFX1S01b",
     "TFX1S02",
     "TFX1S03",
     "TFX1S04",
@@ -17,5 +62,13 @@
     "TFX1S08"
   ],
   "watchdog": "trig_01CU6X6QhiUQEsZsfnhfbsJg",
-  "runner_started_at": "2026-12-09T07:37:56Z"
+  "runner_started_at": "2026-12-09T07:37:56Z",
+  "last_failure": {
+    "id": "TFX1S01",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TFX1S01.md) says:\nTFX1S01: board and builder-page browser tests made deterministic.\n\nRepaired:\n- `e2e/blocks-board.spec.ts:68`: a test fault.\n- `e2e/builder-page.spec.ts:30`: a product bug in the builder's draft store.\n\nBlocked on one item. \"Each test was made to fail on the old code\" does not hold for `e2e/blocks-board.spec.ts:88`. Its reported failure (\"after the drop, the card was not in Open within 5 s\") did not show in about 61 runs on the old code, under load, under CPU throttling and in the CI file order. So no cause could be named, and that test is unchanged. Everything else in \"Done when\" holds.\n\n## Done when\n\n### `pnpm verify` exits 0\n- Command: `pnpm verify` (full run, about 9 minutes, output in `.tmp/verify.txt`).\n- Result: `Test Files 472 passed | 10 skipped (482)`, `Tests 18991 passed | 19 skipped`, `verify: ok`, exit 0.\n\n### Each test was made to fail on the old code\n\n**`e2e/blocks-board.spec.ts:68`: reproduced.**\n- CI evidence: GitHub `main` 41720b0, run 48239331547, job 148082224093. The log was fetched with `gh api`.\n  - Failure: `Error: expect(locator).toHaveCount(expected) failed … Expected: 3 Received: 4 … 4 × locator resolved to 0 elements, 10 × locator resolved to 4 elements`,",
+    "log": null,
+    "at": "2026-12-09T09:08:48Z"
+  }
 }
