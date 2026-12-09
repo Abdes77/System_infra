@@ -8,13 +8,12 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmnY7HbEPdQmpaCH7M4",
   "requirements": {
     "Q15.20": "packages/server/src/adapters/vies.ts: ViesQuery, ViesAnswer, ViesAdapter, viesAdapter(env?) as design 4.3; VIES_SOURCE vies|fixture|off (fixture only when APP_ENV is development or test), VIES_URL; 8 s timeout; a member-state error, timeout or 5xx is unavailable, never invalid; the fixture rules of design 4.3; vendor fields checked or the HUMAN_TODO line added",
-    "Q15.21": "packages/server/src/adapters/einvoice.ts: SenderInput, EInvoiceAdapter, EInvoiceError (code, transient), einvoiceAdapter(env?); EINVOICE_SOURCE storecove|fixture (default everywhere)|off; STORECOVE_URL, STORECOVE_API_KEY; 15 s timeout, at most 1 MB, no redirect to another host, the key never in a log line or error; the fixture rules; vendor fields checked or the HUMAN_TODO line added",
+    "Q15.21": "packages/server/src/adapters/einvoice.ts: SenderInput, EInvoiceAdapter, EInvoiceError (code, transient), einvoiceAdapter(env?); EINVOICE_SOURCE storecove|fixture|off (empty: fixture in development and test, off elsewhere, correcting design 4.3); STORECOVE_URL, STORECOVE_API_KEY; 15 s timeout, at most 1 MB, no redirect, the key never in a log line or error; idempotency per sender and key; the fixture rules; vendor fields checked or listed as unconfirmed",
     "Q15.22": "packages/server/test/adapters/vies.test.ts and einvoice.test.ts: the fixtures, and the live sources against a local HTTP stand-in (valid, invalid, member-state error, timeout, 5xx, redirect to another host, oversized answer, 401 with the key absent from the error)",
     "Q15.23": "packages/server/test/live/vies.live.test.ts (one known number, answer shape) and einvoice.live.test.ts (sandbox lookup and status only, skipped without STORECOVE_API_KEY), both skipped by pnpm verify and cleanly when offline",
     "Q15.24": "Both adapters exported from packages/server/src/adapters/index.ts (reached as @erp/server/adapters); the variables in .env.example; both adapter files in tools/checks/egress-allow.json (T08A is merged)",
@@ -25,28 +24,28 @@
       "id": "KV1",
       "name": "Adapter cases",
       "target": "100 % of the cases of Q15.22 pass (every source, fixture and stand-in label of both files, none failed or skipped)",
-      "how": "pnpm test packages/server/test/adapters/vies.test.ts packages/server/test/adapters/einvoice.test.ts with the vitest JSON label count of T15VS08; one KV1 row in docs/KPI_LOG.md (not in autobuild/kpi.json: other tracks use the id KV1)",
-      "step": "T15VS08"
+      "how": "pnpm test packages/server/test/adapters/vies.test.ts packages/server/test/adapters/einvoice.test.ts with the vitest JSON label count of T15VS09; one KV1 row in docs/KPI_LOG.md (not in autobuild/kpi.json: other tracks use the id KV1)",
+      "step": "T15VS09"
     },
     {
       "id": "K1",
       "name": "Tenant isolation leaks",
       "target": "0 leaks; nothing tenant-related changes",
-      "how": "suite kpi:k1 of the strict acceptance run, pnpm kpi:k1 --gate and node tools/kpi/validate.mjs --pass K1 in T15VS08",
-      "step": "T15VS08"
+      "how": "suite kpi:k1 of the strict acceptance run, pnpm kpi:k1 --gate and node tools/kpi/validate.mjs --pass K1 in T15VS09",
+      "step": "T15VS09"
     },
     {
       "id": "E2E",
-      "name": "Browser suite",
-      "target": "100 % pass, none skipped, at least the floor of tools/accept/suites.json",
-      "how": "suite test:e2e of the strict acceptance run and node tools/accept/run.mjs --floor in T15VS08",
-      "step": "T15VS08"
+      "name": "Browser suites",
+      "target": "test:e2e and test:a11y 100 % pass, none skipped, at least their floors in tools/accept/suites.json",
+      "how": "suites test:e2e and test:a11y of the strict acceptance run in the gate of T15VS09, then node tools/accept/run.mjs --floor",
+      "step": "T15VS09"
     }
   ],
   "milestones": [
     {
       "id": "M1",
-      "title": "VIES adapter"
+      "title": "Vendor transport and VIES adapter"
     },
     {
       "id": "M2",
@@ -54,31 +53,31 @@
     },
     {
       "id": "M3",
-      "title": "Wiring, hardening, acceptance and documents"
+      "title": "Wiring, hardening, integration, acceptance and documents"
     }
   ],
   "steps": [
     {
       "id": "T15VS01",
-      "title": "VIES adapter with its fixture, and the limited vendor request",
+      "title": "The limited vendor request vendorRequest and its tests",
       "milestone": "M1",
       "kind": "build",
-      "model": "sonnet",
+      "model": "opus",
       "effort": "high",
-      "why": "The brief fixes every name, default, answer mapping and limit, and fx.ts in the same package is the pattern for the limited request, so sonnet at high builds it; the reviewer is raised from the spec's opus at medium to opus at high because vendorRequest is the network boundary both adapters rest on and a fixture-only test cannot show its faults (T15VS02 then proves them against a stand-in).",
+      "why": "The transport both adapters and the API key rest on (timeout over the body, byte limit, every redirect refused, errors that never carry the underlying message) is subtle and not product-specific, so it is split out of the VIES step and built on opus at high with its own tests; reviewed at opus high. Its review would have run on fable at high; it runs on opus at high (owner rule of 9 December 2026), and the orchestrator writes the track's FABLE_OWED.md line after it.",
       "depends_on": [],
       "covers": [
         "Q15.20",
+        "Q15.21",
         "Q15.22"
       ],
       "checks": [
-        "pnpm test packages/server/test/adapters/vies.test.ts",
-        "mkdir -p .tmp && rm -f .tmp/t15v-s01.json && { pnpm exec vitest run packages/server/test/adapters/vies.test.ts --reporter=json --outputFile=.tmp/t15v-s01.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s01.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #3' 'fixture: #4'",
-        "node tools/checks/egress-only.mjs && grep -q '\"packages/server/src/adapters/vies.ts\"' tools/checks/egress-allow.json && ! grep -q 'vendor-http' tools/checks/egress-allow.json",
-        "node -e \"const {execSync}=require('child_process');const old=JSON.parse(execSync('git show fe882e63:tools/checks/egress-allow.json').toString());const now=require('./tools/checks/egress-allow.json');const have=new Set(now.map(e=>e.file+'|'+e.reason));const miss=old.filter(e=>!have.has(e.file+'|'+e.reason)).map(e=>e.file);if(miss.length){console.error('egress-allow.json entries removed or changed: '+miss.join(', '));process.exit(1)}\"",
-        "! grep -nE '(^|[^A-Za-z_.])fetch\\(' packages/server/src/adapters/vendor-http.ts && grep -qE 'export (async )?function vendorRequest' packages/server/src/adapters/vendor-http.ts && grep -q 'export function viesAdapter' packages/server/src/adapters/vies.ts",
+        "pnpm test packages/server/test/adapters/vendor-http.test.ts",
+        "mkdir -p .tmp && rm -f .tmp/t15v-s01.json && { pnpm exec vitest run packages/server/test/adapters/vendor-http.test.ts --reporter=json --outputFile=.tmp/t15v-s01.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s01.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'transport: answer' 'transport: timeout' 'transport: byte limit' 'transport: redirect' 'transport: network' 'transport: message' 'guard: importers'",
+        "! grep -nE '(^|[^A-Za-z_.])fetch\\(' packages/server/src/adapters/vendor-http.ts && grep -qE 'export (async )?function vendorRequest' packages/server/src/adapters/vendor-http.ts && grep -q 'export class VendorHttpError' packages/server/src/adapters/vendor-http.ts",
+        "node tools/checks/egress-only.mjs && ! grep -q 'vendor-http' tools/checks/egress-allow.json && node -e \"const {execSync}=require('child_process');const old=JSON.parse(execSync('git show fe882e63:tools/checks/egress-allow.json').toString());const now=require('./tools/checks/egress-allow.json');const have=new Set(now.map(e=>e.file+'|'+e.reason));const miss=old.filter(e=>!have.has(e.file+'|'+e.reason)).map(e=>e.file);if(miss.length){console.error('egress-allow.json entries removed or changed: '+miss.join(', '));process.exit(1)}\"",
         "node tools/checks/licences.mjs",
-        "for l in 'Rule 14:' 'Vendor check:'; do grep -qF \"$l\" autobuild/reports/T15VS01.md || { echo \"report lacks $l\"; exit 1; }; done"
+        "for l in 'Rule 14:'; do grep -qF \"$l\" autobuild/reports/T15VS01.md || { echo \"report lacks $l\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -278,7 +277,9 @@
         "docs/KPI_LOG.md",
         "autobuild/kpi.json",
         "packages/server/test/live/vies.live.test.ts",
-        "packages/server/test/live/einvoice.live.test.ts"
+        "packages/server/test/live/einvoice.live.test.ts",
+        "docs/HUMAN_TODO.md",
+        "tools/checks/egress-allow.json"
       ],
       "review": {
         "model": "opus",
@@ -287,12 +288,12 @@
     },
     {
       "id": "T15VS02",
-      "title": "VIES live source against a local HTTP stand-in",
+      "title": "VIES adapter with its fixture",
       "milestone": "M1",
-      "kind": "test",
+      "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "The cases are listed one by one with the answer each must give and a stand-in pattern exists in pdf.test.ts, so sonnet at high writes them and repairs what they show; a label count proves every case exists and an opus review at medium (the spec's) checks that the tests really assert the D13 rule and the limits.",
+      "why": "With the transport done and proven, the brief fixes every name, default, input rule and answer mapping, so sonnet at high builds it; the spec's opus review at medium checks the D13 mapping and the vendor check, and T15VS03 proves the live source against a stand-in.",
       "depends_on": [
         "T15VS01"
       ],
@@ -302,8 +303,11 @@
       ],
       "checks": [
         "pnpm test packages/server/test/adapters/vies.test.ts",
-        "mkdir -p .tmp && rm -f .tmp/t15v-s02.json && { pnpm exec vitest run packages/server/test/adapters/vies.test.ts --reporter=json --outputFile=.tmp/t15v-s02.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s02.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #3' 'fixture: #4' 'stand-in: request' 'stand-in: valid' 'stand-in: invalid' 'stand-in: member-state error' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer'",
-        "node tools/checks/egress-only.mjs && grep -q '\"packages/server/src/adapters/vies.ts\"' tools/checks/egress-allow.json && ! grep -q 'vendor-http' tools/checks/egress-allow.json"
+        "mkdir -p .tmp && rm -f .tmp/t15v-s02.json && { pnpm exec vitest run packages/server/test/adapters/vies.test.ts --reporter=json --outputFile=.tmp/t15v-s02.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s02.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #4' 'fixture: #5'",
+        "node tools/checks/egress-only.mjs && grep -q '\"packages/server/src/adapters/vies.ts\"' tools/checks/egress-allow.json && ! grep -q 'vendor-http' tools/checks/egress-allow.json && node -e \"const {execSync}=require('child_process');const old=JSON.parse(execSync('git show fe882e63:tools/checks/egress-allow.json').toString());const now=require('./tools/checks/egress-allow.json');const have=new Set(now.map(e=>e.file+'|'+e.reason));const miss=old.filter(e=>!have.has(e.file+'|'+e.reason)).map(e=>e.file);if(miss.length){console.error('egress-allow.json entries removed or changed: '+miss.join(', '));process.exit(1)}\"",
+        "grep -q 'export function viesAdapter' packages/server/src/adapters/vies.ts",
+        "mkdir -p .tmp && rm -f .tmp/t15v-s02-vh.json && { pnpm exec vitest run packages/server/test/adapters/vendor-http.test.ts --reporter=json --outputFile=.tmp/t15v-s02-vh.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s02-vh.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'transport: answer' 'transport: timeout' 'transport: byte limit' 'transport: redirect' 'transport: network' 'transport: message' 'guard: importers'",
+        "for l in 'Vendor check:' 'Rule 14:'; do grep -qF \"$l\" autobuild/reports/T15VS02.md || { echo \"report lacks $l\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -505,7 +509,8 @@
         "packages/server/test/live/vies.live.test.ts",
         "packages/server/test/live/einvoice.live.test.ts",
         "docs/HUMAN_TODO.md",
-        "tools/checks/egress-allow.json"
+        "packages/server/src/adapters/vendor-http.ts",
+        "packages/server/test/adapters/vendor-http.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -514,27 +519,24 @@
     },
     {
       "id": "T15VS03",
-      "title": "Peppol access-point adapter (Storecove) with its fixture",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
+      "title": "VIES live source against a local HTTP stand-in",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "sonnet",
       "effort": "high",
-      "why": "The first integration with a paid vendor's API, written partly from memory, with an error model T15S will build its retries on and an API key that must never leak, needs judgment, so opus at high (the spec's); an opus review at high checks the key handling and the code list; Fable is not used (owner rule of 9 December 2026).",
+      "why": "The cases are listed one by one with the answer each must give and a stand-in pattern exists in vendor-http.test.ts, so sonnet at high writes them and repairs vies.ts; the review is opus at high (raised by the plan review) because it must check each assertion against the brief's table and D13, and a repair may change the mapping.",
       "depends_on": [
         "T15VS02"
       ],
       "covers": [
-        "Q15.21",
+        "Q15.20",
         "Q15.22"
       ],
       "checks": [
-        "pnpm test packages/server/test/adapters/einvoice.test.ts packages/server/test/adapters/vies.test.ts",
-        "mkdir -p .tmp && rm -f .tmp/t15v-s03.json && { pnpm exec vitest run packages/server/test/adapters/einvoice.test.ts --reporter=json --outputFile=.tmp/t15v-s03.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s03.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #4' 'fixture: #6'",
-        "node tools/checks/egress-only.mjs && grep -q '\"packages/server/src/adapters/vies.ts\"' tools/checks/egress-allow.json && grep -q '\"packages/server/src/adapters/einvoice.ts\"' tools/checks/egress-allow.json && ! grep -q 'vendor-http' tools/checks/egress-allow.json",
-        "node -e \"const {execSync}=require('child_process');const old=JSON.parse(execSync('git show fe882e63:tools/checks/egress-allow.json').toString());const now=require('./tools/checks/egress-allow.json');const have=new Set(now.map(e=>e.file+'|'+e.reason));const miss=old.filter(e=>!have.has(e.file+'|'+e.reason)).map(e=>e.file);if(miss.length){console.error('egress-allow.json entries removed or changed: '+miss.join(', '));process.exit(1)}\"",
-        "! grep -niE 'console\\.' packages/server/src/adapters/einvoice.ts && grep -q 'export function einvoiceAdapter' packages/server/src/adapters/einvoice.ts && grep -q 'export class EInvoiceError' packages/server/src/adapters/einvoice.ts",
-        "node tools/checks/licences.mjs",
-        "for l in 'Rule 14:' 'Vendor check:'; do grep -qF \"$l\" autobuild/reports/T15VS03.md || { echo \"report lacks $l\"; exit 1; }; done"
+        "pnpm test packages/server/test/adapters/vies.test.ts",
+        "mkdir -p .tmp && rm -f .tmp/t15v-s03.json && { pnpm exec vitest run packages/server/test/adapters/vies.test.ts --reporter=json --outputFile=.tmp/t15v-s03.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s03.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #4' 'fixture: #5' 'stand-in: request' 'stand-in: valid' 'stand-in: invalid' 'stand-in: member-state error' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer'",
+        "node tools/checks/egress-only.mjs && grep -q '\"packages/server/src/adapters/vies.ts\"' tools/checks/egress-allow.json && ! grep -q 'vendor-http' tools/checks/egress-allow.json",
+        "mkdir -p .tmp && rm -f .tmp/t15v-s03-vh.json && { pnpm exec vitest run packages/server/test/adapters/vendor-http.test.ts --reporter=json --outputFile=.tmp/t15v-s03-vh.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s03-vh.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'transport: answer' 'transport: timeout' 'transport: byte limit' 'transport: redirect' 'transport: network' 'transport: message' 'guard: importers'"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -735,7 +737,10 @@
         "autobuild/kpi.json",
         "packages/server/test/live/vies.live.test.ts",
         "packages/server/test/live/einvoice.live.test.ts",
-        "packages/server/test/adapters/vies.test.ts"
+        "docs/HUMAN_TODO.md",
+        "tools/checks/egress-allow.json",
+        "packages/server/src/adapters/vendor-http.ts",
+        "packages/server/test/adapters/vendor-http.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -744,24 +749,27 @@
     },
     {
       "id": "T15VS04",
-      "title": "Access-point adapter against a local HTTP stand-in; the key never leaks",
+      "title": "Peppol access-point adapter (Storecove) with its fixture",
       "milestone": "M2",
-      "kind": "test",
-      "model": "sonnet",
+      "kind": "build",
+      "model": "opus",
       "effort": "high",
-      "why": "Ten listed cases against a contract fixed by T15VS03 and a stand-in pattern fixed by T15VS02, so sonnet at high; the reviewer is raised from the spec's opus at medium to opus at high because this is where the API key's absence from every error and log is proven, and a test that checks the wrong text would pass.",
+      "why": "The first integration with a paid vendor's API, partly from memory, with an error model T15S builds its retries on, a shared account's idempotency and an API key that must never leak, needs judgment, so opus at high (the spec's) with an opus review at high. Its review would have run on fable at high; it runs on opus at high (owner rule of 9 December 2026), and the orchestrator writes the track's FABLE_OWED.md line after it.",
       "depends_on": [
-        "T15VS03"
+        "T15VS01"
       ],
       "covers": [
         "Q15.21",
         "Q15.22"
       ],
       "checks": [
-        "pnpm test packages/server/test/adapters/einvoice.test.ts packages/server/test/adapters/vies.test.ts",
-        "mkdir -p .tmp && rm -f .tmp/t15v-s04.json && { pnpm exec vitest run packages/server/test/adapters/einvoice.test.ts --reporter=json --outputFile=.tmp/t15v-s04.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s04.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #4' 'fixture: #6' 'stand-in: register sender' 'stand-in: lookup' 'stand-in: send' 'stand-in: status' 'stand-in: invalid' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' 'stand-in: 401 without the key'",
-        "mkdir -p .tmp && rm -f .tmp/t15v-s04-vies.json && { pnpm exec vitest run packages/server/test/adapters/vies.test.ts --reporter=json --outputFile=.tmp/t15v-s04-vies.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s04-vies.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #3' 'fixture: #4' 'stand-in: request' 'stand-in: valid' 'stand-in: invalid' 'stand-in: member-state error' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer'",
-        "node tools/checks/egress-only.mjs && grep -q '\"packages/server/src/adapters/vies.ts\"' tools/checks/egress-allow.json && grep -q '\"packages/server/src/adapters/einvoice.ts\"' tools/checks/egress-allow.json"
+        "pnpm test packages/server/test/adapters/einvoice.test.ts packages/server/test/adapters/vendor-http.test.ts",
+        "mkdir -p .tmp && rm -f .tmp/t15v-s04.json && { pnpm exec vitest run packages/server/test/adapters/einvoice.test.ts --reporter=json --outputFile=.tmp/t15v-s04.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s04.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #6' 'fixture: #7'",
+        "mkdir -p .tmp && rm -f .tmp/t15v-s04-vh.json && { pnpm exec vitest run packages/server/test/adapters/vendor-http.test.ts --reporter=json --outputFile=.tmp/t15v-s04-vh.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s04-vh.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'transport: answer' 'transport: timeout' 'transport: byte limit' 'transport: redirect' 'transport: network' 'transport: message' 'guard: importers'",
+        "node tools/checks/egress-only.mjs && grep -q '\"packages/server/src/adapters/einvoice.ts\"' tools/checks/egress-allow.json && ! grep -q 'vendor-http' tools/checks/egress-allow.json && node -e \"const {execSync}=require('child_process');const old=JSON.parse(execSync('git show fe882e63:tools/checks/egress-allow.json').toString());const now=require('./tools/checks/egress-allow.json');const have=new Set(now.map(e=>e.file+'|'+e.reason));const miss=old.filter(e=>!have.has(e.file+'|'+e.reason)).map(e=>e.file);if(miss.length){console.error('egress-allow.json entries removed or changed: '+miss.join(', '));process.exit(1)}\"",
+        "! grep -niE 'console\\.' packages/server/src/adapters/einvoice.ts && grep -q 'export function einvoiceAdapter' packages/server/src/adapters/einvoice.ts && grep -q 'export class EInvoiceError' packages/server/src/adapters/einvoice.ts",
+        "node tools/checks/licences.mjs",
+        "for l in 'Vendor check:' 'Rule 14:'; do grep -qF \"$l\" autobuild/reports/T15VS04.md || { echo \"report lacks $l\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -962,10 +970,10 @@
         "autobuild/kpi.json",
         "packages/server/test/live/vies.live.test.ts",
         "packages/server/test/live/einvoice.live.test.ts",
-        "packages/server/test/adapters/vies.test.ts",
-        "packages/server/src/adapters/vies.ts",
         "docs/HUMAN_TODO.md",
-        "tools/checks/egress-allow.json"
+        "packages/server/src/adapters/vies.ts",
+        "packages/server/test/adapters/vies.test.ts",
+        "packages/server/test/adapters/vendor-http.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -974,14 +982,247 @@
     },
     {
       "id": "T15VS05",
+      "title": "Access-point adapter against a local HTTP stand-in; the key never leaks",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Twelve listed cases against a contract fixed by T15VS04 and written in its header comment, with the stand-in pattern of T15VS01, so sonnet at high; the review is opus at high because this is where the key's absence from every error and log is proven, and a test checking the wrong text would pass. Its review would have run on fable at high; it runs on opus at high (owner rule of 9 December 2026), and the orchestrator writes the track's FABLE_OWED.md line after it.",
+      "depends_on": [
+        "T15VS04"
+      ],
+      "covers": [
+        "Q15.21",
+        "Q15.22"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/adapters/einvoice.test.ts packages/server/test/adapters/vendor-http.test.ts",
+        "mkdir -p .tmp && rm -f .tmp/t15v-s05.json && { pnpm exec vitest run packages/server/test/adapters/einvoice.test.ts --reporter=json --outputFile=.tmp/t15v-s05.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s05.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #6' 'fixture: #7' 'stand-in: register sender' 'stand-in: lookup' 'stand-in: scheme' 'stand-in: send' 'stand-in: status' 'stand-in: invalid' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' 'stand-in: 401 without the key' 'stand-in: fetch error without the key'",
+        "mkdir -p .tmp && rm -f .tmp/t15v-s05-vh.json && { pnpm exec vitest run packages/server/test/adapters/vendor-http.test.ts --reporter=json --outputFile=.tmp/t15v-s05-vh.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s05-vh.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'transport: answer' 'transport: timeout' 'transport: byte limit' 'transport: redirect' 'transport: network' 'transport: message' 'guard: importers'",
+        "node tools/checks/egress-only.mjs && grep -q '\"packages/server/src/adapters/einvoice.ts\"' tools/checks/egress-allow.json && ! grep -niE 'console\\.' packages/server/src/adapters/einvoice.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "contracts",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/e2e-gate-allow.json",
+        "tools/checks/auth-imports.mjs",
+        "tools/checks/ci-workflow.mjs",
+        "tools/checks/claude-md.mjs",
+        "tools/checks/contract.mjs",
+        "tools/checks/db-access.mjs",
+        "tools/checks/deploy-config.mjs",
+        "tools/checks/e2e-gate.mjs",
+        "tools/checks/egress-only.mjs",
+        "tools/checks/env-example.mjs",
+        "tools/checks/feature-keys.mjs",
+        "tools/checks/findings.mjs",
+        "tools/checks/fixtures",
+        "tools/checks/frozen.mjs",
+        "tools/checks/imports.mjs",
+        "tools/checks/index.json",
+        "tools/checks/kpi-log.mjs",
+        "tools/checks/layout.mjs",
+        "tools/checks/lib.mjs",
+        "tools/checks/licences.mjs",
+        "tools/checks/literal-text.mjs",
+        "tools/checks/logical-css.mjs",
+        "tools/checks/markers.mjs",
+        "tools/checks/migrations.mjs",
+        "tools/checks/no-crm-code.mjs",
+        "tools/checks/no-eval.mjs",
+        "tools/checks/owner-docs.mjs",
+        "tools/checks/pending.mjs",
+        "tools/checks/pins.mjs",
+        "tools/checks/report.mjs",
+        "tools/checks/run.mjs",
+        "tools/checks/runbook.mjs",
+        "tools/checks/selftest.mjs",
+        "tools/checks/staff-jobs.mjs",
+        "tools/checks/test",
+        "tools/checks/verify-selftest.mjs",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        ".github",
+        ".dependency-cruiser.cjs",
+        "vitest.config.ts",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/kpi",
+        "tools/db",
+        "biome.json",
+        "turbo.json",
+        "tsconfig.base.json",
+        "pnpm-workspace.yaml",
+        "package.json",
+        ".env.test",
+        ".env.e2e",
+        ".env.test.split",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/egress",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/records",
+        "packages/runtime",
+        "packages/server-admin",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "packages/server/src/app.ts",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/branding.ts",
+        "packages/server/src/connectors",
+        "packages/server/src/context.ts",
+        "packages/server/src/cron.ts",
+        "packages/server/src/custom-domains.ts",
+        "packages/server/src/device",
+        "packages/server/src/domain-events.ts",
+        "packages/server/src/domain-rules.ts",
+        "packages/server/src/domain.ts",
+        "packages/server/src/email",
+        "packages/server/src/emails",
+        "packages/server/src/index.ts",
+        "packages/server/src/jobs",
+        "packages/server/src/middleware",
+        "packages/server/src/money",
+        "packages/server/src/procedures",
+        "packages/server/src/provision.ts",
+        "packages/server/src/record-index-fill.ts",
+        "packages/server/src/routes",
+        "packages/server/src/staff-access.ts",
+        "packages/server/src/tenant-admins.ts",
+        "packages/server/src/testing.ts",
+        "packages/server/src/usage-sweep.ts",
+        "packages/server/src/usage.ts",
+        "packages/server/src/adapters/egress.ts",
+        "packages/server/src/adapters/email-provider.ts",
+        "packages/server/src/adapters/email.ts",
+        "packages/server/src/adapters/email.type-cases.ts",
+        "packages/server/src/adapters/files.ts",
+        "packages/server/src/adapters/fx.ts",
+        "packages/server/src/adapters/hosting.ts",
+        "packages/server/src/adapters/jobs.ts",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/src/adapters/pdf.ts",
+        "packages/server/src/adapters/scrub.ts",
+        "packages/server/test/ai",
+        "packages/server/test/auth",
+        "packages/server/test/background",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "packages/server/test/branding",
+        "packages/server/test/connectors",
+        "packages/server/test/csv",
+        "packages/server/test/custom-domains-safety.test.ts",
+        "packages/server/test/device",
+        "packages/server/test/domain-rules.test.ts",
+        "packages/server/test/domains",
+        "packages/server/test/email",
+        "packages/server/test/handoff.test.ts",
+        "packages/server/test/isolation",
+        "packages/server/test/isolation-inputs",
+        "packages/server/test/isolation-jobs",
+        "packages/server/test/jobs",
+        "packages/server/test/money",
+        "packages/server/test/permissions",
+        "packages/server/test/procedures",
+        "packages/server/test/request-path",
+        "packages/server/test/search",
+        "packages/server/test/security",
+        "packages/server/test/signup",
+        "packages/server/test/staff-access",
+        "packages/server/test/support",
+        "packages/server/test/tenant-domain",
+        "packages/server/test/usage-sweep",
+        "packages/server/test/adapters/adapters.test.ts",
+        "packages/server/test/adapters/egress.test.ts",
+        "packages/server/test/adapters/email-usage.test.ts",
+        "packages/server/test/adapters/fake-inbox-prune.test.ts",
+        "packages/server/test/adapters/fake-inbox.test.ts",
+        "packages/server/test/adapters/pdf.test.ts",
+        "packages/server/test/live/ai.live.test.ts",
+        "packages/server/test/live/email-domain.live.test.ts",
+        "packages/server/test/live/email.live.test.ts",
+        "packages/server/test/live/fx.live.test.ts",
+        "packages/server/test/live/hosting.live.test.ts",
+        "packages/server/test/live/pdf.live.test.ts",
+        "packages/server/test/live/slack.live.test.ts",
+        "packages/server/test/live/stripe.live.test.ts",
+        "packages/server/src/adapters/index.ts",
+        ".env.example",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/BLOCKS.md",
+        "docs/FORMULAS.md",
+        "docs/WORKFLOWS.md",
+        "docs/research",
+        "docs/security",
+        "docs/acceptance",
+        "docs/KPI_LOG.md",
+        "autobuild/kpi.json",
+        "packages/server/test/live/vies.live.test.ts",
+        "packages/server/test/live/einvoice.live.test.ts",
+        "docs/HUMAN_TODO.md",
+        "tools/checks/egress-allow.json",
+        "packages/server/src/adapters/vies.ts",
+        "packages/server/test/adapters/vies.test.ts",
+        "packages/server/src/adapters/vendor-http.ts",
+        "packages/server/test/adapters/vendor-http.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T15VS06",
       "title": "Wiring: exports, environment variables and the two live checks",
       "milestone": "M3",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Export lines, seven declared variables and two small live tests in the shape of fx.live.test.ts, every name given in the brief and every item checked by a command, so sonnet at medium with the spec's sonnet review at medium for the skip logic of the VIES live test.",
+      "why": "Export lines, seven declared variables and two small live tests in the shape of fx.live.test.ts, every name and the skip rule given in the brief and the mechanics proven by commands, so sonnet at medium with no review of its own: the integration step (opus at high) reads this diff, the skip logic and the secret's comment explicitly.",
       "depends_on": [
-        "T15VS04"
+        "T15VS03",
+        "T15VS05"
       ],
       "covers": [
         "Q15.23",
@@ -1003,10 +1244,11 @@
           ],
           "timeout_s": 300
         },
-        "node tools/test/live.mjs 2>&1 | grep -q 'packages/server/test/live/vies.live.test.ts' && node tools/test/live.mjs 2>&1 | grep -q 'packages/server/test/live/einvoice.live.test.ts' && grep -q 'ERP_LIVE' packages/server/test/live/vies.live.test.ts && grep -q 'ERP_LIVE' packages/server/test/live/einvoice.live.test.ts && grep -q 'STORECOVE_API_KEY' packages/server/test/live/einvoice.live.test.ts",
+        "node tools/test/live.mjs 2>&1 | grep -q 'packages/server/test/live/vies.live.test.ts' && node tools/test/live.mjs 2>&1 | grep -q 'packages/server/test/live/einvoice.live.test.ts' && grep -q 'ERP_LIVE' packages/server/test/live/vies.live.test.ts && grep -q 'ERP_LIVE' packages/server/test/live/einvoice.live.test.ts && grep -q 'STORECOVE_API_KEY' packages/server/test/live/einvoice.live.test.ts && grep -q 'http_429' packages/server/test/live/vies.live.test.ts",
         "node tools/checks/env-example.mjs && for v in VIES_SOURCE VIES_URL EINVOICE_SOURCE STORECOVE_URL STORECOVE_API_KEY VIES_LIVE_REQUESTER EINVOICE_LIVE_PARTICIPANT; do grep -q \"^$v=\" .env.example || { echo \"missing $v\"; exit 1; }; done",
         "pnpm exec tsx -e \"import('./packages/server/src/adapters/index.ts').then(m=>{const want=['viesAdapter','VIES_DEFAULT_URL','VIES_DEFAULT_TIMEOUT_MS','VIES_DEFAULT_MAX_BYTES','einvoiceAdapter','EInvoiceError','resetEInvoiceFixture','STORECOVE_DEFAULT_URL','EINVOICE_DEFAULT_TIMEOUT_MS','EINVOICE_MAX_BYTES'];const miss=want.filter(n=>!(n in m));if(miss.length||'vendorRequest' in m){console.error('index.ts: missing '+miss.join(',')+('vendorRequest' in m?'; vendorRequest must stay internal':''));process.exit(1)}})\"",
-        "node tools/checks/egress-only.mjs && grep -q '\"packages/server/src/adapters/vies.ts\"' tools/checks/egress-allow.json && grep -q '\"packages/server/src/adapters/einvoice.ts\"' tools/checks/egress-allow.json && node -e \"const {execSync}=require('child_process');const old=JSON.parse(execSync('git show fe882e63:tools/checks/egress-allow.json').toString());const now=require('./tools/checks/egress-allow.json');const have=new Set(now.map(e=>e.file+'|'+e.reason));const miss=old.filter(e=>!have.has(e.file+'|'+e.reason)).map(e=>e.file);if(miss.length){console.error('egress-allow.json entries removed or changed: '+miss.join(', '));process.exit(1)}\""
+        "node tools/checks/egress-only.mjs && grep -q '\"packages/server/src/adapters/vies.ts\"' tools/checks/egress-allow.json && grep -q '\"packages/server/src/adapters/einvoice.ts\"' tools/checks/egress-allow.json && ! grep -q 'vendor-http' tools/checks/egress-allow.json && node -e \"const {execSync}=require('child_process');const old=JSON.parse(execSync('git show fe882e63:tools/checks/egress-allow.json').toString());const now=require('./tools/checks/egress-allow.json');const have=new Set(now.map(e=>e.file+'|'+e.reason));const miss=old.filter(e=>!have.has(e.file+'|'+e.reason)).map(e=>e.file);if(miss.length){console.error('egress-allow.json entries removed or changed: '+miss.join(', '));process.exit(1)}\"",
+        "for l in 'Live:'; do grep -qF \"$l\" autobuild/reports/T15VS06.md || { echo \"report lacks $l\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1206,25 +1448,23 @@
         "docs/HUMAN_TODO.md",
         "packages/server/test/adapters/vies.test.ts",
         "packages/server/test/adapters/einvoice.test.ts",
+        "packages/server/test/adapters/vendor-http.test.ts",
         "packages/server/src/adapters/vies.ts",
         "packages/server/src/adapters/einvoice.ts",
         "packages/server/src/adapters/vendor-http.ts"
       ],
-      "review": {
-        "model": "sonnet",
-        "effort": "medium"
-      }
+      "review": null
     },
     {
-      "id": "T15VS06",
+      "id": "T15VS07",
       "title": "Harden both adapters: what the reviews left open",
       "milestone": "M3",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Finding what five steps and their reviews missed at a network boundary that carries a secret is judgment work, so opus at high (one level above the spec's medium) with an opus review at high (also raised: a repair here may touch the key handling); the earlier tests are protected so hardening can only add proof.",
+      "why": "Finding what six steps and their reviews missed at a network boundary that carries a secret is judgment work, so opus at high (one level above the spec's medium) with an opus review at high; the earlier tests are protected so hardening can only add proof, and every earlier label is counted again. Its review would have run on fable at high; it runs on opus at high (owner rule of 9 December 2026), and the orchestrator writes the track's FABLE_OWED.md line after it.",
       "depends_on": [
-        "T15VS05"
+        "T15VS06"
       ],
       "covers": [
         "Q15.20",
@@ -1234,12 +1474,12 @@
         "Q15.24"
       ],
       "checks": [
-        "pnpm test packages/server/test/adapters/vies.test.ts packages/server/test/adapters/einvoice.test.ts packages/server/test/adapters/t15v-dodges.test.ts",
-        "mkdir -p .tmp && rm -f .tmp/t15v-s06.json && { pnpm exec vitest run packages/server/test/adapters/t15v-dodges.test.ts --reporter=json --outputFile=.tmp/t15v-s06.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s06.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'dodge: #10'",
-        "mkdir -p .tmp && rm -f .tmp/t15v-s06-vies.json && { pnpm exec vitest run packages/server/test/adapters/vies.test.ts --reporter=json --outputFile=.tmp/t15v-s06-vies.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s06-vies.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #3' 'fixture: #4' 'stand-in: request' 'stand-in: valid' 'stand-in: invalid' 'stand-in: member-state error' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' && mkdir -p .tmp && rm -f .tmp/t15v-s06-einvoice.json && { pnpm exec vitest run packages/server/test/adapters/einvoice.test.ts --reporter=json --outputFile=.tmp/t15v-s06-einvoice.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s06-einvoice.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #4' 'fixture: #6' 'stand-in: register sender' 'stand-in: lookup' 'stand-in: send' 'stand-in: status' 'stand-in: invalid' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' 'stand-in: 401 without the key'",
-        "node tools/checks/egress-only.mjs && ! grep -nE 'console\\.|process\\.stdout|process\\.stderr' packages/server/src/adapters/vendor-http.ts packages/server/src/adapters/vies.ts packages/server/src/adapters/einvoice.ts",
+        "pnpm test packages/server/test/adapters",
+        "mkdir -p .tmp && rm -f .tmp/t15v-s07.json && { pnpm exec vitest run packages/server/test/adapters/t15v-dodges.test.ts --reporter=json --outputFile=.tmp/t15v-s07.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s07.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'dodge: #10'",
+        "mkdir -p .tmp && rm -f .tmp/t15v-s07-vies.json && { pnpm exec vitest run packages/server/test/adapters/vies.test.ts --reporter=json --outputFile=.tmp/t15v-s07-vies.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s07-vies.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #4' 'fixture: #5' 'stand-in: request' 'stand-in: valid' 'stand-in: invalid' 'stand-in: member-state error' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' && mkdir -p .tmp && rm -f .tmp/t15v-s07-einvoice.json && { pnpm exec vitest run packages/server/test/adapters/einvoice.test.ts --reporter=json --outputFile=.tmp/t15v-s07-einvoice.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s07-einvoice.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #6' 'fixture: #7' 'stand-in: register sender' 'stand-in: lookup' 'stand-in: scheme' 'stand-in: send' 'stand-in: status' 'stand-in: invalid' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' 'stand-in: 401 without the key' 'stand-in: fetch error without the key' && mkdir -p .tmp && rm -f .tmp/t15v-s07-vh.json && { pnpm exec vitest run packages/server/test/adapters/vendor-http.test.ts --reporter=json --outputFile=.tmp/t15v-s07-vh.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s07-vh.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'transport: answer' 'transport: timeout' 'transport: byte limit' 'transport: redirect' 'transport: network' 'transport: message' 'guard: importers'",
+        "node tools/checks/egress-only.mjs && ! grep -q 'vendor-http' tools/checks/egress-allow.json && ! grep -nE 'console\\.|process\\.stdout|process\\.stderr' packages/server/src/adapters/vendor-http.ts packages/server/src/adapters/vies.ts packages/server/src/adapters/einvoice.ts",
         "node tools/checks/licences.mjs",
-        "for l in 'Probed:' 'Review items:'; do grep -qF \"$l\" autobuild/reports/T15VS06.md || { echo \"report lacks $l\"; exit 1; }; done"
+        "for l in 'Probed:' 'Review items:'; do grep -qF \"$l\" autobuild/reports/T15VS07.md || { echo \"report lacks $l\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1443,7 +1683,8 @@
         "docs/HUMAN_TODO.md",
         "tools/checks/egress-allow.json",
         "packages/server/test/adapters/vies.test.ts",
-        "packages/server/test/adapters/einvoice.test.ts"
+        "packages/server/test/adapters/einvoice.test.ts",
+        "packages/server/test/adapters/vendor-http.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -1451,26 +1692,32 @@
       }
     },
     {
-      "id": "T15VS07",
+      "id": "T15VS08",
       "title": "Integration: the adapters through @erp/server/adapters, nothing else changed",
       "milestone": "M3",
       "kind": "integrate",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "A small wiring test through the package name, a changed-files check and a read of the combined diff against stated seams; commands prove the first two, so sonnet at medium with the spec's sonnet review at medium, the harden step having already been reviewed at opus high.",
+      "model": "opus",
+      "effort": "high",
+      "why": "This step is itself the review of the unreviewed wiring step (live-skip logic, the secret's comment) and of the combined diff, so opus at high; its own mechanics (the wiring test, the changed-files list, every label, the live skips) are proven by always-run checks, so it has no separate review.",
       "depends_on": [
-        "T15VS06"
+        "T15VS07"
       ],
       "covers": [
+        "Q15.23",
         "Q15.24"
       ],
       "checks": [
         "pnpm test packages/server/test/adapters/t15v-wiring.test.ts",
-        "mkdir -p .tmp && rm -f .tmp/t15v-s07.json && { pnpm exec vitest run packages/server/test/adapters/t15v-wiring.test.ts --reporter=json --outputFile=.tmp/t15v-s07.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s07.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'wiring: #4'",
+        "mkdir -p .tmp && rm -f .tmp/t15v-s08.json && { pnpm exec vitest run packages/server/test/adapters/t15v-wiring.test.ts --reporter=json --outputFile=.tmp/t15v-s08.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s08.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'wiring: #4'",
         "grep -q \"from '@erp/server/adapters'\" packages/server/test/adapters/t15v-wiring.test.ts && ! grep -nE \"from '\\.{1,2}/\" packages/server/test/adapters/t15v-wiring.test.ts",
-        "bad=$( { git diff --name-only fe882e63; git ls-files --others --exclude-standard; } | sort -u | grep -v '^autobuild/' | grep -vE '^(packages/server/src/adapters/(vendor-http|vies|einvoice|index)\\.ts|packages/server/test/adapters/(vies|einvoice|t15v-dodges|t15v-wiring)\\.test\\.ts|packages/server/test/adapters/t15v-[a-z0-9-]+\\.ts|packages/server/test/live/(vies|einvoice)\\.live\\.test\\.ts|tools/checks/egress-allow\\.json|\\.env\\.example|packages/server/package\\.json|pnpm-lock\\.yaml|docs/(DECISIONS|HUMAN_TODO)\\.md|THIRD_PARTY\\.md)$' ); test -z \"$bad\" || { echo \"changed outside the track's files: $bad\"; exit 1; }",
-        "mkdir -p .tmp && rm -f .tmp/t15v-s07-vies.json && { pnpm exec vitest run packages/server/test/adapters/vies.test.ts --reporter=json --outputFile=.tmp/t15v-s07-vies.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s07-vies.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #3' 'fixture: #4' 'stand-in: request' 'stand-in: valid' 'stand-in: invalid' 'stand-in: member-state error' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' && mkdir -p .tmp && rm -f .tmp/t15v-s07-einvoice.json && { pnpm exec vitest run packages/server/test/adapters/einvoice.test.ts --reporter=json --outputFile=.tmp/t15v-s07-einvoice.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s07-einvoice.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #4' 'fixture: #6' 'stand-in: register sender' 'stand-in: lookup' 'stand-in: send' 'stand-in: status' 'stand-in: invalid' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' 'stand-in: 401 without the key'",
-        "for l in 'Plan changes needed:'; do grep -qF \"$l\" autobuild/reports/T15VS07.md || { echo \"report lacks $l\"; exit 1; }; done"
+        "bad=$( { git diff --name-only fe882e63; git ls-files --others --exclude-standard; } | sort -u | grep -v '^autobuild/' | grep -vE '^(packages/server/src/adapters/(vendor-http|vies|einvoice|index)\\.ts|packages/server/test/adapters/(vendor-http|vies|einvoice|t15v-dodges|t15v-wiring)\\.test\\.ts|packages/server/test/adapters/t15v-[a-z0-9-]+\\.ts|packages/server/test/live/(vies|einvoice)\\.live\\.test\\.ts|tools/checks/egress-allow\\.json|\\.env\\.example|packages/server/package\\.json|pnpm-lock\\.yaml|docs/DECISIONS\\.md|THIRD_PARTY\\.md)$' ); test -z \"$bad\" || { echo \"changed outside the track's files: $bad\"; exit 1; }",
+        "mkdir -p .tmp && rm -f .tmp/t15v-s08-vies.json && { pnpm exec vitest run packages/server/test/adapters/vies.test.ts --reporter=json --outputFile=.tmp/t15v-s08-vies.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s08-vies.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #4' 'fixture: #5' 'stand-in: request' 'stand-in: valid' 'stand-in: invalid' 'stand-in: member-state error' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' && mkdir -p .tmp && rm -f .tmp/t15v-s08-einvoice.json && { pnpm exec vitest run packages/server/test/adapters/einvoice.test.ts --reporter=json --outputFile=.tmp/t15v-s08-einvoice.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s08-einvoice.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #6' 'fixture: #7' 'stand-in: register sender' 'stand-in: lookup' 'stand-in: scheme' 'stand-in: send' 'stand-in: status' 'stand-in: invalid' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' 'stand-in: 401 without the key' 'stand-in: fetch error without the key' && mkdir -p .tmp && rm -f .tmp/t15v-s08-vh.json && { pnpm exec vitest run packages/server/test/adapters/vendor-http.test.ts --reporter=json --outputFile=.tmp/t15v-s08-vh.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-s08-vh.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'transport: answer' 'transport: timeout' 'transport: byte limit' 'transport: redirect' 'transport: network' 'transport: message' 'guard: importers'",
+        {
+          "cmd": "pnpm test:live vies && pnpm test:live einvoice",
+          "timeout_s": 600
+        },
+        "node tools/checks/egress-only.mjs && grep -q '\"packages/server/src/adapters/vies.ts\"' tools/checks/egress-allow.json && grep -q '\"packages/server/src/adapters/einvoice.ts\"' tools/checks/egress-allow.json && ! grep -q 'vendor-http' tools/checks/egress-allow.json && node -e \"const {execSync}=require('child_process');const old=JSON.parse(execSync('git show fe882e63:tools/checks/egress-allow.json').toString());const now=require('./tools/checks/egress-allow.json');const have=new Set(now.map(e=>e.file+'|'+e.reason));const miss=old.filter(e=>!have.has(e.file+'|'+e.reason)).map(e=>e.file);if(miss.length){console.error('egress-allow.json entries removed or changed: '+miss.join(', '));process.exit(1)}\"",
+        "for l in 'Plan changes needed:' 'Review of T15VS06:'; do grep -qF \"$l\" autobuild/reports/T15VS08.md || { echo \"report lacks $l\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1673,25 +1920,21 @@
         "packages/server/test/adapters/vies.test.ts",
         "packages/server/test/adapters/einvoice.test.ts",
         "packages/server/test/adapters/t15v-dodges.test.ts",
-        "packages/server/test/live/vies.live.test.ts",
-        "packages/server/test/live/einvoice.live.test.ts",
+        "packages/server/test/adapters/vendor-http.test.ts",
         "packages/server/src/adapters/vendor-http.ts"
       ],
-      "review": {
-        "model": "sonnet",
-        "effort": "medium"
-      }
+      "review": null
     },
     {
-      "id": "T15VS08",
+      "id": "T15VS09",
       "title": "Acceptance run of track T15V",
       "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Running fixed commands and recording their readings is mechanical; all product code, tools and documents but the KPI log are protected so nothing can be tuned, and the gate runs every command again, so sonnet at medium without a review (the spec's).",
+      "why": "Running fixed commands and recording their readings is mechanical; every test, code file, tool and document but the KPI log is protected so nothing can be repaired or tuned (a red suite is reported BLOCKED), and the gate runs every command again including the long browser suite, so sonnet at medium without a review (the spec's).",
       "depends_on": [
-        "T15VS07"
+        "T15VS08"
       ],
       "covers": [
         "Q15.20",
@@ -1702,21 +1945,22 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1 --strict",
+          "cmd": "pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1 --strict",
           "timeout_s": 5400
         },
+        "node tools/accept/run.mjs --floor",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
         },
-        "node tools/kpi/validate.mjs --pass K1 && node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed && node tools/accept/run.mjs --floor",
-        "mkdir -p .tmp && rm -f .tmp/t15v-kv1-vies.json && { pnpm exec vitest run packages/server/test/adapters/vies.test.ts --reporter=json --outputFile=.tmp/t15v-kv1-vies.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-kv1-vies.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #3' 'fixture: #4' 'stand-in: request' 'stand-in: valid' 'stand-in: invalid' 'stand-in: member-state error' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' && mkdir -p .tmp && rm -f .tmp/t15v-kv1-einvoice.json && { pnpm exec vitest run packages/server/test/adapters/einvoice.test.ts --reporter=json --outputFile=.tmp/t15v-kv1-einvoice.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-kv1-einvoice.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #4' 'fixture: #6' 'stand-in: register sender' 'stand-in: lookup' 'stand-in: send' 'stand-in: status' 'stand-in: invalid' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' 'stand-in: 401 without the key'",
-        "node tools/checks/kpi-log.mjs KV1 && test \"$(grep -c '| T15VS08 | KV1 |' docs/KPI_LOG.md)\" = 1",
+        "node tools/kpi/validate.mjs --pass K1 && node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "mkdir -p .tmp && rm -f .tmp/t15v-kv1-vies.json && { pnpm exec vitest run packages/server/test/adapters/vies.test.ts --reporter=json --outputFile=.tmp/t15v-kv1-vies.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-kv1-vies.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #4' 'fixture: #5' 'stand-in: request' 'stand-in: valid' 'stand-in: invalid' 'stand-in: member-state error' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' && mkdir -p .tmp && rm -f .tmp/t15v-kv1-einvoice.json && { pnpm exec vitest run packages/server/test/adapters/einvoice.test.ts --reporter=json --outputFile=.tmp/t15v-kv1-einvoice.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/t15v-kv1-einvoice.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);for(const w of want){const i=w.lastIndexOf('#');const p=i>0?w.slice(0,i):w;const n=i>0?Number(w.slice(i+1)):1;const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'source: #6' 'fixture: #7' 'stand-in: register sender' 'stand-in: lookup' 'stand-in: scheme' 'stand-in: send' 'stand-in: status' 'stand-in: invalid' 'stand-in: timeout' 'stand-in: 5xx' 'stand-in: redirect to another host' 'stand-in: oversized answer' 'stand-in: 401 without the key' 'stand-in: fetch error without the key'",
+        "node tools/checks/kpi-log.mjs KV1 && test \"$(grep -c '| T15VS09 | KV1 |' docs/KPI_LOG.md)\" = 1",
         {
           "cmd": "pnpm test:live vies && pnpm test:live einvoice",
           "timeout_s": 600
         },
-        "for l in 'KV1:' 'K1:' 'Browser:' 'Live:' 'Not run:'; do grep -qF \"$l\" autobuild/reports/T15VS08.md || { echo \"report lacks $l\"; exit 1; }; done"
+        "for l in 'KV1:' 'K1:' 'Browser:' 'Live:' 'Not run:'; do grep -qF \"$l\" autobuild/reports/T15VS09.md || { echo \"report lacks $l\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1913,24 +2157,23 @@
         "docs/HUMAN_TODO.md",
         "tools/checks/egress-allow.json",
         ".env.example",
-        "packages/server/src",
-        "packages/server/package.json",
+        "packages",
+        "tools",
         "pnpm-lock.yaml",
-        "THIRD_PARTY.md",
-        "tools"
+        "THIRD_PARTY.md"
       ],
       "review": null
     },
     {
-      "id": "T15VS09",
+      "id": "T15VS10",
       "title": "Documents describe the VIES and access-point adapters as built (added lines only)",
       "milestone": "M3",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added lines in five documents, every place and fact named in the brief and read from the code and the reports, with commands proving nothing was removed and every name is present, so sonnet at medium; the reviewer is raised from the spec's sonnet to opus at medium because a wrong statement about what leaves the platform passes every grep.",
+      "why": "Added lines in five documents, every place and fact named in the brief and read from the code and the reports, with commands proving nothing was removed and every name is present, so sonnet at medium; the reviewer is opus at medium (raised from the spec's sonnet) because a wrong statement about what leaves the platform passes every grep.",
       "depends_on": [
-        "T15VS08"
+        "T15VS09"
       ],
       "covers": [
         "Q15.25"
@@ -1939,9 +2182,9 @@
         "node tools/checks/report.mjs",
         "git diff --numstat fe882e63 -- docs/ARCHITECTURE.md docs/HUMAN_TODO.md docs/THREAT_MODEL.md docs/DECISIONS.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
         "node -e \"const {execSync}=require('child_process');const out=execSync('git diff -U0 fe882e63 -- docs/BUILD_REPORT.md').toString();const ids=new Set(require('./docs/acceptance/suites.json').map(x=>x.id));const bad=[];for(const l of out.split('\\n')){if(!l.startsWith('-')||l.startsWith('---'))continue;const m=/^-\\|\\s*([^|]+?)\\s*\\|/.exec(l);const id=m&&m[1].replace(/\\x60/g,'');if(id&&(ids.has(id)||/^K[A-Z]?\\d+$/.test(id)))continue;bad.push(l)}if(bad.length){console.error('docs/BUILD_REPORT.md: removed or changed lines:\\n'+bad.join('\\n'));process.exit(1)}\"",
-        "h='## VIES and Peppol adapters (track T15V)'; grep -qxF \"$h\" docs/ARCHITECTURE.md && test \"$(awk '/^## Outgoing calls and connectors \\(track T08A\\)$/{s=1;next} s&&/^## /{print;exit}' docs/ARCHITECTURE.md)\" = \"$h\" && for w in vies.ts einvoice.ts vendor-http.ts ViesQuery ViesAnswer ViesAdapter viesAdapter SenderInput EInvoiceAdapter EInvoiceError einvoiceAdapter resetEInvoiceFixture VIES_SOURCE VIES_URL EINVOICE_SOURCE STORECOVE_URL STORECOVE_API_KEY APP_ENV egress-allow.json unavailable transient FIXSEND receiver_rejected @erp/server/adapters checkVatNumber; do awk -v h=\"$h\" '$0==h{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF -e \"$w\" || { echo \"T15V section lacks $w\"; exit 1; }; done",
-        "test \"$(grep -c '(from T15VS09, track T15V)' docs/HUMAN_TODO.md)\" -ge 4 && grep -q 'test:live vies' docs/HUMAN_TODO.md && grep -q 'test:live einvoice' docs/HUMAN_TODO.md && awk '/^## 1\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -q 'Storecove'",
-        "awk '/^## Boundaries/{s=1;next} /^## /{s=0} s' docs/THREAT_MODEL.md | grep 'track T15V' | grep -q 'STORECOVE_API_KEY'",
+        "h='## VIES and Peppol adapters (track T15V)'; grep -qxF \"$h\" docs/ARCHITECTURE.md && test \"$(awk '/^## Outgoing calls and connectors \\(track T08A\\)$/{s=1;next} s&&/^## /{print;exit}' docs/ARCHITECTURE.md)\" = \"$h\" && for w in vies.ts einvoice.ts vendor-http.ts ViesQuery ViesAnswer ViesAdapter viesAdapter SenderInput EInvoiceAdapter EInvoiceError einvoiceAdapter resetEInvoiceFixture VIES_SOURCE VIES_URL EINVOICE_SOURCE STORECOVE_URL STORECOVE_API_KEY APP_ENV egress-allow.json unavailable transient FIXSEND receiver_rejected @erp/server/adapters checkVatNumber peppolId; do awk -v h=\"$h\" '$0==h{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF -e \"$w\" || { echo \"T15V section lacks $w\"; exit 1; }; done",
+        "test \"$(grep -cE '^[0-9]+\\.T15V-[0-9]+ \\(from T15VS10, track T15V\\)' docs/HUMAN_TODO.md)\" -ge 4 && grep -q 'test:live vies' docs/HUMAN_TODO.md && grep -q 'test:live einvoice' docs/HUMAN_TODO.md && awk '/^## 1\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -q 'Storecove'",
+        "awk '/^## Boundaries/{s=1;next} /^## /{s=0} s' docs/THREAT_MODEL.md | grep 'track T15V' | grep -q 'STORECOVE_API_KEY' && awk '/^## Boundaries/{s=1;next} /^## /{s=0} s' docs/THREAT_MODEL.md | grep 'track T15V' | grep -q 'peppolId'",
         "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T15V' && awk '/^## Final build, track T15V$/{s=1} s' docs/BUILD_REPORT.md | grep -q 'KV1' && awk '/^## Final build, track T15V$/{s=1} s' docs/BUILD_REPORT.md | grep -q 'K1' && grep -qx '## Final build, track T15V' docs/DECISIONS.md",
         "test -z \"$(git status --porcelain -- apps packages tools e2e templates .env.example package.json pnpm-lock.yaml THIRD_PARTY.md)\""
       ],
