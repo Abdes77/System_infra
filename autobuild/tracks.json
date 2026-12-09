@@ -65,11 +65,11 @@
    "groups": "go-live: error reporting (9 December 2026)",
    "needs": [],
    "steps_estimate": 2,
-   "state": "running",
+   "state": "ready",
    "priority": 1,
    "branch": "claude/final-build-tobs",
    "session": "session_016VpDmoL4m1bjvZs6nWsxFP",
-   "pr": null
+   "pr": 28
   },
   {
    "id": "T00",
