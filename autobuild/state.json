@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-09T12:38:42Z",
   "runner": "016VpDmjwhXNonvXSR6Pa7Tr",
   "lean": true,
@@ -126,7 +126,8 @@
     "T15XS11a": {
       "status": "todo",
       "attempts": 0,
-      "rescue_child": true
+      "rescue_child": true,
+      "corrected": 1
     }
   },
   "known": [
@@ -147,11 +148,12 @@
   "watchdog": "trig_01MJHjf2KPjCv6EwbhVPW9jH",
   "runner_started_at": "2026-12-09T12:38:51Z",
   "last_failure": {
-    "id": "T15XS11",
+    "id": "T15XS11a",
     "phase": "build",
-    "attempt": 3,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15XS11.md) says:\nBlocked under the brief's rule: on a retry after a gate command failed for a cause in files this step\nmay not change, write `STATUS: BLOCKED` at once with the command and the end of its output.\n\nFailing gate command (attempt 2):\n`pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`\nIt hit the orchestrator's limit of 2400 s. No suite failed; the run never finished. Last output\n(autobuild/logs/T15XS11.build.2.log; the runner prints nothing until a suite ends):\n\n```\n$ pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict\n\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict\n```\n\nCause: the time budget, not the code. Evidence:\n- docs/acceptance/suites.json (written by the runner while the run was going) records `verify` as\n  `pass` in 518.6 s at 2026-12-09T20:54:32Z. After that the runner started `test:e2e`, which\n  never wrote a result before the 2400 s limit stopped it.\n- The last full `test:e2e` run on this branch took 1347.6 s (suites.json, 2026-12-09T10:02Z), and\n  the suite has grown since. 518.6 ",
-    "log": null,
-    "at": "2026-12-09T21:26:58Z"
-  }
+    "attempt": 2,
+    "summary": "\"node tools/accept/run.mjs --floor\" exited with code 1 (twice in a row). Last output:\naccept: floor failed:\n  test:a11y: 27 passed, at least 28 required",
+    "log": "autobuild/logs/T15XS11a.build.2.log",
+    "at": "2026-12-09T22:36:53Z"
+  },
+  "reason": "T15XS11a: correct its acceptance command (add test:a11y) by the one allowed replan"
 }

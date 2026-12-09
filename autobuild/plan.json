@@ -1350,8 +1350,8 @@
         "for l in 'KX1:' 'Before (main):' 'Code outside the package:' 'Exports:' 'Packages importing @erp/einvoice:' 'Sources:' 'Settled details:' 'For the chain session:' 'taxRegistrationId'; do grep -qF \"$l\" autobuild/reports/T15XS11a.md || { echo \"report lacks $l\"; exit 1; }; done",
         "! git grep -n -I '@erp/einvoice' -- apps packages ':!packages/einvoice'",
         {
-          "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
-          "timeout_s": 4800
+          "cmd": "pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 5400
         },
         "node tools/accept/run.mjs --floor",
         {
@@ -1410,7 +1410,7 @@
         "Q15.16"
       ],
       "checks": [
-        "base=$(git log -1 --format=%H --grep='^T15XS11: Acceptance run of track T15X$'); test -n \"$base\" || { echo 'no commit titled T15XS11: Acceptance run of track T15X'; exit 1; }; git diff --numstat \"$base\" -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md docs/DECISIONS.md docs/README.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+        "base=$(git log -1 --format=%H --grep='^T15XS11a: Acceptance run of track T15X$'); test -n \"$base\" || { echo 'no commit titled T15XS11a: Acceptance run of track T15X'; exit 1; }; git diff --numstat \"$base\" -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md docs/DECISIONS.md docs/README.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
         "node tools/checks/report.mjs --extras",
         "node tools/checks/findings.mjs --report",
         "awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qE '^einvoice +-> \\(none\\)' && awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qE '^ +\\+ tax \\(T15T\\), einvoice \\(T15X\\)' && awk '/^## 2\\. /{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep 'packages/einvoice' | grep -q 'server-only'",
