@@ -2040,6 +2040,9 @@ slice of 15 seconds: `expired` (`uploading` over 24 hours to `failed`), `scan_ti
 (no record within 24 hours) and `detached` (`detached_at` over 30 days ago): `deleted_at` first,
 then the bytes; `scan_lost` (`scanning` over an hour, not asked again within the hour: a new
 `files.scan`, and `scanned_at` set as the time it was asked again). Every rule asks for
-`kind = 'attachment'`, so logos are never touched. Tests: `packages/server/test/files/scan-job.test.ts`,
+`kind = 'attachment'`, so logos are never touched; `unattached` and `detached` take only
+`scanning` and `clean` files (`infected` and `failed` ones are `bytes_left`'s). An object the store
+fails to remove does not stop the sweep: its file keeps `deleted_at` null where the order allows,
+the later pages and rules still run, and the run then fails with the store's error. Tests: `packages/server/test/files/scan-job.test.ts`,
 `sweep-job.test.ts`, and the cases `tenant job files.scan: …` and `tenant job files.sweep: …` from
 `packages/server/test/isolation-jobs/files.ts`.

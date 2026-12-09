@@ -257,6 +257,45 @@ describe('the handler of files.sweep', () => {
     }
   });
 
+  it('an object the store cannot remove does not stop the sweep; a later run removes it', async () => {
+    const t = await createTestTenant();
+    try {
+      const ids = await seed(t);
+      // Two more `failed` files whose objects the store refuses to remove, on a page of their own
+      // (the oldest files, so a page of 2 holds only them).
+      const stuck = [
+        await fileRow(t, store, { status: 'failed', age: '50 days' }),
+        await fileRow(t, store, { status: 'failed', age: '50 days' }),
+      ];
+      const refusing: ObjectStore = Object.create(store);
+      refusing.remove = async (ref) => {
+        if (stuck.includes(ref.fileId)) throw new Error('remove refused');
+        return store.remove(ref);
+      };
+      const ctx = contextOf(FILES_SWEEP_JOB, getTenantDb(t.tenantId), undefined);
+      const failed = await sweepFiles(ctx, { store: () => refusing, page: 2 }).then(
+        () => 'no error',
+        (e: unknown) => (e as Error).message,
+      );
+      // The run fails with the store's error, but only after every rule had its turn.
+      expect(failed).toBe('remove refused');
+      await expectSwept(t, ids);
+      expect(await rescans(t)).toEqual([ids.scanLost]);
+      for (const id of stuck) {
+        expect(await fileState(t, id)).toMatchObject({ status: 'failed', deleted: false });
+        expect(await hasBytes(store, t, id)).toBe(true);
+      }
+      // With a store that removes them, the next run finishes the job.
+      expect(await sweepFiles(ctx, { page: 2 })).toBeUndefined();
+      for (const id of stuck) {
+        expect(await fileState(t, id)).toMatchObject({ status: 'failed', deleted: true });
+        expect(await hasBytes(store, t, id)).toBe(false);
+      }
+    } finally {
+      await purgeTenant(t.tenantId);
+    }
+  });
+
   it('without an object store it ends at once', async () => {
     const t = await createTestTenant();
     try {

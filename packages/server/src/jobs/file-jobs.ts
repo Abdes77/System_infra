@@ -107,22 +107,39 @@ function storeOf(options: { store?: () => ObjectStore | null }): ObjectStore {
   return store;
 }
 
-/** Removes the objects of `fileIds` of the tenant, a few at a time; a missing one is no error. */
+/** What `removeObjects` could not remove: the file ids, and the first error the store gave. */
+interface RemoveFailures {
+  failed: string[];
+  error: unknown;
+}
+
+/**
+ * Removes the objects of `fileIds` of the tenant, a few at a time; a missing one is no error.
+ * Never rejects: an object the store failed to remove is answered in `failed`, so one object
+ * that cannot be removed does not keep the others (or the sweep's later rules) from their turn.
+ */
 async function removeObjects(
   store: ObjectStore,
   tenantId: string,
   fileIds: readonly string[],
-): Promise<void> {
+): Promise<RemoveFailures> {
+  const out: RemoveFailures = { failed: [], error: undefined };
   let next = 0;
   const worker = async () => {
     while (next < fileIds.length) {
       const fileId = fileIds[next++] as string;
-      await store.remove({ tenantId, fileId });
+      try {
+        await store.remove({ tenantId, fileId });
+      } catch (error) {
+        if (out.failed.length === 0) out.error = error;
+        out.failed.push(fileId);
+      }
     }
   };
   await Promise.all(
     Array.from({ length: Math.min(REMOVE_CONCURRENCY, fileIds.length) }, () => worker()),
   );
+  return out;
 }
 
 /** A change of the files of this tenant, as the system actor of the run. */
@@ -261,19 +278,30 @@ export async function scanUpload(
     throw error;
   }
   if (status === 'clean') return;
-  // The status already keeps the file from being claimed or served; now its bytes go.
-  await removeObjects(storeOf(options), ctx.tenantId, [fileId]);
+  // The status already keeps the file from being claimed or served; now its bytes go. When the
+  // store fails, `deleted_at` stays null and the sweep's rule `bytes_left` removes them later.
+  const removal = await removeObjects(storeOf(options), ctx.tenantId, [fileId]);
+  if (removal.failed.length > 0) throw removal.error;
   await commitOf(ctx, FILES_SCAN_JOB)(bytesRemovedChange(ctx, [fileId], status, fileId));
 }
 
-/** Ids of one page of the tenant's attachment files that `where` selects, oldest first. */
-async function pageOf(ctx: JobContext, where: string, limit: number): Promise<string[]> {
+/**
+ * Ids of one page of the tenant's attachment files that `where` selects, oldest first, leaving
+ * out `skip` (files this run already tried and could not finish).
+ */
+async function pageOf(
+  ctx: JobContext,
+  where: string,
+  limit: number,
+  skip: readonly string[] = [],
+): Promise<string[]> {
   const rows = await ctx.db.read((tx) =>
     tx.query<{ id: string }>(
       `select id::text as id from tenant.file_objects
         where tenant_id = $1::uuid and kind = 'attachment' and (${where})
+          and id <> all($3::uuid[])
         order by created_at, id limit $2`,
-      [tx.tenantId, limit],
+      [tx.tenantId, limit, [...skip]],
     ),
   );
   return rows.map((r) => r.id);
@@ -290,12 +318,16 @@ const SCAN_TIMED_OUT = `status = 'scanning' and created_at < now() - interval '2
  */
 const BYTES_LEFT = `status in ('infected', 'failed') and deleted_at is null
   and created_at < now() - interval '1 hour'`;
-/** Files no record claimed within 24 hours of `created_at`. */
-const UNATTACHED = `status not in ('uploading') and deleted_at is null and record_id is null
+/**
+ * Files no record claimed within 24 hours of `created_at`. `infected` and `failed` files are
+ * left to `bytes_left` (bytes first, then `deleted_at`), so a store that fails to remove their
+ * bytes never leaves `deleted_at` set on bytes that are still stored.
+ */
+const UNATTACHED = `status in ('scanning', 'clean') and deleted_at is null and record_id is null
   and attached_at is null and created_at < now() - interval '24 hours'`;
-/** Files a record let go of more than 30 days ago. */
-const DETACHED = `deleted_at is null and detached_at is not null
-  and detached_at < now() - interval '30 days'`;
+/** Files a record let go of more than 30 days ago (`infected` and `failed`: see above). */
+const DETACHED = `status in ('scanning', 'clean') and deleted_at is null
+  and detached_at is not null and detached_at < now() - interval '30 days'`;
 /**
  * Files `scanning` for more than an hour whose scan was not asked again within the hour (a lost
  * delivery). On a `scanning` row `scanned_at` is the time the sweep last asked again.
@@ -327,8 +359,17 @@ async function sweepPage(
   rule: 'expired' | 'scan_timed_out' | 'bytes_left' | 'unattached' | 'detached' | 'scan_lost',
   store: ObjectStore,
   limit: number,
+  failures: RemoveFailures,
 ): Promise<SweepPage> {
   const commit = commitOf(ctx, FILES_SWEEP_JOB);
+  /** Removes the objects of `ids`; answers those removed and keeps the failures for the run. */
+  const removeAll = async (ids: string[]): Promise<string[]> => {
+    const { failed, error } = await removeObjects(store, ctx.tenantId, ids);
+    if (failed.length === 0) return ids;
+    if (failures.failed.length === 0) failures.error = error;
+    failures.failed.push(...failed);
+    return ids.filter((id) => !failed.includes(id));
+  };
   const swept = (ids: string[]) => [{ topic: 'files.swept', payload: { rule, fileIds: ids } }];
   /** Sets `set` on the page's files still under `where`; resolves to the ids it changed. */
   const update = (where: string, set: string, ids: string[]) => (tx: TenantWriteTx) =>
@@ -382,11 +423,14 @@ async function sweepPage(
     }
     case 'bytes_left': {
       // The status keeps these files from being claimed or served: bytes first, then the row.
-      const ids = await pageOf(ctx, BYTES_LEFT, limit);
+      // A file whose object the store failed to remove keeps `deleted_at` null, so a later run
+      // tries again; the next pages of this run leave it out, so the files after it still go.
+      const ids = await pageOf(ctx, BYTES_LEFT, limit, failures.failed);
       if (ids.length === 0) return { changed: 0, more: false };
-      await removeObjects(store, ctx.tenantId, ids);
-      const changed = await commit(bytesRemovedChange(ctx, ids, rule));
-      return pageResult(ids.length, changed.length, limit);
+      const removed = await removeAll(ids);
+      const changed =
+        removed.length === 0 ? [] : await commit(bytesRemovedChange(ctx, removed, rule));
+      return { changed: changed.length, more: ids.length >= limit };
     }
     case 'unattached':
     case 'detached': {
@@ -403,7 +447,7 @@ async function sweepPage(
           swept,
         ),
       );
-      await removeObjects(store, ctx.tenantId, changed);
+      await removeAll(changed);
       return pageResult(ids.length, changed.length, limit);
     }
     case 'scan_lost': {
@@ -444,6 +488,9 @@ export const FILES_SWEEP_RULES = [
  * at `applyLinkRules` (`record-jobs.ts`): after about 15 seconds of work, or once the run is cut
  * off, it ends with `again` and the next run goes on where the rows say. A second run finds
  * nothing left to do. Without an object store nothing was ever uploaded, and it ends at once.
+ * An object the store fails to remove does not stop the sweep: every rule still runs, and the
+ * run then fails with the store's error (an `infected` or `failed` file keeps `deleted_at` null,
+ * so a later run removes its bytes).
  */
 export async function sweepFiles(
   ctx: JobContext,
@@ -457,6 +504,7 @@ export async function sweepFiles(
   const started = clock();
   let longestPage = 0;
   let worked = false;
+  const failures: RemoveFailures = { failed: [], error: undefined };
   for (const rule of FILES_SWEEP_RULES) {
     for (;;) {
       // Another page only when it would still end within the slice. A run goes on to its first
@@ -465,12 +513,14 @@ export async function sweepFiles(
         return { again: { afterSeconds: 0 } };
       }
       const pageStarted = clock();
-      const { changed, more } = await sweepPage(ctx, rule, store, page);
+      const { changed, more } = await sweepPage(ctx, rule, store, page, failures);
       longestPage = Math.max(longestPage, clock() - pageStarted);
       if (changed > 0) worked = true;
       if (!more) break;
     }
   }
+  // Every rule had its turn; an object the store failed to remove fails the run, so it is seen.
+  if (failures.failed.length > 0) throw failures.error;
 }
 
 /** Defines the file jobs and the daily sweep, unless this process knows them already. */

@@ -224,6 +224,26 @@ describe('the handler of files.scan', () => {
     expect(await fileState(tenant, fileId)).toMatchObject({ status: 'infected', deleted: true });
   });
 
+  it('an infected file whose object the store cannot remove keeps deleted_at null and the run fails', async () => {
+    const fileId = await fileRow(tenant, store, { status: 'scanning' });
+    const refusing: ObjectStore = Object.create(store);
+    refusing.remove = async () => {
+      throw new Error('remove refused');
+    };
+    const failed = await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId }), {
+      scan: async () => ({ verdict: 'infected', detail: 'test' }),
+      store: () => refusing,
+    }).then(
+      () => 'no error',
+      (e: unknown) => (e as Error).message,
+    );
+    expect(failed).toBe('remove refused');
+    // The verdict stands (nothing can claim or serve the file); `deleted_at` says the bytes are
+    // still there, so the sweep's rule `bytes_left` removes them later.
+    expect(await fileState(tenant, fileId)).toMatchObject({ status: 'infected', deleted: false });
+    expect(await hasBytes(store, tenant, fileId)).toBe(true);
+  });
+
   it('a payload naming no scanning file of this tenant asks nothing and writes nothing', async () => {
     const elsewhere = await fileRow(other, store, { status: 'scanning' });
     const clean = await fileRow(tenant, store, { status: 'clean' });

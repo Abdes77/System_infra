@@ -9,3 +9,4 @@ says the Fable pass may run.
 - [ ] T03S13: independent review (integrate record store: isolation attack cases 1,2,3,5,7,8,10 and seams; design §5 checklist) — commits a3e40381..0152d40a
 - [ ] T03S14: independent review (object store and scan adapters, signed links, local stand-in upload route and body limit) — commits 3c3c7c93..e1ae6eb1
 - [ ] T03S15: independent review (upload procedures uploadStart/uploadComplete/pending, type detector, per-user upload limit; new path for bytes into a tenant) — commits bf071840..d22ba21b
+- [ ] T03S16: independent review (files.scan job and daily files.sweep: system writes on file rows, byte removal, re-queue of pending scans) — commits 6596c872..38f96336
