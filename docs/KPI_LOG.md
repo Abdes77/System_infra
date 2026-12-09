@@ -430,3 +430,48 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | TK4-merge3 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 15 ms, p95 61 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | TK4-merge3 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 16 ms, p95 61 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | TK4-merge3 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 15 ms, p95 86 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade; acceptance suite entry |
+| 2026-12-08 | S083 | K4 | 0 failed of 6915; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 6902; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 6795; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-08 | S083 | K4 | 0 failed of 6428; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T13AS10 | KI2 | p95 120.8 ms | target met; p95 120.8 ms, median 89.9 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 582.5 ms | target missed; warm p95 582.5 ms, warm median 522.6 ms, cold median 632.3 ms, warm/cold median 0.83 (at most 0.6); cold p95 662.8 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | T13AS10 | KI2 | p95 77.1 ms | target met; p95 77.1 ms, median 67.3 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 350.1 ms | target met; warm p95 350.1 ms, warm median 299.1 ms, cold median 614.6 ms, warm/cold median 0.49 (at most 0.6); cold p95 724.4 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | S081 | K6 | navigation p95 107.8 ms; shell 274.19 kB gzip | target met; visited p95 45.3 ms, hovered p95 107.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 81.3 ms; shell 273.93 kB gzip | target met; visited p95 42.2 ms, hovered p95 81.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T13AS10 | KI2 | p95 73.1 ms | target met; p95 73.1 ms, median 59.1 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 310.9 ms | target met; warm p95 310.9 ms, warm median 269 ms, cold median 607.4 ms, warm/cold median 0.44 (at most 0.6); cold p95 669.4 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | T13AS10 | KI2 | p95 90.6 ms | target met; p95 90.6 ms, median 72.8 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 348.1 ms | target met; warm p95 348.1 ms, warm median 275.9 ms, cold median 624.4 ms, warm/cold median 0.44 (at most 0.6); cold p95 668.2 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | S081 | K6 | navigation p95 77 ms; shell 273.93 kB gzip | target met; visited p95 33 ms, hovered p95 77 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T13AS10 | KI2 | p95 68.2 ms | target met; p95 68.2 ms, median 60.8 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 252.9 ms | target met; warm p95 252.9 ms, warm median 223.9 ms, cold median 575.5 ms, warm/cold median 0.39 (at most 0.6); cold p95 634.2 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | S081 | K6 | navigation p95 75.2 ms; shell 273.92 kB gzip | target met; visited p95 31 ms, hovered p95 75.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 68 ms; shell 274 kB gzip | target met; visited p95 27 ms, hovered p95 68 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 63.8 ms; shell 274 kB gzip | target met; visited p95 29.9 ms, hovered p95 63.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 100.6 ms; shell 274.02 kB gzip | target met; visited p95 44.1 ms, hovered p95 100.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 85.8 ms; shell 274.02 kB gzip | target met; visited p95 39.6 ms, hovered p95 85.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T13AS12 | KI3 | 14 of 14 device browser tests pass (at rest 2, wipes 7) | target met |
+| 2026-12-09 | S083 | K4 | 0 failed of 7087; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T13AS10 | KI2 | p95 124.9 ms | target met; p95 124.9 ms, median 103.7 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 410.1 ms | target met; warm p95 410.1 ms, warm median 352.5 ms, cold median 705.6 ms, warm/cold median 0.5 (at most 0.6); cold p95 753.1 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | T13AS12 | K3 | list p95 41.5 ms; total 1075.3 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | S066 | K5 | signup 4.48 s; provisioning 0.77 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 91.1 ms; shell 274.02 kB gzip | target met; visited p95 47.8 ms, hovered p95 91.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S083 | K4 | 0 failed of 6915; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T13AS10 | KI2 | p95 117.6 ms | target met; p95 117.6 ms, median 98.7 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 387.3 ms | target met; warm p95 387.3 ms, warm median 329.8 ms, cold median 669.2 ms, warm/cold median 0.49 (at most 0.6); cold p95 720.1 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | T13AS12 | K3 | list p95 38.5 ms; total 992.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | S066 | K5 | signup 4.55 s; provisioning 0.75 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 107.1 ms; shell 274.02 kB gzip | target met; visited p95 50.3 ms, hovered p95 107.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S083 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | S081 | K6 | navigation p95 56.1 ms; shell 291.34 kB gzip | target met; visited p95 56.1 ms, hovered p95 49.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T13AS10 | KI2 | p95 96.2 ms | target met; p95 96.2 ms, median 79.4 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 394.8 ms | target met; warm p95 394.8 ms, warm median 326.4 ms, cold median 691.9 ms, warm/cold median 0.47 (at most 0.6); cold p95 730.5 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | S081 | K6 | navigation p95 58.5 ms; shell 291.34 kB gzip | target met; visited p95 58.5 ms, hovered p95 56.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T13AS10 | KI2 | p95 86.7 ms | target met; p95 86.7 ms, median 74.8 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 384.9 ms | target met; warm p95 384.9 ms, warm median 341.2 ms, cold median 697.4 ms, warm/cold median 0.49 (at most 0.6); cold p95 737.5 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | T13AS10 | KI2 | p95 103.6 ms | target met; p95 103.6 ms, median 88.1 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 385 ms | target met; warm p95 385 ms, warm median 329.2 ms, cold median 661.7 ms, warm/cold median 0.5 (at most 0.6); cold p95 731.9 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |

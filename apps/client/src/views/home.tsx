@@ -6,13 +6,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect } from 'react';
-import { configQuery } from '../api';
+import { configQuery, queryClient } from '../api';
 import { isAppHost } from '../host';
 import { Welcome } from './shell';
 
 export function Home() {
   const router = useRouter();
-  const config = useQuery(configQuery());
+  // The app's client, where the router's loader (or the device copy) put the configuration: the
+  // page runtime around this view has a query client of its own, which would ask again.
+  const config = useQuery(configQuery(), queryClient);
   const homePageId = isAppHost() ? undefined : config.data?.config.homePageId;
   useEffect(() => {
     if (homePageId === undefined) return;

@@ -306,6 +306,7 @@ a migration.
 | `audit_log` | `id`, `at`, `actor_user_id`, `actor_staff_id`, `action`, `object_kind`, `object_id`, `detail jsonb`, `request_id` |
 | `outbox` | `id`, `topic`, `payload jsonb`, `created_at`, `available_at`, `attempts`, `processed_at` |
 | `files` | `id`, `kind`, `content_type`, `size`, `bytes bytea` (at most 524288 bytes, a check constraint), `created_at` |
+| `device_settings` | `mode` (`device` or `memory`, a check constraint), `updated_at`, `updated_by`; one row per tenant, no row means `device`; the tenant's own switch of the device copy, written by `device.settingsSet` through `commitChange` (migration 1300, track T13A) |
 
 `tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it.
 It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced policy binds the
@@ -1187,6 +1188,56 @@ node whose `roles` the user does not hold: section "Part 4 (track T04): one app 
   registers the standard blocks plus `registerStaffBlocks` from `blocks-staff` once it shows
   pages.
 
+### Device copy (track T13A)
+
+With the feature `device.copy` (off in every plan) a warm start shows the last screen from a sealed
+copy kept in the browser. Design: `docs/design/part-13.md`; the copy rule is `docs/contracts/permissions.md` §5.3.
+
+Browser side, `packages/runtime/src/device/` (the files `format.ts`, `crypto.ts`, `idb.ts`,
+`store.ts`, `persist.ts`, `boot.ts`, `live.ts`, `index.ts`):
+
+- The IndexedDB database is `erp-device` version 1 with two stores, `profiles` (one row per
+  address, user and tenant: `<tenant id>:<user id>`) and `entries` (one row per stored answer).
+  `DEVICE_FORMAT` (1) is in every profile; a profile of another format is wiped.
+- What stays readable on disk: a profile's name, store id, format, branding, times and byte count;
+  an entry's kind (`me`, `config`, `list`, `record`, `labels`), type id, sizes, times and the two
+  version numbers. The query key, the rows, the sealed index and the last screen are sealed with
+  AES-256-GCM (additional data names the profile and handle); an entry's key in the database is an
+  opaque random handle. Nothing is kept in `localStorage` or `sessionStorage`.
+- `persistQueries(client, store, rules)` follows the query cache and writes successful answers,
+  at most every 2 seconds, with the versions and the type digest they were taken under. Never
+  written: totals and every other key, values of `offDevice` fields, an entry above 1 MB, a list
+  whose first page has over 100 rows (a list stores its first page only), anything of a preview
+  client or while a change of the type is pending. The store holds at most 25 MB
+  (`DEVICE_CAP_BYTES`) and evicts the least recently used entries; the sealed index lists at most
+  1,000 (type, id) items over 20 types.
+- `bootDevice` opens the profile, sends the sealed index to `device.open` (2 seconds; 2.5 seconds
+  for the whole start) and answers a `DeviceBoot` or null (today's start). `DeviceBoot.hydrate(client)`
+  puts into a query client the `me`, the configuration (only when `configVersion`,
+  `permissionsVersion` and the features equal) and every entry whose ids came back `same` or
+  `changed` with the same version and type digest; a changed row is shown as returned. `attach`
+  starts `persistQueries` and the run-time wipes (sign-out, `device.copy` gone, a support
+  session, new versions, the tenant's mode). The `lastScreen` (path and the query keys of the
+  page) is sealed and read first, so the page's own rows are restored before the rest.
+- `warmApp` (`packages/runtime/src/nav/warm.ts`) prefetches the home page and at most eight
+  top-level navigation targets once per start, when idle, not on data saver or 2G, only with
+  `device.copy`.
+- Boot order of `apps/client/src/device.ts` (`startDevice`, awaited in `main.tsx` with the
+  catalogs): (1) open the profile; (2) `device.open`; (3) seed the app's query client with `me`,
+  the configuration and the branding, so the router's loaders ask nothing; (4) first render, with
+  the boot handed to `AppRuntime` by `TenantShell`, which hydrates the rows; (5) the background
+  read of `['config']` and `['branding']`, then `warmApp`. Without a profile the app starts as
+  today and, once `me` lists `device.copy` outside a support session, `bootWithoutCopy` opens a
+  profile in the background.
+
+Server side, `packages/server/src/device/` and `procedures/device.ts`: `deriveDevice` derives the
+key and store id of a session (HKDF over `authSecret()`, tenant, user and session id; nothing is
+stored); `openIndex` opens the sealed index (strict shape, null for anything else); `typeDigest`
+is the digest of a record type's fields and the caller's policy; `offDeviceFields` lists the
+fields tagged off the device, which the server answers as `offDevice` per type; `deviceMode`
+reads the tenant's mode (`tenant.device_settings`, else `device`; `memory` for a support session
+or a preview). Every id of the index is re-checked through `getMany` of the caller's own store.
+
 ## 10. API contracts
 
 `packages/config/src/features.ts` lists every feature key (`FEATURES`, re-exported by
@@ -1226,6 +1277,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `emailSettings` (feature `email.domains`, grant `customize`) | `get`, `set`, `sendTest` |
 | `emailLog` (feature `email.domains`, grant `customize`) | `list` |
 | `emailSuppressions` (feature `email.domains`, grant `customize`) | `check`, `remove` |
+| `device` (feature `device.copy`) | `open` (the one request of a warm start: this session's device key and store id, and the check of the browser's sealed index through `getMany` of the caller's own store; `me` as `me.get`; mode `memory` gives no key; docs/design/part-13.md §2.5, §4.1) |
+| `device` (feature `device.copy`, grant `customize`) | `settingsGet`, `settingsSet` (the tenant's own switch of the device copy, `{ mode: 'device' \| 'memory' }`; docs/design/part-13.md §4.1) |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `staffAccess` (grant `manageMembers`) | `list` (each support sign-in of staff into the workspace, newest first: `id`, `staffName`, `userId`, `userName`, `startedAt`, `expiresAt`; `cursor?`, `limit?` 1 to 100, default 50; rows of `tenant.staff_access`, written before the support session exists) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
@@ -1249,6 +1302,9 @@ listed in `procedures/index.ts`; today `me`, `tenants`, `branding`, `config`, `r
 `members` and `builder` have them. `signup` (S065) and `billing` (S064) answer `404` until
 their steps add a handler. Each `records` handler is one call of `ctx.store`; the store's
 errors map to the contract's `CONFLICT`, `NOT_FOUND`, `FORBIDDEN` and `VALIDATION`.
+Every answer of `/api/rpc` carries `cache-control: no-store` unless it already names a
+`cache-control`: a handler's answer and every refusal of the request path alike (T13AS03,
+`rpcStage` in `packages/server/src/middleware/rpc.ts`; docs/design/part-13.md §4.1).
 
 The client app calls the API with one oRPC client, `api` in `apps/client/src/api.ts`
 (TanStack Query on top): every request carries `x-build-id`, and the answers
@@ -1257,6 +1313,14 @@ The client app calls the API with one oRPC client, `api` in `apps/client/src/api
 Compatibility (S078): `pnpm contract:export` writes `contracts/<date>-<buildId>.json`;
 `pnpm check:contract` fails when the current contract removes or renames a procedure or
 field, or adds a required input, relative to any export of the last 30 days.
+
+Device procedures (feature `device.copy`, track T13A; `packages/api-contract/src/contract/device.ts`):
+`device.open` takes `{ storeId, index }` and answers the mode, the key and store id (none in mode
+`memory`), `fresh`, `same`, `changed`, `types` (digest and `offDevice` per type) and `me` (built
+as `me.get`); `device.settingsGet` and `device.settingsSet` (grant `customize`, one audit row per
+change, event `device.settings_changed`) read and set the tenant's mode. Every answer below
+`/api/rpc/` carries `cache-control: no-store` (the first middleware of `app.ts`, refusals and
+500s included), so nothing on the path is cached.
 
 ## 11. Sign-in, sessions, hand-off
 
@@ -1929,6 +1993,7 @@ built", and `pnpm accept:run` uses the same rule.
 | K8 | none in the build | funnel events in `platform.funnel_events`; a test proves they are written |
 | KF1 | `pnpm kpi:fleet` | the p95 of the first page, of a search and of a filtered next page of `tenants.list` at 5,000 and at 50,000 tenants on `erp_perf`; the value is the largest of the three at 5,000 (target 200 ms); at 50,000 it is only recorded, with the plan of each sort (index used, no sort of all tenants); the fleet rows are removed afterwards, also on SIGTERM |
 | KJ1 to KJ3 | `pnpm kpi:jobs` (`tools/kpi/jobs.mjs`, T02AS18) | on database `erp_jobs_kpi` (target `jobs`) with real worker processes (`tools/kpi/jobs-worker.ts`): KJ1 `{ lost, twice }` over 2,000 events of 20 tenants with two probe jobs each and five SIGKILLs of the working worker; KJ2 p95 seconds from commit to handler start over 500 events; KJ3 p95 seconds of another tenant's 100 `automation` jobs while one tenant has 2,000 queued. Explicit targets, not in `targets` of `tools/kpi/lib.mjs`; `--gate` exits 1 on a miss |
+| KI1, KI2 | `pnpm kpi:device` (`--gate` exits 1 on a miss) | track T13A: KI1 is the warm p95 of a start from the copy and the ratio of warm to cold median (`e2e/perf/warm-start.spec.ts`, production build); KI2 is the p95 of `device.open` for 1,000 ids over 10 types (`packages/server/test/device/open-timing.ts`); KI3 is the count of device browser tests that pass, written to the log by the acceptance step |
 
 Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
 `K6_STEP` set it (each has a default), `K4_NOTE` adds a note to the K4 row.

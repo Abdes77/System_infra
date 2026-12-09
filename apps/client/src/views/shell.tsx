@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter, useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
+import { refreshAfterStart, useDeviceBoot } from '../device';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
 import { ReadOnlyBanner } from './billing/read-only-banner';
@@ -24,9 +25,14 @@ registerStandardBlocks(registry);
 const ME_POLL_MS = 30_000;
 
 export function TenantShell() {
-  const { t } = useTranslation(['shell', 'auth', 'connectors']);
+  const { t } = useTranslation(['shell', 'auth', 'connectors', 'device']);
   const router = useRouter();
+  // After the first render, what was seeded from the copy is read again once in the background.
+  useEffect(() => refreshAfterStart(), []);
   const me = useQuery({ ...meQuery(), refetchInterval: ME_POLL_MS });
+  // The start from the device copy (or the profile opened in the background), for the runtime;
+  // only while the signed-in user is the copy's.
+  const device = useDeviceBoot(me.data);
   // A locked workspace answers 402 to everything but billing and `me.get`: nothing else is asked.
   const open = me.data?.locked === false;
   const config = useQuery({ ...configQuery(), enabled: open });
@@ -105,6 +111,7 @@ export function TenantShell() {
       api={api}
       location={href}
       navigate={navigate}
+      {...(device ? { device } : {})}
     >
       <RuntimeShell
         toggleLabel={t('shell:toggleSidebar')}
@@ -175,6 +182,15 @@ export function TenantShell() {
                   key: 'connections',
                   label: t('connectors:menu'),
                   onSelect: () => router.navigate({ to: '/settings/connections' }),
+                },
+              ]
+            : []),
+          ...(me.data.features.includes('device.copy') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'device',
+                  label: t('device:menu'),
+                  onSelect: () => router.navigate({ to: '/settings/device' }),
                 },
               ]
             : []),

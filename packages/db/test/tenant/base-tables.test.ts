@@ -53,8 +53,9 @@ describe('the database role erp_admin in a tenant database', () => {
       from pg_roles r where r.rolname = current_user`;
 
   // The tables of the record index are derived: staff may read them, never write them
-  // (docs/design/part-01.md §3.2, migration 0111).
-  const ADMIN_READ_ONLY = ['record_index', 'record_index_fields'];
+  // (docs/design/part-01.md §3.2, migration 0111). The tenant's device setting is the tenant's
+  // own choice: staff only read it (docs/design/part-13.md §3, migration 1300).
+  const ADMIN_READ_ONLY = ['record_index', 'record_index_fields', 'device_settings'];
   const readOnlyForAdmin = (privilege: string) =>
     ADMIN_READ_ONLY.some((t) => privilege.endsWith(` on tenant.${t}`)) &&
     !privilege.startsWith('SELECT ');
@@ -75,7 +76,11 @@ describe('the database role erp_admin in a tenant database', () => {
           .filter((p) => ADMIN_READ_ONLY.some((t) => p.endsWith(` on tenant.${t}`)))
           .sort(),
         db.id,
-      ).toEqual(['SELECT on tenant.record_index', 'SELECT on tenant.record_index_fields']);
+      ).toEqual([
+        'SELECT on tenant.device_settings',
+        'SELECT on tenant.record_index',
+        'SELECT on tenant.record_index_fields',
+      ]);
       expect(
         of('erp_admin')
           .filter((p) => p.endsWith(' on tenant.audit_log'))

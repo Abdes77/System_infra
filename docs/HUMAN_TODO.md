@@ -519,6 +519,8 @@ Each needs an account from item 2. The commands run from a computer with the rep
    no build step can install on a phone.
    - Confirm: on both phones the home-screen name and icon are the tenant's;
      `curl -s https://<tenant>.<domain>/api/manifest.webmanifest` shows the same name.
+9.19 (from T13A) Switch `device.copy` on for tenant number one and check a warm start on a phone (open, close, open again).
+   - Confirm: the second open shows the last screen at once, then refreshes it; signing out clears it.
 
 9.19 (from T09CS15, track T09C) **Live check of a sending domain.** Needs `RESEND_API_KEY`, a domain
    you control (`LIVE_EMAIL_DOMAIN`) and an address that receives one message (`LIVE_EMAIL_TO`).
