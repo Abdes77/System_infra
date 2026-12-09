@@ -385,3 +385,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | TK4-merge | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 12 ms, p95 34 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | TK4-merge | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 12 ms, p95 33 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | TK4-merge | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 12 ms, p95 32 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; acceptance suite entry |
+| 2026-12-09 | TK4-merge2 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 310.3 s) |
+| 2026-12-09 | TK4-merge2 | KJ2 | p95 1.3 s | target met; pnpm kpi:jobs (whole run 310.3 s) |
+| 2026-12-09 | TK4-merge2 | KJ3 | p95 0.72 s | target met; pnpm kpi:jobs (whole run 310.3 s) |
+| 2026-12-09 | TK4-merge2 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 14 ms, p95 50 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge2 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 15 ms, p95 54 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge2 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 16 ms, p95 153 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge2 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 14 ms, p95 70 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge2 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 13 ms, p95 44 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge2 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; latency p50 13 ms, p95 40 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; acceptance suite entry |
