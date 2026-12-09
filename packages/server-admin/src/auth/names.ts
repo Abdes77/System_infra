@@ -13,10 +13,14 @@ export async function staffNames(ids: readonly string[]): Promise<Map<string, st
   return new Map(rows.map((r) => [r.id, r.name || r.email]));
 }
 
+/** An email address anywhere in a text. */
+const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+
 /**
  * The name a tenant is shown for a staff member (`tenant.staff_access`, docs/design/part-01.md
- * 2.10): the staff member's name only, never the email address; null when the name is blank or
- * the staff member does not exist.
+ * 2.10): the staff member's name only, never the email address; null when the name is blank,
+ * holds an email address (a staff user entered with the address as the name) or the staff member
+ * does not exist.
  */
 export async function staffDisplayName(conn: SqlRunner, staffId: string): Promise<string | null> {
   const [row] = await conn.query<{ name: string }>(
@@ -24,5 +28,5 @@ export async function staffDisplayName(conn: SqlRunner, staffId: string): Promis
     [staffId],
   );
   const name = row?.name.trim() ?? '';
-  return name === '' ? null : name;
+  return name === '' || EMAIL.test(name) ? null : name;
 }

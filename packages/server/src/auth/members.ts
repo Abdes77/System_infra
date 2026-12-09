@@ -203,6 +203,24 @@ export async function findMember(
   return first ? memberRow(first) : null;
 }
 
+/**
+ * Every pending invitation of the tenant, read from the library's own store in one read sized by
+ * a count (as `listTenantMembers`). Only after the library allowed the caller to list them.
+ */
+async function pendingInvitations(
+  tenantId: string,
+  auth?: ClientAuth,
+): Promise<LibraryInvitation[]> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const where = [
+    { field: 'organizationId', value: tenantId },
+    { field: 'status', value: 'pending' },
+  ];
+  const total = await adapter.count({ model: 'invitation', where });
+  if (total === 0) return [];
+  return adapter.findMany<LibraryInvitation>({ model: 'invitation', where, limit: total + PAGE });
+}
+
 /** The open (pending and not expired) invitations of the tenant, newest first. */
 export async function listInvitations(
   headers: Headers,
@@ -211,9 +229,15 @@ export async function listInvitations(
 ): Promise<InvitationRow[]> {
   const list = apiOf(auth).listInvitations;
   if (!list) throw new Error('the sign-in instance has no listInvitations endpoint');
-  const found = (await list({ headers, query: { organizationId: tenantId } }).catch(
+  // The library checks the session and the membership, then answers.
+  let found = (await list({ headers, query: { organizationId: tenantId } }).catch(
     refusal,
   )) as LibraryInvitation[];
+  // Its answer stops at 100 invitations of any status, oldest first (its `findMany` has no limit
+  // of its own), and a workspace keeps every invitation it ever made: from the 101st on, an open
+  // invitation was never listed and so could not be revoked. A full answer of the library is
+  // therefore read again, whole, from the library's store.
+  if (found.length >= PAGE) found = await pendingInvitations(tenantId, auth);
   return found
     .filter(isOpen)
     .map(invitationRow)

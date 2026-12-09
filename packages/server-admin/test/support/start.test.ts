@@ -211,6 +211,32 @@ describe('support.start', () => {
     expect(rows).toEqual([]);
   });
 
+  // Found by the Fable review of T01AS07: failed before the repair (the hand-off kept the address).
+  it('a staff member whose name is their email address gets a hand-off without a name', async () => {
+    const addressed = await signInStaff('support');
+    await withConn('migrator', 'platform', (c) =>
+      c.query(`update staff."user" set name = email where id = $1::uuid`, [addressed.staffId]),
+    );
+    const userId = tenant.users[member] as string;
+    const res = await start(addressed, { tenantId: tenant.tenantId, userId, reason: 'Address' });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const [, , token] = ((res.data as { url: string }).url.match(LINK) ?? []) as string[];
+    const [handoff] = await withConn('migrator', 'platform', (c) =>
+      c.query('select id::text as id, staff_name from platform.handoffs where token_hash = $1', [
+        sha256(token as string),
+      ]),
+    );
+    expect(handoff?.staff_name).toBeNull();
+    const redeemed = await testApp()
+      .as(null, tenant.host)
+      .get(`/api/handoff/redeem?token=${token as string}`);
+    expect([redeemed.status, redeemed.headers.getSetCookie()]).toEqual([404, []]);
+    const rows = await tenantRows(tenant.tenantId, (c) =>
+      c.query('select 1 from tenant.staff_access where handoff_id = $1::uuid', [handoff?.id]),
+    );
+    expect(rows).toEqual([]);
+  });
+
   it('owner may start it too', async () => {
     const ownerStaff = await signInStaff('owner');
     const res = await start(ownerStaff, {

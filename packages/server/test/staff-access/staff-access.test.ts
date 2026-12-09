@@ -201,6 +201,30 @@ describe('staff access', () => {
     }
   });
 
+  // Found by the Fable review of T01AS07: a staff user entered with the address as the name
+  // (or a hand-off row written with one) showed the tenant that address in the row, the list
+  // and the email to its admins. Failed before the repair (302 and a row).
+  it('no session and no row when the staff name holds an email address', async () => {
+    for (const name of ['dana@staff.example', 'Dana <dana.lee@staff.example>']) {
+      const ticket = await supportTicket(ws.members.viewer.userId, ws.tenantId, newId(), name);
+      const res = await redeem(ticket.token);
+      expect([res.status, cookieOf(res)], name).toEqual([404, '']);
+      expect(await sessionsOf(ticket.handoffId)).toEqual([]);
+      expect(await accessOf(ws.tenantId, ticket.handoffId)).toEqual([]);
+    }
+    // A name with an `@` that is no address is a name.
+    const ticket = await supportTicket(
+      ws.members.viewer.userId,
+      ws.tenantId,
+      newId(),
+      'Dana @ desk',
+    );
+    expect((await redeem(ticket.token)).status).toBe(302);
+    expect((await accessOf(ws.tenantId, ticket.handoffId)).map((r) => r.staff_name)).toEqual([
+      'Dana @ desk',
+    ]);
+  });
+
   it('handoff_staff names the staff member of a support hand-off only', async () => {
     const staffId = newId();
     const ticket = await supportTicket(ws.members.viewer.userId, ws.tenantId, staffId, 'Lee');

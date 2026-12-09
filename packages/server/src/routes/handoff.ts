@@ -25,6 +25,9 @@ const TOKEN = /^[0-9a-f]{64}$/;
 
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
+/** An email address anywhere in a text; a staff name that holds one is never written for a tenant. */
+const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+
 /** The browser follows this and arrives signed in; the cookie belongs to this host only. */
 function signedIn(setCookie: string, requestId: string): Response {
   const headers = new Headers({
@@ -106,9 +109,9 @@ async function recordStaffAccess(
 /**
  * A `support` hand-off: a staff member opens the workspace as one of its users. The session names
  * the staff member, so every change made in it is audited with both identities. The tenant's own
- * database records the sign-in first (fail closed): a hand-off without a staff name gets the same
- * refusal as one without a staff member, and when the row cannot be written the answer is an error
- * and no session or cookie exists.
+ * database records the sign-in first (fail closed): a hand-off without a staff name, or with a name
+ * that holds an email address, gets the same refusal as one without a staff member, and when the
+ * row cannot be written the answer is an error and no session or cookie exists.
  */
 async function redeemSupport(
   c: Context<AppEnv>,
@@ -119,9 +122,12 @@ async function redeemSupport(
   if (handoff.tenantId !== tenant.id || !handoff.staffId) return fail(c, 'NOT_FOUND');
   // The user left the workspace since the hand-off was made: no session.
   if (!(await isMember(tenant.id, handoff.userId))) return fail(c, 'FORBIDDEN');
-  // Without the staff member's name the tenant could not be shown who it was: no session.
+  // Without the staff member's name the tenant could not be shown who it was: no session. A name
+  // that holds an email address is no display name either: the row would show the tenant an
+  // address of the staff.
   const staff = await platformApi().handoff_staff(handoff.id);
-  if (!staff || staff.staffId !== handoff.staffId || !staff.staffName?.trim()) {
+  const staffName = staff?.staffName?.trim() ?? '';
+  if (!staff || staff.staffId !== handoff.staffId || staffName === '' || EMAIL.test(staffName)) {
     return fail(c, 'NOT_FOUND');
   }
   const startedAt = new Date();
@@ -132,7 +138,7 @@ async function redeemSupport(
     {
       handoffId: handoff.id,
       staffId: staff.staffId,
-      staffName: staff.staffName.trim(),
+      staffName,
       userId: handoff.userId,
       startedAt: startedAt.toISOString(),
       expiresAt: expiresAt.toISOString(),
