@@ -13,9 +13,11 @@ import { fakeRuntime, type Mounted, mount } from './contract/helpers';
 const ANA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const BEN = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const GONE = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const NONAME = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const PEOPLE: Person[] = [
   { id: ANA, name: 'Ana Silva' },
   { id: BEN, name: 'Ben Okafor' },
+  { id: NONAME, name: '' },
 ];
 const field: WidgetField = {
   id: '44444444-4444-4444-8444-444444444444',
@@ -164,6 +166,14 @@ describe('FieldValue of a user field', () => {
     expect([...host.querySelectorAll('[data-slot=field-value]')].map((e) => e.textContent)).toEqual(
       ['Ana Silva', 'Former member'],
     );
+  });
+
+  it('shows the id of a member without a name, not the former-member text', async () => {
+    const host = await show(<FieldValue field={field} value={NONAME} />, withPeople());
+    expect(host.textContent).toBe(NONAME);
+    m?.unmount();
+    const { host: input } = await edit(NONAME);
+    expect(input.querySelector('[data-slot=user-selected]')?.textContent).toBe(NONAME);
   });
 });
 

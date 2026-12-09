@@ -24,7 +24,9 @@ function ReferenceValue({ typeId, id }: { typeId: string; id: string }) {
 function UserValue({ id }: { id: string }) {
   const { t } = useTranslation('records');
   const names = usePeopleNames([id]);
-  return <>{names[id] || t('user.unknown')}</>;
+  // A member without a name shows the id; an id the lookup leaves out is someone who left.
+  if (!(id in names)) return <>{t('user.unknown')}</>;
+  return names[id] ? <>{names[id]}</> : <span dir="ltr">{id}</span>;
 }
 
 function isMoney(v: unknown): v is { amount: number; currency: string } {
