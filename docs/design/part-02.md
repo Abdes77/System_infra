@@ -117,6 +117,9 @@ clear in an outbox row, and a sign-in on `app.<domain>` has no tenant to queue f
 **2.9 Schedules.** Our own table `jobs.schedules`, claimed with one `update … returning`. A
 schedule names a job and an interval of at least 60 seconds, and runs once per active tenant
 (`sweep_tenants`). Work that must see all tenants at once stays in the cron sweep.
+Built (T07A): a tenant that lacks the job's feature gets no job from a schedule, since the run
+would only be skipped; otherwise each hourly schedule filled the cron route's drain with one
+skipped job per active tenant.
 
 **2.10 Transaction limits.** The roadmap asks for 5 seconds in requests and 30 in the worker.
 PostgreSQL 16 has no `transaction_timeout`. Choice: a deadline in `inTenantTransaction`
