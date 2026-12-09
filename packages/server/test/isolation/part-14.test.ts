@@ -1,4 +1,5 @@
-// K1, part 14 (docs/design/part-14.md section 5). Case 2 (at the end): the cron job
+// K1, part 14 (docs/design/part-14.md section 5). Case 3 (the last describe): the three money
+// tables have row factories and the table-driven suite lists them. Case 2 (at the end): the cron job
 // `money-rates-fetch`, run with tenant A's id, writes nothing of A or B and nothing that names a
 // tenant. Case 1: the reference rates, as the client
 // role. A second put of a stored day changes nothing; each batch of the inputs is refused whole
@@ -7,6 +8,7 @@
 // weekdays 75 to 100 days back: before and after, the migrator deletes its codes on any day and
 // every row on a day of its band.
 import './faults.ts';
+import { readFileSync } from 'node:fs';
 import { type FxRateItem, type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -24,6 +26,7 @@ import {
   fxValidItem,
   shiftDay,
 } from '../isolation-inputs/money.ts';
+import { tenantRows } from './registry.ts';
 import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
 
 const migrator = (text: string, params: unknown[] = []) =>
@@ -174,5 +177,36 @@ describe('part 14: the hourly fetch run with a tenant id', () => {
     );
     expect(putFixture || fetched, 'the job stored the fixture rates').toBe(true);
     expect(rows.length).toBeGreaterThanOrEqual(30);
+  });
+});
+
+describe('part 14: the money tables of the tenant database', () => {
+  const MONEY_TABLES = ['legal_entities', 'currencies', 'exchange_rates'];
+
+  it('part 14 case 3: the three tables have row factories, so isolation/tables.test.ts covers them', async () => {
+    for (const table of MONEY_TABLES) {
+      expect(typeof tenantRows[table], `the row factory of ${table}`).toBe('function');
+      const made = tenantRows[table]?.('00000000-0000-4000-8000-000000000000');
+      expect(made?.row.tenant_id, table).toBe('00000000-0000-4000-8000-000000000000');
+    }
+    // The suite reads the catalog (it lists every table of schema tenant that has a factory),
+    // so the guard is that the catalog holds the tables and each is protected for it to apply.
+    const catalog = await withConn('migrator', 'tenant', (c) =>
+      c.query(
+        `select c.relname::text as name, c.relrowsecurity as rls
+           from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'tenant' and c.relkind in ('r', 'p') and c.relname = any($1::text[])
+          order by c.relname`,
+        [MONEY_TABLES],
+      ),
+    );
+    expect(catalog).toEqual([
+      { name: 'currencies', rls: true },
+      { name: 'exchange_rates', rls: true },
+      { name: 'legal_entities', rls: true },
+    ]);
+    const suite = readFileSync(new URL('./tables.test.ts', import.meta.url), 'utf8');
+    expect(suite).toContain("n.nspname = 'tenant'");
+    expect(suite).toContain('tenantRows[name]');
   });
 });

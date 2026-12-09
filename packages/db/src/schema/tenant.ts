@@ -18,6 +18,7 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -508,4 +509,90 @@ export const jobsDone = tenantSchema.table(
     doneAt: at('done_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.outboxId, t.job] })],
+);
+
+// Legal entities, enabled currencies and manual exchange rates (part 14, migrations
+// 1410_money_legal_entities, 1411_money_currencies, 1412_money_exchange_rates).
+export const legalEntities = tenantSchema.table(
+  'legal_entities',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    code: text('code').notNull(),
+    name: text('name').notNull().default(''),
+    legalName: text('legal_name').notNull().default(''),
+    country: text('country'),
+    registrationNumber: text('registration_number').notNull().default(''),
+    vatNumber: text('vat_number').notNull().default(''),
+    address: jsonb('address').notNull().default(sql`'{}'::jsonb`),
+    baseCurrency: text('base_currency').notNull(),
+    rateType: text('rate_type').notNull().default('spot'),
+    fiscalYearStartMonth: smallint('fiscal_year_start_month').notNull().default(1),
+    timeZone: text('time_zone').notNull().default('UTC'),
+    isDefault: boolean('is_default').notNull().default(false),
+    archivedAt: at('archived_at'),
+    currencyLockedAt: at('currency_locked_at'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('legal_entities_code_key').on(t.tenantId, t.code),
+    uniqueIndex('legal_entities_default_idx').on(t.tenantId).where(sql`${t.isDefault}`),
+    check('legal_entities_code_check', sql`${t.code} ~ '^[A-Z0-9]{1,8}$'`),
+    check('legal_entities_name_length', sql`char_length(${t.name}) <= 120`),
+    check('legal_entities_legal_name_length', sql`char_length(${t.legalName}) <= 200`),
+    check('legal_entities_country_check', sql`${t.country} is null or ${t.country} ~ '^[A-Z]{2}$'`),
+    check('legal_entities_registration_length', sql`char_length(${t.registrationNumber}) <= 40`),
+    check('legal_entities_address_check', sql`jsonb_typeof(${t.address}) = 'object'`),
+    check('legal_entities_currency_check', sql`${t.baseCurrency} ~ '^[A-Z]{3}$'`),
+    check('legal_entities_rate_type_check', sql`${t.rateType} ~ '^[a-z][a-z0-9_]{0,19}$'`),
+    check('legal_entities_fiscal_month_check', sql`${t.fiscalYearStartMonth} between 1 and 12`),
+    check('legal_entities_default_live', sql`not (${t.isDefault} and ${t.archivedAt} is not null)`),
+  ],
+);
+
+export const currencies = tenantSchema.table(
+  'currencies',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    code: text('code').notNull(),
+    position: integer('position').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.code] }),
+    check('currencies_code_check', sql`${t.code} ~ '^[A-Z]{3}$'`),
+  ],
+);
+
+// numeric(24,12) as PostgreSQL prints it; drizzle's own `numeric` spells it with a space.
+const rate = customType<{ data: string; driverData: string }>({
+  dataType: () => 'numeric(24,12)',
+});
+
+export const exchangeRates = tenantSchema.table(
+  'exchange_rates',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    rateType: text('rate_type').notNull(),
+    base: text('base').notNull(),
+    quote: text('quote').notNull(),
+    day: date('day').notNull(),
+    rate: rate('rate').notNull(),
+    note: text('note').notNull().default(''),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.rateType, t.base, t.quote, t.day] }),
+    check('exchange_rates_rate_type_check', sql`${t.rateType} ~ '^[a-z][a-z0-9_]{0,19}$'`),
+    check('exchange_rates_base_check', sql`${t.base} ~ '^[A-Z]{3}$'`),
+    check('exchange_rates_quote_check', sql`${t.quote} ~ '^[A-Z]{3}$'`),
+    check('exchange_rates_pair_check', sql`${t.quote} <> ${t.base}`),
+    check('exchange_rates_rate_check', sql`${t.rate} > 0`),
+    check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
+  ],
 );
