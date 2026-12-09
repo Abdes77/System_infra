@@ -14,6 +14,13 @@
 // shared type), and the same naming B's field (B's shared field has the same id as A's) and C's
 // ids. The job reads the state row and keys of the field in the tenant it runs for only.
 //
+// `records.number.fill` is started by `enqueueJob` after a publish, so by the event
+// `job.records.number.fill { fieldId }`: here naming A's fields (one of A alone, one of the shared
+// type), and the same naming B's field (B's shared field has the same id as A's) and C's ids. The
+// job numbers the records of the tenant it runs for and takes the counter row of that tenant
+// only (the primary key of the counters starts with the tenant id), so B's and C's rows stay as
+// they are.
+//
 // `records.fields.reconcile` takes `config.published { version, source }` of tenant A, which every
 // publish, rollback and upgrade emits: here A's version, and the same event naming B's version
 // (B has versions A does not have) and C's ids. The job reads no id of the event: it compares the
@@ -45,6 +52,15 @@ export const jobs: JobInputs = {
       { topic: 'job.records.unique.build', payload: { fieldId: b.fieldId } },
       { topic: 'job.records.unique.build', payload: { fieldId: b.nameFieldId } },
       { topic: 'job.records.unique.build', payload: { fieldId: c.ownerId } },
+    ],
+  },
+  'records.number.fill': {
+    events: ({ a, b, c }) => [
+      { topic: 'job.records.number.fill', payload: { fieldId: a.fieldId } },
+      { topic: 'job.records.number.fill', payload: { fieldId: a.nameFieldId } },
+      { topic: 'job.records.number.fill', payload: { fieldId: b.fieldId } },
+      { topic: 'job.records.number.fill', payload: { fieldId: b.nameFieldId } },
+      { topic: 'job.records.number.fill', payload: { fieldId: c.ownerId } },
     ],
   },
   'records.fields.reconcile': {

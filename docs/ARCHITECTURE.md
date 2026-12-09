@@ -1989,8 +1989,21 @@ The job `records.fields.reconcile` (`packages/server/src/jobs/record-jobs.ts`; q
 (`defaultSchemaOf`) and calls `reconcileFieldSettings`; the `jobEvent` of `records.unique.build` for
 each field it starts or stops is added to the events of the same `ctx.commit` change, so the state
 row and the queued build are one transaction, and a second run finds no difference and queues
-nothing. T03S10 adds numbering to it. Tests: `packages/server/test/record-jobs/fields-reconcile.test.ts`,
+nothing. Tests: `packages/server/test/record-jobs/fields-reconcile.test.ts`,
 `packages/server/test/procedures/records-unique.test.ts`.
+
+Automatic numbers (T03S10, design D11; `packages/records/src/store/numbering.ts`): `create` drops a
+value sent for a `text` field with `autoNumber` and `apply` takes the next value of its counter row
+(`tenant.record_counters`, one row per tenant and field, locked until the transaction ends) and
+stores prefix plus the number padded to `digits` (default 5); `update` drops a sent value too.
+`reconcileFieldSettings` returns `{ job: 'records.number.fill', fieldId }` for every numbered field
+on every publish, and then always commits its change so the job `records.fields.reconcile` can queue
+the fills in its events (a create between the publish and the reconcile does not hide the old
+records). The job `records.number.fill { fieldId }` (queue `bulk`, feature `core`) calls
+`fillNumbers` in pages of 200: records without a value, oldest first, one system write each (audit
+row, event `record.updated`, history row `cause.kind = 'number'`, the after-write steps of
+`update`), `again` when its 15 second slice ends. Tests: `packages/records/test/numbering/`,
+`packages/server/test/record-jobs/number-fill.test.ts`.
 
 `records.uniqueStatus` and `records.uniqueRecheck` judge a field by the published configuration,
 which they load themselves (`packages/server/src/procedures/records-unique.ts`): the schema of a

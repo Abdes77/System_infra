@@ -35,6 +35,15 @@ export {
   syncLinks,
 } from './store/links.ts';
 export {
+  assignNumbers,
+  type FillNumbersInput,
+  type FillNumbersResult,
+  fillNumbers,
+  formatNumber,
+  NUMBER_FILL_JOB,
+  NUMBER_PAGE_MAX,
+} from './store/numbering.ts';
+export {
   matchesQuery,
   QUERY_WORDS_MAX,
   queryWords,

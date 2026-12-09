@@ -4,7 +4,8 @@
 // every `record.deleted` and applies the delete rules `clear` and `cascade` of the fields that
 // pointed at the deleted record (design D9). T03S08: `records.unique.build { fieldId }`, which
 // builds the unique keys of a field's existing records, or deletes the keys of a field that is no
-// longer enforced (design D10). A later step of part 03 adds the number job.
+// longer enforced (design D10). T03S10: `records.number.fill { fieldId }`, which numbers the
+// existing records of a field with `autoNumber`, oldest first (design D11).
 import { type Change, commitChange, sweepCommands } from '@erp/db';
 import {
   defineJob,
@@ -18,7 +19,9 @@ import {
 import {
   applyDeleteRules,
   buildUniqueKeys,
+  fillNumbers,
   isLinkTarget,
+  NUMBER_FILL_JOB,
   reconcileFieldSettings,
   type SchemaView,
   UNIQUE_BUILD_JOB,
@@ -188,6 +191,66 @@ export async function buildUniqueField(
   }
 }
 
+export { NUMBER_FILL_JOB };
+/** Records per page of `fillNumbers`. */
+export const NUMBER_FILL_PAGE = 200;
+/** The work of one run: well within the runner's time limit of 20 seconds. */
+export const NUMBER_FILL_SLICE_MS = 15_000;
+
+export interface NumberFillOptions {
+  /** The published schema of a tenant; default `defaultSchemaOf`. */
+  schemaOf?: (tenantId: string) => Promise<SchemaView>;
+  /** Records per page; default 200. */
+  page?: number;
+  /** The work of one run in milliseconds before it continues with `again`; default 15,000. */
+  sliceMs?: number;
+  /** The clock the slice is measured with, in milliseconds; default `Date.now` (tests). */
+  clock?: () => number;
+}
+
+/**
+ * The handler of `records.number.fill { fieldId }` (design part 03, D11 and 4.6): loads the
+ * published schema and calls `fillNumbers` page after page (200 records, oldest first) until no
+ * record without a number is left. A field that is gone or has no `autoNumber`, a payload that
+ * names no field and a field whose records are all numbered end at once. After about 15 seconds
+ * of work, or once the run is cut off, it ends with `again` and the next run goes on where the
+ * records say; a page is started only when one as long as the longest page of this run still ends
+ * within the slice. Each number is one system write with the request id
+ * `records.number.fill:<event id>`, committed with `commitChange(ctx.db, …)` for the reason given
+ * at `applyLinkRules`. A second run of the same event finds nothing left to do.
+ */
+export async function fillNumberField(
+  ctx: JobContext,
+  options: NumberFillOptions = {},
+): Promise<JobResult> {
+  const fieldId = fieldOf(ctx);
+  if (!fieldId) return;
+  const schema = await (options.schemaOf ?? defaultSchemaOf)(ctx.tenantId);
+  const page = options.page ?? NUMBER_FILL_PAGE;
+  const sliceMs = options.sliceMs ?? NUMBER_FILL_SLICE_MS;
+  const clock = options.clock ?? Date.now;
+  const started = clock();
+  let pageStarted = started;
+  let longestPage = 0;
+  const commit = <T>(change: Change<T>): Promise<T> => {
+    if (ctx.signal.aborted) return Promise.reject(new Error('records.number.fill: run cut off'));
+    return commitChange(ctx.db, change);
+  };
+  for (;;) {
+    const { more } = await fillNumbers(
+      { db: ctx.db, schema, commit, requestId: ctx.idempotencyKey },
+      { fieldId, limit: page },
+    );
+    if (!more) return;
+    const now = clock();
+    longestPage = Math.max(longestPage, now - pageStarted);
+    pageStarted = now;
+    if (ctx.signal.aborted || now - started + longestPage >= sliceMs) {
+      return { again: { afterSeconds: 0 } };
+    }
+  }
+}
+
 export const FIELDS_RECONCILE_JOB = 'records.fields.reconcile';
 
 export interface FieldsReconcileOptions {
@@ -195,19 +258,31 @@ export interface FieldsReconcileOptions {
   schemaOf?: (tenantId: string) => Promise<SchemaView>;
 }
 
-/** The field ids a `reconcileFieldSettings` plan starts or stops, whatever else it holds. */
-function plannedFields(plan: unknown): string[] {
+/** The jobs a `reconcileFieldSettings` plan asks for, whatever else it holds. */
+function plannedJobs(plan: unknown): { job: string; fieldId: string }[] {
   if (typeof plan !== 'object' || plan === null) return [];
-  const { started, stopped } = plan as { started?: unknown; stopped?: unknown };
-  const ids: string[] = [];
+  const { started, stopped, numbered } = plan as {
+    started?: unknown;
+    stopped?: unknown;
+    numbered?: unknown;
+  };
+  const jobs: { job: string; fieldId: string }[] = [];
   if (Array.isArray(started)) {
     for (const s of started) {
       const id = (s as { fieldId?: unknown } | null)?.fieldId;
-      if (typeof id === 'string') ids.push(id);
+      if (typeof id === 'string') jobs.push({ job: UNIQUE_BUILD_JOB, fieldId: id });
     }
   }
-  if (Array.isArray(stopped)) for (const id of stopped) if (typeof id === 'string') ids.push(id);
-  return ids;
+  if (Array.isArray(stopped)) {
+    for (const id of stopped)
+      if (typeof id === 'string') jobs.push({ job: UNIQUE_BUILD_JOB, fieldId: id });
+  }
+  // Every numbered field on every publish: the fill ends at once when no record lacks a number.
+  if (Array.isArray(numbered)) {
+    for (const id of numbered)
+      if (typeof id === 'string') jobs.push({ job: NUMBER_FILL_JOB, fieldId: id });
+  }
+  return jobs;
 }
 
 /**
@@ -215,7 +290,8 @@ function plannedFields(plan: unknown): string[] {
  * `config.published` (publish, rollback and upgrade): loads the published schema and calls
  * `reconcileFieldSettings`. Each field it starts or stops gets a `records.unique.build { fieldId }`
  * job in the events of the same change, so the state row and the queued build are one commit, and
- * that commit also records this event done (`ctx.commit`). The event's payload (`version`,
+ * that commit also records this event done (`ctx.commit`). Every field with `autoNumber` gets a
+ * `records.number.fill { fieldId }` the same way, on every publish (design D11). The event's payload (`version`,
  * `source`) is not read: the published schema of the moment is what counts, and a second run
  * finds nothing that differs, so it commits nothing and queues nothing.
  */
@@ -233,7 +309,7 @@ export async function reconcileFields(
         ...change,
         events: (plan: T) => [
           ...change.events(plan),
-          ...plannedFields(plan).map((fieldId) => jobEvent(UNIQUE_BUILD_JOB, { fieldId })),
+          ...plannedJobs(plan).map(({ job, fieldId }) => jobEvent(job, { fieldId })),
         ],
       }),
   });
@@ -244,6 +320,7 @@ export function registerRecordJobs(
   options: {
     links?: LinksApplyOptions;
     unique?: UniqueBuildOptions;
+    numbers?: NumberFillOptions;
     fields?: FieldsReconcileOptions;
   } = {},
 ): void {
@@ -272,6 +349,15 @@ export function registerRecordJobs(
       queue: 'bulk',
       feature: 'core',
       handler: (ctx) => buildUniqueField(ctx, options.unique),
+    });
+  }
+  if (!jobByName(NUMBER_FILL_JOB)) {
+    // Started by `enqueueJob` (topic `job.records.number.fill`) after a publish.
+    defineJob({
+      name: NUMBER_FILL_JOB,
+      queue: 'bulk',
+      feature: 'core',
+      handler: (ctx) => fillNumberField(ctx, options.numbers),
     });
   }
   if (!jobByName(FIELDS_RECONCILE_JOB)) {

@@ -46,6 +46,8 @@ const CASELESS: ReadonlySet<string> = new Set(['text', 'email', 'phone', 'url'])
 
 /** The name of the job that builds and deletes the keys of one field. */
 export const UNIQUE_BUILD_JOB = 'records.unique.build';
+/** The name of the job that numbers the existing records of one field (design D11). */
+export const NUMBER_FILL_JOB = 'records.number.fill';
 /** The most records one page of `buildUniqueKeys` reads. */
 export const UNIQUE_PAGE_MAX = 500;
 /** The most keys one page deletes once a field is no longer enforced. */
@@ -222,7 +224,7 @@ export async function freeUniqueKeys(
 
 // ---------- reconcile (design 4.2) ----------
 
-/** A job to queue after a publish, for one field. T03S10 adds `records.number.fill`. */
+/** A job to queue after a publish, for one field: `records.unique.build` or `records.number.fill`. */
 export interface FieldSettingsJob {
   job: string;
   fieldId: string;
@@ -238,6 +240,19 @@ type StateRow = {
 interface Plan {
   started: { fieldId: string; typeId: string }[];
   stopped: string[];
+  /** The fields of the schema with `autoNumber`, each of which gets a `records.number.fill`. */
+  numbered: string[];
+}
+
+/** The fields of `schema` with `autoNumber` (a `text` field), by field id. */
+function numberedFields(schema: SchemaView): string[] {
+  const out: string[] = [];
+  for (const type of schema.types) {
+    for (const field of type.fields) {
+      if (field.type === 'text' && field.autoNumber !== undefined) out.push(field.id);
+    }
+  }
+  return out.sort();
 }
 
 /** The fields of `schema` that ask for keys, by field id, with their type id. */
@@ -260,7 +275,7 @@ function planOf(schema: SchemaView, rows: StateRow[]): Plan {
     .filter((r) => !wanted.has(r.field_id))
     .map((r) => r.field_id)
     .sort();
-  return { started, stopped };
+  return { started, stopped, numbered: numberedFields(schema) };
 }
 
 const stateRows = (tx: { query: TenantWriteTx['query']; tenantId: string }, lock: boolean) =>
@@ -284,13 +299,21 @@ const systemActor = (ctx: { requestId?: string }) => ({
  * the keys of the first and deletes the keys of the second, in pages. One `Change` through
  * `commit` (event `records.unique.reconciled`); when nothing differs nothing is committed and the
  * list is empty.
+ *
+ * Every field of `schema` with `autoNumber` also yields `{ job: 'records.number.fill', fieldId }`,
+ * on every call and whatever the state rows say (design D11): the fill is idempotent and ends at
+ * once when no record lacks a number, whereas "no counter row yet" would miss the old records
+ * whenever a create ran between the publish and this reconcile. Such a schema always commits the
+ * change (its event lists the `numbered` field ids), so the caller can queue the fills in it.
  */
 export async function reconcileFieldSettings(
   ctx: FieldSettingsContext,
 ): Promise<FieldSettingsJob[]> {
   const { db, schema } = ctx;
   const first = planOf(schema, await db.read((tx) => stateRows(tx, false)));
-  if (first.started.length === 0 && first.stopped.length === 0) return [];
+  if (first.started.length === 0 && first.stopped.length === 0 && first.numbered.length === 0) {
+    return [];
+  }
   const commit = ctx.commit ?? ((change) => commitChange(db, change));
   const change: Change<Plan> = {
     actor: systemActor(ctx),
@@ -323,19 +346,27 @@ export async function reconcileFieldSettings(
     audit: (plan) => ({
       started: plan.started.map((s) => s.fieldId),
       stopped: plan.stopped,
+      numbered: plan.numbered,
     }),
     events: (plan) => [
       {
         topic: 'records.unique.reconciled',
-        payload: { started: plan.started.map((s) => s.fieldId), stopped: plan.stopped },
+        payload: {
+          started: plan.started.map((s) => s.fieldId),
+          stopped: plan.stopped,
+          numbered: plan.numbered,
+        },
       },
     ],
   };
   const plan = await commit(change);
-  return [...plan.started.map((s) => s.fieldId), ...plan.stopped].map((fieldId) => ({
-    job: UNIQUE_BUILD_JOB,
-    fieldId,
-  }));
+  return [
+    ...[...plan.started.map((s) => s.fieldId), ...plan.stopped].map((fieldId) => ({
+      job: UNIQUE_BUILD_JOB,
+      fieldId,
+    })),
+    ...plan.numbered.map((fieldId) => ({ job: NUMBER_FILL_JOB, fieldId })),
+  ];
 }
 
 // ---------- the build (design 4.2, 4.6) ----------

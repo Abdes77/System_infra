@@ -51,6 +51,7 @@ import {
 import { callerVersion, changedSince } from './history.ts';
 import { blockedBy } from './links.ts';
 import { mergePlan, needsHistory, sameValue } from './merge.ts';
+import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
 
 const VERSION_MAX = 2_147_483_647;
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
@@ -216,13 +217,19 @@ export async function create(
         const taken = await tx.query(`select 1 from ${tableOf(type)} where id = $1::uuid`, [id]);
         if (taken.length > 0) issues.push({ path: 'id', code: 'id_taken' });
       }
-      const sent = dropLocked(input.values ?? {}, (access as WriteAccess).locked);
-      const result = validateValues(type, sent, 'create');
+      // A sent number is dropped, like a locked value; the store gives it in `apply` (design D11).
+      const sent = dropNumbered(
+        type,
+        dropLocked(input.values ?? {}, (access as WriteAccess).locked),
+      );
+      const result = validateValues(withoutNumberedRequired(type), sent, 'create');
       issues.push(...result.issues);
       if (issues.length > 0) throw new ValidationError(issues);
       values = result.values;
     },
     apply: async (tx) => {
+      // The next number of every numbered field, from its counter row in this transaction.
+      values = await assignNumbers(tx, type, values);
       const { cols, json, jsonColumn } = splitValues(type, values);
       const names = [
         'tenant_id',
@@ -374,7 +381,7 @@ export async function update(
     authorize: (tx) => step.authorize(tx),
     validate: async () => {
       const issues = expectedVersionIssues(input.expectedVersion);
-      const sent = dropLocked(input.values ?? {}, step.locked());
+      const sent = dropNumbered(type, dropLocked(input.values ?? {}, step.locked()));
       const result = validateValues(type, sent, 'update');
       if (issues.length + result.issues.length > 0) {
         throw new ValidationError([...issues, ...result.issues]);
