@@ -543,10 +543,11 @@ module, `GET /api/branding/colors` (the colours of the host's tenant for the sig
 because `branding.get` carries none). Anything else under `/api` is `404`. Static files and the
 start page are served by the host; `index.html` is never cached.
 
-The outbox job of the cron route (`outboxJob` in `packages/server/src/cron.ts`, repair of
-T01AS15) takes batches of 50 (`OUTBOX_BATCH`) per workspace, batch after batch, while a batch
-comes back full and the call's 20 s budget lasts, so a new event never waits behind a backlog for
-later calls. The cron route also runs `domainRecheckJob` (custom domains, §5).
+The outbox job (`outboxJob` in `packages/server/src/cron.ts`, repair of T01AS15) takes batches
+of 50 (`OUTBOX_BATCH`) per workspace, batch after batch, while a batch comes back full and the
+call's budget lasts. Since track T02A merged it is no longer in `jobs`: the job queue delivers
+events (§20), and running both would deliver twice; it is kept for its tests. The cron route runs
+`domainRecheckJob` (custom domains, §5) among its jobs.
 
 ## 5. Write path, audit, outbox
 
@@ -623,7 +624,9 @@ Outbox handlers (`outboxHandlers` in `packages/server/src/cron.ts`, added by tra
 `domains.expired`, `domains.failing`, `domains.deactivated` (`packages/server/src/domain-events.ts`).
 Each emails the tenant's admins from `tenantAdmins(tenantId)` (members holding the grant
 `manageMembers`, or the billing user when there is none); every admin is tried, and a failed send
-throws afterwards so the outbox retries the event (an admin may get a second copy).
+throws afterwards so the outbox retries the event (an admin may get a second copy). Each entry runs on the
+job queue as the job `on.<key>` (§20), with its isolation case in
+`packages/server/test/isolation-jobs/` (`staff-access.ts`, `domains.ts`).
 
 ## 6. Records and expressions
 

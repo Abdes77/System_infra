@@ -1,11 +1,12 @@
-# CI: runs on every push and pull request, in four jobs: `verify` (install, create the local
-# roles and databases, migrate, then pnpm verify; no secret), `e2e` (the browser suite, in a job
-# of its own), `migrate` (main only) and `deploy` (main only, after verify, e2e and migrate).
+# CI: runs on pull requests and on pushes to `main`, in four jobs: `verify` (install, create the
+# local roles and databases, migrate, then pnpm verify; no secret), `e2e` (the browser suite, in a
+# job of its own), `migrate` (main only) and `deploy` (main only, after verify, e2e and migrate).
 # Vercel does not deploy `main` by itself (vercel.json); `deploy` does, after the migration.
 name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:
@@ -64,7 +65,7 @@ jobs:
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    # Every gate of every track pushes: a newer push replaces the run of an older one.
+    # A newer push to a pull request replaces the run of an older one; runs on main are not cancelled.
     concurrency:
       group: e2e-${{ github.ref }}
       cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -141,3 +142,4 @@ jobs:
       - name: Migrate the hosted database
         if: steps.gate.outputs.run == 'true'
         run: pnpm db:migrate
+

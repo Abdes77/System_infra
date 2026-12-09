@@ -127,7 +127,8 @@ describe('the classification of the contract', () => {
     const effectOf = Object.fromEntries(all.map((p) => [p.name, p.meta.effect]));
     const reads = `records.list records.get records.totals records.labels records.exportCsv
       records.search config.resolved builder.draftGet builder.versions members.list domains.list
-      branding.get signup.status tenants.mine me.get billing.status staffAccess.list`.split(/\s+/);
+      branding.get signup.status tenants.mine me.get billing.status staffAccess.list
+      org.unitsList org.groupsList org.membershipGet`.split(/\s+/);
     for (const name of reads) expect(effectOf[name], name).toBe('read');
     expect(effectOf['ai.ask']).toBe('spend');
     for (const p of all) {
