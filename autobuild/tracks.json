@@ -78,10 +78,10 @@
     "T00"
    ],
    "steps_estimate": 17,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t01a",
    "session": "session_016VpDmo1Y3kTKAGCpJynDpz",
-   "pr": null,
+   "pr": 23,
    "priority": 1
   },
   {

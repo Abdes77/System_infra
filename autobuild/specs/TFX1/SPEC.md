@@ -12,6 +12,9 @@ track. Step ids `TFX1S01`…; requirement ids `QFX1.<n>`. No migration.
 | `e2e/builder-page.spec.ts:30` | TSEC1 closing | failed once |
 | `packages/db/test/ping.test.ts` | T14R closing | timeout race |
 | permissions `units.test.ts` | TSEC1 closing | runs 28.8 s of its 30 s limit |
+| `packages/server/test/isolation-probe.test.ts` (or its path) | T01A closing | failed once |
+| `packages/server/test/connectors/leak.test.ts` | T01A closing | failed once |
+| `packages/server/test/background/cron.test.ts` | T01A closing | failed once again after T02A's repair |
 | `tools/accept/report.mjs` | TSEC1 closing | prints "no row for suite kpi:jobs" with exit 0 |
 
 `e2e/blocks-actions.spec.ts:61` belongs to track TK4 (its QK4.6); leave it to TK4 unless TK4 is
