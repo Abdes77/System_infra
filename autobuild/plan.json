@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmnpGNjY4VCBc1GwcH7",
   "requirements": {
@@ -26,78 +25,78 @@
     "Q14.30": "Deferred (owner, 9 December 2026): convertMoney in figure, chart, board and list stays listed in autobuild/UI_DEFERRED.md; the data it calls (useTotals with convert, conversion) is built",
     "Q14.31": "Deferred (owner, 9 December 2026): the pages /settings/company and /settings/currencies stay listed in autobuild/UI_DEFERRED.md; the procedures they call are built",
     "Q14.32": "K1 cases 3 to 9 and K2 cases 1 and 2 of design section 5; isolation inputs for every new procedure; reviewer items 2 to 7 and 10 of design section 5 examined by an agent that did not see the work",
-    "Q14.33": "docs/ARCHITECTURE.md section on legal entities, currencies and rates; docs/contracts as changed; docs/RUNBOOK.md (the online step, a tenant without a default entity); docs/HOWTO.md; docs/HUMAN_TODO.md (the T14E lines of design section 8); docs/BUILD_REPORT.md"
+    "Q14.33": "docs/ARCHITECTURE.md section on legal entities, currencies and rates; docs/contracts as changed; docs/RUNBOOK.md (the online step, the repair command, a tenant without a default entity); docs/HOWTO.md; docs/HUMAN_TODO.md (the T14E lines of design section 8); docs/BUILD_REPORT.md; docs/BLOCKS.md is not changed because convertMoney is deferred with Q14.30 (a DECISIONS line says so)"
   },
   "kpis": [
     {
       "id": "K1",
       "name": "Tenant isolation leaks",
       "target": "0; three more tenant tables and twelve more tenant procedures covered; part 14 cases 3 to 9 pass",
-      "how": "suite kpi:k1 of the acceptance run; pnpm kpi:k1 --gate in T14ES01 and every build step after it",
-      "step": "T14ES11"
+      "how": "suite kpi:k1 of the acceptance run; pnpm kpi:k1 --gate in T14ES01 and the build steps that add tenant tables, procedures or cases",
+      "step": "T14ES13"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %, part 14 K2 cases 1 and 2 included",
-      "how": "suite kpi:k2 of the acceptance run and pnpm test packages/permissions/test/matrix/part-14.test.ts",
-      "step": "T14ES11"
+      "how": "suite kpi:k2 of the acceptance run and pnpm kpi:k2 --gate in T14ES12; pnpm test packages/permissions/test/matrix/part-14.test.ts in each step that adds K2 rows",
+      "step": "T14ES13"
     },
     {
       "id": "K3",
       "name": "List page and grouped total at volume",
       "target": "not worse than at the plan commit (no statement change without moneyCounts); a reading without a ready record index is not measured",
-      "how": "suite kpi:k3 of the acceptance run; K3_STEP=T14ES08 pnpm kpi:k3 --gate in T14ES08",
-      "step": "T14ES11"
+      "how": "suite kpi:k3 of the acceptance run; the store statement text is proven unchanged in T14ES09 against the plan commit's totals.ts",
+      "step": "T14ES13"
     },
     {
       "id": "K4",
       "name": "Requests failed during an upgrade",
       "target": "0 of at least 5,000 with migrations 1410 to 1412 and online step 1415",
-      "how": "suite kpi:k4 of the acceptance run; pnpm kpi:k4 --gate in T14ES01 and T14ES03",
-      "step": "T14ES11"
+      "how": "suite kpi:k4 of the acceptance run; pnpm kpi:k4 --gate in T14ES01 and T14ES03 (the rehearsal deletes the seeded default entities so step 1415 runs under load)",
+      "step": "T14ES13"
     },
     {
       "id": "K5",
       "name": "Provisioning",
       "target": "at most 5 s with the default entity",
       "how": "suite kpi:k5 of the acceptance run; pnpm kpi:k5 --gate in T14ES03",
-      "step": "T14ES11"
+      "step": "T14ES13"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse than at the plan commit; the shell loads no money query",
-      "how": "suite kpi:k6 of the acceptance run; pnpm kpi:k6 --gate in T14ES09",
-      "step": "T14ES11"
+      "how": "suite kpi:k6 of the acceptance run; pnpm kpi:k6 --gate and a comparison with the plan commit (at most +1.0 kB shell, +30 ms navigation p95) in T14ES11 and T14ES13",
+      "step": "T14ES13"
     },
     {
       "id": "K7",
       "name": "Saved configuration opens",
       "target": "not worse than at the plan commit",
       "how": "suite kpi:k7 of the acceptance run",
-      "step": "T14ES11"
+      "step": "T14ES13"
     },
     {
       "id": "KE1",
       "name": "Exact conversion end to end",
       "target": "a converted sum and avg over 1,000 records in four currencies equal the expected minor units exactly",
-      "how": "pnpm test packages/server/test/money/convert-totals.test.ts (T14ES08; again in T14ES11, reading in its report)",
-      "step": "T14ES11"
+      "how": "pnpm test packages/server/test/money/convert-totals.test.ts (T14ES10; again in T14ES13, reading in its report)",
+      "step": "T14ES13"
     },
     {
       "id": "KA",
       "name": "Browser suite",
       "target": "100 % pass, none skipped, at least minPassed (existing files; no new screen)",
       "how": "suite test:e2e of the acceptance run, then node tools/accept/run.mjs --floor",
-      "step": "T14ES11"
+      "step": "T14ES13"
     },
     {
       "id": "KB",
       "name": "Accessibility",
       "target": "0 serious or critical findings on the existing screens",
       "how": "suite test:a11y of the acceptance run",
-      "step": "T14ES11"
+      "step": "T14ES13"
     }
   ],
   "milestones": [
@@ -107,14 +106,18 @@
     },
     {
       "id": "M2",
-      "title": "Entity, currency and manual-rate procedures; the rate source"
+      "title": "Entity changes, entity and currency procedures"
     },
     {
       "id": "M3",
-      "title": "Rate table, totals in one currency and client data"
+      "title": "Rate source, rate table and the store option"
     },
     {
       "id": "M4",
+      "title": "Totals in one currency and client data"
+    },
+    {
+      "id": "M5",
       "title": "Hardening, acceptance and documents"
     }
   ],
@@ -124,9 +127,9 @@
       "title": "Tables: legal entities, currencies, manual rates; tenancy §1.4",
       "milestone": "M1",
       "kind": "build",
-      "model": "opus",
+      "model": "sonnet",
       "effort": "high",
-      "why": "Three tenant tables written column by column from design 3.2, a revoked DELETE that changes a frozen clause and the record line it needs: mostly copying a known pattern but with isolation and a frozen contract at stake, so opus at high; the catalog, frozen isolation tests, K1 and K4 prove most of it and an independent review checks the rest (tenant isolation, docs/REQUIREMENTS.md section 12; frozen-contract change). The spec asked for a fable review; by owner order of 9 December 2026 it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
+      "why": "Three tenant tables written column by column from design 3.2 after the pattern of migration 1200, with a revoked DELETE and the frozen-clause record line spelled out: fully determined by the brief, so sonnet at high; the catalog query, the frozen isolation tests, K1 and K4 prove most of it, and an independent opus review at high checks the rest (tenant isolation, docs/REQUIREMENTS.md section 12; frozen-contract change). The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
       "depends_on": [],
       "covers": [
         "Q14.20",
@@ -139,7 +142,7 @@
         },
         "for t in legal_entities currencies exchange_rates; do f=$(ls packages/db/migrations/tenant/141?_money_$t.sql 2>/dev/null); test -n \"$f\" || { echo \"no migration for $t\"; exit 1; }; grep -q \"select tenant_fn.protect('tenant.$t')\" $f || { echo \"no protect for $t\"; exit 1; }; grep -q \"^  $t: (tenantId)\" packages/db/test/tenant-rows.ts || { echo \"no row factory for $t\"; exit 1; }; grep -q \"'$t'\" packages/db/src/schema/tenant.ts || { echo \"no Drizzle table for $t\"; exit 1; }; ! grep -niE 'foreign key|references +tenant|drop +(table|column|index)|rename +(to|column)' $f || { echo \"forbidden words in $f\"; exit 1; }; done; test -f packages/db/migrations/tenant/1410_money_legal_entities.sql && test -f packages/db/migrations/tenant/1411_money_currencies.sql && test -f packages/db/migrations/tenant/1412_money_exchange_rates.sql && test -z \"$(ls packages/db/migrations/tenant | grep -E '^14[0-9][0-9]_' | grep -v -E '^141[0-2]_money_(legal_entities|currencies|exchange_rates)\\.sql$')\"",
         "grep -qF '\"SELECT, INSERT, UPDATE on tenant.legal_entities\"' packages/db/test/client-role.extras.json && grep -qF '\"SELECT, INSERT, UPDATE, DELETE on tenant.currencies\"' packages/db/test/client-role.extras.json && grep -qF '\"SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates\"' packages/db/test/client-role.extras.json",
-        "node --input-type=module -e \"import {psql} from './tools/db/lib.mjs';for(const db of ['erp_dev','erp_test']){const del=psql(\\\"select (has_table_privilege('erp_client','tenant.legal_entities','DELETE') or has_table_privilege('erp_admin','tenant.legal_entities','DELETE'))::int\\\",{db});const rw=psql(\\\"select (has_table_privilege('erp_client','tenant.legal_entities','SELECT,INSERT,UPDATE') and has_table_privilege('erp_client','tenant.legal_entities','SELECT') and has_table_privilege('erp_client','tenant.legal_entities','INSERT') and has_table_privilege('erp_client','tenant.legal_entities','UPDATE'))::int\\\",{db});const names=psql(\\\"select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='tenant' and c.relname in ('legal_entities_code_key','legal_entities_default_idx')\\\",{db});const chk=psql(\\\"select count(*) from pg_constraint where conname='legal_entities_default_live'\\\",{db});if(del!=='0'||rw!=='1'||names!=='2'||chk!=='1'){console.error(db+': delete '+del+' (want 0), read-write '+rw+' (want 1), indexes '+names+' (want 2), default-live check '+chk+' (want 1)');process.exit(1)}}\"",
+        "node --input-type=module -e \"import {psql} from './tools/db/lib.mjs';for(const db of ['erp_dev','erp_test']){const del=psql(\\\"select (has_table_privilege('erp_client','tenant.legal_entities','DELETE') or has_table_privilege('erp_admin','tenant.legal_entities','DELETE'))::int\\\",{db});const rw=psql(\\\"select (has_table_privilege('erp_client','tenant.legal_entities','SELECT') and has_table_privilege('erp_client','tenant.legal_entities','INSERT') and has_table_privilege('erp_client','tenant.legal_entities','UPDATE'))::int\\\",{db});const names=psql(\\\"select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='tenant' and c.relname in ('legal_entities_code_key','legal_entities_default_idx')\\\",{db});const chk=psql(\\\"select count(*) from pg_constraint where conname='legal_entities_default_live'\\\",{db});if(del!=='0'||rw!=='1'||names!=='2'||chk!=='1'){console.error(db+': delete '+del+' (want 0), read-write '+rw+' (want 1), indexes '+names+' (want 2), default-live check '+chk+' (want 1)');process.exit(1)}}\"",
         {
           "cmd": "pnpm test packages/db packages/server-admin/test/export-delete packages/server/test/isolation/part-14.test.ts",
           "timeout_s": 900
@@ -150,7 +153,7 @@
         },
         "for c in 'part 14 case 3'; do grep -qF \"$c\" packages/server/test/isolation/part-14.test.ts || { echo \"packages/server/test/isolation/part-14.test.ts lacks $c\"; exit 1; }; done",
         "grep -q 'legal_entities' docs/contracts/tenancy.md && grep -E '^- CONTRACT [0-9-]+ \\| file: .?docs/contracts/tenancy\\.md.? \\|.*\\| clause: [^|]*§1\\.4[^|]*\\| reason: .+\\| review: autobuild/reports/T14ES01\\.review\\.md *$' docs/DECISIONS.md >/dev/null || { echo 'no CONTRACT line for docs/contracts/tenancy.md (T14ES01)'; exit 1; }",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; bad=$(git diff --name-only $base -- docs/contracts 'packages/*/test/contract' | grep -v -E '^docs/contracts/tenancy\\.md$'); test -z \"$bad\" || { echo \"frozen files changed: $bad\"; exit 1; }",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; bad=$({ git diff --name-only $base -- docs/contracts ':(glob)packages/*/test/contract/**'; git ls-files --others --exclude-standard -- docs/contracts ':(glob)packages/*/test/contract/**'; } | sort -u | grep -v -E '^docs/contracts/tenancy\\.md$'); test -z \"$bad\" || { echo \"frozen files changed: $bad\"; exit 1; }",
         "grep -q '^## Final build, track T14E' docs/DECISIONS.md && test \"$(grep -c '^- T14ES01:' docs/DECISIONS.md)\" -ge 8 && base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; git diff --numstat $base -- docs/DECISIONS.md | awk '$2 != 0 { bad = 1 } END { exit bad }'",
         {
           "cmd": "pnpm kpi:k1 --gate",
@@ -244,7 +247,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Seven small helpers with exact signatures from design 4.2, but a race-safe idempotent create inside commitChange needs care, so opus at medium; the tests run twice against the shared database and an opus review at high (one level above the spec's medium) checks the race handling and that every write is one commitChange, design section 5 item 4.",
+      "why": "Seven small helpers with exact signatures from design 4.2, but a race-safe idempotent create around commitChange needs care, so opus at medium; the tests run twice against the shared database and an opus review at high (one level above the spec's medium) checks the race path and that every write is one commitChange. Design section 5 names its files for the independent reviewer (items 4), so the orchestrator writes a FABLE_OWED.md line for it as well.",
       "depends_on": [
         "T14ES01"
       ],
@@ -342,12 +345,12 @@
     },
     {
       "id": "T14ES03",
-      "title": "Default entity: provisioning step and online step 1415",
+      "title": "Default entity: provisioning, online step 1415, repair command, K4 under load",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A resumable per-tenant online step run as the migrator and a new write inside provisioning must be idempotent and stay within K5, with a stop-and-resume test: judgment on transaction and cursor boundaries, so opus at high; K1 case 9, K4 and K5 run as checks and an independent review examines design section 5 item 7 (a write per tenant as the migrator: tenant isolation). The spec asked for a fable review; by owner order of 9 December 2026 it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
+      "why": "A resumable per-tenant online step run as the migrator that records and retries failed tenants, a new write inside provisioning within K5, a repair command and a rehearsal change so K4 really runs the step under load: judgment on transaction and cursor boundaries, so opus at high; the stop-and-resume tests, K1 case 9, two catalog queries, K4 and K5 run as checks, and an independent review examines design section 5 item 7 (a write per tenant as the migrator: tenant isolation). The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
       "depends_on": [
         "T14ES02"
       ],
@@ -357,19 +360,21 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/online packages/server/test/money/provision-entity.test.ts packages/server/test/signup packages/db/test/migrate",
+          "cmd": "pnpm test packages/server/test/online packages/server/test/money/provision-entity.test.ts packages/server/test/signup packages/db/test/migrate tools/money tools/rehearse",
           "timeout_s": 900
         },
         {
           "cmd": "pnpm db:online && pnpm db:online && pnpm db:online --target test",
           "timeout_s": 900
         },
-        "grep -q \"'1415_money_default_entity'\" packages/db/online/1415_money_default_entity.ts && grep -q 'ensureDefaultEntities' packages/db/online/1415_money_default_entity.ts && grep -q 'ensureDefaultEntity' tools/money/default-entities.ts && grep -q \"tenantDbFor\" tools/money/default-entities.ts && grep -q 'ensureDefaultEntity' packages/server/src/provision.ts && test -f packages/server/test/online/1415_money_default_entity.test.ts",
+        "node --input-type=module -e \"import {psql} from './tools/db/lib.mjs';for(const db of ['erp_dev','erp_test']){const s=psql(\\\"select status from meta.online_steps where id='1415_money_default_entity'\\\",{db});if(s!=='done'){console.error(db+': 1415_money_default_entity is '+(s||'missing')+', not done');process.exit(1)}}const active=psql(\\\"select id from platform.tenants where status='active'\\\",{db:'erp_dev'}).split('\\\\n').filter(Boolean);const withDefault=new Set(psql(\\\"select tenant_id from tenant.legal_entities where is_default\\\",{db:'erp_dev'}).split('\\\\n').filter(Boolean));const missing=active.filter(id=>!withDefault.has(id));if(missing.length){console.error('erp_dev: active tenants without a default entity: '+missing.slice(0,5).join(', ')+' ('+missing.length+')');process.exit(1)}\"",
+        "grep -q \"'1415_money_default_entity'\" packages/db/online/1415_money_default_entity.ts && grep -q 'ensureDefaultEntities' packages/db/online/1415_money_default_entity.ts && grep -q 'ensureDefaultEntity' tools/money/default-entities.ts && grep -q 'tenantDbFor' tools/money/default-entities.ts && grep -q 'failed' tools/money/default-entities.ts && grep -q 'ensureDefaultEntity' packages/server/src/provision.ts && grep -q '1415_money_default_entity' tools/rehearse/online.mjs && grep -q 'legal_entities' tools/rehearse/upgrade.mjs && test -f packages/server/test/online/1415_money_default_entity.test.ts && grep -q 'runOnline' packages/server/test/online/1415_money_default_entity.test.ts",
+        "pnpm --silent exec tsx tools/money/default-entities.ts --no-such-flag >/dev/null 2>&1; test $? -eq 2",
         {
           "cmd": "pnpm test packages/server/test/isolation/part-14.test.ts",
           "timeout_s": 900
         },
-        "for c in 'part 14 case 9'; do grep -qF \"$c\" packages/server/test/isolation/part-14.test.ts || { echo \"packages/server/test/isolation/part-14.test.ts lacks $c\"; exit 1; }; done",
+        "for c in 'part 14 case 9'; do grep -qF \"$c\" packages/server/test/isolation/part-14.test.ts || { echo \"packages/server/test/isolation/part-14.test.ts lacks $c\"; exit 1; }; done && ! grep -q 'runOnline' packages/server/test/isolation/part-14.test.ts && grep -q '^- T14ES03:.*closed' docs/DECISIONS.md",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 1500
@@ -380,7 +385,7 @@
         },
         {
           "cmd": "K4_STEP=T14ES03 pnpm kpi:k4 --gate",
-          "timeout_s": 900
+          "timeout_s": 1200
         }
       ],
       "protect": [
@@ -466,23 +471,128 @@
     },
     {
       "id": "T14ES04",
-      "title": "Entity changes and the procedures money.context, money.entities.*",
+      "title": "Entity changes: server module money/entities.ts and usableCurrencies",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Four write actions with a dozen rules each, the first money procedures that set the pattern of the contract file, two feature keys, the isolation world and the first K2 file: judgment with a precise table, so opus at high; the contract metadata is checked by a command, K1 and K2 run as gates, and an independent review examines permissions and isolation (design section 5 items 4 and 6; docs/REQUIREMENTS.md section 12). The spec asked for a fable review; by owner order of 9 December 2026 it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
+      "why": "Four write actions with a dozen rules each, unique-violation races mapped to CONFLICT and a default flag that must never end on zero or two rows: judgment against a precise table, so opus at high; its tests (two concurrent creates, two concurrent setDefault) run twice, and an independent review examines design section 5 item 4 (every write a commitChange; foreign ids NOT_FOUND: tenant isolation). The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
       "depends_on": [
         "T14ES02"
       ],
       "covers": [
         "Q14.23",
+        "Q14.24"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/money/entities.test.ts && pnpm test packages/server/test/money/entities.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q 'MONEY_ENTITIES_LIMIT_KEY' packages/server/src/money/entities.ts && grep -q 'MONEY_ENTITIES_LIMIT_DEFAULT' packages/server/src/money/entities.ts && grep -q 'MoneyCallContext' packages/server/src/money/entities.ts && grep -q 'usableCurrencies' packages/server/src/money/currencies.ts && grep -q '23505' packages/server/src/money/entities.ts && grep -q 'Promise.all' packages/server/test/money/entities.test.ts && grep -q '^- T14ES04:.*money.entities' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "contracts",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        ".github",
+        ".dependency-cruiser.cjs",
+        "vitest.config.ts",
+        "tools/test/live.mjs",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/BLOCKS.md",
+        "docs/security",
+        "docs/acceptance",
+        "docs/HUMAN_TODO.md",
+        "apps",
+        "e2e",
+        "templates",
+        "tools/accept",
+        "tools/kpi",
+        "tools/seed",
+        "packages/money",
+        "packages/db/migrations/platform",
+        "packages/server/src/adapters",
+        "packages/server/src/money/fx-fetch.ts",
+        "packages/server/src/cron.ts",
+        "tools/fx",
+        "packages/server/test/money/fx-adapter.test.ts",
+        "packages/server/test/money/fx-adapter-dodges.test.ts",
+        "packages/server/test/money/fx-fetch.test.ts",
+        "packages/server/test/money/fx-fetch-hardening.test.ts",
+        "packages/server/test/money/fx-path.test.ts",
+        "packages/server/test/money/fixtures",
+        "packages/db/test/platform/fx-rates.test.ts",
+        "packages/server/test/isolation-inputs/platform-api.ts",
+        "packages/db/migrations/tenant/1410_money_legal_entities.sql",
+        "packages/db/migrations/tenant/1411_money_currencies.sql",
+        "packages/db/migrations/tenant/1412_money_exchange_rates.sql",
+        "packages/db/test/tenant/money-tables.test.ts",
+        "packages/records/test/entities",
+        "packages/server/test/online",
+        "packages/server/test/money/provision-entity.test.ts",
+        "tools/money/test",
+        "packages/db",
+        "packages/records",
+        "tools/money",
+        "packages/server/src/provision.ts",
+        "packages/server/src/procedures",
+        "packages/api-contract",
+        "packages/config/src",
+        "packages/blocks",
+        "packages/runtime"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T14ES05",
+      "title": "Procedures money.context, money.entities.*; feature keys; K1 cases 4 and 5; K2 case 1",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Six procedures that map onto T14ES04's functions, two feature keys, zod schemas and the isolation world: the rules are already built and the table of design 4.3 fixes every meta value, so opus at medium; the contract metadata is checked by a command, K1 and the K2 file run as checks, its report lists the choices later briefs depend on, and an independent review at high examines permissions (design section 5 item 6; docs/REQUIREMENTS.md section 12). The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
+      "depends_on": [
+        "T14ES04"
+      ],
+      "covers": [
         "Q14.26",
         "Q14.32"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/money/entities.test.ts packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts",
+          "cmd": "pnpm test packages/server/test/procedures/money.test.ts packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts",
           "timeout_s": 900
         },
         {
@@ -492,13 +602,10 @@
         "node --input-type=module -e \"import {currentContracts} from './tools/contract/current.mjs';const {tenant}=await currentContracts(process.cwd());const want={\\\"money.context\\\":[\\\"core\\\",null,\\\"read\\\"],\\\"money.entities.list\\\":[\\\"money.entities\\\",\\\"customize\\\",\\\"read\\\"],\\\"money.entities.create\\\":[\\\"money.entities\\\",\\\"customize\\\",\\\"change\\\"],\\\"money.entities.update\\\":[\\\"money.entities\\\",\\\"customize\\\",\\\"change\\\"],\\\"money.entities.setArchived\\\":[\\\"money.entities\\\",\\\"customize\\\",\\\"change\\\"],\\\"money.entities.setDefault\\\":[\\\"money.entities\\\",\\\"customize\\\",\\\"change\\\"]};const bad=[];for(const [p,[f,g,e]] of Object.entries(want)){const x=tenant.procedures.find(y=>y.path===p);if(!x){bad.push(p+' is missing');continue}const m=x.meta||{};if(m.feature!==f||m.scope!=='tenant'||(m.grant??null)!==g||m.effect!==e)bad.push(p+' has '+JSON.stringify(m)+', want feature '+f+', grant '+g+', effect '+e)}if(bad.length){console.error(bad.join('\\n'));process.exit(1)}\"",
         "for p in money.context money.entities.list money.entities.create money.entities.update money.entities.setArchived money.entities.setDefault; do grep -q \"'$p'\" packages/server/test/isolation-inputs/money.ts || { echo \"no isolation input for $p\"; exit 1; }; done",
         "for c in 'part 14 case 4' 'part 14 case 5'; do grep -qF \"$c\" packages/server/test/isolation/part-14.test.ts || { echo \"packages/server/test/isolation/part-14.test.ts lacks $c\"; exit 1; }; done && for c in 'part 14 K2 case 1'; do grep -qF \"$c\" packages/permissions/test/matrix/part-14.test.ts || { echo \"packages/permissions/test/matrix/part-14.test.ts lacks $c\"; exit 1; }; done",
-        "grep -q \"key: 'money.entities'\" packages/config/src/features.ts && grep -q \"key: 'money.currencies'\" packages/config/src/features.ts && ! grep -q 'money\\.' tools/seed/platform.mjs && grep -q 'usableCurrencies' packages/server/src/money/currencies.ts",
+        "grep -q \"key: 'money.entities'\" packages/config/src/features.ts && grep -q \"key: 'money.currencies'\" packages/config/src/features.ts && ! grep -rq 'money\\.' tools/seed && grep -q \"'money.entities'\" packages/server/src/testing.ts && grep -q \"'money.currencies'\" packages/server/src/testing.ts && grep -q 'legalEntitySchema' packages/api-contract/src/schemas/money.ts && ! grep -qE \"@erp/money|@erp/records'|@erp/records/entities\" packages/api-contract/src/schemas/money.ts packages/api-contract/src/contract/money.ts",
+        "grep -q '^Plan changes needed:' autobuild/reports/T14ES05.md",
         {
           "cmd": "pnpm kpi:k1 --gate",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm kpi:k2 --gate",
           "timeout_s": 1500
         }
       ],
@@ -570,12 +677,13 @@
         "packages/records/test/entities",
         "packages/server/test/online",
         "packages/server/test/money/provision-entity.test.ts",
-        "packages/db/src",
-        "packages/db/migrations/tenant",
-        "packages/db/online",
-        "packages/records/src",
+        "tools/money/test",
+        "packages/server/test/money/entities.test.ts",
+        "packages/db",
+        "packages/records",
         "tools/money",
         "packages/server/src/provision.ts",
+        "packages/server/src/money",
         "packages/blocks",
         "packages/runtime"
       ],
@@ -585,15 +693,15 @@
       }
     },
     {
-      "id": "T14ES05",
+      "id": "T14ES06",
       "title": "Currencies and manual rates: money.currencies.*, money.rates.list|set|remove",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Five procedures and two writers that follow the pattern T14ES04 set, with rules spelled out in design 4.2 and rates as strings, so opus at medium; the metadata command, K1 case 8 and K2 run as checks, and an independent review at high examines isolation (design section 5 item 4: a keyed delete and a cursor over tenant rows). The spec asked for a fable review; by owner order of 9 December 2026 it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
+      "why": "Five procedures and two writers that follow the pattern T14ES05 set, with rules spelled out in design 4.2 and rates as strings, so opus at medium; the metadata command, K1 case 8 and the K2 file run as checks, and an independent review at high examines isolation (design section 5 item 4: a keyed delete and a cursor over tenant rows). The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
       "depends_on": [
-        "T14ES04"
+        "T14ES05"
       ],
       "covers": [
         "Q14.24",
@@ -602,7 +710,7 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/money/currencies.test.ts packages/server/test/money/manual-rates.test.ts packages/server/test/billing-stage",
+          "cmd": "pnpm test packages/server/test/money/currencies.test.ts packages/server/test/money/manual-rates.test.ts packages/server/test/procedures/money.test.ts packages/server/test/billing-stage",
           "timeout_s": 900
         },
         {
@@ -616,10 +724,6 @@
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm kpi:k2 --gate",
-          "timeout_s": 1500
         }
       ],
       "protect": [
@@ -690,10 +794,9 @@
         "packages/records/test/entities",
         "packages/server/test/online",
         "packages/server/test/money/provision-entity.test.ts",
+        "tools/money/test",
         "packages/server/test/money/entities.test.ts",
-        "packages/db/src",
-        "packages/db/migrations/tenant",
-        "packages/db/online",
+        "packages/db",
         "packages/records",
         "tools/money",
         "packages/server/src/provision.ts",
@@ -707,15 +810,15 @@
       }
     },
     {
-      "id": "T14ES06",
+      "id": "T14ES07",
       "title": "Rate source rateSourceFor(tenantId)",
-      "milestone": "M2",
+      "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The rule every later part relies on for a rate, combining tenant rows and a process-wide cache of platform rows with the tie rules of D8: a subtle mistake would leak one tenant's rate into another's answer, so opus at high; its tests, K1 case 7 and K1 run as checks, and an independent review examines design section 5 item 3 (a process cache beside tenant reads: tenant isolation). The spec asked for a fable review; by owner order of 9 December 2026 it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
+      "why": "The rule every later part relies on for a rate, combining tenant rows and a process-wide cache of platform rows with the tie rules of D8: a subtle mistake would leak one tenant's rate into another's answer, so opus at high; deterministic tests with a fake platform, K1 case 7 and K1 run as checks, and an independent review examines design section 5 item 3 (a process cache beside tenant reads: tenant isolation). The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
       "depends_on": [
-        "T14ES05"
+        "T14ES06"
       ],
       "covers": [
         "Q14.25",
@@ -805,6 +908,7 @@
         "packages/records/test/entities",
         "packages/server/test/online",
         "packages/server/test/money/provision-entity.test.ts",
+        "tools/money/test",
         "packages/server/test/money/entities.test.ts",
         "packages/server/test/money/currencies.test.ts",
         "packages/server/test/money/manual-rates.test.ts",
@@ -814,8 +918,8 @@
         "packages/api-contract",
         "packages/server/src/procedures",
         "packages/server/src/provision.ts",
-        "packages/server/src/money/entities.ts",
         "packages/server/src/money/currencies.ts",
+        "packages/server/src/money/entities.ts",
         "packages/server/src/money/manual-rates.ts",
         "packages/blocks",
         "packages/runtime"
@@ -826,15 +930,15 @@
       }
     },
     {
-      "id": "T14ES07",
+      "id": "T14ES08",
       "title": "Procedure money.rates.table",
       "milestone": "M3",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "One read procedure over the rate source, following the procedures of T14ES04 and T14ES05 in the same files with every default written out, so sonnet; high for the defaults and the K1 case; the metadata command, its tests and K1 run as checks, and an opus review at high checks it, since a member-wide read of rates touches tenant isolation (K1 case 6).",
+      "why": "One read procedure over the rate source, following T14ES05 and T14ES06 in the same files with every default written out and tests made deterministic by an injected platform, so sonnet; high for the defaults and the K1 case; the metadata command, its tests (twice) and K1 run as checks, and an opus review at high checks it, since a member-wide read of rates touches tenant isolation (K1 case 6). Design section 5 names its files for the independent reviewer (items 4 and 6), so the orchestrator writes a FABLE_OWED.md line for it as well.",
       "depends_on": [
-        "T14ES06"
+        "T14ES07"
       ],
       "covers": [
         "Q14.26",
@@ -842,7 +946,7 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/money/rates-table.test.ts packages/server/test/billing-stage",
+          "cmd": "pnpm test packages/server/test/money/rates-table.test.ts packages/server/test/procedures/money.test.ts packages/server/test/billing-stage && pnpm test packages/server/test/money/rates-table.test.ts",
           "timeout_s": 900
         },
         {
@@ -852,6 +956,7 @@
         "node --input-type=module -e \"import {currentContracts} from './tools/contract/current.mjs';const {tenant}=await currentContracts(process.cwd());const want={\\\"money.rates.table\\\":[\\\"money.currencies\\\",null,\\\"read\\\"]};const bad=[];for(const [p,[f,g,e]] of Object.entries(want)){const x=tenant.procedures.find(y=>y.path===p);if(!x){bad.push(p+' is missing');continue}const m=x.meta||{};if(m.feature!==f||m.scope!=='tenant'||(m.grant??null)!==g||m.effect!==e)bad.push(p+' has '+JSON.stringify(m)+', want feature '+f+', grant '+g+', effect '+e)}if(bad.length){console.error(bad.join('\\n'));process.exit(1)}\"",
         "for p in money.rates.table; do grep -q \"'$p'\" packages/server/test/isolation-inputs/money.ts || { echo \"no isolation input for $p\"; exit 1; }; done",
         "for c in 'part 14 case 6 (table)'; do grep -qF \"$c\" packages/server/test/isolation/part-14.test.ts || { echo \"packages/server/test/isolation/part-14.test.ts lacks $c\"; exit 1; }; done",
+        "grep -q 'rateSourceFor' packages/server/src/money/rates-table.ts && grep -qE 'deps' packages/server/src/money/rates-table.ts",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 1500
@@ -925,6 +1030,7 @@
         "packages/records/test/entities",
         "packages/server/test/online",
         "packages/server/test/money/provision-entity.test.ts",
+        "tools/money/test",
         "packages/server/test/money/entities.test.ts",
         "packages/server/test/money/currencies.test.ts",
         "packages/server/test/money/manual-rates.test.ts",
@@ -933,8 +1039,8 @@
         "packages/records",
         "tools/money",
         "packages/server/src/provision.ts",
-        "packages/server/src/money/entities.ts",
         "packages/server/src/money/currencies.ts",
+        "packages/server/src/money/entities.ts",
         "packages/server/src/money/manual-rates.ts",
         "packages/server/src/money/rates.ts",
         "packages/server/src/money/index.ts",
@@ -947,49 +1053,35 @@
       }
     },
     {
-      "id": "T14ES08",
-      "title": "Totals in one currency: moneyCounts, convert, convertedTotals; records §6.7",
+      "id": "T14ES09",
+      "title": "Store option moneyCounts; records.md §6.7",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A change to the record store's most performance-sensitive statement that must leave its SQL text untouched without the option, exact conversion after the policy, a permissions case on hidden fields and a frozen clause with its record line: shared invariants that belong in one step, so opus at high; the frozen store cases, the SQL-text test, KE1, K1, K2 and K3 run as checks, and an independent review examines permissions on the totals path (design section 5 items 5 and 10) and the frozen change. The spec asked for a fable review; by owner order of 9 December 2026 it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
+      "why": "A change to the record store's most performance-sensitive statement that must leave every statement text untouched without the option, proven against the plan commit's own totals.ts, plus a frozen clause with its record line: opus at high; the SQL-text comparison, the frozen store cases and the new tests run as checks (K3 itself is measured at acceptance), and an independent review examines design section 5 items 5 and 10 and the frozen change. The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
       "depends_on": [
-        "T14ES06"
+        "T14ES01"
       ],
       "covers": [
-        "Q14.27",
-        "Q14.32"
+        "Q14.27"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/records/test/totals packages/records/test/totals-one-pass.test.ts packages/server/test/money/convert-totals.test.ts packages/server/test/procedures/records.test.ts",
+          "cmd": "pnpm test packages/records/test/totals packages/records/test/totals-one-pass.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test:contract packages/records/test/contract packages/server/test/contract",
+          "cmd": "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; f=packages/records/src/store/totals.at-plan.ts; git show $base:packages/records/src/store/totals.ts > $f || exit 1; TOTALS_AT_PLAN=1 pnpm test packages/records/test/totals/sql-text.test.ts; rc=$?; rm -f $f; exit $rc",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:contract packages/records/test/contract",
           "timeout_s": 900
         },
-        {
-          "cmd": "pnpm test packages/server/test/isolation/part-14.test.ts packages/permissions/test/matrix/part-14.test.ts",
-          "timeout_s": 900
-        },
-        "for c in 'part 14 case 6 (totals)'; do grep -qF \"$c\" packages/server/test/isolation/part-14.test.ts || { echo \"packages/server/test/isolation/part-14.test.ts lacks $c\"; exit 1; }; done && for c in 'part 14 K2 case 2'; do grep -qF \"$c\" packages/permissions/test/matrix/part-14.test.ts || { echo \"packages/permissions/test/matrix/part-14.test.ts lacks $c\"; exit 1; }; done",
-        "grep -q 'moneyCounts' packages/records/src/contract.ts && grep -q 'moneyCounts' packages/records/test/totals/money-counts.test.ts && grep -q 'convertedTotals' packages/server/src/procedures/records.ts && grep -q 'convertEntries' packages/server/src/money/convert-totals.ts && ! grep -q 'moneyCounts' packages/api-contract/src/schemas/records.ts",
-        "grep -q 'moneyCounts' docs/contracts/records.md && grep -E '^- CONTRACT [0-9-]+ \\| file: .?docs/contracts/records\\.md.? \\|.*\\| clause: [^|]*§6\\.7[^|]*\\| reason: .+\\| review: autobuild/reports/T14ES08\\.review\\.md *$' docs/DECISIONS.md >/dev/null || { echo 'no CONTRACT line for docs/contracts/records.md (T14ES08)'; exit 1; }",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; bad=$(git diff --name-only $base -- docs/contracts 'packages/*/test/contract' | grep -v -E '^docs/contracts/tenancy\\.md$|^docs/contracts/records\\.md$'); test -z \"$bad\" || { echo \"frozen files changed: $bad\"; exit 1; }",
-        {
-          "cmd": "pnpm kpi:k1 --gate",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm kpi:k2 --gate",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "K3_STEP=T14ES08 pnpm kpi:k3 --gate",
-          "timeout_s": 3600
-        }
+        "grep -q 'moneyCounts' packages/records/src/contract.ts && grep -q 'moneyCounts' packages/records/test/totals/money-counts.test.ts && grep -q 'TOTALS_AT_PLAN' packages/records/test/totals/sql-text.test.ts && test ! -e packages/records/src/store/totals.at-plan.ts",
+        "grep -q 'moneyCounts' docs/contracts/records.md && grep -E '^- CONTRACT [0-9-]+ \\| file: .?docs/contracts/records\\.md.? \\|.*\\| clause: [^|]*§6\\.7[^|]*\\| reason: .+\\| review: autobuild/reports/T14ES09\\.review\\.md *$' docs/DECISIONS.md >/dev/null || { echo 'no CONTRACT line for docs/contracts/records.md (T14ES09)'; exit 1; }",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; bad=$({ git diff --name-only $base -- docs/contracts ':(glob)packages/*/test/contract/**'; git ls-files --others --exclude-standard -- docs/contracts ':(glob)packages/*/test/contract/**'; } | sort -u | grep -v -E '^docs/contracts/tenancy\\.md$|^docs/contracts/records\\.md$'); test -z \"$bad\" || { echo \"frozen files changed: $bad\"; exit 1; }"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1060,25 +1152,20 @@
         "packages/records/test/entities",
         "packages/server/test/online",
         "packages/server/test/money/provision-entity.test.ts",
+        "tools/money/test",
         "packages/server/test/money/entities.test.ts",
         "packages/server/test/money/currencies.test.ts",
         "packages/server/test/money/manual-rates.test.ts",
         "packages/server/test/money/rates.test.ts",
         "packages/server/test/money/rates-table.test.ts",
         "packages/db",
-        "packages/db/online",
         "tools/money",
         "packages/blocks",
         "packages/runtime",
+        "packages/server",
+        "packages/api-contract",
         "packages/records/src/store/entities.ts",
-        "packages/records/src/entities.ts",
-        "packages/server/src/provision.ts",
-        "packages/server/src/money/entities.ts",
-        "packages/server/src/money/currencies.ts",
-        "packages/server/src/money/manual-rates.ts",
-        "packages/server/src/money/rates.ts",
-        "packages/server/src/money/rates-table.ts",
-        "packages/server/src/procedures/money.ts"
+        "packages/records/src/entities.ts"
       ],
       "review": {
         "model": "opus",
@@ -1086,34 +1173,40 @@
       }
     },
     {
-      "id": "T14ES09",
-      "title": "Client data: currency digits, useMoney, runtime queries, convert in useTotals",
-      "milestone": "M3",
+      "id": "T14ES10",
+      "title": "Totals in one currency: convert, convertedTotals, KE1, K2 case 2",
+      "milestone": "M4",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "An optional runtime member that must leave the frozen hooks test untouched, two cached queries with feature gating and invalidation, and no growth of the shell: careful but well-specified client plumbing, so opus at medium; the frozen hook test, the new tests, a no-UI-files check and K6 run as checks, and an opus review at medium checks the fallback, the gating and that nothing visible was built.",
+      "effort": "high",
+      "why": "Exact conversion after the policy shaped the store's result, a permissions case on hidden fields and row rules, and KE1 with expected values computed independently in BigInt: the totals path decides who sees which sums, so opus at high; KE1, the frozen store cases, K1 case 6 and the K2 file run as checks, and an independent review examines permissions on the totals path (design section 5 items 5 and 6). The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
       "depends_on": [
+        "T14ES05",
         "T14ES07",
-        "T14ES08"
+        "T14ES09"
       ],
       "covers": [
-        "Q14.28"
+        "Q14.27",
+        "Q14.32"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/blocks/test/money packages/runtime/test/money packages/blocks/test/fields packages/runtime/test/data",
+          "cmd": "pnpm test packages/server/test/money/convert-totals.test.ts packages/server/test/procedures/records.test.ts packages/records/test/totals && pnpm test packages/server/test/money/convert-totals.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test:contract packages/blocks/test/contract",
-          "timeout_s": 600
+          "cmd": "pnpm test:contract packages/server/test/contract packages/records/test/contract",
+          "timeout_s": 900
         },
-        "grep -q 'currencyDigits' packages/blocks/src/fields/format.ts && grep -qE 'export (function|const) useMoney' packages/blocks/src/hooks.ts && grep -q 'MoneyState' packages/blocks/src/hooks.ts && grep -q '\"@erp/money\"' packages/blocks/package.json && grep -q 'convert' packages/blocks/src/contract.ts",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; bad=$(git diff --name-only $base -- apps e2e packages/blocks/src/blocks packages/blocks/src/fields/FieldInput.tsx packages/i18n/locales); test -z \"$bad\" || { echo \"UI files changed (deferred, rule 16): $bad\"; exit 1; }",
         {
-          "cmd": "K6_STEP=T14ES09 pnpm kpi:k6 --gate",
-          "timeout_s": 1800
+          "cmd": "pnpm test packages/server/test/isolation/part-14.test.ts packages/permissions/test/matrix/part-14.test.ts",
+          "timeout_s": 900
+        },
+        "for c in 'part 14 case 6 (totals)'; do grep -qF \"$c\" packages/server/test/isolation/part-14.test.ts || { echo \"packages/server/test/isolation/part-14.test.ts lacks $c\"; exit 1; }; done && for c in 'part 14 K2 case 2'; do grep -qF \"$c\" packages/permissions/test/matrix/part-14.test.ts || { echo \"packages/permissions/test/matrix/part-14.test.ts lacks $c\"; exit 1; }; done",
+        "grep -q 'convertedTotals' packages/server/src/procedures/records.ts && grep -q 'convertEntries' packages/server/src/money/convert-totals.ts && ! grep -q 'moneyCounts' packages/api-contract/src/schemas/records.ts && grep -q 'BigInt' packages/server/test/money/convert-totals.test.ts && grep -q 'KWD' packages/server/test/money/convert-totals.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
         }
       ],
       "protect": [
@@ -1184,6 +1277,133 @@
         "packages/records/test/entities",
         "packages/server/test/online",
         "packages/server/test/money/provision-entity.test.ts",
+        "tools/money/test",
+        "packages/server/test/money/entities.test.ts",
+        "packages/server/test/money/currencies.test.ts",
+        "packages/server/test/money/manual-rates.test.ts",
+        "packages/server/test/money/rates.test.ts",
+        "packages/server/test/money/rates-table.test.ts",
+        "packages/records/test/totals",
+        "packages/db",
+        "packages/records",
+        "tools/money",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/server/src/provision.ts",
+        "packages/server/src/money/currencies.ts",
+        "packages/server/src/procedures/money.ts",
+        "packages/server/src/money/entities.ts",
+        "packages/server/src/money/manual-rates.ts",
+        "packages/server/src/money/rates.ts",
+        "packages/server/src/money/index.ts",
+        "packages/server/src/money/rates-table.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T14ES11",
+      "title": "Client data: currency digits, useMoney, runtime queries, convert in useTotals",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "An optional runtime member with a fallback written out in design 4.4, two cached queries with feature gating and invalidation, and a one-line digits change: precise client plumbing, so sonnet at high; the frozen hook test, the new tests, a no-UI-files check, K6 and its comparison with the plan commit run as checks, and an opus review at high checks the fallback, the gating and that nothing visible was built.",
+      "depends_on": [
+        "T14ES08",
+        "T14ES10"
+      ],
+      "covers": [
+        "Q14.28"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks/test/money packages/runtime/test/money packages/blocks/test/fields packages/runtime/test/data",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/blocks/test/contract",
+          "timeout_s": 600
+        },
+        "grep -q 'currencyDigits' packages/blocks/src/fields/format.ts && grep -qE 'export (function|const) useMoney' packages/blocks/src/hooks.ts && grep -q 'MoneyState' packages/blocks/src/hooks.ts && grep -q '\"@erp/money\"' packages/blocks/package.json && grep -q 'convert' packages/blocks/src/contract.ts",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; bad=$({ git diff --name-only $base -- apps e2e packages/blocks/src/blocks packages/blocks/src/fields/FieldInput.tsx packages/i18n/locales; git ls-files --others --exclude-standard -- apps e2e packages/blocks/src/blocks packages/blocks/src/fields/FieldInput.tsx packages/i18n/locales; } | sort -u); test -z \"$bad\" || { echo \"UI files changed (deferred, rule 16): $bad\"; exit 1; }",
+        {
+          "cmd": "K6_STEP=T14ES11 pnpm kpi:k6 --gate",
+          "timeout_s": 1800
+        },
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; node -e \"const {execSync}=require('child_process');const now=require('./autobuild/kpi.json').K6;const start=JSON.parse(execSync('git show '+process.argv[1]+':autobuild/kpi.json').toString()).K6;const fs=require('fs');const ok=fs.readFileSync('docs/DECISIONS.md','utf8').split('\\n').some(l=>l.startsWith('- T14ES11: K6'));const a=now&&now.value,b=start&&start.value;if(!a||!b){console.error('no K6 reading now or at the plan commit');process.exit(1)}const bad=[];if(a.shellKb>b.shellKb+1.0)bad.push('shell '+a.shellKb+' kB > '+b.shellKb+' + 1.0');if(a.navP95Ms>b.navP95Ms+30)bad.push('navigation p95 '+a.navP95Ms+' ms > '+b.navP95Ms+' + 30');if(bad.length&&!ok){console.error(bad.join('; ')+' and no \\'- T14ES11: K6\\' line in docs/DECISIONS.md');process.exit(1)}\" \"$base\""
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "contracts",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        ".github",
+        ".dependency-cruiser.cjs",
+        "vitest.config.ts",
+        "tools/test/live.mjs",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/BLOCKS.md",
+        "docs/security",
+        "docs/acceptance",
+        "docs/HUMAN_TODO.md",
+        "apps",
+        "e2e",
+        "templates",
+        "tools/accept",
+        "tools/kpi",
+        "tools/seed",
+        "packages/money",
+        "packages/db/migrations/platform",
+        "packages/server/src/adapters",
+        "packages/server/src/money/fx-fetch.ts",
+        "packages/server/src/cron.ts",
+        "tools/fx",
+        "packages/server/test/money/fx-adapter.test.ts",
+        "packages/server/test/money/fx-adapter-dodges.test.ts",
+        "packages/server/test/money/fx-fetch.test.ts",
+        "packages/server/test/money/fx-fetch-hardening.test.ts",
+        "packages/server/test/money/fx-path.test.ts",
+        "packages/server/test/money/fixtures",
+        "packages/db/test/platform/fx-rates.test.ts",
+        "packages/server/test/isolation-inputs/platform-api.ts",
+        "packages/db/migrations/tenant/1410_money_legal_entities.sql",
+        "packages/db/migrations/tenant/1411_money_currencies.sql",
+        "packages/db/migrations/tenant/1412_money_exchange_rates.sql",
+        "packages/db/test/tenant/money-tables.test.ts",
+        "packages/records/test/entities",
+        "packages/server/test/online",
+        "packages/server/test/money/provision-entity.test.ts",
+        "tools/money/test",
         "packages/server/test/money/entities.test.ts",
         "packages/server/test/money/currencies.test.ts",
         "packages/server/test/money/manual-rates.test.ts",
@@ -1203,17 +1423,17 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
-      "id": "T14ES10",
+      "id": "T14ES12",
       "title": "Harden: the whole money path, K1 cases 3 to 9, K2 cases 1 and 2, threat model",
-      "milestone": "M4",
+      "milestone": "M5",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Finding what nine build steps and their reviews left open across tables, helpers, procedures, the rate cache and the totals path is judgment work, so opus at high; the earlier tests and migrations are protected so hardening cannot loosen them, every case and the procedure metadata are checked by commands, and an independent review reads the finished paths end to end (tenant isolation and permissions, docs/REQUIREMENTS.md section 12). The spec asked for a fable review; by owner order of 9 December 2026 it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
+      "why": "Finding what eleven build steps and their reviews left open across tables, helpers, procedures, the rate cache, the totals path and the client data is judgment work, so opus at high; earlier tests, migrations and frozen files are protected so hardening cannot loosen them, every case, the procedure metadata, K1, K2 and the browser suite are checked by commands, and an independent review reads the finished paths end to end (tenant isolation and permissions, docs/REQUIREMENTS.md section 12). The spec asked for a fable review; by owner order of 9 December 2026 no agent runs on fable, so it runs on opus at high (an agent that did not see the work) and the orchestrator writes its line in autobuild/FABLE_OWED.md.",
       "depends_on": [
         "T14ES01",
         "T14ES02",
@@ -1223,25 +1443,28 @@
         "T14ES06",
         "T14ES07",
         "T14ES08",
-        "T14ES09"
+        "T14ES09",
+        "T14ES10",
+        "T14ES11"
       ],
       "covers": [
         "Q14.32"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/money packages/server/test/online packages/records/test/entities packages/records/test/totals packages/server/test/isolation/part-14.test.ts packages/permissions/test/matrix/part-14.test.ts",
+          "cmd": "pnpm test packages/server/test/money packages/server/test/online packages/records/test/entities packages/records/test/totals packages/blocks/test/money packages/runtime/test/money packages/server/test/isolation/part-14.test.ts packages/permissions/test/matrix/part-14.test.ts",
           "timeout_s": 1200
         },
         "node --input-type=module -e \"import {currentContracts} from './tools/contract/current.mjs';const {tenant}=await currentContracts(process.cwd());const want={\\\"money.context\\\":[\\\"core\\\",null,\\\"read\\\"],\\\"money.entities.list\\\":[\\\"money.entities\\\",\\\"customize\\\",\\\"read\\\"],\\\"money.entities.create\\\":[\\\"money.entities\\\",\\\"customize\\\",\\\"change\\\"],\\\"money.entities.update\\\":[\\\"money.entities\\\",\\\"customize\\\",\\\"change\\\"],\\\"money.entities.setArchived\\\":[\\\"money.entities\\\",\\\"customize\\\",\\\"change\\\"],\\\"money.entities.setDefault\\\":[\\\"money.entities\\\",\\\"customize\\\",\\\"change\\\"],\\\"money.currencies.list\\\":[\\\"money.currencies\\\",null,\\\"read\\\"],\\\"money.currencies.set\\\":[\\\"money.currencies\\\",\\\"customize\\\",\\\"change\\\"],\\\"money.rates.list\\\":[\\\"money.currencies\\\",\\\"customize\\\",\\\"read\\\"],\\\"money.rates.set\\\":[\\\"money.currencies\\\",\\\"customize\\\",\\\"change\\\"],\\\"money.rates.remove\\\":[\\\"money.currencies\\\",\\\"customize\\\",\\\"change\\\"],\\\"money.rates.table\\\":[\\\"money.currencies\\\",null,\\\"read\\\"]};const bad=[];for(const [p,[f,g,e]] of Object.entries(want)){const x=tenant.procedures.find(y=>y.path===p);if(!x){bad.push(p+' is missing');continue}const m=x.meta||{};if(m.feature!==f||m.scope!=='tenant'||(m.grant??null)!==g||m.effect!==e)bad.push(p+' has '+JSON.stringify(m)+', want feature '+f+', grant '+g+', effect '+e)}if(bad.length){console.error(bad.join('\\n'));process.exit(1)}\"",
         "for p in money.context money.entities.list money.entities.create money.entities.update money.entities.setArchived money.entities.setDefault money.currencies.list money.currencies.set money.rates.list money.rates.set money.rates.remove money.rates.table; do grep -q \"'$p'\" packages/server/test/isolation-inputs/money.ts || { echo \"no isolation input for $p\"; exit 1; }; done",
         "for c in 'part 14 case 3' 'part 14 case 4' 'part 14 case 5' 'part 14 case 6' 'part 14 case 7' 'part 14 case 8' 'part 14 case 9'; do grep -qF \"$c\" packages/server/test/isolation/part-14.test.ts || { echo \"packages/server/test/isolation/part-14.test.ts lacks $c\"; exit 1; }; done && for c in 'part 14 K2 case 1' 'part 14 K2 case 2'; do grep -qF \"$c\" packages/permissions/test/matrix/part-14.test.ts || { echo \"packages/permissions/test/matrix/part-14.test.ts lacks $c\"; exit 1; }; done",
-        "grep -q '^## Final build, track T14E' docs/THREAT_MODEL.md && grep -q 'legal_entities' docs/THREAT_MODEL.md && grep -qi 'cache' docs/THREAT_MODEL.md && node tools/checks/findings.mjs --schema",
+        "mkdir -p .tmp && awk '/^## Final build, track T14E/{f=1;print;next} f&&/^## /{f=0} f' docs/THREAT_MODEL.md > .tmp/tm-t14e.md; test -s .tmp/tm-t14e.md || { echo 'no T14E section in docs/THREAT_MODEL.md'; exit 1; }; for w in 'cache' 'default entity' 'closed' 'manual rate' 'delete'; do grep -qiE \"$w\" .tmp/tm-t14e.md || { echo \"T14E threat-model section lacks $w\"; exit 1; }; done && node tools/checks/findings.mjs --schema",
         {
           "cmd": "pnpm db:migrate && pnpm db:migrate --target test && pnpm check:migrations",
           "timeout_s": 600
         },
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; bad=$(git diff --name-only --diff-filter=AM $base -- packages/db/migrations | grep -v -E '/tenant/141[0-4]_money_[a-z0-9_]+\\.sql$'); test -z \"$bad\" || { echo \"migrations outside 1410-1414: $bad\"; exit 1; }",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; bad=$({ git diff --name-only $base -- packages/db/migrations; git ls-files --others --exclude-standard -- packages/db/migrations; } | sort -u | grep -v -E '/tenant/141[0-4]_money_[a-z0-9_]+\\.sql$'); test -z \"$bad\" || { echo \"migrations outside 1410-1414: $bad\"; exit 1; }",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; bad=$({ git diff --name-only $base -- docs/contracts ':(glob)packages/*/test/contract/**'; git ls-files --others --exclude-standard -- docs/contracts ':(glob)packages/*/test/contract/**'; } | sort -u | grep -v -E '^docs/contracts/tenancy\\.md$|^docs/contracts/records\\.md$'); test -z \"$bad\" || { echo \"frozen files changed: $bad\"; exit 1; }",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 1500
@@ -1250,7 +1473,11 @@
           "cmd": "pnpm kpi:k2 --gate",
           "timeout_s": 1500
         },
-        "node tools/checks/frozen.mjs --reviewed"
+        "node tools/checks/frozen.mjs --reviewed",
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 3600
+        }
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1293,7 +1520,6 @@
         "docs/acceptance",
         "docs/HUMAN_TODO.md",
         "apps",
-        "e2e",
         "templates",
         "tools/accept",
         "tools/kpi",
@@ -1319,6 +1545,7 @@
         "packages/records/test/entities",
         "packages/server/test/online",
         "packages/server/test/money/provision-entity.test.ts",
+        "tools/money/test",
         "packages/server/test/money/entities.test.ts",
         "packages/server/test/money/currencies.test.ts",
         "packages/server/test/money/manual-rates.test.ts",
@@ -1327,9 +1554,7 @@
         "packages/records/test/totals",
         "packages/server/test/money/convert-totals.test.ts",
         "packages/blocks/test/money",
-        "packages/runtime/test/money",
-        "packages/blocks/src",
-        "packages/runtime/src"
+        "packages/runtime/test/money"
       ],
       "review": {
         "model": "opus",
@@ -1337,15 +1562,15 @@
       }
     },
     {
-      "id": "T14ES11",
+      "id": "T14ES13",
       "title": "Acceptance run of track T14E",
-      "milestone": "M4",
+      "milestone": "M5",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Running the acceptance commands and recording the readings is mechanical; product code, migrations, tools, the track's tests and frozen files are protected so it can repair only a test's own mistake, and the gate runs every command again, so sonnet at medium with no review (as the spec says).",
+      "why": "Running the acceptance commands and recording the readings is mechanical and this step repairs nothing (a red suite is BLOCKED), so sonnet at medium with no review as the spec says; a check proves its diff holds only the readings files and its DECISIONS lines, and the gate runs every command again.",
       "depends_on": [
-        "T14ES10"
+        "T14ES12"
       ],
       "covers": [
         "Q14.20",
@@ -1361,14 +1586,15 @@
       ],
       "checks": [
         {
-          "cmd": "K4_STEP=T14ES11 K5_STEP=T14ES11 K6_STEP=T14ES11 pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k5,kpi:k6 --strict",
+          "cmd": "K4_STEP=T14ES13 K5_STEP=T14ES13 K6_STEP=T14ES13 pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k5,kpi:k6 --strict",
           "timeout_s": 7200
         },
         {
-          "cmd": "K3_STEP=T14ES11 pnpm accept:run --only kpi:k3,kpi:k7",
+          "cmd": "K3_STEP=T14ES13 pnpm accept:run --only kpi:k3,kpi:k7",
           "timeout_s": 3600
         },
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; node -e \"const {execSync}=require('child_process');const now=require('./autobuild/kpi.json');const start=JSON.parse(execSync('git show '+process.argv[1]+':autobuild/kpi.json').toString());const e=require('./docs/acceptance/suites.json');const list=Array.isArray(e)?e:(e.suites||e.readings||[]);const bad=[];for(const k of ['K3','K5','K6','K7'])if(start[k]&&start[k].pass===true&&!(now[k]&&now[k].pass===true))bad.push(k+' passed at the start and does not now');for(const id of ['verify','test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k3','kpi:k4','kpi:k5','kpi:k6','kpi:k7']){const x=list.find(y=>y.id===id);if(!x||!(Date.now()-Date.parse(x.at)<8*3600000)||x.result!=='pass')bad.push(id+' has no fresh pass')}if(bad.length){console.error(bad.join(', '));process.exit(1)}\" \"$base\"",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; node -e \"const {execSync}=require('child_process');const now=require('./autobuild/kpi.json').K6;const start=JSON.parse(execSync('git show '+process.argv[1]+':autobuild/kpi.json').toString()).K6;const fs=require('fs');const ok=fs.readFileSync('docs/DECISIONS.md','utf8').split('\\n').some(l=>l.startsWith('- T14ES11: K6'));const a=now&&now.value,b=start&&start.value;if(!a||!b){console.error('no K6 reading now or at the plan commit');process.exit(1)}const bad=[];if(a.shellKb>b.shellKb+1.0)bad.push('shell '+a.shellKb+' kB > '+b.shellKb+' + 1.0');if(a.navP95Ms>b.navP95Ms+30)bad.push('navigation p95 '+a.navP95Ms+' ms > '+b.navP95Ms+' + 30');if(bad.length&&!ok){console.error(bad.join('; ')+' and no \\'- T14ES11: K6\\' line in docs/DECISIONS.md');process.exit(1)}\" \"$base\"",
         "node tools/accept/run.mjs --floor && node tools/accept/run.mjs --check",
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --pass K5 --pass K6 --pass K7",
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
@@ -1376,7 +1602,8 @@
           "cmd": "pnpm test packages/server/test/money/convert-totals.test.ts packages/permissions/test/matrix/part-14.test.ts",
           "timeout_s": 900
         },
-        "for l in 'KE1:' 'K1:' 'K2:' 'K3:' 'K4:' 'K5:' 'K6:' 'K7:' 'KA:' 'KB:'; do grep -q \"$l\" autobuild/reports/T14ES11.md || { echo \"report lacks $l\"; exit 1; }; done"
+        "for l in 'KE1:' 'K1:' 'K2:' 'K3:' 'K4:' 'K5:' 'K6:' 'K7:' 'KA:' 'KB:'; do grep -q \"$l\" autobuild/reports/T14ES13.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "bad=$(git status --porcelain --untracked-files=all | cut -c4- | grep -v -E '^(docs/acceptance/suites\\.json|autobuild/kpi\\.json|docs/KPI_LOG\\.md|docs/DECISIONS\\.md|autobuild/.*)$'); test -z \"$bad\" || { echo \"acceptance changed more than its readings: $bad\"; exit 1; }"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1438,58 +1665,26 @@
         "packages/server/test/money/fixtures",
         "packages/db/test/platform/fx-rates.test.ts",
         "packages/server/test/isolation-inputs/platform-api.ts",
-        "tools/accept/run.mjs",
-        "tools/accept/test",
-        "tools/perf",
-        "tools/db",
-        "tools/rehearse",
-        "tools/e2e",
-        "tools/verify.mjs",
-        "tools/money",
-        "e2e/a11y/scan.ts",
-        "e2e/perf",
-        "packages/api-contract/src",
-        "packages/api-contract-admin/src",
-        "packages/blocks/src",
-        "packages/blocks-staff/src",
-        "packages/builder/src",
-        "packages/config/src",
-        "packages/db/src",
-        "packages/db/migrations",
-        "packages/db/online",
-        "packages/i18n/src",
-        "packages/permissions/src",
-        "packages/records/src",
-        "packages/server/src",
-        "packages/server-admin/src",
-        "packages/ui/src",
-        "packages/runtime/src",
-        "packages/db/test/client-role.extras.json",
-        "packages/server/test/isolation-inputs",
+        "tools",
+        "e2e",
+        "apps",
+        "packages",
         ".env.example",
         "package.json",
-        "packages/server/test/money",
-        "packages/server/test/online",
-        "packages/records/test/entities",
-        "packages/records/test/totals",
-        "packages/blocks/test/money",
-        "packages/runtime/test/money",
-        "packages/server/test/isolation/part-14.test.ts",
-        "packages/permissions/test/matrix",
-        "packages/db/test/tenant/money-tables.test.ts"
+        "pnpm-lock.yaml"
       ],
       "review": null
     },
     {
-      "id": "T14ES12",
+      "id": "T14ES14",
       "title": "Documents: what track T14E built (added lines only)",
-      "milestone": "M4",
+      "milestone": "M5",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
       "why": "Writing down code that exists, in places the brief names, by added lines only; the report check, a no-removed-lines check and a grep for every name run as checks and all code is protected, so sonnet at medium; an opus review at medium (one tier above the spec's sonnet) compares each sentence with the code, since a wrong statement passes every grep.",
       "depends_on": [
-        "T14ES11"
+        "T14ES13"
       ],
       "covers": [
         "Q14.29",
@@ -1501,9 +1696,8 @@
         "node tools/checks/report.mjs && node tools/checks/report.mjs --extras && node tools/checks/findings.mjs --schema",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T14E\" | head -1); test -n \"$base\" || { echo \"no plan commit of T14E\"; exit 1; }; node -e \"const {execSync}=require('child_process');const out=execSync('git diff -U0 '+process.argv[1]+' -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HUMAN_TODO.md').toString();const ids=new Set(require('./docs/acceptance/suites.json').map?.(x=>x.id)||[]);let file='',bad=[];for(const l of out.split('\\\\n')){if(l.startsWith('+++ ')||l.startsWith('diff '))continue;if(l.startsWith('--- ')){file=l.slice(6);continue}if(!l.startsWith('-'))continue;const m=/^-\\\\|\\\\s*([^|]+?)\\\\s*\\\\|/.exec(l);const id=m&&m[1].replace(/\\\\x60/g,'');if(file==='docs/BUILD_REPORT.md'&&id&&(ids.has(id)||/^K[A-Z]?\\\\d+$/.test(id)||/^R\\\\d+$/.test(id)))continue;bad.push(file+': '+l)}if(bad.length){console.error('removed or changed lines:\\\\n'+bad.join('\\\\n'));process.exit(1)}\" \"$base\"",
         "for w in tenant.legal_entities tenant.currencies tenant.exchange_rates 1415_money_default_entity @erp/records/entities ensureDefaultEntity rateSourceFor pickRate moneyCounts convertedTotals money.context money.entities money.currencies money.rates.table useMoney MoneyState currencyDigits UI_DEFERRED; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
-        "grep -q '1415_money_default_entity' docs/RUNBOOK.md && grep -q 'pnpm db:online' docs/RUNBOOK.md && grep -q 'rateSourceFor' docs/HOWTO.md",
-        "grep -q '^## Final build, track T14E' docs/BUILD_REPORT.md && grep -q '^## Final build, track T14E' docs/DECISIONS.md && test \"$(grep -c '(from T14E)' docs/HUMAN_TODO.md)\" -ge 3",
-        "test \"$(grep -c '^| T14E |' autobuild/UI_DEFERRED.md)\" -ge 4",
+        "grep -q '1415_money_default_entity' docs/RUNBOOK.md && grep -q 'pnpm db:online' docs/RUNBOOK.md && grep -q 'tools/money/default-entities.ts --tenant' docs/RUNBOOK.md && grep -q 'rateSourceFor' docs/HOWTO.md",
+        "grep -q '^## Final build, track T14E' docs/BUILD_REPORT.md && grep -q '^## Final build, track T14E' docs/DECISIONS.md && test \"$(grep -c '(from T14E)' docs/HUMAN_TODO.md)\" -ge 3 && grep -q '^- T14ES14:.*BLOCKS' docs/DECISIONS.md",
         "test -z \"$(git status --porcelain -- apps packages tools e2e templates .github package.json .env.example docs/contracts docs/BLOCKS.md)\""
       ],
       "protect": [
