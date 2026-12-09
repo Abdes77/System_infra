@@ -4,7 +4,12 @@
 // configuration is usable at once: the schema is derived from the configuration, never stored.
 // Server only.
 import { getTenantDb, type TenantDb } from '@erp/db';
-import { buildAccessPolicy, type PolicyUser } from '@erp/permissions';
+import {
+  buildAccessPolicy,
+  intersectPolicies,
+  type PolicyUser,
+  readOnlyPolicy,
+} from '@erp/permissions';
 import { createRoleCache, type RoleCache } from '@erp/permissions/server';
 import type { AccessPolicy, SchemaView } from '@erp/records/model';
 import {
@@ -16,27 +21,44 @@ import {
   type EffectiveConfig,
   effectiveConfig,
   type Pin,
+  parseConfigDoc,
+  previewDoc,
   type ResolvedConfig,
   resolveConfig,
   rolesOf,
+  type ThemeBody,
   toSchemaView,
 } from '../index.ts';
-import { getDraft, getPublished, layersOf } from './tenant-store.ts';
+import { getDraft, getPublished } from './store.ts';
+import { layersOf } from './tenant-store.ts';
 
 export { rolesOf, toSchemaView };
 
-/** The stack a request is answered from: the published version, or the draft in a preview. */
+/**
+ * How a preview is answered (configuration.md §8.3): `full`, the whole open draft (a holder of
+ * `config.publish`); `pages`, the published version with the draft's pages, navigation items and
+ * theme laid over its document (`previewDoc`). `readOnly`: the access policy refuses every write.
+ * `asRoles`: a preview as these roles (§8.3): the ids of live roles of the preview stack count,
+ * others are ignored; with none of them left it is the preview of the user's own roles.
+ */
+export interface PreviewOptions {
+  stack: 'full' | 'pages';
+  readOnly: boolean;
+  asRoles?: string[];
+}
+
+/** The stack a request is answered from: the published version, or a preview of the draft. */
 export interface LoadedConfig extends ConfigStack {
-  /** The published version; with a preview of an open draft, the version the draft is based on. */
+  /** The published version; with a `full` preview of an open draft, the version it is based on. */
   version: number;
-  /** The pins of that version or draft. */
+  /** The pins of that version or draft; a `pages` preview has the published pins. */
   pins: readonly Pin[];
-  /** True when the stack is an open draft. */
+  /** True when the stack holds entries of an open draft. */
   draft: boolean;
 }
 export interface LoadConfigOptions {
   /** Answer from the open draft; with no open draft the published version answers (§8.3). */
-  preview?: boolean;
+  preview?: PreviewOptions | undefined;
 }
 
 /** The published inputs kept per tenant and version; only the newest version of a tenant is kept. */
@@ -83,18 +105,20 @@ async function loadPublished(db: TenantDb): Promise<LoadedConfig> {
 
 /**
  * The stack of the tenant: the published version, whose template documents are fetched once
- * per process and whose input is kept per tenant and version; or, with `preview`, the open
- * draft. Throws `ConfigConflictError` `not_provisioned` for a tenant without a configuration.
+ * per process and whose input is kept per tenant and version; or, with `preview` and an open
+ * draft, the stack of that preview (`full` or `pages`, see `PreviewOptions`). Throws
+ * `ConfigConflictError` `not_provisioned` for a tenant without a configuration.
  */
 export async function loadConfigInput(
   tenantId: string,
   options: LoadConfigOptions = {},
 ): Promise<LoadedConfig> {
   const db = getTenantDb(tenantId);
-  if (options.preview === true) {
+  const preview = options.preview;
+  if (preview !== undefined) {
     const view = await getDraft(db);
     if (!view) throw notProvisioned();
-    if (view.open) {
+    if (view.open && preview.stack === 'full') {
       const layers: ConfigLayer[] = await layersOf(view.pins);
       return {
         version: view.baseVersion,
@@ -104,8 +128,47 @@ export async function loadConfigInput(
         doc: view.doc,
       };
     }
+    if (view.open) {
+      // `pages`: the published layers and pins; of the draft only its pages, navigation items
+      // and theme, so roles, record types and fields are the published ones.
+      const base = await loadPublished(db);
+      return {
+        version: base.version,
+        pins: base.pins,
+        draft: true,
+        layers: base.layers,
+        doc: previewDoc(parseConfigDoc(base.doc), parseConfigDoc(view.doc)),
+      };
+    }
   }
   return loadPublished(db);
+}
+
+/** The live theme of a loaded published stack, computed once per loaded object (null: none). */
+const themes = new WeakMap<LoadedConfig, ThemeBody | null>();
+
+/**
+ * The live `theme` object of the tenant's published version, never of a draft: the one with the
+ * smallest id, as the stack rules keep it (a valid stack has at most one). Kept with the
+ * published input of the tenant and its version, frozen. Null for a tenant without a
+ * configuration or without a live theme.
+ */
+export async function loadTheme(tenantId: string): Promise<ThemeBody | null> {
+  let loaded: LoadedConfig;
+  try {
+    loaded = await loadPublished(getTenantDb(tenantId));
+  } catch (error) {
+    if (error instanceof ConfigConflictError && error.reason === 'not_provisioned') return null;
+    throw error;
+  }
+  if (themes.has(loaded)) return themes.get(loaded) ?? null;
+  const live = effectiveOf(loaded)
+    .objects.filter((o) => o.kind === 'theme')
+    .sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  const first = live[0];
+  const theme = first ? deepFreeze(structuredClone(first.body as ThemeBody)) : null;
+  themes.set(loaded, theme);
+  return theme;
 }
 
 function effectiveOf(loaded: LoadedConfig): EffectiveConfig {
@@ -122,7 +185,8 @@ export interface LoadAccessInput {
   user: PolicyUser;
   /** The feature keys that are on for the tenant. */
   features: readonly string[];
-  preview?: boolean;
+  /** A preview (§8.3); absent: the published version. */
+  preview?: PreviewOptions | undefined;
   /** The cache of role assignments; default one shared by the process (30 s, R11). */
   roles?: RoleCache;
 }
@@ -137,24 +201,146 @@ export interface Access {
 
 const sharedRoles = createRoleCache();
 
-/** The configuration, the schema and the access policy of one user of one tenant. */
+/** The most resolved configurations kept per process; the least recently used goes first. */
+const RESOLVED_MAX = 500;
+/** A resolved configuration larger than this as JSON (bytes) is computed again each time. */
+const RESOLVED_MAX_BYTES = 2 * 1024 * 1024;
+/**
+ * The resolved configurations of published requests, least recently used first (a `Map` keeps
+ * insertion order and a hit moves its entry to the end). Never read and never written for a
+ * preview. Nothing in a result depends on the user beyond `id === null` (`resolveConfig` reads
+ * `user` only through `buildAccessPolicy`, which gives an empty policy for `null`), and a user
+ * with `id: null` holds no roles, so the held role ids stand for the user.
+ */
+const resolvedCache = new Map<string, ResolvedConfig>();
+let resolvedRuns = 0;
+let resolvedHits = 0;
+
+/**
+ * The key of a resolved configuration: tenant id, published version, the feature keys sorted
+ * (each once: `resolveConfig` reads them as a set) and the ids of the held roles sorted. It is
+ * the JSON text of that list of four, so no two different inputs give one string: JSON writes
+ * every string in quotes with its own quotes and backslashes escaped, so no id or feature key,
+ * whatever characters it holds, can run into its neighbour or into the next part.
+ */
+function resolvedKey(
+  tenantId: string,
+  version: number,
+  features: readonly string[],
+  heldRoleIds: readonly string[],
+): string {
+  const sorted = (list: readonly string[]) => [...new Set(list)].sort();
+  return JSON.stringify([tenantId, version, sorted(features), sorted(heldRoleIds)]);
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
+/**
+ * Keeps a result and returns what to hand out. A kept result is a deep copy, frozen: the result
+ * of `resolveConfig` shares parts (page trees, conditions) with the loaded documents, and nobody
+ * who holds the answer may change what the next request gets. A result over the size limit is
+ * returned as it is and not kept.
+ */
+function keepResolved(key: string, result: ResolvedConfig): ResolvedConfig {
+  if (Buffer.byteLength(JSON.stringify(result)) > RESOLVED_MAX_BYTES) return result;
+  const kept = deepFreeze(structuredClone(result));
+  resolvedCache.set(key, kept);
+  while (resolvedCache.size > RESOLVED_MAX) {
+    const oldest = resolvedCache.keys().next().value;
+    if (oldest === undefined) break;
+    resolvedCache.delete(oldest);
+  }
+  return kept;
+}
+
+/** How often `resolveConfig` ran for `loadAccess` and how often the cache answered, since the last reset. */
+export function loaderStats(): { resolved: number; hits: number } {
+  return { resolved: resolvedRuns, hits: resolvedHits };
+}
+
+/**
+ * The configuration, the schema and the access policy of one user of one tenant. With a
+ * read-only preview the policy is `readOnlyPolicy` of the user's policy on the preview stack.
+ * With a preview as roles (`preview.asRoles`, at least one of them a live role of the preview
+ * stack) the configuration is resolved as those roles and the policy is `readOnlyPolicy` of the
+ * intersection of the user's own policy and the policy of those roles, both on the preview
+ * stack, whatever `readOnly` says: it never allows more than the user's own policy, and nothing
+ * is written. The user keeps their own id, so "own records" are the user's.
+ */
 export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const { tenantId, user, features } = input;
   const db = getTenantDb(tenantId);
-  const loaded = await loadConfigInput(tenantId, { preview: input.preview === true });
+  const loaded = await loadConfigInput(tenantId, { preview: input.preview });
   const roleIds = user.id === null ? [] : await (input.roles ?? sharedRoles).get(db, user.id);
   const configInput: ConfigInput = { layers: loaded.layers, doc: loaded.doc, features };
-  const config = resolveConfig(configInput, roleIds, user);
   const effective = effectiveOf(loaded);
+  const held = user.id === null ? [] : rolesOf(effective, roleIds);
+  const policy = buildAccessPolicy(held, user);
+  const viewed =
+    input.preview?.asRoles && user.id !== null ? rolesOf(effective, input.preview.asRoles) : [];
+  if (viewed.length > 0) {
+    resolvedRuns += 1;
+    return {
+      config: resolveConfig(
+        configInput,
+        viewed.map((r) => r.id),
+        user,
+      ),
+      schema: toSchemaView(effective),
+      policy: readOnlyPolicy(intersectPolicies(policy, buildAccessPolicy(viewed, user))),
+    };
+  }
   return {
-    config,
+    config: resolvedFor(input, loaded, configInput, roleIds, held),
     schema: toSchemaView(effective),
-    policy: buildAccessPolicy(user.id === null ? [] : rolesOf(effective, roleIds), user),
+    policy: input.preview?.readOnly === true ? readOnlyPolicy(policy) : policy,
   };
 }
 
-/** For tests: forget the published inputs and the shared role cache. */
+/**
+ * The resolved configuration for the held roles: from the cache, or computed and kept. A preview
+ * never reads or writes the cache, whatever its members.
+ */
+function resolvedFor(
+  input: LoadAccessInput,
+  loaded: LoadedConfig,
+  configInput: ConfigInput,
+  roleIds: readonly string[],
+  held: readonly { id: string }[],
+): ResolvedConfig {
+  const user = input.user;
+  if (input.preview !== undefined || loaded.draft) {
+    resolvedRuns += 1;
+    return resolveConfig(configInput, roleIds, user);
+  }
+  const key = resolvedKey(
+    input.tenantId,
+    loaded.version,
+    input.features,
+    held.map((r) => r.id),
+  );
+  const hit = resolvedCache.get(key);
+  if (hit) {
+    resolvedCache.delete(key);
+    resolvedCache.set(key, hit);
+    resolvedHits += 1;
+    return hit;
+  }
+  resolvedRuns += 1;
+  return keepResolved(key, resolveConfig(configInput, roleIds, user));
+}
+
+/** For tests: forget the published inputs, the resolved configurations and the shared role cache. */
 export function resetLoaderCaches(): void {
   published.clear();
+  resolvedCache.clear();
+  resolvedRuns = 0;
+  resolvedHits = 0;
   sharedRoles.clear();
 }

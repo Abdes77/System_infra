@@ -9,6 +9,8 @@ import { Button } from '@erp/ui';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import { emptySettings } from '../forms/index.ts';
+import { rolesOf } from '../roles-editor/model.ts';
+import { limitsOf } from '../source.ts';
 import { AddBlock } from './AddBlock.tsx';
 import { BlockPanel } from './BlockPanel.tsx';
 import { BlockTreeView } from './BlockTreeView.tsx';
@@ -25,7 +27,6 @@ import {
   moveBlock,
   nestBlock,
   PAGE_DEPTH_MAX,
-  PAGE_NODES_MAX,
   type Place,
   removeBlock,
   slotNames,
@@ -43,6 +44,7 @@ export const VISUAL_FEATURE = 'editor.visual';
 export function PageEditor() {
   const { t, i18n } = useTranslation('builder');
   const { store, registry, features, pageId, setPageId } = useBuilder();
+  const limits = limitsOf(store.state);
   const page = store.pages.find((p) => p.id === pageId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -58,8 +60,7 @@ export function PageEditor() {
 
   const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
   const roles = useMemo(
-    () =>
-      store.objects.flatMap((o) => (o.kind === 'role' ? [{ id: o.id, name: o.body.name }] : [])),
+    () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
     [store.objects],
   );
   const pages = useMemo(
@@ -91,7 +92,7 @@ export function PageEditor() {
       (b) => {
         const next = fn(b.root);
         if (!next) return undefined;
-        if (countNodes(next) > PAGE_NODES_MAX || depthOf(next) > PAGE_DEPTH_MAX) {
+        if (countNodes(next) > limits.pageNodes || depthOf(next) > PAGE_DEPTH_MAX) {
           refused = true;
           return undefined;
         }
@@ -103,7 +104,9 @@ export function PageEditor() {
         ...(options.valid === undefined ? {} : { valid: options.valid }),
       },
     );
-    setNotice(refused ? t('pages.limit', { nodes: PAGE_NODES_MAX, depth: PAGE_DEPTH_MAX }) : null);
+    setNotice(
+      refused ? t('pages.limit', { nodes: limits.pageNodes, depth: PAGE_DEPTH_MAX }) : null,
+    );
     if (options.select && !refused) setSelectedId(options.select);
   }
 
@@ -166,11 +169,21 @@ export function PageEditor() {
     );
   }
 
+  /** The roles a block is shown to; none chosen removes the member (everyone sees it). */
+  function setNodeRoles(node: BlockNode, list: string[]) {
+    change((r) =>
+      updateBlock(r, node.id, (n) => {
+        const { roles: _, ...rest } = n;
+        return list.length > 0 ? { ...rest, roles: list } : rest;
+      }),
+    );
+  }
+
   function setMeta(next: PageBody) {
     if (!page) return;
     store.editPage(page.id, () => next, {
       delayMs: 300,
-      valid: metaValid(next),
+      valid: metaValid(next, limits.rolesPerItem),
       source: `meta:${page.id}`,
     });
   }
@@ -296,6 +309,9 @@ export function PageEditor() {
                 lookups={lookups}
                 onSettings={(value, valid) => setSettings(selected, value, valid)}
                 onAction={(event, action) => setAction(selected, event, action)}
+                roles={roles}
+                maxRoles={limits.rolesPerItem}
+                onRoles={(list) => setNodeRoles(selected, list)}
               />
             </>
           )}
@@ -305,7 +321,12 @@ export function PageEditor() {
               {t('pages.page.settings')}
             </summary>
             <div className="mt-3">
-              <PageMeta body={body} roles={roles} onChange={setMeta} />
+              <PageMeta
+                body={body}
+                roles={roles}
+                maxRoles={limits.rolesPerItem}
+                onChange={setMeta}
+              />
             </div>
           </details>
         </div>

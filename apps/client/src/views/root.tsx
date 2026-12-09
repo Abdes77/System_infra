@@ -6,7 +6,7 @@ import { Outlet, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { brandingQuery, onAppEvent, queryClient } from '../api';
 import { isAppHost } from '../host';
-import { RefreshPrompt } from '../pwa';
+import { applyInstallMeta, RefreshPrompt } from '../pwa';
 
 /** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
 export function forgetSession(): void {
@@ -14,7 +14,8 @@ export function forgetSession(): void {
 }
 
 export function Root() {
-  const { i18n } = useTranslation('shell');
+  const { t, i18n } = useTranslation('shell');
+  const defaultTitle = t('appTitle');
   const router = useRouter();
   const appHost = isAppHost();
   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
@@ -24,6 +25,12 @@ export function Root() {
   useEffect(() => {
     if (!branding.isPending) setBrandingSettled(true);
   }, [branding.isPending]);
+
+  // The page's title, Apple icon and theme colour follow the branding (none on the app host).
+  const brandingData = appHost ? undefined : branding.data;
+  useEffect(() => {
+    applyInstallMeta(brandingData, defaultTitle);
+  }, [brandingData, defaultTitle]);
 
   useEffect(
     () =>

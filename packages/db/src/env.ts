@@ -48,14 +48,29 @@ export function loadDbEnv(role: DbRole, env: Env = process.env): DbEnv {
   const tenantUrls: Record<string, string> = { main };
   const plain = /^TENANT_DATABASE_URL_([A-Z0-9_]+)$/;
   const prefixed = new RegExp(`^${prefix}_TENANT_DATABASE_URL_([A-Z0-9_]+)$`);
+  const names = Object.keys(env);
   // Plain names first, so the role's own form overrides them.
   for (const re of [plain, prefixed]) {
-    for (const [name, value] of Object.entries(env)) {
-      const m = re.exec(name);
-      if (m?.[1] && value) tenantUrls[m[1].toLowerCase()] = value;
-    }
+    for (const [id, value] of urlsNamed(env, names, re)) tenantUrls[id] = value;
   }
   return { platformUrl, tenantUrls };
+}
+
+/**
+ * The non-empty values of the variables of `names` (the names of `env`) that `re` matches, by
+ * the lowercased first group. Only matching values are read: every database handle calls
+ * `loadDbEnv`, and reading every value of `process.env` (one native call each) twice per call
+ * took about half of the API's processor time under load (KPI K4, docs/DECISIONS.md).
+ */
+function urlsNamed(env: Env, names: readonly string[], re: RegExp): [string, string][] {
+  const found: [string, string][] = [];
+  for (const name of names) {
+    const m = re.exec(name);
+    if (!m?.[1]) continue;
+    const value = env[name];
+    if (value) found.push([m[1].toLowerCase(), value]);
+  }
+  return found;
 }
 
 /**
@@ -67,10 +82,8 @@ function loadDispatchEnv(env: Env): DbEnv {
   const main = nonEmpty(env.DISPATCH_TENANT_DATABASE_URL);
   if (!main) throw new DbEnvError('DISPATCH_TENANT_DATABASE_URL is not set');
   const tenantUrls: Record<string, string> = { main };
-  for (const [name, value] of Object.entries(env)) {
-    const m = /^DISPATCH_TENANT_DATABASE_URL_([A-Z0-9_]+)$/.exec(name);
-    if (m?.[1] && value) tenantUrls[m[1].toLowerCase()] = value;
-  }
+  const re = /^DISPATCH_TENANT_DATABASE_URL_([A-Z0-9_]+)$/;
+  for (const [id, value] of urlsNamed(env, Object.keys(env), re)) tenantUrls[id] = value;
   return { platformUrl: '', tenantUrls };
 }
 

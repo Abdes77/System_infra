@@ -12,7 +12,7 @@ import type { MiddlewareHandler } from 'hono';
 import type { ClientAuth } from '../auth/index.ts';
 import { holdsGrant, withAccess } from '../context.ts';
 import { usageOf } from '../usage.ts';
-import type { AppEnv, RequestContext } from './context.ts';
+import { type AppEnv, noGrants, type RequestContext } from './context.ts';
 import { fail } from './errors.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate } from './session.ts';
@@ -53,6 +53,21 @@ function reportable(error: unknown): boolean {
 export function procedurePath(request: Request): string {
   const { pathname } = new URL(request.url);
   return pathname.slice(RPC_PREFIX.length).replace(/^\/+|\/+$/g, '');
+}
+
+/**
+ * The grant check of `meta.grant`: the one key, or any key of a list (the first held key
+ * passes); an empty list refuses everyone. `ask` is asked once per key.
+ */
+export async function holdsAnyGrant(
+  ctx: RequestContext,
+  grant: string | readonly string[],
+  ask: (ctx: RequestContext, grant: string) => Promise<boolean>,
+): Promise<boolean> {
+  for (const key of typeof grant === 'string' ? [grant] : grant) {
+    if (await ask(ctx, key)) return true;
+  }
+  return false;
 }
 
 export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
@@ -108,6 +123,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       policy: null,
       store: null,
       configVersion: 0,
+      grants: noGrants(),
       usage: usageOf(c.req.raw),
     };
 
@@ -134,7 +150,10 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     // Item 8: configuration, schema, policy and record store of the member.
     ctx = await withAccess(ctx, c.req.raw, { roles: deps.roles });
 
-    if (meta.grant && !(await (deps.holdsGrant ?? holdsGrant)(ctx, meta.grant))) {
+    if (
+      meta.grant !== undefined &&
+      !(await holdsAnyGrant(ctx, meta.grant, deps.holdsGrant ?? holdsGrant))
+    ) {
       return fail(c, 'FORBIDDEN');
     }
 

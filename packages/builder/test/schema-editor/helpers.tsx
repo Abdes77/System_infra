@@ -7,11 +7,18 @@ import {
   type ConfigLayer,
   type DraftOp,
   effectiveConfig,
+  type Grants,
   type LiveObject,
 } from '@erp/config';
 import { act } from 'react';
 import { vi } from 'vitest';
-import { Builder, type BuilderApi, type DraftSource, type DraftState } from '../../src/index.tsx';
+import {
+  allGrants,
+  Builder,
+  type BuilderApi,
+  type DraftSource,
+  type DraftState,
+} from '../../src/index.tsx';
 import { mount } from '../forms/helpers.tsx';
 
 export const id = (n: number) => `0190f300-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -104,7 +111,8 @@ export const layer: ConfigLayer = {
   } satisfies ConfigDoc,
 };
 
-export function memorySource() {
+/** A draft kept in memory; `grants`: the user's (default every key). */
+export function memorySource(grants: Grants = allGrants()) {
   let state: DraftState = {
     open: false,
     baseVersion: 1,
@@ -112,6 +120,7 @@ export function memorySource() {
     doc: { schemaVersion: 1, objects: [] },
     layers: [layer],
     issues: [],
+    grants,
   };
   const calls: DraftOp[][] = [];
   const source: DraftSource & { calls: DraftOp[][]; state(): DraftState; refuse: boolean } = {

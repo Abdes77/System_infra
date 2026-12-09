@@ -11,6 +11,7 @@ import { type RuntimeApi, RuntimeDataProvider, type RuntimeExtension } from './d
 import { PageCtx, RuntimeCtx, type RuntimeShared } from './render/context.tsx';
 import { DrawerHost } from './render/DrawerHost.tsx';
 import { parseHref } from './render/location.ts';
+import { ModalHost } from './render/ModalHost.tsx';
 import { PageView } from './render/PageView.tsx';
 import { openablePages } from './render/reach.ts';
 
@@ -102,6 +103,7 @@ export function AppRuntime({
       >
         {children ?? <PageView />}
         <DrawerHost />
+        <ModalHost />
       </RuntimeDataProvider>
     </RuntimeCtx.Provider>
   );

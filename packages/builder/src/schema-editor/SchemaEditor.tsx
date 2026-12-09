@@ -41,7 +41,16 @@ export function SchemaEditor() {
   const types = useMemo(() => typesOf(store.objects, ownIds), [store.objects, ownIds]);
   const type = types.find((x) => x.id === typeId);
   const nameOf = (x: TypeView) => text(x.body.pluralName, i18n.language) || x.key;
-  const roles = useMemo(() => store.objects.filter((o) => o.kind === 'role'), [store.objects]);
+  // A new type gives the roles that may customize all four actions on it, and the pages of a
+  // type are pages: each only for a user whose grants open those kinds (the server refuses the
+  // whole call otherwise).
+  const grants = store.state?.grants;
+  const editsRoles = grants?.['config.edit.roles'] === true;
+  const editsPages = grants?.['config.edit.pages'] === true;
+  const roles = useMemo(
+    () => (editsRoles ? store.objects.filter((o) => o.kind === 'role') : []),
+    [store.objects, editsRoles],
+  );
   const takenTypeKeys = useMemo(() => new Set(types.map((x) => x.key)), [types]);
   const takenPageKeys = useMemo(() => new Set(store.pages.map((p) => p.key)), [store.pages]);
 
@@ -240,18 +249,22 @@ export function SchemaEditor() {
                 >
                   {t('data.field.add')}
                 </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={type.fields.length === 0}
-                  onClick={() => void createPages(type)}
-                >
-                  {t('data.createPages')}
-                </Button>
+                {editsPages ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={type.fields.length === 0}
+                    onClick={() => void createPages(type)}
+                  >
+                    {t('data.createPages')}
+                  </Button>
+                ) : null}
               </div>
             )}
-            <p className="m-0 text-xs text-muted-foreground">{t('data.createPagesHint')}</p>
+            {editsPages ? (
+              <p className="m-0 text-xs text-muted-foreground">{t('data.createPagesHint')}</p>
+            ) : null}
           </section>
         )}
       </div>

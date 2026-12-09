@@ -1,0 +1,168 @@
+{
+  "about": "fixtures/v1/tenant-customized (R17): built in three publishes.",
+  "on": ["crm-template-v1.json"],
+  "versions": [
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "provision",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": []
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-000000000301",
+            "kind": "nav_item",
+            "key": "home",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "removed": true
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-000000000301",
+            "kind": "nav_item",
+            "key": "home",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "removed": true
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000641",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000642",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000a01"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000643",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000a01",
+            "kind": "field",
+            "key": "x_priority",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "choice",
+              "name": {
+                "en": "Priority"
+              },
+              "order": 25,
+              "options": [
+                {
+                  "id": "low",
+                  "label": {
+                    "en": "Low"
+                  }
+                },
+                {
+                  "id": "high",
+                  "label": {
+                    "en": "High"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

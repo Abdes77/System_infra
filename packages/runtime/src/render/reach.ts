@@ -1,6 +1,6 @@
 // Which pages of a resolved configuration open, as a page or in the drawer: those the user's
-// navigation links to, and those that an `openPage` or `openDrawer` action of a page that itself
-// opens names. Every other page id is "not found", also when the configuration holds the page.
+// navigation links to, the home page of the user's roles, and those that an `openPage`,
+// `openDrawer` or `openModal` action of a page that itself opens names. Every other page id is "not found", also when the configuration holds the page.
 import type { BlockNode, ResolvedConfig, ResolvedNavItem } from '@erp/config';
 
 function linkedPages(items: readonly ResolvedNavItem[], into: string[]): void {
@@ -15,7 +15,9 @@ export function actionTargets(root: BlockNode): string[] {
   const out: string[] = [];
   const visit = (node: BlockNode) => {
     for (const action of Object.values(node.on ?? {})) {
-      if ((action.do === 'openPage' || action.do === 'openDrawer') && action.pageId) {
+      const opens =
+        action.do === 'openPage' || action.do === 'openDrawer' || action.do === 'openModal';
+      if (opens && action.pageId) {
         out.push(action.pageId);
       }
     }
@@ -39,6 +41,8 @@ export function openablePages(config: ResolvedConfig): ReadonlySet<string> {
   };
   const start: string[] = [];
   linkedPages(config.navigation, start);
+  // The home page of the user's roles opens although no navigation item links to it.
+  if (config.homePageId) start.push(config.homePageId);
   for (const id of start) reach(id);
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
     const page = pages.get(next);

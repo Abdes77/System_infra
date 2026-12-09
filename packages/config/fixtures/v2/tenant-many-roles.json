@@ -1,0 +1,904 @@
+{
+  "about": "A tenant with 60 roles of its own and a navigation item shown to 40 of them (a list longer than the old limit of 20), on version 2 of the apps template.",
+  "on": ["apps-template-v2.json"],
+  "doc": {
+    "schemaVersion": 2,
+    "objects": [
+      {
+        "id": "0190f100-0000-7000-8000-000000004001",
+        "kind": "nav_item",
+        "key": "x_departments",
+        "rev": 1,
+        "body": {
+          "label": {
+            "en": "Departments"
+          },
+          "order": 50,
+          "pageId": "0190f100-0000-7000-8000-000000003401",
+          "roles": [
+            "0190f100-0000-7000-8000-000000004101",
+            "0190f100-0000-7000-8000-000000004102",
+            "0190f100-0000-7000-8000-000000004103",
+            "0190f100-0000-7000-8000-000000004104",
+            "0190f100-0000-7000-8000-000000004105",
+            "0190f100-0000-7000-8000-000000004106",
+            "0190f100-0000-7000-8000-000000004107",
+            "0190f100-0000-7000-8000-000000004108",
+            "0190f100-0000-7000-8000-000000004109",
+            "0190f100-0000-7000-8000-000000004110",
+            "0190f100-0000-7000-8000-000000004111",
+            "0190f100-0000-7000-8000-000000004112",
+            "0190f100-0000-7000-8000-000000004113",
+            "0190f100-0000-7000-8000-000000004114",
+            "0190f100-0000-7000-8000-000000004115",
+            "0190f100-0000-7000-8000-000000004116",
+            "0190f100-0000-7000-8000-000000004117",
+            "0190f100-0000-7000-8000-000000004118",
+            "0190f100-0000-7000-8000-000000004119",
+            "0190f100-0000-7000-8000-000000004120",
+            "0190f100-0000-7000-8000-000000004121",
+            "0190f100-0000-7000-8000-000000004122",
+            "0190f100-0000-7000-8000-000000004123",
+            "0190f100-0000-7000-8000-000000004124",
+            "0190f100-0000-7000-8000-000000004125",
+            "0190f100-0000-7000-8000-000000004126",
+            "0190f100-0000-7000-8000-000000004127",
+            "0190f100-0000-7000-8000-000000004128",
+            "0190f100-0000-7000-8000-000000004129",
+            "0190f100-0000-7000-8000-000000004130",
+            "0190f100-0000-7000-8000-000000004131",
+            "0190f100-0000-7000-8000-000000004132",
+            "0190f100-0000-7000-8000-000000004133",
+            "0190f100-0000-7000-8000-000000004134",
+            "0190f100-0000-7000-8000-000000004135",
+            "0190f100-0000-7000-8000-000000004136",
+            "0190f100-0000-7000-8000-000000004137",
+            "0190f100-0000-7000-8000-000000004138",
+            "0190f100-0000-7000-8000-000000004139",
+            "0190f100-0000-7000-8000-000000004140"
+          ]
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004101",
+        "kind": "role",
+        "key": "x_dept_01",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 1"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 1
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004102",
+        "kind": "role",
+        "key": "x_dept_02",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 2"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 2
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004103",
+        "kind": "role",
+        "key": "x_dept_03",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 3"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 3
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004104",
+        "kind": "role",
+        "key": "x_dept_04",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 4"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 4
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004105",
+        "kind": "role",
+        "key": "x_dept_05",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 5"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 5
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004106",
+        "kind": "role",
+        "key": "x_dept_06",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 6"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 6
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004107",
+        "kind": "role",
+        "key": "x_dept_07",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 7"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 7
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004108",
+        "kind": "role",
+        "key": "x_dept_08",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 8"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 8
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004109",
+        "kind": "role",
+        "key": "x_dept_09",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 9"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 9
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004110",
+        "kind": "role",
+        "key": "x_dept_10",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 10"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 10
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004111",
+        "kind": "role",
+        "key": "x_dept_11",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 11"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 11
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004112",
+        "kind": "role",
+        "key": "x_dept_12",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 12"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 12
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004113",
+        "kind": "role",
+        "key": "x_dept_13",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 13"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 13
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004114",
+        "kind": "role",
+        "key": "x_dept_14",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 14"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 14
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004115",
+        "kind": "role",
+        "key": "x_dept_15",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 15"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 15
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004116",
+        "kind": "role",
+        "key": "x_dept_16",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 16"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 16
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004117",
+        "kind": "role",
+        "key": "x_dept_17",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 17"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 17
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004118",
+        "kind": "role",
+        "key": "x_dept_18",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 18"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 18
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004119",
+        "kind": "role",
+        "key": "x_dept_19",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 19"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 19
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004120",
+        "kind": "role",
+        "key": "x_dept_20",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 20"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 20
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004121",
+        "kind": "role",
+        "key": "x_dept_21",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 21"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 21
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004122",
+        "kind": "role",
+        "key": "x_dept_22",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 22"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 22
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004123",
+        "kind": "role",
+        "key": "x_dept_23",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 23"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 23
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004124",
+        "kind": "role",
+        "key": "x_dept_24",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 24"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 24
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004125",
+        "kind": "role",
+        "key": "x_dept_25",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 25"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 25
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004126",
+        "kind": "role",
+        "key": "x_dept_26",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 26"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 26
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004127",
+        "kind": "role",
+        "key": "x_dept_27",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 27"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 27
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004128",
+        "kind": "role",
+        "key": "x_dept_28",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 28"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 28
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004129",
+        "kind": "role",
+        "key": "x_dept_29",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 29"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 29
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004130",
+        "kind": "role",
+        "key": "x_dept_30",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 30"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 30
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004131",
+        "kind": "role",
+        "key": "x_dept_31",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 31"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 31
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004132",
+        "kind": "role",
+        "key": "x_dept_32",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 32"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 32
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004133",
+        "kind": "role",
+        "key": "x_dept_33",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 33"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 33
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004134",
+        "kind": "role",
+        "key": "x_dept_34",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 34"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 34
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004135",
+        "kind": "role",
+        "key": "x_dept_35",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 35"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 35
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004136",
+        "kind": "role",
+        "key": "x_dept_36",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 36"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 36
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004137",
+        "kind": "role",
+        "key": "x_dept_37",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 37"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 37
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004138",
+        "kind": "role",
+        "key": "x_dept_38",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 38"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 38
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004139",
+        "kind": "role",
+        "key": "x_dept_39",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 39"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 39
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004140",
+        "kind": "role",
+        "key": "x_dept_40",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 40"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 40
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004141",
+        "kind": "role",
+        "key": "x_dept_41",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 41"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 41
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004142",
+        "kind": "role",
+        "key": "x_dept_42",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 42"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 42
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004143",
+        "kind": "role",
+        "key": "x_dept_43",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 43"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 43
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004144",
+        "kind": "role",
+        "key": "x_dept_44",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 44"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 44
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004145",
+        "kind": "role",
+        "key": "x_dept_45",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 45"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 45
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004146",
+        "kind": "role",
+        "key": "x_dept_46",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 46"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 46
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004147",
+        "kind": "role",
+        "key": "x_dept_47",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 47"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 47
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004148",
+        "kind": "role",
+        "key": "x_dept_48",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 48"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 48
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004149",
+        "kind": "role",
+        "key": "x_dept_49",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 49"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 49
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004150",
+        "kind": "role",
+        "key": "x_dept_50",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 50"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 50
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004151",
+        "kind": "role",
+        "key": "x_dept_51",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 51"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 51
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004152",
+        "kind": "role",
+        "key": "x_dept_52",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 52"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 52
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004153",
+        "kind": "role",
+        "key": "x_dept_53",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 53"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 53
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004154",
+        "kind": "role",
+        "key": "x_dept_54",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 54"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 54
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004155",
+        "kind": "role",
+        "key": "x_dept_55",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 55"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 55
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004156",
+        "kind": "role",
+        "key": "x_dept_56",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 56"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 56
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004157",
+        "kind": "role",
+        "key": "x_dept_57",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 57"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 57
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004158",
+        "kind": "role",
+        "key": "x_dept_58",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 58"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 58
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004159",
+        "kind": "role",
+        "key": "x_dept_59",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 59"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 59
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000004160",
+        "kind": "role",
+        "key": "x_dept_60",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Department 60"
+          },
+          "grants": {},
+          "rules": {},
+          "order": 60
+        }
+      }
+    ]
+  }
+}

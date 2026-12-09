@@ -1,0 +1,31 @@
+{
+  "title": { "en": "Modal" },
+  "params": [],
+  "vars": [],
+  "root": {
+    "id": "01a255c8-1eed-7894-a96b-1d51e38a2ebf",
+    "type": "text",
+    "v": 1,
+    "settings": { "text": { "en": "Open a page in a window or in a drawer." } },
+    "children": [
+      {
+        "id": "01a255c8-1f06-75b8-9cb1-39a136864835",
+        "type": "button",
+        "v": 1,
+        "settings": { "label": { "en": "Open window" }, "style": "outline" },
+        "on": {
+          "click": { "do": "openModal", "pageId": "$id:x_window" }
+        }
+      },
+      {
+        "id": "01a255c8-1f1d-73b5-aa75-0125f0685460",
+        "type": "button",
+        "v": 1,
+        "settings": { "label": { "en": "Open drawer" }, "style": "secondary" },
+        "on": {
+          "click": { "do": "openDrawer", "pageId": "$id:x_modal" }
+        }
+      }
+    ]
+  }
+}

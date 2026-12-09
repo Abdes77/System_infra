@@ -1,7 +1,8 @@
 // `upgrades.*` (docs/contracts/configuration.md §10, R17): staff move tenants to a newer version of
-// a template. `plan` shows the change list of each tenant and writes nothing; `apply` is
-// `applyUpgrade` (one tenant at a time, a failing tenant stops nobody); `rollback` undoes the newest
-// upgrade of one tenant with the ordinary `rollback` of the tenant store (§7.15). All need
+// a template. `plan` shows the change list of each tenant and writes nothing (a patch override the
+// template changed is `merged`, with its units); `apply` is `applyUpgrade` with staff's optional
+// `choices` per tenant (one tenant at a time, a failing tenant stops nobody); `rollback` undoes
+// the newest upgrade of one tenant with the ordinary `rollback` of the tenant store (§7.15). All need
 // `upgrades.run`; `apply` and `rollback` are audited by the app (target `tenants:<ids>`/`tenant:<id>`).
 import {
   ConfigConflictError,
@@ -11,11 +12,10 @@ import {
   ID_PATTERN,
   type Pin,
   planUpgrade,
-  type UpgradeCurrent,
 } from '@erp/config';
-import { getDraft, getPublished, listVersions, rollback } from '@erp/config/server';
+import { getPublished, listVersions, rollback } from '@erp/config/server';
 import { type Actor, authDb, getTenantDb, platformApi, ValidationError } from '@erp/db';
-import { applyUpgrade, UPGRADE_TENANTS_MAX } from '../config/index.ts';
+import { applyUpgrade, UPGRADE_TENANTS_MAX, upgradeCurrentOf } from '../config/index.ts';
 import { type AdminContext, impl } from './base.ts';
 
 const actorOf = (context: AdminContext): Actor => ({
@@ -92,20 +92,14 @@ async function checkCall(
   return layer as ConfigLayer;
 }
 
-/** The change list of one tenant, written nowhere. Throws what `applyUpgrade` would fail with. */
+/**
+ * The change list of one tenant, written nowhere. Throws what `applyUpgrade` would fail with. Its
+ * items `merged` carry their units (design part 4, 3.4); its draft issues are those of the draft
+ * the store will hold after the upgrade (`upgradeCurrentOf` reads the draft as stored).
+ */
 async function planOne(tenantId: string, target: ConfigLayer) {
   const db = getTenantDb(tenantId);
-  const published = await getPublished(db);
-  const draft = await getDraft(db);
-  if (!published || !draft) throw new ConfigConflictError('not_provisioned');
-  const layers: ConfigLayer[] = [];
-  for (const pin of published.pins) {
-    const layer = await layerOf(pin);
-    if (!layer) throw new Error(`template version ${pin.templateId}@${pin.version} is missing`);
-    layers.push(layer);
-  }
-  const current: UpgradeCurrent = { layers, doc: published.doc };
-  if (draft.open) current.draft = draft.doc;
+  const { current, hasDraft } = await upgradeCurrentOf(db, layerOf);
   const plan = planUpgrade(current, target);
   return {
     tenantId,
@@ -114,7 +108,7 @@ async function planOne(tenantId: string, target: ConfigLayer) {
     to: plan.to,
     items: plan.items,
     issues: plan.issues,
-    hasDraft: draft.open,
+    hasDraft,
     draftIssues: plan.draftIssues,
   };
 }
@@ -136,7 +130,12 @@ export const upgradesPlan = impl.upgrades.plan.handler(async ({ input, errors })
 export const upgradesApply = impl.upgrades.apply.handler(async ({ input, context, errors }) => {
   await checkCall(errors, input.tenantIds, input.target);
   try {
-    const outcomes = await applyUpgrade(input.tenantIds, input.target, actorOf(context));
+    const outcomes = await applyUpgrade(
+      input.tenantIds,
+      input.target,
+      actorOf(context),
+      input.choices,
+    );
     return {
       results: outcomes.map((o) =>
         o.ok

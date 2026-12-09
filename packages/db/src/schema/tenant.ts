@@ -15,6 +15,7 @@ import {
   numeric,
   pgSchema,
   primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -181,14 +182,56 @@ export const configState = tenantSchema.table(
     draftRev: integer('draft_rev').notNull().default(0),
     draftUpdatedBy: uuid('draft_updated_by'),
     draftUpdatedAt: at('draft_updated_at'),
+    storage: smallint('storage').notNull().default(1),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId] }),
+    check('config_state_storage_check', sql`${t.storage} in (1, 2)`),
     check(
       'config_state_draft_whole',
       sql`(${t.draft} is null) = (${t.draftPins} is null) and (${t.draft} is null) = (${t.draftBaseVersion} is null)`,
     ),
     check('config_state_rev_min', sql`${t.draftRev} >= 0`),
+  ],
+);
+
+/** Versions stored per object: from `fromVersion` on the document holds `entry` (null: none). */
+export const configObjectRevs = tenantSchema.table(
+  'config_object_revs',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    objectId: uuid('object_id').notNull(),
+    fromVersion: integer('from_version').notNull(),
+    format: smallint('format').notNull(),
+    entry: jsonb('entry'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.objectId, t.fromVersion] }),
+    check('config_object_revs_version_min', sql`${t.fromVersion} >= 1`),
+    check('config_object_revs_format_min', sql`${t.format} >= 1`),
+    check(
+      'config_object_revs_entry_object',
+      sql`${t.entry} is null or jsonb_typeof(${t.entry}) = 'object'`,
+    ),
+  ],
+);
+
+/** The entries in which the open draft differs from the published version. */
+export const configDraftEntries = tenantSchema.table(
+  'config_draft_entries',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    objectId: uuid('object_id').notNull(),
+    format: smallint('format').notNull(),
+    entry: jsonb('entry'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.objectId] }),
+    check('config_draft_entries_format_min', sql`${t.format} >= 1`),
+    check(
+      'config_draft_entries_entry_object',
+      sql`${t.entry} is null or jsonb_typeof(${t.entry}) = 'object'`,
+    ),
   ],
 );
 

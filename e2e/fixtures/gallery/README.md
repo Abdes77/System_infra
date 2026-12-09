@@ -11,3 +11,9 @@ One page per JSON file. `pnpm seed` gives the tenant `gallery` one page for each
 - Ids of seeded objects do not exist when a file is written: write `"$id:<key>"` for them
   (`"$id:x_item"`, `"$id:x_quantity"`, `"$id:x_list"` for a page). The seed replaces each such
   string with the object's id; a key that names no object stops the seed.
+
+## Opening a page in a window
+
+A button opens a page in a modal window with the action `{ "do": "openModal", "pageId": "$id:x_<key>",
+"params": { … } }`, as `openDrawer` opens it in a drawer. `modal.json` and `window.json` are the
+pages the window tests use (`e2e/modal.spec.ts`).

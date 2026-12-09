@@ -1,8 +1,9 @@
 // The access policy from roles and rules (docs/contracts/permissions.md §2). Pure: no I/O, no
 // clock, the arguments are not changed. Safe for the browser.
-import { type Expr, type ExprNode, parseExpr } from '@erp/records/expr';
+import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/expr';
 import type { AccessPolicy, AccessRule, TypePolicy } from '@erp/records/model';
 import {
+  CONFIG_GRANT_KEYS,
   GRANT_KEYS,
   type Grants,
   type PolicyUser,
@@ -119,11 +120,133 @@ export function buildAccessPolicy(roles: readonly RoleDef[], user: PolicyUser): 
   return { types: Object.fromEntries(entries) };
 }
 
-/** permissions.md §2.8. */
+/**
+ * permissions.md §2.8. A key is `true` when a held role has it `true`; a `config.*` key is also
+ * `true` when a held role has `customize: true`. `customize` is never implied by another key.
+ */
 export function grantsOf(roles: readonly RoleDef[]): Grants {
-  const grants: Grants = { customize: false, manageMembers: false };
+  const held = (key: (typeof GRANT_KEYS)[number]): boolean =>
+    roles.some((role) => isObject(role.grants) && role.grants[key] === true);
+  const customize = held('customize');
+  const grants = {} as Grants;
   for (const key of GRANT_KEYS) {
-    grants[key] = roles.some((role) => isObject(role.grants) && role.grants[key] === true);
+    grants[key] =
+      held(key) || (customize && (CONFIG_GRANT_KEYS as readonly string[]).includes(key));
   }
   return grants;
+}
+
+/**
+ * permissions.md §2.9. The policy with every write refused: `create`, `update` and `delete` are
+ * `{ allow: false }` for every type and for `all` when the policy has it; `read`, `hidden` and
+ * `readonly` are kept. The argument is not changed.
+ */
+export function readOnlyPolicy(policy: AccessPolicy): AccessPolicy {
+  const readOnly = (p: TypePolicy): TypePolicy => ({
+    read: { ...p.read },
+    create: { allow: false },
+    update: { allow: false },
+    delete: { allow: false },
+    hidden: [...p.hidden],
+    readonly: [...p.readonly],
+  });
+  const types: Record<string, TypePolicy> = Object.fromEntries(
+    Object.entries(policy.types).map(([typeId, p]) => [typeId, readOnly(p)]),
+  );
+  return policy.all === undefined ? { types } : { types, all: readOnly(policy.all) };
+}
+
+/** The fields a condition reads: every `{ field }` operand of it (records.md §4.2). */
+function fieldsRead(expr: Expr): Set<string> {
+  const out = new Set<string>();
+  const operand = (o: Operand): void => {
+    if ('field' in o) out.add(o.field);
+  };
+  const walk = (n: ExprNode): void => {
+    if ('args' in n) for (const child of n.args) walk(child);
+    else if (n.op === 'not') walk(n.arg);
+    else if (n.op === 'empty') operand(n.arg);
+    else {
+      operand(n.left);
+      for (const o of Array.isArray(n.right) ? n.right : [n.right]) operand(o);
+    }
+  };
+  walk(expr.root);
+  return out;
+}
+
+const readsAny = (expr: Expr | undefined, hidden: ReadonlySet<string>): boolean =>
+  expr !== undefined && [...fieldsRead(expr)].some((id) => hidden.has(id));
+
+/**
+ * One action of both sides (§2.10): allowed when both allow. Two conditions are joined with
+ * `and` (`a`'s first); one condition beside an unconditional rule is that condition. A condition
+ * that `parseExpr` refuses never allows, nor does a joined one it refuses. A condition that reads
+ * a field the other side hides never allows either, unless both sides have that same condition:
+ * which records it admits would tell a holder of the other side about a field hidden from them
+ * (R10). Every object of the result is new.
+ */
+function bothAllow(
+  a: AccessRule,
+  b: AccessRule,
+  aHidden: ReadonlySet<string>,
+  bHidden: ReadonlySet<string>,
+): AccessRule {
+  if (a.allow !== true || b.allow !== true) return { allow: false };
+  try {
+    const whenA = a.when === undefined ? undefined : parseExpr(a.when);
+    const whenB = b.when === undefined ? undefined : parseExpr(b.when);
+    const same =
+      whenA !== undefined && whenB !== undefined && JSON.stringify(whenA) === JSON.stringify(whenB);
+    if (!same && (readsAny(whenA, bHidden) || readsAny(whenB, aHidden))) return { allow: false };
+    if (whenA === undefined && whenB === undefined) return { allow: true };
+    if (whenA === undefined || whenB === undefined) {
+      return { allow: true, when: (whenA ?? whenB) as Expr };
+    }
+    const root: ExprNode = { op: 'and', args: [whenA.root, whenB.root] };
+    return { allow: true, when: parseExpr({ v: 1, root }) };
+  } catch {
+    return { allow: false };
+  }
+}
+
+function intersectType(a: TypePolicy, b: TypePolicy): TypePolicy {
+  const [aHidden, bHidden] = [new Set(a.hidden), new Set(b.hidden)];
+  const hidden = [...new Set([...a.hidden, ...b.hidden])].sort(byCode);
+  const hiddenSet = new Set(hidden);
+  const readonly = [...new Set([...a.readonly, ...b.readonly])]
+    .filter((id) => !hiddenSet.has(id))
+    .sort(byCode);
+  const rule = (action: RuleAction): AccessRule =>
+    bothAllow(a[action], b[action], aHidden, bHidden);
+  return {
+    read: rule('read'),
+    create: rule('create'),
+    update: rule('update'),
+    delete: rule('delete'),
+    hidden,
+    readonly,
+  };
+}
+
+/**
+ * permissions.md §2.10. What both policies allow: per record type and action, allowed when both
+ * allow, two conditions joined with `and`; `hidden` is the union, `readonly` the union without
+ * the hidden ids. A condition that reads a field the other side hides refuses its action, so the
+ * result tells a holder of either side nothing about a field hidden from them. A type that one
+ * side has no entry for is absent, unless that side has `all`, which then stands for its entry;
+ * `all` is set when both have it. Pure; the arguments are not changed and the result shares no
+ * object with them. The policy of a preview as roles (configuration.md §8.3).
+ */
+export function intersectPolicies(a: AccessPolicy, b: AccessPolicy): AccessPolicy {
+  const entryOf = (p: AccessPolicy, typeId: string): TypePolicy | undefined =>
+    Object.hasOwn(p.types, typeId) ? p.types[typeId] : p.all;
+  const typeIds = new Set([...Object.keys(a.types), ...Object.keys(b.types)]);
+  const entries: [string, TypePolicy][] = [];
+  for (const typeId of [...typeIds].sort(byCode)) {
+    const [pa, pb] = [entryOf(a, typeId), entryOf(b, typeId)];
+    if (pa && pb) entries.push([typeId, intersectType(pa, pb)]);
+  }
+  const types: Record<string, TypePolicy> = Object.fromEntries(entries);
+  return a.all && b.all ? { types, all: intersectType(a.all, b.all) } : { types };
 }
