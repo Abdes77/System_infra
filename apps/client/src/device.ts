@@ -9,6 +9,7 @@
 // the old entries), a sign-out or a refused session lets the boot go, and the tenant's mode is
 // asked again when the page is shown and about every 15 minutes: `memory`, or a refusal that is
 // no time-out, network error, 5xx or `TENANT_LOCKED`, wipes every profile and stops writing.
+import { type BlockNode, type BlockRegistry, preloadBlock } from '@erp/blocks';
 import {
   BOOT_DEADLINE_MS,
   BOOT_OPEN_TIMEOUT_MS,
@@ -18,7 +19,7 @@ import {
   type DeviceBoot,
   type DeviceMe,
   keepsProfile,
-  persistQueries,
+  pageIdOf,
   wipeAllDeviceCopies,
 } from '@erp/runtime';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
@@ -30,6 +31,8 @@ import { isAppHost } from './host';
 const DEVICE_FEATURE = 'device.copy';
 /** The limit of the background start without a profile (`device.open`, then the store). */
 const BACKGROUND_LIMIT_MS = BOOT_OPEN_TIMEOUT_MS + BOOT_DEADLINE_MS;
+/** The longest the first render of a start from the copy waits for its page's block code. */
+export const START_BLOCKS_WAIT_MS = 300;
 /** About how often the tenant's mode is asked again while the app is open. */
 export const MODE_RECHECK_MS = 15 * 60_000;
 
@@ -232,6 +235,51 @@ export async function startDevice(client: QueryClient = queryClient): Promise<vo
   }
 }
 
+/** Every node of a block tree, parents first. */
+function nodesOf(node: BlockNode, into: BlockNode[] = []): BlockNode[] {
+  into.push(node);
+  for (const child of node.children ?? []) nodesOf(child, into);
+  for (const nodes of Object.values(node.slots ?? {})) for (const n of nodes) nodesOf(n, into);
+  return into;
+}
+
+/**
+ * Loads the code of the blocks of the page at the address, by the configuration the start from
+ * the copy confirmed, before the first render (KI1, T13AS10). A block whose code is there draws
+ * its stored rows in the first render; one that is not shows a loading placeholder, and React then
+ * holds the rows back until 300 ms after it appeared. So the first render waits for the code, but
+ * never longer than `START_BLOCKS_WAIT_MS`, past which the placeholder costs no more than waiting.
+ * Only code is loaded; nothing is read or asked for. Resolves at once without a boot, without a
+ * stored configuration, or for an address that is no page; never rejects.
+ */
+export async function preloadStartScreen(
+  registry: BlockRegistry,
+  pathname = location.pathname,
+): Promise<void> {
+  const boot = current;
+  if (!boot || boot.config === null) return;
+  const loads: Promise<unknown>[] = [];
+  try {
+    const pageId = pageIdOf(pathname);
+    const page = (boot.config as ResolvedAnswer).config?.pages?.find((p) => p.id === pageId);
+    if (!page) return;
+    for (const node of nodesOf(page.root)) {
+      const def = registry.get(node.type);
+      if (!def || !boot.me.features.includes(def.feature)) continue;
+      // `preloadBlock` keeps the loaded component for the render; the same import tells when.
+      preloadBlock(def);
+      loads.push(Promise.resolve(def.component()).catch(() => undefined));
+    }
+  } catch {
+    // The copy is an optimisation: the page loads its blocks as it renders.
+    return;
+  }
+  if (loads.length === 0) return;
+  // A task later, so that `preloadBlock` has noted each loaded component.
+  const loaded = Promise.all(loads).then(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  await within(loaded, START_BLOCKS_WAIT_MS, undefined);
+}
+
 /** Puts the confirmed `me`, configuration and branding into `client` and keeps the boot. */
 function seed(client: QueryClient, boot: DeviceBoot): void {
   client.setQueryData(ME_KEY, boot.me);
@@ -257,7 +305,7 @@ const allowsCopy = (me: Me) => me.features.includes(DEVICE_FEATURE) && me.suppor
  */
 function follow(client: QueryClient, boot: DeviceBoot): void {
   stopApp?.();
-  const stopWriting = persistQueries(client, boot.store, boot.rules(client));
+  const stopWriting = boot.persist(client);
   const unsubscribe = client.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'success') return;
     const data = event.query.state.data;

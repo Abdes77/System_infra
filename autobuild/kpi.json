@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 65.5,
-      "shellKb": 266.18
+      "navP95Ms": 77,
+      "shellKb": 273.93
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 65.5 ms (visited 32.9 ms over 60, hovered 65.5 ms over 20, 7 pages); shell 266.18 kB gzip (production build)"
+    "detail": "navigation p95 77 ms (visited 33 ms over 60, hovered 77 ms over 20, 7 pages); shell 273.93 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -55,5 +55,17 @@
     "target": "p95 <= 200 ms at 5,000 tenants",
     "pass": true,
     "detail": "p95 at 5,000: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms; at 50,000 (no target): first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
+  },
+  "KI2": {
+    "value": 90.6,
+    "target": "p95 <= 250 ms for 1,000 ids over 10 types (50 calls)",
+    "pass": true,
+    "detail": "p95 90.6 ms, median 72.8 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts)"
+  },
+  "KI1": {
+    "value": 348.1,
+    "target": "warm p95 <= 1000 ms and warm median <= 60% of cold median (15 runs each, a list page of 50 rows, production build)",
+    "pass": true,
+    "detail": "warm p95 348.1 ms, warm median 275.9 ms, cold median 624.4 ms, warm/cold median 0.44 (at most 0.6); cold p95 668.2 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts)"
   }
 }

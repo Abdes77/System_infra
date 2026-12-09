@@ -9,6 +9,7 @@ import {
   Outlet,
   redirect,
 } from '@tanstack/react-router';
+import { lazy, Suspense } from 'react';
 import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
 import { isAppHost } from './host';
 import { BillingPage } from './views/billing/billing';
@@ -20,11 +21,19 @@ import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
 import { DevicePage } from './views/settings/device';
-import { DomainPage } from './views/settings/domain';
-import { MembersPage } from './views/settings/members';
 import { TenantShell, Welcome } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
+
+// The settings pages for members and the domain are their own chunks: the start never needs
+// them, so they stay out of the shell's first load (K6, the shell size; T13AS10). Each renders
+// nothing until it is loaded, as it does while its own data loads.
+const MembersPage = lazy(async () => ({
+  default: (await import('./views/settings/members')).MembersPage,
+}));
+const DomainPage = lazy(async () => ({
+  default: (await import('./views/settings/domain')).DomainPage,
+}));
 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
@@ -91,13 +100,27 @@ const builderRoute = createRoute({
 const membersRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/members',
-  component: () => (isAppHost() ? <NotFound /> : <MembersPage />),
+  component: () =>
+    isAppHost() ? (
+      <NotFound />
+    ) : (
+      <Suspense fallback={null}>
+        <MembersPage />
+      </Suspense>
+    ),
 });
 
 const domainRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/domain',
-  component: () => (isAppHost() ? <NotFound /> : <DomainPage />),
+  component: () =>
+    isAppHost() ? (
+      <NotFound />
+    ) : (
+      <Suspense fallback={null}>
+        <DomainPage />
+      </Suspense>
+    ),
 });
 
 const deviceRoute = createRoute({

@@ -47,6 +47,7 @@
     "kpi:k6": "node tools/kpi/k6.mjs",
     "kpi:k7": "node tools/kpi/k7.mjs",
     "kpi:fleet": "node tools/kpi/fleet.mjs",
+    "kpi:device": "node tools/kpi/device.mjs",
     "seed:templates": "tsx tools/seed/templates.mjs",
     "seed:platform": "tsx tools/seed/platform.mjs",
     "perf:seed": "tsx tools/perf/seed.ts",

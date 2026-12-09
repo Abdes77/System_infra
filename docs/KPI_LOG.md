@@ -131,3 +131,14 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | S083 | K4 | 0 failed of 6902; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | S083 | K4 | 0 failed of 6795; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | S083 | K4 | 0 failed of 6428; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T13AS10 | KI2 | p95 120.8 ms | target met; p95 120.8 ms, median 89.9 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 582.5 ms | target missed; warm p95 582.5 ms, warm median 522.6 ms, cold median 632.3 ms, warm/cold median 0.83 (at most 0.6); cold p95 662.8 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | T13AS10 | KI2 | p95 77.1 ms | target met; p95 77.1 ms, median 67.3 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 350.1 ms | target met; warm p95 350.1 ms, warm median 299.1 ms, cold median 614.6 ms, warm/cold median 0.49 (at most 0.6); cold p95 724.4 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | S081 | K6 | navigation p95 107.8 ms; shell 274.19 kB gzip | target met; visited p95 45.3 ms, hovered p95 107.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 81.3 ms; shell 273.93 kB gzip | target met; visited p95 42.2 ms, hovered p95 81.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T13AS10 | KI2 | p95 73.1 ms | target met; p95 73.1 ms, median 59.1 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 310.9 ms | target met; warm p95 310.9 ms, warm median 269 ms, cold median 607.4 ms, warm/cold median 0.44 (at most 0.6); cold p95 669.4 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | T13AS10 | KI2 | p95 90.6 ms | target met; p95 90.6 ms, median 72.8 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 348.1 ms | target met; warm p95 348.1 ms, warm median 275.9 ms, cold median 624.4 ms, warm/cold median 0.44 (at most 0.6); cold p95 668.2 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | S081 | K6 | navigation p95 77 ms; shell 273.93 kB gzip | target met; visited p95 33 ms, hovered p95 77 ms; browser test e2e/perf/navigation.spec.ts |
