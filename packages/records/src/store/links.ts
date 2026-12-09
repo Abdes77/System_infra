@@ -54,21 +54,32 @@ export async function syncLinks(
   }
 }
 
-/** Deletes the link rows of record `id`: those whose `from_record_id` is the record. */
-export async function removeLinks(tx: TenantWriteTx, id: string): Promise<void> {
+/**
+ * Deletes the link rows of record `id` of `type`: those whose `from_type_id` and `from_record_id`
+ * are the record's. A record id is unique within the table of its type only (records.md §6.8), so
+ * the type is part of the key (§1.8): the rows of a record of another type that has the same id
+ * stay.
+ */
+export async function removeLinks(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  id: string,
+): Promise<void> {
   await tx.query(
-    'delete from tenant.record_links where tenant_id = $1::uuid and from_record_id = $2::uuid',
-    [tx.tenantId, id],
+    `delete from tenant.record_links
+     where tenant_id = $1::uuid and from_type_id = $2::uuid and from_record_id = $3::uuid`,
+    [tx.tenantId, type.id, id],
   );
 }
 
 /**
- * True when a live record other than `id` itself points at record `id` of `type` through a field of
- * the published `schema` whose `onDelete` is `block` and whose `targetTypeId` is `type` (design
- * D9). Whether the caller may read the pointing record does not matter, and the answer names
- * nothing of it. The pointing rows are looked up per pointing type through `tableOf`, so a
+ * True when a live record other than the record itself points at record `id` of `type` through a
+ * field of the published `schema` whose `onDelete` is `block` and whose `targetTypeId` is `type`
+ * (design D9). Whether the caller may read the pointing record does not matter, and the answer
+ * names nothing of it. The pointing rows are looked up per pointing type through `tableOf`, so a
  * pointing record that is deleted, of a type or field no longer in the schema, or a field
- * without `block` never blocks.
+ * without `block` never blocks. Only the record itself is left out: a record of another type that
+ * has the same id (ids are unique per table only) blocks like any other.
  */
 export async function blockedBy(
   tx: TenantWriteTx,
@@ -81,12 +92,13 @@ export async function blockedBy(
       .filter((f) => LINK_TYPES.has(f.type) && f.onDelete === 'block' && f.targetTypeId === type.id)
       .map((f) => f.id);
     if (fields.length === 0) continue;
+    const notItself = from.id === type.id ? 'and l.from_record_id <> $2::uuid' : '';
     const rows = await tx.query(
       `select 1 from tenant.record_links l
        join ${tableOf(from)} r on r.tenant_id = l.tenant_id and r.id = l.from_record_id
        where l.tenant_id = $1::uuid and l.to_record_id = $2::uuid
          and l.field_id in (select jsonb_array_elements_text($3::jsonb)::uuid)
-         and l.from_type_id = $4::uuid and l.from_record_id <> $2::uuid
+         and l.from_type_id = $4::uuid ${notItself}
          and r.type_id = $4::uuid and r.deleted_at is null
        limit 1`,
       [tx.tenantId, id, JSON.stringify(fields), from.id],

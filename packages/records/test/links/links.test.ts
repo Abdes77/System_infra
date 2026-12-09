@@ -441,6 +441,43 @@ describe.each(STORAGES)('links of a record on %s storage', (storage) => {
     await s.remove(table.id, elsewhere.id, { expectedVersion: 1 });
   });
 
+  it('a record of another type with the same id keeps its rows and blocks like any other', async () => {
+    // A record id is unique within the table of its type only (records.md §6.8), so the rows
+    // of a record are those of its type id and its record id (§1.8).
+    const s = store();
+    const twinType = storage === 'json' ? table : target;
+    const t = await newTarget();
+    const id = newId();
+    await s.create(type.id, { id, values: byId(type, { blocker: t.id }) });
+    await s.create(twinType.id, { id, values: byId(twinType, { many: [t.id] }) });
+    await s.remove(twinType.id, id, { expectedVersion: 1 });
+    // The delete of the twin released the twin's rows only.
+    expect(await linksFrom(id)).toEqual([
+      {
+        tenant_id: tenant.tenantId,
+        from_type_id: type.id,
+        from_record_id: id,
+        field_id: f(type, 'blocker'),
+        to_record_id: t.id,
+      },
+    ]);
+    expect(await errorOf(() => s.remove(target.id, t.id, { expectedVersion: 1 }))).toBeInstanceOf(
+      ReferencedError,
+    );
+    if (type.id !== target.id) {
+      // Only the record itself is left out of the check, not a record of another type that has
+      // its id.
+      const same = newId();
+      await s.create(target.id, { id: same, values: byId(target, { text: 'same id' }) });
+      await s.create(type.id, { id: same, values: byId(type, { blocker: same }) });
+      expect(await errorOf(() => s.remove(target.id, same, { expectedVersion: 1 }))).toBeInstanceOf(
+        ReferencedError,
+      );
+      await s.remove(type.id, same, { expectedVersion: 1 });
+      await s.remove(target.id, same, { expectedVersion: 1 });
+    }
+  });
+
   it('without block the delete passes and the pointing values stay as they are', async () => {
     const loose = linkSchema(false);
     const s = store(systemPolicy(), {}, loose);

@@ -486,7 +486,7 @@ export async function remove(
       // a field with `onDelete: 'block'` refuses the delete, whoever may see it (design D9); the
       // refusal rolls the write back. Then the record's own links are released.
       if (await blockedBy(tx, ctx.schema, type, id)) throw new ReferencedError();
-      await removeLinks(tx, id);
+      await removeLinks(tx, type, id);
       await removeSearchIndex(tx, type.id, id);
       // A soft-deleted record has no index entries.
       await maintainIndex(tx, type, id);
