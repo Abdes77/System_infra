@@ -72,6 +72,10 @@ order. Several items change frozen contract files: the owner gave standing conse
    - (from T12B) Decide which plans hold the feature key `org.units` (the Organisation and Groups
      pages; nobody's access changes until track T12C), and how to give it to one customer
      meanwhile (an override in the admin app). Confirm with `pnpm check`.
+   - (from T07AS15) Decide which plans hold `notifications.inbox`, `notifications.email` and
+     `notifications.push`; all three start off. Keep them off until the screens listed for T07A in
+     `autobuild/UI_DEFERRED.md` are built: the emails link to `/inbox?n=<id>` and
+     `/settings/notifications`, and no device can turn push on, before then.
 1.7 **Nothing to do for F-06 and F-13** (the one-time support link): accepted as they are.
 1.8 **A read-only stage before the full lock when a customer has not paid**
    (`docs/REQUIREMENTS.md` section 9). Today a workspace locks completely 14 days after a failed
@@ -255,6 +259,9 @@ explains each one in one line. Make each secret fresh, for example with
    `SENTRY_DSN` (optional), `TENANT_STATEMENT_TIMEOUT_MS` (optional, default 10000).
    (from T01A) The tenant-domain setting is `TENANT_DOMAIN=<tenant-domain>`. In production it must
    differ from `APP_DOMAIN`, or every route answers 503 (`tenant-domain-invalid`).
+   - (from T07AS15) Claude, at go-live: `pnpm push:keys`, then store the keys: `VAPID_PUBLIC_KEY`,
+     `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in the client project and the
+     worker.
 5.2 **Admin project**: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (both the pooled
    `erp_admin` URL), `APP_DOMAIN=<domain>`, `APP_ENV=production`, `AUTH_SECRET`,
    `ADMIN_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `SENTRY_DSN` (optional), and also `RESEND_API_KEY`
@@ -528,6 +535,21 @@ Each needs an account from item 2. The commands run from a computer with the rep
    020 asks before tenants rely on their own domains. Skipped in the build because no account or
    domain exists.
    - Confirm: the command passes and the message arrives from `check@<domain>`.
+9.20 (from T07AS15) **Live push.** Do this once the push button listed in `autobuild/UI_DEFERRED.md`
+   is built; owner rule 16 (no new screen until your mockups) means the button and the settings page
+   do not exist in this build, so nothing here can be done yet. Then: on an iPhone (after Add to Home
+   Screen) and on an Android phone, turn on notifications on the device with that button. Copy the
+   endpoint of the device's row in `tenant.push_subscriptions` (read it with the staff tools or
+   `psql`) into `LIVE_PUSH_ENDPOINT`; the three variables `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
+   `VAPID_SUBJECT` are set by Claude, at go-live, with the stored key (item 5.1); then
+   `pnpm test:live push` runs. Skipped in the build because the build machine has neither the
+   stored keys nor a device.
+   - Confirm: the push arrives on the phone and opening it opens the inbox.
+9.21 (from T07AS15) **Check `PUSH_HOSTS` against the push services' documentation.** Compare the list
+   in `packages/server/src/adapters/push.ts` (`fcm.googleapis.com`, `updates.push.services.mozilla.com`,
+   `*.push.apple.com`, `*.notify.windows.com`) with the current documentation of Firebase Cloud
+   Messaging, Mozilla autopush, Apple (WebKit web push) and Microsoft WNS.
+   - Confirm: every host a real subscription uses is on the list, or the list is corrected.
 
 ## 10. CI workflow
 
@@ -671,6 +693,7 @@ runs no online steps.
    customer in the admin app. Printing a calendar needs `records.pdf` as well.
    - Confirm: a customer with the key sees the `calendar` block on a page; one without it sees nothing.
 12.14 (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
+12.15 (from T07AS15) **Sender of notification emails.** Notification emails use the platform's sender until part 9 adds sending from the tenant's domain. Corrected at the T07A merge of main: part 9 is merged, and notification and digest emails are now tenant mail, not platform mail. They go from the workspace's verified sender, else the fallback `"<workspace> via <PLATFORM_NAME>"` at `FALLBACK_EMAIL_DOMAIN` (`packages/server/src/email/sender.ts`). Each has its row in the workspace's email log, a suppressed address gets none (the notification ends `skipped`), and each sent one counts as the workspace's `emails_sent`. Nothing is left to decide here beyond the sender settings of part 9.
 
 12.T04-1 (from T04S26, part 4) **Plan values of part 4.** Decide the plan values of
    `config.objects`, `config.rolesPerItem`, `config.pageNodes`, `config.navDepth` and which plans

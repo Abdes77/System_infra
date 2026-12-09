@@ -917,3 +917,44 @@ Every sending domain of a workspace exists twice: a row in `platform.email_domai
   off in every plan.
 - A support sign-in never writes a copy and wipes the one of the same browser's user.
 - The fastest wipe for one person is signing out: it deletes every profile of the address.
+## Notifications: an email stuck in "sending"
+
+A notification email is sent by the job `notifications.deliver`. It claims the row with a plain
+commit (`email_state` from `queued` to `sending`, `email_at` set), sends the email outside any
+transaction with the idempotency key `<job>:<event id>`, and records the result (`sent`, `failed`
+or `skipped`) in the job's one final commit. If the process dies between the claim and the final
+commit, the row stays `sending`.
+
+- A run that finds `sending` younger than 10 minutes does nothing and returns `again`: the next run
+  looks again. An older `sending` is claimed again and the email is sent with the same idempotency
+  key, so the provider does not send it twice. Nothing needs doing in most cases: wait 10 minutes
+  and the next run settles it.
+- To see the rows (as the migrator, in the tenant's database):
+  `select id, user_id, email_state, email_at from tenant.notifications where tenant_id = '<tenant id>' and email_state = 'sending' order by email_at;`
+- Act only when a row is `sending` and older than an hour: look at "Failed jobs" for
+  `notifications.deliver` (`jobs.failures`, the code only) and check that a worker is alive. Fix
+  the cause (no `RESEND_API_KEY`, a worker down) and the next run sends it; do not edit the row.
+
+## Notifications: a digest that failed
+
+`notifications.digest` runs hourly and sends one summary email per user once their local hour is at
+or after their digest hour and the summary of that local day was not sent. Its rows (`email_state =
+'digest'`) end `sent`, `skipped` (the person is no longer a member, or no email key and no fake
+inbox is set) or `failed` (no host, the provider refused). A `failed` row is not sent again.
+An error before the send (reading the rows, rendering) fails the run after the day is claimed: the
+rows stay `digest` and go into the next local day's summary. To see them:
+`select user_id, count(*) from tenant.notifications where tenant_id = '<tenant id>' and email_state = 'digest' group by user_id;`
+Act when many rows stay `digest` for more than a day (check the failed jobs, the worker and the
+email key) or `failed` rows pile up (check the provider's dashboard).
+
+## Push: rotate the VAPID keys
+
+1. `pnpm push:keys` prints a new key pair.
+2. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in the
+   client and worker hosting projects and redeploy both.
+3. Every existing subscription was made with the old public key and stops working: the push
+   services refuse it and the rows are removed over time (the cleanup also removes a subscription
+   that failed 10 times). People turn push on again with the push button on their notification
+   settings, once it is built (`autobuild/UI_DEFERRED.md`; until then nobody can).
+4. What people see: no push on their devices until they turn it on again; the inbox and emails are
+   not affected.

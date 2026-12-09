@@ -403,6 +403,10 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     'packages/server/src/email/reputation.ts': ['platform:sendingPausedMessage'],
     'packages/server/src/email/settings.ts': ['tenant:member'],
     'packages/server/src/jobs/invitation-email.ts': ['tenant:member'],
+    // T07A's notification email and daily digest to a member of the workspace (merged after T09C;
+    // tenant mail, design part 9, 2.23).
+    'packages/server/src/jobs/notifications-deliver.ts': ['tenant:member'],
+    'packages/server/src/jobs/notifications-digest.ts': ['tenant:member'],
   };
 
   it('names platform: true or a tenant with its audience in every call', () => {

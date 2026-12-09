@@ -569,3 +569,20 @@ and so on.
   off the device first, because "same id and version" then no longer means "same value".
 - To keep a new kind off: do nothing in the browser; add a test that its key is not written.
   To keep one field of a type off the device, tag the field.
+
+## How to add a notification kind
+
+1. Define it with `defineNotificationKind` in `packages/server/src/notifications/kinds.ts`: a key
+   (lower case, dots allowed), the feature key it needs (a new key starts off, see "Add a feature
+   key"), the default channels, and optionally `authorText` (text a person writes, for example a
+   comment) and `link` (where the notification leads when it is about no record).
+2. Add its texts to the server catalog `packages/server/src/notifications/locales/en.json`:
+   `<key>.title` (may hold `{record}`, `{actor}`, `{count}`), `<key>.title.noRecord` (shown when the
+   reader cannot see the record), `<key>.body` and `<key>.label` (the name in the settings page).
+   The test that every kind has its texts fails until they exist.
+3. Call `notify(tx, { kind, userIds, actor, typeId, recordId, subject, dedupeKey })` inside the
+   caller's own `commitChange`, or `commitNotify` when the change exists only to notify. Never insert
+   into `tenant.notifications` yourself: the check `notify-only` fails it.
+4. Set a `dedupeKey` when the same event can be reported twice (a repeated key creates nothing).
+   Keep the data to identifiers: a notification stores no title or label.
+5. Run `pnpm test packages/server/test/notifications` and `pnpm verify`.

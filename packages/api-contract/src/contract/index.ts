@@ -12,7 +12,10 @@ import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
+import { notifications } from './notifications.ts';
 import { org } from './org.ts';
+import { people } from './people.ts';
+import { push } from './push.ts';
 import { records } from './records.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
@@ -30,6 +33,9 @@ export const contract = {
   builder,
   ai,
   domains,
+  people,
+  notifications,
+  push,
   emailDomains,
   emailSenders,
   emailSettings,

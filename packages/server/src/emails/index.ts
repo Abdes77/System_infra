@@ -2,6 +2,7 @@
 import { createElement, type ReactElement } from 'react';
 import { render, toPlainText } from 'react-email';
 import type { EmailContent } from '../adapters/email.ts';
+import { DigestEmail, type DigestEmailProps, digestSubject } from './digest.tsx';
 import {
   DomainFailedEmail,
   type DomainFailedEmailProps,
@@ -14,6 +15,11 @@ import {
   domainNoticeSubject,
 } from './domain-notice.tsx';
 import { InvitationEmail, type InvitationEmailProps, invitationSubject } from './invitation.tsx';
+import {
+  NotificationEmail,
+  type NotificationEmailProps,
+  notificationSubject,
+} from './notification.tsx';
 import {
   SendingPausedEmail,
   type SendingPausedEmailProps,
@@ -30,10 +36,12 @@ import { TestEmail, type TestEmailProps, testSubject } from './test-message.tsx'
 export { serviceCreditText } from './service-credit.tsx';
 export { emailText } from './text.ts';
 export type {
+  DigestEmailProps,
   DomainFailedEmailProps,
   DomainNoticeEmailProps,
   DomainNoticeKind,
   InvitationEmailProps,
+  NotificationEmailProps,
   SendingPausedEmailProps,
   SignInCodeEmailProps,
   StaffAccessEmailProps,
@@ -61,6 +69,19 @@ export function invitationMessage(to: string, props: InvitationEmailProps): Prom
     invitationSubject(props.inviter, props.organization, props.lang),
     createElement(InvitationEmail, props),
   );
+}
+
+/** The email of one notification, ready for `sendEmail`; its subject is the rendered title. */
+export function notificationMessage(
+  to: string,
+  props: NotificationEmailProps,
+): Promise<EmailContent> {
+  return message(to, notificationSubject(props.title), createElement(NotificationEmail, props));
+}
+
+/** The daily summary of a user's notifications, ready for `sendEmail`. */
+export function digestMessage(to: string, props: DigestEmailProps): Promise<EmailContent> {
+  return message(to, digestSubject(props), createElement(DigestEmail, props));
 }
 
 /** The alert that a tenant's mail to outside addresses was paused, ready for `sendEmail`. */

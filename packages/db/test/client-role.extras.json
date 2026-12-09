@@ -39,5 +39,10 @@
   "USAGE on schema jobs",
   "INSERT on jobs.due",
   "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.notifications",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.notification_prefs",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.notification_defaults",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.notification_users",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.push_subscriptions",
   "SELECT, INSERT, UPDATE on tenant.device_settings"
 ]

@@ -99,6 +99,21 @@ export const FEATURES = [
       'Org units (branches, departments, teams) and groups of members, with their settings pages; off unless granted',
   },
   {
+    key: 'notifications.inbox',
+    description:
+      'The bell, the inbox and the notification settings; without it no notification is created for the workspace; off unless granted',
+  },
+  {
+    key: 'notifications.email',
+    description:
+      'The email channel of notifications: one email per notification or a daily digest, as each person chooses; off unless granted',
+  },
+  {
+    key: 'notifications.push',
+    description:
+      'The push channel of notifications: a short neutral alert on the devices a person switched on; off unless granted',
+  },
+  {
     key: 'email.domains',
     description:
       "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",

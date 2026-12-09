@@ -141,25 +141,39 @@ export async function listMembers(
  */
 export async function listTenantMembers(tenantId: string, auth?: ClientAuth): Promise<MemberRow[]> {
   const { adapter } = await instanceOf(auth ?? createAuth()).$context;
-  // The library's `findMany` returns at most 100 rows unless given a limit, and a tenant may have
-  // more members than that (the member limit is the seat limit): ask for all of them in one read.
-  const total = await adapter.count({
-    model: 'member',
-    where: [{ field: 'organizationId', value: tenantId }],
-  });
-  if (total === 0) return [];
-  const members = await adapter.findMany<{ id: string; userId: string; createdAt: Date | string }>({
-    model: 'member',
-    where: [{ field: 'organizationId', value: tenantId }],
-    sortBy: { field: 'createdAt', direction: 'asc' },
-    limit: total + PAGE,
-  });
+  // The adapter's `findMany` returns at most 100 rows unless given a limit: the list is read in
+  // pages, keyed on the member id (unique, so a member who joins meanwhile moves no one out of the
+  // walk), and sorted by joining time afterwards. A cut list would make members look removed.
+  type Member = { id: string; userId: string; createdAt: Date | string };
+  const members: Member[] = [];
+  for (let after: string | null = null; ; ) {
+    const where: { field: string; value: string; operator?: 'gt' }[] = [
+      { field: 'organizationId', value: tenantId },
+    ];
+    if (after !== null) where.push({ field: 'id', value: after, operator: 'gt' });
+    const page: Member[] = await adapter.findMany<Member>({
+      model: 'member',
+      where,
+      limit: PAGE,
+      sortBy: { field: 'id', direction: 'asc' },
+    });
+    members.push(...page);
+    if (page.length < PAGE) break;
+    after = page[page.length - 1]?.id ?? null;
+  }
   if (members.length === 0) return [];
-  const ids = [...new Set(members.map((m) => m.userId))];
-  const users = await adapter.findMany<{ id: string; name?: string | null; email?: string | null }>(
-    { model: 'user', where: [{ field: 'id', value: ids, operator: 'in' }], limit: ids.length },
-  );
-  const byId = new Map(users.map((u) => [u.id, u]));
+  members.sort((a, b) => asDate(a.createdAt).getTime() - asDate(b.createdAt).getTime());
+  const byId = new Map<string, { id: string; name?: string | null; email?: string | null }>();
+  const userIds = members.map((m) => m.userId);
+  for (let i = 0; i < userIds.length; i += PAGE) {
+    const ids = userIds.slice(i, i + PAGE);
+    const users = await adapter.findMany<{
+      id: string;
+      name?: string | null;
+      email?: string | null;
+    }>({ model: 'user', where: [{ field: 'id', value: ids, operator: 'in' }], limit: ids.length });
+    for (const u of users) byId.set(u.id, u);
+  }
   return members.map((m) => memberRow({ ...m, user: byId.get(m.userId) ?? undefined }));
 }
 
@@ -283,6 +297,33 @@ export async function isMember(
     ],
   });
   return n > 0;
+}
+
+/**
+ * The member of the tenant with this user id, read now from the library's own store (no cache),
+ * or null: also for a user of another tenant, and for another spelling of the id. Server code
+ * that acts for a member without their session (a notification's recipient); it needs none.
+ */
+export async function tenantMember(
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+): Promise<MemberRow | null> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const member = await adapter.findOne<{ id: string; userId: string; createdAt: Date | string }>({
+    model: 'member',
+    where: [
+      { field: 'organizationId', value: tenantId },
+      { field: 'userId', value: userId },
+    ],
+  });
+  // As `findMember`: only the id as the product gave it out names the member.
+  if (!member || member.userId !== userId) return null;
+  const user = await adapter.findOne<{ id: string; name?: string | null; email?: string | null }>({
+    model: 'user',
+    where: [{ field: 'id', value: userId }],
+  });
+  return memberRow({ ...member, user: user ?? undefined });
 }
 
 /**
