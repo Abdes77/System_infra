@@ -1616,11 +1616,161 @@
         "invalid_bands": "The schedule is not valid.",
         "unknown": "This could not be done. Try again."
       }
+    },
+    "connectors": "Connectors",
+    "connectorsPage": {
+      "name": "Connector",
+      "key": "Key",
+      "feature": "Feature key",
+      "hosts": "Hosts",
+      "operations": "Operations",
+      "fromBaseUrl": "From the base URL",
+      "empty": "No connector types are registered.",
+      "failed": "The connector types could not be loaded. Try again."
     }
   },
   "emails": {
     "invite": {
       "subject": "You are invited to {{workspace}}"
+    }
+  },
+  "connectors": {
+    "http": {
+      "name": "HTTP API",
+      "settings": {
+        "baseUrl": "Base URL",
+        "auth": "Authentication",
+        "authHeader": "Header name"
+      },
+      "secrets": {
+        "token": "Token",
+        "username": "User name",
+        "password": "Password"
+      },
+      "operations": {
+        "request": {
+          "label": "Send a request",
+          "method": "Method",
+          "path": "Path",
+          "query": "Query parameters",
+          "body": "Body (JSON)",
+          "headers": "Headers"
+        }
+      }
+    },
+    "slack": {
+      "name": "Slack",
+      "secrets": {
+        "webhookPath": "Webhook path"
+      },
+      "operations": {
+        "post_message": {
+          "label": "Post a message",
+          "text": "Message"
+        }
+      }
+    },
+    "menu": "Connections",
+    "title": "Connections",
+    "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",
+    "loading": "Loading connections…",
+    "loadFailed": "The connections could not be loaded. Try again.",
+    "empty": "No connections yet.",
+    "listHeading": "Your connections",
+    "add": "Add connection",
+    "addTitle": "Add a connection",
+    "addDescription": "Pick the kind of connection, then fill in its settings.",
+    "type": "Connector",
+    "typeChoose": "Choose a connector",
+    "noTypes": "No connector is available for this workspace.",
+    "choiceNone": "Not chosen",
+    "name": "Name",
+    "key": "Key",
+    "keyHelp": "Lowercase letters, digits and underscores, starting with a letter.",
+    "settings": "Settings",
+    "secrets": "Secrets",
+    "secretsHelp": "A secret is stored encrypted and is never shown again.",
+    "secretSet": "Set",
+    "secretNotSet": "Not set",
+    "secretReplace": "New value for {{secret}}",
+    "secretClear": "Clear",
+    "secretClearing": "Will be cleared on save",
+    "secretsSummary": "{{set}} of {{total}} set",
+    "replaceSettings": "Replace the settings",
+    "replaceSettingsHelp": "Saved settings are not shown. Tick this box to enter all settings again.",
+    "statusLabel": "Status",
+    "status": {
+      "active": "Active",
+      "disabled": "Disabled"
+    },
+    "columns": {
+      "name": "Name",
+      "key": "Key",
+      "connector": "Connector",
+      "host": "Host",
+      "status": "Status",
+      "secrets": "Secrets",
+      "lastTest": "Last test",
+      "actions": "Actions",
+      "time": "Time",
+      "source": "Source",
+      "method": "Method",
+      "path": "Path",
+      "code": "Code",
+      "ms": "ms"
+    },
+    "source": {
+      "test": "Test",
+      "workflow": "Workflow"
+    },
+    "create": "Create",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "editTitle": "Edit {{name}}",
+    "editDescription": "Change the name, the status, the settings or the secrets of this connection.",
+    "test": "Test",
+    "testing": "Testing…",
+    "testOk": "{{name}}: the test passed with status {{status}} in {{ms}} ms.",
+    "testOkNoStatus": "{{name}}: the test passed in {{ms}} ms.",
+    "testFailed": "{{name}}: the test failed with {{code}} ({{ms}} ms).",
+    "lastTestNone": "Not tested",
+    "lastTestOk": "OK, {{when}}",
+    "lastTestFailed": "{{code}}, {{when}}",
+    "calls": "Recent calls",
+    "callsTitle": "Recent calls of {{name}}",
+    "callsDescription": "The newest calls first. Query strings are never kept.",
+    "callsEmpty": "No calls yet.",
+    "callsLoading": "Loading calls…",
+    "callsFailed": "The calls could not be loaded. Try again.",
+    "more": "More",
+    "remove": "Remove",
+    "removeTitle": "Remove {{name}}?",
+    "removeText": "The connection and its secrets are deleted. Its recorded calls stay. Workflows that use it stop working.",
+    "saved": "{{name}} was saved.",
+    "added": "{{name}} was added.",
+    "removed": "{{name}} was removed.",
+    "errors": {
+      "generic": "Something went wrong. Try again.",
+      "forbidden": "You may not manage connections.",
+      "notFound": "This connection no longer exists.",
+      "conflict": "The connection was changed by someone else. The list was reloaded; try again.",
+      "required": "This is required.",
+      "invalid": "This value is not valid.",
+      "invalid_json": "This is not valid JSON.",
+      "invalid_setting": "This setting is not valid.",
+      "unknown_connector": "This connector does not exist.",
+      "connector_off": "This connector is not available for this workspace.",
+      "key_taken": "Another connection already uses this key.",
+      "host": "This host is not allowed ({{detail}}).",
+      "unknown_secret": "This connector has no such secret.",
+      "secret_too_long": "This secret is too long (at most 4,096 characters).",
+      "secret_invalid": "This secret is not valid for the connector.",
+      "secrets_unavailable": "Secrets cannot be stored right now. Ask your administrator.",
+      "secrets_required": "The host or the way of signing in changed: enter every secret again or clear it.",
+      "rate_limited": "Too many tests of this connection in the last hour. Try again later.",
+      "invalid_cursor": "The list of calls changed. Reopen it."
     }
   },
   "calendar": {

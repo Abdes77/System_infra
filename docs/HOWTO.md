@@ -162,6 +162,32 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
    `e2e-gate:reviewed`) and on every pull request into `main` (job `verify` of the workflow). When the track closes, its reports move to
    `autobuild/archive/<track id>/reports/`; the check finds them in either place.
 
+## Add a connector
+
+A connector is one file in `packages/server/src/connectors/types/` that calls `defineConnector`
+(see `slack.ts` for a small one). Do these steps.
+
+1. Write the file: a `key`, a `feature`, `settings` and `secrets` (names and label keys), the
+   operations with `build` (returns method, URL and body; secrets only as `{{secret:<name>}}`),
+   `output`, and `test`. The host is fixed by the connector or by a setting that `policyFor` turns
+   into the exact host list; no host comes from a record or an input. OAuth is not supported.
+2. Add one line for it to `packages/server/src/connectors/types/index.ts`.
+3. Add its feature key in `packages/config/src/features.ts` (it starts off; see "Add a feature key").
+4. Add its texts to `packages/server/src/connectors/locales/en.json` in namespace `connectors`
+   (every label key the file names).
+5. Test it against `startTestServer` of `@erp/server/testing` with the gate's test egress, as
+   `packages/server/test/connectors/` does: one case for each operation, a refusal case, and a
+   check that no secret appears in the answer. Then run `pnpm verify`.
+
+## Call an outside system
+
+Server code reaches another host only through `egress()` of `packages/server/src/adapters/egress.ts`
+with a policy that names the exact hosts, and secrets travel as `{{secret:<name>}}` placeholders
+that the gate fills in after its checks. Never use `fetch`, `node:https` or any HTTP client in
+server code: check `egress-only` fails on them. A new vendor adapter at a fixed host that the
+platform itself chooses is an entry with a reason in `tools/checks/egress-allow.json`. Test with the
+fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
+
 ## Commands
 
 | Command | Does |
@@ -195,6 +221,7 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
+| `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
 
 Browser suites share ports, the `erp_e2e` database and `apps/client/dist`: run them one at a
 time, never while `pnpm dev:stack --target e2e` runs. Stop every server you start.

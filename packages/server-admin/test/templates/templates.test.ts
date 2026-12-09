@@ -1,6 +1,8 @@
 // `templates.*` of the staff API (step S072): the library, a template's draft, publishing a new
 // immutable version and the versions list with its author and the tenants that pin each version.
 // `support` reads; only `owner` writes. Every write is audited; publishing changes no tenant.
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -241,9 +243,9 @@ describe('templates', () => {
       ),
     );
     const actor = { userId: null, staffId: null, requestId: 'templates-tests' };
-    const seed = () =>
-      withConn('admin', 'platform', (conn) => seedTemplate(conn, actor, join(templatesDir, 'crm')));
-    await seed().catch(() => seed());
+    await withConn('admin', 'platform', (conn) =>
+      seedTemplate(conn, actor, join(templatesDir, 'crm')),
+    );
 
     const subdomain = unique('t');
     const tenant = await app.call(
@@ -277,5 +279,37 @@ describe('templates', () => {
     });
     expect((await call(owner, 'publish', { templateId: made.id })).status).toBe(200);
     expect(await detail()).toEqual(before);
+  });
+
+  it('seeds one new template from several connections at once: one publishes, the others find it', async () => {
+    // A copy of the CRM folder under a new id and key, so the template is new to the database,
+    // as the CRM template is on a fresh CI database while several test files seed it.
+    const folder = mkdtempSync(join(tmpdir(), 'seed-race-'));
+    try {
+      cpSync(join(templatesDir, 'crm'), folder, { recursive: true });
+      const key = unique('seed_').slice(0, 20);
+      writeFileSync(join(folder, 'template.json'), JSON.stringify({ id: newId(), key, name: key }));
+      const actor = { userId: null, staffId: null, requestId: 'templates-tests' };
+      const seeds = await Promise.allSettled(
+        Array.from({ length: 6 }, () =>
+          withConn('admin', 'platform', (conn) => seedTemplate(conn, actor, folder)),
+        ),
+      );
+      expect(seeds.filter((r) => r.status === 'rejected')).toEqual([]);
+      const results = seeds.map((r) => (r as PromiseFulfilledResult<unknown>).value);
+      expect(results.filter((r) => (r as { published: boolean }).published)).toEqual([
+        { key, published: true, version: 1 },
+      ]);
+      const versions = await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select v.version, v.status from platform.template_versions v
+             join platform.templates t on t.id = v.template_id where t.key = $1`,
+          [key],
+        ),
+      );
+      expect(versions).toEqual([{ version: 1, status: 'published' }]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
