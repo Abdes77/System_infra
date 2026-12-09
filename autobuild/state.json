@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-09T11:27:50Z",
   "runner": "016VpDmnpGNjY4VCBc1GwcH7",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T14ES07",
+    "phase": "build",
+    "attempt": 1,
+    "base": "1e007991b689ebc48c7cbac1f0df387498961828",
+    "issued": true,
+    "issued_at": "2026-12-09T21:31:23Z"
+  },
   "steps": {
     "T14ES01": {
       "status": "done",
@@ -59,7 +66,7 @@
     },
     "T14ES07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T14ES08": {
       "status": "todo",
@@ -107,5 +114,6 @@
     "T14ES14"
   ],
   "watchdog": "trig_01QpPA6xB7Rqua5yMZfPCJwC",
-  "runner_started_at": "2026-12-09T11:27:56Z"
+  "runner_started_at": "2026-12-09T11:27:56Z",
+  "reason": "owner paused accounting"
 }
