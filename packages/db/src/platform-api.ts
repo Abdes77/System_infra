@@ -66,31 +66,54 @@ function poolOf(role: DbRole, env?: Env): Sql {
 export const PING_LIMIT_MS = 5000;
 
 /**
- * `select 1` on the pooled platform connection of `role`; it reads no table. It rejects when the
+ * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
  * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
  * database cannot fill the pool with waiting pings.
+ *
+ * The ping holds its connection as its own (`reserve`). After a timeout the connection goes back
+ * to the pool only when the server has served the cancel request and the cancelled query has
+ * settled: the cancel travels on a connection of its own and may reach the server after the
+ * answer it was meant to stop, and it must not then stop the next query sent on that backend.
  */
 export async function pingDb(
   role: DbRole = 'client',
   env?: Env,
   limitMs: number = PING_LIMIT_MS,
 ): Promise<void> {
-  const query = poolOf(role, env).unsafe('select 1');
-  // Whatever happens to the query after the race is settled is not an unhandled rejection.
-  query.catch(() => {});
+  const lease = poolOf(role, env).reserve();
+  let timedOut = false;
+  let conn: postgres.ReservedSql | undefined;
+  let query: postgres.PendingQuery<postgres.Row[]> | undefined;
+  const answer = (async (): Promise<unknown> => {
+    const reserved = await lease;
+    // The limit passed while the ping waited for its connection: nothing was sent on it.
+    if (timedOut) return reserved.release();
+    conn = reserved;
+    query = reserved.unsafe('select 1');
+    return await query;
+  })();
+  // Whatever happens to the ping after the race is settled is not an unhandled rejection.
+  answer.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      try {
-        query.cancel();
-      } catch {}
+      timedOut = true;
+      if (conn && query) {
+        const reserved = conn;
+        // The cancel travels on its own connection; whether it fails is not the caller's concern.
+        const cancelled = query.cancel().catch(() => {});
+        void Promise.allSettled([cancelled, query]).then(() => reserved.release());
+      } else {
+        void lease.cancel().catch(() => {});
+      }
       reject(new Error(`the database did not answer within ${limitMs} ms`));
     }, limitMs);
   });
   try {
-    await Promise.race([query, timeout]);
+    await Promise.race([answer, timeout]);
   } finally {
     clearTimeout(timer);
+    if (!timedOut) conn?.release();
   }
 }
 
