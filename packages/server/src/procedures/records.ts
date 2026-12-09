@@ -14,8 +14,10 @@ export async function mapped<T>(
   try {
     return await run();
   } catch (error) {
-    if (error instanceof ConflictError)
-      throw raise.CONFLICT?.({ data: { current: error.current } });
+    if (error instanceof ConflictError) {
+      const { current, fields } = error;
+      throw raise.CONFLICT?.({ data: fields ? { current, fields } : { current } });
+    }
     if (error instanceof NotFoundError) throw raise.NOT_FOUND?.();
     if (error instanceof ForbiddenError) throw raise.FORBIDDEN?.();
     if (error instanceof ValidationError)

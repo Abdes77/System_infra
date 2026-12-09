@@ -44,8 +44,9 @@ import {
   typeOf,
   UUID,
 } from './get.ts';
-import { callerVersion, writeVersion } from './history.ts';
+import { callerVersion, changedSince, writeVersion } from './history.ts';
 import { maintainIndex } from './index-entries.ts';
+import { mergePlan, needsHistory, sameValue } from './merge.ts';
 import { removeSearchIndex, syncSearchIndex } from './search.ts';
 
 const VERSION_MAX = 2_147_483_647;
@@ -66,18 +67,6 @@ interface Written {
   changes: Changes;
 }
 type RawRow = Parameters<typeof toRow>[1];
-
-function sameValue(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const ka = Object.keys(a);
-  const kb = Object.keys(b);
-  return (
-    ka.length === kb.length &&
-    ka.every((k) => sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
-  );
-}
 
 /** The stored column text and cast of a field kind. */
 function columnOf(field: FieldDef): string | null {
@@ -306,7 +295,10 @@ function locked(ctx: StoreContext, type: RecordTypeDef, id: string, action: Writ
     locked(): ReadonlySet<string> {
       return (state.access as WriteAccess).locked;
     },
-    /** The write that needs the stored version to be `expected`; conflict when it is not. */
+    /**
+     * The write that needs the stored version to be `expected`; conflict when it is not. `update`
+     * passes the locked row's version once the merge rule allowed the save.
+     */
     async write(
       tx: TenantWriteTx,
       expected: number,
@@ -358,7 +350,17 @@ export async function update(
     },
     apply: async (tx) => {
       const before = step.state.raw as RawRow;
-      const { cols, json, jsonColumn } = splitValues(type, values);
+      // The version rule (records.md §6.9, design D5): an older `expectedVersion` is merged when
+      // none of the fields this save changes was changed since. The row is locked, so the
+      // history rows of the versions after `expectedVersion` cannot change under this read.
+      const cur = Number(before.version);
+      const exp = input.expectedVersion;
+      const touched = needsHistory(cur, exp) ? await changedSince(tx, type, id, exp, cur) : null;
+      const plan = mergePlan({ version: cur, values: before.vals ?? {} }, exp, values, touched);
+      // The stored row was found through the read rule, so the caller may read it (§4.4).
+      if ('stale' in plan) throw new ConflictError(step.row(before));
+      if ('clash' in plan) throw new ConflictError(step.row(before), undefined, plan.clash);
+      const { cols, json, jsonColumn } = splitValues(type, plan.apply);
       const params: unknown[] = [ctx.actor.userId];
       const sets = ['updated_at = now()', 'updated_by = $1::uuid', 'version = r.version + 1'];
       for (const c of cols) {
@@ -369,20 +371,23 @@ export async function update(
         params.push(JSON.stringify(json));
         sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
       }
-      const raw = await step.write(tx, input.expectedVersion, sets, params);
-      // A user cannot move a record out of what they may update: the new row decides too.
+      const raw = await step.write(tx, cur, sets, params);
+      // A user cannot move a record out of what they may update: the new row (the merged row
+      // after a merge) decides too.
       const condition = (step.state.access as WriteAccess).condition;
       if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
       await syncSearchIndex(tx, type, id, raw.vals);
       await maintainIndex(tx, type, id);
       const old: Values = before.vals ?? {};
       const changes: Changes = {};
-      for (const [field, value] of Object.entries(values)) {
+      for (const [field, value] of Object.entries(plan.apply)) {
         const was = old[field] ?? null;
         if (!sameValue(was, value)) changes[field] = [was, value];
       }
       const row = step.row(raw);
-      await writeVersion(tx, callerVersion(ctx, type, id, row.version, 'update', changes));
+      const version = callerVersion(ctx, type, id, row.version, 'update', changes);
+      // A merged save records the version it was based on.
+      await writeVersion(tx, plan.merged ? { ...version, baseVersion: exp } : version);
       return { row, changes };
     },
     audit: (w) => ({ typeId: type.id, version: w.row.version, changes: asJson(w.changes) }),

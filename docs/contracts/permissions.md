@@ -48,11 +48,11 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
 - **4.3** `update` and `remove` first look for the stored row as `get` would: a record the read rule does not admit (§3.1, §3.2; a type that is not readable included) is `NotFoundError`, exactly like a missing one. Then, in this order:
   1. `update.allow` (for `remove`: `delete.allow`) not `true`, or its `when` false on the **stored** row or not compilable → `ForbiddenError`;
   2. `ValidationError` (records.md §6.9, §6.10), after the keys of §4.1 were dropped;
-  3. a version mismatch → `ConflictError`;
-  4. `update` only: `update.when` false on the **new** row (the stored row with the patch applied) → `ForbiddenError`, and the stored row stays as it was. A user can therefore not move a record out of what they may update.
+  3. a version mismatch → `ConflictError`; for `update` an older `expectedVersion` is merged instead when no field clashes (records.md §6.9), and the clash is judged on the patch after the keys of §4.1 were dropped;
+  4. `update` only: `update.when` false on the **new** row (the stored row with the patch applied; after a merge, the merged row) → `ForbiddenError`, and the stored row stays as it was. A user can therefore not move a record out of what they may update.
 
   `remove` checks `delete` against the stored row only. This refines the order of records.md §6.11 and is the same order for `systemPolicy()`.
-- **4.4** Conflict replies (R23). `ConflictError.current` is the stored row as `get` returns it to this caller at that moment: without `H`. §4.3 guarantees the caller may read that row.
+- **4.4** Conflict replies (R23). `ConflictError.current` is the stored row as `get` returns it to this caller at that moment: without `H`. §4.3 guarantees the caller may read that row. A conflict reply may carry `fields` (records.md §6.11); they are fields the caller sent that were not in `L`, so never a hidden or read-only field.
 - **4.5** A row that leaves the caller's read condition through their own `update` is still returned by that `update` (§3.4); afterwards §3.2 applies to it.
 
 ## 5. `getMany` and copies of record data

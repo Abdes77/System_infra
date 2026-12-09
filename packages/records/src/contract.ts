@@ -452,12 +452,19 @@ export class NotFoundError extends Error {
 /** A save based on an outdated version. `current` is the stored row as the caller may see it. */
 export class ConflictError extends Error {
   readonly code = 'CONFLICT';
+  /**
+   * After a refused merge (§6.9, §6.11): the sorted ids of the fields this save and a save since
+   * its `expectedVersion` both changed. Only fields the caller sent and may write; absent otherwise.
+   */
+  declare readonly fields?: string[];
   constructor(
     readonly current: RecordRow,
     message = 'the record was changed by someone else',
+    fields?: string[],
   ) {
     super(message);
     this.name = 'ConflictError';
+    if (fields !== undefined) this.fields = fields;
   }
 }
 
