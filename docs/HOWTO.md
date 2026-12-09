@@ -227,6 +227,7 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
 | `pnpm test:a11y` | only the accessibility scans |
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
+| `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
 | `pnpm preview:client` | builds the client app for production and serves it |
 | `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured |

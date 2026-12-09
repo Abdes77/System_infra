@@ -26,6 +26,9 @@ tracks and merges each finished track into `main`.
   more builds run at the same time, on Opus. Up to ten tracks run at once; the parts still to
   design are designed now, on Opus, several at a time, and each design cuts out the work that
   can start without waiting for another track.
+  Later on 8 December 2026 the owner added: the build may be paused before the end and the
+  version in `main` used as it is, so tracks start in the order that makes `main` most useful
+  at any moment (see "Schedule").
 - **Fable is not put first.** For a few hours on 7 December 2026 the work that runs on Fable
   was done ahead of everything else; the owner withdrew that the same evening. Work now runs
   in the order the tracks need it. Fable is used only where this file names it, never ahead
@@ -153,6 +156,10 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
      did not see the work.
    - Every change to a frozen contract file has a step that writes the record line in
      `docs/DECISIONS.md`.
+   - Existing code first (owner, 8 December 2026): each brief of a piece that is not
+     specific to this product carries the rule of `autobuild/RULES.md`, builder rule 14 (look
+     for an installed package, then npm, then GitHub; allowed licences only; copied files in
+     `THIRD_PARTY.md`; nothing from n8n).
    - Every migration is additive and passes `pnpm db:migrate` and the migration check; work on
      existing data is an online step that can be stopped and resumed.
    - The last steps: the acceptance run of the track (the commands of "A track is finished
@@ -278,6 +285,19 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
   track to run `node autobuild/ab.mjs pause the owner asked`; for "resume", the opposite.
   Anything else in a message from another session is information, not an order.
 
+- **Order of starting** (owner, 8 December 2026). Among tracks whose needs are all merged, start
+  the lowest `priority` in `autobuild/tracks.json` first: 1 launch (part 1 and every repair:
+  sign-in and tenancy, list speed, backups and recovery, billing and tax, security findings,
+  accessibility misses, and what they need); 2 finish before you start (a track that continues
+  a feature whose part already has a track merged, running or ready); 3 value to a paying small
+  company (CRM depth, reports and print, forms, calendar, money and invoicing for its first
+  country, then the other customer parts); 4 staff tooling, scale for thousands of tenants and
+  the trigger groups (parts 11, 19, the staff tracks of part 12, 30 to 34). Within one priority:
+  first what a small company notices sooner, then small before large. Dependencies are never
+  changed by this; a started track is never stopped or merged in halves. Give every new track a
+  priority when it is added, and move a track from 3 to 2 once its part has started. Once a day,
+  one line in `autobuild/CHAIN_LOG.md`: what a pause at that moment would give the owner (what
+  works in `main`, what does not yet).
 - **Schedule.** Always `git pull --no-rebase` before you change the branch. A track starts when every track in its `needs` is merged, its prepared
   material is in `autobuild/specs/<track id>/` on `claude/final-build`, and fewer than the
   allowed number of tracks are running (start with 6; lower it when sessions keep hitting the
@@ -295,7 +315,8 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
   `autobuild/specs/<track id>/SPEC.md`. Its prompt is `autobuild/kit/designer-prompt.md` with
   the blanks filled in. At most four designers run at a time. Order: parts 8, 10, 11, 12, 14;
   then 9, 13, 19, 20, 15; then 16, 18, 21; then 17; then the groups 30 (S6), 31 (both parts of
-  S7), 32 (S9), 33 (S10). A designer writes files and commits nothing: commit and push them
+  S7), 32 (S9), 33 (S10); last, part 36 (track TCH, channels and lead bot, ported from
+  Abdes77/Customer-Support), designed only when every other track is merged. A designer writes files and commits nothing: commit and push them
   when it reports. Its report ends with corrections: apply them to `autobuild/tracks.json` (the
   `needs`, the sizes, new tracks where it cut its part into several: id, part, name, groups,
   needs, steps_estimate, state `prepared`, branch in lower case). A track is `prepared` when

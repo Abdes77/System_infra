@@ -2,12 +2,35 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
-## 8 December 2026, 10:25 UTC
+## 8 December 2026, 11:30 UTC
 
-T07B is in main: the formula language behind formulas, computed fields, validation rules and
-conditional display (same answer in browser and server, 10,000 cases, 0 differences). Every
-part is now designed: 122 tracks, about 1,460 steps left. Next in line to merge: T01B (list
-page p95 31.5 ms against 300 ms), then T11B (tenant list, meters, isolation probe).
+T11B (tenant list for thousands of tenants, two usage meters, isolation probe) and T01B (fast
+lists: list page 31.5 ms against 300 ms) are in main, merged by the owner's conversation on
+each track's own checks (GitHub's checks are off until the billing is fixed; the skipped
+checks are listed in autobuild/DEFERRED_CI.md).
+
+## 8 December 2026, 11:20 UTC
+
+The owner asked to stop the chain's clean-copy runs to save usage and to merge on each track's
+own checks. The runs are stopped. The lower merge rule could not be written: the chain
+session's safety check refused it, and a refused action is not retried. Until the owner fixes
+GitHub's billing, allows the clean-copy runs again, or puts the rule in place, no merge request
+is sent; finished tracks (T11B, T01B) wait, the running tracks keep building.
+
+## 8 December 2026, 11:15 UTC
+
+If the build were paused now, main would give: the MVP (CRM with the builder, sign-up and
+payment, isolation and permission checks), launch items of T01C (plan extras, tax at checkout,
+nightly copies to a second provider, rehearsed recovery), the checks of T00, GitHub cost repair,
+the formula language (T07B) and the workflow format (T08B, not yet usable on its own). Not yet:
+fast lists (T01B) and the tenant list (T11B), finished and waiting for their merge; the launch
+items of T01A (sign-in and tenancy), still building.
+
+## 8 December 2026, 11:05 UTC
+
+T08B is in main: the format in which workflows are written and checked (the base of the
+workflow editor and engine; nothing visible yet). T11B (pull request 9) and T01B (pull request
+8) are finished and not yet merged; each takes in the newest main before its check.
 
 ## 8 December 2026, 10:25 UTC
 

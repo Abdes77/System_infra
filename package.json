@@ -19,6 +19,7 @@
     "db:setup": "node tools/db/setup.mjs",
     "db:migrate": "tsx packages/db/src/migrate.ts",
     "db:online": "tsx packages/db/src/online.ts",
+    "fx:load": "tsx tools/fx/load.ts",
     "jobs:rebuild": "tsx tools/jobs/rebuild.ts",
     "isolation:probe": "tsx tools/isolation/probe.mjs",
     "build": "turbo run build",

@@ -300,6 +300,7 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: the live checks of items 9.6 and 9.7 pass.
 5.6 (T02A) `DISPATCH_TENANT_DATABASE_URL` in both projects: the pooled URL of `erp_dispatch` (item 3.2); the job workers get its direct URL. Without it nothing runs the jobs of that project, and invitation emails are not sent.
    - Confirm: after item 6, Operations shows no waiting pointer older than two minutes.
+5.7 (from T14R) **Reference exchange rates.** In the client project: `FX_SOURCE` (`ecb` in production, the default there and everywhere except `APP_ENV` `development` or `test`; `fixture`; `off`) and `FX_ECB_URL` (only to point at a mirror).
 5.T04-1 (from T04S26, part 4) **`MIN_CLIENT_BUILD` with the release of part 4.** When the build of
    part 4 is deployed (item 6.T04-1), set `MIN_CLIENT_BUILD` in the client project to that
    build's id (Deployments, the deployment, its build id such as `20261205T101500Z-ab12cd3`)
@@ -449,6 +450,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the image builds, and `pnpm test:live pdf` passes.
 9.13 (T02A) **Log alert for the job system.** In the log tool of both hosting projects (and of the container host) set an alert on the lines `job.failed`, `tx.timeout` and `drain.run` (the last one means no worker is alive; `docs/RUNBOOK.md`, "Failed jobs" and "When no worker is alive (drain mode)"). Skipped in the build because no log tool exists.
    - Confirm: a test line with each name raises the alert.
+9.14 (from T14R) **Live exchange-rate check.** Run `FX_SOURCE=ecb pnpm test:live fx` from the hosting region. If it fails, the ECB file names or format changed: correct `packages/server/src/adapters/fx.ts`. Skipped in the build's own run because it needs the network of the hosting region.
+   - Confirm: the command passes.
+9.15 (from T14R) **Load the rate history.** After the first deployment, run `FX_SOURCE=ecb pnpm fx:load --history` once if rates older than 90 days are wanted (with the migrator's direct URL, item 3.2).
 9.T04-1 (from T04S26, part 4) **The installed app carries the tenant's name and icon.** Needs a
    hosted deployment (item 9.4), an Android phone and an iPhone. In tenant number one, turn on
    `builder.theme` (admin app, the tenant's plan tab, feature override), publish a theme with a
@@ -566,6 +570,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    give it to customers, add the key `calendar.view` to the standard plan, or grant it to one
    customer in the admin app. Printing a calendar needs `records.pdf` as well.
    - Confirm: a customer with the key sees the `calendar` block on a page; one without it sees nothing.
+12.14 (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
 
 12.T04-1 (from T04S26, part 4) **Plan values of part 4.** Decide the plan values of
    `config.objects`, `config.rolesPerItem`, `config.pageNodes`, `config.navDepth` and which plans
