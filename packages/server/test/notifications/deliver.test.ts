@@ -27,6 +27,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { readFakePushes } from '../../src/adapters/push.ts';
+import { addressHash } from '../../src/email/hash.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { deliverHooks } from '../../src/jobs/notifications-deliver.ts';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
@@ -308,6 +309,65 @@ describe('notifications.deliver: the instant email', () => {
     expect(deliverRuns(await run())).toEqual(['done']);
     expect(await mailOf(viewer.email, id)).toHaveLength(1);
     expect(await sentToday()).toBe(before + 1);
+  }, 60_000);
+
+  it("goes as the tenant's mail to a member (its log row); a suppressed recipient is skipped, gets no mail and is not counted", async () => {
+    // T07A merge review: the notification email is tenant mail (design part 9, 2.23), not
+    // platform mail: the tenant's `email_messages` row, the tenant tag, the suppression list.
+    const member = ws.members.limited;
+    const sent = await mailed(member.userId, { title: { en: 'Tenant mail' } });
+    const before = await sentToday();
+    expect(deliverRuns(await run())).toEqual(['done']);
+    expect((await stateOf(sent))?.email_state).toBe('sent');
+    const [message] = await mailOf(member.email, sent);
+    expect(message?.tenantId).toBe(ws.tenantId);
+    const rows = await rowsOf<Record<string, unknown>>(
+      ws.tenantId,
+      `select kind, audience, ref_kind, ref_id::text as ref_id, recipient, status
+         from tenant.email_messages where tenant_id = $1::uuid and ref_id::text = $2`,
+      [ws.tenantId, sent],
+    );
+    expect(rows).toEqual([
+      {
+        kind: 'notification',
+        audience: 'member',
+        ref_kind: 'notification',
+        ref_id: sent,
+        recipient: member.email,
+        status: 'sent',
+      },
+    ]);
+    expect(await sentToday()).toBe(before + 1);
+
+    const hash = addressHash(ws.tenantId, member.email);
+    await inChange(ws.tenantId, (tx) =>
+      tx.query(
+        `insert into tenant.email_suppressions (tenant_id, address_hash, reason)
+         values ($1::uuid, $2, 'manual')`,
+        [tx.tenantId, hash],
+      ),
+    );
+    try {
+      const refused = await mailed(member.userId, { title: { en: 'Suppressed' } });
+      expect(deliverRuns(await run())).toEqual(['done']);
+      expect((await stateOf(refused))?.email_state).toBe('skipped');
+      expect(await mailOf(member.email, refused)).toEqual([]);
+      expect(await sentToday()).toBe(before + 1);
+      const statuses = await rowsOf<{ status: string }>(
+        ws.tenantId,
+        `select status from tenant.email_messages
+          where tenant_id = $1::uuid and ref_id::text = $2`,
+        [ws.tenantId, refused],
+      );
+      expect(statuses).toEqual([{ status: 'suppressed' }]);
+    } finally {
+      await inChange(ws.tenantId, (tx) =>
+        tx.query(
+          'delete from tenant.email_suppressions where tenant_id = $1::uuid and address_hash = $2',
+          [tx.tenantId, hash],
+        ),
+      );
+    }
   }, 60_000);
 
   it('a crash between the claim and the send fails the run; the retry finds a young sending and ends again; once the claim is 11 minutes old the next run sends: one message in the end', async () => {

@@ -19,6 +19,7 @@ import {
   setPushLookup,
   vapidHeader,
 } from '../../src/adapters/push.ts';
+import { stopPushServices, stubPushServices } from './support.ts';
 
 /** The real lookup the adapter calls (`dns.promises.lookup`), recorded and answered here. */
 const realDns = vi.hoisted(() => ({
@@ -382,4 +383,52 @@ describe('the lookup seam', () => {
     realDns.lookup.mockRejectedValueOnce(new Error('ENOTFOUND'));
     expect(await pushAllowed(FCM)).toBe(false);
   });
+
+  it('is ignored with VERCEL_ENV=production whatever APP_ENV says: the real lookup runs', async () => {
+    // As the other production refusals (domain.ts, F-15): a missing or mistyped APP_ENV on the
+    // hosted production does not switch the refusal off.
+    vi.stubEnv('VERCEL_ENV', 'production');
+    seamAnswer = PUBLIC;
+    realDns.lookup.mockResolvedValueOnce([{ address: '10.0.0.7', family: 4 }]);
+    expect(await pushAllowed(FCM)).toBe(false);
+    expect(seamHosts).toEqual([]);
+    expect(realDns.lookup).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('FAKE_PUSH_DIR in production', () => {
+  afterEach(() => {
+    // Runs before the file's own `afterEach`: the seam is removed while APP_ENV is `test` again.
+    vi.stubEnv('APP_ENV', 'test');
+    stopPushServices();
+  });
+
+  for (const [name, value] of [
+    ['APP_ENV', 'production'],
+    ['VERCEL_ENV', 'production'],
+  ] as const) {
+    it(`is not used with ${name}=${value}: the push goes through the gate and no file is written`, async () => {
+      useVapid();
+      const calls: string[] = [];
+      // The stub is set while APP_ENV is still `test` (`setEgressForTests` refuses otherwise).
+      stubPushServices((call) => {
+        calls.push(call.url);
+        return 201;
+      });
+      vi.stubEnv(name, value);
+      // No answer left queued by an earlier case.
+      realDns.lookup.mockReset();
+      realDns.lookup.mockResolvedValue([{ address: '142.250.74.10', family: 4 }]);
+      try {
+        expect(await sendPush(FCM)).toBe('sent');
+      } finally {
+        realDns.lookup.mockReset();
+        realDns.lookup.mockImplementation(async () => [{ address: '203.0.114.7', family: 4 }]);
+      }
+      expect(calls).toEqual([FCM]);
+      expect(seamHosts).toEqual([]);
+      expect(readdirSync(pushDir)).toEqual([]);
+      expect(await readFakePushes(FCM)).toEqual([]);
+    });
+  }
 });

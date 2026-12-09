@@ -14,8 +14,9 @@
 //
 // With `FAKE_PUSH_DIR` set (development and tests) a push is one JSON file in that folder instead
 // of a call, and `readFakePushes(endpoint)` reads them, as the fake inbox of `email.ts` does. The
-// test seam `setPushLookup` replaces the address lookup only while `FAKE_PUSH_DIR` is set and
-// `APP_ENV` is not `production`.
+// test seam `setPushLookup` replaces the address lookup only while `FAKE_PUSH_DIR` is set. Both
+// are off in production (`APP_ENV` or `VERCEL_ENV` is `production`, as `domain.ts` reads it):
+// there `FAKE_PUSH_DIR` is ignored, so a push goes through the gate and no file is written.
 //
 // No key is ever written to a log line, an error or a fake push file (the public key is part of
 // the header, the private key never leaves this module).
@@ -80,7 +81,18 @@ const PUSH_POLICY: EgressPolicy = {
   maxResponseBytes: 65_536,
 };
 
-const fakeDir = (): string => process.env.FAKE_PUSH_DIR?.trim() ?? '';
+const isProduction = (value: string | undefined): boolean =>
+  (value ?? '').trim().toLowerCase() === 'production';
+
+/**
+ * Production: `APP_ENV` is `production`, or the host says this is its production deployment
+ * (`VERCEL_ENV`), so a missing or mistyped `APP_ENV` does not switch the test seams on.
+ */
+const production = (): boolean =>
+  isProduction(process.env.APP_ENV) || isProduction(process.env.VERCEL_ENV);
+
+/** The fake push service's folder; never in production. */
+const fakeDir = (): string => (production() ? '' : (process.env.FAKE_PUSH_DIR?.trim() ?? ''));
 
 // ---- The address lookup and its test seam ----
 
@@ -88,7 +100,7 @@ let seamLookup: PushLookup | null = null;
 
 /**
  * Tests only: answer address lookups with `fn` (null restores the real lookup). The given lookup
- * is used only while `FAKE_PUSH_DIR` is set and `APP_ENV` is not `production`; otherwise the real
+ * is used only while `FAKE_PUSH_DIR` is set outside production (`fakeDir`); otherwise the real
  * lookup runs whatever was set.
  */
 export function setPushLookup(fn: PushLookup | null): void {
@@ -98,8 +110,7 @@ export function setPushLookup(fn: PushLookup | null): void {
 const realLookup: PushLookup = async (host) => dns.lookup(host, { all: true, verbatim: true });
 
 function activeLookup(): PushLookup {
-  const production = (process.env.APP_ENV ?? '').trim().toLowerCase() === 'production';
-  if (seamLookup && fakeDir() && !production) return seamLookup;
+  if (seamLookup && fakeDir() && !production()) return seamLookup;
   return realLookup;
 }
 

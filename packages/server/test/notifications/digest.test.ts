@@ -14,6 +14,7 @@ import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
+import { addressHash } from '../../src/email/hash.ts';
 import { digestRun, NOTIFICATIONS_DIGEST_JOB } from '../../src/jobs/notifications-digest.ts';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
@@ -329,6 +330,48 @@ describe('notifications.digest: what a summary holds', () => {
     expect(await run('2026-04-11T12:00:00Z')).toBeUndefined();
     expect(await mailOf(t.owner.email, id)).toHaveLength(1);
     expect(await sentToday()).toBe(before + 1);
+  }, 60_000);
+
+  it("goes as the tenant's mail; a suppressed recipient gets no mail, is not counted and their rows end skipped", async () => {
+    // T07A merge review: the summary is tenant mail (design part 9, 2.23), with its log row,
+    // the tenant tag and the tenant's suppression list.
+    const [id] = (await daily([t.owner.userId], { en: 'Tenant mail' })) as [string];
+    expect(await run('2026-04-12T12:00:00Z')).toBeUndefined();
+    const [message] = await mailOf(t.owner.email, id);
+    expect(message?.tenantId).toBe(t.tenantId);
+    const logged = await rowsOf<Record<string, unknown>>(
+      t.tenantId,
+      `select kind, audience, recipient, status from tenant.email_messages
+        where tenant_id = $1::uuid and idempotency_key = $2`,
+      [t.tenantId, `${NOTIFICATIONS_DIGEST_JOB}:${t.owner.userId}:2026-04-12`],
+    );
+    expect(logged).toEqual([
+      { kind: 'notification.digest', audience: 'member', recipient: t.owner.email, status: 'sent' },
+    ]);
+
+    const hash = addressHash(t.tenantId, t.owner.email);
+    await inChange(t.tenantId, (tx) =>
+      tx.query(
+        `insert into tenant.email_suppressions (tenant_id, address_hash, reason)
+         values ($1::uuid, $2, 'manual')`,
+        [tx.tenantId, hash],
+      ),
+    );
+    try {
+      const before = await sentToday();
+      const [refused] = (await daily([t.owner.userId], { en: 'Suppressed' })) as [string];
+      expect(await run('2026-04-13T12:00:00Z')).toBeUndefined();
+      expect(await mailOf(t.owner.email, refused)).toEqual([]);
+      expect(await statesOf([refused])).toEqual(['skipped']);
+      expect(await sentToday()).toBe(before);
+    } finally {
+      await inChange(t.tenantId, (tx) =>
+        tx.query(
+          'delete from tenant.email_suppressions where tenant_id = $1::uuid and address_hash = $2',
+          [tx.tenantId, hash],
+        ),
+      );
+    }
   }, 60_000);
 });
 

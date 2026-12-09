@@ -687,7 +687,7 @@ runs no online steps.
    customer in the admin app. Printing a calendar needs `records.pdf` as well.
    - Confirm: a customer with the key sees the `calendar` block on a page; one without it sees nothing.
 12.14 (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
-12.15 (from T07AS15) **Sender of notification emails.** Notification emails use the platform's sender until part 9 adds sending from the tenant's domain.
+12.15 (from T07AS15) **Sender of notification emails.** Notification emails use the platform's sender until part 9 adds sending from the tenant's domain. Corrected at the T07A merge of main: part 9 is merged, and notification and digest emails are now tenant mail, not platform mail. They go from the workspace's verified sender, else the fallback `"<workspace> via <PLATFORM_NAME>"` at `FALLBACK_EMAIL_DOMAIN` (`packages/server/src/email/sender.ts`). Each has its row in the workspace's email log, a suppressed address gets none (the notification ends `skipped`), and each sent one counts as the workspace's `emails_sent`. Nothing is left to decide here beyond the sender settings of part 9.
 
 12.T04-1 (from T04S26, part 4) **Plan values of part 4.** Decide the plan values of
    `config.objects`, `config.rolesPerItem`, `config.pageNodes`, `config.navDepth` and which plans
