@@ -23,7 +23,7 @@ registerStandardBlocks(registry);
 const ME_POLL_MS = 30_000;
 
 export function TenantShell() {
-  const { t } = useTranslation(['shell', 'auth']);
+  const { t } = useTranslation(['shell', 'auth', 'device']);
   const router = useRouter();
   // After the first render, what was seeded from the copy is read again once in the background.
   useEffect(() => refreshAfterStart(), []);
@@ -136,6 +136,15 @@ export function TenantShell() {
                   key: 'domain',
                   label: t('shell:domain.menu'),
                   onSelect: () => router.navigate({ to: '/settings/domain' }),
+                },
+              ]
+            : []),
+          ...(me.data.features.includes('device.copy') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'device',
+                  label: t('device:menu'),
+                  onSelect: () => router.navigate({ to: '/settings/device' }),
                 },
               ]
             : []),

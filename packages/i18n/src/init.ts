@@ -12,6 +12,7 @@ export const NAMESPACES = [
   'admin',
   'emails',
   'formula',
+  'device',
 ] as const;
 
 export type InitOptions = {

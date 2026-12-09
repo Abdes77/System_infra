@@ -5,10 +5,19 @@
 // component.
 import type { BlockRegistry } from '@erp/blocks';
 import type { ResolvedConfig } from '@erp/config';
-import type { QueryClient } from '@tanstack/react-query';
-import { type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { type RuntimeApi, RuntimeDataProvider, type RuntimeExtension } from './data/index.ts';
 import type { DeviceBoot } from './device/boot.ts';
+import { warmApp } from './nav/warm.ts';
 import { PageCtx, RuntimeCtx, type RuntimeShared } from './render/context.tsx';
 import { DrawerHost } from './render/DrawerHost.tsx';
 import { parseHref } from './render/location.ts';
@@ -76,6 +85,19 @@ const extension: RuntimeExtension = {
   },
 };
 
+/**
+ * Warms the app once per start (`warmApp`); rendered only for a start with a device copy, so the
+ * builder's preview, which passes no `device`, warms nothing.
+ */
+function Warm() {
+  const client = useQueryClient();
+  const rt = useContext(RuntimeCtx);
+  // The warm-up starts once per mount, with the address and configuration of that moment.
+  const first = useRef(rt);
+  useEffect(() => (first.current ? warmApp(first.current, client) : undefined), [client]);
+  return null;
+}
+
 export function AppRuntime({
   config,
   registry,
@@ -105,6 +127,7 @@ export function AppRuntime({
         {...(queryClient ? { queryClient } : {})}
         {...(device ? { device } : {})}
       >
+        {device ? <Warm /> : null}
         {children ?? <PageView />}
         <DrawerHost />
       </RuntimeDataProvider>

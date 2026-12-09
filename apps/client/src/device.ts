@@ -90,6 +90,22 @@ async function stopCopy(): Promise<void> {
 onAppEvent('signed-out', () => void releaseBoot(true));
 onAppEvent('unauthenticated', () => void releaseBoot(true));
 
+/**
+ * The settings page saved "keep nothing" (design 2.8): this browser stops writing and every
+ * profile of the address is wiped at once, without waiting for a reload or the next check.
+ */
+export async function stopDeviceCopy(): Promise<void> {
+  await stopCopy();
+}
+
+/**
+ * The settings page saved "keep a copy": when no profile is open in this page, the background
+ * start opens one at once (as it does for any `me` that allows a copy) instead of at the next start.
+ */
+export function resumeDeviceCopy(): void {
+  if (appClient && !current) followWithoutCopy(appClient);
+}
+
 const TIMED_OUT = Symbol('timed out');
 
 /**
