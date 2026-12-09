@@ -315,7 +315,10 @@ tenant (`app.` and `admin.` stay there); the preview tenant becomes
 staff `tenants.create` and support sign-in build workspace hosts as
 `<subdomain>.<tenantDomain()>`, and `domains.request` refuses names at or under either domain
 (`RESERVED_HOSTNAME`). With `APP_ENV=production`, `TENANT_DOMAIN` must be set, differ from
-`APP_DOMAIN`, and neither may lie under the other (`domainSettingsProblem()`); otherwise both
+`APP_DOMAIN`, and neither may lie under the other (`domainSettingsProblem()`); `APP_DOMAIN` must
+be set as well and both must be hostnames (a value with a scheme, a path or an empty label
+matches no hostname and would switch the rule above off); the host's production deployment
+(`VERCEL_ENV=production`) counts as production here whatever `APP_ENV` says; otherwise both
 `createApp` and `createAdminApp` answer every route with `503 { ok: false, reason:
 'tenant-domain-invalid' }`, health included. The client API refuses the same way with
 `hosting-cname-missing` while `HOSTING_API_TOKEN` is set without `HOSTING_CNAME_TARGET` in

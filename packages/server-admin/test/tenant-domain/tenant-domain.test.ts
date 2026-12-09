@@ -57,6 +57,31 @@ describe('the staff API with unfit domain settings in production', () => {
     expect((await get('/api/health')).status).toBe(200);
   });
 
+  it('APP_DOMAIN missing or not a hostname, and a production deployment of the host with another APP_ENV, are refused too', async () => {
+    for (const [appDomain, tenant, appEnv, vercelEnv] of [
+      [undefined, 'example-workspaces.com', 'production', undefined],
+      ['https://example.com', 'example-workspaces.com', 'production', undefined],
+      ['example.com', '.example-workspaces.com', 'production', undefined],
+      ['example.com', undefined, 'prod', 'production'],
+      ['example.com', 'ws.example.com', '', ' Production '],
+    ] as const) {
+      settings(appDomain, tenant, appEnv);
+      vi.stubEnv('VERCEL_ENV', vercelEnv);
+      for (const [path, method] of [
+        ['/api/health', 'GET'],
+        ['/api/rpc/tenants/list', 'POST'],
+      ] as const) {
+        const res = await get(path, method);
+        expect(res.status, `${appDomain} ${tenant} ${appEnv} ${path}`).toBe(503);
+        expect(await res.json()).toEqual({ ok: false, reason: 'tenant-domain-invalid' });
+      }
+    }
+    // A preview deployment of the host is not production.
+    settings('example.com', undefined, 'preview');
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    expect((await get('/api/health')).status).toBe(200);
+  });
+
   it('a valid production setting serves', async () => {
     settings('example.com', 'example-workspaces.com', 'production');
     const res = await get('/api/health');

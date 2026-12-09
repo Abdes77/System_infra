@@ -33,18 +33,47 @@ export function tenantDomain(fallback = ''): string {
 const isUnder = (inner: string, outer: string): boolean => inner.endsWith(`.${outer}`);
 
 /**
- * Why the domain settings are unfit for production, or null. Only when `APP_ENV` is
- * `production` (case and spaces do not count): `TENANT_DOMAIN` must be set, differ from
- * `APP_DOMAIN`, and neither may lie under the other. Outside production any setting passes, so a
- * local stack may use `TENANT_DOMAIN=ws.localhost:<port>` under `APP_DOMAIN=localhost:<port>`.
+ * A domain setting that is a hostname: labels of letters, digits and hyphens, joined by dots. A
+ * value with a scheme, a path, a second port, an empty label or any other character is not one;
+ * no hostname of a request ever equals it or lies under it.
+ */
+const HOSTNAME =
+  /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
+const isProduction = (value: string | undefined): boolean =>
+  (value ?? '').trim().toLowerCase() === 'production';
+
+/**
+ * Whether the refusal applies: `APP_ENV` is `production` (case and spaces do not count), or the
+ * host itself says this is its production deployment (`VERCEL_ENV`, as F-15 reads it for the
+ * preview tenant), so a missing or mistyped `APP_ENV` on the hosted production does not switch
+ * the refusal off. An unset `APP_ENV` alone is not production here: suites and local entries
+ * that leave it empty keep working.
+ */
+function refusalApplies(): boolean {
+  return isProduction(process.env.APP_ENV) || isProduction(process.env.VERCEL_ENV);
+}
+
+/**
+ * Why the domain settings are unfit for production, or null. Only in production (`APP_ENV` is
+ * `production`, or `VERCEL_ENV` is): both `APP_DOMAIN` and `TENANT_DOMAIN` must be set and be
+ * hostnames, they must differ, and neither may lie under the other. A missing or malformed
+ * `APP_DOMAIN` is refused like a missing `TENANT_DOMAIN`: resolution keeps the platform's
+ * addresses apart from the workspaces by comparing hostnames with both values, and a value no
+ * hostname can match (`https://example.com`, `.example.com`) would switch that rule off without
+ * a sign. Outside production any setting passes, so a local stack may use
+ * `TENANT_DOMAIN=ws.localhost:<port>` under `APP_DOMAIN=localhost:<port>`.
  */
 export function domainSettingsProblem(): string | null {
-  if ((process.env.APP_ENV ?? '').trim().toLowerCase() !== 'production') return null;
+  if (!refusalApplies()) return null;
   const app = appDomain();
   const tenant = domainOf(process.env.TENANT_DOMAIN);
   if (tenant === '') return 'TENANT_DOMAIN is not set';
+  if (app === '') return 'APP_DOMAIN is not set';
+  if (!HOSTNAME.test(app)) return 'APP_DOMAIN is not a hostname';
+  if (!HOSTNAME.test(tenant)) return 'TENANT_DOMAIN is not a hostname';
   if (tenant === app) return 'TENANT_DOMAIN equals APP_DOMAIN';
-  if (app !== '' && (isUnder(tenant, app) || isUnder(app, tenant))) {
+  if (isUnder(tenant, app) || isUnder(app, tenant)) {
     return 'TENANT_DOMAIN and APP_DOMAIN lie one under the other';
   }
   return null;

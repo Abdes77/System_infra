@@ -13,6 +13,12 @@
 // When both are set and equal it does nothing. Resumable through the tenant cursor of
 // `forEachTenant`; a second run changes nothing. The step runs as the migrator, which owns the
 // tables it writes.
+//
+// A resume keeps the domain of the run it continues: the cursor only says which tenants are
+// finished, not under which domain. The step therefore saves the domain it walks with as its
+// state, and a later run with another value (a corrected typing mistake, or the variable left
+// out) throws instead of finishing the pass, which would leave the first tenants without their
+// workspace host and the step marked done.
 import type { OnlineStepContext } from '../../packages/db/src/contract.ts';
 import { loadDbEnv } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
@@ -46,6 +52,12 @@ function metadataObject(value: unknown): Record<string, unknown> {
     : {};
 }
 
+/** The tenant domain an unfinished run of the step walked with (its saved state), or null. */
+function begunWith(state: unknown): string | null {
+  const saved = (state as { tenantDomain?: unknown } | null)?.tenantDomain;
+  return typeof saved === 'string' && saved !== '' ? saved : null;
+}
+
 /** The whole step. */
 export async function backfillTenantDomainHosts(
   ctx: OnlineStepContext,
@@ -55,6 +67,16 @@ export async function backfillTenantDomainHosts(
   const tenantDomain = normaliseHost(read('TENANT_DOMAIN'));
   const { platformUrl } = loadDbEnv('migrator', ctx.env);
   const result: TenantDomainBackfill = { skipped: null, rowsAdded: 0, metadataSet: 0 };
+
+  const begun = begunWith(ctx.state);
+  if (begun !== null && begun !== tenantDomain) {
+    throw new Error(
+      `${STEP}: an earlier run began with TENANT_DOMAIN=${begun} and did not finish; this run ` +
+        `has ${tenantDomain === '' ? 'none' : `TENANT_DOMAIN=${tenantDomain}`}. Finish it with the ` +
+        'first value, or start the step over if that value was wrong (docs/RUNBOOK.md, "Run ' +
+        'migrations and online steps")',
+    );
+  }
 
   if (tenantDomain === '') {
     const anyTenant = (await ctx.platform.sweep_tenants(null, 1)).length > 0;
@@ -68,6 +90,8 @@ export async function backfillTenantDomainHosts(
   }
   if (tenantDomain === appDomain) return { ...result, skipped: 'domains-equal' };
 
+  // Before the first tenant: from here on a resume must walk with this domain.
+  if (begun === null) await ctx.saveState({ tenantDomain });
   const sql = connect(platformUrl);
   try {
     await ctx.forEachTenant(async (_db, tenantId) => {

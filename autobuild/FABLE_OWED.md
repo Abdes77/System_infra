@@ -3,7 +3,7 @@
 Fable limit hit 8 December 2026 ~07:50 UTC (resets 16:00 UTC). Each review below ran on opus high instead; a second look on fable high is owed.
 
 - [x] T01AS06: independent review of reserved subdomains (isolation); commits 4f04ef4f..38d4833e — done: autobuild/reports/T01AS06.fable.md (migration 0125)
-- [ ] T01AS18: independent review of tenant domain resolution and start-up refusal (isolation); commits 1b2dbd66..201dc38d
+- [x] T01AS18: independent review of tenant domain resolution and start-up refusal (isolation); commits 1b2dbd66..201dc38d — done: autobuild/reports/T01AS18.fable.md
 - [ ] T01AS09: independent review of milestone-1 integration (no code changed by the step); commits b0b3ea65..7a574030
 - [ ] T01AS07: independent review of staff access row before session, staffAccess.list (sign-in, permissions, isolation); commits c2e06233..6f307760
 - [ ] T01AS20 review fix: listTenantMembers in packages/server/src/auth/members.ts (sign-in code) changed by the opus reviewer; owes an independent fable look (the review commit of T01AS20)

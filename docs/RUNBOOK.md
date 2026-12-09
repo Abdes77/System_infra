@@ -85,6 +85,7 @@ db:online` runs the online steps (work done tenant by tenant, such as filling a 
 can be stopped and run again, it continues where it stopped. Do the migration before you release
 the build that needs it. Never run `pnpm seed` against the hosted database.
 The online step `0100_launch_tenant_domain_hosts` needs both `APP_DOMAIN` and `TENANT_DOMAIN` set in the operator's shell (`export APP_DOMAIN=<the app domain>` and `export TENANT_DOMAIN=<the workspace domain>`, the values the hosts have): on a hosted database it stops with `TENANT_DOMAIN is not set` and stays not done until they are.
+A run of that step that was stopped must be finished with the `TENANT_DOMAIN` it began with; with another value it stops with `an earlier run began with TENANT_DOMAIN=<value>` and stays not done. If the first value was wrong, start the step over as the migrator role, then run `pnpm db:online` with the right value: `delete from meta.online_steps where id = '0100_launch_tenant_domain_hosts';` and `select platform_api.job_cursor_set('online:meta:0100_launch_tenant_domain_hosts', '');`. The same two statements make a finished step run again (a step that finished with a wrong value is marked done). Rows it added under the wrong domain stay in `platform.tenant_domains`; each belongs to its own tenant, remove them by hand.
 
 On a database where an earlier build ran the former example step, `pnpm db:online` prints one
 line such as `online: 1 recorded step(s) without a file, left as they are: 0001_example`. That

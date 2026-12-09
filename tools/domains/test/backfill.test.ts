@@ -223,6 +223,48 @@ describe('0100_launch_tenant_domain_hosts', () => {
     expect(await Promise.all(mine.map((id) => rowsOf(id)))).toEqual(after);
   });
 
+  it('a stopped run is not finished under another TENANT_DOMAIN, or without one', async () => {
+    const made = await Promise.all([1, 2, 3].map(() => tenantWithOrganization()));
+    const mine = made.map((t) => t.tenantId).sort();
+    const other = `ws-${randomBytes(3).toString('hex')}.example`;
+    const env = envWith({ APP_DOMAIN: 'erp.test', TENANT_DOMAIN: `${tenantDomain}:3000` });
+    const hostsOf = async (id: string) => (await rowsOf(id)).map((r) => r.hostname);
+    const subdomainOf = (id: string) => made.find((t) => t.tenantId === id)?.subdomain;
+
+    const stopped = await runStep(env, mine, mine[1]);
+    expect(String(stopped.error)).toContain('interrupted');
+    expect(await hostsOf(mine[0] ?? '')).toContain(`${subdomainOf(mine[0] ?? '')}.${tenantDomain}`);
+
+    // Continued with another domain, the pass would end after the tenants the stop left behind:
+    // the first tenant would never get `<subdomain>.<other>`, and the step would be done.
+    for (const changed of [
+      envWith({ APP_DOMAIN: 'erp.test', TENANT_DOMAIN: other }),
+      envWith({ APP_DOMAIN: 'erp.test' }), // none, on a local database: "nothing to do"
+      envWith({ APP_DOMAIN: 'erp.test', TENANT_DOMAIN: 'erp.test' }), // equal: "nothing to do"
+    ]) {
+      const refused = await runStep(changed, mine);
+      expect(String(refused.error)).toContain(`began with TENANT_DOMAIN=${tenantDomain}`);
+      expect(await isDone()).toBe(false);
+    }
+    for (const id of mine) {
+      expect(await hostsOf(id)).not.toContain(`${subdomainOf(id)}.${other}`);
+    }
+    // No row was added by the refused runs: only the first tenant has its new host so far.
+    expect(await hostsOf(mine[1] ?? '')).toHaveLength(1);
+
+    // With the value it began with (case, port and a trailing dot do not count) it finishes.
+    const resumed = await runStep(
+      envWith({ APP_DOMAIN: 'erp.test', TENANT_DOMAIN: `${tenantDomain.toUpperCase()}.:443` }),
+      mine,
+    );
+    expect(resumed.error).toBeUndefined();
+    expect(resumed.result).toEqual({ skipped: null, rowsAdded: 2, metadataSet: 2 });
+    expect(await isDone()).toBe(true);
+    for (const id of mine) {
+      expect(await hostsOf(id)).toContain(`${subdomainOf(id)}.${tenantDomain}`);
+    }
+  });
+
   it("never takes another tenant's row of the same name", async () => {
     const a = await tenantWithOrganization();
     const b = await createTestTenant();
