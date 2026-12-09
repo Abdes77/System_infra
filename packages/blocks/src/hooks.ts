@@ -56,6 +56,8 @@ export interface TotalsState {
   status: LoadStatus;
   groups: TotalsGroupState[];
   truncated: boolean;
+  /** Set when an ungrouped count stopped at the server's cap: the real number is larger. */
+  capped?: true;
   error: BlockDataError | null;
 }
 export interface LabelsState {

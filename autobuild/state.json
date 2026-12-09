@@ -4,7 +4,16 @@
   "started_at": "2026-12-09T03:25:39Z",
   "runner": "016VpDmpAputRprUkDGVxYx9",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T02BS16",
+    "phase": "review",
+    "attempt": 2,
+    "base": "d54065527cd91afb8c66ef4b875cb34676713276",
+    "issued": false,
+    "issued_at": "2026-12-09T20:50:53Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T02BS01": {
       "status": "done",
@@ -149,7 +158,7 @@
     },
     "T02BS16": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T02BS17": {
       "status": "todo",
@@ -201,5 +210,13 @@
     "T02BS22"
   ],
   "watchdog": "trig_017NGc64Xc2tJsBX4C9k7MNh",
-  "runner_started_at": "2026-12-09T03:25:44Z"
+  "runner_started_at": "2026-12-09T03:25:44Z",
+  "last_failure": {
+    "id": "T02BS16",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node -e \"const c=require('./packages/i18n/locales/en.json');const v=c.records&&c.records.count&&c.records.count.capped;if(typeof v!=='string'||!v.includes('{count}')){console.error('records.count.capped missing');process.exit(1)}\"\" exited with code 1 (twice in a row). Last output:\nrecords.count.capped missing",
+    "log": "autobuild/logs/T02BS16.build.1.log",
+    "at": "2026-12-09T20:50:53Z"
+  }
 }

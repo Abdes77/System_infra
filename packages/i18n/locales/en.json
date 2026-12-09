@@ -257,6 +257,9 @@
     }
   },
   "records": {
+    "count": {
+      "capped": "{{count}}+"
+    },
     "empty": "No records yet",
     "newRecord": "New record",
     "field": {

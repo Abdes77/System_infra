@@ -157,6 +157,7 @@ function useTotalsImpl(query: TotalsQuery): TotalsState {
     status: mapStatus(q.status),
     groups: q.data?.groups ?? [],
     truncated: q.data?.truncated ?? false,
+    ...(q.data?.capped ? { capped: true as const } : {}),
     error: q.error ? toDataError(q.error) : null,
   };
 }
