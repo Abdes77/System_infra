@@ -193,6 +193,8 @@ no app role may execute. Ids of hand-offs and funnel events are made in SQL with
 `gen_random_uuid()`, as the functions take no id argument for them. A test compares the role's real privileges with
 `packages/db/test/contract/client-role.allow.json` plus `packages/db/test/client-role.extras.json`
 (empty; extended only by a step whose brief says so).
+Since track TSEC1 the path ends with `pg_temp` and every type name in a body carries its schema
+(section 21).
 
 | Function | Returns / does |
 | --- | --- |
@@ -302,6 +304,11 @@ of the caller whose cast function would then run as the functions' owner. The de
 the rate pattern is `[.]`, not `\.`, so `standard_conforming_strings = off` does not turn it into
 "any character". `packages/db/test/platform/fx-rates.test.ts` proves both and refuses a body with
 a bare type name or a backslash.
+
+Migration `packages/db/migrations/platform/1402_fx_rates_search_path_pg_temp.sql` (track TSEC1,
+merge of `main`) re-creates both once more with `search_path = pg_catalog, platform, pg_temp`,
+as `docs/contracts/tenancy.md` §3 asks of every function that is `SECURITY DEFINER` or sets a
+search path; bodies and grants are those of `1401`.
 
 **Adapter.** `packages/server/src/adapters/fx.ts` is the only place that knows where rates come
 from. `fxAdapter(env, options)` returns an object with `provider: 'ecb'` and `latest()`,
@@ -2585,3 +2592,66 @@ with, so a hover prefetches exactly the query the click asks.
   step 6); K7 (`pnpm kpi:k7`, `tools/kpi/k7.mjs`) opens the fixtures of `v1`, `v2` and runs
   `convert.test.ts` over `fixtures/convert`. KF9a to KF9d run in full with `KF9_FULL=1`
   (`pnpm test packages/config/test/merge-laws.test.ts packages/config/test/server`).
+
+## 21. Definer functions and the caller's session (track TSEC1)
+
+**The finding (F-17).** With `search_path = pg_catalog, platform` PostgreSQL still searched the
+caller's temporary schema first for a type or table name. A client session could make a
+temporary type named like a built-in one and have its code run inside a `SECURITY DEFINER`
+function as `erp_migrator`; it was shown for `platform_api.usage_add`.
+
+**The rules**, as `packages/db/test/security/definer-rules.ts` states them, for every function
+that is `SECURITY DEFINER` or sets a `search_path`, whatever its schema and owner, in both
+databases:
+
+- Rule 1: the `search_path` setting ends with `pg_temp`, `pg_temp` appears nowhere else, every
+  other entry is an existing schema that no role but its owner (nor `PUBLIC`) may create in,
+  and `"$user"` is never used.
+- Rule 2: the body names no type without its schema, so that no temporary type is ever looked
+  up. 2a every `::` is followed by `<schema>.`; 2b no `cast(...)`; 2c every plpgsql
+  declaration names its type with a schema; 2d no type name before a string literal
+  (`'1 day'::pg_catalog.interval`); 2e no backslash; 2f every type of a column definition list
+  carries a schema; 2g no `xmltable`, `json_table` or type clause of `xmlserialize` and the JSON
+  constructors; 2h no cursor with parameters; 2i no statement that defines a type-bearing
+  object (`create table`, `create type`, `add column`, `prepare` with types and similar); 2j no
+  `is of (...)`. Text inside dynamic SQL counts.
+
+**Where it is built.** `packages/db/migrations/platform/0090_functions_search_path_pg_temp.sql`
+re-creates 23 functions and `packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql`
+2 (`autobuild/reports/TSEC1S04.md`), each with its grants repeated by name; the policy text that
+`tenant_fn.protect` executes casts to `pg_catalog.uuid`. The paths are `pg_catalog, platform,
+pg_temp` and, in the tenant database, `pg_catalog, pg_temp`. `docs/contracts/tenancy.md` §3 states
+the rule.
+
+**The guards.**
+
+- `packages/db/test/security/definer-functions.test.ts` reads the catalog of every database and
+  names each breach; `pnpm verify` runs it, so a function added by any later track is held
+  without an entry.
+- The K1 case `definer functions ignore the caller's temporary types` in
+  `packages/server/test/isolation/definer-temp-types.test.ts` plants temporary types as each
+  app role and calls every definer function the role may execute. A `platform_api` function takes
+  its arguments from `functions` of `packages/server/test/isolation-inputs/platform-api.ts`, any
+  other from `definers` in `packages/server/test/isolation-inputs/definer-functions.ts`.
+  A function that refuses the registry's arguments on its first line gets calls of its own in
+  the case, so its body is reached: `rateCalls` calls `fx_rates_put` and `fx_rates_on` as `ecb`
+  (the registry gives them a tenant id as the provider), with the outcome of each call fixed.
+- `withTempObjects` of `@erp/db/testing` (tenancy §9) runs a test as an app role in a transaction
+  that may create temporary objects and always rolls back. Its uncommitted grant locks the
+  database's row in `pg_database`, so a second session on the same database waits (30 seconds,
+  then `55P03`): its sessions must be short.
+
+**`TEMP`.** It is revoked from `PUBLIC` by `0095_revoke_temp_from_public.sql` (both databases),
+tested by `packages/db/test/security/temp-privilege.test.ts`; tenancy §1.1. No role but the
+owner creates a temporary object, a second lock behind rules 1 and 2 (`docs/DECISIONS.md`,
+TSEC1S05).
+
+**Known limits.**
+
+- A hosted database that `erp_migrator` does not own keeps `TEMP` for `PUBLIC` until its owner
+  runs the statement of `docs/HUMAN_TODO.md` item 3.1.
+- A restored or copied database has `TEMP` again, because the privilege belongs to the database.
+- `pnpm isolation:probe` does not read it (open finding F-18, `docs/security/findings.json`).
+- Functions of later tracks are held by the catalog test; one that breaks a rule fails
+  `pnpm verify` until a migration of its part's block re-creates it (`docs/HOWTO.md`, "How to add
+  a definer function").

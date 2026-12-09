@@ -7,7 +7,7 @@
 //   --closed <step>  every finding of the step has `closedBy` naming a test file that exists and
 //                    contains the finding's id, and nothing but `closedBy` differs from the lock;
 //                    <step> is S089, S090 or a step id of the chain (P00S10, T01S03, T02AS03,
-//                    TS9S03, TF14S01, T12BS07, T01AS05a), never `open` or `accepted`
+//                    TS9S03, TF14S01, T12BS07, T01AS05a, TSEC1S04, TFR1S01), never `open` or `accepted`
 //   --report         docs/BUILD_REPORT.md tells what the findings file says: its table with the
 //                    columns finding, severity, title, state has one row per finding with the
 //                    finding's severity and state (closed, accepted or open), the line
@@ -43,8 +43,9 @@ export const INVENTORY_MAX_LINES = 80;
 
 export const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 export const STEPS = ['accepted', 'open', 'S089', 'S090'];
-/** The id of a step of the chain: P00S10, T01S03, T02AS03, TS9S03, TF14S01, T12BS07, T01AS05a. */
-export const STEP_ID = /^(P\d{2}|T[A-Z]?\d{1,2}[A-Z]?)S\d{2,3}[a-z]*$/;
+/** The id of a step of the chain: P00S10, T01S03, T02AS03, TS9S03, TF14S01, T12BS07, T01AS05a,
+ *  and of a repair track: TSEC1S04, TFR1S01 (up to three letters after the T). */
+export const STEP_ID = /^(P\d{2}|T[A-Z]{0,3}\d{1,2}[A-Z]?)S\d{2,3}[a-z]*$/;
 export const isStepId = (v) =>
   typeof v === 'string' && (v === 'S089' || v === 'S090' || STEP_ID.test(v));
 export const BUILD_REPORT = 'docs/BUILD_REPORT.md';
